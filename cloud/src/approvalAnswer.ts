@@ -12,8 +12,9 @@
 export const APPROVAL_ANSWER_JS = String.raw`
 // --- An approval whose answer was lost, or answered "already" -------------------------------------------------------
 // No answer at all: fetch() threw (TypeError: "Failed to fetch", "Load failed", "NetworkError …"), or a gateway answered
-// 5xx in the engine's place. Either way the engine may have stored the approval.
-function answerLost(e){return !!e&&(e.name==='TypeError'||(typeof e.status==='number'&&e.status>=500))}
+// 5xx in the engine's place. Either way the engine may have stored the approval. The platform freeze also answers 503,
+// but as itself (code platform_frozen, ./platformFreeze.ts): the router refused before the engine saw anything.
+function answerLost(e){return !!e&&e.code!=='platform_frozen'&&(e.name==='TypeError'||(typeof e.status==='number'&&e.status>=500))}
 // The proposal's status, in the words the page has for it.
 const APPROVAL_STATES={PENDING_APPROVAL:'waiting',APPROVED:'approved',EXECUTING:'executing',EXECUTED:'paid',FAILED:'failed',EXPIRED:'expired',REJECTED:'rejected'};
 function approvalState(p){return p&&typeof p.status==='string'?(APPROVAL_STATES[p.status]||'closed'):'unknown'}
@@ -44,6 +45,6 @@ function whereWords(x,t){
   if(x.why==='already'&&(s==='waiting'||s==='unknown'))return {text:head+(x.message?' '+x.message:''),tone:'info',settled:false};
   const line=s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?t('cs.eng.where_executing')
     :s==='paid'?t('cs.eng.where_paid'):s==='failed'?t('cs.eng.where_failed'):s==='expired'?t('cs.eng.where_expired'):s==='rejected'?t('cs.eng.where_rejected')
-    :s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
+    :s==='closed'&&x.proposal&&x.proposal.status==='NEEDS_REAPPROVAL'?t('cs.eng.where_again'):s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
   return {text:head+' '+line,tone:s==='paid'?'ok':s==='failed'?'warn':'info',settled:s!=='waiting'&&s!=='unknown'}}
 `;

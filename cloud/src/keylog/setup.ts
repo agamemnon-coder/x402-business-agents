@@ -27,7 +27,7 @@ import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
 import { logEvent } from "../log.js";
 import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
-import { recordSecurityEvent } from "../securityLog.js";
+import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { publishKeyLogHead } from "./witness.js";
 
@@ -65,6 +65,15 @@ export interface CompanyKeyLog {
 const OFF: CompanyKeyLog = { on: false, flush: async () => undefined };
 
 const short = (s: string) => s.slice(0, 12);
+
+/** What names the stored key log for a finding: its latest head as stored and how many entries it holds. A read that fails says so. */
+function keyLogState(db: DB, tenantId: string): Record<string, string | number | null> {
+  try {
+    const h = db.prepare("SELECT size, head_json FROM keylog_heads WHERE tenant_id = ? ORDER BY size DESC LIMIT 1").get(tenantId) as { size: number; head_json: string } | undefined;
+    const n = (db.prepare("SELECT COUNT(*) AS n FROM keylog_entries WHERE tenant_id = ?").get(tenantId) as { n: number }).n;
+    return { head_size: h?.size ?? null, head: h?.head_json ?? null, entries: n };
+  } catch (e) { return { state: `unreadable: ${(e as Error).message.slice(0, 80)}` }; }
+}
 
 /** Sets the company's key log up on its ledger; call before the engine acts. Off without the secret. */
 export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; secret: string | undefined; previousSecret?: string | undefined; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyKeyLog> {
@@ -151,11 +160,16 @@ export async function companyKeyLog(a: { db: DB; sql: Sql; tenantId: string; sec
     } catch (e) {
       logEvent("error", "keylog_flush_failed", { tenant: tenantId, error: (e as Error).message.slice(0, 200) });
     }
+    // A standing finding (22 Dec 2026): the same alarm over the same stored log (its latest head, its entries) is raised,
+    // and told to the owners, when it first appears and once a day after; a changed head or a new kind at once.
+    const stood = alarms.length ? keyLogState(db, tenantId) : null;
     for (const x of alarms.splice(0)) {
+      let raised = true;
       try {
-        await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: `keylog_${x.kind}`, detail: x.detail.slice(0, 300) } }, now(), alarmRules(undefined));
+        raised = (await recordFinding(sql, { tenant: tenantId, what: `keylog_${x.kind}`, key: { detail: x.detail.slice(0, 300), ...(stood ?? { state: "unread" }) },
+          event: { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: `keylog_${x.kind}`, detail: x.detail.slice(0, 300) } } }, now(), alarmRules(undefined))).raised;
       } catch (e) { logEvent("error", "keylog_alarm_not_recorded", { tenant: tenantId, kind: x.kind, error: (e as Error).message.slice(0, 200) }); }
-      await tell("keylog.alarm", { kind: x.kind, detail: x.detail.slice(0, 300) });
+      if (raised) await tell("keylog.alarm", { kind: x.kind, detail: x.detail.slice(0, 300) });
     }
   };
   await flush();

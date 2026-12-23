@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { tokenisation } from "../cloud/src/consoleData.js";
+import { flatten } from "../cloud/src/consoleLook.js";
 import { maskId, TOKEN_LIFE_CSS, TOKEN_LIFE_JS, tokenLifeOf } from "../cloud/src/tokenLife.js";
 
 const VIC = JSON.parse(readFileSync(new URL("../docs/runs/2026-11-14-vic-5.json", import.meta.url), "utf8")) as { label: string; credential_deleted: boolean; purchases: { step: string; mandate_id: string | null; payment_intent_id: string | null; terms_sha256: string | null; request: { amount: string } }[] };
@@ -41,7 +42,7 @@ describe("the token's life", () => {
     expect((tokenisation() as { token_life: unknown }).token_life).toEqual(L);
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
     expect(html).toContain(TOKEN_LIFE_JS.trim());
-    expect(html).toContain(TOKEN_LIFE_CSS.trim());
+    expect(html).toContain(flatten(TOKEN_LIFE_CSS).trim());
     expect(html).toContain("...tokenLifeSections(r.token_life),invoice");
     expect(TOKEN_LIFE_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
     expect(TOKEN_LIFE_JS).toContain("if(RM()||!('IntersectionObserver' in window))go();");

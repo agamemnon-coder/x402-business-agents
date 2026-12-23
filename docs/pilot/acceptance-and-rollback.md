@@ -30,4 +30,6 @@ each. Template: append to the [pilot agreement](../compliance/templates/pilot-ag
 The pilot runs on a sandbox company with test money, so rolling back is ending it: pull the emergency stop, export the
 records (Settings → Your data), and end the company yourself (self-service offboarding, `POST /v1/offboarding`, 30 days'
 grace) or ask Purser to ([retention](../compliance/retention.md)).
+A pilot that simply ends does this by itself: the owners are told on day 25 and at the end, and 14 days later, when nobody
+extended it, Purser closes the company; the books go after the same 30 days, and a receipt page shows the day they went.
 Nothing the company runs depends on Purser: invoices stay in its own books.

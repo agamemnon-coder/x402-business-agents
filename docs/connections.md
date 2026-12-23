@@ -6,7 +6,7 @@
 
 **Every connection reads, notifies or exports; none moves money, approves a payment, changes a limit or writes to Purser's books.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Connections: 13, of which 4 live](https://img.shields.io/badge/connections-13_%C2%B7_4_live-5996f9?style=flat-square&labelColor=1f2937)](#connections-to-other-systems)&nbsp;[![No connection moves money, approves, changes a limit or writes to the books](https://img.shields.io/badge/money_moved_by_a_connection-none-f43f5e?style=flat-square&labelColor=1f2937)](#connections-to-other-systems)&nbsp;[![Webhooks: signed with HMAC-SHA256](https://img.shields.io/badge/webhooks-HMAC--SHA256_signed-10b981?style=flat-square&labelColor=1f2937)](#webhooks)&nbsp;[![Slack and Teams: built, not tested live](https://img.shields.io/badge/Slack_%C2%B7_Teams-built%2C_not_tested_live-f59e0b?style=flat-square&labelColor=1f2937)](#slack-and-microsoft-teams)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Connections: 13, of which 4 live](https://img.shields.io/badge/connections-13_%C2%B7_4_live-007f78?style=flat-square&labelColor=0b1c2c)](#connections-to-other-systems)&nbsp;[![No connection moves money, approves, changes a limit or writes to the books](https://img.shields.io/badge/money_moved_by_a_connection-none-46596a?style=flat-square&labelColor=0b1c2c)](#connections-to-other-systems)&nbsp;[![Webhooks: signed with HMAC-SHA256](https://img.shields.io/badge/webhooks-HMAC--SHA256_signed-007f78?style=flat-square&labelColor=0b1c2c)](#webhooks)&nbsp;[![Slack and Teams: built, not tested live](https://img.shields.io/badge/Slack_%C2%B7_Teams-built%2C_not_tested_live-46596a?style=flat-square&labelColor=0b1c2c)](#slack-and-microsoft-teams)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The connections](#connections-to-other-systems) · [Webhooks](#webhooks) · [Slack and Teams](#slack-and-microsoft-teams) · [Accounting exports](#accounting-exports-format-exports) · [OpenAPI](#the-read-apis-openapi) · [Connect anything](integrations/README.md)
 
@@ -169,8 +169,14 @@ UBL or Peppol, or through the API), so there is no Moneybird file; the runner's 
 Moneybird's API. **ISO 20022:** `npm run iso20022` writes a pacs.008.001.08 message for one paid invoice; it validates
 against the official schema and is pacs.008-shaped, not a message a bank sent (`src/finance/iso20022.ts` says why).
 
+## Full export
+
+An owner downloads every record of the company in Settings, Your data. For a program: `GET /v1/export` answers it whole,
+and `POST /v1/export/staged` builds it as staged JSON parts with signed links ([cloud.md](cloud.md)).
+
 ## The read API's OpenAPI
 
 `/v1/openapi.read.json` is the read API alone: every GET a read-scoped key may call (invoices, documents, suppliers,
 payments, the transactions register, the ledger, its reports and the CSV exports), built from the route table, so it
-cannot disagree with the code. `/v1/openapi.json` is the whole API.
+cannot disagree with the code. `/v1/openapi.json` is the whole API. An owner makes the key in Purser Cloud (Settings, API
+keys, scope `read`) and the software sends it as `Authorization: Bearer <key>`.

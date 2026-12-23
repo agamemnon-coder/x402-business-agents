@@ -1,7 +1,9 @@
 import Database from "better-sqlite3";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileId, oneNameOnly } from "./fileId.js";
 import { prepareDb } from "./migrate.js";
+import { handleOfFile } from "./sameLedger.js";
 import { DEFAULT_LEDGER_PATH } from "../ops/ledgerPath.js";
 // Every ledger the runner opens is governed by the full task-mandate gate (src/policy/aloneGate.ts): loading this module
 // installs it. The cloud engine opens its ledgers elsewhere and carries the gate that fails closed instead.
@@ -27,10 +29,14 @@ const LEDGER = readFileSync(new URL("./ledger.sql", import.meta.url), "utf8");
 /** Where the ledger is when KIT11_DB names no other file. */
 export const DEFAULT_LEDGER = DEFAULT_LEDGER_PATH;
 
-/** Opens (and creates) the ledger. Use ":memory:" in tests. */
+/** Opens (and creates) the ledger; a file with a second name (a hard link) is refused. Use ":memory:" in tests. */
 export function openDb(path = process.env.KIT11_DB ?? DEFAULT_LEDGER): DB {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  if (path !== ":memory:") {
+    mkdirSync(dirname(path), { recursive: true });
+    oneNameOnly(path);
+  }
   const db = new Database(path);
+  if (!db.memory) handleOfFile(db, fileId(path));
   // The runner, the agent API and the CLIs share one ledger: a writer waits for another instead of failing at once.
   // Set first, so that switching a new ledger to WAL, which needs a lock too, also waits for another opener.
   db.pragma("busy_timeout = 5000");

@@ -22,6 +22,7 @@ import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolment
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
+import { accountOf } from "../policy/samePeople.js";
 import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/deviceBound.js";
 import { browserConfirmRequired, notBrowserConfirmed } from "../policy/browserConfirmed.js";
 import { isSpcAssertion } from "./spc.js";
@@ -104,8 +105,12 @@ const DECIDED = new Set(["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]);
 export const RATIONALE_VIEWED = "approval.rationale_viewed";
 export const RATIONALE_NOT_VIEWED = "approval.rationale_not_viewed";
 
-/** A passkey approval: verified against the proposal's own hash, then decide() with method passkey. */
-export async function processAssertion(db: DB, item: InboxItem, now = new Date()): Promise<AssertionOutcome> {
+/**
+ * A passkey approval: verified against the proposal's own hash, then decide() with method passkey. `withPasskey` runs in
+ * the same transaction, right after a passkey's counted signature is stored (approved, or one of several still to come):
+ * what must be kept beside it (the post-quantum leg's signature, src/engine/host.ts approve) is kept with it or not at all.
+ */
+export async function processAssertion(db: DB, item: InboxItem, now = new Date(), withPasskey?: (proposalId: string) => void): Promise<AssertionOutcome> {
   // Anyone can post to the relay, so a submission whose signature was not verified never reaches the hash-chained
   // audit log (it would let strangers fill it, with their own text). The phone still gets the reason.
   const refuse = (code: FailureCode, proposalId: string | null, reason: string): AssertionOutcome => { countFailure(db, code, now); return { status: "refused", proposalId, message: reason }; };
@@ -218,11 +223,12 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
           `INSERT INTO passkey_assertions (assertion_sha256, proposal_id, credential_id, terms_sha256, assertion_json, counter, outcome, verified_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(sha, p.proposal_id, pk.credential_id, p.terms_sha256, JSON.stringify(response), v.newCounter, result === "EXPIRED" ? "TOO_LATE" : "APPROVED", now.toISOString());
+        if (result !== "EXPIRED") withPasskey?.(p.proposal_id);
       }
       if (result === "COSIGNED") {
         // One key of a high-risk payment: the other is still to come (the approval page says which, and why).
         const reasons = secondKeyReasons(db, current, now);
-        const f = reasons.length ? factorsOf(db, p.proposal_id, p.terms_sha256, personName(pk.label)) : null;
+        const f = reasons.length ? factorsOf(db, p.proposal_id, p.terms_sha256, personName(pk.label), accountOf(db, pk.credential_id)) : null;
         if (f && !(f.passkey && f.securityKey)) return { status: "second_key", proposalId: p.proposal_id, message: secondKeyMessage(reasons, { passkey: !!f.passkey, securityKey: !!f.securityKey }) };
       }
       if (result === "COSIGNED") return { status: "cosigned", proposalId: p.proposal_id, message: `${p.proposal_id}: 1 of 2 approvals (${pk.label}); a second person must approve it with their own passkey` };

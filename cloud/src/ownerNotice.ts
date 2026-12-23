@@ -20,9 +20,27 @@ import { TenantDb } from "./tenant.js";
 
 export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined }
 
+const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey, the key or the linked account there. A new or recovered approval key approves nothing before its cooling-off ends.";
+/** What an owner does when a notice surprises them, where it is not NEXT. */
+const NOTICE_NEXT: Record<string, string> = {
+  "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
+};
+
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
+  "agent.model_changed": "An agent now runs another model",
+  "access_review.due": "The access review is due",
+  "digest.monthly": "Your monthly report",
+  "digest.mail_off": "The monthly report's e-mail was switched off",
+  "digest.mail_on": "The monthly report's e-mail was switched on",
   "evidence.revealed": "What an agent was asked behind a payment was revealed",
+  "invoice.not_paid": "Someone said an invoice is not paid",
+  "invoice.hold_cleared": "An owner checked a held invoice and carried on",
+  "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
+  "own_account.set": "The company's own bank account for bank files was set",
+  "supplier_contact.added": "A contact was added to a supplier's master data",
+  "supplier_contact.erased": "A supplier's contact person was erased",
+  "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
   "passkey.enrolled": "A passkey was added",
   "passkey.removed": "A passkey was removed",
   "approval_key.added": "An approval key was added",
@@ -35,8 +53,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "approval.voided": "Approvals signed by a key that stopped went back for a new signature",
   "approval.refused_cooling_off": "An approval by a key in its cooling-off was refused",
   "security_key.added": "A security key was added",
+  "security_key.removed": "A security key was removed by its own person",
+  "security_key.stopped": "A security key from before an update was switched off: its person adds it again",
   "security_settings.tightened": "A security setting was tightened",
   "security_settings.change_proposed": "A security setting change waits for the CFO's passkey",
+  "starter_link.renewed": "Purser made a new start link for your company; the older one stopped",
   "recovery.requested": "An owner recovery was requested",
   "recovery.issued": "An owner recovery key was issued",
   "recovery.completed": "An owner recovery was completed",
@@ -54,6 +75,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.passkey_aaguids_set": "The models of authenticator approval keys may be enrolled from were set",
   "security.passkey_aaguids_cleared": "The list of authenticator models for approval keys was cleared",
   "key.revoked": "An API key was revoked",
+  "payments.stopped": "All payments were stopped",
+  "payments.started": "Payments were started again with an approval passkey",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
   "confirmation.partly_undelivered": "The confirmation of an approval did not reach every alert target",
@@ -73,7 +96,13 @@ export const NOTICE_WORDS: Record<string, string> = {
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
+  "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
+  "pilot.ending": "Your Purser pilot ends soon",
+  "pilot.ended": "Your Purser pilot has ended",
+  "pilot.closed": "Your Purser pilot is closed and its data will be deleted",
+  "identity.linked": "An account was linked to a person's sign-in",
+  "identity.unlinked": "An account linked to a person's sign-in was removed",
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
@@ -88,7 +117,7 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
@@ -106,7 +135,7 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
-      const text = `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey or key there. A new or recovered approval key approves nothing before its cooling-off ends.\nThis notice approves nothing and carries no link.`;
+      const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;
         const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;

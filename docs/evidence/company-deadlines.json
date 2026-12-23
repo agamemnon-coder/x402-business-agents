@@ -1,0 +1,705 @@
+{
+  "format": "purser-company-deadlines/v1",
+  "note": "Made by npm run deadlines from the page each date stands on. Never edit it: change the page.",
+  "deadlines": [
+    {
+      "id": "sanctions",
+      "kind": "sanctions",
+      "title": {
+        "en": "Update the sanctions list",
+        "nl": "Werk de sanctielijst bij"
+      },
+      "due": "2026-12-29T21:12:49.688Z",
+      "when": "7 days after 2026-12-22T21:12:49.688Z",
+      "source": "docs/evidence/sanctions/record.json"
+    },
+    {
+      "id": "law:2027-01-31",
+      "kind": "law",
+      "title": {
+        "en": "Sign Purser up where security holes must be reported",
+        "nl": "Meld Purser aan waar beveiligingslekken gemeld moeten worden"
+      },
+      "miss": {
+        "en": "Without it you cannot report a hole that is being abused within the 24 hours the law gives. It is ENISA's Single Reporting Platform; note the Dutch contact point (CSIRT) too.",
+        "nl": "Zonder aanmelding kun je een misbruikt lek niet binnen de wettelijke 24 uur melden. Het is het Single Reporting Platform van ENISA; noteer ook het Nederlandse meldpunt (CSIRT)."
+      },
+      "due": "2027-01-31",
+      "when": "By 31 January 2027: Register on ENISA's Single Reporting Platform; note the coordinating CSIRT for the Netherlands",
+      "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
+    },
+    {
+      "id": "review:docs/compliance/cra-vulnerability-reporting.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: CRA vulnerability handling and reporting runbook",
+        "nl": "Lees opnieuw: CRA vulnerability handling and reporting runbook"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027, and after every use",
+      "source": "docs/compliance/cra-vulnerability-reporting.md"
+    },
+    {
+      "id": "review:docs/compliance/cra.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Cyber Resilience Act readiness",
+        "nl": "Lees opnieuw: Cyber Resilience Act readiness"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027, before the Purser Key is sold or Purser OS is offered for a fee, and by 11 June 2027 at the latest",
+      "source": "docs/compliance/cra.md"
+    },
+    {
+      "id": "review:docs/compliance/financial-regulation.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Payments, anti-money laundering and crypto-assets",
+        "nl": "Lees opnieuw: Payments, anti-money laundering and crypto-assets"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027, at the PSR's publication in the Official Journal, and before any payment with real money",
+      "source": "docs/compliance/financial-regulation.md"
+    },
+    {
+      "id": "review:docs/compliance/marketing-outreach.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Outreach rules: e-mail, LinkedIn and calls",
+        "nl": "Lees opnieuw: Outreach rules: e-mail, LinkedIn and calls"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027, and before any automated or bulk sending",
+      "source": "docs/compliance/marketing-outreach.md"
+    },
+    {
+      "id": "review:docs/compliance/nis2.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
+        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027, and when a trigger below is near",
+      "source": "docs/compliance/nis2.md"
+    },
+    {
+      "id": "review:docs/compliance/regulatory-perimeter.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Regulatory perimeter",
+        "nl": "Lees opnieuw: Regulatory perimeter"
+      },
+      "due": "2027-03-21",
+      "when": "21 March 2027; and before the first paid pilot, the first payment with real money, the first sale of a device and the first financial-entity customer",
+      "source": "docs/compliance/regulatory-perimeter.md"
+    },
+    {
+      "id": "security-txt",
+      "kind": "expiry",
+      "title": {
+        "en": "Renew security.txt",
+        "nl": "Vernieuw security.txt"
+      },
+      "due": "2027-05-01",
+      "when": "Expires: 2027-05-01T00:00:00.000Z",
+      "source": "src/lib/securityTxt.ts"
+    },
+    {
+      "id": "review:docs/compliance/ai-act-classification.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: EU AI Act: risk classification and transparency",
+        "nl": "Lees opnieuw: EU AI Act: risk classification and transparency"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when an agent or feature is added, or the Act or its guidelines change",
+      "source": "docs/compliance/ai-act-classification.md"
+    },
+    {
+      "id": "review:docs/compliance/ai-impact-assessment.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: AI impact assessment",
+        "nl": "Lees opnieuw: AI impact assessment"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, or after a high-severity incident, a new agent or a new model",
+      "source": "docs/compliance/ai-impact-assessment.md"
+    },
+    {
+      "id": "review:docs/compliance/ai-literacy.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: AI literacy and security awareness",
+        "nl": "Lees opnieuw: AI literacy and security awareness"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and with every release that changes an agent, a model or the approval page",
+      "source": "docs/compliance/ai-literacy.md"
+    },
+    {
+      "id": "review:docs/compliance/ai-policy.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: AI policy",
+        "nl": "Lees opnieuw: AI policy"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, or at once after a high-severity incident (incident-response.md)",
+      "source": "docs/compliance/ai-policy.md"
+    },
+    {
+      "id": "review:docs/compliance/ai-technical-documentation.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: AI technical documentation",
+        "nl": "Lees opnieuw: AI technical documentation"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and with every release that changes an agent, a model or a guardrail",
+      "source": "docs/compliance/ai-technical-documentation.md"
+    },
+    {
+      "id": "review:docs/compliance/exit-plans.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Exit plans and contracts",
+        "nl": "Lees opnieuw: Exit plans and contracts"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when a provider is added to the register",
+      "source": "docs/compliance/exit-plans.md"
+    },
+    {
+      "id": "review:docs/compliance/gdpr.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: GDPR: record of processing, DPIA, rights and transfers",
+        "nl": "Lees opnieuw: GDPR: record of processing, DPIA, rights and transfers"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when a table or a provider is added",
+      "source": "docs/compliance/gdpr.md"
+    },
+    {
+      "id": "review:docs/compliance/incident-response.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Incident response and classification",
+        "nl": "Lees opnieuw: Incident response and classification"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and after every SEV-1 or SEV-2 incident",
+      "source": "docs/compliance/incident-response.md"
+    },
+    {
+      "id": "review:docs/compliance/instructions-for-use.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Instructions for use",
+        "nl": "Lees opnieuw: Instructions for use"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and with every release that changes an agent or a model",
+      "source": "docs/compliance/instructions-for-use.md"
+    },
+    {
+      "id": "review:docs/compliance/psd2-sca.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: PSD2 strong customer authentication and dynamic linking",
+        "nl": "Lees opnieuw: PSD2 strong customer authentication and dynamic linking"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027",
+      "source": "docs/compliance/psd2-sca.md"
+    },
+    {
+      "id": "review:docs/compliance/qms.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Quality management system: an outline",
+        "nl": "Lees opnieuw: Quality management system: an outline"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, with the AI policy",
+      "source": "docs/compliance/qms.md"
+    },
+    {
+      "id": "review:docs/compliance/retention.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Log retention and data lifecycle",
+        "nl": "Lees opnieuw: Log retention and data lifecycle"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027",
+      "source": "docs/compliance/retention.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/dpa.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Data processing agreement: a template for Purser Cloud",
+        "nl": "Lees opnieuw: Data processing agreement: a template for Purser Cloud"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when a table, a provider or a route of Purser Cloud changes",
+      "source": "docs/compliance/templates/dpa.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/ict-contract-clauses.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: ICT contract clauses: a DORA Art. 30 checklist",
+        "nl": "Lees opnieuw: ICT contract clauses: a DORA Art. 30 checklist"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when a provider is added to the register or a contract is signed",
+      "source": "docs/compliance/templates/ict-contract-clauses.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/verwerkersovereenkomst.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Verwerkersovereenkomst: een sjabloon voor Purser Cloud",
+        "nl": "Lees opnieuw: Verwerkersovereenkomst: een sjabloon voor Purser Cloud"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, with the English text",
+      "source": "docs/compliance/templates/verwerkersovereenkomst.md"
+    },
+    {
+      "id": "review:docs/compliance/third-parties.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: ICT third-party register",
+        "nl": "Lees opnieuw: ICT third-party register"
+      },
+      "due": "2027-05-26",
+      "when": "2027-05-26",
+      "source": "docs/compliance/third-parties.md"
+    },
+    {
+      "id": "review:docs/compliance/transfers.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Transfers outside the EU",
+        "nl": "Lees opnieuw: Transfers outside the EU"
+      },
+      "due": "2027-05-26",
+      "when": "26 May 2027, and when a provider or its location changes in the register",
+      "source": "docs/compliance/transfers.md"
+    },
+    {
+      "id": "review:docs/accessibility-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Accessibility statement",
+        "nl": "Lees opnieuw: Accessibility statement"
+      },
+      "due": "2027-05-30",
+      "when": "When the axe run changes, and at least on 30 May 2027",
+      "source": "docs/accessibility-statement.md"
+    },
+    {
+      "id": "review:docs/compliance/breach-register.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Personal data breach register",
+        "nl": "Lees opnieuw: Personal data breach register"
+      },
+      "due": "2027-05-30",
+      "when": "With every entry, and at least on 30 May 2027",
+      "source": "docs/compliance/breach-register.md"
+    },
+    {
+      "id": "review:docs/compliance/legitimate-interest.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Legitimate-interest assessments",
+        "nl": "Lees opnieuw: Legitimate-interest assessments"
+      },
+      "due": "2027-05-30",
+      "when": "30 May 2027, and when an activity's purpose, data or recipients change",
+      "source": "docs/compliance/legitimate-interest.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/tia.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Transfer impact assessment: a template",
+        "nl": "Lees opnieuw: Transfer impact assessment: a template"
+      },
+      "due": "2027-05-30",
+      "when": "30 May 2027, and when a recipient's entity, country or mechanism changes in the register",
+      "source": "docs/compliance/templates/tia.md"
+    },
+    {
+      "id": "review:docs/ops/backup-and-restore.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Backup, restore and break-glass",
+        "nl": "Lees opnieuw: Backup, restore and break-glass"
+      },
+      "due": "2027-05-30",
+      "when": "After the first drill, and at least on 30 May 2027",
+      "source": "docs/ops/backup-and-restore.md"
+    },
+    {
+      "id": "review:docs/ops/slo.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Service level objectives",
+        "nl": "Lees opnieuw: Service level objectives"
+      },
+      "due": "2027-05-30",
+      "when": "After the first full month measured, and at least on 30 May 2027",
+      "source": "docs/ops/slo.md"
+    },
+    {
+      "id": "review:docs/compliance/dora-incident-classification.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Major ICT-related incidents: a classification helper",
+        "nl": "Lees opnieuw: Major ICT-related incidents: a classification helper"
+      },
+      "due": "2027-06-04",
+      "when": "4 June 2027, and when the first financial-entity customer signs",
+      "source": "docs/compliance/dora-incident-classification.md"
+    },
+    {
+      "id": "review:docs/compliance/dora-register-of-information.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: DORA register of information: Purser's template",
+        "nl": "Lees opnieuw: DORA register of information: Purser's template"
+      },
+      "due": "2027-06-04",
+      "when": "2027-06-04",
+      "source": "docs/compliance/dora-register-of-information.md"
+    },
+    {
+      "id": "review:docs/compliance/dora.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: DORA readiness",
+        "nl": "Lees opnieuw: DORA readiness"
+      },
+      "due": "2027-06-04",
+      "when": "4 June 2027, and before the first contract with a financial entity",
+      "source": "docs/compliance/dora.md"
+    },
+    {
+      "id": "review:docs/compliance/iso27001-soa.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: ISO/IEC 27001:2022 Statement of Applicability",
+        "nl": "Lees opnieuw: ISO/IEC 27001:2022 Statement of Applicability"
+      },
+      "due": "2027-06-04",
+      "when": "2027-06-04",
+      "source": "docs/compliance/iso27001-soa.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/aanvaardbaar-gebruik.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Beleid voor aanvaardbaar gebruik",
+        "nl": "Lees opnieuw: Beleid voor aanvaardbaar gebruik"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027",
+      "source": "docs/compliance/templates/aanvaardbaar-gebruik.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/acceptable-use.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Acceptable use policy",
+        "nl": "Lees opnieuw: Acceptable use policy"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027",
+      "source": "docs/compliance/templates/acceptable-use.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/cookie-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Cookie statement",
+        "nl": "Lees opnieuw: Cookie statement"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027, and when a cookie is added",
+      "source": "docs/compliance/templates/cookie-statement.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/cookieverklaring.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Cookieverklaring",
+        "nl": "Lees opnieuw: Cookieverklaring"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027, and when a cookie is added",
+      "source": "docs/compliance/templates/cookieverklaring.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/kwetsbaarheid-melden.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Een kwetsbaarheid melden (coordinated vulnerability disclosure)",
+        "nl": "Lees opnieuw: Een kwetsbaarheid melden (coordinated vulnerability disclosure)"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027",
+      "source": "docs/compliance/templates/kwetsbaarheid-melden.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/responsible-disclosure.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Responsible disclosure policy",
+        "nl": "Lees opnieuw: Responsible disclosure policy"
+      },
+      "due": "2027-06-21",
+      "when": "21 June 2027",
+      "source": "docs/compliance/templates/responsible-disclosure.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/tia-anthropic.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Transfer impact assessment: Anthropic",
+        "nl": "Lees opnieuw: Transfer impact assessment: Anthropic"
+      },
+      "due": "2027-06-22",
+      "when": "22 June 2027, and when Anthropic's terms, the United States' law or the data sent changes",
+      "source": "docs/compliance/templates/tia-anthropic.md"
+    },
+    {
+      "id": "law:2027-06-30",
+      "kind": "law",
+      "title": {
+        "en": "Decide whether you will sell the Purser Key",
+        "nl": "Besluit of je de Purser Key gaat verkopen"
+      },
+      "miss": {
+        "en": "Decide later, and there may be no time left for the tests a device needs before it may be sold in the EU.",
+        "nl": "Besluit je later, dan is er misschien geen tijd meer voor de keuringen die een apparaat nodig heeft voor verkoop in de EU."
+      },
+      "due": "2027-06-30",
+      "when": "By 30 June 2027: Go or no-go on selling the Purser Key (CRA class, RED, conformity route)",
+      "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
+    },
+    {
+      "id": "law:2027-07-10",
+      "kind": "law",
+      "title": {
+        "en": "Check whether the money-laundering rules reach Purser",
+        "nl": "Ga na of de witwasregels voor Purser gaan gelden"
+      },
+      "miss": {
+        "en": "If they do and you missed it, Purser would have duties to check its customers that it does not carry out.",
+        "nl": "Gelden ze en heb je dat gemist, dan heeft Purser plichten om klanten te controleren die het niet nakomt."
+      },
+      "due": "2027-07-10",
+      "when": "10 July 2027: Check again whether anything Purser does by then makes it an obliged entity under the AMLR",
+      "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
+    },
+    {
+      "id": "law:2027-12-11",
+      "kind": "law",
+      "title": {
+        "en": "Have the EU product papers ready",
+        "nl": "Zorg dat de EU-productpapieren klaar zijn"
+      },
+      "miss": {
+        "en": "From this day software and devices without them may not be put on the EU market (the Cyber Resilience Act).",
+        "nl": "Vanaf deze dag mogen software en apparaten zonder die papieren niet op de EU-markt komen (de Cyber Resilience Act)."
+      },
+      "due": "2027-12-11",
+      "when": "11 December 2027: CRA product rules: conformity assessment, technical documentation and CE marking for anything placed on the market from then",
+      "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
+    },
+    {
+      "id": "law:2030-07-01",
+      "kind": "law",
+      "title": {
+        "en": "Send Purser's own invoices as e-invoices",
+        "nl": "Stuur Pursers eigen facturen als e-factuur"
+      },
+      "miss": {
+        "en": "After this day an ordinary PDF is no longer a valid invoice between businesses in two EU countries.",
+        "nl": "Na deze dag is een gewone pdf geen geldige factuur meer tussen bedrijven in twee EU-landen."
+      },
+      "due": "2030-07-01",
+      "when": "Before 1 July 2030: E-invoicing in EN 16931 for Purser's own invoices and for what Purser Cloud sends",
+      "source": "docs/compliance/regulatory-perimeter.md#owner-actions-with-deadlines"
+    },
+    {
+      "id": "access",
+      "kind": "access",
+      "title": {
+        "en": "Review who has access",
+        "nl": "Loop na wie toegang heeft"
+      },
+      "due": null,
+      "when": "Every quarter; no review is recorded yet",
+      "source": "docs/security/access-recertification.md"
+    },
+    {
+      "id": "key:undated",
+      "kind": "key",
+      "title": {
+        "en": "Write down when each key was last set",
+        "nl": "Schrijf op wanneer elke sleutel is gezet"
+      },
+      "due": null,
+      "when": "94 keys have a longest life and no date they were set on",
+      "source": "docs/security/key-management.md#when-each-was-last-set"
+    },
+    {
+      "id": "review:docs/compliance/ai-literacy-record.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: AI literacy record",
+        "nl": "Lees opnieuw: AI literacy record"
+      },
+      "due": null,
+      "when": "Yearly, and when a model, an agent or a role changes",
+      "source": "docs/compliance/ai-literacy-record.md"
+    },
+    {
+      "id": "review:docs/compliance/dpia-purser-cloud.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: DPIA: Purser Cloud as a whole",
+        "nl": "Lees opnieuw: DPIA: Purser Cloud as a whole"
+      },
+      "due": null,
+      "when": "Before any real company's data, and on any change of a store, a provider or a flow",
+      "source": "docs/compliance/dpia-purser-cloud.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/algemene-voorwaarden.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Algemene voorwaarden: een sjabloon",
+        "nl": "Lees opnieuw: Algemene voorwaarden: een sjabloon"
+      },
+      "due": null,
+      "when": "Before Purser Cloud is offered outside a written pilot",
+      "source": "docs/compliance/templates/algemene-voorwaarden.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/pilot-agreement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Pilot agreement: a template",
+        "nl": "Lees opnieuw: Pilot agreement: a template"
+      },
+      "due": null,
+      "when": "Before it is offered to anyone",
+      "source": "docs/compliance/templates/pilot-agreement.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/pilotovereenkomst.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Pilotovereenkomst: een sjabloon",
+        "nl": "Lees opnieuw: Pilotovereenkomst: een sjabloon"
+      },
+      "due": null,
+      "when": "Before it is offered to anyone",
+      "source": "docs/compliance/templates/pilotovereenkomst.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/service-levels.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Service level statement",
+        "nl": "Lees opnieuw: Service level statement"
+      },
+      "due": null,
+      "when": "When a paid plan is offered",
+      "source": "docs/compliance/templates/service-levels.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/serviceniveau.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Verklaring over het serviceniveau",
+        "nl": "Lees opnieuw: Verklaring over het serviceniveau"
+      },
+      "due": null,
+      "when": "When a paid plan is offered",
+      "source": "docs/compliance/templates/serviceniveau.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/subprocessor-changes.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Subprocessor change log",
+        "nl": "Lees opnieuw: Subprocessor change log"
+      },
+      "due": null,
+      "when": "With every change to the third-party register",
+      "source": "docs/compliance/templates/subprocessor-changes.md"
+    },
+    {
+      "id": "review:docs/compliance/templates/terms-of-service.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Terms of service: a template",
+        "nl": "Lees opnieuw: Terms of service: a template"
+      },
+      "due": null,
+      "when": "Before Purser Cloud is offered outside a written pilot",
+      "source": "docs/compliance/templates/terms-of-service.md"
+    },
+    {
+      "id": "review:docs/compliance/vendor-questionnaire.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Vendor security questionnaire: Purser's answers",
+        "nl": "Lees opnieuw: Vendor security questionnaire: Purser's answers"
+      },
+      "due": null,
+      "when": "With each release, and before it is sent to a prospect",
+      "source": "docs/compliance/vendor-questionnaire.md"
+    },
+    {
+      "id": "task:dnb_afm",
+      "kind": "task",
+      "title": {
+        "en": "Ask DNB and AFM your free question",
+        "nl": "Stel DNB en AFM je gratis vraag"
+      },
+      "miss": {
+        "en": "Their answer decides which way of paying may start first. The page is written; you read it and send it.",
+        "nl": "Hun antwoord bepaalt welke manier van betalen het eerst mag. De pagina ligt klaar; jij leest en verstuurt hem."
+      },
+      "due": null,
+      "when": "Which way of paying can start first with real money",
+      "source": "docs/compliance/innovationhub.md"
+    },
+    {
+      "id": "task:lawyer",
+      "kind": "task",
+      "title": {
+        "en": "Send the pilot texts to a lawyer",
+        "nl": "Stuur de pilotteksten naar een advocaat"
+      },
+      "miss": {
+        "en": "Until a lawyer has read them, no company may put a real invoice in. This can take weeks, so start now.",
+        "nl": "Tot een advocaat ze heeft gelezen, mag geen bedrijf er een echte factuur in doen. Dit kan weken duren, dus begin nu."
+      },
+      "due": null,
+      "when": "No real invoice may go into a pilot before the agreement and the data agreement are read",
+      "source": "docs/compliance/regulatory-perimeter.md#tasks-without-a-date"
+    }
+  ]
+}

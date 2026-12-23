@@ -52,7 +52,7 @@ describe("the SLO view is the company's own (money-path review)", () => {
       if (!p.ok) throw new Error(p.reason);
       const t = (await a.terms(p.proposal.id))!;
       const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-      await a.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true });
+      await a.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_carla", hold: true });
       await a.paySigned(p.proposal.id, t.terms as unknown as Record<string, unknown>, credential);
       expect((await a.moneySlo()).approval_correctness).toMatchObject({ executed: 1, correct: 1, misses: [] });
       expect((await b.moneySlo()).approval_correctness).toMatchObject({ executed: 0, correct: 0, misses: [] });

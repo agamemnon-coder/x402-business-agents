@@ -8,7 +8,7 @@
 //   an IBAN, however written       → …3000                    its last four, as Purser shows an account everywhere
 //   a payment card number (Luhn)   → [card]
 //   an e-mail address              → [address]@example.com    the domain stays (a lookalike domain is a fraud signal)
-//   an international phone number  → [phone]
+//   an international phone number  → [phone]              (and a Dutch one without a +, where a task asks for it)
 //
 // A task that needs an account is the one exception: the invoice reader reads the account a supplier printed, to check
 // it against the one on file (src/claude/reader.ts; its document goes as the supplier sent it). It is named below with
@@ -24,6 +24,22 @@ const CARD = /(?<![\d.,])\d(?:[ -]?\d){12,18}(?![\d])/g;
 /** A phone number written internationally: a + and a country code, 8 to 15 digits in all. */
 const PHONE = /(?<![\w+])\+\d(?:[\s().-]?\d){7,14}(?![\d])/g;
 
+/**
+ * A Dutch number written at home, without a + (22 Dec 2026, only where a task asks for it: `phones: "dutch"`): "06 1234 5678",
+ * "0118-123456", "(020) 123 45 67", "0031 6 12345678". Ten digits from 0 are also an invoice number, a date with an hour
+ * or a part of an IBAN, so the words before it and its shape decide.
+ */
+const DUTCH = /(?<![\w+.,/-])(?<!\d )(?<!\b[A-Z]{4} )(?:0031(?:[ -]?\(0\))?(?:[ -]?\d){9}|\(?0[1-9](?:\)?[ .-]?\d){8})(?![ -]?\d)(?![.,]\d)/g;
+const CALLED = /(?:tel|phone|bel|mobiel|mobile|gsm|call|whatsapp)[\p{L}.]*(?:\s*(?:nr|no|op|us|ons|on|at)\.?)*[\s:]*$/iu, NUMBERED = /(?:factuur|invoice|inv|fact|order|klant|bon|ref|nummer|number|nr|no)[\p{L}.]*[\s:#]*$/iu;
+function dutchPhones(text: string): string {
+  return text.replace(DUTCH, (m, at: number) => {
+    const before = text.slice(Math.max(0, at - 30), at);
+    if (CALLED.test(before)) return "[phone]";
+    if (NUMBERED.test(before) || /^\d\d[.-]\d\d[.-](?:19|20)\d\d/.test(m)) return m;
+    return /^(?:0031|\(|06|0\d{2,3}[ -])/.test(m) ? "[phone]" : m;
+  });
+}
+
 function luhn(digits: string): boolean {
   let sum = 0;
   for (let i = 0; i < digits.length; i++) {
@@ -37,6 +53,8 @@ function luhn(digits: string): boolean {
 export interface MinimiseOptions {
   /** "keep": the task's need is the account itself (the invoice reader). Secrets, cards, addresses and phones still go. */
   accounts?: "keep";
+  /** "dutch": also a phone number written without a +. For a company's own page (src/growth/agents.ts); no other task asks for it. */
+  phones?: "dutch";
 }
 
 /** One text as a model may see it. */
@@ -45,7 +63,8 @@ export function minimiseForModel(text: string, o: MinimiseOptions = {}): string 
   if (o.accounts !== "keep") out = accountsMasked(out);
   out = out.replace(CARD, (m) => { const d = m.replace(/\D/g, ""); return d.length >= 13 && d.length <= 19 && luhn(d) ? "[card]" : m; });
   out = out.replace(EMAIL, (_m, domain: string) => `[address]@${domain}`);
-  return out.replace(PHONE, "[phone]");
+  out = out.replace(PHONE, "[phone]");
+  return o.phones === "dutch" ? dutchPhones(out) : out;
 }
 
 /** Keys whose strings are not prompt text: a file's base64, a media type, an id, a tool's name. */
@@ -89,4 +108,13 @@ export const MODEL_CALL_SITES: Readonly<Record<string, string>> = {
   "scripts/codemode-tokens.ts": "counts the tokens of Purser's own fixed tool definitions (count_tokens): no company data, no person",
   // 21 Dec 2026: the base URL's helper names the Messages API's paths in its comments; it sends nothing itself.
   "src/lib/anthropicBase.ts": "gives the base URL (Anthropic's API or the owner's AI Gateway) and names the Messages API's paths only in its comments; sends no prompt",
+};
+
+/**
+ * Every file that calls a Cloudflare Workers AI model (the binding's run method, the fallback hop (c) of ./aiChain.ts), held
+ * to the same rule (21 Dec 2026). test/model-minimise.test.ts fails on a call site not listed here, and on one listed
+ * as minimised that does not use this module.
+ */
+export const WORKERS_AI_CALL_SITES: Readonly<Record<string, string>> = {
+  "cloud/src/ask/fallback.ts": "minimised (Ask Purser's fallback model: the system prompt and every turn, tool answers included)",
 };

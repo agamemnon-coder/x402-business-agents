@@ -1,5 +1,5 @@
 // The site's globe (26 Nov, Max: "make the globe a deliberate hero object"), one module the site (/business) and Purser
-// Cloud's sign-in (cloud/src/signInLook.ts) both mount: an orthographic Earth on a 2D canvas, north up and tilted a
+// Cloud's Overview (cloud/src/consoleOverviewPlus.ts) both mount: an orthographic Earth on a 2D canvas, north up and tilted a
 // little toward the viewer; a lit body, a fine graticule, the land as an even field of crisp dots shaded by the light
 // and by depth (smaller and fainter toward the rim), an atmosphere and a lit rim; it turns slowly to and fro. The
 // company's place pulses green; thin arcs rise from it to the other places, a light running along each; every place has
@@ -142,7 +142,7 @@ const off = (o: GlobeOptions, js: string) => (o.console ? "" : js);
 /** The console's label: small mono capitals beside the place, a hairline leader to it, no plate. */
 const CONSOLE_LABEL = `        if (fit) { placed.push([lx, ly, w]);
           var lx0 = out ? lx : lx + w - 4; g.strokeStyle = "rgba(" + rgb + ",.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(vx + (out ? 5 : -5), vy); g.lineTo(lx0 + (out ? 2 : 2), ly); g.stroke();
-          g.fillStyle = lite ? "#1d2d47" : "rgba(226,236,250,.92)"; g.fillText(P[2].toUpperCase(), out ? lx + 6 : lx, ly + 0.5); }
+          g.fillStyle = lite ? "#132536" : "rgba(226,236,250,.92)"; g.fillText(P[2].toUpperCase(), out ? lx + 6 : lx, ly + 0.5); }
 `;
 /** The console's ring (see GlobeOptions.console): endpoints by scope and service, the arcs to them, the refusals. */
 const ORBIT_JS = `    // The operations console: the live connections as arcs to a ring of endpoints, placed by scope and service (nothing is
@@ -150,8 +150,8 @@ const ORBIT_JS = `    // The operations console: the live connections as arcs to
     if (OREL) { var os2 = OREL.getAttribute("data-orbit") || ""; if (os2 !== orbS) { orbS = os2; try { var nv = JSON.parse(os2); ORB = nv && Array.isArray(nv.ends) && Array.isArray(nv.refused) ? nv : null; } catch (e) { ORB = null; } } }
     var odt = orbT ? Math.min(0.1, (now - orbT) / 1000) : 0; orbT = now; var oe = still ? 1 : 1 - Math.exp(-odt * 5);
     var OR = R * 1.36, SH = R * 1.13, TAU = Math.PI * 2, mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
-    g.lineWidth = 1; g.strokeStyle = "rgba(124,196,255,.18)"; g.beginPath(); g.arc(cx, cy, OR, 0, TAU); g.stroke();
-    g.strokeStyle = "rgba(124,196,255,.2)"; g.beginPath(); for (var tk = 0; tk < 72; tk++) { var ta = tk * TAU / 72, tl = tk % 6 ? 3 : 7; g.moveTo(cx + Math.cos(ta) * OR, cy + Math.sin(ta) * OR); g.lineTo(cx + Math.cos(ta) * (OR + tl), cy + Math.sin(ta) * (OR + tl)); } g.stroke();
+    g.lineWidth = 1; g.strokeStyle = "rgba(63, 208, 191,.18)"; g.beginPath(); g.arc(cx, cy, OR, 0, TAU); g.stroke();
+    g.strokeStyle = "rgba(63, 208, 191,.2)"; g.beginPath(); for (var tk = 0; tk < 72; tk++) { var ta = tk * TAU / 72, tl = tk % 6 ? 3 : 7; g.moveTo(cx + Math.cos(ta) * OR, cy + Math.sin(ta) * OR); g.lineTo(cx + Math.cos(ta) * (OR + tl), cy + Math.sin(ta) * (OR + tl)); } g.stroke();
     g.setLineDash([2, 5]); g.strokeStyle = "rgba(255,107,112,.22)"; g.beginPath(); g.arc(cx, cy, SH, Math.PI * 0.56, Math.PI * 0.94); g.stroke(); g.setLineDash([]);
     g.textBaseline = "middle";
     if (!ORB) { g.font = "500 10px " + mono; g.fillStyle = "rgba(214,226,246,.45)"; g.textAlign = "center"; g.fillText("CONNECTIONS NOT READ", cx, cy + OR + 22); g.textAlign = "start"; }
@@ -172,8 +172,8 @@ const ORBIT_JS = `    // The operations console: the live connections as arcs to
         g.globalAlpha = 1; });
       groups.forEach(function (gr) { var a0 = E[gr.i0].ta, a1 = E[gr.i0 + gr.n - 1].ta, am = (a0 + a1) / 2, rr = OR + 24, lx = 0, ly = 0, gt = (gr.s + " · " + gr.v).toUpperCase() + "  " + gr.n, al = Math.cos(am) >= 0.2 ? "left" : Math.cos(am) <= -0.2 ? "right" : "center";
         g.font = "500 10px " + mono; for (var tr = 0; tr < 6; tr++, rr += 13) { lx = cx + Math.cos(am) * rr; ly = cy + Math.sin(am) * rr; if (free(lx, ly, g.measureText(gt).width, al)) break; }
-        g.strokeStyle = "rgba(124,196,255,.35)"; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, OR + 11, a0 - step * 0.35, a1 + step * 0.35); g.stroke();
-        g.fillStyle = gr.s === "internet" ? "rgba(198,226,255,.88)" : "rgba(160,236,222,.88)"; g.textAlign = al; g.fillText(gt, lx, ly); });
+        g.strokeStyle = "rgba(63, 208, 191,.35)"; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, OR + 11, a0 - step * 0.35, a1 + step * 0.35); g.stroke();
+        g.fillStyle = gr.s === "internet" ? "rgba(226, 234, 236,.88)" : "rgba(160,236,222,.88)"; g.textAlign = al; g.fillText(gt, lx, ly); });
       var Rf = ORB.refused.slice(0, 6), B0 = Math.PI * 0.6, B1 = Math.PI * 0.9;
       Rf.forEach(function (x, i) { var key = "r" + x.k; seenK[key] = 1; var ta = Rf.length > 1 ? B0 + (B1 - B0) * i / (Rf.length - 1) : (B0 + B1) / 2; if (OA[key] === undefined) OA[key] = { a: ta, f: 0 }; var s0 = OA[key]; s0.a += (ta - s0.a) * oe; s0.f += (1 - s0.f) * oe;
         var a = s0.a, ca = Math.cos(a), sa = Math.sin(a), per = Math.max(1.1, 7 / Math.log(2 + x.n)), ph = still ? 0.5 : ((el / 1000 + i * 0.61) % per) / per;
@@ -257,7 +257,7 @@ export const globeScript = (o: GlobeOptions): string => `
     if (HOR) { // a horizon: the body is the page's own ground, lit a little at the top, so the glow behind it reads as light from beyond the limb
       var b0 = bg || (lite ? [247, 246, 251] : [8, 10, 18]), mix = function (k) { return "rgba(" + [0, 1, 2].map(function (i) { return Math.round(b0[i] + (ink[i] - b0[i]) * k); }).join(",") + ",1)"; };
       body = g.createLinearGradient(0, cy - R, 0, cy - R + Math.min(H, R)); body.addColorStop(0, mix(lite ? 0.1 : 0.16)); body.addColorStop(0.3, mix(lite ? 0.03 : 0.05)); body.addColorStop(1, mix(0));
-    } else { body = g.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.05, cx, cy, R * 1.02); body.addColorStop(0, lite ? "rgba(255,255,255,1)" : "rgba(34,56,92,1)"); body.addColorStop(0.7, lite ? "rgba(238,244,253,1)" : "rgba(13,22,36,1)"); body.addColorStop(1, lite ? "rgba(219,231,251,1)" : "rgba(8,8,22,1)"); }
+    } else { body = g.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.05, cx, cy, R * 1.02); body.addColorStop(0, lite ? "rgba(255,255,255,1)" : "rgba(19, 37, 54,1)"); body.addColorStop(0.7, lite ? "rgba(238,244,253,1)" : "rgba(13,22,36,1)"); body.addColorStop(1, lite ? "rgba(219,231,251,1)" : "rgba(8,8,22,1)"); }
     grid = g.createRadialGradient(cx, cy, 0, cx, cy, R); grid.addColorStop(0, col + (lite ? ".26)" : ".22)")); grid.addColorStop(0.8, col + (lite ? ".14)" : ".12)")); grid.addColorStop(1, col + ".03)");
     if (HOR) { rim = g.createRadialGradient(cx, cy - R, 0, cx, cy - R, Math.max(W, H) * 0.7); rim.addColorStop(0, lite ? "rgba(255,255,255,.95)" : "rgba(230,240,255,.95)"); rim.addColorStop(0.25, col + (lite ? ".7)" : ".75)")); rim.addColorStop(1, col + "0)"); }
     else { rim = g.createLinearGradient(cx - R, cy - R, cx + R * 0.6, cy + R); rim.addColorStop(0, col + (lite ? ".7)" : ".95)")); rim.addColorStop(0.5, col + ".08)"); rim.addColorStop(1, col + ".3)"); }
@@ -299,13 +299,13 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
       var s = (wide ? 0.95 : 0.75) * (0.5 + 0.5 * z);
       bk[(nt > 0.5 ? 32 : !lite && lit > 0.8 ? 16 : 0) + (a >= 1 ? 15 : (a * 16) | 0)].push(cx - v[0] * R - s, cy - v[1] * R - s, s * 2);
     }
-    for (q = 0; q < 48; q++) { var B = bk[q]; if (!B.length) continue; g.fillStyle = (q >= 32 ? (lite ? "rgba(62,96,150," : "rgba(118,126,226,") : q >= 16 ? "rgba(236,243,255," : (lite ? "rgba(" + Math.round(ink[0] * 0.62) + "," + Math.round(ink[1] * 0.5) + "," + Math.round(ink[2] * 0.85) + "," : col)) + (((q & 15) + 0.5) / 16).toFixed(3) + ")"; g.beginPath();
+    for (q = 0; q < 48; q++) { var B = bk[q]; if (!B.length) continue; g.fillStyle = (q >= 32 ? (lite ? "rgba(0, 127, 120," : "rgba(63, 208, 191,") : q >= 16 ? "rgba(236,243,255," : (lite ? "rgba(" + Math.round(ink[0] * 0.62) + "," + Math.round(ink[1] * 0.5) + "," + Math.round(ink[2] * 0.85) + "," : col)) + (((q & 15) + 0.5) / 16).toFixed(3) + ")"; g.beginPath();
       for (var j = 0; j < B.length; j += 3) g.rect(B[j], B[j + 1], B[j + 2], B[j + 2]); g.fill(); }
     // The cities' lights on the night side: small and warm.
     for (i = 0; i < CITY.length; i++) { var C = CITY[i], cn = night(C[0] * sunV[0] + C[1] * sunV[1] + C[2] * sunV[2]); v = view(C, cr, sr); if (cn < 0.3 || v[2] < 0.08) continue;
       var lx2 = cx - v[0] * R, ly2 = cy - v[1] * R, f2 = cn * Math.min(1, v[2] * 3); if (ly2 > H + 4) continue;
-      g.fillStyle = (SIG${o.console ? " || true" : ""} ? "rgba(124,196,255," : "rgba(255,170,90,") + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
-      g.fillStyle = (lite ? "rgba(217,119,6," : SIG${o.console ? " || true" : ""} ? "rgba(198,226,255," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = (SIG${o.console ? " || true" : ""} ? "rgba(63, 208, 191," : "rgba(255,170,90,") + (0.16 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 4 : 2.6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = (lite ? "rgba(217,119,6," : SIG${o.console ? " || true" : ""} ? "rgba(226, 234, 236," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
     // Signals (the opening screen): a meridian sweeping across the disc, and the land dots near it glinting as it passes.
     if (SIG && !still) {
       var sw = (el % 9000) / 9000, sx = cx + (sw * 2.4 - 1.2) * R;
@@ -317,7 +317,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
       // A few dots glint at random, seeded by the second, so they move without a timer of their own.
       var seed = Math.floor(el / 700) * 7919;
       for (var tw = 0; tw < 14; tw++) { seed = (seed * 16807 + 11) % 2147483647; var pt = pts[seed % pts.length]; v = view(pt, cr, sr); if (v[2] <= 0.15) continue;
-        var ph = ((el % 700) / 700), gx2 = cx - v[0] * R, gy2 = cy - v[1] * R; g.fillStyle = "rgba(168,198,255," + (0.85 * Math.sin(Math.PI * ph)).toFixed(3) + ")"; g.beginPath(); g.arc(gx2, gy2, 1.6, 0, Math.PI * 2); g.fill(); }
+        var ph = ((el % 700) / 700), gx2 = cx - v[0] * R, gy2 = cy - v[1] * R; g.fillStyle = "rgba(63, 208, 191," + (0.85 * Math.sin(Math.PI * ph)).toFixed(3) + ")"; g.beginPath(); g.arc(gx2, gy2, 1.6, 0, Math.PI * 2); g.fill(); }
     }
     g.strokeStyle = rim; g.lineWidth = HOR ? 1.6 : wide ? 1.4 : 1; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
     // The arcs: drawn where they are in front of the globe or off its disc, a light running along each.
@@ -333,7 +333,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
         var dim = ok && under(X, Y);
         if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (LIVE ? acol : t < 0.5 ? green : vio) + "," + ((LIVE && ast === "unknown" ? 0.35 : 0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
         prev = [X, Y, ok, dim];
-        if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(81,140,235,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
+        if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(0, 127, 120,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
         // Signals: two more lights out, one coming back, each with a fading tail.
         if (SIG && run >= 0 && ok && !dim) { var tpos = i / (arc.length - 1), stp = 1 / (arc.length - 1), runs = [(run + 0.33) % 1, (run + 0.66) % 1, 1 - run];
           for (var rr = 0; rr < runs.length; rr++) for (var tl = 0; tl < 6; tl++) { var at2 = rr === 2 ? runs[rr] + tl * stp : runs[rr] - tl * stp; if (Math.abs(tpos - at2) < 0.5 * stp) { g.fillStyle = "rgba(" + (rr === 2 ? "94,234,212" : "255,255,255") + "," + (0.9 * (1 - tl / 6)).toFixed(3) + ")"; g.beginPath(); g.arc(X, Y, (wide ? 2 : 1.4) * (1 - tl / 9), 0, Math.PI * 2); g.fill(); } } }
@@ -342,7 +342,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
     if (ARCL && ARCS.length && R >= 120) { v = view(ARCS[0][24], cr, sr); if (v[2] > 0 || Math.hypot(v[0], v[1]) > 1) { var ax = cx - v[0] * R, ay = cy - v[1] * R - 12, aw = 0, clear = true;
       g.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace"; aw = g.measureText(ARCL).width;
       for (var t2 = 0; t2 < txt.length; t2++) { var T2 = txt[t2]; if (ax - aw / 2 < T2[2] && ax + aw / 2 > T2[0] && ay - 8 < T2[3] && ay + 8 > T2[1]) clear = false; }
-      if (clear) { g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = lite ? "rgba(48,76,120,.75)" : "rgba(214,230,255,.72)"; g.fillText(ARCL, ax, ay); g.textAlign = "start"; } } }
+      if (clear) { g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = lite ? "rgba(19, 37, 54,.75)" : "rgba(226, 234, 236,.72)"; g.fillText(ARCL, ax, ay); g.textAlign = "start"; } } }
     // The links: a thin curve from the first green place to each element named, a light running along each.
     if (O && lk.length) { v = view(unit(O[0], O[1]), cr, sr); if (v[2] > 0.06) { var ox = cx - v[0] * R, oy = cy - v[1] * R;
       for (var n2 = 0; n2 < lk.length; n2++) { var Q = lk[n2], mx = (ox + Q[0]) / 2, my = (oy + Q[1]) / 2 - Math.abs(Q[0] - ox) * 0.22 - (Q[1] - oy) * 0.15, lg = g.createLinearGradient(ox, oy, Q[0], Q[1]);
@@ -374,7 +374,7 @@ ${off(o, "    g.fillStyle = at; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, Math.PI
 ${o.console ? CONSOLE_LABEL : `        if (fit) { placed.push([lx, ly, w]);
           g.fillStyle = lite ? "rgba(255,255,255,.92)" : "rgba(12,20,34,.82)"; g.strokeStyle = "rgba(" + rgb + ",.45)"; g.lineWidth = 1; g.beginPath();
           if (g.roundRect) g.roundRect(lx + 0.5, ly - 10.5, w - 1, 21, 10.5); else g.rect(lx + 0.5, ly - 10.5, w - 1, 21); g.fill(); g.stroke();
-          g.fillStyle = lite ? "#1d2d47" : "rgba(239,245,255,.96)"; g.fillText(P[2], lx + 8, ly + 0.5); }
+          g.fillStyle = lite ? "#132536" : "rgba(239,245,255,.96)"; g.fillText(P[2], lx + 8, ly + 0.5); }
 `}      }
       g.globalAlpha = 1;
     }

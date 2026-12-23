@@ -6,6 +6,7 @@
 // than the threshold, every further lowering needs two. Test money only, no network.
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { fourEyes } from "../src/policy/fourEyes.js";
 import { POLICY_SOD_KEY, SOD_FLOOR_WINDOW_DAYS, sodChanges } from "../src/policy/policySod.js";
@@ -25,7 +26,7 @@ describe("a reserve floor walked down in steps (runner finding 4)", () => {
       executePolicyChange(db, p.proposal_id, NOW);
     };
     // No passkey enrolled: the command line's typed hash approves, as in the red team's world.
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '1000.00', ?)").run(POLICY_SOD_KEY, NOW.toISOString());
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('eur_floor', '5000.00', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(NOW.toISOString());
     const cli = cliOf(db);
@@ -40,7 +41,7 @@ describe("a reserve floor walked down in steps (runner finding 4)", () => {
 
   let db: DB;
   beforeEach(() => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     testPasskey(db, "max", day(-365));
     testPasskey(db, "anna", day(-365));
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '1000.00', ?)").run(POLICY_SOD_KEY, NOW.toISOString());

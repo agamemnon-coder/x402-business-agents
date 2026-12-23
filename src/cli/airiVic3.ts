@@ -69,17 +69,17 @@ if (cmd === "dry") {
     const { runVic3, standInClaude } = await import("../airi/vic3.js");
     const { openDb } = await import("../db/open.js");
     const { StandInAiriClient, StandInCheckout } = await import("../airi/standIn.js");
-    const { decide } = await import("../policy/approvals.js");
+    const { drillPasskey } = await import("../e2e/drillPasskey.js");
     const db = openDb();
+    const standIn = await drillPasskey(db, "dry-run stand-in (not the CFO)"); // a software passkey in the dry run's own new ledger
     const log = makeLog("STAND-IN  ");
     const rec = await runVic3({
       variant, ready: async (step, what) => log(`READY ${step}    (STAND-IN: no wait; live, the conductor waits here for Enter: ${what})`),
       db, mode: "dry", airi: new StandInAiriClient(), checkout: new StandInCheckout(), claude: standInClaude(), log, tmpRoot: dir, sleep: async () => {},
       showPasskeyUrl: (_url, i) => log(`AIRI TAP   ${i.actionId} (STAND-IN: a stand-in link, not printed; no tap needed)`),
       awaitCfo: async (id) => {
-        const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
         log(`FACE ID    (STAND-IN: a stand-in approval of ${id}, not the CFO's Face ID)`);
-        decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not the CFO)", method: "cli" });
+        await standIn(db, id);
         return (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
       },
     });

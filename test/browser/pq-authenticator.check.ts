@@ -50,7 +50,7 @@ const ctx = await launch("profile-a");
 const errors: string[] = [];
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push(String(e)));
-await page.goto(`${origin}/try?v=1`);
+await page.goto(`${origin}/try/full?v=1`);
 ok(await page.evaluate(() => (window as { __purserPq?: boolean }).__purserPq === true), "the extension's wrapper is on Purser's page (localhost is on the allow list)");
 await virtualAuthenticator(ctx, page, false);
 await page.evaluate(pageApi(cloud.session));
@@ -119,7 +119,7 @@ await shot(win, "5-refused-mismatch");
 
 // 5. An origin not on the allow list (127.0.0.1 is not localhost): no wrapper, and the extension is never asked.
 const other = await ctx.newPage();
-await other.goto(`http://127.0.0.1:${cloud.port}/try?v=1`);
+await other.goto(`http://127.0.0.1:${cloud.port}/try/full?v=1`);
 ok(await other.evaluate(() => (window as { __purserPq?: boolean }).__purserPq === undefined), "an origin not on the allow list gets no wrapper: navigator.credentials is the browser's own");
 const before = (await win.locator("#title").innerText());
 const elsewhere = await other.evaluate(async (id) => {
@@ -134,7 +134,7 @@ await ctx.close();
 // 6. A wrong PIN does not unlock (a second profile, set up with a PIN only: the weaker fallback).
 const ctx2 = await launch("profile-b");
 const p2 = await ctx2.newPage();
-await p2.goto(`${origin}/try?v=1`);
+await p2.goto(`${origin}/try/full?v=1`);
 await p2.evaluate(PQ_LEG_PAGE_JS);
 const made = p2.evaluate(async () => {
   const c = await navigator.credentials.create({ publicKey: { rp: { id: "localhost", name: "Purser" }, user: { id: new Uint8Array([1, 2, 3]), name: "pin test", displayName: "pin test" }, challenge: crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams: [{ type: "public-key", alg: -49 }], extensions: { purserPqLeg: { partner_credential_id: "hardware-key-id-0001" } } as AuthenticationExtensionsClientInputs } }) as PublicKeyCredential;

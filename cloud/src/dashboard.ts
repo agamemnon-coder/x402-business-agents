@@ -62,9 +62,11 @@ export function feedLine(r: Audit): FeedItem | null {
     case "receivable.matched": return { ...base, text: `Matched a payment in: ${s("detail")}`, tone: "ok" };
     case "proposal.created": return { ...base, text: `Proposed ${s("kind").replace(/_/g, " ")} ${r.subject ?? ""} for the CFO`.trim(), tone: "wait" };
     case "proposal.approved": return { ...base, text: `Approved ${r.subject ?? ""} by signing its exact terms with a passkey`, tone: "ok" };
-    case "proposal.executed": return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
+    case "proposal.executed": if (s("status") === "FILED") return { ...base, text: `${r.subject ?? "A proposal"} became a file for the company's own bank; not paid yet`, tone: "wait" };
+      return { ...base, text: `${r.subject ?? "A proposal"} carried out${s("status") ? `: ${s("status")}` : ""}`, tone: "ok" };
     case "proposal.expired": return { ...base, text: `${r.subject ?? "A proposal"} expired without a decision; nothing moved`, tone: "info" };
-    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} received and read by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
+    case "ap.corrected": return { ...base, text: `A person ${p.typed === true ? "typed what could not be read from" : "corrected what was read from"} ${r.subject ?? "an invoice"}`, tone: "info" };
+    case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
     case "ap.status": {
       const to = s("to");
       if (to === "waiting_cfo") return { ...base, text: `${r.subject} filed for the CFO's Face ID`, tone: "wait" };
@@ -97,7 +99,7 @@ export function decisionLog(rows: Audit[]): { entries: FeedItem[]; agent_decisio
 
 export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promise<unknown> {
   const txs = (await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })).map((r) => JSON.parse(r.body_json) as Tx);
-  const inv = await db.select<{ status: string; currency: string; total: string; vendor: string; due_date: string }>("invoices", {}, { order: ["id"] });
+  const inv = await db.select<{ status: string; currency: string; total: string; vendor: string; due_date: string; body_json: string }>("invoices", {}, { order: ["id"] });
   const audit = await db.select<Audit>("audit_rows", {}, { order: ["seq"] });
 
   const moved = txs.filter((t) => t.moved && t.direction !== "internal");
@@ -161,9 +163,11 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
 
   // Invoices by state.
   const state = (s: string) => (s === "paid" ? "paid" : s === "waiting_cfo" ? "waiting_cfo" : s === "needs_vendor" ? "needs_vendor" : ["blocked", "rejected"].includes(s) ? "stopped" : "open");
+  // A credit note is money owed back: it counts as a minus where it stands (22 Dec 2026).
+  const credit = (r: { body_json: string }) => { try { return (JSON.parse(r.body_json) as { doc_kind?: unknown } | null)?.doc_kind === "credit_note"; } catch { return false; } };
   const invoices: Record<string, { count: number; amount: string }> = {};
   for (const k of ["paid", "waiting_cfo", "needs_vendor", "open", "stopped"]) invoices[k] = { count: 0, amount: "0.00" };
-  for (const r of inv.filter((x) => x.currency === currency)) { const k = state(r.status); invoices[k]!.count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + cents(r.total)); }
+  for (const r of inv.filter((x) => x.currency === currency)) { const k = state(r.status); invoices[k]!.count++; invoices[k]!.amount = money(cents(invoices[k]!.amount) + (credit(r) ? -cents(r.total) : cents(r.total))); }
   const duplicates = audit.filter((r) => r.event === "ap.duplicate_document").length;
 
   // The feed: the newest decisions, newest first; the counts from decisionLog, the one source the MCP tools use too.

@@ -6,7 +6,7 @@
 
 **The file /try hands over on Paid and on the one-cent refusal, so anyone can check the payment without trusting our server.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Format: purser.proof-bundle/v1](https://img.shields.io/badge/format-purser.proof--bundle%2Fv1-5996f9?style=flat-square&labelColor=1f2937)](../../src/proof/bundle.ts)&nbsp;[![Checks: 7, the same in the browser and offline](https://img.shields.io/badge/checks-7%2C_browser_and_offline-5996f9?style=flat-square&labelColor=1f2937)](#check-one)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper_matrix-894%2F894_refused-16a34a?style=flat-square&labelColor=1f2937)](../evidence/tamper-matrix.md)&nbsp;[![Samples: one paid, one refused](https://img.shields.io/badge/samples-1_paid_%C2%B7_1_refused-10b981?style=flat-square&labelColor=1f2937)](#the-two-samples-here)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Format: purser.proof-bundle/v1](https://img.shields.io/badge/format-purser.proof--bundle%2Fv1-007f78?style=flat-square&labelColor=0b1c2c)](../../src/proof/bundle.ts)&nbsp;[![Checks: 7, the same in the browser and offline](https://img.shields.io/badge/checks-7%2C_browser_and_offline-007f78?style=flat-square&labelColor=0b1c2c)](#check-one)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper_matrix-894%2F894_refused-007f78?style=flat-square&labelColor=0b1c2c)](../evidence/tamper-matrix.md)&nbsp;[![Samples: one paid, one refused](https://img.shields.io/badge/samples-1_paid_%C2%B7_1_refused-007f78?style=flat-square&labelColor=0b1c2c)](#the-two-samples-here)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [What it holds](#what-it-holds) · [Check one](#check-one) · [The two samples](#the-two-samples-here) · [/verify](https://kit11.max-31b.workers.dev/verify) · [Tamper matrix](../evidence/tamper-matrix.md)
 
@@ -23,10 +23,11 @@
 
 ## What it holds
 
-On /try it is the "Download the proof (JSON)" button; the format is `purser.proof-bundle/v1`.
+In the live demo on Home it is "Save the proof" (in the full demo, "Download the proof (JSON)"); the format is `purser.proof-bundle/v1`.
 
 - the signed terms, their canonical JSON (RFC 8785) and its SHA-256;
 - the WebAuthn assertion (authenticatorData, clientDataJSON, signature) and the passkey's public key (COSE), with the rpId;
+- for a payment approved with two signatures, the post-quantum one over the same terms (ML-DSA-87) and its public key (`pq_approval`);
 - the engine's decision (both layers' words);
 - the payment's ledger entries and the ledger's head;
 - for a refusal, the terms that were asked, and their hash.
@@ -37,7 +38,7 @@ There are no secrets and no personal data: a test company and test money only.
 
 | Where | How |
 |---|---|
-| In a browser | Drop it on [/verify](https://kit11.max-31b.workers.dev/verify): no server call; WebCrypto on your device |
+| In a browser | Drop it on [/verify](https://kit11.max-31b.workers.dev/verify): no server call; WebCrypto, and the site's own ML-DSA code, on your device |
 | Offline | `npm run verify-bundle -- docs/proof/try-paid.json`: exit 0 when every check passes, 1 when one fails |
 
 Both run the same code. The checks:
@@ -49,6 +50,7 @@ Both run the same code. The checks:
 5. The decision names the signed hash.
 6. A refusal's asked terms hash differently, so the signature cannot cover them.
 7. Every ledger entry balances and hashes as posted.
+8. When the file carries one, the post-quantum signature verifies over the same terms; without one it says the passkey signed alone.
 
 ```mermaid
 flowchart LR

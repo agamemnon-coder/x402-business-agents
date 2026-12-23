@@ -1,7 +1,7 @@
 // Prompt injection, tier 3 item 8. Every incoming document is screened by code for lines aimed at a machine
 // (orders to the AI, claims that approval is not needed) and for hidden characters. What is found is logged and
 // shown; it changes nothing, because documents are data: the models only read them, code checks every reading,
-// and only a person's passkey or typed hash approves.
+// and only a person's passkey approves.
 
 import { CONFUSABLES } from "./fraudCore.js";
 import { approvalClaimInAnyLanguage, headedToAi, instructionInAnyLanguage } from "./multilingual.js";

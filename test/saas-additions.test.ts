@@ -17,6 +17,7 @@ import { PRICING, PRICING_LABEL, PRICING_LINE, PRICING_STATEMENT, euro, percentO
 import { E2E_FEE_BPS } from "../src/e2e/setup.js";
 import { ENROLMENT_TTL_MS } from "../src/passkey/ledger.js";
 import { PLATFORM_FEE_RULE } from "../src/policy/rules.js";
+import { CLOUD_PREVIEW_LINE } from "../src/ui/more.js";
 import { GUARANTEES, guaranteesHtml } from "../src/redesign/guarantees.js";
 import { PRICING_LEAD, e2eFeeRun, feeFacts, feeLine, feeRun, pricingPage } from "../src/redesign/pricing.js";
 import { proofPage } from "../src/redesign/proof.js";
@@ -173,7 +174,8 @@ describe("if the approver is unavailable (the panel's review, 12 Nov)", () => {
   const html = securityPage();
   // 21 Nov: the control cards left /security; the answer is the "When the approver is away" card's fold.
   // 21 Nov (Max: "security page is still not upgraded"): since the categories, a fold of "Approval and signatures".
-  const card = /<section class="card sc[^"]*" id="c-approval"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  // 21 Dec 2026: that subject is itself a line that opens in place; a link to #unavailable opens both (./ui.ts).
+  const card = /<details class="sc" id="c-approval"[\s\S]*?<details class="sc" id="c-limits"/.exec(html)?.[0] ?? "";
   const fold = /<details class="fold" id="unavailable"><summary>([^<]+)<\/summary><ul class="pl">([\s\S]*?)<\/ul><\/details>/.exec(card);
 
   it("docs/security.md answers both questions in at most five lines, and says plainly what is not built", () => {
@@ -232,14 +234,13 @@ describe("if the approver is unavailable (the panel's review, 12 Nov)", () => {
     expect(read("cloud/src/app.ts")).toMatch(/path: "\/v1\/users\/\{id\}\/enrolment", [^\n]*need: "admin"/);
     expect(read("cloud/src/auth.ts")).toContain(`if (ownerPasskeys > 0 && !(caller.kind === "session" && caller.role === "owner")) throw new AuthError(403, "only a signed-in owner may enrol an owner's passkey");`);
     const cloud = flat("docs/cloud.md");
-    expect(cloud).toContain("| POST /v1/users/{id}/enrolment | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |");
+    expect(cloud).toContain("| POST /v1/users/{id}/enrolment | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). A person without a passkey starts over");
     // 20 Nov (review finding 2): two platform admins, one asks and a different one approves; the check is no free text.
     expect(cloud).toContain("| POST /v1/admin/tenants/{id}/recovery | platform admin | The first of two platform admins: an owner lost their passkey. { owner_id, check }, where check is how the owner was checked out of band (video_call, in_person or phone_callback; no free text).");
     expect(cloud).toContain("| POST /v1/admin/tenants/{id}/recovery/{request}/approve | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner");
     expect(cloud).toContain("Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey.");
-    // "Built, not live": the hosted preview is private and no customer uses it.
-    // 12 Nov (jury check): one statement on Purser Cloud: the public test preview, then the console's private one.
-    expect(flat("docs/after-the-kit.md")).toContain("Its console's hosted preview exists but is private (behind an access key); no customer uses it");
+    // 12 Nov (jury check): one statement on Purser Cloud; since 22 Dec 2026 where it really runs (src/ui/more.ts).
+    expect(flat("docs/after-the-kit.md")).toContain(CLOUD_PREVIEW_LINE);
   });
 
   it("/security gives the same answer, in the doc's own lines, folded under the signature with the anchor \"unavailable\"", () => {
@@ -400,7 +401,8 @@ describe("four eyes, worded exactly (the panel's review, 12 Nov)", () => {
     if (/four eyes/i.test(metalClaims)) expect(metalClaims).toContain(FOUR_EYES_ON_CHAIN_NOTE);
     // Every page built on the site's frame says who the second approver was, in its "What's real?" lines.
     // /visa left the list in the 12 Nov merge: main's /visa says what is real of the Airi run (no second approver there).
-    for (const name of ["home", "watch", "proof", "metal", "airwallex", "claude", "trace", "runs"]) expect({ name, says: text(pages[name]!).includes(SECOND_APPROVER) }).toEqual({ name, says: true });
+    // 21 Dec 2026: not Home, which no longer plays the main run (it is the live demo, one approver) and says what that is.
+    for (const name of ["watch", "proof", "metal", "airwallex", "claude", "trace", "runs"]) expect({ name, says: text(pages[name]!).includes(SECOND_APPROVER) }).toEqual({ name, says: true });
     // On the public pages a reader reaches, every "four eyes" in the text is the on-chain run with its note, a name or
     // the control as it works (/pricing, with the Business plan's "Four-eyes approval", went on 13 Nov, evening).
     const bare: string[] = [];

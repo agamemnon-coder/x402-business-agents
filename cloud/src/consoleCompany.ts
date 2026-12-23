@@ -24,7 +24,7 @@ export const CO_WORDS = {
     left_min: "Ends in {n} min", left_h: "Ends in {h} h {m} min", left_lt1: "Ends in under a minute", guest: "Guest", session: "Session",
     // The switcher
     switch: "Switch company", this_company: "This company", open_page: "Company page", other_companies: "Signed in before on this browser",
-    sign_in_to: "Sign in to {slug}", demo_company: "Demo company", demo_sub: "Made-up data, read only", open_demo: "Open the demo company",
+    sign_in_to: "Sign in to this one", demo_company: "Demo company", demo_sub: "Made-up data, read only", open_demo: "Open the demo company",
     sign_in_co: "Sign in to your company", sign_in_sub: "With its address and your passkey",
     add_company: "Set up a new company", add_sub: "With the starter key Purser gives you", signs_out: "Switching signs you out of {name}: a session is one company's.",
     // The Company page
@@ -63,8 +63,8 @@ export const CO_WORDS = {
     tap_open: "Tik nog eens om te openen", click_open: "Klik om de lijst te openen", key_open: "Enter opent de lijst", open_tab: "Open de pagina", net_so_far: "Netto tot nu",
     left_min: "Nog {n} min", left_h: "Nog {h} u {m} min", left_lt1: "Nog minder dan een minuut", guest: "Gast", session: "Sessie",
     switch: "Ander bedrijf", this_company: "Dit bedrijf", open_page: "Bedrijfspagina", other_companies: "Eerder aangemeld in deze browser",
-    sign_in_to: "Aanmelden bij {slug}", demo_company: "Demobedrijf", demo_sub: "Verzonnen gegevens, alleen lezen", open_demo: "Open het demobedrijf",
-    sign_in_co: "Aanmelden bij je bedrijf", sign_in_sub: "Met het adres en je passkey",
+    sign_in_to: "Inloggen bij deze", demo_company: "Demobedrijf", demo_sub: "Verzonnen gegevens, alleen lezen", open_demo: "Open het demobedrijf",
+    sign_in_co: "Inloggen bij je bedrijf", sign_in_sub: "Met de bedrijfscode en je passkey",
     add_company: "Een nieuw bedrijf instellen", add_sub: "Met de startsleutel die Purser je geeft", signs_out: "Wisselen meldt je af bij {name}: een sessie hoort bij één bedrijf.",
     co_h: "Bedrijf", co_lede: "{name} in één oogopslag: profiel, geld, limieten en koppelingen, uit de eigen gegevens.",
     k_cash: "Netto kasstroom, cumulatief", k_open: "Openstaand te betalen", k_wait: "Facturen voor de CFO", k_agents: "Agents aan het werk",
@@ -92,7 +92,7 @@ export const CO_WORDS = {
     mcp_addr: "MCP-adres", rest_addr: "REST-API", your_scopes: "Deze sessie mag", keys_owner: "Sleutels maakt een eigenaar, onder Mensen en sleutels hieronder.",
     fbx_open: "Pilotdesk", fbx_h: "Pilotdesk", fbx_t_report: "Melden", fbx_t_ask: "Vraag Purser", fbx_t_mine: "Mijn meldingen", fbx_ask_ph: "Vraag over je facturen…", fbx_ask_send: "Vraag", fbx_ask_wait: "Ik lees je gegevens…", fbx_ask_off: "Vraag Purser is nu niet beschikbaar. Gebruik Melden; het Purser-team antwoordt.", fbx_ask_fine: "AI · leest alleen jouw gegevens · betaalt nooit", fbx_ask_s1: "Wat vraagt mij vandaag?", fbx_ask_s2: "Waarom vastgehouden?", fbx_ask_s3: "Wat wacht op goedkeuring?", fbx_mine_none: "Nog niets verstuurd.", fbx_loading: "Laden…", fbx_k_bug: "Fout", fbx_k_idea: "Idee", fbx_k_question: "Vraag", fbx_ph: "Wat gebeurde er?", fbx_page: "Pagina: {page}", fbx_send: "Versturen", fbx_close: "Sluiten", fbx_thanks: "Dank je, ontvangen. Het Purser-team leest elke melding.", fbx_fail: "Niet verstuurd: ", pf_fb_h: "Feedback van testers", pf_fb_sub: "Nieuwste eerst. Elke melding zegt wat voor soort het is en van welke pagina.", pf_fb_none: "Nog geen feedback.", 
     fb_h: "Feedback", fb_sub: "Vertel ons wat werkt en wat niet. Het Purser-team leest het; maximaal 2.000 tekens.", fb_send: "Versturen", fb_thanks: "Dank je: ontvangen.", fb_fail: "Niet verstuurd: ",
-    danger_h: "Gevarenzone", danger_sub: "Afmelden in deze browser. Je sessie stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
+    danger_h: "Gevarenzone", danger_sub: "Uitloggen in deze browser. Je sessie stopt meteen.", danger_guest: "Het demobedrijf verlaten. Er wordt niets bewaard.",
   },
 } as const;
 
@@ -104,6 +104,8 @@ const CO_W=` + json(CO_WORDS) + String.raw`;
 function cw(k,v){const W=CO_W[L.lang==='nl'?'nl':'en'];let s=W[k]??CO_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 // The company's own name, without the bracketed part the demo carries ("Northwind Outdoor (demo company)").
 const coName=(n)=>String(n||'').replace(/\s+\([^)]*\)$/,'');
+// What a company is called wherever the switcher names it: its name, and its address only when it has none.
+const coCalled=(x)=>coName(x&&x.name).trim()||String(x&&x.slug||'');
 // How long the session has left, in words that read well: "Ends in 8 min", "Ends in 1 h 5 min", "Ends in under a minute".
 function leftWords(ms){const m=Math.floor(Math.max(0,ms)/60000);if(m<1)return cw('left_lt1');if(m<60)return cw('left_min',{n:m});return cw('left_h',{h:Math.floor(m/60),m:m%60})}
 // The session block at the foot of the sidebar: initials, the person, the countdown; sign out beside it.
@@ -126,23 +128,22 @@ async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{m
 // The company block: the name opens the Company page; the chevron opens the switcher.
 function companyBlock(){
   const co=$('#co'),more=$('#co-more'),menu=$('#co-menu');if(!co||!S)return;
-  const c=ME&&ME.tenant?ME.tenant.name:'';co.href='#/company';co.replaceChildren();
-  if(c){const aw=ME.airwallex;co.append(el('span','av',coName(c).charAt(0).toUpperCase()),el('span','cn',[coName(c),c!==coName(c)?el('span','cx',' '+c.slice(coName(c).length).trim()):null]),
-    ME.demo?el('span','aw demo',[el('i',''),el('span','aww',t('cs.demo.chip'))]):ENG_ON?'':aw?el('span','aw '+String(aw.status).replace(/[^a-z_]/g,''),[el('i',''),el('span','aww',[el('span','awl','Airwallex · '),tk('cs.awx.status.'+aw.status,aw.status)])]):el('span','aw none',[el('i',''),el('span','aww',t('cs.awx.none'))]));
-    // 18 Dec 2026 (the owner): no "Engine: test money" line under the name; the sandbox bar on top and the footer say
-    // test money on every page, and the name's hover still does.
+  const c=ME&&ME.tenant?coCalled(ME.tenant):'';co.href='#/company';co.replaceChildren();
+  // The name and, under it, what the money is (21 Dec 2026, the owner's design): a sandbox or the demo says so here.
+  if(c){const aw=ME.airwallex,line=ME.demo?sw('line_demo'):ME.sandbox&&ME.sandbox.on?sw('line_test'):ENG_ON?sw('line_eng'):aw?'Airwallex: '+tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none');
+    co.append(el('span','cn',c),el('span','aw',line));
     co.title=cw('open_page')+': '+c+(ENG_ON?' · '+t('cs.eng.chip')+' · '+t('cs.eng.chip_title'):'')}
   if(more){more.hidden=!c;more.setAttribute('aria-label',cw('switch'));more.title=cw('switch')}
   if(menu&&!menu.hidden)drawCoMenu()}
 function drawCoMenu(){
-  const menu=$('#co-menu');if(!menu||!ME)return;const c=ME.tenant.name;
+  const menu=$('#co-menu');if(!menu||!ME)return;const c=coCalled(ME.tenant);
   const item=(icon,b,sub,fn,cls)=>{const x=el('button','co-it'+(cls?' '+cls:''),[el('span','co-ic',typeof icon==='string'?ic(icon):icon),el('span','co-tx',[el('b','',b),sub?el('span','',sub):null])]);x.type='button';x.setAttribute('role','menuitem');x.onclick=()=>{closeCoMenu();fn()};return x};
-  const kids=[el('p','co-lab',cw('this_company')),item(el('span','av',coName(c).charAt(0).toUpperCase()),coName(c),ME.demo?t('cs.demo.chip'):ME.tenant.slug,()=>go('#/company'),'cur')];
+  const kids=[el('p','co-lab',cw('this_company')),item(el('span','av',c.charAt(0).toUpperCase()),c,ME.demo?t('cs.demo.chip'):null,()=>go('#/company'),'cur')];
   const others=seenCompanies().filter((x)=>x.slug!==ME.tenant.slug);
-  if(others.length){kids.push(el('p','co-lab',cw('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coName(o.name||o.slug).charAt(0).toUpperCase()),coName(o.name)||o.slug,cw('sign_in_to',{slug:o.slug}),()=>switchTo('#/sign-in',o.slug)))}
+  if(others.length){kids.push(el('p','co-lab',cw('other_companies')));for(const o of others)kids.push(item(el('span','av ghost',coCalled(o).charAt(0).toUpperCase()),coCalled(o),cw('sign_in_to'),()=>switchTo('#/sign-in',o.slug)))}
   if(!ME.demo)kids.push(item('flask',cw('open_demo'),cw('demo_sub'),()=>switchTo('#/guest')));
   else kids.push(item('scan-face',cw('sign_in_co'),cw('sign_in_sub'),()=>switchTo('#/sign-in')));
-  kids.push(el('hr',''),item('arrow-right',cw('add_company'),cw('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cw('signs_out',{name:coName(c)})));
+  kids.push(el('hr',''),item('arrow-right',cw('add_company'),cw('add_sub'),()=>switchTo('#/start')),el('p','co-fine',cw('signs_out',{name:c})));
   menu.replaceChildren(...kids)}
 function openCoMenu(){const m=$('#co-menu'),b=$('#co-more');if(!m||!ME)return;drawCoMenu();m.hidden=false;b.setAttribute('aria-expanded','true');const f=m.querySelector('[role=menuitem]');if(f)f.focus()}
 function closeCoMenu(back){const m=$('#co-menu'),b=$('#co-more');if(!m||m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()}
@@ -176,8 +177,8 @@ async function companyView(){
   const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','card kpi rise'+(tone?' '+tone:''),[el('span','kl',[ic(icon),label]),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
   const kpis=el('div','kpis',[
     D&&D.money?fig(cw('k_cash'),'wallet',amt(D,toCents(D.money.net)),D.since?t('cs.dash.net_sub',{date:dday(D.since)}):'','#/transactions',toCents(D.money.net)>=0?'pos':'neg'):null,
-    fig(cw('k_open'),'receipt',openC.length?cur(openC[0][0])+' '+cents(openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
-    fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+toCents(i.total);return o},{})).map(([c,v])=>cur(c)+' '+cents(v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
+    fig(cw('k_open'),'receipt',openC.length?mc(openC[0][0],openC[0][1]):t('cs.nothing_open'),open.length===1?cw('n_inv_1'):cw('n_inv',{n:open.length}),'#/invoices?f=open'),
+    fig(cw('k_wait'),'scan-face',String(wait.length),wait.length?byCur(wait.reduce((o,i)=>{o[i.currency]=(o[i.currency]||0)+inC(i);return o},{})).map(([c,v])=>mc(c,v)).join(' · '):t('cs.ov.nothing_waits'),'#/invoices?f=waiting_cfo',wait.length?'wait':''),
     fig(cw('k_agents'),'bot',String(agents.length),agents.filter((a)=>a.card).length?cw('policy_agents_n',{n:agents.filter((a)=>a.card).length}):'','#/agents')].filter(Boolean));
   // Profile: what the company is called, where it is, who you are in it, its Airwallex account.
   const aw=m.airwallex;
@@ -194,14 +195,14 @@ async function companyView(){
   // Limits and approvals: the rule, then each agent card's limits and what it spent this month.
   const withCard=agents.filter((a)=>a.card&&(a.card.per_purchase||a.card.per_month));
   const lims=el('section','card dcard rise co-lims',[el('div','dh',[el('h2','',cw('limits_h')),el('p','',cw('limits_rule'))]),
-    withCard.length?el('ul','co-lim',withCard.map((a)=>{const c=a.card,C=cur(c.currency)+' ';const cap=c.per_month?toCents(c.per_month):0,sp=c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
+    withCard.length?el('ul','co-lim',withCard.map((a)=>{const c=a.card,C=cur(c.currency)+gap(c.currency);const cap=c.per_month?toCents(c.per_month):0,sp=c.spent_month!==null&&c.spent_month!==undefined?toCents(c.spent_month):null;
       const bar=sp!==null&&cap?(()=>{const b=el('span','strk');const f=el('span','sf'+(sp>=cap?' full':''));f.style.width=Math.min(100,sp/cap*100).toFixed(1)+'%';b.append(f);return b})():null;
       const li=el('a','',[el('span','co-ag',[ic('bot'),el('b','',a.name)]),el('span','sub num',[c.per_purchase?C+amount(c.per_purchase)+' '+cw('per_purchase'):'',c.per_purchase&&c.per_month?' · ':'',c.per_month?C+amount(c.per_month)+' '+cw('per_month'):'']),bar,sp!==null&&cap?el('span','ss num',sw('act_spent',{spent:C+cents(sp),cap:C+cents(cap)})):null]);
       li.href='#/agents?a='+encodeURIComponent(a.id);return el('li','',li)})):el('p','sub',cw('no_limits'))]);
   cardLink(lims,'#/agents',sw('to_agents'));
   // Open payables and recent payments: five each, each a link to its own page.
   const row=(href,who,sub,amtx,cls,mark)=>{const a=el('a','co-row',[av(mark===undefined?who:mark),el('span','co-rb',[el('b','',who),el('span','sub num',sub)]),el('b','num'+(cls?' '+cls:''),amtx),ic('chevron-right')]);a.href=href;return a};
-  const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),ma(i.currency,i.total)))):el('p','sub',cw('open_none'))]);
+  const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),maI(i)))):el('p','sub',cw('open_none'))]);
   cardLink(openList,'#/invoices?f=open',cw('see_all'));
   const txs=(tx&&tx.items)||[];
   const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+tk('rail.'+r.rail,r.rail_label||r.rail),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);
@@ -210,7 +211,7 @@ async function companyView(){
   const svc=[];
   svc.push(el('a','co-svc',[el('span','co-svm',ic('landmark')),el('span','',[el('b','','Airwallex'),el('span','sub',m.demo?cw('awx_demo'):aw?tk('cs.awx.status.'+aw.status,aw.status):t('cs.awx.none'))])]));svc[0].href='#/airwallex';
   if(CONN.claude){const a=el('a','co-svc',[el('span','co-svm',ic('sparkles')),el('span','',[el('b','',cw('claude')+' (MCP)'),el('span','sub',CONN.claude.demo?cw('cl_demo'):CONN.claude.live===1?cw('cl_tokens_1'):cw('cl_tokens',{n:CONN.claude.live}))])]);a.href='#/claude';svc.push(a)}
-  if(m.inbox){const a=el('a','co-svc',[el('span','co-svm',ic('mail')),el('span','',[el('b','',t('cs.inbox')),el('span','sub mono',m.inbox)])]);a.href='#/settings';svc.push(a)}
+  if(m.inbox&&!agClosed(m)){const a=el('a','co-svc',[el('span','co-svm',ic('mail')),el('span','',[el('b','',t('cs.inbox')),el('span','sub mono',m.inbox)])]);a.href='#/settings';svc.push(a)}
   const conn=el('section','card dcard rise co-conn',[el('div','dh',[el('h2','',cw('conn_h'))]),el('div','co-svcs',svc)]);
   cardLink(conn,'#/connections',cw('conn_manage'));
   const hero=el('div','co-hero',[el('span','co-big',coName(name).charAt(0).toUpperCase()),el('div','',[el('h1','',coName(name)),el('p','lede',cw('co_lede',{name:coName(name)})),
@@ -275,7 +276,7 @@ const FB_KINDS=['bug','idea','question'],FB_ICONS={bug:'triangle-alert',idea:'sp
 function feedbackFab(){let b=$('#fbfab');const on=!!(S&&ME&&!ME.demo&&ME.sandbox&&ME.sandbox.pilot);
   if(!on){if(b)b.hidden=true;const p=$('#fbpanel');if(p)p.remove();return}
   if(b){b.hidden=false;return}
-  b=el('button','fbfab',[ic('mail'),el('span','',cw('fbx_open'))]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;document.body.append(b)}
+  b=el('button','',[cw('fbx_open')]);b.id='fbfab';b.type='button';b.setAttribute('aria-haspopup','dialog');b.onclick=openFb;const m=$('#helpmenu');if(m)m.prepend(b)}
 function fbPage(){const h=String(location.hash||'#/').toLowerCase().split('?')[0].replace(/[^#a-z0-9/_-]/g,'').slice(0,62);return /^#\/[a-z0-9/_-]{0,60}$/.test(h)?h:'#/'}
 function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('textarea');if(f)f.focus();return}
   const page=fbPage();
@@ -288,7 +289,7 @@ function openFb(){const old=$('#fbpanel');if(old){const f=old.querySelector('tex
   const show=(k)=>{for(const b of tabs.children){const on=b.dataset.k===k;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}body.replaceChildren(views[k].node);if(views[k].open)views[k].open()};
   for(const k of ['report','ask','mine']){const b=el('button','',cw('fbx_t_'+k));b.type='button';b.dataset.k=k;b.setAttribute('role','tab');b.onclick=()=>show(k);tabs.append(b)}
   document.body.append(panel);show('report')}
-function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#fbfab');if(b)b.focus()}
+function closeFb(){const p=$('#fbpanel');if(p)p.remove();const b=$('#helpbtn');if(b)b.focus()}
 function fbReport(page){
   let kind='bug';const seg=el('div','fb-kinds');seg.setAttribute('role','group');seg.setAttribute('aria-label',cw('fbx_t_report'));
   for(const k of FB_KINDS){const x=el('button','',[ic(FB_ICONS[k]),cw('fbx_k_'+k)]);x.type='button';x.dataset.kind=k;x.setAttribute('aria-pressed',String(k===kind));x.onclick=()=>{kind=k;for(const y of seg.children)y.setAttribute('aria-pressed',String(y===x))};seg.append(x)}
@@ -338,14 +339,10 @@ function dangerCard(m){
 `;
 
 export const COMPANY_CSS = `
-/* The pilot desk (18 Dec 2026): one button on every pilot page, a calm panel with three tabs. */
-/* Third in the corner's row, beside Ask Purser (right) and the microphone (cloud/src/consoleVoice.ts). */
-.fbfab { position: fixed; right: calc(max(16px, env(safe-area-inset-right)) + 116px); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 2147482999; height: 46px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px 10px 13px; border-radius: 999px; border: 1px solid rgba(186, 198, 220, .22); background: rgba(10, 17, 32, .92); color: #e8edf6; font: inherit; font-size: 13px; letter-spacing: .02em; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); backdrop-filter: blur(8px); transition: transform .15s ease, border-color .15s ease; }
-.fbfab:hover { transform: translateY(-1px); border-color: rgba(240, 179, 84, .6); }
-.fbfab .ic { color: #f0b354; }
+/* The pilot desk (18 Dec 2026): in the Help menu of every pilot page, a calm panel with three tabs. */
 .fbpanel { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(74px, calc(env(safe-area-inset-bottom) + 74px)); z-index: 2147483002; width: min(400px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 110px)); display: flex; flex-direction: column; border-radius: 16px; border: 1px solid rgba(186, 198, 220, .16); background: #080e1c; color: #e8edf6; box-shadow: 0 24px 60px rgba(0,0,0,.45); overflow: hidden; animation: fbIn .18s ease-out; }
 @keyframes fbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .fbpanel { animation: none; } .fbfab { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fbpanel { animation: none; } }
 .fb-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 16px 10px; }
 .fb-top h3 { margin: 2px 0 0; font-size: 17px; font-weight: 400; }
 .fb-eye { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: rgba(222, 228, 240, .6); }
@@ -370,14 +367,14 @@ export const COMPANY_CSS = `
 .fb-ml { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .fb-mi { border: 1px solid rgba(186, 198, 220, .12); border-radius: 10px; padding: 10px 12px; }
 .fb-mh { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fb-mh .sub { font-size: 11px; }
 .fb-kind { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(186, 198, 220, .2); }
-.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #9cc3ff; border-color: rgba(156, 195, 255, .35); }
+.fb-kind.k-bug { color: #ffb4a8; border-color: rgba(255, 180, 168, .35); } .fb-kind.k-idea { color: #f0b354; border-color: rgba(240, 179, 84, .35); } .fb-kind.k-question { color: #3fd0bf; border-color: rgba(63, 208, 191, .35); }
 .fb-empty { text-align: center; padding: 18px 0; }
 .fb-log { display: grid; gap: 8px; max-height: 300px; overflow: auto; }
 .fb-log:empty { display: none; }
 .fb-msg { padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
 .fb-msg.me { justify-self: end; background: rgba(240, 179, 84, .14); max-width: 85%; }
 .fb-msg.ai { justify-self: start; background: rgba(255,255,255,.05); max-width: 95%; } .fb-msg.bad { color: #ffb4a8; }
-@media (max-width: 720px) { .fbfab span:not(.ic) { display: none; } .fbfab { padding: 0; width: 46px; justify-content: center; } .fbpanel { left: 12px; right: 12px; width: auto; } }
+@media (max-width: 720px) { .fbpanel { left: 12px; right: 12px; width: auto; } }
 .pffb-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .pffb-i { border-top: 1px solid var(--border); padding-top: 8px; }
 .pffb-t { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cosw { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }

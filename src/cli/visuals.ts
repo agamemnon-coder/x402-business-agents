@@ -29,13 +29,13 @@ if (check) {
   console.log(`visuals: ${Object.keys(files).length} files match the code`);
 } else if (!process.argv.includes("--no-png")) {
   const { chromium } = await import("playwright");
-  const font = `data:font/woff2;base64,${readFileSync(new URL("src/ui/inter.woff2", root)).toString("base64")}`;
+  const font = `data:font/woff2;base64,${readFileSync(new URL("src/ui/mona-sans.woff2", root)).toString("base64")}`;
   const svg = readFileSync(new URL("docs/assets/social-preview.svg", root), "utf8");
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: SOCIAL_SIZE, deviceScaleFactor: 1 });
-  await page.setContent(`<!doctype html><style>@font-face{font-family:Inter;src:url("${font}") format("woff2");font-weight:100 900}html,body{margin:0}</style>${svg}`, { waitUntil: "load" });
+  await page.setContent(`<!doctype html><style>@font-face{font-family:Inter;src:url("${font}") format("woff2");font-weight:200 900;font-stretch:75% 125%}html,body{margin:0}</style>${svg}`, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
-  // 21 Nov (Max: "keep the file small"): the dark card's gradients come out of Chromium dithered in the lowest bits,
+  // 21 Nov (Max: "keep the file small"): the card's soft edges come out of Chromium dithered in the lowest bits,
   // which a PNG cannot compress; each channel is rounded to a step of 4 (invisible on the card) and written at the
   // highest compression, so a chat app fetches it quickly (test/site-meta.test.ts: under 300 KB).
   const shot = PNG.sync.read(await page.locator("svg.pv-social").screenshot({ type: "png" }));
@@ -51,7 +51,7 @@ if (check) {
     return `<div class="t"><img alt="${l.alt}" style="height:${l.height}px" src="data:${type};base64,${body.toString("base64")}"></div>`;
   };
   const strip = await browser.newPage({ viewport: { width: 900, height: 200 }, deviceScaleFactor: 2 });
-  await strip.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}.row{display:inline-flex;gap:16px;padding:2px}.t{background:#fff;border:1px solid #e3e6ec;border-radius:14px;padding:20px 30px;display:flex;align-items:center}img{display:block;width:auto}</style><div class="row">${BUILT_WITH.map(tile).join("")}</div>`, { waitUntil: "load" });
+  await strip.setContent(`<!doctype html><style>html,body{margin:0;background:transparent}.row{display:inline-flex;gap:16px;padding:2px}.t{background:#fff;border:1px solid #c5d1d6;border-radius:12px;padding:20px 30px;display:flex;align-items:center}img{display:block;width:auto}</style><div class="row">${BUILT_WITH.map(tile).join("")}</div>`, { waitUntil: "load" });
   writeFileSync(new URL(BUILT_WITH_PNG, root), await strip.locator(".row").screenshot({ type: "png", omitBackground: true }));
   await browser.close();
   console.log(`wrote ${SOCIAL_PNG} and src/ui/brand/og.png (${SOCIAL_SIZE.width}×${SOCIAL_SIZE.height}) and ${BUILT_WITH_PNG}`);

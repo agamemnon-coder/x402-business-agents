@@ -6,7 +6,7 @@
 
 **Purser's AI system described in the order EU AI Act Annex IV sets: what it is for, the models it uses, how it is built and tested, how people oversee it, and how it is logged and watched.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![EU AI Act Art. 11, Annex IV](https://img.shields.io/badge/EU_AI_Act-Art._11%2C_Annex_IV-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![High-risk: none on this reading](https://img.shields.io/badge/high--risk-none_on_this_reading-10b981?style=flat-square&labelColor=1f2937)](ai-act-classification.md#the-classification)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-475569?style=flat-square&labelColor=1f2937)](#document-control)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![EU AI Act Art. 11, Annex IV](https://img.shields.io/badge/EU_AI_Act-Art._11%2C_Annex_IV-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![High-risk: none on this reading](https://img.shields.io/badge/high--risk-none_on_this_reading-007f78?style=flat-square&labelColor=0b1c2c)](ai-act-classification.md#the-classification)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [1 General](#1-general-description) · [2 Elements and development](#2-elements-and-development) · [3 Monitoring and control](#3-monitoring-functioning-and-control) · [4 Metrics](#4-why-these-metrics) · [5 Risk](#5-risk-management) · [6 Changes](#6-changes-over-the-lifecycle) · [7 Standards](#7-standards-applied) · [8 Declaration](#8-eu-declaration) · [9 Post-market](#9-post-market-monitoring)
 
@@ -34,7 +34,7 @@
 | (a) Intended purpose, provider, version | Lets AI agents pay a business's suppliers, refund its customers and keep its balances above their floors, within limits the CFO sets; above a limit, the CFO signs the exact terms with a passkey. Intended users: a business's finance team (CFO, a second approver, a controller). Provider: the open-source project `agamemnon-coder/x402-business-agents`, maintained by @agamemnon-coder. Version: 1.5, in [package.json](../../package.json) and the [changelog](../../CHANGELOG.md) |
 | (b) Interaction with other hardware, software and AI systems | Anthropic's Claude models through the Claude API; Airwallex (payouts, cards, Airi), Alta testnet (agent payments, the log's anchor), Cloudflare (the approval relay, Purser Cloud); other agents through the [agent API](../agent-api.md) and the [MCP server](../mcp.md). Every outside service is in the [third-party register](third-parties.md). No Cloudflare Workers AI or AI Gateway is used at this version (the pilot desk's Workers AI read was removed on 15 Dec 2026) |
 | (c) Software versions, update requirements | Node 22.20 or later (or 24.5 or later); dependencies pinned in `package-lock.json` and listed in the SBOM ([sbom.cdx.json](../security/sbom.cdx.json)); updates come as releases signed with Sigstore provenance ([releasing.md](../releasing.md)) |
-| (d) Forms in which it is made available | The source repository and its signed releases (MIT licence); Purser Cloud as a public test preview with made-up companies, and a private console preview; no customer uses it |
+| (d) Forms in which it is made available | The source repository and its signed releases (MIT licence); Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; its public demo at `/try` has made-up companies. No customer uses it yet |
 | (e) Hardware it runs on | The runner on the owner's machine; the relay and Purser Cloud on Cloudflare Workers; a phone with a passkey (Face ID) for approvals |
 | (f) What the product looks like | The screens are in the [gallery](../gallery.md) |
 | (g) User interface for the deployer | The CFO's dashboard (`src/dashboard/page.html`), the phone's approval page (`src/approve/client.ts`), Purser Cloud's console, the command line |
@@ -57,6 +57,7 @@ every output with code before use. The model per role, as the code sets it:
 | Negotiation | `claude-haiku-5-5` | `src/negotiate/claude.ts` (`NEGOTIATE_MODEL`) |
 | Ask Purser (Purser Cloud) | `claude-haiku-5-5` | `cloud/src/ask/model.ts` (`ASK_MODEL`) |
 | Talk the agent round on /try/sign (off by default) | `claude-haiku-5-5` | `src/try/claude.ts` (`HAIKU`), used by `worker/src/talkRound.ts` |
+| The Growth desk's Fit, Writer and Content agents (off by default) | `claude-sonnet-5-5` | `src/try/claude.ts` (`SONNET`), used by `src/growth/agents.ts` |
 
 The Kit 11 agents' models are in [agents.md](../agents.md); the payables Checker, Coder and Payer were measured on
 three models ([agent-evals.md](../agent-evals.md)). A model's answer is structured output checked against a schema,
@@ -145,7 +146,7 @@ a zero-trust matrix ([zero-trust.md](../zero-trust.md)), an OWASP ASVS 4.0.3 Lev
 - **Foreseeable unintended outcomes and sources of risk:** an approver who signs without reading; an instruction
   planted in a document; a wrong reading of a document whose own lines are wrong; a cheaper model failing a case.
   Each is in the risk register ([ai-impact-assessment.md](ai-impact-assessment.md#the-risk-register)).
-- **Input data:** documents, e-mails and messages are untrusted; a card number never reaches a model.
+- **Input data:** documents, e-mails and messages are untrusted; Purser asks for no card number, and a supplier's document is stored and read as it was sent, with whatever is printed on it.
 
 ## 4. Why these metrics
 

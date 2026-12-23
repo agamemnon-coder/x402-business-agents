@@ -9,8 +9,9 @@ the terms still match that signature. Test money only today: Airwallex sandbox, 
   second use is refused ([visa-award](visa-award.md#what-visa-asks-and-how-purser-meets-it)).
 - **Consumer authentication the agent cannot fake.** The approval is the CFO's passkey over the exact terms, read back
   from Airi's mandate; no model, tool or API can approve.
-- **Post-quantum ready.** Each approval can carry an ML-DSA-65 leg beside the passkey (NIST FIPS 204), required by
-  default for new companies; audit checkpoints are hybrid Ed25519 + ML-DSA-65.
+- **Post-quantum, in part.** On devices that support it, an approval also carries a second, post-quantum signature
+  (ML-DSA-87) beside the passkey's; Purser Cloud requires both from a company's first such key on. Audit checkpoints
+  are signed with Ed25519 and ML-DSA-65.
 - **Proof, not claims.** Every payment leaves a proof bundle anyone can verify offline; every claim here links to a
   dated record ([the proof](../README.md#proof)).
 

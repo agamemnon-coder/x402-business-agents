@@ -3,9 +3,10 @@
 // the conversion brings in, and holds what the payout speaks for in the same step; a conversion run again after a lost
 // answer, with nothing at Airwallex under its request_id, checks the sell currency's floor again on fresh balances. Each
 // test fails if its check is taken out. A UK invoice in GBP, bought from EUR, on the Airwallex stand-in; test money only.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
@@ -13,10 +14,11 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
+import { doDb } from "../src/db/doSql.js";
+import { prepareDb } from "../src/db/migrate.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { toCents } from "../src/lib/money.js";
-import { decide } from "../src/policy/approvals.js";
 import { holdPayout } from "../src/policy/payoutLock.js";
 import { chaos } from "../src/policy/saga.js";
 import type { PlatformFields, SupplierPaymentTerms } from "../src/payouts/plan.js";
@@ -24,7 +26,9 @@ import { getSetting, setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { UK } from "./fakes/fxInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { sqliteDoStorage } from "./support/doStorage.js";
 import { standInBank } from "./support/standInBank.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const now = new Date();
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -48,10 +52,7 @@ beforeEach(async () => {
 });
 afterEach(() => { chaos.at = null; rmSync(dir, { recursive: true, force: true }); });
 
-const approve = (id: string) => {
-  const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-  decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
-};
+const approve = (id: string) => { approveSigned(db, id, now); };
 async function ingest(text: string, filename: string): Promise<string> {
   const out = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename, source: "upload" });
   if (out.kind !== "invoice") throw new Error(out.kind);
@@ -140,6 +141,53 @@ describe("the payout's hold, taken with the check (supplierPayment.ts, the hold 
     expect(awx.conversions).toHaveLength(1);
     expect(awx.transfers).toHaveLength(1);
     expect(awx.bal.GBP!.availableCents).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("two payments at once through two handles on one ledger (src/policy/payoutLock.ts, src/db/sameLedger.ts)", () => {
+  const SCHEMA = readFileSync(new URL("../src/db/schema.sql", import.meta.url), "utf8");
+  const LEDGER = readFileSync(new URL("../src/db/ledger.sql", import.meta.url), "utf8");
+  const twoHandles: [string, () => [DB, DB]][] = [
+    ["one Durable Object's storage", () => {
+      const raw = new Database(":memory:");
+      raw.pragma("foreign_keys = ON");
+      const storage = sqliteDoStorage(raw);
+      const one = doDb(storage, "company");
+      prepareDb(one, SCHEMA, LEDGER);
+      return [one, doDb(storage, "company")];
+    }],
+    ["one ledger file", () => [openDb(join(dir, "l.sqlite")), openDb(`${dir}/./l.sqlite`)]],
+  ];
+  it.each(twoHandles)("%s: one runs after the other, and only one passes the balance check", async (_what, open) => {
+    const [one, two] = open();
+    db = one;
+    awx = new FakeAirwallex();
+    await seedTreasury(db, awx, awx);
+    setSetting(db, "human", "eur_obligations", "0.00");
+    // GBP 500.00 already there: each invoice buys only its shortfall and counts on those same 500 pounds.
+    awx.bal.GBP = { availableCents: 50_000, pendingCents: 0, reservedCents: 0 };
+    awx.bal.EUR.availableCents += 10_000_000;
+    const a = await approvedUk();
+    const b = await proposeAndApprove(await ingest(UK_SECOND, "uk-second.pdf"));
+
+    // The bank takes a moment to answer: without one queue both would read the same balances before either holds money.
+    const read = awx.balancesAll.bind(awx);
+    let reading = 0, most = 0;
+    awx.balancesAll = async () => {
+      most = Math.max(most, ++reading);
+      await new Promise((r) => setTimeout(r, 20));
+      reading--;
+      return read();
+    };
+    const [x, y] = await Promise.allSettled([executeSupplierPayment(one, awx, awx, a.id), executeSupplierPayment(two, awx, awx, b.id)]);
+    expect(most).toBe(1);
+    expect(x.status).toBe("fulfilled");
+    expect(y.status === "rejected" ? String(y.reason) : "paid too").toMatch(/GBP would now drop under its floor, commitments and payouts under way/);
+    expect(awx.conversions).toHaveLength(1);
+    expect(awx.transfers).toHaveLength(1);
+    expect(awx.bal.GBP.availableCents).toBeGreaterThanOrEqual(0);
+    one.close();
+    two.close();
   });
 });
 

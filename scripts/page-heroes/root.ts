@@ -15,8 +15,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, type Theme, type Tone } from "../page-kit.js";
-import { FONT_ATTR, MONO as DMONO, PAL as DPAL, lockup, textCss } from "../security-visuals/architecture.js";
-import { GRADIENT, markGradient, markGroup } from "../security-visuals/mark.js";
 
 /** What the pictures state, each checked against the code or a record by test/page-heroes-root.test.ts. */
 export const FACTS = {
@@ -58,28 +56,9 @@ export const FACTS = {
   },
 } as const;
 
-// 13 Dec 2026 (Max, before sending Purser to judges, Visa and pilot companies): Purser's colours in these pictures, navy
-// with #6ea0ff, #a8c6ff and #5996f9; never green; red only for a refusal. The page kit's palette (shared with the other
-// groups' pictures) keeps its green "ok"; here a step that is done, the "green" tone, is drawn in Purser's light blue.
-/** Purser's blues for what the page kit draws in green: the rail's end, the packet, a done step, its icon tile. */
-export const PURSER_DONE = { dark: "#a8c6ff", light: "#5996f9" } as const;
-/** The page kit's palette with its green turned to Purser's blue. */
-// (Pal is the kit's palette with its literal colours; the same keys with two of them changed, hence the cast.)
-export const PAL: Record<Theme, Pal> = {
-  dark: { ...C.dark, ok: PURSER_DONE.dark, okSoft: "rgba(168,198,255,.12)" } as unknown as Pal,
-  light: { ...C.light, ok: PURSER_DONE.light, okSoft: "rgba(89,150,249,.10)" } as unknown as Pal,
-};
-/** The green the security deck's mark gradient ends in (scripts/security-visuals/mark.ts, GRADIENT). */
-const MARK_GREEN = GRADIENT[2];
-/** The page kit's green icon tile, and the same tile in Purser's blues. */
-const ICON_GREEN = '<linearGradient id="icg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ee0a0"/><stop offset="1" stop-color="#14935a"/></linearGradient>';
-const ICON_BLUE = '<linearGradient id="icg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8c6ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>';
-/** The page kit's frame, its green icon tile drawn in Purser's blues. */
-const pframe = (...a: Parameters<typeof frame>) => {
-  const svg = frame(...a);
-  if (!svg.includes(ICON_GREEN)) throw new Error("page-kit's icon tile changed: update ICON_GREEN in scripts/page-heroes/root.ts");
-  return svg.replace(ICON_GREEN, ICON_BLUE);
-};
+/** The page kit's palette and frame, as every other group uses them (13 to 22 Dec 2026 these pictures had their own blues). */
+export const PAL = C;
+const pframe = frame;
 
 export type Step = { n: string; ic: string; title: string; code: string; tone?: Tone; sub?: string };
 export const X = 52;
@@ -189,77 +168,36 @@ ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list 
 export type ReportStep = { n: string; title: string; when: string; lines: readonly [string, string]; tone: "blue" | "green" };
 export const REPORT_STEPS = (s: typeof FACTS.security): readonly ReportStep[] => [
   { n: "", title: "Report privately", when: "GitHub advisory", lines: ["only you and the", "maintainer see it"], tone: "blue" },
-  { n: "1", title: "Acknowledge", when: `≤ ${s.ackDays} working days`, lines: ["and who is", "looking at it"], tone: "blue" },
-  { n: "2", title: "Assess", when: `≤ ${s.assessDays} working days`, lines: ["in scope?", "how severe?"], tone: "blue" },
+  { n: "1", title: "Acknowledge", when: `within ${s.ackDays} working days`, lines: ["and who is", "looking at it"], tone: "blue" },
+  { n: "2", title: "Assess", when: `within ${s.assessDays} working days`, lines: ["in scope?", "how severe?"], tone: "blue" },
   { n: "3", title: "Fix in private", when: "private fork", lines: ["a regression test,", "red before the fix"], tone: "blue" },
   { n: "4", title: "Release a PATCH", when: "as soon as ready", lines: ["test preview", "redeployed if affected"], tone: "green" },
-  { n: "5", title: "Disclose", when: `≤ ${s.discloseDays} days`, lines: ["advisory published;", "credit by name"], tone: "green" },
+  { n: "5", title: "Disclose", when: `within ${s.discloseDays} days`, lines: ["advisory published;", "credit by name"], tone: "green" },
 ];
 
-/** A text in the deck's faces: Inter from the <svg> (FONT_ATTR), JetBrains Mono when `font` is DMONO. */
-const dtxt = (x: number, y: number, t: string, o: { size: number; weight?: number; fill: string; font?: typeof DMONO; ls?: number; anchor?: string }) =>
-  `<text${o.font === DMONO ? ' class="m"' : ""} x="${x}" y="${y}"${o.anchor ? ` text-anchor="${o.anchor}"` : ""} font-size="${o.size}" font-weight="${o.weight ?? 500}"${o.ls ? ` letter-spacing="${o.ls}"` : ""} fill="${o.fill}">${esc(t)}</text>`;
-
 export function securitySvg(theme: Theme): string {
-  const c = DPAL[theme], s = FACTS.security, steps = REPORT_STEPS(s);
-  const W = 1000, X0 = 28, GAP = 10, N = steps.length, CW = (W - 2 * X0 - (N - 1) * GAP) / N, RY = 156, CY = RY + 22, CH = 106, DUR = 7;
-  const grad = theme === "dark" ? ["#a8c6ff", "#6ea0ff", "#5996f9"] : ["#2b5bd7", "#2459c7", "#5996f9"];
-  const done = PURSER_DONE[theme]; // the last two steps, done: Purser's light blue, never the deck's green "live"
-  const cx = (i: number) => X0 + i * (CW + GAP), nx = (i: number) => cx(i) + 26;
-  const x0 = nx(0), x1 = nx(N - 1);
+  const c = C[theme], s = FACTS.security, steps = REPORT_STEPS(s);
+  const W = 1000, X0 = 30, GAP = 10, N = steps.length, CW = (W - 2 * X0 - (N - 1) * GAP) / N, RY = 146, CY = RY + 24, CH = 112;
+  const cx = (i: number) => X0 + i * (CW + GAP), nx = (i: number) => cx(i) + 26, x0 = nx(0), x1 = nx(N - 1);
+  const txt = (x: number, y: number, t: string, size: number, fill: string, weight = 450, more = "") => `<text x="${x}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${more}>${esc(t)}</text>`;
   const cards = steps.map((st, i) => {
-    const x = cx(i), col = st.tone === "green" ? done : c.status.integrated, label = st.when.toUpperCase();
-    const pw = Math.round(label.length * 5.6 + 26);
-    const node = st.n
-      ? `<circle cx="${nx(i)}" cy="${RY}" r="12" fill="${c.bg1}" stroke="url(#sp)" stroke-width="1.8"/>` + dtxt(nx(i), RY + 4, st.n, { size: 11.5, weight: 700, fill: c.title, font: DMONO, anchor: "middle" })
-      : markGroup(nx(i) - 13, RY - 13, 26, "mk", { ring: "rgba(168,198,255,.25)" });
-    return `<rect x="${x}" y="${CY}" width="${CW.toFixed(1)}" height="${CH}" rx="14" fill="url(#cd)" stroke="${c.cardLine}"/>` +
-      `<rect class="hl" style="animation-delay:${((0.88 * i / (N - 1) - 0.04) * DUR).toFixed(2)}s" x="${x}" y="${CY}" width="${CW.toFixed(1)}" height="${CH}" rx="14" fill="url(#hg)" stroke="url(#sp)" stroke-width="1.2"/>` +
-      node +
-      dtxt(x + 14, CY + 30, st.title, { size: 15, weight: 700, fill: c.title, ls: -0.2 }) +
-      `<rect x="${x + 14}" y="${CY + 42}" width="${pw}" height="18" rx="9" fill="${col}" fill-opacity=".11" stroke="${col}" stroke-opacity=".5"/>` +
-      `<circle cx="${x + 24}" cy="${CY + 51}" r="3" fill="${col}"/>` +
-      dtxt(x + 31, CY + 54.6, label, { size: 9, weight: 700, fill: col, font: DMONO, ls: 0.2 }) +
-      st.lines.map((l, k) => dtxt(x + 14, CY + 80 + k * 16, l, { size: 11.5, weight: 500, fill: c.sub })).join("");
+    const x = cx(i), col = st.tone === "green" ? c.ok : c.accent;
+    return `<rect x="${x.toFixed(1)}" y="${CY}" width="${CW.toFixed(1)}" height="${CH}" rx="12" fill="${c.card}" stroke="${st.tone === "green" ? c.ok : c.line}" stroke-opacity="${st.tone === "green" ? 0.45 : 1}" stroke-width="1.2"/>` +
+      `<circle cx="${nx(i).toFixed(1)}" cy="${RY}" r="13" fill="${st.n ? c.card2 : c.title}" stroke="${st.n ? col : c.title}" stroke-width="1.8"/>` +
+      (st.n ? txt(nx(i), RY + 4.6, st.n, 13, col, 800, ' text-anchor="middle"') : "") +
+      txt(x + 14, CY + 30, st.title, 16, c.title, 700) + txt(x + 14, CY + 52, st.when, 12.5, col, 600) +
+      st.lines.map((l, k) => txt(x + 14, CY + 78 + k * 17, l, 12.5, c.sub)).join("");
   }).join("\n");
-  const end = CY + CH, H = end + 50;
+  const end = CY + CH;
   const label = `From your private report to the advisory: you report privately through GitHub's private vulnerability reporting (Security, Advisories, Report a vulnerability), which only you and the maintainer see; 1, acknowledged within ${s.ackDays} working days, with who is looking at it; 2, assessed within ${s.assessDays} working days, in scope and how severe; 3, fixed in private in the advisory's private fork, with a regression test that fails before the fix; 4, a PATCH release as soon as the fix is ready, the test preview redeployed if affected; 5, the advisory published, normally within ${s.discloseDays} days, the reporter credited by name. Never a public issue; test money only.`;
-  // The deck's mark and lockup (scripts/security-visuals/mark.ts, shared with the security visuals) end in green: here
-  // they end in Purser's #5996f9 too.
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ${FONT_ATTR} role="img" aria-label="${esc(label)}">
-<style>
-${textCss(c)}
-.rail{stroke-dasharray:2 10;animation:dash 1.3s linear infinite}.pkt{animation:pkt ${DUR}s linear infinite}.hl{opacity:0;animation:hl ${DUR}s ease-out infinite}
-@keyframes dash{to{stroke-dashoffset:-24}}
-@keyframes pkt{0%{offset-distance:0%;opacity:0}4%{opacity:1}88%{offset-distance:100%;opacity:1}94%,100%{offset-distance:100%;opacity:0}}
-@keyframes hl{0%{opacity:0}4%{opacity:1}20%,100%{opacity:0}}
-@media (prefers-reduced-motion: reduce){.rail,.pkt,.hl{animation:none}.pkt,.hl{opacity:0}}
-</style>
-<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.bg0}"/><stop offset="1" stop-color="${c.bg1}"/></linearGradient>
-<linearGradient id="cd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.card0}"/><stop offset="1" stop-color="${c.card1}"/></linearGradient>
-${markGradient("mk")}
-<linearGradient id="rl" gradientUnits="userSpaceOnUse" x1="${x0}" y1="0" x2="${x1}" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
-<linearGradient id="sp" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a8c6ff"/><stop offset=".55" stop-color="#6ea0ff"/><stop offset="1" stop-color="#5996f9"/></linearGradient>
-<linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${grad[0]}"/><stop offset=".5" stop-color="${grad[1]}"/><stop offset="1" stop-color="${grad[2]}"/></linearGradient>
-<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".14"/><stop offset="1" stop-color="#5996f9" stop-opacity=".03"/></linearGradient>
-<radialGradient id="pg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".35" stop-color="#8fb4ff" stop-opacity=".55"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
-<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.1" fill="${c.grid}"/></pattern>
-</defs>
-<rect width="${W}" height="${H}" rx="20" fill="url(#bg)"/>
-<rect width="${W}" height="${H}" rx="20" fill="url(#dots)"/>
-${lockup(c, X0, 26, 28)}
-${dtxt(W - X0, 45, "COORDINATED DISCLOSURE", { size: 10.5, weight: 700, fill: c.accent, font: DMONO, ls: 1.6, anchor: "end" })}
-<text x="${X0}" y="96" font-size="25" font-weight="700" letter-spacing="-.6" fill="${c.title}">From your private report <tspan fill="url(#tg)">to the advisory</tspan></text>
-${dtxt(X0, 121, "Security → Advisories → Report a vulnerability, on GitHub: never a public issue, pull request or discussion.", { size: 13.5, weight: 450, fill: c.sub })}
-<path d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8" opacity=".3"/>
-<path class="rail" d="M${x0} ${RY} H${x1}" stroke="url(#rl)" stroke-width="1.8"/>
+  const body = `${eyebrow(c, "Purser security · coordinated disclosure", "From your private report to the advisory")}
+${txt(X0, 104, "On GitHub: Security → Advisories → Report a vulnerability. Never a public issue, pull request or discussion.", 14, c.sub)}
+<path d="M${x0} ${RY} H${x1}" stroke="${c.accent}" stroke-width="1.8" opacity=".3"/>
+<path class="rail" d="M${x0} ${RY} H${x1}" stroke="${c.accent}" stroke-width="1.8"/>
+<circle class="pkt" r="5" fill="${c.ok}" style="offset-path:path('M${x0} ${RY} H${x1}')"/>
 ${cards}
-<circle class="pkt" r="10" fill="url(#pg)" style="offset-path:path('M${x0} ${RY} H${x1}')"/><circle class="pkt" r="3.4" fill="#ffffff" style="offset-path:path('M${x0} ${RY} H${x1}')"/>
-${dtxt(X0, end + 30, "Test money only: do not test with real credentials, or against partners' systems. The full policy: docs/security/disclosure-policy.md", { size: 12, weight: 500, fill: c.faint })}
-<rect x=".7" y=".7" width="${W - 1.4}" height="${H - 1.4}" rx="19.3" fill="none" stroke="${c.cardLine}" stroke-width="1.4"/>
-</svg>
-`.replaceAll(MARK_GREEN, "#5996f9");
+${txt(X0, end + 32, "Test money only: do not test with real credentials, or against partners' systems. The full policy: docs/security/disclosure-policy.md", 13, c.faint)}`;
+  return frame(c, W, end + 54, label, body);
 }
 
 // ---------------------------------------------------------------- JUDGES.md

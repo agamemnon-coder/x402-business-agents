@@ -3,6 +3,7 @@
 // personal data. A fake hub only; no real hub is called.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 import { audit } from "../src/audit/log.js";
@@ -49,7 +50,7 @@ function fakeHub(mode: "ok" | "down" | "timeout" = "ok") {
 }
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   n = 0;
   vi.stubEnv("HUB_URL", URL_);
   vi.stubEnv("HUB_PUSH_TOKEN", TOKEN);

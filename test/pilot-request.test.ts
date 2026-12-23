@@ -8,10 +8,12 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { DAY_CAP, FAILS_MAX, IDEM_WINDOW_MS, NOTIFY_TIMEOUT_MS, PER_EMAIL_DAY, PILOT_CHANNEL_ENV, PilotDesk, RATE_MAX, RATE_WINDOW_MS, isPilotPath, pilotAlerting, pilotNotifier, type PilotNotifier } from "../worker/src/pilotDesk.js";
-import { EMAIL_SHAPE, PILOT_FORM_FIELDS, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, REFERENCE, UNASKED, checkPilotRequest, newReference, pilotNoticeWords, receivedLine } from "../src/business/pilotRequest.js";
+import { DAY_CAP, FAILS_MAX, IDEM_WINDOW_MS, NOTIFY_TIMEOUT_MS, PER_EMAIL_DAY, PILOT_CHANNEL_ENV, PilotDesk, RATE_MAX, RATE_WINDOW_MS, isPilotPath, pilotAlerting, pilotNotifier, type OwnerMail, type PilotNotifier } from "../worker/src/pilotDesk.js";
+import { EMAIL_SHAPE, PILOT_FORM_FIELDS, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, REFERENCE, UNASKED, pilotPing, checkPilotRequest, newReference, pilotNoticeWords, receivedLine } from "../src/business/pilotRequest.js";
 import type { Notice } from "../src/ops/uptime.js";
 import { schemaTables } from "./support/schemaTables.js";
+/** Without PILOT_SEAL_KEY the owner's read says so (worker/src/pilotSeal.ts; test/pilot-seal.test.ts). */
+const NO_SEAL_KEY = "PILOT_SEAL_KEY is not set: names, e-mail addresses, sample invoices and optional fields are stored unsealed";
 
 const BASE = "https://kit11.example.workers.dev";
 const TOKEN = "relay-token-for-tests";
@@ -23,15 +25,16 @@ function world(o: { notify?: PilotNotifier | null } = {}) {
   const db = new Database(":memory:");
   let clock = T0;
   const logs: Record<string, unknown>[] = [];
-  const d = new PilotDesk(sqlOver(db), { adminToken: TOKEN, now: () => clock, notify: o.notify ?? null, log: (l) => logs.push(l) });
+  const d = new PilotDesk(sqlOver(db), { adminToken: TOKEN, now: () => clock, notify: o.notify ?? null, log: (l) => { if (l.event !== "pilot_stored_unsealed") logs.push(l); } }); // no seal key here: that line is pilot-seal.test.ts's
   return { d, db, logs, at: (t: Date) => { clock = t; }, later: (ms: number) => { clock = new Date(clock.getTime() + ms); } };
 }
 type Answer = { channel: "ntfy"; ok: boolean; status: number; error: string | null }[];
 /** The owner's channel, faked: every notice it is given, and what it answers. */
 function channel(answer: () => Promise<Answer> = async () => [{ channel: "ntfy", ok: true, status: 200, error: null }]) {
   const sent: Notice[] = [];
-  const notify: PilotNotifier = (n) => { sent.push(n); return answer(); };
-  return { sent, notify };
+  const mails: OwnerMail[] = [];
+  const notify: PilotNotifier = (n, mail) => { sent.push(n); if (mail) mails.push(mail); return answer(); };
+  return { sent, mails, notify };
 }
 let ipN = 0;
 const freshIp = () => `198.51.100.${(++ipN % 250) + 1}`;
@@ -172,6 +175,29 @@ describe("the Worker's pilot desk", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM pilot_idem").get()).toEqual({ n: 0 });
   });
 
+  // Review of 22 Dec 2026, finding 24: after a sign-in the form sends itself with the name and the e-mail alone. Sent
+  // again with an invoice, a number or a comment, that was answered "already received" and dropped.
+  it("keeps a second request that has more in it: the invoice, the number and the comment are stored and the owner is told", async () => {
+    const told = channel();
+    const { d, db } = world({ notify: told.notify });
+    const first = await post(d, { ...GOOD, idempotency_key: "first_form_key_00001" });
+    expect(first.status).toBe(201);
+    const pdf = (words: string) => ({ name: "march.pdf", data: Buffer.from(`%PDF-1.7\n${words}\n%%EOF`).toString("base64") });
+    const more = { ...GOOD, phone: "+31 20 555 0100", residence: "Utrecht", comments: "Please look at this one.", invoice: pdf("one") };
+    const second = await post(d, { ...more, idempotency_key: "second_form_key_0002" });
+    expect(second.status).toBe(201);
+    const ref = ((await second.json()) as { reference: string }).reference;
+    expect(ref).not.toBe(((await first.json()) as { reference: string }).reference);
+    expect(db.prepare("SELECT phone, residence, comments FROM pilot_extra WHERE ref = ?").get(ref)).toEqual({ phone: more.phone, residence: more.residence, comments: more.comments });
+    expect(db.prepare("SELECT name FROM pilot_files WHERE ref = ?").get(ref)).toEqual({ name: "march.pdf" });
+    expect(told.sent).toHaveLength(2);
+    // The very same again, under any key, is still one request; a file changed inside, or one field more, is not.
+    expect((await post(d, { ...more, idempotency_key: "third_form_key_00003" })).status).toBe(200);
+    expect(rows(db)).toHaveLength(2);
+    expect((await post(d, { ...more, invoice: pdf("two"), idempotency_key: "second_form_key_0002" })).status).toBe(201);
+    expect(told.sent).toHaveLength(3);
+  });
+
   it("limits each network address in the window, a refused attempt included, and each e-mail address a day", async () => {
     const { d, db, later } = world();
     const ip = "203.0.113.50";
@@ -216,7 +242,7 @@ describe("the Worker's pilot desk", () => {
     const ok = await read(d);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
-    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [] });
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, email: "ada@northwind.example", received_at: T0.toISOString(), status: "new" }], counts: { new: 1, replied: 0, done: 0, spam: 0 }, funnel: expect.any(Array), kept_days: 365, channels: [], channel_problems: [NO_SEAL_KEY], sealing: { on: false, problem: NO_SEAL_KEY, unsealed: { files: 0, fields: 0, who: 1 }, under_previous_key: null, previous_key: null } });
     // No token configured: nobody reads.
     const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
     expect((await read(none, "")).status).toBe(401);
@@ -278,7 +304,7 @@ describe("the Worker's pilot desk", () => {
 // name and the work e-mail address; a repeat, a refusal and the honeypot tell nobody; with no channel set the request is
 // still stored and answered; a channel that fails changes nothing for the visitor; no log line carries the person.
 describe("the owner is told of each stored request", () => {
-  it("sends one notice per stored request, with the reference, the name and the e-mail address, and nothing else", async () => {
+  it("sends one notice per stored request: the reference and the link to a messenger, the person's words to the owner's own e-mail only", async () => {
     const ch = channel();
     const { d, db, logs } = world({ notify: ch.notify });
     const r = await post(d, { ...GOOD, website: "", idempotency_key: "owner_notice_key_0001" });
@@ -287,11 +313,12 @@ describe("the owner is told of each stored request", () => {
     expect(rows(db)).toHaveLength(1);
     expect(ch.sent).toHaveLength(1);
     const n = ch.sent[0]!;
-    const words = pilotNoticeWords(reference, { name: GOOD.name, email: "ada@northwind.example" }, T0.toISOString());
-    expect(n).toEqual({ id: `pilot:${reference}`, key: "pilot", kind: "info", at: T0.toISOString(), ...words });
-    expect(n.subject).toBe(`Purser pilot request ${reference}`);
-    expect(n.subject).not.toContain(GOOD.name);
-    expect(n.text).toBe(`New pilot request from /business.\n\nName: Ada Jansen\nWork e-mail: ada@northwind.example\nReceived: ${T0.toISOString()}\nReference: ${reference}`);
+    // The channels of other companies: that there is one, its reference and where to read it. Nothing of the person.
+    expect(n).toEqual({ id: `pilot:${reference}`, key: "pilot", kind: "info", at: T0.toISOString(), subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` });
+    // The owner's own e-mail in full.
+    expect(ch.mails).toEqual([{ ...pilotNoticeWords(reference, { name: GOOD.name, email: "ada@northwind.example" }, T0.toISOString()), replyTo: "ada@northwind.example", file: undefined }]);
+    expect(ch.mails[0]!.subject).toBe(`Purser pilot request ${reference}`);
+    expect(ch.mails[0]!.text).toBe(`New pilot request from /business.\n\nName: Ada Jansen\nWork e-mail: ada@northwind.example\nReceived: ${T0.toISOString()}\nReference: ${reference}`);
     // The log says the reference and that it went; never the name or the e-mail address.
     expect(logs).toEqual([{ level: "info", event: "pilot_request_stored", reference, notified: true, deliveries: [{ channel: "ntfy", status: 200, error: null }] }]);
     expect(JSON.stringify(logs)).not.toMatch(/northwind|Ada/i);
@@ -363,8 +390,8 @@ describe("the owner is told of each stored request", () => {
     expect(url).toBe("https://ntfy.example/purser-pilots-x7");
     expect(init.method).toBe("POST");
     expect(init.redirect).toBe("manual");
-    expect(init.headers).toEqual({ authorization: "Bearer fake-ntfy-token-for-tests", "content-type": "text/plain; charset=utf-8", title: `Purser pilot request ${ref}`, priority: "high", tags: "inbox_tray" });
-    expect(init.body).toBe(pilotNoticeWords(ref, { name: GOOD.name, email: "ada@northwind.example" }, T0.toISOString()).text);
+    expect(init.headers).toEqual({ authorization: "Bearer fake-ntfy-token-for-tests", "content-type": "text/plain; charset=utf-8", title: `New pilot request ${ref}`, priority: "high", tags: "inbox_tray" });
+    expect(init.body).toBe(pilotPing(ref, T0.toISOString()).text);
     expect(logs[0]).toMatchObject({ notified: true, reference: ref });
     expect(JSON.stringify(logs)).not.toMatch(/fake-ntfy-token-for-tests|ntfy\.example|northwind/);
     // The visitor waits at most this long for the channel.

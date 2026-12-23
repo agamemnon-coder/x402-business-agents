@@ -5,6 +5,7 @@
 // approve nothing; rejecting a batch skips a line that no longer waits. Test money only; no network.
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide } from "../src/policy/approvals.js";
@@ -19,7 +20,7 @@ const terms = (id: string, o: Record<string, unknown> = {}) =>
 const file = (db: DB, id: string, o: Record<string, unknown> = {}) => createProposal(db, { terms: terms(id, o), createdBy: "treasury" }, NOW);
 const statusOf = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const setting = (db: DB, key: string, value: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, NOW.toISOString());
-const world = () => { const db = openDb(":memory:"); setSystemDefaultAloneLimit(db, LIMIT.amount, NOW); return db; };
+const world = () => { const db = permitTypedApprovals(openDb(":memory:")); setSystemDefaultAloneLimit(db, LIMIT.amount, NOW); return db; };
 const alone = (db: DB, id: string, limit = LIMIT, at = NOW) => approveWithinLimit(db, { proposalId: id, limit, rule: "within the EUR 500.00 limit", agent: "payer" }, at);
 
 describe("a payment paid alone within the limit is left to the CFO", () => {
@@ -71,7 +72,7 @@ describe("a payment paid alone within the limit is left to the CFO", () => {
 
 describe("a person's decision", () => {
   it("a high-risk payment approved by typed prefix is refused: it needs Face ID and the security key", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = file(db, "P-0001");
     setting(db, SECOND_KEY_EUR, "100.00");
     expect(() => decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW))
@@ -80,7 +81,7 @@ describe("a person's decision", () => {
   });
 
   it("a proposal whose terms cannot be read approves nothing", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = file(db, "P-0001");
     db.prepare("UPDATE proposals SET terms_json = '{oops' WHERE proposal_id = 'P-0001'").run();
     expect(() => decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW))
@@ -88,7 +89,7 @@ describe("a person's decision", () => {
   });
 
   it("rejecting a batch rejects the lines that still wait and passes over one that does not", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     file(db, "P-0001");
     file(db, "P-0002", { amount: "130.00", vendor: "Other", iban_last4: "4000" });
     const batch = createBatch(db, ["P-0001", "P-0002"], "treasury", NOW);

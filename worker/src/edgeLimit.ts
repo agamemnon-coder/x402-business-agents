@@ -63,19 +63,17 @@ const enc = new TextEncoder();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const hmacKey = (raw: BufferSource) => crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 
-/** The day keys, by secret and UTC day; at most two days are kept (today's, and yesterday's for a moment after midnight). */
-const dayKeys = new Map<string, Promise<CryptoKey>>();
+/** The day keys, by secret and UTC day; at most two days are kept (today's, and yesterday's for a moment after midnight).
+ *  The keys once made, never a promise of one: it would belong to the visitor who asked first (cloud/src/oncePerDb.ts). */
+const dayKeys = new Map<string, CryptoKey>();
 async function dayKey(secret: string, day: string): Promise<CryptoKey> {
   const id = `${day}\u0000${secret}`;
-  let k = dayKeys.get(id);
-  if (!k) {
-    k = (async () => {
-      const base = await crypto.subtle.sign("HMAC", await hmacKey(enc.encode(secret)), enc.encode("purser/edge-limit/v1"));
-      return hmacKey(await crypto.subtle.sign("HMAC", await hmacKey(base), enc.encode(`day:${day}`)));
-    })();
-    dayKeys.set(id, k);
-    while (dayKeys.size > 2) dayKeys.delete(dayKeys.keys().next().value!);
-  }
+  const had = dayKeys.get(id);
+  if (had) return had;
+  const base = await crypto.subtle.sign("HMAC", await hmacKey(enc.encode(secret)), enc.encode("purser/edge-limit/v1"));
+  const k = await hmacKey(await crypto.subtle.sign("HMAC", await hmacKey(base), enc.encode(`day:${day}`)));
+  dayKeys.set(id, k);
+  while (dayKeys.size > 2) dayKeys.delete(dayKeys.keys().next().value!);
   return k;
 }
 

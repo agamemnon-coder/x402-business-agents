@@ -15,7 +15,6 @@
 
 export const MONEY_JS = String.raw`
 // --- Cash & FX and Receivables (v1.5.1) -------------------------------------------------------------------------------
-const mc=(c,n)=>cur(c)+'\u00a0'+cents(n);
 const mlWhen=(w)=>w?t('cs.cash.in_week',{n:w}):t('cs.cash.now');
 // What the page is read from: the demo company or test money, and the day the runner read it.
 function mlTags(d,asOf,gen){return el('div','ml-tags',[el('span','pill tmoney',t(d.demo?'cs.ml.demo':'cs.ml.test')),el('span','pill',t('cs.ml.as_of',{day:day(asOf)})),gen?el('span','ml-gen',t('cs.ml.read',{at:stamp(gen)})):null])}
@@ -56,7 +55,7 @@ function fxProp(p,thr){const wait=FX_WAIT.includes(p.status),tone=wait?'appr':p.
     el('p','mp-what',t('cs.fx.buy',{buy:mc(p.buy_currency,p.buy_cents),sell:mc(p.sell_currency,p.sell_max_cents)})),
     dl([[t('cs.fx.indicative'),mc(p.sell_currency,p.indicative_sell_cents)+' · '+t('cs.fx.rate',{rate:p.rate})],[t('cs.fx.for'),p.week?t('cs.fx.for_w',{cur:p.buy_currency,n:p.week}):''],[wait?t('cs.fx.expires'):t('cs.fx.filed'),wait?stamp(p.expires_at):stamp(p.created_at)]]),
     wait?el('p','mp-pass',[ic('scan-face'),el('span','',thr!==null?t('cs.fx.passkey',{amt:mc('EUR',thr)}):t('cs.fx.passkey_any'))]):null])}
-const FX_TONE={none:'ok',proposal:'appr',below_threshold:'warn',no_threshold:'warn',no_rate:'warn',no_source:'bad',not_priced:'warn'};
+const FX_TONE={none:'ok',proposal:'appr',below_threshold:'warn',no_threshold:'warn',no_rate:'warn',no_source:'warn',not_priced:'warn'};
 function fxCard(T){
   const fx=T.fx,thr=fx.threshold_eur_cents,open=fx.proposals.filter((p)=>FX_OPEN.includes(p.status)),past=fx.proposals.filter((p)=>!FX_OPEN.includes(p.status)).slice(0,3);
   const exp=fx.exposures.map((e)=>{const about=e.eur_cents!==null&&e.currency!=='EUR'?' '+t('cs.fx.about',{eur:mc('EUR',e.eur_cents)}):'';

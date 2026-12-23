@@ -1,18 +1,18 @@
 {
   "schema": "purser.sanctions-record/v1",
   "version": "EU 2026-12-16 af6edb086513",
-  "built_at": "2026-12-21T13:43:44.289Z",
+  "built_at": "2026-12-22T21:12:49.688Z",
   "dataset_file": "docs/evidence/sanctions/sanctions-list.json",
-  "dataset_sha256": "f591a2b3a7e13e0475639cd5e54f6ebeb79369a6306cde6293ec163f68c7c73b",
-  "dataset_bytes": 1889877,
+  "dataset_sha256": "3566d7693599806967f5d33625ff5043942e551d802dd94dd4915f3ca6828486",
+  "dataset_bytes": 1875873,
   "entries": 8009,
-  "names": 30338,
+  "names": 30084,
   "sources": [
     {
       "list": "EU",
-      "url": "https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw",
+      "url": "https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content",
       "generated_at": "2026-12-16T16:36:34.526Z",
-      "fetched_at": "2026-12-21T13:43:44.198Z",
+      "fetched_at": "2026-12-22T21:12:49.659Z",
       "sha256": "af6edb0865138980c1c556cc32e0572da2fd8d9fef3d4cecc9555428f13a434a",
       "bytes": 32532294,
       "entries": 8009

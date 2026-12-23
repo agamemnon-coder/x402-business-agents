@@ -17,10 +17,12 @@ import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { floorCents, fundingCurrency } from "../payouts/plan.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { collectsOf, debitRelease } from "../policy/debitHold.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { orderExpected } from "./purchaseOrders.js";
 import { aloneLimit, checkWindows } from "../world/settings.js";
 import { suppliersOnFile } from "./bank.js";
+import { corrections } from "./correct.js";
 import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus, type ExpectedAmount, type Finding, type HistoryInvoice, type InvoiceCase } from "./checkerCore.js";
 import { handledInLedger } from "./ledgerKey.js";
 import type { ApReading } from "./reading.js";
@@ -32,8 +34,16 @@ export interface CheckContext {
   now: Date;
   /** The invoice being checked again, so it is not its own duplicate. */
   selfId?: string;
+  /** With selfId: read for the first time now, so every invoice already there came before it, whenever its file came in. */
+  arrivesNow?: boolean;
+  /** The same supplier's invoices it was found to be a copy of before (sameSupplierCopies): checked against those again. */
+  copyOf?: string[];
   /** Set when the document had no text to read: why. */
   noText?: string;
+  /** The text is a model's transcription of a scan. With selfId, known from the ledger too. */
+  scan?: true;
+  /** The values a person's correction replaced are being checked (src/ap/correct.ts): judged as when they came in. */
+  asFirstRead?: boolean;
   /** The company the invoice is read under, when it is not the runner's own (a /try test company, 20 Nov). */
   companyName?: string;
 }
@@ -63,13 +73,16 @@ function expectedFor(db: DB, r: ApReading, text: string, selfId: string | null):
   return toCents(ordered.amount) < toCents(contract.amount) ? ordered : contract;
 }
 
+/** Whether an invoice was read from a scan (src/ap/scan.ts): its readings are kept beside it, and its reader says so. */
+const IS_SCAN = "(read_by LIKE 'claude-scan:%' OR EXISTS (SELECT 1 FROM ap_scan_readings s WHERE s.invoice_id = ap_invoices.id))";
+
 /**
  * The case the checks run on, and the Checker agent decides on: the reading and the document's text, with everything
  * the ledger knows that a decision needs. Plain data: nothing in it is a database handle, and a supplier's account is
  * in it as the ledger keeps it (a hash and its last four characters).
  */
 export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContext): InvoiceCase {
-  const self = ctx.selfId ? (db.prepare("SELECT received_at FROM ap_invoices WHERE id = ?").get(ctx.selfId) as { received_at: string } | undefined) : undefined;
+  const self = ctx.selfId ? (db.prepare(`SELECT received_at, ${IS_SCAN} AS scan FROM ap_invoices WHERE id = ?`).get(ctx.selfId) as { received_at: string; scan: number } | undefined) : undefined;
   // The account's hash, as the ledger keeps a supplier's (only of details that route and check out: red team round 3).
   const account = payableAccount(r);
   const accountSha256 = account ? ibanSha(account) : null;
@@ -78,22 +91,39 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   // Each negotiation's agreed invoice and the bill as issued it replaces (src/engine/host.ts recordNegotiated).
   const negotiated = new Map((db.prepare("SELECT subject, json_extract(payload_json, '$.original_invoice_no') AS original FROM audit_log WHERE event = 'ap.negotiated' ORDER BY seq").all() as { subject: string; original: unknown }[])
     .filter((x) => typeof x.original === "string" && x.original).map((x) => [x.subject, x.original as string]));
-  const history = (db.prepare("SELECT id, vendor, invoice_no, total, currency, issue_date, received_at, status, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id").all() as
-    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; received_at: string; status: ApStatus; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
+  // What people corrected (src/ap/correct.ts): from its correction an invoice counts as the one it was made, and beside that
+  // as the one it was first read as, so another copy of the same document is still found.
+  const fixed = corrections(db);
+  const mine = ctx.selfId && !ctx.asFirstRead ? fixed.get(ctx.selfId) : undefined;
+  const history = (db.prepare(`SELECT id, vendor, invoice_no, total, currency, issue_date, own_issue_date, ${IS_SCAN} AS scan, read_by, received_at, status, doc_kind, findings_json, reading_json, period, lines FROM ap_invoices ORDER BY received_at, id`).all() as
+    { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; scan: number; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
+      ...((): { rejectedCopyOf?: string[] } => { const of = x.status === "rejected" ? numberCopies(JSON.parse(x.findings_json) as Finding[]) : []; return of.length ? { rejectedCopyOf: of } : {}; })(),
       id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
+      // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
+      // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
+      // A scan's text is a model's own transcription: the parser read no date of its own in it, whatever was kept.
+      ownIssueDate: x.scan ? "" : x.own_issue_date ?? (x.read_by.startsWith("claude") ? null : x.issue_date),
+      ...(x.scan ? { scan: true as const } : {}),
+      ...(x.doc_kind === "credit_note" ? { creditNote: true as const } : {}),
       accountKey: accountOfReading(JSON.parse(x.reading_json) as ApReading),
       // The months it printed that it bills for (src/ap/period.ts), kept when it came in; null for invoices from before.
-      period: x.period ? (JSON.parse(x.period) as string[]) : null,
+      period: x.period && !x.scan ? (JSON.parse(x.period) as string[]) : null,
       // The lines it printed (src/ap/period.ts itemLines), kept when it came in (19 Nov, third round); null for invoices from before.
-      lines: x.lines ? (JSON.parse(x.lines) as string[]) : null,
+      lines: x.lines && !x.scan ? (JSON.parse(x.lines) as string[]) : null,
       ...(negotiated.has(x.id) ? { negotiatedFrom: negotiated.get(x.id)! } : {}),
       blockedAsDuplicate: x.status === "blocked" && (JSON.parse(x.findings_json) as Finding[]).some((y) => y.code === "duplicate"),
       // A person's reason is looked up only for a rejected invoice under this invoice's number: the one the checks cite.
       rejectedWhy: x.status === "rejected" && x.id !== ctx.selfId && !!r.invoice_no && sameInvoiceNo(x.invoice_no, r.invoice_no)
         ? (why.get(x.id) as { reason: string | null } | undefined)?.reason ?? null
         : null,
-    }));
+    }))
+    .flatMap((x): HistoryInvoice[] => {
+      const c = fixed.get(x.id);
+      if (!c?.identityAt) return [x];
+      const r = c.first.reading;
+      return [{ ...x, comparedAt: c.identityAt }, ...(c.unread ? [] : [{ ...x, vendor: r.vendor, invoiceNo: r.invoice_no, total: r.total, currency: r.currency, accountKey: accountOfReading(r), asRead: true as const }])];
+    });
 
   // Name, hash and last four as the fraud check has always read them (suppliersOnFile), with each account's BIC and currency.
   // 19 Nov, second round: and a US account's ABA routing number, kept beside its hash since then (src/ap/vendors.ts).
@@ -106,9 +136,14 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
   const blocked = blockedPayees(db);
   const floors = [...new Set([fundingCurrency(db), r.currency].filter(payableCurrency))];
   const pending = r.vendor ? db.prepare("SELECT add_id, status FROM payee_adds WHERE vendor = ? AND status <> 'APPLIED' ORDER BY created_at DESC").get(r.vendor) as { add_id: string; status: string } | undefined : undefined;
+  const collects = ctx.docSha ? collectsOf(db, ctx.docSha) : null;
 
   return {
-    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), receivedAt: self?.received_at ?? null, accountSha256 },
+    invoice: { id: ctx.selfId ?? null, reading: r, text, ...(ctx.noText ? { noText: ctx.noText } : {}), ...(ctx.scan || self?.scan ? { scan: true as const } : {}), receivedAt: ctx.arrivesNow ? null : self?.received_at ?? null, accountSha256, ...(collects ? { collects } : {}),
+      // A corrected one counts from its correction, not from its first arrival.
+      ...(ctx.arrivesNow && self ? { firstReceivedAt: mine?.identityAt ?? self.received_at } : {}), ...(ctx.copyOf?.length ? { copyOf: ctx.copyOf } : {}),
+      ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
+      ...(mine?.typedReference ? { typedReference: true as const } : {}) },
     company: { name: ctx.companyName ?? process.env.KIT11_COMPANY ?? COMPANY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
@@ -125,22 +160,32 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     // Already paid or on its way through the payment ledger, under the supplier's number for it (src/ap/ledgerKey.ts).
     alreadyInLedger: r.invoice_no ? handledInLedger(db, r.invoice_no, r.vendor, ctx.now, accountSha256) : null,
     supplierRequest: pending ? { id: pending.add_id, status: pending.status } : null,
-    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ?").all(ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
+    // A pair a person answered is answered from both sides (22 Dec 2026: an earlier invoice meets its later copy too).
+    clearedTwins: ctx.selfId ? (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(ctx.selfId, ctx.selfId) as { twin_id: string }[]).map((x) => x.twin_id) : [],
     expected: expectedFor(db, r, text, ctx.selfId ?? null),
     today: ctx.now.toISOString().slice(0, 10),
     // A person's release of what the screen flagged in its words, after reading it (src/ap/inbox.ts releaseFlaggedWords).
     released: ctx.selfId ? releasedWords(db, ctx.selfId) : null,
+    releasedDebit: ctx.selfId ? debitRelease(db, ctx.selfId) : null,
     // The CFO's past decisions on this supplier and amount band, for the Checker agent (code's checks never read them).
     ...((): { precedents?: Precedent[] } => { const p = invoicePrecedents(db, ctx.selfId ?? null, r, ctx.now.toISOString()); return p.length ? { precedents: p } : {}; })(),
   };
 }
 
-/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. */
-export function releasedWords(db: DB, id: string): { by: string; note: string; at: string } | null {
-  const row = db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' ORDER BY seq DESC LIMIT 1").get(id) as { ts: string; payload_json: string } | undefined;
-  if (!row) return null;
-  const p = JSON.parse(row.payload_json) as { by?: unknown; note?: unknown };
-  return typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: row.ts } : null;
+/** The same supplier's invoices these findings name as the one this is a copy of, by its number. */
+const numberCopies = (findings: readonly Finding[]): string[] =>
+  [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate"].includes(f.code)).map((f) => f.of!))];
+
+/** The invoices of the same supplier these findings name as the one this is a copy of, a rejected one included. */
+export const sameSupplierCopies = (findings: readonly Finding[]): string[] =>
+  [...new Set(findings.filter((f) => f.of && !f.other_supplier && ["duplicate", "possible_duplicate", "rejected_before"].includes(f.code)).map((f) => f.of!))];
+
+/** The latest release of an invoice's flagged words by a person (the audit log's ap.words_released), or null. One that names only the supplier's collection says nothing of other words (debitRelease reads that one). */
+export function releasedWords(db: DB, id: string): { by: string; note: string; at: string; bic?: string } | null {
+  const rows = (db.prepare("SELECT ts, payload_json FROM audit_log WHERE subject = ? AND event = 'ap.words_released' AND actor = 'human' AND NOT (json_array_length(payload_json, '$.findings') = 1 AND json_extract(payload_json, '$.findings[0]') = 'direct_debit') ORDER BY seq DESC").all(id) as { ts: string; payload_json: string }[])
+    .map((x) => ({ at: x.ts, ...(JSON.parse(x.payload_json) as { by?: unknown; note?: unknown; bic?: unknown }) }));
+  const p = rows[0], bic = rows.find((x) => typeof x.bic === "string")?.bic as string | undefined;
+  return p && typeof p.by === "string" && typeof p.note === "string" ? { by: p.by, note: p.note, at: p.at, ...(bic ? { bic } : {}) } : null;
 }
 
 export function evaluate(db: DB, r: ApReading, text: string, ctx: CheckContext): { status: ApStatus; findings: Finding[] } {

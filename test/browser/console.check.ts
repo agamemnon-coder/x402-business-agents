@@ -19,12 +19,16 @@ import type { BrowserContext, CDPSession, Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { batchesFor, pushToCloud } from "../../src/cloudsync/client.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest } from "../../src/crypto/pqChannelAuth.js";
 import { payApInvoice } from "../../src/ap/pay.js";
 import { DE, EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { world } from "../support/rt4World.js";
+import { TODAY_WORDS } from "../../cloud/src/consoleToday.js";
+import { PAYMENT_WORDS } from "../../cloud/src/consolePayment.js";
+import { SIGNIN_WORDS } from "../../cloud/src/consoleSignIn.js";
 import { englishIn, visibleTexts } from "./dutchWords.js";
 
 const shots = process.argv[2] ?? "";
@@ -33,6 +37,12 @@ const PORT = 8790 + Math.floor(Math.random() * 100);
 const ORIGIN = `http://localhost:${PORT}`;
 const ADMIN = "console-check-admin-token-not-a-secret";
 let failed = 0;
+/** An amount as the page writes it in English: "€1,309.00". */
+const enMoney = (currency: string, amount: string) => new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(Number(amount));
+/** The page's amounts written as the API writes them ("€1,309.00" is EUR 1,309.00), spaces plain, so one check reads both. */
+const plain = (s: string) => s.replace(/\u00a0/g, " ").replace(/([€£$])(?=\d)/g, (_m, c: string) => `${{ "€": "EUR", "£": "GBP", $: "USD" }[c]} `);
+/** The menu of a company outside a pilot (cloud/src/consolePages.ts NAV_GROUPS), in its order. */
+const MENU = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "records", "connections", "settings"];
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
 // The runner's test world: one invoice paid, one waiting for the CFO, two waiting for a new supplier.
@@ -86,6 +96,8 @@ const signedSync = async (method: string, path: string, key: string, body: strin
   return { status: r.status, json: await r.json() as Record<string, unknown> };
 };
 const made = await call("POST", "/v1/admin/tenants", ADMIN, { slug: "northwind", name: "Northwind Outdoor (test company)", owner: { display_name: "The CFO" } });
+// Its signed agreement is on record, so its own invoices may come in (docs/pilot/agreement-gate.md).
+await recordTestAgreement(env.sql, (made.json.tenant as { id: string }).id, new Date());
 const starter = made.json.api_key as string;
 // The console is English unless a person chose Dutch (12 Nov); the company is set to English all the same, and the
 // check turns Dutch near the end through the person's own language, as a person would.
@@ -107,12 +119,18 @@ async function passkeyContext(): Promise<{ ctx: BrowserContext; page: Page; erro
   ctx.on("request", (r) => urls.push(r.url()));
   const page = await ctx.newPage();
   const errors: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error") errors.push(/^Failed to load/.test(m.text()) ? `${m.text()} ${m.location().url}` : m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   const { authenticatorId: internal } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
   return { ctx, page, errors, urls, cdp, internal };
+}
+/** The invoice as received, drawn: its frame gets the file once it is on screen (console.ts drawPdf), so a person scrolls to it. */
+async function pdfDrawn(p: Page) {
+  await p.waitForSelector("iframe.pdfframe", { state: "attached", timeout: 20_000 });
+  await p.locator("iframe.pdfframe").first().scrollIntoViewIfNeeded();
+  await p.frameLocator("iframe.pdfframe").first().locator("canvas").first().waitFor({ timeout: 20_000 });
 }
 /** A company's first run in the console, from its starter key to the owner's passkey made and signed in (the first run's last step on screen). */
 async function firstRun(p: Page, origin: string, slug: string, key: string, snap: (name: string) => Promise<void> = async () => {}) {
@@ -134,10 +152,10 @@ async function firstRun(p: Page, origin: string, slug: string, key: string, snap
   await p.click("text=Make my passkey");
   await p.waitForSelector("text=Make the key for my computer", { timeout: 20_000 });
 }
-// The sign-in in its two zones (the illustration, the card, the trust line), at a phone and a laptop, light and dark:
-// both zones in view, nothing wider than the screen, no large empty band, the feather mark, no console or CSP error.
+// The sign-in (21 Dec 2026, the owner's design): one card in the middle, the mark above it, one quiet line under it. At a
+// phone, a laptop and a very wide screen, light and dark: in view without scrolling, one primary action (the passkey),
+// nothing wider than the screen, no console or CSP error. No provider is set on this cloud, so none is offered.
 // Screenshots (the viewport) when a directory is given: console-signin-<width>-<scheme>.png.
-// 2560 and 3840 px since 21 Nov (Max: "razor-sharp at 4K"): the same two zones, the card no narrow column.
 for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], [1440, 900, "light"], [1440, 900, "dark"], [2560, 1440, "dark"], [3840, 2160, "light"]] as const) {
   const c = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: shots && width < 2000 ? 2 : 1 });
   const p = await c.newPage();
@@ -146,41 +164,17 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   p.on("pageerror", (e) => errs.push(String(e)));
   const tag = `sign-in ${width}x${height} ${scheme}`;
   await p.goto(`${ORIGIN}/#/sign-in`);
-  await p.waitForSelector("text=Sign in with your passkey");
-  await p.waitForTimeout(500);
-  const box = (sel: string) => p.locator(sel).first().boundingBox();
-  // 11 Dec 2026 (the owner: "nothing under the sign-in"): the trust line is gone; the card is in view, centred on a wide screen.
-  const [hero, card] = [await box(".hero"), await box(".auth")];
-  ok(!!hero && !!card, `${tag}: the illustration and the card are shown`);
-  if (hero && card) {
-    ok(card.y + card.height <= height, `${tag}: the card is in view without scrolling`);
-    if (width === 390) {
-      ok(hero.y + hero.height <= card.y + 40 && hero.height >= 60, `${tag}: a phone: the panel on top (${Math.round(hero.height)} px), the card below`);
-    } else {
-      ok(hero.x === 0 && Math.abs(hero.width - width / 2) < 2 && hero.y + hero.height >= height - 1 && card.x >= width / 2, `${tag}: a wide screen: the illustration left (to the bottom), the card right`);
-      const above = card.y - hero.y, below = height - (card.y + card.height);
-      ok(Math.abs(above - below) < 0.2 * height, `${tag}: no empty band: the card is centred (${Math.round(above)} px above, ${Math.round(below)} px below)`);
-    }
-  }
+  await p.waitForSelector("#passkey");
+  await p.waitForTimeout(300);
+  const card = await p.locator(".card.auth").boundingBox();
+  ok(!!card && card.y >= 0 && card.y + card.height <= height, `${tag}: the card is in view without scrolling`);
+  ok(!!card && Math.abs(card.x + card.width / 2 - width / 2) < 2 && card.x >= 16 && card.width <= 520, `${tag}: one card, in the middle (${Math.round(card?.width ?? 0)} px)`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= width, `${tag}: nothing wider than ${width} px`);
-  // 21 Nov (Max, his mockup: "just Purser Cloud and some small USP, and animating"; no paragraphs): the passkey the one
-  // primary action, "New company? Set it up", the guest way below it; no paragraph in the card. The panel: the mark,
-  // "Purser Cloud", one line and (on a wider screen) three small points. 26 Nov, later (Max: "the big one ... its in front
-  // of the glow"): the Earth as a horizon under them, the glow rising from behind its limb; no wave.
-  ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
-  // 13 Dec 2026 (Max: "cinematic", then "so busy again"): Purser Cloud, one headline, one line, a quiet pilot link and
-  // three words beside the card; no buttons, rows or previews of its own, the site's silk the only decoration.
-  ok((await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && (await p.innerText(".hero")).replace(/\s+/g, " ").trim() === tr("en", "cs.side.title") && await p.locator(".hero a, .hero p, .hero button, .hero figure, .hero ul").count() === 0 && await p.locator("canvas.si-globe, canvas.si-wave").count() === 0, `${tag}: the landing: only the words Purser Cloud beside the card; nothing busy`);
-  ok(await p.locator(".hero .si-float, .hero .side li, .hero .si-st, .hero .side-mk, .hero .si-tm, p.trust, .auth .gsub").count() === 0, `${tag}: none of the old panel's pieces; nothing in the card but the sign-in`);
-  const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.silk") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
-  ok(drawn > 50, `${tag}: the silk is drawn (${drawn} samples)`);
-  if (width >= 2560 && card) ok(card.width >= 560, `${tag}: the card is no narrow column (${Math.round(card.width)} px)`);
-  ok(await p.locator("header .brand .mk svg").count() === 1, `${tag}: the brand's feather mark`);
-  // 12 Nov: signed out too, the test-money chip is on the page, in the console's bar under the site's header.
-  // 26 Nov (Max: "remove the old header Test money pill, keep one quiet mention"): signed out, no chip; the panel's status
-  // line (from a tablet up) and the trust line say test money.
-  ok(!(await p.isVisible(".appbar .test")) && !(await p.isVisible(".appbar .apptabs")), `${tag}: signed out, no test-money chip in the header`);
-  if (shots) { await p.waitForTimeout(5800); await p.screenshot({ path: join(shots, `console-signin-${width}-${scheme}.png`) }); }
+  ok(await p.locator(".card.auth .btn.primary").count() === 1 && (await p.textContent("#passkey"))?.trim() === SIGNIN_WORDS.en.passkey, `${tag}: one primary action, the passkey`);
+  ok(await p.locator("[id^='oidc-']").count() === 0 && await p.locator(".card.auth .or").count() === 0, `${tag}: a provider that is not set up is not offered`);
+  ok(!(await p.isVisible("#guest")) && !(await p.isVisible("#slug")), `${tag}: the other ways in are folded`);
+  ok(await p.locator(".si-brand .mk svg").count() === 1 && !(await p.isVisible(".apptabs")), `${tag}: the brand's mark, and no menu before the sign-in`);
+  if (shots) await p.screenshot({ path: join(shots, `console-signin-${width}-${scheme}.png`) });
   ok(errs.length === 0, `${tag}: no console or CSP errors${errs.length ? `: ${errs.join(" | ")}` : ""}`);
   await c.close();
 }
@@ -230,21 +224,17 @@ ok((await text()).includes(tr("en", "cs.starter_gone")), "the first run says the
 ok((await call("GET", "/v1/me", starter)).status === 401, "the starter key stopped working once the owner's passkey existed (red team round 5)");
 
 // Sign out, sign in with the passkey.
+await page.click("#acctbtn");
 await page.click("#out");
-await page.waitForSelector("text=Sign in with your passkey");
-await page.fill("#slug", "northwind");
+await page.waitForSelector("#passkey");
 await settle();
 await shot("04-inloggen");
-await page.click("text=Sign in with your passkey");
-await page.waitForSelector("text=Waits for the CFO's Face ID", { timeout: 20_000 });
+await page.click("#passkey");
+await page.waitForSelector(".td-h", { timeout: 20_000 });
 await settle();
-ok((await text()).includes("BTX-2026-24"), "the overview lists the invoice that waits for the CFO");
-ok(!(await page.isVisible(".hero")) && !(await page.isVisible(".trust")), "signed in: no illustration and no trust line");
+ok((await text()).includes("Bergtex Textil GmbH") && (await text()).includes(enMoney("EUR", "1309.00")), "Home lists the payment that waits for the CFO: who and how much");
+ok(!(await page.isVisible(".card.auth")), "signed in: no sign-in card");
 await shot("05-overzicht");
-// 13 Dec 2026 (Max: "remove How a payment moves through Purser"): no system map; the key figures as one grid.
-ok(await page.locator(".ov-arch, .arch-card").count() === 0 && !(await text()).includes("How a payment moves through Purser"), "the Overview has no system map");
-ok(await page.locator(".ov-k a.ovk").count() >= 4, `the Overview's key figures are one grid (${await page.locator(".ov-k a.ovk").count()})`);
-
 await page.goto(`${ORIGIN}/#/invoices`);
 await page.waitForSelector(".row:not(.th)");
 await settle();
@@ -261,7 +251,7 @@ const detail = await text();
 ok(detail.includes("IBAN …3000") && !detail.includes("DE89370400440532013000"), "the invoice shows the account masked, never whole");
 await page.waitForSelector("iframe.pdfframe");
 const pdfFrame = page.frameLocator("iframe.pdfframe");
-await pdfFrame.locator("canvas").first().waitFor({ timeout: 20_000 });
+await pdfDrawn(page);
 await settle();
 ok(await pdfFrame.locator("canvas").count() >= 1, "the invoice's PDF is drawn on a canvas, in its sandboxed frame");
 ok((await page.$$(".pages canvas")).length === 0, "the console page itself parses no supplier PDF (red team round 5)");
@@ -295,29 +285,35 @@ await shot("10-instellingen");
 ok(await page.locator("a.cx-pointer").count() === 0 && await page.locator(".set-danger").count() === 1, "Settings no longer repeats Connections (its own tab) and ends on the danger zone");
 // Connections (21 Nov, its own tab): one card per connection with its honest label; where each stands for this company;
 // a button only where the console really connects it; the cards that connect below.
+// 22 Dec 2026: Connections is a list (one row per product, its status in words); each form opens from its row in its own view.
 await page.goto(`${ORIGIN}/#/connections`);
-await page.waitForSelector("#connections li.cx-card");
-await page.waitForSelector("#claude-make");
+await page.waitForSelector("#connections li.cx-row");
 await settle();
 ok(await page.$eval("#tabs a[data-tab='connections']", (a) => a.getAttribute("aria-current") === "page"), "Connections is a tab of its own, and the current page");
-const cxCards = await page.locator("#connections li.cx-card").count();
-ok(cxCards >= 37, `Connections shows a card per connection (${cxCards})`);
-ok(await page.locator("#connections li.cx-card .pill").count() === cxCards, "every connection card carries its label");
-ok(/Connected for this company/.test(await page.innerText("#connections")) && /Not offered on this cloud yet/.test(await page.innerText("#connections")), "Connections says what is connected for this company and what this cloud does not offer yet");
-ok(await page.locator("#connections li.cx-card", { hasText: "Peppol network (an Access Point)" }).locator(".pill", { hasText: "planned" }).count() === 1, "a planned connection is labelled planned");
-ok(/\/mcp\/airwallex/.test(await page.innerText("#claude")), "Connect your AI names the read-only Airwallex Code Mode server");
-for (const id of ["webhook", "chat", "alerts", "integrations"]) ok(await page.locator(`#${id}`).count() === 1, `Connections holds the ${id} card`);
+const cxRows = await page.locator("#connections li.cx-row").count();
+ok(cxRows >= 30, `Connections shows a row per product (${cxRows})`);
+ok(await page.locator("#connections li.cx-row .cx-st").count() >= cxRows, "every connection row carries its status in words");
+ok(await page.locator("#connections .cx-add li.cx-row", { hasText: "Peppol invoices" }).locator(".cx-sts .cx-st", { hasText: "Planned" }).count() === 1, "a planned way in (the Peppol network) says Planned on its product's row");
+for (const id of ["claude", "webhook", "chat", "alerts", "integrations"]) ok(await page.locator(`#${id}`).count() === 0, `the overview holds no ${id} form`);
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Connections: nothing is wider than the screen");
 await shot("10c-koppelingen-pagina");
+await page.goto(`${ORIGIN}/#/connections/claude`);
+await page.waitForSelector("#claude-make");
+ok(/\/mcp\/airwallex/.test(await page.innerText("#claude")), "Connect your AI names the read-only Airwallex Code Mode server");
 // The signed webhook: an https address, its secret shown once, then on.
+await page.goto(`${ORIGIN}/#/connections/webhook`);
+await page.waitForSelector("#hook-url");
 await page.fill("#hook-url", "https://hooks.example.com/purser");
 await page.click("#hook-save");
 await page.waitForSelector("#webhook .once code");
 ok(/^whsec_/.test((await page.textContent("#webhook .once code")) ?? "") && /hooks\.example\.com/.test(await page.innerText("#webhook")), "Connections, Signed webhook: the secret is shown once, the host is shown");
-// A card's button jumps to the card that connects it.
-await page.locator("#connections li.cx-card", { hasText: "Slack and Microsoft Teams messages" }).locator("button").click();
-// The scroll is smooth (21 Nov: six sections, a longer way down to the card): waited for, up to three seconds.
-ok(await page.waitForFunction(() => { const r = document.getElementById("chat")!.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }, null, { timeout: 3000 }).then(() => true, () => false), "a card's Set up button brings its card into view");
+// A row's Set up opens the form that connects it, in its own view.
+await page.goto(`${ORIGIN}/#/connections`);
+await page.waitForSelector("#connections li.cx-row");
+await page.fill("#connections input.cx-q", "Slack and Microsoft Teams");
+await page.locator("#connections li.cx-row", { hasText: "Slack and Microsoft Teams messages" }).locator(".cx-act .btn").click();
+await page.waitForSelector("#chat");
+ok(new URL(page.url()).hash === "#/connections/chat", "a row's Set up opens its form at #/connections/chat");
 await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("text=API keys");
 // Close and offboard (cloud/src/offboardingView.ts): on the owner's Settings, its four steps, the export first and the
@@ -337,7 +333,7 @@ await settle();
 const link = (await page.textContent("#invite-link")) ?? "";
 const inviteLink = new URL(link);
 const q = new URLSearchParams(inviteLink.hash.slice("#/enrol?".length));
-ok(inviteLink.origin === ORIGIN && inviteLink.hash.startsWith("#/enrol?") && [...q.keys()].sort().join(",") === "e,k", "an invite is a one-time link to this console, its secret after the #, naming no company (red team round 5)");
+ok(inviteLink.origin === ORIGIN && inviteLink.hash.startsWith("#/enrol?") && [...q.keys()].sort().join(",") === "e,k,l", "an invite is a one-time link to this console, its secret after the #, naming no company (red team round 5)");
 const { PNG } = require("pngjs") as typeof import("pngjs");
 const jsQR = require("jsqr") as typeof import("jsqr").default;
 const png = PNG.sync.read(await (await page.$("img.qr"))!.screenshot());
@@ -350,7 +346,7 @@ await shot("17-uitnodigen");
 // The invited person opens the link: the secret leaves the address bar at once, and the server names the company.
 const guest = await ctx.newPage();
 await guest.goto(link);
-await guest.waitForSelector("text=You were added to");
+await guest.waitForSelector("text=You're invited to");
 ok(new URL(guest.url()).hash === "#/enrol", "the invite's secret is cleared from the address bar on opening (red team round 5)");
 const guestText = (await guest.textContent("body")) ?? "";
 ok(guestText.includes("Northwind Outdoor (test company)") && guestText.includes("Fleur (test person)"), "the invite page shows the company and person the server says the secret is for");
@@ -363,7 +359,7 @@ ok((await page.$$("#passkeys li")).length === 1, "Settings lists the owner's one
 await page.click("#passkeys >> text=Remove");
 await page.waitForSelector("text=last owner passkey");
 ok(true, "the company's last owner passkey cannot be removed");
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/alerts`);
 // Alerts (Connections, Alerts): an e-mail address added is shown masked, never whole (WhatsApp is not offered, 14 Nov). Then, with "Ask again" switched on
 // and six minutes on by the cloud's clock, the sign-in no longer counts as a fresh passkey check: adding an address asks the passkey again (the virtual
 // authenticator answers), and the console sends the request once more with the step-up token.
@@ -378,7 +374,7 @@ ok(!((await page.textContent("#alerts")) ?? "").includes("alerts@example.com"), 
 await page.goto(`${ORIGIN}/#/settings`);
 await page.waitForSelector("#step-up");
 ok(await page.isChecked("#step-up"), "Settings, Security: \"Ask again before sensitive changes\" is on by default");
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/alerts`);
 await page.waitForSelector("#alert-channel");
 skewMs = 6 * 60_000;
 const stepUps: string[] = [];
@@ -393,13 +389,15 @@ await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.
 await page.setViewportSize({ width: 390, height: 844 });
-for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", "text=Waits for the CFO's Face ID"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".t0close"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
+for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".card.balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
   await page.goto(`${ORIGIN}/${hash}`);
   await page.waitForSelector(wait);
-  if (wait === "iframe.pdfframe") await page.frameLocator("iframe.pdfframe").locator("canvas").first().waitFor({ timeout: 20_000 });
+  if (wait === "iframe.pdfframe") await pdfDrawn(page);
   await settle();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok(wide <= 0, `${hash} at 390 px: nothing wider than the phone (${wide} px over)`);
+  // 22 Dec 2026: the ledger check of Purser's own recorded run is the demo company's; a company's own books never show it as theirs.
+  if (hash === "#/books") ok(await page.locator(".t0close").count() === 0 && await page.locator(".card.balance .bsc .ast.active").count() >= 1, "a company's own books: its own balance sheet, balanced, and not the check of Purser's recorded run");
   await shot(name);
 }
 // The invite on the phone.
@@ -421,10 +419,10 @@ await page.locator('label:has-text("My language") + select').selectOption("nl");
 await page.waitForSelector(`text=${tr("nl", "cs.api_keys")}`, { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "nl", "a person who chooses Dutch gets the console in Dutch");
 await page.goto(`${ORIGIN}/#/overview`);
-await page.waitForSelector(`text=${tr("nl", "cs.waits_head")}`, { timeout: 20_000 });
+await page.waitForSelector(`text=${TODAY_WORDS.nl.need_h}`, { timeout: 20_000 });
 await settle();
 const nlText = await page.innerText("main");
-ok(nlText.includes(tr("nl", "cs.nav.overview")) && !/\b(Overview|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
+ok(nlText.includes(TODAY_WORDS.nl.need_h) && !/\b(Overview|To sign|Held|Ready to send|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
 ok(/€\s?\d{1,3}(\.\d{3})*,\d{2}/.test(nlText), "amounts are written the Dutch way (€ 1.309,00)");
 // No raw message keys on a Dutch page (the console once showed nav.invoices, ov.tile.open and test.label as words).
 // What a person reads: the page's text without its scripts and styles (20 Nov: Ask Purser's button script, inlined at the
@@ -449,7 +447,7 @@ const setText = await page.innerText("main");
 ok(!/first owner's passkey only|runner \(sync\)/.test(setText), "the Dutch settings name Purser's own keys in Dutch");
 // Moneybird on the runner (docs/moneybird.md), on the Connections page: this test world never synced to an ERP, so
 // Moneybird reads "niet gekoppeld".
-await page.goto(`${ORIGIN}/#/connections`);
+await page.goto(`${ORIGIN}/#/connections/integrations`);
 await page.waitForSelector("#integrations dl", { timeout: 20_000 });
 await settle();
 const ints = await page.innerText("#integrations");
@@ -505,6 +503,7 @@ async function enginePass() {
   const serverE = await serve(envE, port);
   const callE = caller(origin);
   const madeE = await callE("POST", "/v1/admin/tenants", ADMIN, { slug: "harbour", name: "Harbour Tools (test company)", owner: { display_name: "The CFO" } });
+  await recordTestAgreement(envE.sql, (madeE.json.tenant as { id: string }).id, new Date());
   ok(madeE.status === 201 && (await callE("POST", "/v1/company", madeE.json.api_key as string, { language: "en" })).status === 200, "engine pass: a company of its own on a cloud that runs an engine, in English");
   const { ctx: ctxE, page: p, errors: errs, cdp: cdpE, internal: internalE } = await passkeyContext();
   await firstRun(p, origin, "harbour", madeE.json.api_key as string);
@@ -538,12 +537,12 @@ async function engineGuestArchive(origin: string) {
   p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   p.on("request", (r) => { if (r.url().includes("/v1/engine/vault")) vault.push(r.url()); });
   await p.goto(`${origin}/#/sign-in`);
-  await p.waitForSelector("#guest");
+  await p.click("details.lost summary");
   await p.click("#guest");
   // 21 Nov (Max): a guest lands on the Overview (was: Invoices, Waits for Face ID, 15 Nov).
   await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
-  // Drawn before moving on (its .dash): a late page would land on the next one.
-  await p.waitForSelector(".dash", { timeout: 20_000 });
+  // Drawn before moving on (its heading): a late page would land on the next one.
+  await p.waitForSelector(".td-h", { timeout: 20_000 });
   await p.goto(`${origin}/#/archive`);
   await p.waitForSelector("text=kept by Purser's engine", { timeout: 10_000 }).catch(() => {});
   const text = (await p.textContent("main")) ?? "";
@@ -578,7 +577,7 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   await p.fill("#second-key-eur", "1000.00");
   await p.click("#second-key-save");
   await p.waitForSelector("#second-key-save:not([disabled])", { timeout: 20_000 });
-  await p.waitForFunction(() => /Saved|refused|failed|cancel|not|first/i.test(document.querySelector("#security")?.lastElementChild?.previousElementSibling?.textContent ?? ""), null, { timeout: 20_000 }).catch(() => {});
+  await p.waitForSelector("#security :is(.note-ok, .note-bad):has-text('Saved'), #security .note-bad", { timeout: 20_000 }).catch(() => {});
   const saved = (await p.textContent("#security")) ?? "";
   ok(saved.includes("Saved: approved with your Face ID."), `second key: the rule (at or above EUR 1000.00) is saved with the CFO's Face ID (${saved.slice(saved.indexOf("Save with Face ID"), saved.indexOf("Save with Face ID") + 200)})`);
   await p.goto(`${E.origin}/#/invoices`);
@@ -596,35 +595,69 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   const usbBefore = await signs(usb);
   await p.click("#pay .btn");
   await p.waitForSelector("#pay >> text=Touch your security key", { timeout: 20_000 });
-  ok(/Touch your security key\./.test((await p.textContent("#pay")) ?? "") && await p.locator(".dhead .st.paid").count() === 0, "second key: on Face ID alone the payment keeps waiting, and the page asks for the security key");
+  ok(/Touch your security key\./.test((await p.textContent("#pay")) ?? "") && !/\bPaid on\b/.test((await p.textContent(".dhead .dst")) ?? ""), "second key: on Face ID alone the payment keeps waiting, and the page asks for the security key");
   ok(await signs(usb) === usbBefore, "second key: the security key has not signed yet");
   await touch("key");
   await p.click("#pay .btn");
   await p.waitForSelector("#pay .note-ok", { timeout: 30_000 });
-  ok(/approved/.test((await p.textContent("#pay .note-ok")) ?? "") && await signs(usb) > usbBefore, "second key: approved once the security key on the USB authenticator signed the same terms");
+  ok(/^You signed this payment/.test((await p.textContent("#pay .note-ok")) ?? "") && await signs(usb) > usbBefore, "second key: approved once the security key on the USB authenticator signed the same terms");
   await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: usb });
   await cdp.send("WebAuthn.setAutomaticPresenceSimulation", { authenticatorId: internal, enabled: true });
 }
 
 /**
- * The CFO's emergency stop (src/policy/emergencyStop.ts) in Settings: the state, a red button with a confirm step that
- * says the stop takes effect only after the CFO's Face ID; nothing changes while the signature is still out; once signed,
- * a banner on every page; lifted the same way, through the same signed path.
+ * "Stop all payments" (src/policy/personStop.ts), from the top bar's button on any page: it works at once, with the
+ * session; the dialog closes when the page changes; a banner on every page; starting again is signed with the passkey,
+ * and nothing starts while that signature is still out.
  */
 async function engineStop(E: EnginePass) {
   const p = E.page;
-  const stopOn = async () => ((await apiAs(E, "/v1/engine")).emergency_stop as { on: boolean } | undefined)?.on;
+  const stopOn = async () => !!(await apiAs(E, "/v1/engine")).person_stop;
+  // The engine does not answer (review of 22 Dec 2026, finding 8): the stop button stays and says so; once it answers, the
+  // same button brings the real card. A fresh load, so the page has nothing in memory.
+  const engine = `${E.origin}/v1/engine`, errorsBefore = E.errors.length;
+  await p.route(engine, (r) => r.abort());
+  await p.goto(`${E.origin}/#/invoices`);
+  await p.reload();
+  await p.waitForSelector("#stopbtn:not([hidden])", { timeout: 20_000 });
+  await p.click("#stopbtn");
+  await p.waitForSelector("#stopdlg #estop-again", { timeout: 20_000 });
+  ok(/did not answer/.test((await p.textContent("#stopdlg")) ?? "") && await p.isHidden("#stopbar"), "stop all payments: without an answer the button stays, and it says so, neither running nor stopped");
+  await engineShot(E, "03-emergency-stop-no-answer", 390, "light");
+  await p.unroute(engine);
+  // The browser's own line for each aborted request is what this step asked for, not an error of the page.
+  E.errors.splice(errorsBefore, E.errors.length, ...E.errors.slice(errorsBefore).filter((e) => !/ERR_FAILED/.test(e)));
+  await p.click("#stopdlg #estop-again");
+  await p.waitForSelector("#stopdlg #estop-ask", { timeout: 20_000 });
+  ok(/Payments are running/.test((await p.textContent("#stopdlg")) ?? ""), "stop all payments: once the engine answers, Try again brings the real card");
+  // The dialog that is open now closes when the page changes.
+  await p.evaluate(() => { location.hash = "#/overview"; });
+  await p.waitForSelector("#stopdlg", { state: "detached", timeout: 5_000 });
+  ok(!(await stopOn()), "stop all payments: the dialog closes when the page changes, and nothing has stopped");
   await p.goto(`${E.origin}/#/settings?at=estop`);
   await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
   const card = (await p.textContent("#estop")) ?? "";
-  ok(/Payments running/.test(card) && /only after the CFO's Face ID/.test(card) && (await p.textContent("#estop-ask"))?.trim() === "Emergency stop", `emergency stop: Settings shows the state, says it takes effect only after the CFO's Face ID, and offers "Emergency stop" (${card.slice(0, 200)})`);
-  ok(await p.evaluate(() => getComputedStyle(document.querySelector("#estop-ask")!).backgroundColor !== getComputedStyle(document.querySelector("#estop")!).backgroundColor), "emergency stop: the button is filled (red), not a plain link");
-  ok(await p.isHidden("#stopbar"), "emergency stop: no banner while the stop is off");
+  ok(/Payments are running/.test(card) && /Stopping works at once/.test(card) && (await p.textContent("#estop-ask"))?.trim() === "Stop all payments", `stop all payments: Settings shows the state, says stopping works at once, and offers the button (${card.slice(0, 200)})`);
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector("#estop-ask")!).backgroundColor !== getComputedStyle(document.querySelector("#estop")!).backgroundColor), "stop all payments: the button is filled, not a plain link");
+  ok(await p.isHidden("#stopbar"), "stop all payments: no banner while payments run");
   await p.click("#estop-ask");
-  ok(await p.isVisible("#estop-yes") && /only once the CFO approves it with Face ID/.test((await p.textContent("#estop .estop-confirm")) ?? ""), "emergency stop: a confirm step first, which says it takes effect only once the CFO approves with Face ID");
+  ok(await p.isVisible("#estop-yes") && /Starting again needs Face ID/.test((await p.textContent("#estop .estop-confirm")) ?? ""), "stop all payments: a confirm step first, which says starting again needs Face ID");
   await p.click("#estop-no");
-  ok(await p.isVisible("#estop-ask") && await p.isHidden("#estop-yes") && await stopOn() === false, "emergency stop: Cancel leaves everything as it was");
-  // The signature held back for a moment: the policy change is filed, the stop is not on yet.
+  ok(await p.isVisible("#estop-ask") && await p.isHidden("#estop-yes") && !(await stopOn()), "stop all payments: Cancel leaves everything as it was");
+  await p.click("#estop-ask");
+  await p.click("#estop-yes");
+  await p.waitForSelector("#stopbar:not([hidden])", { timeout: 20_000 });
+  await p.waitForFunction(() => /Start payments again/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
+  const stopped = (await p.textContent("#estop")) ?? "";
+  ok(await stopOn() && /Payments are stopped/.test(stopped) && /Stopped by /.test(stopped) && /Was this not you\?/.test(stopped), `stop all payments: stopped at once, with who and when, and "Was this not you?" (${stopped.slice(0, 260)})`);
+  await engineShot(E, "03a-stopped-settings", 1440, "light");
+  await p.goto(`${E.origin}/#/invoices`);
+  await p.waitForTimeout(800);
+  ok(await p.isVisible("#stopbar"), "stop all payments: the banner stays on the other pages");
+  await engineShot(E, "03-emergency-stop", 390, "light");
+  await p.goto(`${E.origin}/#/settings?at=estop`);
+  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
+  // The signature held back for a moment: filed and signed, payments have not started yet.
   let release: () => void = () => {};
   const held = new Promise<void>((r) => { release = r; });
   await p.route("**/v1/engine/proposals/*/approve", async (r) => { await held; await r.continue(); });
@@ -632,22 +665,31 @@ async function engineStop(E: EnginePass) {
   const signed = p.waitForRequest((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()));
   await p.click("#estop-yes");
   await signed;
-  ok(await stopOn() === false && await p.isHidden("#stopbar"), "emergency stop: filed and signed but not yet approved, nothing has stopped");
+  ok(await stopOn() && await p.isVisible("#stopbar"), "stop all payments: signed but not yet approved, payments have not started");
   release();
-  await p.waitForSelector("#stopbar:not([hidden])", { timeout: 20_000 });
+  await p.waitForSelector("#stopbar", { state: "hidden", timeout: 20_000 });
   await p.unroute("**/v1/engine/proposals/*/approve");
-  ok(await stopOn() === true && /Face ID/.test((await p.textContent("#stopbar")) ?? ""), "emergency stop: once the CFO's Face ID approved it, the engine says it is on, and a banner says so");
-  await p.goto(`${E.origin}/#/invoices`);
-  await p.waitForTimeout(800);
-  ok(await p.isVisible("#stopbar"), "emergency stop: the banner stays on the other pages");
-  await engineShot(E, "03-emergency-stop", 390, "light");
-  await p.goto(`${E.origin}/#/settings?at=estop`);
-  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
-  ok(/Emergency stop on/.test((await p.textContent("#estop")) ?? "") && (await p.textContent("#estop-ask"))?.trim() === "Lift the stop", "emergency stop: on, Settings offers \"Lift the stop\"");
+  ok(!(await stopOn()), "stop all payments: started again with the passkey, the banner gone");
+  // Stopped once more, to see the next step without an answer.
+  await p.waitForFunction(() => /Stop all payments/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
   await p.click("#estop-ask");
   await p.click("#estop-yes");
-  await p.waitForSelector("#stopbar", { state: "hidden", timeout: 20_000 });
-  ok(await stopOn() === false, "emergency stop: lifted through the same signed path, the banner gone");
+  await p.waitForFunction(() => /Start payments again/.test(document.querySelector("#estop-ask")?.textContent ?? ""));
+  // The engine falls silent right after the signature: the card says what was signed, never that nothing changed.
+  const errorsNow = E.errors.length;
+  await p.route("**/v1/engine/proposals/*/approve", async (r) => { const done = await r.fetch(); await p.route(engine, (x) => x.abort()); await r.fulfill({ response: done }); });
+  await p.click("#estop-ask");
+  await p.click("#estop-yes");
+  await p.waitForSelector("#estop #estop-again", { timeout: 20_000 });
+  const dark = (await p.textContent("#estop")) ?? "";
+  ok(/Payments run again/.test(dark) && !/nothing was changed/i.test(dark) && await p.isHidden("#stopbar"), `stop all payments: started again, then no answer: the card says they run again and that the state now is not read (${dark.slice(0, 200)})`);
+  await engineShot(E, "03-emergency-stop-signed-no-answer", 390, "light");
+  await p.unroute("**/v1/engine/proposals/*/approve");
+  await p.unroute(engine);
+  E.errors.splice(errorsNow, E.errors.length, ...E.errors.slice(errorsNow).filter((e) => !/ERR_FAILED/.test(e)));
+  await p.click("#estop #estop-again");
+  await p.waitForSelector("#estop #estop-ask", { timeout: 20_000 });
+  ok(/Payments are running/.test((await p.textContent("#estop")) ?? ""), "stop all payments: once the engine answers, the real card is back, running");
 }
 
 /**
@@ -674,7 +716,7 @@ async function engineEmpty(E: EnginePass) {
 /** Connections, Connect your AI: the owner makes a token that may propose; it is shown once, with the Claude Code command. */
 async function engineClaude(E: EnginePass) {
   const p = E.page;
-  await p.goto(`${E.origin}/#/connections`);
+  await p.goto(`${E.origin}/#/connections/claude`);
   await p.waitForSelector("#claude-make");
   ok((await p.textContent("#claude .once code")) === `${E.origin}/mcp`, "Connect Claude: the page shows Purser's /mcp address");
   await p.fill("#claude-name", "Claude (finance)");
@@ -699,9 +741,9 @@ async function engineUpload(E: EnginePass) {
   // name; the name's hover title says it (cloud/src/consoleCompany.ts companyBlock), and the footer says it on every page.
   await p.waitForFunction(() => /Engine: test money/.test(document.querySelector("#co")?.getAttribute("title") ?? ""));
   ok(await p.locator("header.top #testchip").count() === 0 && !(await p.isVisible("#testchip")), "engine pass: no test-money pill in the header or the bar");
-  ok(await p.locator("#co .aw").count() === 0, "engine pass: no \"Engine: test money\" line under the company's name");
+  ok(!/Engine/.test((await p.textContent("#co")) ?? ""), "engine pass: no \"Engine: test money\" line under the company's name");
   ok(/stand-in bank.*no real money.*nothing is sent to Airwallex/.test((await p.getAttribute("#co", "title")) ?? ""), "engine pass: the company name's title says the stand-in bank, no real money, nothing sent to Airwallex");
-  ok(/stand-in bank.*Nothing is sent to Airwallex/.test((await p.textContent("#foot")) ?? ""), "engine pass: the footer says the engine pays on a stand-in bank and nothing goes to Airwallex");
+  ok(/own test bank.*Nothing is sent to Airwallex/.test((await p.textContent("#foot")) ?? ""), "engine pass: the footer says the engine pays on a stand-in bank and nothing goes to Airwallex");
 
   await p.setInputFiles("#eng-file", { name: "bergtex-BTX-2026-21.pdf", mimeType: "application/pdf", buffer: E.pdf });
   ok(await p.isDisabled("#view .drop.eng button"), "engine pass: while the upload runs its button is disabled");
@@ -733,7 +775,7 @@ async function engineUpload(E: EnginePass) {
   const over = await wide();
   ok(over <= 0, `engine pass: the Invoices page at 390 px is no wider than the phone (${over} px over)`);
   // 26 Nov: no pill on a phone either; the footer says the engine's test money on every page.
-  ok(!(await p.isVisible("#testchip")) && /stand-in bank/.test((await p.textContent("#foot")) ?? ""), "engine pass: at 390 px no test-money pill; the footer says it");
+  ok(!(await p.isVisible("#testchip")) && /own test bank/.test((await p.textContent("#foot")) ?? ""), "engine pass: at 390 px no test-money pill; the footer says it");
   await p.setViewportSize({ width: 1440, height: 1000 });
 
   // A file that says it is a PDF but is not one: the engine refuses it, and the page says so in the engine's words.
@@ -759,7 +801,7 @@ async function engineUpload(E: EnginePass) {
   // The invoice's own page opens, with the document drawn.
   await p.click(`a.row[href="#/invoices/${id}"]`);
   await p.waitForSelector(".card.paper") /* 14 Nov: the invoice reads as a document; was "What Purser read" */;
-  await p.frameLocator("iframe.pdfframe").locator("canvas").first().waitFor({ timeout: 20_000 });
+  await pdfDrawn(p);
   ok((await p.textContent("main"))!.includes("Bergtex Textil GmbH"), "engine pass: the uploaded invoice's page opens, its PDF drawn");
   await E.settle();
 
@@ -821,8 +863,9 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""]));
   ok(await p.locator("#pay > dl.facts dt").count() === Math.min(4, proposal.facts.length), "engine pass: the first four facts are in view, the rest in a fold, as on the phone page");
   ok(JSON.stringify(shown) === JSON.stringify(proposal.facts) && shown.length > 0, `engine pass: the proposal shows the engine's facts as it gives them (${shown.length} facts, the first ${JSON.stringify(shown[0])})`);
-  ok((await p.textContent("#pay .note-info"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: beside the facts, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");
-  ok((await p.textContent("#pay p.fine"))?.trim() === "The passkey signs exactly these terms. If one of them changes, the approval fails.", "engine pass: one sentence says the passkey signs exactly these terms");
+  ok((await p.textContent("#pay-bank"))?.trim() === tr("en", "cs.eng.stand_in"), "engine pass: under the button, the line that it runs on the stand-in bank with test money and nothing is sent to Airwallex");
+  // 22 Dec 2026: what only explains is in one fold under the button (cloud/src/consoleSignCard.ts), this sentence first.
+  ok((await p.textContent("#pay #about-sign > summary"))?.trim() === tr("en", "cs.eng.about_h") && (await p.textContent("#pay #about-sign > summary + p"))?.trim() === "The passkey signs exactly these terms. If one of them changes, the approval fails.", "engine pass: the fold under the button says first that the passkey signs exactly these terms");
   ok(!(await p.isVisible("#pay details dd.mono")), "engine pass: the terms' fingerprint is folded away at first");
   await p.click("#pay details:has(dl.facts) summary");
   await p.click("#pay details:has(dd.mono) summary");
@@ -830,8 +873,8 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   ok(hash === proposal.terms_sha256 && hash.length === 64, `engine pass: the fold holds the whole terms hash, as the API gives it (${hash})`);
   ok((await p.$$eval("#pay details dd.mono", (ds) => ds.map((d) => d.textContent)))[1] === proposal.id, "engine pass: and the request's id, last");
   // The head follows the engine once it fed the read model: the invoice waits for its approval.
-  await p.waitForSelector(".dhead .st.waiting_cfo", { timeout: 10_000 });
-  ok(true, "engine pass: after filing, the page's status chip says the invoice waits for its approval");
+  await p.waitForSelector(`.dhead .dst:has-text("${PAYMENT_WORDS.en.waiting_cfo}")`, { timeout: 10_000 });
+  ok(true, "engine pass: after filing, the page says the payment waits for a signature");
   await p.unroute("**/v1/engine/invoices/*/pay");
   await E.settle();
   await engineShot(E, "02-proposal", 1440, "light");
@@ -845,18 +888,21 @@ async function engineSetUp(E: EnginePass) {
   ok((await apiAs(E, "/v1/engine")).passkey === null, "engine pass: the engine has no approval passkey yet");
   ok((await p.textContent("#pay .btn"))?.trim() === "Set up approval on this device", "engine pass: so the card's button reads \"Set up approval on this device\"");
   await p.click("#pay .btn");
-  await p.waitForSelector("text=Approval is set up on this device.", { timeout: 20_000 });
+  await p.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const pk = (await apiAs(E, "/v1/engine")).passkey as { credential_id: string; label: string } | null;
   ok(!!pk && /^[A-Za-z0-9_-]{16,}$/.test(pk.credential_id) && pk.label === "The CFO", `engine pass: the passkey made in the page is the engine's approval passkey now (${JSON.stringify(pk)})`);
   ok((await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "engine pass: the button now reads \"Approve with passkey\"");
 }
 
 /**
- * The approval: first over other terms, refused in the engine's words; then the real one, which pays.
+ * The approval: a page that shows other terms than the engine holds opens no prompt; a signature over other terms is
+ * refused in the engine's words; then the real one, which pays.
  * Changing only terms_sha256 in the approve request's body is not refused: the engine checks the signature against the
  * terms it holds and does not compare the body's hash (src/passkey/process.ts processAssertion), so that request is
  * approved. The other terms are therefore put where the page reads the proposal (its GET /v1/engine/invoices): the page
  * then shows them, the passkey signs them and the request carries their terms_sha256, as a page showing other terms would.
+ * Since 22 Dec 2026 the page reads the proposal again right before the prompt (cloud/src/consoleSignCard.ts), so the
+ * other terms are put in the list only first (nothing may be asked or sent), and then in both reads (the engine refuses).
  * Order: the spec's "second pass" runs first here; it proves the same and leaves the proposal to approve for real.
  */
 async function engineApprove(E: EnginePass, proposal: Proposal) {
@@ -876,6 +922,23 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   });
   await p.reload();
   await p.waitForSelector("#pay .btn");
+  ok((await p.textContent("#pay details dd.mono"))?.trim() === other, "engine pass: a page given other terms shows their fingerprint");
+  const sent: string[] = [];
+  const count = (r: { url(): string }) => { if (approveUrl.test(r.url())) sent.push(r.url()); };
+  p.on("request", count);
+  await p.evaluate(() => { const w = window as unknown as { asked: number }, real = navigator.credentials.get.bind(navigator.credentials); w.asked = 0; navigator.credentials.get = (o) => { w.asked++; return real(o); }; });
+  await p.click("#pay .btn");
+  await p.waitForSelector(`#pay .note-warn:has-text("${tr("en", "cs.eng.changed_open")}")`, { timeout: 20_000 });
+  ok(sent.length === 0 && await p.evaluate(() => (window as unknown as { asked: number }).asked) === 0 && (await p.textContent("#pay details dd.mono"))?.trim() === proposal.terms_sha256, "engine pass: read again before the prompt, the terms differ: no passkey is asked, nothing is sent, and the page shows the engine's own terms");
+  p.off("request", count);
+  const oneProposal = `**/v1/engine/proposals/${proposal.id}`;
+  await p.route(oneProposal, async (r) => {
+    const real = await r.fetch();
+    const j = (await real.json()) as { proposal: Proposal };
+    await r.fulfill({ response: real, json: { ...j, proposal: { ...j.proposal, terms_sha256: other, challenge: otherChallenge } } });
+  });
+  await p.reload();
+  await p.waitForSelector("#pay .btn");
   await p.click("#pay details:has(dd.mono) summary");
   ok((await p.textContent("#pay details dd.mono"))?.trim() === other, "engine pass: the page shows the other terms' fingerprint, the one its passkey will sign");
   let answer = p.waitForResponse((r) => approveUrl.test(r.url()) && r.request().method() === "POST");
@@ -886,11 +949,12 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   ok(refused.status === "refused" && refused.settled === null, `engine pass: a signature over other terms is refused by the engine (${refused.message})`);
   await p.waitForSelector("#pay .note-bad");
   ok((await p.textContent("#pay .note-bad"))?.trim() === refused.message, "engine pass: the page shows the refusal as the engine words it");
-  ok(await p.locator(".dhead .st.paid").count() === 0 && await p.locator("#pay .note-ok").count() === 0, "engine pass: nothing on the page says paid or approved");
+  ok(!/\bPaid on\b/.test((await p.textContent(".dhead .dst")) ?? "") && await p.locator("#pay .note-ok").count() === 0, "engine pass: nothing on the page says paid or approved");
   ok(!(await p.isDisabled("#pay .btn")) && (await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "engine pass: the button is back");
   await p.click("#pay details:has(dd.mono) summary");
   await engineShot(E, "02-refused", 390, "light");
   await p.unroute("**/v1/engine/invoices");
+  await p.unroute(oneProposal);
   ok((((await apiAs(E, "/v1/engine/invoices")).items as { id: string; status: string }[]).find((i) => i.id === id)?.status) === "waiting_cfo", "engine pass: after the refusal the invoice is still not paid (the engine)");
   ok(((await apiAs(E, `/v1/invoices/${id}`)).status) === "waiting_cfo", "engine pass: nor in the read model");
 
@@ -907,11 +971,12 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   const approved = (await res.json()) as { status: string; message: string; settled: { invoice_status: string; error: string | null } | null };
   ok(approved.status === "approved" && approved.settled?.invoice_status === "paid", `engine pass: the real signature is approved and paid on the stand-in bank (${approved.message})`);
   await p.waitForSelector("#pay .note-ok");
-  ok((await p.textContent("#pay .note-ok"))?.trim() === approved.message, "engine pass: the page shows the engine's approved message as it words it");
+  ok(/^You signed this payment, /.test((await p.textContent("#pay .note-ok"))?.trim() ?? "") && ((await p.textContent("#pay details .fine:last-child")) ?? "").trim() === approved.message, "engine pass: the page says this person signed it; the engine's own words, with the key's id, are in the fold");
   ok(approved.settled?.error === null ? await p.locator("#pay .note-warn").count() === 0 : (await p.textContent("#pay .note-warn"))!.includes(approved.settled!.error!), "engine pass: what failed after the approval, if anything, is said; here nothing did");
-  await p.waitForSelector(".dhead .st.paid", { timeout: 10_000 });
+  await p.waitForSelector('.dhead .dst:has-text("Paid on")', { timeout: 10_000 });
   const read = await apiAs(E, `/v1/invoices/${id}`);
-  ok((await p.textContent(".dhead .st.paid"))?.trim() === read.status_words && read.status_words === tr("en", "status.paid"), `engine pass: the page's status chip reads the paid words (${read.status_words as string})`);
+  const dst = (await p.textContent(".dhead .dst"))?.trim() ?? "";
+  ok(/^Paid on .*, on the stand-in bank inside Purser\.$/.test(dst) && read.status === "paid", `engine pass: the page says when it was paid, and on which bank (${dst})`);
   ok((((await apiAs(E, "/v1/invoices?limit=200")).items as { id: string; status: string }[]).find((i) => i.id === id)?.status) === "paid", "engine pass: GET /v1/invoices shows the invoice paid");
   await p.waitForFunction(() => /payment of .* was sent at the stand-in bank/.test(document.querySelector("#work")?.textContent ?? "") && /New files in the archive/.test(document.querySelector("#work")?.textContent ?? ""), undefined, { timeout: 15_000 });
   ok(true, "engine pass: the panel \"At work\" carries on: sent at the stand-in bank, filed in the archive");
@@ -934,7 +999,6 @@ async function allAs<T>(E: EnginePass, path: string): Promise<T[]> {
   }
   return out;
 }
-const enMoney = (currency: string, amount: string) => `${currency} ${Number(amount).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -949,7 +1013,7 @@ async function engineWhy(E: EnginePass) {
   await p.goto(`${E.origin}/#/invoices/${E.invoiceId}`);
   await p.waitForSelector(".card.why", { timeout: 20_000 });
   const why = (await p.textContent(".card.why")) ?? "";
-  ok(/^Why it was paid this way/.test(why) && /Paid from/.test(why) && /by passkey \(Face ID\)/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in the runner's words (${why.slice(0, 160)})`);
+  ok(/^Why it was paid this way/.test(why) && /The EUR balance/.test(why) && /approved the exact terms with a passkey \(Face ID\)/.test(why) && !/[0-9a-f]{16}/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in sentences, with no hash in them (${why.slice(0, 160)})`);
 }
 
 async function engineProof(E: EnginePass) {
@@ -968,8 +1032,8 @@ async function engineProof(E: EnginePass) {
 
   // Paid.
   const paidLine = (await p.textContent("#proof .pb.paid p.pr")) ?? "";
-  ok(paidLine.includes(pm.status) && paidLine.includes(enMoney(pm.currency, pm.amount)), `proof: the paid line shows the payment's status and amount as the API gives them (${paidLine})`);
-  ok(await p.isVisible("#proof .pb.paid .pill.warn") && (await p.textContent("#proof .pb.paid .pill.warn"))?.trim() === tr("en", "cs.eng.test_bank"), "proof: the paid block itself says \"Stand-in bank, test money\"");
+  ok(/^Paid/.test(paidLine) && !/The bank says/.test(paidLine) && paidLine.includes(enMoney(pm.currency, pm.amount)), `proof: the paid line shows the payment's status and amount as the API gives them (${paidLine})`);
+  ok(paidLine.includes(PAYMENT_WORDS.en.pf_bank), "proof: the paid block itself says \"Stand-in bank, test money\"");
   ok(!(await p.isVisible("#proof .pb.paid details dl")), "proof: the transfer's details are folded at first");
   await p.click("#proof .pb.paid summary");
   const paidDl = Object.fromEntries(await p.$$eval("#proof .pb.paid dl dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""])));
@@ -1045,7 +1109,8 @@ async function engineArchive(E: EnginePass) {
 // v1.5.1: Receivables and Cash & FX joined Money: eleven.
 // 12 Dec 2026 (fewer groups): Passports & asks and the Security centre joined the menu: seventeen (Claude not connected).
 // 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (one way in from Settings): sixteen.
-ok(await p.locator("#tabs a:not([hidden])").count() === 16 && await p.locator("#tabs a[aria-current]").count() === 0, "archive: the menu keeps its sixteen items (the approvals register, the suppliers, Passports & asks, the Security centre and Post-quantum; Shadow mode from Settings)");
+const menu = await p.locator("#tabs a:not([hidden])").evaluateAll((as) => as.filter((a) => (a as HTMLElement).offsetParent !== null).map((a) => (a as HTMLElement).dataset.tab ?? ""));
+  ok(JSON.stringify(menu) === JSON.stringify(MENU) && await p.locator("#tabs a[aria-current]").count() === 1 && await p.getAttribute("#tabs a[aria-current]", "data-tab") === "invoices", `archive: a page behind a menu item adds none and marks the one it belongs to (${menu.join(", ")})`);
   const files = (await apiAs(E, "/v1/engine/vault")).files as VaultFile[];
   ok(files.length >= 2 && await p.locator(".archive ul.files li").count() === files.length, `archive: every file of GET /v1/engine/vault is in the tree (${files.length})`);
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
@@ -1088,46 +1153,47 @@ async function guestPass() {
     p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     p.on("pageerror", (e) => errors.push(String(e)));
     await p.goto(`${ORIGIN}/#/sign-in`);
-    await p.waitForSelector("#guest");
+    await p.click("details.lost summary");
     await p.click("#guest");
     // 21 Nov (Max): opening Purser Cloud lands on the Overview, a guest's too (was: the invoices that wait for Face ID).
     await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
-    await p.waitForSelector(".dash", { timeout: 20_000 });
+    await p.waitForSelector(".td-h", { timeout: 20_000 });
     ok(/#\/overview$/.test(p.url()), `${tag}: a guest lands on the Overview`);
     // A deep link still opens where it points.
     await p.goto(`${ORIGIN}/#/invoices?f=waiting_cfo`);
-    await p.waitForSelector("main >> text=Waits for Face ID", { timeout: 20_000 });
-    ok(/#\/invoices\?f=waiting_cfo$/.test(p.url()), `${tag}: a deep link (#/invoices?f=waiting_cfo) still opens the invoices that wait for Face ID`);
+    // On a phone the filters are folded behind one button, which says how many are on.
+    const filters = p.locator(await p.evaluate(() => innerWidth <= 760) ? "main .il-more" : "main .chip[aria-pressed=true]");
+    await filters.waitFor({ timeout: 20_000 });
+    await filters.filter({ hasText: /Waits for Face ID|\b1\b/ }).waitFor({ timeout: 5_000 }).catch(() => undefined); // the button is drawn a moment before its count
+    ok(/#\/invoices\?f=waiting_cfo$/.test(p.url()) && /Waits for Face ID|\b1\b/.test((await filters.textContent()) ?? ""), `${tag}: a deep link (#/invoices?f=waiting_cfo) still opens the invoices that wait for Face ID`);
     await p.goto(`${ORIGIN}/#/overview`);
-    await p.waitForSelector(".dash", { timeout: 20_000 });
+    await p.waitForSelector(".td-h", { timeout: 20_000 });
     // Review, 13 Nov: no empty band below the first screen. Without any scroll (a page read whole, or a full-page
     // screenshot), every card has risen in, the ones below the first screen too.
     await p.waitForTimeout(600);
     const hidden = await p.evaluate(() => [...document.querySelectorAll(".dash .rise")].filter((n) => getComputedStyle(n).opacity !== "1").length);
     ok(hidden === 0, `${tag}: no empty band: every card is shown without scrolling (${hidden} hidden)`);
-    // The console is not one of the site's pages: its header marks no item ("More" was marked on every page).
-    ok(await p.locator('header.top summary.on, header.top a[aria-current="page"]').count() === 0, `${tag}: the site header marks no menu item on the console`);
     // Review, 13 Nov, at 390 px: no page wraps onto a line of its own ("Settings" did), and below 420 px the company chip shows the company's own name whole ("Northwind Outdoor (d…" was cut).
     // 22 Nov (the owner: on his iPhone the nine pages were a 3x4 grid of words): a laptop has them in a sidebar, one under
     // the other, in their groups; a phone has a bottom tab bar of the five groups and, in a group, its pages side by side.
     // 21 Nov: the demo company has Claude connected (its read-only demo token), so its Connected group shows a tenth page.
     // 12 Dec: the Pilot group is hidden for every company but a pilot one, on the phone bar as in the sidebar.
-    const nav = width < 1024 ? "#btabs a:not([hidden])" : "#tabs a:not([hidden])";
+    const nav = width < 1024 ? "#btabs a:visible" : "#tabs a:visible";
     const boxes = await p.locator(nav).evaluateAll((as) => as.map((a) => { const b = a.getBoundingClientRect(); return { top: Math.round(b.top), left: Math.round(b.left), whole: a.scrollWidth <= a.clientWidth + 1 && b.right <= innerWidth + 1 && b.left >= -1 && b.bottom <= innerHeight + 1 }; }));
     const rows = new Set(boxes.map((b) => b.top)).size, cols = new Set(boxes.map((b) => b.left)).size;
     // v1.5.1: Receivables and Cash & FX joined Money, so a laptop's sidebar has twelve.
     // 12 Dec 2026 (fewer groups): Passports & asks under Agents and the Security centre under Security join the menu.
-    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === 17 && cols === 1 && rows === 17 && boxes.every((b) => b.whole),
-      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "a sidebar of seventeen (Claude connected; Suppliers under Money (Shadow mode left the menu, 13 Dec 2026), Passports & asks under Agents, the Security centre, the approvals register, Post-quantum and Settings under Security), one under the other"} (${JSON.stringify(boxes)})`);
+    ok(width < 1024 ? boxes.length === 5 && rows === 1 && boxes.every((b) => b.whole) && !(await p.isVisible("#tabs")) : boxes.length === MENU.length && cols === 1 && rows === MENU.length && boxes.every((b) => b.whole),
+      `${tag}: the pages are ${width < 1024 ? "five groups in one bottom row, every one whole" : "one menu on the left, one under the other"} (${JSON.stringify(boxes)})`);
     if (width < 1024) {
       // The Ask button sits in the top bar, so it covers nothing; the bottom bar covers nothing at the page's end either.
-      ok(await p.evaluate(() => !!document.querySelector(".appbar #ask-slot #pask-fab")), `${tag}: Ask Purser is in the top bar, not over the page`);
+      ok(await p.locator(".ctop #top-slot #pask-fab").isVisible(), `${tag}: Ask Purser is in the top bar, not over the page`);
       await p.goto(p.url().replace(/#.*$/, "#/books"));
       await p.waitForSelector("#subnav a[aria-current]", { timeout: 20_000 });
       const sub = await p.locator("#subnav a").evaluateAll((as) => as.map((a) => (a as HTMLElement).innerText.trim()));
-      ok(sub.join("|") === "Invoices|Suppliers|Receivables|Cash & FX|Transactions|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
+      ok(sub.join("|") === "Invoices|Payments|Suppliers|Cash and currency|Receivables|Books" && await p.getAttribute("#btabs a[data-group=money]", "aria-current") === "page", `${tag}: Money's pages side by side, Books current (${sub.join(", ")})`);
       await p.goto(p.url().replace(/#.*$/, "#/overview"));
-      await p.waitForSelector(".dash", { timeout: 20_000 });
+      await p.waitForSelector(".td-h", { timeout: 20_000 });
     }
     if (width < 420) {
       const chip = await p.evaluate(() => { const cn = document.querySelector("#co .cn") as HTMLElement | null; return cn ? { text: cn.innerText.trim(), cut: cn.scrollWidth > cn.clientWidth + 1 } : null; });
@@ -1139,20 +1205,24 @@ async function guestPass() {
     // 21 Nov (Max's Overview): on the Overview the demo is said by the header's one quiet pill; the ribbon stays on the other pages.
     // 26 Nov (the console redesign): the demo's one quiet line on every page, the Overview too (in the top bar on a laptop).
     ok(await p.isVisible("#demo") && /Demo company/.test((await p.textContent("#demo")) ?? ""), `${tag}: the demo ribbon says what it is`);
+    // 21 Dec 2026 (the owner's design): Home asks what needs a person first; every figure it had is folded under "All figures".
+    await p.click(".td-rest > summary");
+    await p.waitForSelector(".ov-k a.ovk:visible", { timeout: 10_000 });
+    await p.waitForTimeout(700);
     // 26 Nov (Max: "enterprise grade"): the Overview's own header (no landing-page headline, no globe), six figures (cash
     // position, waiting for the CFO, paid this month, agent spend against limits, passports, post-quantum), the approvals queue, the cash line,
     // the agents' status, the activity feed, the connected rails and the flow.
-    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".ov-inv").count() === 1 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
-      `${tag}: the dashboard's six figures (passports and post-quantum among them), queue, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
+    ok(await p.locator(".ov-k a.ovk").count() === 6 && await p.locator(".ov-cash svg.chart path.line").count() === 1 && await p.locator(".td-r").count() >= 1 && await p.locator(".ov-inv").count() === 0 && await p.locator(".ov-feed li").count() >= 1 && await p.locator(".ov-ag a.as-row").count() >= 1 && await p.locator(".pflow-c").count() === 0 && await p.locator(".ov-arch").count() === 0,
+      `${tag}: the dashboard's six figures (passports and post-quantum among them), the queue on top, cash line, agents and feed; no system map (13 Dec 2026), the invoices' flow starts hidden`);
     // 27 Nov: one cash figure. The Overview's cash position is the ledger's EUR bank, as Books and Cash & FX show it.
-    { const k = ((await p.textContent(".ov-k a.ovk:first-child")) ?? "").replace(/\u00a0/g, " ");
+    { const k = plain((await p.textContent(".ov-k a.ovk:first-child")) ?? "");
       ok(k.includes("EUR 49,881.33") && k.includes("EUR 35,072.99"), `${tag}: the Overview's cash position is the ledger's EUR bank, its opening balance said (${k.slice(0, 120)})`); }
-    ok(await p.locator(".ov-hero, .ovg, canvas.pw-wave, canvas.ovg-c").count() === 0 && (await p.textContent("#view h1")) === "Overview", `${tag}: the page's own header, no headline or wave`);
+    ok(await p.locator(".ov-hero, .ovg, canvas.pw-wave, canvas.ovg-c").count() === 0 && await p.locator("#view h1").count() === 1 && await p.locator(".td-h h1").count() === 1, `${tag}: the page's own header, no headline or wave`);
     // 26 Nov, later (Max: "the globe small like a small connected thing"): a small card in the header, the demo company
     // in Amsterdam on a small Earth, a curve to four connections, each with its run as the catalogue records it.
     const net = await p.evaluate(`(() => { const c = document.querySelector("a.ovn canvas.ovn-c"); let n = 0; if (c && c.width) { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4 * 53) if (d[i] > 0) n++; }
       return { rows: [...document.querySelectorAll("a.ovn li.ovn-r")].map((r) => r.textContent).join("|"), h: Math.round(document.querySelector("a.ovn")?.getBoundingClientRect().height ?? 0), n }; })()`) as { rows: string; h: number; n: number };
-    ok(net.rows === "AirwallexSandbox|ClaudeLive|Visa · AiriSandbox|AltaTestnet" && net.h > 0 && net.h < 160 && net.n > 50, `${tag}: the small connected Earth: four connections with their runs, drawn (${JSON.stringify(net)})`);
+    ok(net.rows === "AirwallexSandbox|ClaudeLive|Visa · AiriSandbox|AltaTestnet" && net.h > 0 && net.h < 200 && net.n > 50, `${tag}: the small connected Earth: four connections with their runs, drawn (${JSON.stringify(net)})`);
     // The connected rails: only what is connected with a recorded run, seven rows, each named to a screen reader.
     const rails = await p.evaluate(`(() => { const cs = [...document.querySelectorAll(".ov-par li.ovs-m")]; const hs = cs.map((c) => Math.round(c.querySelector(".ovs-k").getBoundingClientRect().height));
       return { n: cs.length, dots: document.querySelectorAll(".ov-par .ovs-dot").length, head: (document.querySelector(".ov-par .dh p")?.textContent ?? "").trim(),
@@ -1162,9 +1232,11 @@ async function guestPass() {
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: nothing is wider than the screen`);
     for (const tab of ["invoices", "transactions", "books", "settings", "connections"]) { await p.goto(`${ORIGIN}/#/${tab}`); await p.waitForTimeout(900); }
     // Connections, Connect Claude: the demo company's public read-only token and the steps; no way to make a token.
+    await p.goto(`${ORIGIN}/#/connections/claude`);
     await p.waitForSelector("#claude");
     ok(/purser-demo-read-only/.test((await p.textContent("#claude")) ?? "") && await p.locator("#claude-make").count() === 0, `${tag}: Connect Claude shows the demo's read-only token and makes none`);
     ok(await p.locator("button", { hasText: /upload|new key|invite/i }).count() === 0, `${tag}: a guest has no button that writes`);
+    await p.goto(`${ORIGIN}/#/connections`); await p.waitForSelector(".cx-logos img");
     // 21 Nov (the owner): the products' own logos on Connections, the agents as passes, the charts on Books.
     const logos = await p.locator(".cx-logos img").count();
     ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
@@ -1173,7 +1245,7 @@ async function guestPass() {
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.
     await p.waitForSelector("table.rg-table tbody tr");
     const regRows = p.locator("table.rg-table tbody tr");
-    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(await regRows.first().innerText()) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
+    ok(await regRows.count() === 9 && await p.locator(".rg-figs .rg-fig").count() >= 3 && /EUR/.test(plain(await regRows.first().innerText())) && await p.locator("article.dk-item, button.dk-face, .dk-tick").count() === 0,
       `${tag}: Agents is one registry of every agent (9 rows), its key figures above, what each spent in its row; no wall of cards or ticker`);
     await p.locator(".rg-seg button[data-g=at_work]").click();
     ok(await regRows.count() === 3, `${tag}: the status filter shows the three at work`);
@@ -1184,7 +1256,7 @@ async function guestPass() {
       await p.locator("table.rg-table th button.gt-s").nth(3).click();
       ok(await p.locator("table.rg-table th[aria-sort=ascending]").count() === 1, `${tag}: a column header sorts the registry and says so`);
     }
-    await regRows.filter({ hasText: "EUR" }).first().click();
+    await regRows.filter({ hasText: /€|EUR/ }).first().click();
     await p.waitForSelector("dialog.dk-drawer[open] .adec");
     ok(await p.locator("dialog.dk-drawer[open] .dk-hon").count() === 1 && /test money/.test(await p.locator("dialog.dk-drawer[open] .dk-hon").innerText()), `${tag}: the agent's card in its drawer is labelled under it (test money), not with a badge on it`);
     ok(await p.locator("dialog.dk-drawer[open] .acard img").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-tag, dialog.dk-drawer[open] .acard .ac-chip").count() === 0 && await p.locator("dialog.dk-drawer[open] .acard .ac-net.txt").count() === 1, `${tag}: on the card only its name, its mark, the last four and the network, Visa, in text`);
@@ -1207,9 +1279,11 @@ async function guestPass() {
     await p.goto(`${ORIGIN}/#/books`);
     await p.waitForSelector(".bcharts svg.chart", { timeout: 20_000 });
     ok(await p.locator(".bcharts svg[role=img] > title").count() >= 3 && await p.locator(".bcharts details.ctable").count() >= 4 && await p.locator(".bcharts svg.ring.donut").count() === 1, `${tag}: Books: the charts, each titled, each with its table`);
+    // The independent ledger check, in the demo company's books: closed only when T:0 agrees, and whose books it is of said first.
+    ok(await p.locator(".t0close:not(.bad) .says").count() === 1 && /T:0/.test((await p.textContent(".t0close")) ?? "") && (await p.textContent(".t0close .t0lead"))?.trim() === tr("en", "cs.books.t0_lead"), `${tag}: Books: the independent ledger check agrees, and says whose books it is of`);
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: Books: nothing is wider than the screen`);
     ok(errors.length === 0, `${tag}: no console or CSP errors${errors.length ? ` (${errors.slice(0, 2).join(" | ")})` : ""}`);
-    if (shots && motion === "no-preference") { await p.goto(`${ORIGIN}/#/overview`); await p.waitForSelector(".dash"); for (let y = 0; y < 8000; y += 400) { await p.mouse.wheel(0, 400); await p.waitForTimeout(150); } await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(2200); await p.screenshot({ path: join(shots, `guest-dashboard-${width}.png`), fullPage: true }); }
+    if (shots && motion === "no-preference") { await p.goto(`${ORIGIN}/#/overview`); await p.waitForSelector(".td-h"); for (let y = 0; y < 8000; y += 400) { await p.mouse.wheel(0, 400); await p.waitForTimeout(150); } await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(2200); await p.screenshot({ path: join(shots, `guest-dashboard-${width}.png`), fullPage: true }); }
     await c.close();
   }
   serverG.close();
@@ -1236,21 +1310,21 @@ async function moneyLoopPass() {
       p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
       p.on("pageerror", (e) => errors.push(String(e)));
       await p.goto(`${ORIGIN}/#/sign-in`);
-      await p.waitForSelector("#guest");
+      await p.click("details.lost summary");
       await p.click("#guest");
       await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
-      await p.waitForSelector(".dash", { timeout: 20_000 });
+      await p.waitForSelector(".td-h", { timeout: 20_000 });
       // Cash & FX, from the menu: the sidebar on a laptop, Money's pages on a phone.
       if (width < 1024) { await p.click("#btabs a[data-group=money]"); await p.waitForSelector("#subnav a[href='#/cash']"); await p.click("#subnav a[href='#/cash']"); }
       else await p.click("#tabs a[data-tab=cash]");
       await p.waitForSelector(".ml-prop.wait", { timeout: 20_000 });
       await settleOn(p);
-      const cash = (await p.innerText("main")).replace(/\u00a0/g, " ");
-      ok(/Cash & FX/.test(cash) && cash.includes("EUR 49,881.33") && cash.includes("GBP 640.00") && cash.includes("USD 25,000.00") && /Demo company · test money/.test(cash), `${tag}: Cash & FX shows cash per currency, labelled demo and test money`);
+      const cash = plain(await p.innerText("main"));
+      ok(/Cash and currency/.test(cash) && cash.includes("EUR 49,881.33") && cash.includes("GBP 640.00") && cash.includes("USD 25,000.00") && /Demo company · test money/.test(cash), `${tag}: Cash & FX shows cash per currency, labelled demo and test money`);
       ok(cash.includes("Buy GBP 360.00, selling at most EUR 421.42") && cash.includes("P-0001") && /Waits for the CFO's passkey/.test(cash) && /Above the CFO's threshold of EUR 400\.00: it converts only after the CFO approves it with the passkey/.test(cash),
         `${tag}: the FX advisor's conversion above the threshold waits for the CFO's passkey, said in words`);
       ok(/about EUR 417\.24/.test(cash) && !/Below the threshold/.test(cash), `${tag}: the GBP shortfall is shown in EUR, and no currency is short below the threshold`);
-      ok(await p.locator("main button", { hasText: /approve|pay|convert|goedkeur|betaal/i }).count() === 0 && await p.locator("main .ml-seg button").count() === 3, `${tag}: no button that approves, pays or converts; only the chart's three currencies`);
+      ok(await p.locator("#view button", { hasText: /approve|pay|convert|goedkeur|betaal/i }).count() === 0 && await p.locator("#view .ml-seg button").count() === 3, `${tag}: no button that approves, pays or converts; only the chart's three currencies`);
       ok(await p.locator(".ml-fc svg.chart.mlfc[role=img] > title").count() === 1 && await p.locator(".ml-fc svg.chart.mlfc .b.low").count() >= 1 && await p.locator(".ml-fc details.ctable").count() === 1, `${tag}: the 13-week forecast as a chart, titled, the weeks below the floor marked, its table one click away`);
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: Cash & FX: nothing is wider than the screen`);
       if (shots) await p.screenshot({ path: join(shots, `v151-cash-${width}-${scheme}.png`), fullPage: true });
@@ -1258,7 +1332,7 @@ async function moneyLoopPass() {
       else await p.click("#tabs a[data-tab=receivables]");
       await p.waitForSelector(".ml-ar .ml-r:not(.th)", { timeout: 20_000 });
       await settleOn(p);
-      const ar = (await p.innerText("main")).replace(/\u00a0/g, " ");
+      const ar = plain(await p.innerText("main"));
       ok(/Receivables/.test(ar) && ar.includes("EUR 7,702.41") && ar.includes("EUR 2,940.01") && ar.includes("NW-2026-137") && /Partly paid/.test(ar), `${tag}: Receivables shows what is open and overdue, by invoice number`);
       ok(/Matched · EUR 1\.20 written off/.test(ar) && /Overpaid · EUR 50\.00 to review/.test(ar) && /Waits for a person/.test(ar) && /Draft, not sent/.test(ar), `${tag}: matched payments, the review queue and the reminder drafts`);
       ok(!/Summit|Alpine|Fjord|Highland|Kustlijn|Rocky/.test(ar), `${tag}: no customer name reaches the page`);
@@ -1289,10 +1363,10 @@ async function dutchPass() {
   const errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   await p.goto(`${ORIGIN}/#/sign-in`);
-  await p.waitForSelector("#guest");
+  await p.click("details.lost summary");
   await p.click("#guest");
   await p.waitForURL(/#\/overview$/, { timeout: 20_000 });
-  await p.waitForSelector(".dash", { timeout: 20_000 });
+  await p.waitForSelector(".td-h", { timeout: 20_000 });
   ok((await p.evaluate(() => document.documentElement.lang)) === "nl", "Dutch: the guest's console is in Dutch");
   const english: string[] = [];
   const look = async (where: string) => { await settleOn(p); await p.waitForTimeout(600); await p.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; });
@@ -1312,7 +1386,7 @@ async function dutchPass() {
   }
   // Ask Purser's dialog: the panel the console's button opens, its words only.
   await p.goto(`${ORIGIN}/#/overview`);
-  await p.waitForSelector(".dash");
+  await p.waitForSelector(".td-h");
   await p.click("#pask-fab");
   const ask = p.frameLocator("#pask-panel iframe");
   await ask.locator("#q").waitFor({ timeout: 20_000 });

@@ -55,6 +55,8 @@ const EVENT_WORDS: Record<string, string> = {
   "ap.received": "An invoice came in, was read and checked",
   "ap.status": "An invoice's status changed",
   "ap.review_note": "A note for the reviewer was added",
+  "ap.corrected": "A person corrected what was read from an invoice",
+  "ap.read_again_asked": "A person asked for an unread invoice to be read again",
   "ap.duplicate_document": "The same file came in again; nothing was added",
   "passkey.enrolment_opened": "A window opened to set up the approval passkey",
   "passkey.pending": "A new passkey came in",
@@ -71,6 +73,13 @@ const EVENT_WORDS: Record<string, string> = {
   "proposal.within_limit": "Within the CFO's limit, Purser's code approved the exact terms for the agent to pay alone",
   "proposal.executing": "The signed payment started",
   "proposal.executed": "The signed payment was made",
+  "bank_file.account_set": "An owner set the company's own bank account",
+  "bank_file.submitting": "A test file for the company's own bank was started",
+  "bank_file.filed": "The test file for the company's own bank was made; not paid yet",
+  "bank_statement.booked": "The bank's statement says it was booked",
+  "bank_file.downloaded": "The test file for the company's own bank was downloaded",
+  "bank_statement.imported": "A bank statement was read",
+  "bank_statement.check_cleared": "An owner checked a bank statement line with the bank",
   "fx.converted": "Currency was converted on the simulated bank",
   "transfer.created": "A transfer was created on the simulated bank",
   "transfer.status": "A transfer's status changed",
@@ -86,7 +95,7 @@ const EVENT_WORDS: Record<string, string> = {
 };
 export const eventWords = (r: AuditRow): string => {
   const p = payload(r);
-  const base = EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const base = r.event === "ap.received" && p.read_again === true ? "An invoice not read before was read and checked" : r.event === "proposal.executed" && p.status === "FILED" ? "The signed payment became a file for the company's own bank; not paid yet" : EVENT_WORDS[r.event] ?? r.event.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
   const to = typeof p.to === "string" ? p.to : typeof p.status === "string" && /^(ap\.received|transfer\.status)$/.test(r.event) ? p.status : "";
   return to && /^[a-z_A-Z]{1,24}$/.test(to) ? `${base}: ${to.replace(/_/g, " ").toLowerCase()}` : base;
 };
@@ -167,7 +176,8 @@ export function recordsPdf(x: CompanyExport, site: string): Promise<Buffer> {
     const pid = b.proposal_id ?? null;
     const created = pid ? r.audit.find((a) => a.event === "proposal.created" && a.subject === pid) : undefined;
     const approved = pid ? r.audit.find((a) => a.event === "proposal.approved" && a.subject === pid) : undefined;
-    const received = r.audit.find((a) => a.event === "ap.received" && a.subject === inv.id);
+    // The last: an invoice whose PDF was read later has two, and was checked then.
+    const received = r.audit.filter((a) => a.event === "ap.received" && a.subject === inv.id).at(-1);
     const booked = r.entries.filter((e) => e.source_key === `ap-accrual|${inv.id}` || (pay && e.source_key.startsWith(`transfer|${pay.id}|`)));
     const findings = (b.findings ?? []).map((f) => f.detail).filter(Boolean);
     // Paid without a payment of its own: the engine's reason, as its log has it (a test company starts with one invoice

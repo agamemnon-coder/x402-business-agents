@@ -13,6 +13,7 @@ import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { toCents } from "../src/lib/money.js";
 import { decide } from "../src/policy/approvals.js";
@@ -29,7 +30,7 @@ let awx: FakeAirwallex;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-books-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   deps = { dir, reader: parserOnly, now: () => now };

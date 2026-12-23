@@ -116,7 +116,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "hybrid-passkeys", name: "Hybrid post-quantum passkeys", defence: "approvals", weight: 8,
-    defends: "An ML-DSA key beside every passkey: both legs sign the same terms and both must verify.",
+    defends: "On devices that support it, an ML-DSA key beside the passkey: both legs sign the same terms and both must verify.",
     design: [
       { kind: "code", path: "src/passkey/mlDsa.ts" },
       { kind: "code", path: "src/passkey/pqLeg.ts" },
@@ -224,7 +224,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "pq-tls", name: "Post-quantum TLS", defence: "post-quantum", weight: 6,
-    defends: "X25519MLKEM768 on Purser's public hosts, measured nightly; offered first to partners.",
+    defends: "X25519MLKEM768 on Purser's workers.dev hosts, measured nightly; offered first to partners.",
     design: [
       { kind: "code", path: "scripts/pq-tls-check.ts" },
       { kind: "code", path: "src/lib/pqTls.ts" },
@@ -331,7 +331,7 @@ export const REGISTRY: readonly RegistryLayer[] = [
   },
   {
     id: "go-live", name: "Production go-live", defence: "runtime", weight: 5,
-    defends: "Purser Cloud in production: its own domain and database, the go-live items done. Today it runs only as a test preview, test money only.",
+    defends: "Purser Cloud in production: its own domain and database, the go-live items done. Today it runs at app.purseragent.com for pilots, on test money, with no real-money rail.",
     design: [
       { kind: "doc", path: "docs/go-live.md" },
       { kind: "code", path: "cloud/wrangler.jsonc" },

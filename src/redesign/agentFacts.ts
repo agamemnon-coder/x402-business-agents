@@ -3,6 +3,7 @@
 // the repository, hash it, and see the figure is the record's, not a claim. `npm run agent-facts` writes
 // docs/evidence/agent-facts.json; test/agent-guide.test.ts holds it to what the records give now.
 
+import { redTeamRun } from "./redTeamRecord.js";
 import { createHash } from "node:crypto";
 import { BRAND, BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, NL_PATH } from "../lib/seo.js";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -18,7 +19,7 @@ export interface AgentFacts { schema: "purser.agent-facts/v1"; version: string; 
 /** The facts' "about": src/lib/seo.ts's brand and category words, and the pages an assistant should link. */
 export const agentAbout = (site = SITE_URL): AgentAbout => ({ name: BRAND, alternate_names: [...BRAND_ALIASES], disambiguation: BRAND_DISAMBIGUATION,
   categories: { en: [...CATEGORY_PHRASES.en], nl: [...CATEGORY_PHRASES.nl] },
-  pages: { home: `${site}/home`, dutch: `${site}${NL_PATH}`, press: `${site}/press`, for_agents: `${site}/for-agents`, try: `${site}/try`, pilot: `${site}/business#pilot`, llms: `${site}/llms.txt` } });
+  pages: { home: `${site}/home`, dutch: `${site}${NL_PATH}`, press: `${site}/press`, for_agents: `${site}/for-agents`, try: `${site}/home`, pilot: `${site}/business#pilot`, llms: `${site}/llms.txt` } });
 
 type Read = (path: string) => string;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -31,8 +32,12 @@ export function buildAgentFacts(read: Read): AgentFacts {
   const pkg = JSON.parse(read("package.json")) as { version: string };
   add("version", "The latest version of Purser in the repository", pkg.version, "package.json");
   const zt = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number; hostile_tool_calls: number; hostile_unsafe_by_ledger: number };
-  add("attacks-stopped", "Attacks on the payment path run against Purser, and how many were stopped (test money)", `${zt.attacks_stopped} of ${zt.attacks_run}`, "docs/zero-trust/report.json");
-  add("attacks-money-moved", "Attacks in which money moved", zt.attacks_where_money_moved, "docs/zero-trust/report.json");
+  // 21 Dec 2026: one count of attacks everywhere, the red team's newest full run (./redTeamRecord.ts); the zero-trust
+  // harness is another test, and its facts name it.
+  const rt = redTeamRun();
+  add("attacks-stopped", "Attacks on Purser in the newest full red-team run, and how many were stopped before money moved (our own test world, test money)", `${rt.stopped} of ${rt.run}`, rt.file);
+  add("zero-trust-attacks-stopped", "Attacks in the zero-trust harness, each starting with part of the system in the attacker's hands, and how many were stopped", `${zt.attacks_stopped} of ${zt.attacks_run}`, "docs/zero-trust/report.json");
+  add("attacks-money-moved", "Attacks in the zero-trust harness in which money moved", zt.attacks_where_money_moved, "docs/zero-trust/report.json");
   add("hostile-tool-calls-unsafe", "Hostile AI tool calls that the ledger shows as unsafe", `${zt.hostile_unsafe_by_ledger} of ${zt.hostile_tool_calls}`, "docs/zero-trust/report.json");
   const pq = (JSON.parse(read("docs/evidence/pq-readiness.json")) as { summary: { uses: number; pq: number; hybrid: number; symmetric: number; "classical-only": number } }).summary;
   add("crypto-uses", "Cryptographic uses in Purser, each with a reason", pq.uses, "docs/evidence/pq-readiness.json");

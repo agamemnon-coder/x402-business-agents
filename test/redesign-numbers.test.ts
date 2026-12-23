@@ -7,6 +7,8 @@ import { AGENT_RUN_1_FILE, agentRun, disputeStory, faceIdDecisions, fxOf, loadRe
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { homePage } from "../src/redesign/home.js";
+import { AWARDS } from "../src/redesign/awards.js";
+import { invoiceRun } from "../src/redesign/oneInvoice.js";
 import { watchPage } from "../src/redesign/watch.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PRICE_LINE, PROMO_LINK, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
@@ -18,10 +20,14 @@ import { hostileTileLabel } from "../src/redesign/claudePage.js";
 const HOSTILE_CLAIM = hostileClaimText();
 // Since 13 Nov the same record's figures are a proof tile on /claude (src/redesign/claudePage.ts).
 const HOSTILE_TILE = claudeEvidence().hostile ? hostileTileLabel(claudeEvidence().hostile!) : "\u0000";
+import { SAMPLES } from "../cloud/src/engine/samples.gen.js";
+import { attackName, redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { esc } from "../src/redesign/ui.js";
 import { apiTrail } from "../src/airwallex/apiTrail.js";
 /** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
-const AWARD_FACT_PAGES = ["press", "nl", "llms"];
+const AWARD_FACT_PAGES = ["press", "nl", "llms", "home", "business"];
+/** /visa's first screen names the award it won (22 Dec 2026), from the same record; the rest of that page may not. */
+const VISA_AWARD_WON = `<p class="po-a">Visa Award <span>${AWARDS.event}</span></p>`;
 
 const { file, record } = loadRecord();
 const RAW = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -75,17 +81,8 @@ const visibleText = (html: string) => html
   // The partner pages' "Built on" strip (owner, 12 Nov): one proof number per partner, each from its own record (the
   // Airwallex tiles, the Airi run, the T:0 posting); test/t0-page.test.ts holds each to its record.
   .replace(/<p class="builton">[\s\S]*?<\/p>/g, " ")
-  // Home's story (13 Dec 2026, src/redesign/homeStory.ts): each panel's figures are read from the walk of 21 Nov
-  // (docs/runs/2026-11-21-phone-try/summary.json) or the /try demo's own limits (cloud/src/try/agentsDemo.ts DEMO), and
-  // held to them in test/home-story.test.ts. A panel is the last thing in its chapter.
-  .replace(/<div class="pn pn-[\s\S]*?<\/section>/g, " ")
-  // 21 Nov (the owner's concept): Home's Workflow card, its figures read from /try's sample-invoice record and run 1 of
-  // docs/runs/2026-11-21-phone-try (src/redesign/heroWave.ts workflowFacts), its line in "What's real?" the same; both
-  // held to their records in test/home-story.test.ts.
-  .replace(/<div class="wf"[\s\S]*?<p class="wf-note">/g, " ")
   // 29 Nov (owner): /proof links the Purser Cloud 1.5 film; its version and length are the film's title, not a figure.
   .replace(new RegExp(PROMO_LINK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), " ")
-  .replace(/The Workflow card's hold, signature, payment and refusal:[\s\S]*?Test money\./g, " ")
   .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")
   .replace(/&#39;|&quot;/g, "'").replace(/&amp;/g, "&").replace(KIT_LINE, " ").replace(/\bx402\b/g, " ").replace(/Kit 11/g, " ").replace(VISA_CLAIM, " ").replace(/agent run 1/g, " ").replace(HOME_BADGE, " ").replace(/\b404\b/g, " ").replace(/\breq_[A-Za-z0-9]+/g, " ")
   // Other named records /proof cites, each with its own name and date: the variation test, the red team, the archive.
@@ -272,18 +269,30 @@ describe("honest wording on the four tabs (review, 2 Nov)", () => {
   });
 });
 
+/** The still picture of our own drawing of a card (src/ui/railScenes.ts): the word is in its file name only; no mark of Visa's. */
+const RAIL_PICTURE = /<img class="rs-(?:light|dark)" src="\/assets\/rail-visa-(?:light|dark)\.webp[^"]*" alt=""[^>]*>/g;
 /** 12 Nov (wire-in): Visa's official mark on /visa's header, on the owner's stated permission (docs/evidence/logo-permissions.md). */
 // and on /proof's Visa card (alt empty there: the card's heading names it).
 const VISA_MARK = /<img src="assets\/logo-visa\.png" alt="(Visa)?" width="46" height="15">/g;
 
 describe("the redesigned public pages", () => {
   const PAGES = buildPages();
+  // 21 Dec 2026: Home is the live demo now: its bills are the engine's samples, its list the red team's newest run, each named
+  // with data-rec (test/proof-trace.test.ts); nothing else on it may carry a figure.
+  const demoFigures = new Set([...SAMPLES.map((s) => String((s.row as { amount?: unknown }).amount)), ...redTeamRun().attacks.flatMap((a) => (attackName(a.name).match(NUM) ?? []).map(norm))]);
+  // 22 Dec 2026: "Every invoice, sorted by the agents" quotes one recorded run of its own. Its figures count only inside that
+  // section, and only when that record holds them.
+  const invoiceFigures = new Set((JSON.stringify(invoiceRun()).match(NUM) ?? []).map(norm));
+  const AGENTS = /<section class="part" id="agents"[\s\S]*?<\/section>/;
+  const homeUnknown = (html: string) => [...unknownNumbers(html.replace(AGENTS, " ")), ...unknownNumbers(AGENTS.exec(html)?.[0] ?? "").filter((n) => !invoiceFigures.has(n))].filter((n) => !demoFigures.has(n));
   it("show no number that is not in the run's record (the four tabs, the partner pages, the 404)", () => {
-    for (const [name, html] of [["home", homePage()], ["watch", watchPage()], ["proof", proofPage()], ["metal", PAGES.metal], ["airwallex", PAGES.airwallex!], ["visa", PAGES.visa], ["claude", PAGES.claude!], ["404", PAGES.notFound!]] as const) expect({ name, unknown: unknownNumbers(html) }).toEqual({ name, unknown: [] });
+    expect(homeUnknown(homePage())).toEqual([]);
+    for (const [name, html] of [["watch", watchPage()], ["proof", proofPage()], ["metal", PAGES.metal], ["airwallex", PAGES.airwallex!], ["visa", PAGES.visa], ["claude", PAGES.claude!], ["404", PAGES.notFound!]] as const) expect({ name, unknown: unknownNumbers(html) }).toEqual({ name, unknown: [] });
   });
 
   it("would catch a number the record does not hold", () => {
-    expect(unknownNumbers(homePage().replace("</main>", "<p>9,876.54 saved</p></main>"))).toEqual(["9876.54"]);
+    expect(homeUnknown(homePage().replace("</main>", "<p>9,876.54 saved</p></main>"))).toEqual(["9876.54"]);
+    expect(homeUnknown(homePage().replace(AGENTS, (s) => s.replace("</section>", "<p>9,876.54 saved</p></section>")))).toEqual(["9876.54"]);
   });
 
   it("play the record's own events: the agents' words, models, amounts and proof links come from it", () => {
@@ -315,7 +324,7 @@ describe("the redesigned public pages", () => {
     expect(watchPage()).toContain(`<h1>${start}, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(ts[0]!))}</h1><span class="pill run">`);
     expect(watchPage()).toMatch(new RegExp(`<span class="pill run"><svg[^>]*>.*?</svg>${rest.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span>`));
     expect(homePage()).not.toContain(run.label);
-    expect(homePage()).toMatch(/The Alta (?:\(formerly Metal\) )?test: the main run of 3 November\./); // 13 Dec 2026: Home shows no Alta figure now; its fold still names the run
+    // 21 Dec 2026: Home plays the live demo, no recorded run, so its fold names none.
     for (const html of [homePage(), watchPage(), proofPage()]) expect(html).not.toMatch(/Stand-in|standing in|Replay of Autonomous dry run/);
   });
 
@@ -328,18 +337,19 @@ describe("the redesigned public pages", () => {
     // Home said both "entered for the Visa Award" and "not an award entry" (jury panel, 12 Nov): it now says nothing
     // about awards or Visa, and carries no chip, strip or "Built on" row. /visa and /proof say what is true there.
     // The footer's "Built on" list is on every page since the review of 12 Nov; Home's main still carries no such row.
-    expect(homePage()).not.toMatch(/Kit 11|x402 Business Agents|Metal Award|Visa Award|class="built"/);
+    expect(homePage()).not.toMatch(/Kit 11|x402 Business Agents|Metal Award|class="built"/); // 21 Dec 2026: the Visa Award is won; Home names it from the record, linked to /press (test/press-page.test.ts)
     // 21 Nov (Max: "Make it clean, tighter"): the hero's proof line went; no "Built on" row or chip in Home's main (the
     // header's badge says it), and the integrations band says "Works with", with a link to every connection's label.
-    expect(/<main[\s\S]*<\/main>/.exec(homePage())![0]).not.toMatch(/Built on/);
+    // 21 Dec 2026 (the second design): one quiet row, "Built on names you know", Airwallex, Alta, Visa and Claude in text.
+    expect(homePage()).toContain("Built on names you know.");
     // Since the jury check of 12 Nov Home has a Visa Intelligent Commerce proof card (vic-3, to /visa) and the logos; still no TAP and no award wording.
-    expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "")).not.toMatch(/Visa TAP|Visa Award|\bTAP\b/);
+    expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "").replace(/<details class="att-all"[\s\S]*?<\/details>/, "")).not.toMatch(/Visa TAP|\bTAP\b/); // 21 Dec 2026: the red team's list names its TAP attacks
     // Proof has no footer link to /visa since 12 Nov either: Visa TAP is on /visa only, in its closed fold.
     expect(proofPage()).not.toMatch(/<a class="flink" href="visa">|Extra, not an award entry/);
     expect(JSON.stringify(agentRun().scenes)).not.toMatch(/Visa|TAP/);
     // The partners' logos (docs/assets/logos/built-with.png, and Home's greyed row of src/ui/logos/visa.png since the
     // enterprise pass), on the owner's stated permission in docs/evidence/logo-permissions.md (12 Nov), are the images that name Visa.
-    for (const [name, body] of Object.entries(PAGES)) if (typeof body === "string") expect({ name, img: /<img[^>]*visa/i.test(body.replace(/<img src="assets\/built-with\.png"[^>]*>/g, "").replace(/<img src="assets\/logo-visa\.png" alt="Visa"[^>]*>/g, "").replace(VISA_MARK, "")), words: body.split(/[.!?"]\s/).filter((s) => /Visa|TAP/.test(s)).map((s) => /\b(certified|endorsed|Visa-approved|open-source)\b/i.exec(s)?.[0]).find(Boolean) ?? null }).toEqual({ name, img: false, words: null });
+    for (const [name, body] of Object.entries(PAGES)) if (typeof body === "string") expect({ name, img: /<img[^>]*visa/i.test(body.replace(/<img src="assets\/built-with\.png"[^>]*>/g, "").replace(/<img src="assets\/logo-visa\.png" alt="Visa"[^>]*>/g, "").replace(VISA_MARK, "").replace(RAIL_PICTURE, "")), words: body.split(/[.!?"]\s/).filter((s) => /Visa|TAP/.test(s)).map((s) => /\b(certified|endorsed|Visa-approved|open-source)\b/i.exec(s)?.[0]).find(Boolean) ?? null }).toEqual({ name, img: false, words: null });
     expect(PAGES.visa).toContain(VISA_CLAIM.replace(/'/g, "&#39;").replace(/&#39;/g, "'"));
     expect(PAGES.visa).not.toMatch(/Dev test|reference code is not used/);
   });
@@ -367,7 +377,7 @@ describe("the redesigned public pages", () => {
     }
     // 15 Dec 2026: Purser won the Visa Award; /press names it from the record of Airwallex's announcement
     // (test/press-page.test.ts). Every TAP overclaim stays refused on every page, /press included.
-    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
+    for (const [name, body] of Object.entries(pages)) if (typeof body === "string") expect({ name, bad: /confirmed (that )?TAP|TAP counts as Visa tooling|counts as Visa tooling|still being confirmed with Visa|\+ Visa Award|Visa Award entry/i.test(body) || (!AWARD_FACT_PAGES.includes(name) && /Visa Award/i.test(body.split("entered for the Metal Award and the Visa Award").join(" ").replace(name === "visa" ? VISA_AWARD_WON : "\u0000", " ").split("The Airi runs are Purser's entry for the Visa Award.").join(" "))) }).toEqual({ name, bad: false });
   });
 
   it("labels the licence payment by who planned it: the Treasury agent itself in the main run; agent run 1's honest note is kept", () => {
@@ -382,8 +392,9 @@ describe("the redesigned public pages", () => {
     expect(watchPage()).not.toContain("7bbb3d61");
   });
 
-  it("names the second approver honestly wherever four eyes is shown (Home's footer, Watch, Proof)", () => {
-    for (const html of [homePage(), watchPage(), proofPage()]) expect(html).toContain(SECOND_APPROVER);
+  it("names the second approver honestly wherever four eyes is shown (Watch, Proof; Home shows none since 21 Dec 2026)", () => {
+    expect(homePage().replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ")).not.toMatch(/four eyes|second approver/i);
+    for (const html of [watchPage(), proofPage()]) expect(html).toContain(SECOND_APPROVER);
   });
 
   // 12 Nov (jury panel): one exception, /claude's hostile-model eval line, which CI computes and its record holds (not sim-31).

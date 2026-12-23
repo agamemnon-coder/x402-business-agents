@@ -3,6 +3,8 @@
 // waiting, and Purser's platform fees that were taken. Everything comes from the rows the companies' runners pushed
 // (the transactions register) and the awx_accounts table; nothing is estimated. Never a key, never an account number.
 import type { Sql } from "./store.js";
+import { companyMode, PILOT_DEFAULTS } from "./pilot.js";
+import { agreementsByCompany } from "./pilotAgreement.js";
 import { pilotWindow } from "./pilotWindow.js";
 
 type Totals = Record<string, string>;
@@ -11,7 +13,13 @@ export interface CompanyRow {
   id: string;
   /** A pilot company's window (./pilotWindow.ts) once it started; null otherwise. */
   pilot: { ends_at: string; used: number; invoice_limit: number; ended: "days" | "invoices" | null } | null;
+  /** Not started yet (nobody has or had a passkey): until when its start link works, or null when none does. Null once it started. (./starterLink.ts) */
+  start: { link_until: string | null } | null;
+  /** A sandbox company's limits (./pilot.ts), whole euros; invoices a month, null for none. */
+  limits: { invoice_max_eur: number; day_eur: number; month_eur: number; budget_eur: number; invoice_quota: number | null } | null;
   slug: string; name: string; created_at: string; closed: boolean;
+  /** The signed agreement on record (./pilotAgreement.ts): its version and day, or null: none, so no invoice of its own comes in. */
+  agreement: { version: string; signed_on: string } | null;
   airwallex: { account_id: string | null; status: string } | null;
   payouts: { count: number; totals: Totals };
   waiting: number;
@@ -46,9 +54,17 @@ export async function platformCompanies(sql: Sql, now: Date = new Date()): Promi
     const w = await pilotWindow(sql, t.id, now, { open: false });
     windows.set(t.id, w ? { ends_at: w.ends_at, used: w.used, invoice_limit: w.invoice_limit, ended: w.ended } : null);
   }
+  const agreements = await agreementsByCompany(sql);
+  const started = new Set((await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM credentials UNION SELECT tenant_id FROM security_events WHERE kind = 'passkey.enrolled'")).map((r) => r.tenant_id));
+  const links = new Map((await sql.all<{ tenant_id: string; until: string }>("SELECT tenant_id, MAX(expires_at) AS until FROM api_keys WHERE purpose = 'first-owner' AND revoked_at IS NULL AND expires_at > ? GROUP BY tenant_id", [now.toISOString()])).map((r) => [r.tenant_id, r.until]));
+  const limits = new Map<string, CompanyRow["limits"]>();
+  for (const t of tenants) {
+    const m = t.closed_at ? null : await companyMode(sql, t.id), k = m?.sandbox ? m.caps ?? PILOT_DEFAULTS : null;
+    limits.set(t.id, k ? { invoice_max_eur: k.invoice_max_cents / 100, day_eur: k.day_cents / 100, month_eur: k.month_cents / 100, budget_eur: k.budget_cents / 100, invoice_quota: m!.invoice_quota } : null);
+  }
   const companies = tenants.map((t): CompanyRow => {
     const a = accounts.get(t.id); const p = per.get(t.id);
-    return { id: t.id, pilot: windows.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
+    return { id: t.id, start: started.has(t.id) || t.closed_at ? null : { link_until: links.get(t.id) ?? null }, limits: limits.get(t.id) ?? null, pilot: windows.get(t.id) ?? null, agreement: agreements.get(t.id) ?? null, slug: t.slug, name: t.name, created_at: t.created_at, closed: !!t.closed_at,
       airwallex: a ? { account_id: a.account_id, status: a.status } : null,
       payouts: { count: p?.count ?? 0, totals: p ? out(p.payouts) : {} }, waiting: p?.waiting ?? 0, fees: p ? out(p.fees) : {}, last_push: pushes.get(t.id) ?? null };
   });

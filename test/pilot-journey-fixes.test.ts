@@ -2,6 +2,7 @@
 // an exit report that stayed empty until the 30-day programme was started though invoices were in; the operator's own
 // set-up lines (a Worker var, a wrangler command) on the customer's pilot page; an English page with the payment's
 // terms in Dutch; a Platform list that did not show the company just made; a sandbox counter that stayed at 0.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { consolePage } from "../cloud/src/console.js";
@@ -29,7 +30,8 @@ describe("the pilot's pages after the owner's own run", () => {
 
   it("the first run sets the company's language to the page's, so a payment's terms read in the language of the page", () => {
     const start = between("function startView(q){", "function enrolView(q){");
-    expect(start).toContain("await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});");
+    expect(start).toContain("const nameIt=()=>api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});");
+    expect(start.split("await nameIt()").length - 1, "before either way in").toBe(2);
   });
 
   it("the first run of a sandbox company goes straight to its five minutes: no inbox note, no paragraph", () => {
@@ -37,6 +39,17 @@ describe("the pilot's pages after the owner's own run", () => {
     const sandbox = start.slice(start.indexOf("if(m.sandbox&&m.sandbox.on){"), start.indexOf("const make=btn(t('cs.make_runner_key')"));
     expect(sandbox).toContain("stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,");
     expect(sandbox).not.toContain("cs.sbx.next");
+  });
+
+  it("the first run asks for a second way in, and no page promises a recovery that needs a second Purser admin (22 Dec 2026)", () => {
+    const start = between("function startView(q){", "function enrolView(q){");
+    expect(start).toContain("sa.href='#/settings?at=people'");
+    expect(start.split(",second,").length - 1, "a sandbox company and an ordinary one").toBe(2);
+    expect(en["cs.lost.platform"]).toMatch(/cannot restore your access today: a recovery needs two Purser admins .* there is one\./);
+    expect(nl["cs.lost.platform"]).toMatch(/kan je toegang nu niet herstellen: daarvoor zijn twee Purser-beheerders nodig .* er is er één\./);
+    for (const m of [en, nl]) for (const k of ["cs.second.h", "cs.second.p", "cs.second.go", "cs.lost.second", "cs.cont.w.one_approver"]) expect(m[k], k).toBeTruthy();
+    // The words are true while the owner's own list of people names one: a second one changes them (docs/security/owner-actions.md).
+    expect(readFileSync("docs/security/owner-actions.md", "utf8")).toContain("cs.lost.platform");
   });
 
   it("the Platform page shows the company just made in its list, and says once that it is made", () => {

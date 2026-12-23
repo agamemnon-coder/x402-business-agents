@@ -103,7 +103,10 @@ export async function pushWaiting(env: PushEnv, tenantId: string, waiting: numbe
   if (!env.vapid || !env.outbound) return { sent: 0, removed: 0, off: "push is off (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY unset)" };
   if (waiting < 1) return { sent: 0, removed: 0 };
   const db = new TenantDb(env.sql, tenantId);
-  const approvers = new Set((await db.select<{ id: string; role: string; erased_at: string | null }>("users", { role: { in: ["cfo", "owner"] }, erased_at: null }, { limit: 50 })).map((u) => u.id));
+  // Never for a closed company, nor to a person an owner deactivated (./people.ts): they cannot sign in, so they get no count either.
+  const approvers = new Set((await env.sql.all<{ id: string }>(`SELECT u.id FROM users u JOIN tenants t ON t.id = u.tenant_id AND t.closed_at IS NULL
+    WHERE u.tenant_id = ? AND u.role IN ('cfo', 'owner') AND u.erased_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = u.tenant_id AND pa.user_id = u.id AND pa.deactivated_at IS NOT NULL)`, [tenantId])).map((u) => u.id));
   const subs = (await db.select<SubRow>("headless_push_subs", { removed_at: null }, { limit: 50 })).filter((s) => approvers.has(s.user_id));
   let sent = 0, removed = 0;
   for (const s of subs) {

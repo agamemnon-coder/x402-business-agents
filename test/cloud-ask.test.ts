@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { askPackChunks, askPackFile, ASK_SOURCES } from "../src/ask/pack.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 import { ASK_PACK } from "../cloud/src/ask/pack.gen.js";
-import { ASK_COPY, checkSentence, retrieve, RULES_CANARY, screenQuestion, sentenceGate, SYSTEM } from "../cloud/src/ask/core.js";
+import { ASK_COPY, checkSentence, LINK_HOSTS, retrieve, RULES_CANARY, screenQuestion, sentenceGate, SYSTEM } from "../cloud/src/ask/core.js";
 import { ASK_ACTION_MICROS, ASK_PER_MINUTE, askCounts, questionWorstMicros } from "../cloud/src/ask/limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_TOKENS, ASK_MODEL, ASK_PRICE, askCostMicros, claudeAskModel, type AskModel, type AskRequest, type Block } from "../cloud/src/ask/model.js";
 import { ASK_TOOLS, localRead } from "../cloud/src/ask/tools.js";
@@ -229,6 +229,23 @@ describe("POST /v1/ask", () => {
     expect(a.text).toContain("control layer");
     expect(a.text).toContain("test money");
     expect(a.done.note).toBe(ASK_COPY.removed);
+  });
+
+  // Review of 22 Dec 2026, finding 23: the check read the link as text, so any host that begins with an allowed one passed.
+  it("lets a link through only to an allowed host itself, under its path, on both sides", async () => {
+    const ctx = { sources: "", question: "", secrets: [] };
+    const good = ["https://purseragent.com", "https://purseragent.com/pilot", "https://PurserAgent.com/try?x=1#a", "https://github.com/agamemnon-coder/x402-business-agents", "https://github.com/agamemnon-coder/x402-business-agents/blob/main/README.md", "https://youtu.be/gEUm8RlhZac"];
+    const bad = ["https://purseragent.com.evil.example/login", "https://purseragent.com@evil.example/login", "https://purseragent.com:8443/", "https://user:pw@purseragent.com/", "https://purseragent.community", "http://purseragent.com/pilot",
+      "https://github.com/agamemnon-coder/x402-business-agents-evil", "https://github.com/agamemnon-coder/x402-business-agents/../../evil/repo", "https://github.com/agamemnon-coder/x402-business-agents/%2e%2e/%2e%2e/evil", "https://youtu.be/gEUm8RlhZacX", "https://kit11.max-31b.workers.dev.evil.example", "https://evil.example/https://purseragent.com"];
+    for (const u of good) for (const s of [`See ${u} now.`, `See ${u}.`, `See **${u}**.`]) expect(checkSentence(s, ctx), s).toMatchObject({ ok: true });
+    for (const u of bad) expect(checkSentence(`See ${u} for more.`, ctx), u).toEqual({ ok: false, why: "link" });
+    // The page's own script decides with the same function and the same list.
+    const html = await (await c.fetch(`${ORIGIN}/ask`)).text();
+    const js = /const linkAllowed = (function[\s\S]*?\});\nconst okHost/.exec(html)![1]!, hosts = JSON.parse(/"hosts":(\[[^\]]*\])/.exec(html)![1]!) as string[];
+    expect(hosts).toEqual(LINK_HOSTS);
+    const okHost = new Function("u", "hosts", `return (${js})(u, hosts)`) as (u: string, h: string[]) => boolean;
+    for (const u of good) expect(okHost(u, hosts), u).toBe(true);
+    for (const u of bad) expect(okHost(u, hosts), u).toBe(false);
   });
 
   it("checks figures against the passages: a figure the docs hold passes, an invented one does not", () => {
@@ -601,6 +618,23 @@ describe("the page and its button", () => {
     const own = await (await c.fetch(`${ORIGIN}/ask?embed=1&ctx=invoices`)).text();
     expect(own).toMatch(/<body class="embed has-ctx own-co">/);
     expect(own).toContain(`<h2 id="hh">${ASK_PAGE_COPY.helpHead}</h2>`);
+    // 22 Dec 2026: it says it reads this company, offers questions about it, and keeps nothing of it in the browser.
+    expect(own).toContain(ASK_PAGE_COPY.ownLine);
+    expect(own).toContain('data-q="What is waiting for me?"');
+    expect(own).toContain("function save() { if (own()) return;");
+    // The console asks for the frame, only this frame, only this one route; the session is never passed to it.
+    expect(ASK_BUTTON_JS).toContain("if (!f || !e.data || e.source !== f.contentWindow || e.origin !== (walled ? 'null' : ORIGIN)) return;");
+    expect(ASK_BUTTON_JS).toContain("purser-ask:company' && walled && e.ports[0]");
+    // 22 Dec 2026: a wall, not a rule: the company's frame has no origin, so it can't read the console's page or its session.
+    expect(ASK_BUTTON_JS).toContain("f.setAttribute('sandbox', 'allow-scripts allow-popups')");
+    expect(ASK_BUTTON_JS).not.toContain("allow-same-origin'");
+    // Signed out or signed in as someone else: the panel goes, and a question of the old one is not asked.
+    expect(ASK_BUTTON_JS).toContain("if (openFor !== session() || walled !== wall()) return drop();");
+    expect(ASK_BUTTON_JS).toContain("if (!same()) { drop(); return end(); }");
+    // What goes to Claude is said where the question is typed, true on and off.
+    expect(own).toContain('"ownNotice"');
+    expect(ASK_BUTTON_JS).toContain("fetch(ORIGIN + '/v1/ask/company'");
+    expect(ASK_BUTTON_JS).not.toMatch(/postMessage\([^)]*session\(\)/);
     // The launcher: the logo alone, named "Ask Purser".
     expect(ASK_BUTTON_JS).toContain("fab.setAttribute('aria-label', C.fab)");
     expect(ASK_BUTTON_JS).not.toContain("pask-t");

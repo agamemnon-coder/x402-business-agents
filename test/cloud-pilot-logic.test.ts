@@ -17,7 +17,6 @@ import { consolePage } from "../cloud/src/console.js";
 import { PILOT_JS } from "../cloud/src/consolePilot.js";
 import { EXIT_JS } from "../cloud/src/consoleExit.js";
 import { SHADOW_JS } from "../cloud/src/consoleShadow.js";
-import { SHELL_CSS } from "../cloud/src/consoleShell.js";
 import { FRAUD_WORDS } from "../cloud/src/pilotFigures.js";
 import { runPilotDrip } from "../cloud/src/pilotProgram.js";
 import { accountSha, csvRows, ibanValid } from "../cloud/src/valueRoutes.js";
@@ -68,7 +67,7 @@ function renderPages(answers: Record<string, unknown>, who: unknown): Record<"sh
     el: (tag: string, cls?: string, kids?: unknown) => mk(tag, cls, kids), ic: () => mk("i"), t: (k: string) => k, head: (h: string, sub: string, tools?: unknown) => mk("div", "head", [h, sub, tools]),
     title: () => undefined, view: () => (roots[current] ??= mk("main")), api: async (path: string) => answers[path.split("?")[0]!], me: async () => who, ME: who, NL: false,
     btn: (label: string) => mk("button", "btn", label), fld: (label: string, c: unknown) => mk("div", "", [label, c]), note: (text: string) => mk("p", "note", text),
-    stateBox: (_k: string, _i: string, a: string, b: string) => mk("div", "state", [a, b]), stamp: (x: string) => x, day: (x: string) => String(x).slice(0, 10), cur: (c: string) => c, cents: (n: number) => (n / 100).toFixed(2), ma: (c: string, a: string) => `${c} ${a}`,
+    stateBox: (_k: string, _i: string, a: string, b: string) => mk("div", "state", [a, b]), stamp: (x: string) => x, day: (x: string) => String(x).slice(0, 10), cur: (c: string) => c, cents: (n: number) => (n / 100).toFixed(2), mc: (c: string, n: number) => `${c} ${(n / 100).toFixed(2)}`, ma: (c: string, a: string) => `${c} ${a}`,
     riseIn: () => undefined, Expired: class {}, tile: (label: string, _i: string, value: string, extra: string) => mk("div", "tile", [label, value, extra]), dcard: (cls: string, h: string, sub: string, body: unknown) => mk("section", cls, [h, sub, body]),
     document: { querySelector: () => null, querySelectorAll: () => [], createElementNS: (_n: string, tag: string) => mk(tag) }, window: { print: () => undefined, matchMedia: () => ({ matches: true }) }, matchMedia: () => ({ matches: true }),
     setTimeout: () => 0, clearTimeout: () => undefined, $: () => null,
@@ -508,19 +507,13 @@ describe("the migrations", () => {
 
 describe("a pilot company's menu", () => {
   const html = consolePage("n0nce", { origin: ORIGIN, rpId: RP, mailDomain: "" });
-  it("shows seven pages to a pilot, in the pilot's order, and keeps the others one search away", () => {
-    // 13 Dec 2026 (Max: "Shadow mode nobody will use"): out of the menu; the pilot programme's step and Settings link to it.
-    expect(html).toContain("const PILOT_TABS=['overview','pilot','invoices','suppliers','register','exit','settings'];");
-    // Tucked away, not hidden: the menu's search lists every tab that is not hidden, so the others stay searchable.
-    expect(html).toContain("a.setAttribute('data-more','')");
-    expect(html).toContain("#tabs a[data-tab]:not([hidden])");
-    // 12 Dec 2026 (fewer groups): every group's name is tucked away too; the menu has no separator line any more.
-    expect(SHELL_CSS).toContain(".pilot-nav #tabs a[data-more], .pilot-nav #tabs .ng { display: none !important; }");
-    const order = [...SHELL_CSS.matchAll(/\.pilot-nav #tabs a\[data-tab=([a-z]+)\] \{ order: (\d+); \}/g)].sort((a, b) => Number(a[2]) - Number(b[2])).map((m) => m[1]);
-    expect(order).toEqual(["overview", "pilot", "invoices", "suppliers", "register", "exit", "settings"]);
-    // The pilot tab shows for a pilot only; a company that is not one keeps its full menu.
+  // 21 Dec 2026 (the owner's design): one menu for every company, in five short groups. A pilot has "Your pilot" in it.
+  it("is the same menu as every company's, with its own pilot in it and nothing tucked away", () => {
+    expect(html).not.toContain("data-more");
+    expect(html).not.toContain("pilot-nav");
+    // The pilot's page shows for a pilot only.
     expect(html).toMatch(/<a href="#\/pilot" data-tab="pilot" data-t="cs\.nav\.pilot" hidden>/);
-    expect(html).toContain("if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')");
+    expect(html).toContain("show('pilot',pilot&&!!CFG.engine)");
   });
 
   it("the suppliers page says 'not on file' once per row", () => {

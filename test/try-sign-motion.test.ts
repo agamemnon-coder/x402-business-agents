@@ -48,8 +48,8 @@ describe("/try/sign's motion", () => {
     expect(page).not.toMatch(/animationend|transitionend/);
   });
 
-  it("cards: a subtle shadow and a light gradient; no glass (no backdrop blur)", () => {
-    expect(css).toMatch(/\.story \.card \{ background: linear-gradient\(/);
+  it("cards: flat, one colour (21 Dec 2026, the site's new look); no glass (no backdrop blur)", () => {
+    expect(css).toMatch(/\.story \.card \{ background: var\(--card\); \}/);
     expect(css).not.toMatch(/backdrop-filter:\s*blur/);
   });
 });

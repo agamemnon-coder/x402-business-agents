@@ -172,10 +172,12 @@ export function airwallexActions(d: ActDeps) {
   };
 
   return {
-    async propose(invoiceId: string, via?: ProposeVia): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<Propose> {
       // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
       const refused = proposeViaRefusal(via);
       if (refused) return { ok: false, reason: refused };
+      // From the company's own bank (src/payouts/ownBank.ts): no bank is called or chosen, so none is labelled on it.
+      if (from) return rail.within("simulated", () => host.propose(invoiceId, via, from));
       const vendor = invoiceVendor(invoiceId);
       return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
     },
@@ -187,7 +189,7 @@ export function airwallexActions(d: ActDeps) {
       return out;
     },
 
-    async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }) {
+    async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }) {
       const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { kind: string } | undefined)?.kind;
       // A new supplier is added at Airwallex when it may be (its terms name no bank's id); a payment where it was planned.
       let bank: Bank = kind === "payee_add" ? ((await guard.blocked()) ? "simulated" : "airwallex") : execBank(a.proposal_id);
@@ -207,9 +209,9 @@ export function airwallexActions(d: ActDeps) {
       return rail.within(execBank(proposalId), fn);
     },
 
-    async retry(proposalId: string) {
+    async retry(proposalId: string, o: { neverLeft?: boolean } = {}) {
       const bank = execBank(proposalId);
-      const { out, failure } = await at(bank, () => host.retry(proposalId));
+      const { out, failure } = await at(bank, () => host.retry(proposalId, o));
       after(proposalId, bank, out, failure);
       return out;
     },

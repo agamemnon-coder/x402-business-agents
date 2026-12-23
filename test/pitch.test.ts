@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import jsQRModule from "jsqr";
 import { describe, expect, it } from "vitest";
-import { DIFFERENTIATORS, IDEA, PROOF_SENTENCES } from "../src/config/brand.js";
+import { CLOSING, DIFFERENTIATORS, HERO, PROOF_SENTENCES } from "../src/config/brand.js";
+import { HOME_LEAD } from "../src/redesign/home.js";
 import { faceIdDecisions, loadRecord, payments, split, stopStory, stopsLine, timings } from "../src/redesign/run.js";
 import { CORE_LINE, METAL_LINE, QR_URL, REFUSAL_LINE, RULE_LINE, T0_SHORT, T0_STATUS, TWO_LOCKS_LINE, deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
@@ -125,9 +126,9 @@ describe("the core line", () => {
     for (const name of ["pitch", "demo-day", "deck"]) expect({ name, has: TEXT[name]!.includes(CORE_LINE) }).toEqual({ name, has: true });
     // The owner's centred top (13 Nov): the logo, the title, the pitch, the first sentence, the links, the badges, all in
     // the first 16 lines.
-    // 13 Dec 2026: the README opens with its hero banner, the idea its pitch (in the alt text and the picture).
+    // 22 Dec 2026: the README opens with its hero: Home's headline and the line under it (in the alt text and the picture).
     const top = SOURCES.README!.split("\n").slice(0, 16).join("\n");
-    expect(top).toContain(IDEA);
+    expect(top).toContain(`${HERO} ${HOME_LEAD}`);
     expect(SOURCES.README!).toContain(DIFFERENTIATORS[0]);
     // Since 13 Nov, evening (owner), the product tour is gone; the README's top links Try and Proof.
     expect(SOURCES.README!).not.toContain("https://purseragent.com/tour");
@@ -357,10 +358,12 @@ describe("the QR code to /try/sign", () => {
 });
 
 describe("the hook (Max, 5 November): \"So who signs off?\"", () => {
-  it("says the same hook everywhere, and nowhere the old pen", () => {
+  it("says the same hook everywhere, and the pen only as the line that closes Home", () => {
     const film = ["src/film/premiere.ts", "src/film/premiere.html", "src/film/premiereScript.ts", "src/film/film.html", "src/film/script.ts", "docs/video/narrator-script.md", "docs/video/script.md", "docs/video/subtitles-v5.srt"].map(read).join("\n");
     for (const [name, text] of [...Object.entries(SOURCES), ["film", film], ["live", read("src/live/timeline.ts")]] as const) {
-      expect({ name, pen: /holds? the pen|keeps the pen/i.test(text) }).toEqual({ name, pen: false });
+      // 21 Dec 2026 (the owner): "You hold the pen." was in the site's headline; since 22 Dec it closes Home (CLOSING, one
+      // constant); the deck, the film and the pitch keep the words they were given with.
+      expect({ name, pen: /holds? the pen|keeps the pen/i.test(text.replaceAll(`>${CLOSING}<`, "")) }).toEqual({ name, pen: false });
     }
     // The site's wording since the jury review of 7 Nov (#21); the film keeps its own ("can now").
     expect(TEXT.deck).toContain("AI agents are starting to spend money. So who signs off?");

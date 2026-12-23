@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 import { proposePolicyChange, executePolicyChange } from "../src/executors/policyChange.js";
@@ -18,7 +19,7 @@ const devTest = (db: DB, id: string, at: Date) =>
 
 describe("policy versions (B4)", () => {
   it("records the version a proposal and its approval were made under, and a new version when a rule changes", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     devTest(db, "P-0001", now);
     approve(db, "P-0001", later(1));
     const raise = proposePolicyChange(db, { changes: [{ key: "cap.support", to: "0.05" }], reason: "tighter refunds" }, "treasury", later(2));
@@ -44,20 +45,20 @@ describe("policy versions (B4)", () => {
   });
 
   it("does not make a new version when nothing changed", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(policyVersion(db, now)).toEqual(policyVersion(db, later(1)));
     expect(db.prepare("SELECT COUNT(*) AS n FROM policy_versions").get()).toEqual({ n: 1 });
   });
 
   it("records the version on every hold", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "treasury", "mandate.bound", "support", { cap: "0.10", budget: "1.00", payee: "0x0000000000000000000000000000000000000001" }, now);
     expect(reserveSpend(db, { agent: "support", rail: "metal", cents: 5, ref: "r1", now })).toBeNull();
     expect(db.prepare("SELECT policy_version FROM holds").get()).toEqual({ policy_version: 1 });
   });
 
   it("fails verify when a stored version's rules were altered afterwards", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     devTest(db, "P-0001", now);
     approve(db, "P-0001", later(1));
     db.prepare(`UPDATE policy_versions SET values_json = replace(values_json, '"cap.support":""', '"cap.support":"9.99"') WHERE version = 1`).run();

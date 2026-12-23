@@ -12,6 +12,8 @@
 // The fine print (read only, test money, can be wrong; and when live, where the question goes) is one tap away under an
 // info button; while live, the notice of where the question goes stays in sight until the first question is asked.
 
+import { PALETTE } from "../consoleLook.js";
+
 export const EXTRAS_WORDS = {
   en: {
     mic: "Speak your question", listening: "Listening… tap to stop", speaking: "Reading the answer… tap to stop", noMic: "This browser cannot turn speech into text here.",
@@ -23,8 +25,8 @@ export const EXTRAS_WORDS = {
   nl: {
     mic: "Spreek je vraag in", listening: "Luistert… tik om te stoppen", speaking: "Leest het antwoord voor… tik om te stoppen", noMic: "Deze browser kan hier geen spraak omzetten in tekst.",
     chart: "Grafiek", chartOf: "Bedragen in dit antwoord", pdf: "Bewaar als pdf", listen: "Voorlezen",
-    connect: "Verbind een agent", connectHead: "Verbind Claude of je agent", connectLine: "Purser als MCP-server: leest de boeken; keurt nooit goed en betaalt nooit.",
-    books: "De boeken (alleen lezen)", headless: "Headless agents", copy: "Kopieer", copied: "Gekopieerd", how: "Zo verbind je",
+    connect: "Koppel een agent", connectHead: "Koppel Claude of je agent", connectLine: "Purser als MCP-server: leest de boeken; keurt nooit goed en betaalt nooit.",
+    books: "De boeken (alleen lezen)", headless: "Headless agents", copy: "Kopieer", copied: "Gekopieerd", how: "Zo koppel je",
     info: "Over deze antwoorden",
   },
 };
@@ -49,7 +51,8 @@ form.append(tip);
 // While the empty state shows, the page is not yet a conversation (body.chatting off): the live AI notice stays in sight.
 const chatting = () => {
   const on = !!hello.hidden || chat.childElementCount > 0; document.body.classList.toggle('chatting', on);
-  const open = on || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden);
+  // A company's own panel opens in full: its questions are the way in (22 Dec 2026).
+  const open = on || document.body.classList.contains('own-co') || !!(document.getElementById('xconnect') && !document.getElementById('xconnect').hidden) || !!(document.querySelector('.xtip') && !document.querySelector('.xtip').hidden);
   // In the button's panel: small (the box alone) until there is a conversation (page.ts ASK_BUTTON_JS, #pask-panel.small).
   if (CFG.embed) { try { parent.postMessage({ type: 'purser-ask:size', small: !open }, location.origin); } catch (e) {} }
 };
@@ -115,7 +118,8 @@ document.addEventListener('purser-ask:answered', (e) => {
   const act = (icon, label, fn) => { const b = el('button', 'xact'); b.type = 'button'; b.append(svgI(icon, 15), el('span', null, label)); b.addEventListener('click', fn); acts.append(b); return b; };
   if (data.length) { let fig = null; const b = act(I.chart, XW.chart, () => { if (fig) { fig.remove(); fig = null; b.setAttribute('aria-pressed', 'false'); return; } fig = chartOf(data); acts.before(fig); b.setAttribute('aria-pressed', 'true'); }); b.setAttribute('aria-pressed', 'false'); }
   if (window.speechSynthesis) act(I.vol, XW.listen, () => speak(d.text));
-  act(I.pdf, XW.pdf, () => window.print());
+  // A company's panel is sandboxed, where a page can't print; its own pages have the export.
+  if (!document.body.classList.contains('own-co')) act(I.pdf, XW.pdf, () => window.print());
   d.m.append(acts);
   if (voice) { voice = false; speak(d.text); }
 });
@@ -140,19 +144,33 @@ body:not(.chatting) #ainote{position:static !important;width:auto;height:auto;ov
 .xacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.msg.bot>.xacts,.msg.bot>.xchart{grid-column:2}
 .xact{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line,var(--border));background:transparent;color:var(--muted);font:550 12.5px/1 Inter,system-ui,sans-serif;cursor:pointer}.xact:hover,.xact[aria-pressed="true"]{color:var(--text);border-color:color-mix(in srgb,var(--accent) 55%,var(--border))}.xact svg{color:var(--accent)}
 .xchart{margin:12px 0 0;padding:12px 14px 8px;border-radius:14px;border:1px solid var(--line,var(--border));background:color-mix(in srgb,var(--surface) 70%,transparent)}.xchart svg{display:block;width:100%;max-width:560px;height:auto}
-.xchart .xl{fill:var(--muted);font:500 12px Inter,system-ui,sans-serif}.xchart .xv{fill:var(--text);font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}.xchart .xb{fill:#6ea0ff}
+.xchart .xl{fill:var(--muted);font:500 12px Inter,system-ui,sans-serif}.xchart .xv{fill:var(--text);font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}.xchart .xb{fill:#3fd0bf}
 @media (prefers-reduced-motion:no-preference){.xchart .xb{transform-box:fill-box;transform-origin:left;animation:xg .6s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i) * 50ms)}}@keyframes xg{from{transform:scaleX(0)}}
 .xchart figcaption{margin-top:4px;font-size:11.5px;color:var(--faint)}
 @media print{body{background:#fff !important;color:#000 !important}.bar,.side,.detail,.composer,.ctxbar,.term,.xacts,.xconnect,canvas,header,.skip,#hello{display:none !important}.shell,.scroll,.convo{display:block !important;height:auto !important;overflow:visible !important;border:0 !important;box-shadow:none !important;background:none !important}.msg.you .txt{background:#eee !important;color:#000 !important}.body,.who{color:#000 !important}.xchart{border-color:#ccc !important}.xchart .xl,.xchart .xv{fill:#000}}
 `;
 
+const P = PALETTE, inkVars = (m: "light" | "dark") => { const p = P[m]; return `--bg:${p.surface};--surface:${p.surface};--sunken:${p.sunken};--border:${p.border};--line:${p.border};--text:${p.text};--muted:${p.muted};--faint:${p.muted};--accent:${p.accent};--accent-soft:${p.wash};--ok:${p.ok};--track:${p.track};--hover:${p.sunken};--bubble:${p.sunken};--on-bubble:${p.text};--ink:${p.text};--on-ink:${p.surface};color-scheme:${m}`; };
+
 /**
- * The floating panel, liquid (13 Dec 2026, the owner: "make it liquid small without the box"): no welcome and no "What
- * I can do" tiles; the glass shows the page through it; the bar and the box float on it.
+ * The panel as the portal beside it (22 Dec 2026; ../consoleLook.ts): one solid surface with one line, its tokens and its
+ * face, corners of 12 and 9, no glass and no pills. The last word in the frame's stylesheet. An invoice is a row as on
+ * the Invoices page, its amount at the right; a source is a quiet link behind its sentence.
  */
-export const PANEL_LIQUID_CSS = `body.embed{background:transparent}body.embed .shell{background:transparent}body.embed .bar{background:transparent;border-bottom:0;padding:10px 10px 4px 14px}body.embed .bar .status{display:none}body.embed .cx,body.embed .ctxbar{display:none}
-body.embed #hello{display:none !important}body.embed .scroll{padding:0 14px 8px}body.embed .composer{background:transparent;border-top:0;padding:0 10px 10px}
-body.embed .box{border-radius:22px;background:color-mix(in srgb,var(--surface) 55%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}body.embed textarea{min-height:28px}`;
+export const PANEL_LOOK_CSS = `@font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
+:root:root:root{${inkVars("light")}}@media (prefers-color-scheme:dark){:root:root:root{${inkVars("dark")}}}
+body.embed{--face:"Mona Sans",system-ui,sans-serif;background:var(--surface);color:var(--text);font:460 15px/1.5 var(--face)}body.embed :is(h1,h2,h3,p,a,b,strong,small,span,li,label,summary,button,textarea,figcaption){font-family:var(--face) !important;letter-spacing:0;font-variant-numeric:normal}body.embed :is(b,strong,h1,h2,h3){font-weight:640}
+body.embed .shell{background:var(--surface);border:0;box-shadow:none}body.embed .bar{background:none;border-bottom:1px solid var(--border);min-height:54px;padding:8px 10px 8px 16px}body.embed .bar h1{font-size:17px}body.embed :is(.bar .status,.bar .logo,.cx,.ctxbar){display:none}
+body.embed .ib,body.embed .send{width:36px;height:36px;border-radius:9px}body.embed .ib:not(:hover){background:none}body.embed .send{background:var(--ink);color:var(--on-ink)}body.embed .send:disabled{background:var(--sunken);color:var(--muted)}
+body.embed:not(.own-co) #hello{display:none !important}body.embed .hello h2{font-size:18px}body.embed .hello p{font-size:15px}body.embed .hello .acts.ctx{display:grid !important;grid-template-columns:minmax(0,1fr);gap:0;margin:14px 0 0;border:1px solid var(--border);border-radius:12px;overflow:hidden}body.embed .hello .acts.ctx button{width:100%;min-height:48px;padding:10px 14px;border:0;border-radius:0;background:var(--surface);font-size:15px}body.embed .hello .acts.ctx li+li{border-top:1px solid var(--border)}body.embed .hello .acts.ctx button:hover{background:var(--sunken)}body.embed .hello .acts.ctx button::after{content:"→";color:var(--muted)}body.embed .hello .forpage h3{display:none}
+body.embed .scroll{padding:4px 16px 12px}body.embed .msg.bot{grid-template-columns:minmax(0,1fr)}body.embed .msg.bot>.av{display:none}body.embed .msg.bot>*{grid-column:1 !important}body.embed .msg.you .txt{border-radius:12px;padding:9px 13px;font-size:15px}
+body.embed .body{font-size:15px;line-height:1.55;overflow-wrap:break-word;word-break:normal}.nb{white-space:nowrap}
+.ref{font-size:14px;color:var(--muted)}.body a.ref{color:var(--muted);text-decoration:underline;text-decoration-color:var(--track);text-underline-offset:3px}.body a.ref:hover{color:var(--text)}
+.body ul.irows{list-style:none;margin:2px 0 14px;padding:0;border:1px solid var(--border);border-radius:12px;overflow:hidden}.body .irows li{margin:0}.body .irows li+li{border-top:1px solid var(--border)}.body .irows a,.body .irows p{display:flex;align-items:center;gap:4px 14px;margin:0;padding:12px 14px;min-height:52px;color:var(--text);text-decoration:none}.irows a:hover{background:var(--sunken)}.irows a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.irows .iv{flex:1;min-width:0}.irows .iv b{display:block;font-size:15px;overflow-wrap:anywhere}.irows .iv small{display:block;font-size:14px;line-height:1.4;color:var(--muted)}.irows .amt{flex:none;font-size:16px;font-weight:680;white-space:nowrap}.irows .more{color:var(--muted);font-size:14px}
+body.embed .meta{margin-top:4px}body.embed :is(.how,.note,.mh){font-size:14px;line-height:1.45;color:var(--muted)}body.embed :is(.src,.rv,.xcopy,.fups button,.alink){border-radius:9px;background:var(--surface);border:1px solid var(--border)}body.embed .src b{background:none;color:var(--muted)}
+body.embed .xacts{margin-top:2px}body.embed .xact{border:0;border-radius:9px;padding:0 8px 0 0;font-weight:560;color:var(--muted);background:none}body.embed .xact:hover{color:var(--text)}body.embed .xact svg{color:currentColor}
+body.embed :is(.trace,.xchart,.xtip,.xconnect,.icard,.att){border-radius:12px;background:var(--surface);border:1px solid var(--border);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.embed .composer{background:var(--surface);border-top:0;padding:8px 12px 12px}body.embed .box{border-radius:12px;background:var(--surface);border:1px solid var(--border);box-shadow:none;padding:10px 8px 8px 14px}body.embed .box:focus-within{border-color:var(--accent)}body.embed textarea{min-height:28px;font:460 16px/1.45 var(--face)}body.embed:not(.chatting) #ainote{font-size:14px;text-align:left;margin:10px 2px 0}`;
 
 /**
  * /ask's conversation as clean as its empty state (13 Dec 2026, the owner: "like this kind of screen when you get into
@@ -169,5 +187,5 @@ body.page canvas.pw-wave{opacity:1;-webkit-mask-image:none;mask-image:none}
 body.page:not(.empty) canvas.pw-wave{opacity:.42}
 body.page:not(.empty) .msg.you .txt{background:var(--glass,var(--bubble));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--glass-line,transparent)}`;
 
-/** The button's panel, liquid: glass, smaller, rounder, no hard frame (page.ts ASK_BUTTON_JS's style). */
-export const PANEL_FRAME_CSS = "#pask-panel.small{height:186px !important}@media (prefers-reduced-motion:no-preference){#pask-panel{transition:height .35s cubic-bezier(.2,.7,.2,1)}}#pask-panel{width:min(400px,calc(100vw - 32px)) !important;height:min(560px,calc(100vh - 106px)) !important;border-radius:26px !important;border:1px solid rgba(137,181,252,.22) !important;background:rgba(10,14,26,.55) !important;-webkit-backdrop-filter:blur(26px) saturate(1.4);backdrop-filter:blur(26px) saturate(1.4);box-shadow:0 30px 80px -30px rgba(40,90,200,.55),inset 0 1px rgba(255,255,255,.08) !important}@media (max-width:560px){#pask-panel.small{inset:auto 0 0 0;height:200px !important}}@media (prefers-color-scheme: light){#pask-panel{background:rgba(255,255,255,.6) !important;border-color:rgba(14,11,26,.08) !important}}@media (max-width:560px){#pask-panel{border-radius:0 !important;width:100% !important;height:100% !important}}";
+/** The button's panel on the page (page.ts ASK_BUTTON_JS's style): one solid surface, as the portal's cards. */
+export const PANEL_FRAME_CSS = `#pask-panel{width:min(420px,calc(100vw - 32px));height:min(640px,calc(100vh - 106px));border-radius:12px;border:1px solid ${P.light.border};background:${P.light.surface};box-shadow:0 18px 48px -18px rgba(11,28,44,.35)}#pask-panel.small{height:186px}@media (prefers-reduced-motion:no-preference){#pask-panel{transition:height .35s cubic-bezier(.2,.7,.2,1)}}@media (prefers-color-scheme:dark){#pask-panel{background:${P.dark.surface};border-color:${P.dark.border};box-shadow:0 18px 48px -18px rgba(0,0,0,.7)}}@media (max-width:560px){#pask-panel{border-radius:0;border:0;width:100%;height:100%}#pask-panel.small{inset:auto 0 0 0;height:200px;border-top:1px solid ${P.light.border}}}`;

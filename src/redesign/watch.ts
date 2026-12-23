@@ -10,64 +10,63 @@ import { agentRun, callBadge, callTip, highlights, moments, runSpan, type AgentR
 import { AVATAR, esc, icon, iconSet, page, stageHtml, TRY_URL } from "./ui.js";
 
 const CSS = `/* The way on from the replay: try it yourself. */
-.filmlink { color: var(--accent); font-weight: 650; font-size: 15px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.filmlink { color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .wside { display: grid; gap: 14px; align-content: start; min-width: 0; }
-.nextstep { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; gap: 12px; padding: 14px 16px; text-decoration: none; color: var(--text); border: 2px solid var(--accent); }
-.nextstep b { display: block; font-size: 17px; } .nextstep small { color: var(--muted); font-size: 14.5px; } .nextstep .i { color: var(--accent); }
+.nextstep { display: grid; grid-template-columns: minmax(0, 1fr) 22px; align-items: center; gap: 12px; padding: 14px 16px; text-decoration: none; color: var(--text); border: 1px solid var(--track); }
+.nextstep b { display: block; font-size: 16px; } .nextstep small { color: var(--muted); font-size: 14px; } .nextstep .i { color: var(--text); }
 .watch { padding: 26px 0 24px; }
 .whead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
-.whead h1 { font-size: clamp(30px, 3.2vw, 40px); font-weight: 760; margin-right: auto; }
-.setup { font-size: 15px; color: var(--muted); margin: 0 0 16px; max-width: 60em; }
+.whead h1 {  font-weight: 600; margin-right: auto; }
+.setup { font-size: 16px; color: var(--muted); margin: 0 0 16px; max-width: 60em; }
 .wgrid { display: grid; gap: 16px; }
 @media (min-width: 1000px) { .wgrid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; } }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .ibtn { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--text); color: var(--bg); display: grid; place-items: center; cursor: pointer; flex: none; }
 .seg { display: inline-flex; background: var(--sunken); border-radius: 999px; padding: 4px; }
-.seg button { border: 0; background: none; font: 650 15px/1 Inter, system-ui, sans-serif; color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
-.seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.seg button { border: 0; background: none; font: 600 16px/1 var(--font); color: var(--muted); padding: 11px 14px; border-radius: 999px; cursor: pointer; min-width: 44px; }
+.seg button.on { background: var(--surface); color: var(--text); }
 .progress { position: relative; height: 6px; border-radius: 6px; background: var(--sunken); margin-top: 14px; }
-.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--accent); width: 0; transition: width .4s; }
+.progress i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--muted); width: 100%; transform: scaleX(0); transform-origin: 0 50%; transition: transform var(--dur-2) var(--ease); }
 .progress em { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); opacity: .5; }
-.count { font-size: 15px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
+.count { font-size: 16px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
 .logp { padding: 6px 0; max-height: 700px; overflow: auto; }
 /* Every step, with its tools and ids, is a fold: closed until asked for. */
 .logp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 18px; color: var(--faint); border-radius: var(--r); }
 .logp > summary::-webkit-details-marker { display: none; }
-.logp > summary .i { transition: transform .2s; } .logp[open] > summary .i { transform: rotate(180deg); }
-.logp h2 { font-size: 15px; font-weight: 750; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; }
+.logp > summary .i { transition: transform var(--dur) var(--ease); } .logp[open] > summary .i { transform: rotate(180deg); }
+.logp h2 { font-size: 16px; font-weight: 600; color: var(--faint); }
 ol.log { list-style: none; margin: 0; padding: 0 10px 10px; display: grid; gap: 4px; }
-ol.log li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border-radius: 14px; animation: in .35s ease-out; }
+ol.log li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; padding: 10px 8px; border-radius: 14px; animation: in var(--dur-2) var(--ease); }
 ol.log li:first-child { background: var(--sunken); }
 @keyframes in { from { opacity: 0; transform: translateY(-6px); } }
 ol.log .av { width: 36px; height: 36px; font-size: 14px; }
 ol.log .ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--sunken); color: var(--muted); }
 ol.log li:first-child .ic { background: var(--surface); }
 ol.log .ic.metal { background: var(--metal-soft); color: var(--metal); } ol.log .ic.airwallex { background: var(--awx-soft); color: var(--awx); }
-ol.log .ic.face { background: var(--accent-soft); color: var(--accent); } ol.log .ic.bad { background: var(--bad-soft); color: var(--bad); } ol.log .ic.shield { background: var(--ok-soft); color: var(--ok); }
+ol.log .ic.face { background: var(--accent-soft); color: var(--text); } ol.log .ic.bad { background: var(--bad-soft); color: var(--bad); } ol.log .ic.shield { background: var(--ok-soft); color: var(--ok); }
 ol.log .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: var(--faint); }
-ol.log .meta b { color: var(--text); font-size: 15.5px; }
+ol.log .meta b { color: var(--text); font-size: 16px; }
 ol.log p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 ol.log p.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-ol.log button.more { border: 0; background: none; padding: 2px 0; font: 650 14px/1.4 Inter, system-ui, sans-serif; color: var(--accent); cursor: pointer; }
-ol.log .res { display: inline-flex; font: 650 14px/1.35 Inter, system-ui, sans-serif; border-radius: 999px; padding: 3px 10px; }
-ol.log .res.ok { background: var(--ok-soft); color: var(--ok); } ol.log .res.bad { background: var(--bad-soft); color: var(--bad); } ol.log .res.face { background: var(--accent-soft); color: var(--accent); }
-ol.log .pf { font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; overflow-wrap: anywhere; }
+ol.log button.more { border: 0; background: none; padding: 2px 0; font: 600 14px/1.4 var(--font); color: var(--text); cursor: pointer; }
+ol.log .res { display: inline-flex; font: 600 14px/1.35 var(--font); border-radius: 999px; padding: 3px 10px; }
+ol.log .res.ok { background: var(--ok-soft); color: var(--ok); } ol.log .res.bad { background: var(--bad-soft); color: var(--bad); } ol.log .res.face { background: var(--accent-soft); color: var(--text); }
+ol.log .pf { font-size: 14px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 ol.log span.pf { color: var(--muted); }
 ol.log p.by { font-size: 14px; color: var(--faint); margin-top: 2px; }
 ol.log .call { margin-top: 6px; }
 @media (max-width: 999px) { .logp { max-height: 560px; } }
 /* Readable pace (Max, 10 Nov: "too fast to read"): a caption per step, a speed switch, step buttons, named chapters. */
-.cap { margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); border-left: 4px solid var(--accent); font-size: clamp(17px, 1.6vw, 21px); font-weight: 650; line-height: 1.4; min-height: 3.2em; overflow-wrap: anywhere; }
-.cap small { display: block; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 2px; letter-spacing: .02em; }
+.cap { margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--accent-soft); border-left: 1px solid var(--track); font-size: 24px; font-weight: 600; line-height: 1.4; min-height: 3.2em; overflow-wrap: anywhere; }
+.cap small { display: block; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
 .sbtn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: grid; place-items: center; cursor: pointer; flex: none; }
 .sbtn:disabled { opacity: .4; cursor: default; }
 #back .i { transform: rotate(180deg); }
 .seg.speed button { padding: 11px 10px; }
 .chapters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.chapters button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 650 13.5px/1 Inter, system-ui, sans-serif; padding: 8px 12px; border-radius: 999px; cursor: pointer; }
-.chapters button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-ol.log li:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-ol.log p { font-size: 16.5px; }`;
+.chapters button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: 600 14px/1 var(--font); padding: 8px 12px; border-radius: 999px; cursor: pointer; }
+.chapters button.on { border-color: var(--track); color: var(--text); background: var(--accent-soft); }
+ol.log p { font-size: 16px; }`;
 
 const JS = `
 (function () {
@@ -184,7 +183,7 @@ const JS = `
   }
   function sceneOf(k) { var s = 0; SC.forEach(function (x) { if (k >= x.start) s = x.n; }); return s; }
   function mark() {
-    bar.style.width = (i / ev.length * 100) + "%";
+    bar.style.transform = "scaleX(" + (i / ev.length * 100) / 100 + ")";
     count.textContent = "step " + i + " of " + ev.length;
     var s = sceneOf(Math.max(0, i - 1));
     document.querySelectorAll("#chapters button").forEach(function (b) { b.classList.toggle("on", +b.getAttribute("data-n") === s); });

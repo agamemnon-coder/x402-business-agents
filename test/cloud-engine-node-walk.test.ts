@@ -73,7 +73,7 @@ describe("the engine in this process", () => {
     // A relying party the cloud does not serve is not taken: the cloud's own is.
     const st = await api.passkeyStart({ rpId: "evil.example", origin: "https://evil.example" });
     expect((await api.passkeyFinish({ code: st.code, credential: phone.register({ challenge: st.challenge, origin: ORIGIN, rpId: RP }), label: "Carla", person: "u_carla" })).ok).toBe(true);
-    expect(await api.securityKeyStart({ label: "Carla", rp: { rpId: "evil.example", origin: "https://evil.example" } })).toHaveProperty("ok");
+    expect(await api.securityKeyStart({ label: "Carla", person: "u_carla", rp: { rpId: "evil.example", origin: "https://evil.example" } })).toHaveProperty("ok");
 
     const p = await api.propose(up.invoice!.id);
     if (!p.ok) throw new Error(p.reason);
@@ -84,7 +84,7 @@ describe("the engine in this process", () => {
     expect(await api.terms("P-9999")).toBeNull();
 
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_carla", hold: true })).toMatchObject({ status: "approved", held: true });
     // Before it is paid there is no transfer at the sandbox to move.
     expect(await api.payoutSimulate(p.proposal.id)).toMatchObject({ ok: false, reason: "no_transfer", note: null });
     const paid = await api.paySigned(p.proposal.id, t.terms as unknown as Record<string, unknown>, credential);
@@ -117,7 +117,7 @@ describe("the engine in this process", () => {
     const t = (await api.terms(p.proposal.id))!;
     expect(t).not.toHaveProperty("fx_quote");
     const credential = phone.sign({ challenge: p.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 });
-    await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, hold: true });
+    await api.approve({ proposal_id: p.proposal.id, terms_sha256: p.proposal.terms_sha256, credential, person: "u_carla", hold: true });
     const paid = await api.paySigned(p.proposal.id, t.terms as unknown as Record<string, unknown>, credential);
     expect(paid).toMatchObject({ outcome: "paid" });
     expect(paid).not.toHaveProperty("airwallex_payout");

@@ -2,7 +2,8 @@
 // and ctx.storage.transactionSync, both synchronous). The engine's modules call their ledger through
 // db.prepare(sql).get/all/run, db.exec, db.transaction(fn) with .immediate, db.pragma, db.close and db.name. (Three
 // record-making CLIs also call db.backup(); they run on Node only.) Nothing here imports from Node: the type of the
-// engine's handle is the only thing taken from ./open.ts. What SqlStorage lacks, and the bridge:
+// engine's handle is the only thing taken from ./open.ts, and ./sameLedger.ts imports nothing. What SqlStorage lacks,
+// and the bridge:
 //
 //   prepared statements          none: exec(sql, ...values) only. prepare() keeps the SQL and its scanned parameters.
 //   named parameters (@a, :a)    values are positional only. The SQL is scanned for its parameters, in SQLite's own
@@ -20,6 +21,7 @@
 // Numbers need no bridge: both bind every JavaScript number as a REAL (measured: typeof(?) is 'real' for 5 in both).
 
 import type { DB } from "./open.js";
+import { handleOfStorage } from "./sameLedger.js";
 
 /** The part of a Durable Object's storage this needs (ctx.storage). */
 export interface DoStorage {
@@ -390,5 +392,8 @@ export class DoDatabase {
  * to the same answers). This is the one place where the one is handed out as the other.
  */
 export function doDb(storage: DoStorage, name?: string): DB {
-  return new DoDatabase(storage, name) as unknown as DB;
+  const db = new DoDatabase(storage, name);
+  // Two handles on one storage are one ledger: one queue for its payments (src/policy/payoutLock.ts).
+  handleOfStorage(db, storage);
+  return db as unknown as DB;
 }

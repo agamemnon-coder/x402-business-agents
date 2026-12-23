@@ -16,6 +16,8 @@ interface Row {
   gl_account: string; gl_rule: string; cost_centre: string; status: ApStatus; findings_json: string; proposal_id: string | null;
   review_note: string | null; review_by: string | null;
   credit_accepted_at: string | null; credit_accepted_by: string | null;
+  /** The invoice a credit note credits, by its number; only on one that names it. */
+  credits_no?: string | null;
   received_at: string; updated_at: string; paid_at: string | null;
 }
 
@@ -31,11 +33,16 @@ const shape = (r: Row, coding?: StoredCoding | null): ApInvoiceRow => {
   // row people and the API read is what it was.
   delete (rest as { period?: unknown }).period;
   delete (rest as { lines?: unknown }).lines;
+  delete (rest as { own_issue_date?: unknown }).own_issue_date;
+  if (!rest.credits_no) delete rest.credits_no;
   return { ...rest, reading: JSON.parse(reading_json) as ApReading, findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
 };
 
 // A ledger opened without the schema's latest tables (read-only, by an older build) has no codings to read.
 const hasCodings = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_codings'").get();
+// 22 Dec 2026: a coding made before a person corrected what was read (src/ap/correct.ts) codes other amounts: it stays on
+// record and is no longer this invoice's; the books take the engine's own default.
+const stands = (db: DB) => (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_corrections'").get() ? " NOT EXISTS (SELECT 1 FROM ap_corrections x WHERE x.invoice_id = ap_codings.invoice_id AND x.at >= ap_codings.coded_at)" : " 1");
 const parsed = (json: string): StoredCoding | null => {
   try {
     const c = JSON.parse(json) as StoredCoding;
@@ -48,7 +55,7 @@ const parsed = (json: string): StoredCoding | null => {
 /** The coding stored for one invoice, or null. */
 export function storedCoding(db: DB, id: string): StoredCoding | null {
   if (!hasCodings(db)) return null;
-  const r = db.prepare("SELECT coding_json FROM ap_codings WHERE invoice_id = ?").get(id) as { coding_json: string } | undefined;
+  const r = db.prepare(`SELECT coding_json FROM ap_codings WHERE invoice_id = ? AND${stands(db)}`).get(id) as { coding_json: string } | undefined;
   return r ? parsed(r.coding_json) : null;
 }
 
@@ -61,7 +68,7 @@ export function apInvoices(db: DB, filter: { status?: ApStatus } = {}): ApInvoic
   const rows = filter.status
     ? db.prepare("SELECT * FROM ap_invoices WHERE status = ? ORDER BY received_at, id").all(filter.status)
     : db.prepare("SELECT * FROM ap_invoices ORDER BY received_at, id").all();
-  const codings = new Map((hasCodings(db) ? db.prepare("SELECT invoice_id, coding_json FROM ap_codings").all() as { invoice_id: string; coding_json: string }[] : []).map((c) => [c.invoice_id, parsed(c.coding_json)]));
+  const codings = new Map((hasCodings(db) ? db.prepare(`SELECT invoice_id, coding_json FROM ap_codings WHERE${stands(db)}`).all() as { invoice_id: string; coding_json: string }[] : []).map((c) => [c.invoice_id, parsed(c.coding_json)]));
   return (rows as Row[]).map((r) => shape(r, codings.get(r.id)));
 }
 

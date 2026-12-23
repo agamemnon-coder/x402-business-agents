@@ -7,7 +7,7 @@
 // always), so a sensitive write added without it fails here too.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
-import { ALWAYS_STEP_UP_ROUTES, SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
+import { ALWAYS_STEP_UP_ROUTES, BOUND_ACTION_ROUTES, SESSION_ONLY_ROUTES, SESSION_WRITE_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 
 // 30 Nov (the merge): "ap", the AP clerk's work on invoices (upload, notes, call-backs; cloud/src/auth.ts hasScope: an
@@ -52,6 +52,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/auth/enrol": "a passkey enrolment: its single-use secret is the credential",
   "POST /v1/auth/invite": "an invite's secret is the credential",
   "POST /v1/auth/guest": "the demo company's read-only guest session: made-up data",
+  "GET /v1/pilot/deletion/{receipt}": "an ended pilot's deletion receipt: its address (192 random bits, given to the owners) is the credential; days only, never whose",
   "GET /v1/auth/oidc": "which sign-in providers are on: no company's data",
   "POST /v1/auth/oidc/{provider}/start": "a sign-in's first step (rate limited per address); it signs in only an account a person linked while signed in with their passkey",
   "GET /v1/auth/oidc/{provider}/callback": "the provider's redirect: stores nothing, forwards the code to the console's fragment",
@@ -64,6 +65,7 @@ const PUBLIC: Record<string, string> = {
   "POST /v1/try/start": "the hands-on demo's own test company (test money, 24 hours)",
   "POST /v1/try/challenge": "the hands-on demo's bot check",
   "POST /v1/try/session": "the visitor's token is the credential",
+  "POST /v1/pilot/start": "the pilot in 5 minutes: the site's signed sign-in ticket (15 minutes, for one person's account) is the credential; refused while the pilot_five switch is off",
   "GET /v1/try/counter": "the demo's public counter",
   "GET /v1/try/negotiate/recorded": "the recorded negotiation, written in advance and labelled, for a visitor the live path turned away: no company, no Claude, nothing to sign",
   "GET /v1/try/stage/stats": "stage mode's wall: counts of the event pool only, no names, ids or addresses (cloud/src/try/stage.ts)",
@@ -131,15 +133,27 @@ describe("sensitive settings are step-up routes", () => {
     // assertion and never a key. (What the company did, and its payments file, are session writes without a step-up:
     // SESSION_WRITE_ROUTES.)
     const AP_STEP_UP = new Set(["POST /v1/suppliers/import"]);
+    // 22 Dec: letting a held payment go is the approver's, with a fresh assertion (the page alone may be false).
+    const APPROVER_STEP_UP = new Set(["POST /v1/engine/proposals/{id}/release"]);
     const needOf = (k: string) => k.startsWith("POST /v1/engine/passkey/") || k.startsWith("POST /v1/engine/security-key/") ? "approve" : AP_STEP_UP.has(k) ? "ap" : "admin";
     for (const k of STEP_UP_ROUTES) {
       expect(table.has(k), k).toBe(true);
       expect(needOf(k), k).toBe(table.get(k)!.need);
     }
-    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : "admin");
+    for (const k of ALWAYS_STEP_UP_ROUTES) expect(table.get(k)?.need, k).toBe(AP_STEP_UP.has(k) ? "ap" : APPROVER_STEP_UP.has(k) ? "approve" : "admin");
+    expect(SESSION_ONLY_ROUTES.has("POST /v1/engine/proposals/{id}/release")).toBe(true);
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe("ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
-    for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
+    // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route
+    // itself refuses everyone else (test/cloud-person-stop.test.ts "nobody else").
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" ? "read" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
+    // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
+    for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);
+    for (const k of BOUND_ACTION_ROUTES) {
+      expect(table.get(k)?.need, k).toBe("admin");
+      expect(SESSION_ONLY_ROUTES.has(k), k).toBe(true);
+      expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(false);
+    }
   });
 
   it("covers every write to alert targets, the webhook, connector tokens, keys and team members", () => {

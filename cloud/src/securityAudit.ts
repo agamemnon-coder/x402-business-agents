@@ -65,6 +65,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "DELETE /v1/keys/{id}": "key.revoked",
   "POST /v1/claude/connectors": "key.created",
   "DELETE /v1/claude/connectors/{id}": "key.revoked",
+  "DELETE /v1/users/{id}/identities/{provider}": "access.change",
   "POST /v1/users": "access.change",
   "POST /v1/users/{id}/enrolment": "access.change",
   "POST /v1/users/{id}/erase": "access.change",
@@ -91,17 +92,22 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/engine/proposals/{id}/release": "policy.change",
   "POST /v1/engine/policy/second-key": "policy.change",
   "POST /v1/engine/emergency-stop": "policy.change",
+  "POST /v1/engine/payment-stop": "policy.change",
   "POST /v1/company": "policy.change",
   "POST /v1/company/pages": "policy.change",
   "GET /v1/export": "data.export",
   "POST /v1/export/staged": "data.export",
   "GET /v1/export/csv/{format}/{kind}": "data.export",
   "GET /v1/export/download/{id}/{part}": "data.export",
+  // Everything in one file: the register, and the engine's whole record (22 Dec 2026; data.access before, see monthlyDigest.ts).
+  "GET /v1/transactions/export.csv": "data.export",
+  "GET /v1/engine/export": "data.export",
+  "GET /v1/engine/export.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
-    "/v1/transactions", "/v1/transactions/{id}", "/v1/transactions/export.csv", "/v1/ledger/entries", "/v1/reports/{name}",
+    "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
     "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw",
-    "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/export", "/v1/engine/export.pdf", "/v1/engine/proposals/{id}/dossier",
+    "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
   // A Claude connector's tools read the same records (cloud/src/claude/).
   "POST /mcp": "data.access",
@@ -148,6 +154,12 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   const requestId = res.headers.get("x-request-id");
   if (requestId) detail.request_id = requestId.slice(0, 64);
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
+  // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
+  // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
+  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+    const cc = req.headers.get("cf-ipcountry");
+    if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
+  }
   if (kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited") {
     detail.credential_kind = tokenKind(req.headers.get("authorization"));
     const keyId = keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);

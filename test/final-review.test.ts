@@ -2,6 +2,7 @@
 // section filled from its record, no working files at the docs root, and no internal asides in public files.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PRODUCT, productFile } from "../scripts/readme-visuals.js";
 import { readmeFull } from "./readmeFull.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -47,13 +48,10 @@ describe("the final review (13 Nov)", () => {
     expect(read(".env.example")).not.toMatch(/Cardputer|Phase [A-Z]\b|Max's/);
   });
 
-  it("names both sets of agents in the README, as the site does", () => {
+  it("names both sets of agents in the README", () => {
     const readme = readmeFull();
     for (const a of ["Sourcing", "Support", "Treasury", "Reader", "Checker", "Coder", "Payer"]) expect({ a, named: readme.includes(a) }).toEqual({ a, named: true });
-    // 13 Dec: Home's payables tile, which named each agent of the chain, left Home (the owner: "remove all the old
-    // stuff"); Home's run panel names the agents that read and check, and the README above names all seven.
-    // 13 Dec 2026, later (the owner: "remove Claude from the menu and homepage"): Home names the agents, not the model.
-    expect(read("src/redesign/homeStory.ts")).toContain("Reader and Checker agents; code holds the limit");
+    // 21 Dec 2026: Home is the live demo and says "AI agents"; the README names all seven.
   });
 
   it("quotes Airwallex's AgentOS word for word, with its URL, and says Purser's part without naming anyone else", () => {
@@ -89,10 +87,13 @@ describe("the final review (13 Nov)", () => {
       ...["demo-light.svg", "demo-dark.svg", "demo-narrow-light.svg", "demo-narrow-dark.svg", "step-try.svg", "step-proof.svg"] /* 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": drawn by scripts/readme-demo-svg.ts from a recorded /try walk */];
     const shots = [...readme.matchAll(/(?:src|srcset)="docs\/assets\/readme\/([\w-]+\.(?:webp|gif|png|svg))"/g)].map((m) => m[1]!);
     const script = read("scripts/readme-shots.ts");
+    // 22 Dec 2026: Home, the pilot and Purser Cloud, light and dark (npm run readme:shots -- --product), named once in PRODUCT.
+    const product = PRODUCT.flatMap((x) => (["light", "dark"] as const).map((t) => productFile(x.base, t)));
+    expect(script).toContain("PRODUCT");
     expect(shots.length).toBeGreaterThanOrEqual(13); // the banner, the 2x2 gallery, Home's picture and the partner pages
     for (const f of shots) {
       expect({ f, there: existsSync(new URL(`../docs/assets/readme/${f}`, import.meta.url)) }).toEqual({ f, there: true });
-      if (!handMade.includes(f)) expect({ f, written: script.includes(`file: "${f}"`) }).toEqual({ f, written: true });
+      if (!handMade.includes(f) && !product.includes(f)) expect({ f, written: script.includes(`file: "${f}"`) }).toEqual({ f, written: true });
     }
     // The hand-made diagrams are shown in the README, not left lying in the folder.
     for (const f of handMade.filter((h) => h.endsWith(".svg"))) expect({ f, shown: shots.includes(f) }).toEqual({ f, shown: true });

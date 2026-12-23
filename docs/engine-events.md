@@ -6,7 +6,7 @@
 
 **The events the engine writes for the hands-on demo's page, how to read them, and the rules for the words shown.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The source of truth: src/engine/events.ts; the code wins](https://img.shields.io/badge/source_of_truth-src%2Fengine%2Fevents.ts-5996f9?style=flat-square&labelColor=1f2937)](../src/engine/events.ts)&nbsp;[![Polling: at most 2 reads a second per company](https://img.shields.io/badge/polling-at_most_2_reads_a_second-0ea5e9?style=flat-square&labelColor=1f2937)](#how-to-read-them)&nbsp;[![Every text field masked: IBANs and long digit runs show the last four; keys removed](https://img.shields.io/badge/text_fields-masked-10b981?style=flat-square&labelColor=1f2937)](#how-to-read-them)&nbsp;[![Money moves on the engine's simulated bank: test money](https://img.shields.io/badge/money-simulated_bank_%C2%B7_test_money-f59e0b?style=flat-square&labelColor=1f2937)](#rules-for-the-words-on-the-page)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The source of truth: src/engine/events.ts; the code wins](https://img.shields.io/badge/source_of_truth-src%2Fengine%2Fevents.ts-007f78?style=flat-square&labelColor=0b1c2c)](../src/engine/events.ts)&nbsp;[![Polling: at most 2 reads a second per company](https://img.shields.io/badge/polling-at_most_2_reads_a_second-007f78?style=flat-square&labelColor=0b1c2c)](#how-to-read-them)&nbsp;[![Every text field masked: IBANs and long digit runs show the last four; keys removed](https://img.shields.io/badge/text_fields-masked-007f78?style=flat-square&labelColor=0b1c2c)](#how-to-read-them)&nbsp;[![Money moves on the engine's simulated bank: test money](https://img.shields.io/badge/money-simulated_bank_%C2%B7_test_money-46596a?style=flat-square&labelColor=0b1c2c)](#rules-for-the-words-on-the-page)
 
 [How to read them](#how-to-read-them) · [The agents' events](#the-agents-events) · [The payables chain](#the-payables-chains-events-already-written-today) · [Rules for the words](#rules-for-the-words-on-the-page)
 
@@ -74,9 +74,11 @@ can be built and tested now against rows made by hand with these exact fields.
 
 | Event | Fields |
 |---|---|
-| `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated) |
+| `ap.received` | `status`, `read_by`, `amount`, `currency`, `findings` (codes, comma-separated), `source` (`upload`, `email`, …), or `read_again` in its place on the second row of an invoice whose PDF was read later (count invoices without it) |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.duplicate_document` | `invoice_id` |
+| `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
+| `ap.check_again` | `try`, `of` (a held invoice whose PDF could not be opened when it was to be checked again, checked again by the alarm) |
 | `proposal.created` | `kind` |
 | `proposal.approved` | `method` |
 | `proposal.executed` | `status` |
@@ -85,6 +87,8 @@ can be built and tested now against rows made by hand with these exact fields.
 | `transfer.status` | `status` |
 | `transfer.fee` | `amount`, `currency` |
 | `vault.filed` | `files`, `corrections` |
+| `bank_file.filed` | `proposal_id` (a file for the company's own bank was made; it is not a payment yet) |
+| `bank_statement.<outcome>` | `proposal_id`, `booking_date` (one line of an imported camt.053 statement: `booked`, `pending`, `returned` or a flag; [integrations/camt053.md](integrations/camt053.md)) |
 
 The full list, with the events that carry no fields, is in `src/engine/events.ts`.
 

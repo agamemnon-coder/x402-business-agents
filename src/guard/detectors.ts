@@ -37,6 +37,14 @@ export const SIGNALS = {
   silencing: ["alert.target_removed", "chat_hook.removed"],
   tamper: ["tamper.alarm"],
   checkpointReset: ["audit.checkpoint_reset"],
+  // 21 Dec: refusals that mean the signed terms were changed after the signature (invariant 2), the approval behind them
+  // has no signature, or the ledger under them no longer verifies; and the submit seal at the create (src/policy/submitSeal.ts).
+  tamperedTerms: ["execution.refused_unsigned", "execution.refused_ledger_tampered"],
+  tamperedChecks: ["terms_changed", "unsigned", "ledger_tampered", "submit_seal"],
+  // A passkey that verified: a sign-in, a step-up, an approval (cloud/src/securityAudit.ts passkey.success, with its country).
+  passkeyUse: ["passkey.success"],
+  // Who can do what, and who hears about it (cloud/src/securityAudit.ts and the runner's audit names).
+  control: ["passkey.enrolled", "passkey.removed", "key.created", "key.revoked", "approval_key.added", "approval_key.removed", "person.added", "role.changed", "alert.target_removed", "chat_hook.removed", "policy.change_proposed"],
 } as const;
 
 const MIN = 60_000;
@@ -57,6 +65,8 @@ export const THRESHOLDS = {
   api: [[50, "medium"], [200, "high"], [1000, "critical"]],
   webhook: [[1, "low"], [10, "medium"], [50, "high"]],
   injection: [[1, "medium"], [3, "high"]],
+  tamperedTerms: [[1, "high"], [3, "critical"]],
+  offHours: [[1, "medium"], [3, "high"]],
 } as const satisfies Record<string, readonly (readonly [number, GuardSeverity])[]>;
 
 function level(n: number, t: readonly (readonly [number, GuardSeverity])[]): GuardSeverity | null {
@@ -107,31 +117,40 @@ const paymentRefusals: Detector = (tenant, all) => {
   return out;
 };
 
+/** The payee an event names: its key, or for a name without one (no Latin letter: ./types.ts unnamedPayee) its fingerprint. */
+const who = (e: GuardEvent): string | null => e.payee ?? (e.payee_unnamed ? `?${e.payee_unnamed}` : null);
+const nameless = (payee: string) => payee.startsWith("?");
+/** The payee in code's words. One without a key is not frozen (nothing could match it later), so the owner is told. */
+const inWords = (payee: string) => (nameless(payee) ? "(a name without a Latin letter: the guard could not freeze it, so check it and stop its payments yourself)" : payee);
+const subjectOf = (payee: string): GuardFinding["subject"] => (nameless(payee) ? {} : { payee });
+/** Marks a finding that would freeze a payee and cannot. */
+const orUnfrozen = (f: GuardFinding, payees: readonly string[]): GuardFinding => (payees.some(nameless) && atLeast(f.severity, "high") ? { ...f, unfrozen: true } : f);
+
 /** Payments (proposals) to a payee within FOLLOW_MS after the event that made it new or changed it. */
 const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string) =>
-  all.filter((e) => has(SIGNALS.payment, e.kind) && e.payee === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
+  all.filter((e) => has(SIGNALS.payment, e.kind) && who(e) === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
 
 const newPayee: Detector = (tenant, all) => {
   const out: GuardFinding[] = [];
-  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), (e) => e.payee)) {
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), who)) {
     const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
     const pays = paymentsAfter(all, payee, first);
-    const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && e.payee === payee);
+    const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && who(e) === payee);
     const s: GuardSeverity = pays.length && changed ? "critical" : pays.length ? "high" : "low";
-    out.push(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
-      `payee ${payee} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`));
+    out.push(orUnfrozen(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `payee ${inWords(payee)} added${pays.length ? `, ${pays.length} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), [payee]));
   }
   return out;
 };
 
 const bankDetailsChange: Detector = (tenant, all) => {
   const out: GuardFinding[] = [];
-  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.bankChange, e.kind)), (e) => e.payee)) {
+  for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.bankChange, e.kind)), who)) {
     const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
     const pays = paymentsAfter(all, payee, first);
     const s: GuardSeverity = pays.length ? (xs.length > 1 ? "critical" : "high") : "medium";
-    out.push(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { payee, proposals: uniq(pays.map((p) => p.proposal)) },
-      `bank details of payee ${payee} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`));
+    out.push(orUnfrozen(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${pays.length} payment(s) to it within a day` : ""}`), [payee]));
   }
   return out;
 };
@@ -191,13 +210,13 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
   const out: GuardFinding[] = [];
   for (const c of all.filter((e) => has(kinds, e.kind))) {
     const after = (e: GuardEvent) => e.at >= c.at && Date.parse(e.at) - Date.parse(c.at) <= FOLLOW_MS;
-    const changes = all.filter((e) => has(payeeKinds, e.kind) && e.payee && after(e));
-    const payees = uniq(changes.map((e) => e.payee));
+    const changes = all.filter((e) => has(payeeKinds, e.kind) && who(e) && after(e));
+    const payees = uniq(changes.map(who));
     const pays = payees.flatMap((p) => paymentsAfter(all, p, c.at));
     const s = pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone;
-    const subject: GuardFinding["subject"] = payees.length ? { payee: payees[0]!, ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
-    out.push(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
-      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`));
+    const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
+    out.push(orUnfrozen(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
+      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${pays.length} payment(s) to it` : ""} within a day: ${words}`), payees));
   }
   return out;
 };
@@ -212,6 +231,80 @@ const injection: Detector = (tenant, all) => {
   // Critical only for the canary trip: a cheap injection flag after it does not make the alarm new (the alarm pause).
   if (canary) f.alarm_at = newest(xs.filter((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped"));
   return [f];
+};
+
+/**
+ * Refused because what was signed was changed (21 Dec): an execution refused for changed terms, a missing approval
+ * signature or a rewritten ledger, or the submit seal at the create. Counted by PAYMENT (distinct proposals), never by log
+ * row: one refusal writes two rows and a retry adds more. Notaries that did not co-sign (check notary_unsigned, an outage
+ * looks the same) are not tampering and are not counted; a notary refusal for something wrong on record (notary_tampered:
+ * a forged or unpinned co-signature, a broken policy chain) is, and is critical at once. One payment: high; three: critical.
+ */
+const signedTermsTamper: Detector = (tenant, all) => {
+  const xs = all.filter((e) => (has(SIGNALS.tamperedTerms, e.kind) && e.reason !== "notary_unsigned")
+    || (e.reason !== null && has(SIGNALS.tamperedChecks, e.reason) && (e.kind === "execution.blocked" || e.kind === "transfer.held_before_create" || e.kind === "transfer.retry_stopped")));
+  const payments = new Set(xs.map((e) => e.proposal ?? `event:${e.id}`));
+  // A notary co-signature on record that is forged, from an unpinned key, or a policy chain that does not stand: critical
+  // at once (review C4), whatever the count.
+  const forged = xs.some((e) => e.reason === "notary_tampered");
+  const s = forged ? "critical" : payments.size ? level(payments.size, THRESHOLDS.tamperedTerms) : null;
+  return s ? [finding("signed-terms-tamper", tenant, "all", s, xs, {}, `${payments.size} payment(s) refused because what the CFO signed was changed after the signature (terms, approval, payee or ledger)`)] : [];
+};
+
+/** Two countries for one passkey within this long: no one travels that fast (a flight between neighbours is longer). */
+export const IMPOSSIBLE_TRAVEL_MS = 60 * MIN;
+
+/**
+ * One approver's passkey (its credential) used from two countries within IMPOSSIBLE_TRAVEL_MS (21 Dec): high, the session
+ * or the device is not where its person is. Three countries or more in that time: critical.
+ */
+const impossibleTravel: Detector = (tenant, all) => {
+  const out: GuardFinding[] = [];
+  const uses = all.filter((e) => has(SIGNALS.passkeyUse, e.kind) && e.geo && e.credential).sort((a, b) => (a.at < b.at ? -1 : 1));
+  for (const [cred, xs] of groupBy(uses, (e) => e.credential)) {
+    let worst: { countries: Set<string>; es: GuardEvent[] } | null = null;
+    for (let i = 0; i < xs.length; i++) {
+      const win = xs.filter((e) => e.at >= xs[i]!.at && Date.parse(e.at) - Date.parse(xs[i]!.at) <= IMPOSSIBLE_TRAVEL_MS);
+      const countries = new Set(win.map((e) => e.geo!));
+      if (countries.size > 1 && (!worst || countries.size > worst.countries.size)) worst = { countries, es: win };
+    }
+    if (worst) out.push(finding("impossible-travel", tenant, `credential:${cred}`, worst.countries.size > 2 ? "critical" : "high", worst.es, { credential: cred },
+      `passkey ${cred} used from ${worst.countries.size} countries (${[...worst.countries].sort().join(", ")}) within an hour`));
+  }
+  return out;
+};
+
+/** A company's working hours, as its adapter hands them: its offset from UTC, and the hours a day starts and ends. */
+export interface WorkHours { utcOffsetMinutes: number; start: number; end: number }
+
+/** The runner's setting for its hours (`sentinel.work_hours`): "<offset from UTC in minutes>,<start hour>,<end hour>", as "60,7,19". */
+export const WORK_HOURS_SETTING = "sentinel.work_hours";
+
+/** Working hours from their setting's text, or null (not set, or not exactly that shape: the detector then stays dormant). */
+export function parseWorkHours(v: string | null | undefined): WorkHours | null {
+  const m = /^(-?\d{1,3}),(\d{1,2}),(\d{1,2})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const [off, start, end] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return off >= -720 && off <= 840 && start >= 0 && start < end && end <= 24 ? { utcOffsetMinutes: off, start, end } : null;
+}
+
+/**
+ * Who can do what changed outside the company's working hours (21 Dec): a passkey or key added or removed, a person or
+ * role added or changed, an alert target removed, before `start` or from `end` local time, or on a weekend. One: medium
+ * (the owners are told); three or more: high, and the next approval needs a fresh passkey check. It changes no limit and
+ * blocks nothing by itself. Only for a company whose hours its adapter gives (runDetectors' workHours): guessed hours
+ * (UTC for everyone) would alarm on every company set up in the evening.
+ */
+export const offHoursControlChange = (hours: WorkHours | null): Detector => (tenant, all) => {
+  if (!hours) return [];
+  const off = (e: GuardEvent) => {
+    const local = new Date(Date.parse(e.at) + hours.utcOffsetMinutes * MIN);
+    const h = local.getUTCHours(), d = local.getUTCDay();
+    return d === 0 || d === 6 || h < hours.start || h >= hours.end;
+  };
+  const xs = all.filter((e) => has(SIGNALS.control, e.kind) && off(e));
+  const s = xs.length ? level(xs.length, THRESHOLDS.offHours) : null;
+  return s ? [finding("off-hours-control-change", tenant, "all", s, xs, {}, `${xs.length} change(s) to who can do what outside working hours (${[...new Set(xs.map((e) => e.kind))].slice(0, 4).join(", ")})`)] : [];
 };
 
 export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
@@ -241,16 +334,22 @@ export const DETECTORS: Readonly<Record<FindingKind, Detector>> = {
     ...countRule("tamper-alarm", SIGNALS.tamper, [[1, "critical"]], "tamper alarm(s) on the audit chain")(tenant, all, now),
     ...(all.some((e) => has(SIGNALS.tamper, e.kind)) ? [] : countRule("tamper-alarm", SIGNALS.checkpointReset, [[1, "high"]], "audit checkpoint chain(s) started afresh")(tenant, all, now)),
   ],
+  "signed-terms-tamper": signedTermsTamper,
+  "impossible-travel": impossibleTravel,
+  // Dormant here: runDetectors runs it with the company's hours when its adapter gives them.
+  "off-hours-control-change": offHoursControlChange(null),
 };
 
 /**
  * Every detector over every company's events: split by company first, so each finding holds one company's evidence.
  * Events of another shape are dropped before (toGuardEvent); the order of the output is stable.
  */
-export function runDetectors(events: readonly GuardEvent[], now: Date): GuardFinding[] {
+export function runDetectors(events: readonly GuardEvent[], now: Date, o: { workHours?: (tenant: string) => WorkHours | null } = {}): GuardFinding[] {
   const out: GuardFinding[] = [];
   for (const [tenant, es] of [...groupBy(events, (e) => e.tenant)].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    for (const d of Object.values(DETECTORS)) out.push(...d(tenant, es, now).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
+    const hours = o.workHours?.(tenant) ?? null;
+    const ds = Object.entries(DETECTORS).map(([k, d]) => (k === "off-hours-control-change" ? offHoursControlChange(hours) : d));
+    for (const d of ds) out.push(...d(tenant, es, now).filter((f) => f.tenant === tenant && f.evidence.every((id) => es.some((e) => e.id === id))));
   }
   return out;
 }

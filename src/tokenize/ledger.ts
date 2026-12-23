@@ -6,6 +6,7 @@
 
 import Database from "better-sqlite3";
 import type { Hex } from "viem";
+import { oneNameOnly } from "../db/fileId.js";
 import type { JournalRow, Receipt, TxJournal } from "./client.js";
 
 export interface TxRow { seq: number; key: string; step: string; hash: Hex; from_addr: string; nonce: number; gas: string; status: "signed" | "success" | "reverted"; cmd: string; at: string; done_at: string | null; gas_used: string | null; block: string | null }
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS tokenize_txs (
 const kept = (r: Receipt): Receipt => ({ transactionHash: r.transactionHash, status: r.status, contractAddress: r.contractAddress ?? null, gasUsed: r.gasUsed, ...(r.blockNumber ? { blockNumber: r.blockNumber } : {}), logs: (r.logs ?? []).map((l) => ({ address: l.address, topics: l.topics, data: l.data })), from: r.from, to: r.to ?? null });
 
 export function openRunLedger(path: string, o: { cmd?: string; readonly?: boolean; now?: () => Date } = {}): RunLedger {
+  oneNameOnly(path);
   const db = new Database(path, o.readonly ? { readonly: true, fileMustExist: true } : {});
   const now = o.now ?? (() => new Date());
   const cmd = o.cmd ?? "";

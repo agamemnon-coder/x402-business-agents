@@ -168,6 +168,11 @@ describe("a /try company's engine with the Airwallex binding", () => {
     expect(proposed).toMatchObject({ ok: true, proposal: { id: "P-0001" } });
     // The facts in the company's language.
     expect((proposed as { proposal: { facts: [string, string][] } }).proposal.facts[0]).toEqual(["Bedrag", "€ 1.850,00"]);
+    // And in the other language beside them, line for line, for a colleague who reads English: the page picks one (factsIn).
+    const both = (proposed as unknown as { proposal: { facts: [string, string][]; other_language: { lang: string; facts: [string, string][] } } }).proposal;
+    expect(both.other_language).toMatchObject({ lang: "en" });
+    expect(both.other_language.facts[0]).toEqual(["Amount", "EUR 1,850.00"]);
+    expect(both.other_language.facts).toHaveLength(both.facts.length);
     expect(asked).toEqual([["quote", { company: "t_try_abc123", buyCurrency: "EUR", sellCurrency: "USD", buyAmount: "370.00" }]]);
     const terms = (await api.terms("P-0001")) as unknown as { terms: { conversion: { quote_id: string } }; fx_quote: Record<string, string> };
     expect(terms.fx_quote).toMatchObject({ source: "recorded", quote_id: terms.terms.conversion.quote_id, reason: "day_cap", buy_currency: "EUR", buy_amount: "370.00" });
@@ -200,7 +205,7 @@ describe("the relying party a passkey is made for", () => {
     const w = world({ id: "t_acme01", name: "Acme BV", language: "en" });
     const { api } = await openHost(w.ctx, { ...ENV, DB: d1(w.cloud) }, "t_acme01");
     for (const rp of [undefined, { rpId: "evil.example", origin: "https://evil.example" }]) {
-      expect(await api.securityKeyStart({ label: "Max", rp })).toEqual({ ok: false, reason: "add your passkey (Face ID) first: a security key is your second key" });
+      expect(await api.securityKeyStart({ label: "Max", person: "u_max", rp })).toEqual({ ok: false, reason: "add your passkey (Face ID) first: a security key is your second key" });
     }
     expect(w.storage.sql.exec("SELECT COUNT(*) AS n FROM security_key_windows").toArray()[0]).toEqual({ n: 0 });
   });

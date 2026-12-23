@@ -3,6 +3,7 @@
 // return it to the sender, or accept it.
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { executeQuarantineRelease, pollQuarantine, setupReceivePolicy } from "../src/policy/quarantine.js";
 import { FakeReceivePolicy } from "../src/redteam/receivePolicy.js";
@@ -15,7 +16,7 @@ const KEY = "sweep.key.json";
 const UNIT = 10n ** 16n;
 
 function world() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   db.prepare("INSERT INTO metal_accounts (address, role) VALUES (?, 'business'), (?, 'sweep')").run(B, W);
   return { db, rp: new FakeReceivePolicy() };
 }

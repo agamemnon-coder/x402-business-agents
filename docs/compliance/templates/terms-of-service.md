@@ -6,7 +6,7 @@
 
 **Draft general terms for Purser Cloud, its pilot and its public demo, for business customers only, on test money: what Purser is and is not, who authorises payments, AI output as advice, your duties, a liability cap, force majeure, suspension, ending the service, and Dutch law.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Published: only with the entity set](https://img.shields.io/badge/published-only_with_the_entity_set-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-algemene_voorwaarden-5996f9?style=flat-square&labelColor=1f2937)](algemene-voorwaarden.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Published: only with the entity set](https://img.shields.io/badge/published-only_with_the_entity_set-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-algemene_voorwaarden-007f78?style=flat-square&labelColor=0b1c2c)](algemene-voorwaarden.md)
 
 </div>
 
@@ -100,10 +100,15 @@ You:
 
 1. A pilot is free of charge unless agreed otherwise in writing. It runs **30 days** from the day your pilot starts in
    Purser Cloud, for up to **100 of your own invoices**.
-2. After the 30 days, or once the 100 invoices are used, your company stays readable (invoices, payments, the books,
-   the audit trail and the report) but takes in no new invoice and files or sends no payment, until we reopen it at
-   your request. We decide whether to reopen it.
-3. A pilot is an evaluation. Clause 15 (no warranty) and clause 16 (liability) apply to it in full.
+2. Once the 100 invoices are used, no new invoice of your own is taken in; practice invoices and payments go on until
+   the 30 days end. After the 30 days your company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). At your request we may
+   extend the pilot; we decide whether to extend it. Your owners are told five days before the 30 days end and again
+   at their end.
+3. If the pilot is not extended, we close your company **14 days** after the 30 days end (later if the notice of the
+   end has not yet reached one of your owners): sign-ins, passkeys, keys and message targets end then, and your data
+   is deleted **30 days** after the closing. Take your export before the closing: once it is closed, nobody signs in to
+   take it. Nothing is closed or deleted while a legal hold applies.
+4. A pilot is an evaluation. Clause 15 (no warranty) and clause 16 (liability) apply to it in full.
 
 ## 10. Fees
 

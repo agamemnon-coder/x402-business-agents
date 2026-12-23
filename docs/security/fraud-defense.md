@@ -3,8 +3,8 @@
 A language model makes the old frauds cheap: a "change of bank details" letter in the supplier's own voice, a CEO's or
 CFO's urgent request in the right tone, a run of invoices each just under the limit. The CFO's passkey over the exact
 terms (the money path, [CLAUDE.md](../../CLAUDE.md)) stops anyone from changing a payment after it was signed. It does
-not stop the CFO, or code within the CFO's limit, from paying a fraudster's account that looks right. These four
-controls aim at that gap.
+not stop the CFO, or code within the CFO's limit, from paying a fraudster's account that looks right. The controls
+below aim at that gap.
 
 Every one of them **only adds a hold or a refusal, never an approval**. None of them can make a payment run that did not
 run before: a "match", a confirmed call-back or a low score lets the rules that were there before decide, as they did.
@@ -15,10 +15,13 @@ The call-back is **on by default for a real company** and off for the public dem
 
 | Control | Policy key (default) | Where it acts | Code | Tests |
 |---|---|---|---|---|
-| 1. Call-back on a known contact | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-default.test.ts](../../test/callback-default.test.ts), 9; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 19 |
+| 1. Call-back by phone on a known number | `payee.callback_verify` (on for a real company, off for the demo) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts), [printedContacts.ts](../../src/policy/printedContacts.ts), [companyDefaults.ts](../../src/policy/companyDefaults.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13; [callback-phone-only.test.ts](../../test/callback-phone-only.test.ts), 15; [callback-default.test.ts](../../test/callback-default.test.ts), 9; [cloud-callback-default.test.ts](../../test/cloud-callback-default.test.ts), 3; [cloud-callback-routes.test.ts](../../test/cloud-callback-routes.test.ts), 21 |
 | 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
 | 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
 | 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
+| 2b. VoP in the flow and at the guard (round 7) | `payee.vop` (off) | the payables flow asks; the execution guard refuses a no match, signed or not | [vop.ts](../../src/policy/vop.ts) `vopBeforePaying`, `vopRefusal`, `vopProviderFromNames`; [pay.ts](../../src/ap/pay.ts) | [vop-wired.test.ts](../../test/vop-wired.test.ts), 16 |
+| 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person; a filed payment held at the execution guard | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 26; [payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts), 4 |
+| 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 20; [payee-add-verification.test.ts](../../test/payee-add-verification.test.ts), 5 |
 
 What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
 CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
@@ -46,6 +49,32 @@ to type.
   refused, with the reason recorded, when it was added at or after the request, when its source names the document the
   change came with, or when its number or address appears in that document's text as Purser holds it (the invoice's
   reading and findings, its extraction).
+- **Only a phone call confirms** (22 December 2026). Whoever took over a supplier's mailbox answers its mail, so an
+  e-mail address may bring a "no" or no answer, never `CONFIRMED_ON_KNOWN_CONTACT`: no statement is handed out for it, it
+  is refused and audited when recorded, and refused again at the execution guard just before the payment. A "yes" by
+  e-mail that a company's record holds from before this rule therefore no longer counts for a payment that is not out
+  yet; the page says so and asks for a call. A phone number is chosen before an e-mail address.
+- **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
+  print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
+  came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
+  supplier's own, also when the genuine bill prints it. A supplier's own number is often on its bill, so a printed number
+  can still count when the record says where else it was found: for a **new** supplier, also one put on file as a contact
+  before the account was asked for (the page then shows, when the call is made, that it is on the bill); for a supplier
+  **already on file**, only through the next rule.
+- **A supplier with no number on file is held, with a way on** (22 December 2026). The page says how to find one: an old
+  contract, an earlier paid invoice, the company register, or a website whose address the person types in; never this
+  invoice or its e-mail. A signed-in owner puts that number on file with where it was found (`addFoundPhone`), which
+  confirms nothing: it is then the one contact from after the request that the call may be made on; the latest one found
+  counts, so a wrong number is put right. Refused while a number from before the change is there to call, unless a signed
+  call-back for this account says that number cannot be reached (`CONTACT_UNREACHABLE`); refused after a denial; and
+  refused where the place named is the invoice or its e-mail, in English, Dutch, German or French. A number the bill
+  itself prints is refused at first and the page says so; the owner then says again that they found it elsewhere, and
+  that it is on the bill is shown on the call to make and kept in the audit row and the owners' notice. For a supplier
+  already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
+  recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
+  (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
+  or a changed supplier.
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
@@ -91,6 +120,8 @@ tenant-scoped (the caller's own company's engine; no route takes a company from 
 - `GET /v1/engine/callbacks`: the accounts waiting for a call-back (with the contact a task would use, or why none
   qualifies), the open tasks with the contact to call and the account's masked IBAN, the latest recorded; a signed-in
   owner, CFO or AP clerk only, never a viewer or a key.
+- `POST /v1/engine/callbacks/accounts/{id}/phone`: a phone number an owner found themselves, for a supplier with none from
+  before the change that can be reached (`addFoundPhone`), with a fresh passkey assertion, in the same two lists.
 - `POST /v1/engine/callbacks/open`: a task on a contact from before the change (`openCallbackTask`).
 - `GET /v1/engine/callbacks/{id}/statement?outcome=`: the statement to sign and its challenge,
   SHA-256("purser/callback/v1" || outcome_sha256), with the person's own approval keys.
@@ -155,7 +186,9 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
 | match, current | nothing: the rules that were there before decide |
 | close match | held for the CFO, the bank's name shown: *the payee's bank holds …0101 as "Bergtex Textil Handels GmbH & Co. KG", not "Bergtex Textil GmbH"* |
 | no match | held for the CFO |
-| not possible | held for the CFO while `payee.vop_not_possible` is `hold` (the default); `allow` (a loosening) lets the other rules decide |
+| not possible: the bank's own "cannot verify" (`CANNOT_VERIFY`) | held for the CFO while `payee.vop_not_possible` is `hold` (the default); `allow` (a loosening) lets the other rules decide |
+| not possible, any other reason (an answer for another kind of holder, no name result, a partial match with no name, an unknown or unreadable answer) | held for the CFO, whatever `payee.vop_not_possible` says (seventh review) |
+| the bank not asked: a stand-in (`BANK_NOT_ASKED`), or `EXTERNAL_SERVICE_UNAVAILABLE` | no answer: held for the CFO, and the bank is asked again the next time |
 | none, older than `approval.payee_check_max_age_hours`, or from before the change | held for the CFO |
 
 **Off by default**, because no provider is connected: turned on today, every first payment would wait for the CFO.
@@ -166,20 +199,45 @@ must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` 
   read 4 December 2026) lists "Europe (SEPA countries) · LOCAL · SEPA Instant / SEPA · Verification of Payee (VoP) ·
   name matching: Yes", and answers `VERIFIED` / `INVALID` / `CANNOT_VERIFY` / `EXTERNAL_SERVICE_UNAVAILABLE` with
   `FULL_MATCH` / `PARTIAL_MATCH` / `NOT_MATCHED` and the resolved name. Purser already calls it before a payee is
-  proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes
-  (a partial match with a name is a close match; one without is "not possible").
+  proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes:
+  `FULL_MATCH` a match, `PARTIAL_MATCH` with a name a close match, `NOT_MATCHED` or `INVALID` a no match; everything
+  else "not possible" with its reason named: `CANNOT_VERIFY` (the only one `allow` passes, and only from the answer's
+  own code with no name result: with `NOT_MATCHED` it is a no match, in the match text an unknown answer),
+  `EXTERNAL_SERVICE_UNAVAILABLE` (no answer: "the payee's bank service did not answer, try again later"; asked again), `FULL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_INCORRECT_TYPE`, `PARTIAL_MATCH_NO_NAME`,
+  `NO_NAME_RESULT`, or the unknown code (`UNKNOWN_ANSWER` when it is not one).
 - **Other routes**, named from public material and not evaluated: the company's own bank's VoP service (every euro-area
   PSP that offers SEPA credit transfers must offer VoP under the Instant Payments Regulation, (EU) 2024/886), and VoP
   and Confirmation of Payee hubs such as SurePay, iPiD and Banfico.
 
-**Wiring one in** needs: a `VopProvider` that calls it with the payee's full IBAN (Purser keeps only its hash and last
+**Wired in the flow (round 7, 21 December).** With `payee.vop` on, `payApInvoice` ([pay.ts](../../src/ap/pay.ts))
+asks `vopBeforePaying` for the payment it just filed, before code decides whether it is paid alone: only for the first
+payment to the account (or the first since it changed) with no current answer on record, and with the IBAN the invoice
+carries, which `runVop` refuses unless it hashes to the beneficiary's on file (nothing is asked then). The provider is
+the caller's (`agents.vop`), else `vopProviderFromEnv`: `vopProviderFromNames` over Airwallex's `verify_account`, read
+through `vopFromAirwallex`, when the sandbox keys are set; a stand-in bank's answer is recorded as `stand-in`, never as
+Airwallex's; `null` asks nothing. A provider that fails records nothing (audited as `vop.not_asked`), so the first
+payment holds. **At the execution guard** (`vopRefusal`, in `beginExecution` after the call-back): with `payee.vop` on,
+a payment, or any line of a batch, to an account whose latest **conclusive** answer (a match or a no match) is a **no
+match** is refused, whoever signed it, the CFO included, recorded as a block (`payee_no_match`). Only a newer match lifts
+it; a later "not possible" (under `hold` or `allow`), an unreadable answer or a close match does not. `payee.vop` off (a
+loosening, Face ID) lifts it too. The hold and the refusal both say so: a signature will not pay it while the answer
+stands. A person (never an agent: refused and audited) asks the payee's bank again about one beneficiary's account on
+file (`askPayeeBankAgain`; on the runner's payables page `ask-bank` with the code shown in the terminal, or `npm run
+payables -- ask-bank`; in Purser Cloud the engine's `askPayeeBank`, for a route behind a signed-in person's fresh
+passkey; audited `vop.asked_again`) once the supplier has corrected its name or account. A close
+match or "not possible" alone does not refuse there: they hold code's approval, and the CFO decides. The CFO's passkey says the CFO wants these terms paid; it does not make the account the supplier's when the
+payee's own bank says it is not.
+
+**Wiring another provider** needs: a `VopProvider` that calls it with the payee's full IBAN (Purser keeps only its hash and last
 four, so the call is made where the IBAN is in hand: the payee change, the payee add, or the invoice); a step in the
 payables flow that runs `runVop` before the payment is proposed; the provider's credentials as a secret (never in code
 or the ledger); its answer codes mapped to the four outcomes, with a test per code; and the decision about
 `payee.vop_not_possible` once its rate of "not possible" is known.
 
 **Tests, refusals first:** no answer on record (held, code `vop`, audited); a close match held with the bank's name; a
-no match; not possible held by default; an unreadable answer (and a close match with no name) as not possible; a check
+no match; not possible held by default, and under `allow` too unless it is the bank's own `CANNOT_VERIFY` (each of
+Airwallex's other answers, an unknown and an unreadable one held; `EXTERNAL_SERVICE_UNAVAILABLE` held and asked again,
+[vop-wired.test.ts](../../test/vop-wired.test.ts)); an unreadable answer (and a close match with no name) as not possible; a check
 of another account refused before the provider is asked; an answer older than the policy, or from before a change, held.
 Then a match, and an account already paid, add nothing; off holds nothing; the Airwallex mapping.
 
@@ -281,12 +339,284 @@ When a supplier has an open order, each of its invoices is checked against what 
 
 Tests: [`purchase-orders.test.ts`](../../test/purchase-orders.test.ts).
 
+## 6. The same invoice under another supplier
+
+Round 7, 21 December. **The attack:** a fraudster takes a real supplier's invoice (from a compromised mailbox, a
+supplier portal, a leaked PDF) and sends it again under another company's name and its own account. The number and the
+total stay, so the copy looks like a bill the company expects. The duplicate checks compared a supplier only with
+itself (the same name, or the same account), and a lookalike name is caught as one; a wholly different company was not.
+
+**The control** ([checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings`): another supplier's invoice, received
+before or after this one, not rejected and not itself refused as a copy, dated within the twin window (`ap.twin_days`,
+45 by default), with the same number as `invoiceKey` writes it and the same total in the same currency, sends this one
+to a person (`possible_duplicate`, level review, `other_supplier`, naming the other). The fraudster's copy may arrive
+first, so when a new invoice matches, the inbox ([inbox.ts](../../src/ap/inbox.ts) `ingestDocument`) checks the other
+one again (audited `ap.clone_matched`): a ready or held one is held too, also when its own PDF cannot be read at that
+moment (`recheckUnread`, on what was read before; the same supplier's own number, written the same or differently, holds
+it there too). An invoice held for its own supplier's number written differently is still compared with other
+suppliers' invoices, and both matches are named. A check that could not read the document only ever holds: no hold ends
+on it, also not when the other invoice is rejected or the pair released. Purser Cloud then checks the held invoice again
+by itself, in full, after 2 minutes, 10 minutes and an hour (`checkHeldAgain`, audited `ap.check_again`); after that a
+person does. It is a number match, so
+`clearPossibleDuplicate` never clears it as a twin. Two suppliers' own numbering (the same number, another total) is
+not held.
+
+**An invoice already filed for payment** (second review, B3; [cloneHold.ts](../../src/policy/cloneHold.ts)). The
+inbox's checks are past for it, so the match records a hold (`ap_clone_holds`, audited `ap.clone_held`) when its
+payment waits for the CFO, is approved and not begun, runs or failed (22 December), or expired, closed or was replaced
+and is not yet synced back (third review F6). Every match is held, not only the first:
+
+- the execution guard (`beginExecution`, `cloneHoldRefusal`) refuses its payment, a batch line too, whoever signed it,
+  recorded as a block (`clone_hold`); code never approves it within the limit (`approveWithinLimit`, code `clone`);
+- Purser Cloud's approve route takes no signature on it: 409 `copy_held`, with nothing stored
+  (`EngineHost.approve`, the same `cloneHoldRefusal`);
+- a payment that names the held invoice in its signed terms (its number and supplier) is refused the same way, so a
+  bank file payment, filed from the ledger and not linked to the inbox invoice, does not pass it (third review F6);
+- the CFO's approval screen shows the match: the runner's phone ([relay/state.ts](../../src/relay/state.ts)
+  `warnings`) and Purser Cloud's signing page (the engine's proposal view, [host.ts](../../src/engine/host.ts));
+- a payment being planned when the match arrives stops: `payApInvoice` reads the invoice again right before code
+  decides, in the same synchronous step as the link to the proposal, and closes the proposal when the invoice changed
+  or is held (third review F4);
+- a payment that expires or fails goes back to a person (needs review), not to ready, with the match as its reason, and
+  is not filed again while the hold stands (`preparePayment`);
+- a payment that runs or failed sends nothing new: the executors ask for the hold right before every create at the bank
+  (`invoiceRefusal` in [letGo.ts](../../src/policy/letGo.ts)). One that failed after its send got no answer may be at
+  the bank, so "try again" still looks it up by its request id and adopts exactly that payout (audited
+  `clone.lookup_only`); it is never sent again while the hold stands, never cancelled blind and never paid twice;
+- a payment that was sent (EXECUTED) is left alone and audited (`ap.clone_not_held`); a person follows it up. Should it
+  fail at the bank, it is not replaced while another supplier's invoice names it as a possible copy.
+
+**An invoice that was let go is not paid by "try again"** (22 December; [letGo.ts](../../src/policy/letGo.ts)). A
+payment that failed kept its CFO signature until it expired. When its invoice is given back, that payment is now closed
+with it (NEEDS_REAPPROVAL): paying the invoice is a new proposal and a new signature. The execution guard and the
+executors also ask the invoice itself, and refuse when it was rejected or no longer waits for this payment. A payout
+that may be at the bank keeps its invoice waiting, as before. So does a conversion whose answer was lost, until the
+payment expires. Tests: [ap-let-go-never-paid.test.ts](../../test/ap-let-go-never-paid.test.ts).
+
+**How a hold ends** (second review, B2; third review F2, F3, F5), only by a person:
+
+- rejecting the other invoice ends the holds that name it. Because that loosens the execution guard, a rejection that
+  would end a hold takes a named person and a step-up: on the runner, the code shown in the terminal that runs the
+  payables page (`reject-code`, then `reject` with the code: X-PLAN-001, as accepting a credit note), or `npm run
+  payables -- reject` typed back at the terminal; in Purser Cloud the engine's `rejectInvoice`, for a route behind a
+  signed-in person's fresh passkey. The CFO's own rejection on the phone counts as a person's (`syncPayments`);
+- for two genuine suppliers, a person releases the pair after checking both on contacts already on file
+  (`releaseCloneMatch`: on the page `release-copy` with the terminal code, `npm run payables -- release-clone`, or the
+  engine's `releaseCopyMatch`; recorded both ways in `ap_duplicate_clearances`, audited `ap.clone_released`; an agent
+  is refused and audited `ap.clone_release_refused`);
+- when a hold on a payment the CFO already signed ends, that signature no longer runs (NEEDS_REAPPROVAL): the CFO signs
+  again with the match known, once the invoice is filed again. One that failed and may be at the bank stays open instead:
+  trying it again looks it up first, and pays once;
+- an invoice of the same supplier that was blocked as a copy of the rejected one is checked again too, and goes to a
+  person (`rejected_before`), never back to ready by itself. The other way round, an invoice whose copy was rejected
+  stays as it was, also when that copy came in first and was only read later: the rejection was about the copy;
+- the invoices whose holds ended, and those whose finding named the rejected one, are checked again, so an invoice sent
+  back to a person after its payment expired is ready again, not stuck; one whose payment went out (EXECUTING,
+  EXECUTED, FAILED) is never put back to ready this way.
+
+**In Purser Cloud** (fourth review P1; fifth review items 1 to 4; [routes.ts](../../cloud/src/engine/routes.ts),
+[holdActions.ts](../../cloud/src/holdActions.ts)): three routes of the company's own engine and the one-time
+confirmation they take. A signed-in owner only (`SESSION_ONLY_ROUTES`; a key, an agent's or a clerk's session is
+refused); another company reaches only its own engine; the platform freeze refuses them (they loosen). Instead of a
+five-minute step-up, which would cover any action in its window, each takes the person's passkey over a one-time
+challenge bound to the action, the company, the invoice or payee, the other invoice and the SHA-256 of the text, used
+once (as the lost-laptop report does): a confirmation made for another invoice, action or text, a second use, or another
+company's is refused. A rejection is also bound to the invoices it sets free, as the engine holds them when the
+challenge is made (answered as `frees`; the page may not name them): refused when that list changed since. Every owner
+is told. Tests: [cloud-clone-routes.test.ts](../../test/cloud-clone-routes.test.ts),
+including the main path end to end (a signed payment held when a copy arrives, the owner rejects the copy, the
+signature closes, the bill is signed again).
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /v1/engine/hold-actions/challenge` | `{ action: "reject" \| "release_copy" \| "ask_bank", target, other?, text }` | 200 `{ challenge_id, statement_sha256, nonce, says: { en, nl }, frees? }` (five minutes, once; `says`: what the action does, in plain words made from what is bound; `frees`: for a rejection, the invoices it sets free, bound to it; a rejection takes no `other`). The passkey signs SHA-256("purser/hold-action/v1" ‖ 0x01 ‖ statement_sha256 ‖ nonce) |
+| `POST /v1/engine/invoices/{id}/rejection` | `{ reason, challenge_id, credential_id, assertion }` (`text` = the reason) | 200 `{ invoice }`; 409 `{ error }`; 403 for a confirmation that does not stand |
+| `POST /v1/engine/invoices/{id}/release-copy` | `{ other: "AP-…", note, challenge_id, credential_id, assertion }` (`text` = the note) | 200 `{ invoice }`; 409 `{ error }`; 403 |
+| `POST /v1/engine/payees/{id}/ask-bank` | `{ iban, challenge_id, credential_id, assertion }` (`text` = the IBAN) | 200 `{ check_id, result, matched_name }`; 409 `{ error }`; 403 |
+
+`assertion` is `{ authenticatorData, clientDataJSON, signature }` (base64url) from the person's own sign-in passkey.
+The signing page shows the proposal view's `warnings`; for a held payment they carry, in plain words, "Another invoice
+has the same number and total. Check both before you sign." with the two invoices named (`CLONE_WARNING`).
+
+**The pages** (22 December; [consoleHolds.ts](../../cloud/src/consoleHolds.ts)): "Reject this copy" and "Release: not a
+copy" on the invoice's page, "Ask the bank again" on the payee's page (`GET /v1/engine/payees`, the account's last four
+digits only). The page first shows `says` and, for a rejection, every invoice in `frees`; the passkey opens on its own
+tap. It computes the statement itself, with `frees` as the other invoice, and never signs when the server's differs or
+when `frees` names an invoice that is not on the page. A cancelled prompt, a change of mind or leaving the page sends
+nothing. A refusal is shown in the engine's words; when the answer is lost the page says so and reads the invoice again.
+Tests, the page's own script against the real routes:
+[cloud-hold-actions-page.test.ts](../../test/cloud-hold-actions-page.test.ts).
+
+**Asking the bank again in Purser Cloud** (fifth review item 3; sixth review items 1 and 4): the engine asks through its
+own Airwallex wiring (the kit11 gateway, [awxWire.ts](../../cloud/src/engine/awxWire.ts)), the same verifier a new payee
+is checked with, never the Worker's environment (which holds no Airwallex keys). When Airwallex is switched off, missing
+in the deployment, or its call gives an error, the engine's verifier falls back to a stand-in, and the payee's bank was
+not asked: `vopProviderFromNames` records the row as not possible with reason `BANK_NOT_ASKED`, provider `stand-in`.
+Such a row is **no answer** wherever the rows are read (`lastAnswer`, `lastConclusive` in [vop.ts](../../src/policy/vop.ts)):
+it never counts as the bank's "cannot verify", which `payee.vop_not_possible` "allow" lets through, so a first payment
+holds for the CFO under "allow" too, with the words "the payee's bank was not asked (Airwallex was switched off,
+missing, or gave an error)"; the bank is asked again the next time; it never lifts a no match. The route answers 409
+saying so. A real bank's "cannot verify" (`CANNOT_VERIFY`) under "allow" still passes, as the CFO allowed. The payables flow in the engine
+uses the same provider when `payee.vop` is on. Live answers through the gateway have not been seen.
+
+**On /try** (fifth review item 4): a visitor's Reject of an invoice that another supplier's invoice names answers 409
+`{ code: "passkey_needed", challenge }` with plain words ("Another invoice has the same number and total. Rejecting …
+lets … be paid, so confirm with your passkey (Face ID)"). The page shows those words first, then a second button,
+"Confirm with Face ID", which opens the prompt on its own tap (Safari wants a fresh tap) and sends the demo company's
+passkey signature over that challenge as `{ credential }` to the same route; a company with no passkey yet is offered
+"Create a passkey for this demo" first, on its own tap, never asked for one that does not exist
+([tryPage.ts](../../cloud/src/tryPage.ts), [try-clone-reject.check.ts](../../test/browser/try-clone-reject.check.ts)).
+Used once, for that invoice only, and bound to the invoices it sets free (refused when that list changed since) (`rejectHold`,
+[try-clone-reject.test.ts](../../test/try-clone-reject.test.ts)). No terminal code is ever asked of a visitor.
+
+**Tests, refusals first** ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts)): held with the other
+named and no twin to clear; with hashes only and the number in another case; whatever the other's state, paid
+included, unless rejected; one received later; in the inbox, a genuine invoice sitting ready held when its clone
+arrives, and both held when the clone came first; the first invoice at waiting for the CFO and at APPROVED refused by
+the executor with nothing sent, shown to the CFO; an expired one back to a person and not filed again. Left alone: a
+payment already sent (nothing cancelled, no second transfer, audited). Ended: rejecting the clone lets the approved
+genuine payment run once and puts a held genuine invoice back to ready; a person's release (an agent refused) lets it
+run. Third review ([ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), the "third review" block;
+[payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts)), each seen failing first: a rejection
+without a person or the code refused with the hold kept; with them the signed copy closed for the CFO to sign again;
+expiry then rejection leaves the genuine invoice ready; a clone arriving while the payment is planned stops it with
+nothing approved; a bank file payment, an expired or closed payment not yet synced, and a second match all held; an
+invoice whose payment went out not put back to ready; the page's reject, release and ask-bank refused without the
+code. Not held: another total, another number, another currency, outside the window, a copy refused as one; the
+supplier's own copy stays the existing duplicate block.
+
+## 7. The verification step and a supplier's denial
+
+Round 7, 21 December ([changeVerification.ts](../../src/policy/changeVerification.ts)).
+
+- **The fraudster's own number as the verification.** Step 2 of a payee change (`recordVerification`) and of a new
+  supplier (`recordPayeeAddVerification`, [vendors.ts](../../src/ap/vendors.ts)) is a person's sentence. A phone number
+  or an address it names that appears in the text Purser holds of the document the change came with (`textOfSource`:
+  the invoice's reading, findings, review note and now a scan's transcription, or its extraction) is refused, audited
+  (`payee.change_verification_refused`, `payee.add_verification_refused`) and nothing is recorded. How it reads
+  (second review, B1): the whole sentence and the whole document, NFKC (full-width digits are digits); real IBANs
+  (their country's registered length and the mod-97 check, `withoutIbans`) are taken out of both, and dates and times
+  out of the sentence; then every 8-digit window of every digit run of the sentence is looked for in every digit run of
+  the document, so a date, a time or a second number beside the number hides nothing, and a number written right after
+  an IBAN, or after letters that only look like a country code, is still read. Third review F1: the document is read
+  as its digits alone (no separator it prints, a dash of any kind, a bar, a line break, splits a number); the
+  sentence is cut into runs at its words only, any other character joining the groups; a date or a time is passed over
+  only when nothing else is left in its run, and otherwise the run is tested with it left in (numbers written in pairs,
+  "01.23.45.67.89", are no date). F7: a run that is exactly the invoice's own number, VAT number or account number,
+  written after its label ("invoice", "VAT", "account") or as the document writes it, is passed over; written bare, it
+  is still read. The supplier's own number (B5): one in
+  `supplier_contacts` from before the change was requested and not taken from this document stands even when the
+  genuine invoice prints it; it hides no other number beside it. The call-back already refused such a contact; the free-text step did not.
+- **A sentence that rests on an e-mail** (22 December 2026). One that names a mail, a message or an address and no call
+  or meeting ("they confirmed by e-mail"), in English, Dutch, German or French, is refused: call them. For a supplier
+  already on file, the number named is also looked for in what the bill's page and its mail print.
+- **A supplier's denial stops the change itself.** A call-back recorded `DENIED_BY_SUPPLIER` or `DETAILS_DIFFER` for
+  the new account (`openCallbackTask` on `changeOfPayeeChange` works before the change is applied) refuses the
+  change's proposal, and its execution when recorded after the CFO signed it: nothing is added at Airwallex and the old
+  account stays the supplier's. Whatever `payee.callback_verify` says, as the denial already held the payments. A new
+  supplier's proposal and execution (`executePayeeAdd`, a rail change included) are refused the same way.
+
+**Tests, refusals first** ([payee-change-verification.test.ts](../../test/payee-change-verification.test.ts)): the
+invoice's phone in two spellings and its address in another case refused, nothing recorded, audited; a denial before
+the proposal (no proposal filed) and after the CFO's signature (the executor refuses, nothing created at the fake
+Airwallex, the old beneficiary active, the proposal still APPROVED and blocked). Then a known number with the IBAN and
+a date stands, and a change with no denial runs. Also: a number after the confirmed IBAN, glued to it, or after
+"Ph49"; a document that prints its phone right after its IBAN. For a new supplier
+([payee-add-verification.test.ts](../../test/payee-add-verification.test.ts)): the number in the invoice's scanned
+text refused; a denial refusing the proposal, and after the CFO signed the execution, with nothing added at the fake
+Airwallex, and a rail change's execution refused the same way. B1 and B5: refused with a date after the number, a date
+before it, a time in brackets, another number beside it, full-width digits in the document, a long sentence; a
+contact added after the request or taken from the document; standing: a date or time alone, a known contact the
+invoice prints.
+
+## 8. The two ways out of a hold
+
+22 December 2026. Every invoice the checks hold has two ways out on its page in Purser Cloud
+([consoleWays.ts](../../cloud/src/consoleWays.ts)); which one is offered comes from the engine
+([holdClear.ts](../../src/lib/holdClear.ts), `InvoiceView.hold`), never from the page.
+
+**"Do not pay this"** (`POST /v1/engine/invoices/{id}/do-not-pay`, the engine's `doNotPay`): a signed-in person who may
+handle invoices, with a reason. Final, audited `ap.do_not_pay`, every owner told. No passkey, because it can only stop
+money. It is refused (409 `frees_others`) when it would set another supplier's invoice free: that is section 6's
+rejection, an owner's with their passkey. Accepted risk: a stolen session can refuse held invoices; the owners are told,
+and the supplier sends a new one.
+
+**"I checked it, carry on"** (`POST /v1/engine/invoices/{id}/hold-cleared`, `clear_hold` in
+[holdActions.ts](../../cloud/src/holdActions.ts), the engine's `clearInvoiceHold`): a signed-in owner's passkey over the
+company, the invoice, their note and one hash: the SHA-256 of the invoice's content (its document's SHA-256 and
+everything read from it) and exactly the reasons shown, in the engine's own words. The engine reads both when it issues
+the confirmation and again when it is used; the page works the hash out from the list it shows.
+
+- It only ends the hold ([holdClearance.ts](../../src/ap/holdClearance.ts)). The reasons stay on the invoice as notes,
+  with one more (`cleared_by_person`), and that note sends the payment to the approver's own signature: it is never paid
+  alone, whatever the limit (`codeRequires`). Every gate of the payment itself stands as before: the sanctions list, a
+  stale list, the caps, the clone hold, the payee checks, the call-back, the stop of all payments.
+- One new reason, or a changed document or reading, makes it void at the next check: every reason is a hold again, and a
+  person looks again (`ap.hold_clearance_ended`). An old confirmation never comes back.
+- A possible copy of an earlier invoice (the same supplier and total under another number) is answered for that pair, in
+  `ap_duplicate_clearances` with who, why and when, and read from both sides: the earlier invoice is not held for it either.
+  Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again. When a
+  person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
+  step on both sides, and the other invoice is held and checked again at once.
+- Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
+  level review. It never clears:
+  - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
+    code for a supplier not on file: the call-back;
+  - another supplier's invoice with the same number and total: section 6;
+  - an earlier invoice with the same number, written differently (the rule of `clearPossibleDuplicate`), a duplicate, or
+    a document that cannot be paid as it is: only "Do not pay this";
+  - a bill the supplier says it collects by direct debit (`debit`): the release below;
+  - an amount over the company's cap for one payment (`over_cap`), or anything while payments are stopped (`stopped`);
+  - an invoice whose payment went out before.
+- What a person corrected or typed (`corrected`, [correct.ts](../../src/ap/correct.ts)) can be cleared like this. The page
+  shows each field as it was read and as it is now beside the document, read out of the very words the passkey signs; an
+  account is shown by its last four characters, and the signed content holds it whole. Another correction ends the
+  clearing, also one that puts the same value back, and so does one character changed after the reasons were shown. The
+  payment then always takes the CFO's signature: its terms name the corrected fields (`document_corrected`), and code
+  refuses to approve or pay such terms alone, whichever agent, task mandate or batch brings them (`correctedStop`).
+- A typed account that was blocked stays blocked while it is the one to be paid, whatever supplier's name, currency or
+  other field is typed around it, also on a photo nobody could read or where no account was read: every earlier version
+  with that account is checked again. Typing the account on file ends it. The first account a document asked for keeps
+  its own hold whatever is typed. A hold for another account than the one on file, or for another holder
+  printed, that arises on that first account only after a correction stays too, until the supplier is again the one first
+  read; a supplier's own name typed wrong and then right does not count. A sort code with a number and the IBAN of the
+  same account are one account.
+- A corrected document whose text no longer opens is not checked on an empty text: it stays held as it was.
+- Whether an invoice can be corrected, and what makes it so again, is one answer of the server (`correctionState`): a signed
+  payment that has not left is cancelled first, a new supplier before the CFO is rejected first. A payment that still
+  waits for its signature has no such step: rejecting it closes the invoice.
+- An invoice already before the CFO when the one it was compared with is corrected stays as it is being signed. When that
+  request ends without a payment, it is checked again before it can be ready.
+- A sandbox company's invoice with a real bank account stays blocked whatever is cleared. Until 22 December a second check
+  of such an invoice dropped that block; it is now carried over every check.
+
+**A bill the supplier collects itself** (`POST /v1/engine/invoices/{id}/release-debit`, `release_debit`, the engine's
+`releaseDebit`): not paying it is the way out. An owner may still say, with a reason, that the company pays it itself:
+their passkey over the company, the invoice, the reason and the latest notice shown. It ends that hold only, also on an
+invoice that waits for its signature; a signature from before is closed and asked again. Where the words stand on another
+copy of the bill (blocked as a duplicate, or marked "Do not pay this"), the release is made on that copy, which stays as
+it is; nothing pays the bill before that, and the clerk's "Do not pay this" on the copy, which takes no passkey, ends no
+hold. Another mail that says the
+supplier collects makes an open confirmation void and holds a released bill again. Never by a key or an agent, nor while
+payments are stopped; audited (`ap.words_released`) and every owner is told. How such a bill is recognised:
+[payment-controls.md](payment-controls.md#a-bill-the-supplier-collects-itself).
+
+Tests: [hold-ways-out.test.ts](../../test/hold-ways-out.test.ts),
+[clear-corrected.test.ts](../../test/clear-corrected.test.ts) and
+[cloud-debit-release.test.ts](../../test/cloud-debit-release.test.ts), the refusals first.
+
 ## What is not done
 
-- **No VoP provider is connected**, and nothing in the payables flow calls `runVop` yet; `vopFromAirwallex` maps
-  Airwallex's answer but is not wired to a request.
-- **The call-back is not yet asked at the payee change's proposal**: it holds the payments, not the change itself, and
-  the older free-text verification step (step 2 of a payee change) is unchanged. The runner has no screen for the
+- **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a
+  live answer, and not yet in Purser Cloud's engine (its payouts do not read `payee.vop`). Supplier payments to a
+  payout beneficiary outside the `beneficiaries` table are not asked (they hold, as before, with VoP on).
+- **For a new supplier, the verification sentence is matched against the reading only**: a number printed on its first
+  bill and in none of its reading, findings or scan transcription is not seen by section 7. The call-back's contact check
+  does see it, and asks where else it was found. A document filed before 22 December 2026 has no printed numbers kept.
+- **Where a number was found is a person's word.** Purser records it and shows it; it does not look it up.
+- **A confirmed call-back is not yet required at the payee change's proposal**: a denial now stops the change (section
+  7), and the free-text step refuses the document's own contacts, but with no call-back recorded the change can still
+  be proposed; the payments to the account stay held until one is confirmed. The runner has no screen for the
   task; Purser Cloud's console has one (above).
 - **Purser Cloud has no route for a payee change** (only a new supplier from an invoice, which includes a rail change),
   so the call-back is exercised there on new payees; a changed account recorded in the engine is held and listed the

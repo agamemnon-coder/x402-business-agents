@@ -1,0 +1,4 @@
+Changes to the published API that break a caller on purpose within a major version, each because leaving it would weaken a payment check. CI's oasdiff step passes over exactly these lines and fails on any other (docs/releasing.md). Emptied when the major version moves.
+
+22 December 2026. Releasing a payment held because no alert target confirmed the signature takes a signed-in person's fresh passkey; an API key with the approve scope can no longer do it.
+error at openapi/purser.yaml, in API POST /v1/engine/proposals/{id}/release the endpoint scheme security `bearer: [approve]` was removed from the API

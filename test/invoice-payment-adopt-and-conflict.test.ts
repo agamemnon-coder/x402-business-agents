@@ -9,6 +9,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment, payeeReason, sameTransfer } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { chaos } from "../src/policy/saga.js";
@@ -31,7 +32,7 @@ class DuplicateAnswerAirwallex extends FakeAirwallex {
 }
 
 async function approved(awx: FakeAirwallex) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);
   if (out.kind !== "proposed") throw new Error(out.reason);
@@ -106,6 +107,91 @@ describe("a lost answer, and a re-run, that find someone else's transfer", () =>
     expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
   });
 
+  const UNCLEAR = "Airwallex's transfer list was not filtered by the request_id";
+  /** From the first create on, the bank's list is unclear: the strict look-up refuses it, the loose one reads "nothing there" from it. */
+  const unclear = (awx: FakeAirwallex) => {
+    const create = awx.createTransfer.bind(awx), seen = { creates: 0, clear: false };
+    awx.createTransfer = async (t) => { seen.creates++; return create(t); };
+    awx.findTransferByRequestId = async () => undefined;
+    awx.findTransferByRequestIdStrict = async (rid) => { if (seen.creates && !seen.clear) throw new Error(UNCLEAR); return FakeAirwallex.prototype.findTransferByRequestId.call(awx, rid); };
+    return seen;
+  };
+
+  it("a lost create answer whose look-up is unclear stops: nothing is resent; once the look-up is clear, the first one is adopted", async () => {
+    const awx = new FakeAirwallex();
+    awx.loseNextTransferAnswer = true;
+    const { db, id } = await approved(awx), seen = unclear(awx);
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow(UNCLEAR);
+    expect(seen.creates).toBe(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    seen.clear = true;
+    await executeInvoicePayment(db, awx, awx, id, undefined, FAST);
+    expect(seen.creates).toBe(1);
+    expect(awx.transfers).toHaveLength(1);
+    expect(payout(db).transfer_id).toBe(awx.transfers[0]!.id);
+  });
+
+  it("a duplicate answer that names the transfer's own id, and the read by that id times out: nothing is sent again, and the record says it was left open", async () => {
+    const awx = new DuplicateAnswerAirwallex();
+    awx.answerDuplicate = true;
+    awx.dupDetailsId = "0b5e2f0c-6a5c-4c0e-9d2e-3f1f2a4b5c6d";
+    const { db, id, requestId } = await approved(awx), asked: string[] = [];
+    let down = true;
+    awx.getTransfer = async (tid) => { asked.push(tid); if (down) throw new Error("the read timed out"); return awx.transfers[0]!; };
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow(`Airwallex answered that ${requestId} was used, and what it holds could not be read; nothing is sent again`);
+    expect(asked).toEqual([awx.dupDetailsId]);
+    expect(awx.calls.filter((c) => c === "createTransfer")).toHaveLength(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    expect(events(db, "transfer.adopted")).toEqual([]);
+    expect(events(db, "transfer.left_open")).toEqual([expect.objectContaining({ request_id: requestId, transfer_id: null, status: null, reason: expect.stringMatching(/was used, and what it holds could not be read/) as string })]);
+    // Readable again, the next run adopts the one there is.
+    down = false;
+    await executeInvoicePayment(db, awx, awx, id, undefined, FAST);
+    expect(awx.transfers).toHaveLength(1);
+    expect(payout(db).transfer_id).toBe(awx.transfers[0]!.id);
+  });
+
+  it("a lost answer, and the first look-up after it fails: nothing is sent again, and the record says it was left open and for how much", async () => {
+    const awx = new FakeAirwallex();
+    awx.loseNextTransferAnswer = true;
+    const { db, id, requestId, amount } = await approved(awx), real = awx.findTransferByRequestIdStrict.bind(awx), creates = () => awx.calls.filter((c) => c === "createTransfer").length;
+    let down = true;
+    awx.findTransferByRequestIdStrict = async (rid) => { if (creates() && down) throw new Error("the read timed out"); return real(rid); };
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow("the read timed out");
+    expect(creates()).toBe(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    expect(events(db, "transfer.left_open")).toEqual([expect.objectContaining({ request_id: requestId, amount: `EUR ${amount}`, transfer_id: null, reason: expect.stringMatching(/answer was lost, and what it holds could not be read/) as string })]);
+    down = false;
+    await executeInvoicePayment(db, awx, awx, id, undefined, FAST);
+    expect(creates()).toBe(1);
+    expect(payout(db).transfer_id).toBe(awx.transfers[0]!.id);
+  });
+
+  it("the same after a lost answer and one resend: the record says it was left open, and there is no third create", async () => {
+    const awx = new FakeAirwallex();
+    awx.loseNextTransferAnswer = true;
+    const { db, id, requestId } = await approved(awx), real = awx.findTransferByRequestIdStrict.bind(awx), create = awx.createTransfer.bind(awx), creates = () => awx.calls.filter((c) => c === "createTransfer").length;
+    // The resend, answered as Airwallex answers a request_id it already used.
+    awx.createTransfer = async (t) => { if (!creates()) return create(t); awx.calls.push("createTransfer"); throw new AirwallexError(400, "duplicate_request_id", { code: "duplicate_request_id" }, "/transfers/create"); };
+    // Nothing listed yet after the first create; once the resend is answered "used", the list gives no answer.
+    awx.findTransferByRequestIdStrict = async (rid) => { if (creates() === 0) return real(rid); if (creates() === 1) return undefined; throw new Error("the read timed out"); };
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow(/what it holds could not be read; nothing is sent again/);
+    expect(creates()).toBe(2);
+    expect(awx.transfers).toHaveLength(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+    expect(events(db, "transfer.left_open")).toEqual([expect.objectContaining({ request_id: requestId, transfer_id: null })]);
+  });
+
+  it("a duplicate answer whose look-up is unclear stops: nothing is sent again and nothing is adopted", async () => {
+    const awx = new DuplicateAnswerAirwallex();
+    awx.answerDuplicate = true;
+    awx.dupDetailsId = "nope";
+    const { db, id, requestId } = await approved(awx), seen = unclear(awx);
+    await expect(executeInvoicePayment(db, awx, awx, id, undefined, FAST)).rejects.toThrow(`Airwallex answered that ${requestId} was used, and what it holds could not be read; nothing is sent again`);
+    expect(seen.creates).toBe(1);
+    expect(payout(db)).toEqual({ transfer_id: null, status: "SUBMITTING" });
+  });
+
   it("a re-run after a crash that finds a different transfer under the request_id sends nothing", async () => {
     const awx = new FakeAirwallex();
     const { db, id, requestId } = await approved(awx);
@@ -163,7 +249,7 @@ describe("the pure checks", () => {
     expect(sameTransfer(found, want, true)).toBe(true);
   });
   it("names a payee missing from the ledger", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(payeeReason(db, { beneficiary_id: "ben-x", beneficiary_name: "Acme" } as never)).toBe("the approved payee ben-x is no longer the active account of Acme (missing); nothing is paid, a new proposal is needed");
   });
 });

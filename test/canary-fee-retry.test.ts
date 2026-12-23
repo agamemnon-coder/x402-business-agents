@@ -10,6 +10,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import { CANARY_ACCOUNTS } from "../src/config/canaries.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -18,7 +19,7 @@ const bill = (no: string) => readFileSync(new URL(`../fixtures/bergtex-invoice-$
 const sha = (s: string) => createHash("sha256").update(s.replace(/\s+/g, "").toUpperCase()).digest("hex");
 
 async function approvedWithFeeRefusal() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(bill("BTX-2026-11")), bill("BTX-2026-11"));

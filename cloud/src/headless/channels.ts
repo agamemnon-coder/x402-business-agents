@@ -21,6 +21,7 @@ import { Intent, intentOf, ruleDraftOf, TALK_HELP, type AskSource } from "../../
 import { withinRate } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import { headersOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { PilotRefused, reserveIntake } from "../pilot.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import { createAsk, HeadlessRefused, listAsks, waitingCount } from "./asks.js";
@@ -116,9 +117,9 @@ export const TEAMS_WINDOW_SEC = 300;
 /** A Teams message without the bot's own mention (<at>Purser</at>) and markup: data, the grammar reads what is left. */
 export const teamsText = (html: string): string => html.replace(/<at>[^<]*<\/at>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
-/** The company a verified Slack workspace or Teams team belongs to, by the company's own link; null: unlinked. */
+/** The company a verified Slack workspace or Teams team belongs to, by the company's own link; null: unlinked, or the company is closed. */
 export async function linkedCompany(sql: Sql, channel: "slack" | "teams", externalId: string): Promise<string | null> {
-  const r = await sql.first<{ tenant_id: string }>("SELECT tenant_id FROM headless_channel_links WHERE channel = ? AND external_id = ? AND removed_at IS NULL", [channel, externalId]);
+  const r = await sql.first<{ tenant_id: string }>("SELECT l.tenant_id FROM headless_channel_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.channel = ? AND l.external_id = ? AND l.removed_at IS NULL AND t.closed_at IS NULL", [channel, externalId]);
   return r?.tenant_id ?? null;
 }
 
@@ -142,7 +143,7 @@ export async function teamsMessage(env: TalkEnv & { teamsTokens?: Record<string,
   // The signature first, by the slug's own token: an unknown company and a bad signature answer alike (no slug probing).
   const v = teamsSigned(env.teamsTokens?.[slug], headers, body);
   if (!v.ok) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
-  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [slug]);
+  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ? AND closed_at IS NULL", [slug]);
   if (!t) throw new HeadlessRefused(401, "bad_signature", "the Teams signature does not match");
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { throw new HeadlessRefused(400, "bad_request", "not JSON"); }
@@ -182,7 +183,7 @@ export interface AskMail { to: string; from: string; raw: Uint8Array }
 export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mail: AskMail, now: Date): Promise<{ outcome: "asked" | "quarantined" | "ignored"; reason: string; ask_id?: string }> {
   const slug = env.mailDomain ? askAddressSlug(mail.to, env.mailDomain) : null;
   if (!slug) return { outcome: "ignored", reason: "not an ask address" };
-  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ?", [slug]);
+  const t = await env.sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = ? AND closed_at IS NULL", [slug]);
   if (!t) return { outcome: "ignored", reason: "no such company" };
   const db = new TenantDb(env.sql, t.id);
   const quarantine = async (reason: string) => {
@@ -207,10 +208,18 @@ export async function receiveAskMail(env: TalkEnv & { mailDomain?: string }, mai
   const engine = env.engine?.(t.id);
   if (!engine) return quarantine("this company's engine runs on its own computer; the mail waits there");
   let invoiceId: string | null;
+  // Counted, and asked, as every other way in is (../pilot.ts reserveIntake, ../pilotAgreement.ts); before 22 Dec 2026 it was not.
+  let intake: () => Promise<void>;
+  try { intake = await reserveIntake(env.sql, t.id, "mail", now); } catch (e) {
+    if (e instanceof PilotRefused) return quarantine(e.message.slice(0, 300));
+    throw e;
+  }
   try {
-    invoiceId = (await engine.upload({ bytes: mail.raw, filename: "ask-mail.eml", mime: "message/rfc822", sender_auth: senderAuthWords(auth) })).invoice?.id ?? null;
-  } catch (e) { return quarantine(`the inbox refused it: ${(e instanceof Error ? e.message : "refused").slice(0, 160)}`); }
-  if (!invoiceId) return quarantine("the PDF is not an invoice Purser could read");
+    const got = await engine.upload({ bytes: mail.raw, filename: "ask-mail.eml", mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
+    invoiceId = got.invoice?.id ?? null;
+    if (invoiceId && got.kind === "duplicate_document") await intake();
+  } catch (e) { await intake().catch(() => undefined); return quarantine(`the inbox refused it: ${(e instanceof Error ? e.message : "refused").slice(0, 160)}`); }
+  if (!invoiceId) { await intake().catch(() => undefined); return quarantine("the PDF is not an invoice Purser could read"); }
   const ask = await createAsk(env.sql, { tenantId: t.id, kind: "payment", terms: { invoice_id: invoiceId }, source: "email", by: `email:${senderKey(mail.from).slice(0, 16)}`, now, origin: env.origin });
   return { outcome: "asked", reason: "filed through the inbox; a payment ask waits for the CFO", ask_id: ask.id };
 }

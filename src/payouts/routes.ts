@@ -121,6 +121,24 @@ const COUNTRIES: Record<string, Country> = {
   ...Object.fromEntries(Object.keys(SEPA_IBAN_LENGTH).filter((c) => !["NL", "DE", "GB"].includes(c)).map((c) => [c, { doc: SEPA_DOC, local: [{ currency: "EUR", clearing: "SEPA", needs: ["iban"] }], swift: { needs: ["iban"] } } as Country])),
 };
 
+/** One country Purser has a payment rule for, and how its own currency is paid there. Read only: for pages that say so. */
+export interface PayoutCountry { country: string; currency: string; method: Method; /** The clearing system the rule names; SEPA for a euro IBAN in the SEPA list. */ clearing: string | null }
+
+/**
+ * Every country the table above holds (the public site's globe counts it). It decides nothing: chooseRoute does. A
+ * country with no local route is paid by SWIFT, in the currency given here.
+ */
+const SWIFT_ONLY: Readonly<Record<string, (typeof SWIFT_CURRENCIES)[number]>> = { CN: "CNY" };
+export function payoutCountries(): PayoutCountry[] {
+  return Object.entries(COUNTRIES).map(([country, c]) => {
+    const l = c.local[0];
+    if (l) return { country, currency: l.currency, method: "LOCAL", clearing: l.clearing ?? (l.currency === "EUR" && country in SEPA_IBAN_LENGTH ? "SEPA" : null) };
+    const currency = SWIFT_ONLY[country];
+    if (!currency) throw new Error(`routes: ${country} has no local route and no SWIFT currency`);
+    return { country, currency, method: "SWIFT", clearing: null };
+  });
+}
+
 /**
  * A currency Purser can pay: one SWIFT carries, with two decimals (ISO 4217 minor units, src/lib/currencyExponent.ts,
  * which agrees with Airwallex's precision page: every SWIFT currency has two except JPY).

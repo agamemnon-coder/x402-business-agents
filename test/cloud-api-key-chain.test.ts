@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { accessToken, callerOf, descendantKeys, endSessions, inviteInfo, need, newApiKey, sessionToken, type Caller } from "../cloud/src/auth.js";
 import { endSession } from "../cloud/src/sessions.js";
 import { TenantDb } from "../cloud/src/tenant.js";
-import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { listedSession, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, t: TestTenant;
 beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
@@ -93,11 +93,13 @@ describe("tokens that are not a live caller", () => {
     expect(await endSession(c.env.sql, t.id, t.owner, s.sessionId!, c.clock.now)).toBe(true);
     expect(await refusal(t.session)).toBe("401 this session was ended; sign in again");
     // A fresh token for the same person still works until they sign out everywhere.
-    const fresh = await sessionToken(c.env.sessionSecret, { tenantId: t.id, userId: t.owner, role: "owner", gen }, c.clock.now);
+    // (21 Dec: a company's session token without its row is refused, even when this cloud signed it: listed, it works.)
+    expect(await refusal(await sessionToken(c.env.sessionSecret, { tenantId: t.id, userId: t.owner, role: "owner", gen }, c.clock.now))).toBe("401 this sign-in is no longer valid");
+    const fresh = await listedSession(c, { tenantId: t.id, userId: t.owner, role: "owner", gen });
     expect(await refusal(fresh)).toBe("accepted");
     await endSessions(c.env.sql, t.id, t.owner);
     expect(await refusal(fresh)).toBe("401 this sign-in is no longer valid");
-    c.clock.now = new Date(c.clock.now.getTime() + 16 * 60_000);
+    c.clock.now = new Date(c.clock.now.getTime() + 8 * 3_600_000 + 60_000);
     expect(await refusal(fresh)).toBe("401 the session expired; sign in again");
   });
 

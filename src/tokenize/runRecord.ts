@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import Database from "better-sqlite3";
 import type { Address, Hex } from "viem";
+import { oneNameOnly } from "../db/fileId.js";
 import { CHAIN_ID, EXPLORER_TX } from "../metal/network.js";
 import { callLog, callLogMismatch, usdzText } from "./live.js";
 import { openRunLedger } from "./ledger.js";
@@ -101,6 +102,7 @@ export function buildRunRecord(i: RecordInputs): TokenizeRunRecord {
   try { txs = ledger.txs(); state = ledger.state(); } finally { ledger.close(); }
   if (!txs.length) throw new Error("this run's ledger holds no transaction: nothing ran, so there is nothing to record");
 
+  oneNameOnly(env.TOKENIZE_SOURCE_DB!);
   const src = new Database(env.TOKENIZE_SOURCE_DB!, { readonly: true, fileMustExist: true });
   let inv: ReturnType<typeof approvedInvoice>, passkey: ReturnType<typeof approvalPasskey>;
   try { inv = approvedInvoice(src, env.TOKENIZE_PROPOSAL!); passkey = approvalPasskey(src, env.TOKENIZE_PROPOSAL!); } finally { src.close(); }

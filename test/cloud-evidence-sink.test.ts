@@ -237,6 +237,15 @@ describe("what the sink receives", () => {
     expect(beats).toHaveLength(1);
     expect(beats[0]).toMatchObject({ at: "2026-11-09T00:00:00.000Z", data: { security_events: expect.any(Number) } });
   });
+
+  it("a company that is only closed is written to no more", async () => {
+    await setSink();
+    let asked = 0;
+    const env = { sql: c.env.sql, out: async () => { asked++; return new Response("{}", { status: 200 }); }, now: new Date("2026-11-09T03:17:00Z"), retryDelayMs: 0 };
+    await c.env.sql.run("UPDATE tenants SET closed_at = '2026-11-08T12:00:00Z' WHERE id = ?", [t.id]);
+    expect(await forwardAllEvidence(env)).toEqual({ companies: 0, written: 0, failed: 0 });
+    expect(asked).toBe(0);
+  });
 });
 
 describe("the signed webhook gets the security events too", () => {

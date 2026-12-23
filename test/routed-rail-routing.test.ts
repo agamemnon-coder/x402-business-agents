@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { ACT_CURRENCIES, ActCapReached, ActOff, RoutedRail, failureWords, fromAirwallexSide, refusedOutright, type ActGuard, type Bank, type Rails3, type RouteRow, type RouteStore } from "../src/airwallex/routedRail.js";
 import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { GatewayRefused } from "../src/airwallex/gatewayRules.js";
+import { HeldBeforeCreate } from "../src/airwallex/routedRail.js";
+import { FROZEN_PREFIX, KIT_FROZEN_WORDS } from "../src/lib/platformFreeze.js";
 import type { AwxBatch, AwxBatchItem, BatchItemIn, BatchTransferRail } from "../src/airwallex/batchTransfers.js";
 import type { NewPayoutBeneficiary, Quote, Transfer } from "../src/airwallex/port.js";
 
@@ -80,7 +82,7 @@ function guardOf(o: { blocked?: string | null; capAt?: number } = {}) {
   const released: string[] = [];
   const g: ActGuard & { blockedNow: string | null } = {
     blockedNow: o.blocked ?? null,
-    blocked: async () => g.blockedNow,
+    blocked: async () => g.blockedNow, sendable: async () => undefined,
     spend: async (a) => {
       if (o.capAt !== undefined && a.cents > o.capAt) throw new ActCapReached(`over the daily cap of ${o.capAt} cents`);
       spent.push(a);
@@ -182,6 +184,48 @@ describe("a quote is remembered at its bank, and its conversion goes there", () 
     expect(s.rail.bankOfId("tr", "8a7c-uuid")).toBe("simulated");
     expect(s.rail.routeOf("tr:8a7c-uuid")).toEqual({ bank: "simulated", twin: null });
     expect(s.rail.routeOf("tr:nothing")).toBeNull();
+  });
+});
+
+describe("the platform freeze's refusal before the bank is HeldBeforeCreate (review 1.5)", () => {
+  it("from the Cloud's guard and from kit11's gateway: nothing sent, the amount freed, so a first send's row is closed", async () => {
+    const s = setup();
+    const ben = await s.rail.within("airwallex", () => s.rail.createPayoutBeneficiary(payee));
+    s.guard.g.blockedNow = `${FROZEN_PREFIX}: nothing is sent to Airwallex until it is lifted`;
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-frozen-1", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
+    });
+    s.guard.g.blockedNow = null;
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-frozen-2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate);
+    });
+    // The test guard's spend returns nothing (not "newly counted"), so a hold frees nothing (review C2).
+    expect(s.guard.released).not.toContain("req-frozen-2");
+    // Any other gateway refusal is not a freeze and stays what it was.
+    s.awx.fail.next = new GatewayRefused("payee writes are off");
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.createPayoutTransfer(payout("req-other", ben.id))).rejects.toBeInstanceOf(GatewayRefused);
+    });
+  });
+});
+
+describe("a hold before the bank frees the amount only when this call newly counted it (review C2)", () => {
+  it("newly counted: freed; a key counted before (a retry): kept", async () => {
+    const s = setup();
+    const counted = new Set<string>();
+    s.guard.g.spend = async (a) => { const fresh = !counted.has(a.key); counted.add(a.key); return fresh; };
+    const ben = await s.rail.within("airwallex", () => s.rail.createPayoutBeneficiary(payee));
+    s.guard.g.blockedNow = null;
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual(["req-c2"]);
+    // The same key again, counted before: held again, and its amount stays counted.
+    s.guard.released.length = 0;
+    counted.add("req-c2b");
+    s.awx.fail.next = new GatewayRefused(KIT_FROZEN_WORDS);
+    await s.rail.within("airwallex", async () => { await expect(s.rail.createPayoutTransfer(payout("req-c2b", ben.id))).rejects.toBeInstanceOf(HeldBeforeCreate); });
+    expect(s.guard.released).toEqual([]);
   });
 });
 
@@ -498,5 +542,52 @@ describe("words for an Airwallex-side failure", () => {
     for (const e of [new ActOff("x"), new ActCapReached("x"), http(400), new AirwallexAmbiguous("/x", null), new GatewayRefused("x")]) expect(fromAirwallexSide(e)).toBe(true);
     expect(fromAirwallexSide(new Error("ledger locked"))).toBe(false);
     expect(fromAirwallexSide(null)).toBe(false);
+  });
+});
+
+describe("the emergency stop at the rail, asked asynchronously (Purser Cloud's railStop)", () => {
+  /** A stop that answers only after the event loop turned: a create that does not wait for it would reach the bank first. */
+  const slowStop = (said: string[]) => async (what: string, ref: string) => { await new Promise((r) => setTimeout(r, 5)); said.push(`${what} ${ref}`); return "the emergency stop is on"; };
+
+  function stopped() {
+    const awx = bank("airwallex");
+    const sim = bank("simulated");
+    const routes = memoryRoutes();
+    const guard = guardOf();
+    const asked: string[] = [];
+    const batches = {
+      createBatch: async () => { asked.push("createBatch"); return { id: "b-1", status: "DRAFTING" }; },
+      findBatchByRequestId: async () => undefined, getBatch: async () => ({ id: "b-1", status: "DRAFTING" }),
+      addItems: async () => { asked.push("addItems"); return { id: "b-1", status: "DRAFTING" }; },
+      quoteBatch: async () => ({}), listItems: async () => [],
+      submitBatch: async () => { asked.push("submitBatch"); return { id: "b-1", status: "SUBMITTED" }; },
+      deleteBatch: async () => undefined,
+    } as unknown as BatchTransferRail;
+    const said: string[] = [];
+    const rail = new RoutedRail(awx.rail, sim.rail, routes, guard.g, batches, () => undefined, slowStop(said));
+    routes.set("ben:awx-ben-1", { bank: "airwallex", twin: null });
+    return { awx, rail, asked, said, guard };
+  }
+  const line = { requestId: "q-1", beneficiaryId: "awx-ben-1", amountCents: 1000, currency: "EUR", sourceCurrency: "EUR", method: "LOCAL" as const, reference: "r", reason: "x", metadata: {} };
+
+  it("a batch's lines and its submission are refused, and the bank is never asked", async () => {
+    const s = stopped();
+    await s.rail.within("airwallex", async () => {
+      await expect(s.rail.batches!.addItems("b-1", [line as never])).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+      await expect(s.rail.batches!.submitBatch("b-1")).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.asked).toEqual([]);
+    expect(s.said).toEqual(["batch b-1", "batch b-1"]);
+    expect(s.guard.spent).toEqual([]);
+  });
+
+  it("a conversion at the Airwallex side is refused, and the bank is never asked to convert", async () => {
+    const s = stopped();
+    const q = await s.rail.within("airwallex", () => s.rail.createQuote(quoteArgs));
+    await expect(s.rail.within("airwallex", () => s.rail.createConversion({ requestId: "req-stop-1", quote: q, approvalSha256: "c".repeat(64) }))).rejects.toThrow(new HeldBeforeCreate("the emergency stop is on"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.awx.calls.filter((c) => c.startsWith("createConversion"))).toEqual([]);
+    expect(s.said).toEqual(["conversion req-stop-1"]);
   });
 });

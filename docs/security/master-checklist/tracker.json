@@ -3232,8 +3232,8 @@
    "id": "P10-021",
    "title": "Canary deploy, staged promotion, health gates and rollback controls",
    "status": "open_code",
-   "evidence": "scripts/deploy.ts rollbackTargets and rollbackSteps: a Worker that fails the post-deploy check is rolled back at once to its previous version (wrangler rollback -y with the reason); --no-rollback leaves it; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts",
-   "gap": "Automatic rollback and the runbook are done; no gradual (percentage) rollout yet.",
+   "evidence": "scripts/deploy.ts rollbackTargets and rollBack: a kit11 that fails the post-deploy check goes back at once to the version that served before, by its id, and is looked at again; --no-rollback leaves it; purser-try and purser-cloud only go forward while an older version cannot read encrypted files; docs/runbook.md deploy step 3; test/deploy-rollback.test.ts, test/deploy-safe.test.ts",
+   "gap": "Automatic rollback of the site and the runbook are done; a gradual (percentage) rollout is built and refused for every target now (scripts/deploy.ts canaryRefusal).",
    "owner": "code",
    "priority": "P2",
    "effort": "M"
@@ -4093,7 +4093,7 @@
    "title": "Model provider and fine-tuning supply-chain review",
    "status": "partial",
    "evidence": "docs/compliance/third-parties.md; docs/compliance/exit-plans.md; src/claude/deprecations.ts",
-   "gap": "Anthropic is in the register but terms, retention and transfer mechanism are 'not recorded'; no fine-tuning is used.",
+   "gap": "Anthropic's terms and transfer mechanism are in the register (22 Dec 2026), its retention for Purser's account is not confirmed; no fine-tuning is used.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -5293,7 +5293,7 @@
    "title": "Data residency, cross-border transfers and subprocessors inventory",
    "status": "partial",
    "evidence": "docs/privacy/where-data-is-processed.md; docs/compliance/third-parties.md; docs/compliance/transfers.md",
-   "gap": "D1 and R2 are EU-placed; Durable Object location for company engines is not documented and no provider agreement is recorded.",
+   "gap": "D1 is EU-placed, with the documents in it (no R2 bucket yet); Durable Object location for company engines is not documented and no provider agreement is recorded.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -5442,7 +5442,7 @@
    "id": "P15-027",
    "title": "Measure RPO/RTO, define service objectives and verify restore against them",
    "status": "partial",
-   "evidence": "docs/ops/backup-and-restore.md (targets 1 h / 4 h); docs/evidence/restore-drill.md (RTO 124 ms local)",
+   "evidence": "docs/ops/backup-and-restore.md (targets 1 h / 4 h); docs/evidence/restore-drill.md (RTO 205 ms local)",
    "gap": "Targets are stated; only a local procedure is measured, not the real stores, so the targets are unverified.",
    "owner": "owner",
    "priority": "P2",
@@ -7953,7 +7953,7 @@
    "title": "GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md; docs/compliance/dpia-purser-cloud.md; docs/compliance/templates/dpa.md; docs/compliance/transfers.md",
-   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, no transfer mechanism, no lawyer review, and the controller is a private person with no entity.",
+   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review, and the controller is a private person with no entity.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8333,7 +8333,7 @@
    "title": "Vendor due diligence, subprocessors, service agreements, DPAs and exit plans",
    "status": "partial",
    "evidence": "docs/compliance/third-parties.md; docs/compliance/third-parties.json; docs/compliance/exit-plans.md; docs/compliance/transfers.md",
-   "gap": "Register tested against code hosts and exit plans exist; every provider account is a test account, no DPAs signed, no transfer mechanisms.",
+   "gap": "Register tested against code hosts and exit plans exist; every provider account is a test account, no DPAs signed, transfer mechanisms recorded for four of them.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"

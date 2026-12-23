@@ -16,7 +16,9 @@ import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/led
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { approvalMethodChecks, challengeFor } from "../src/passkey/webauthn.js";
 import { approveWithinLimit, beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
-import { aloneLimitInForce, setSystemDefaultAloneLimit, SYSTEM_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
+import { validLimit } from "../src/lib/aloneRule.js";
+import { plainCents } from "../src/policy/withinLimit.js";
+import { aloneLimitInForce, setSystemDefaultAloneLimit, SYSTEM_DEFAULT_LABEL, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { loosens } from "../src/policy/rules.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { aloneLimit, setSetting } from "../src/world/settings.js";
@@ -55,6 +57,18 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
     expect(aloneLimit(db)).toBeNull();
     const p = invoice(db, "120.00");
     expect(alone(db, p.id)).toMatchObject({ ok: false, reason: expect.stringMatching(/no limit to pay alone is in force/) });
+  });
+
+  it("a trial's own limit counts under its own label; a default under any other label is no limit, and none can be written", () => {
+    const db = withTestDefaults(openDb(":memory:"));
+    expect(setSystemDefaultAloneLimit(db, "700.00", NOW, TRIAL_DEFAULT_LABEL)).toBe(true);
+    expect(aloneLimitInForce(db)?.source).toEqual({ kind: "system_default", label: TRIAL_DEFAULT_LABEL });
+    expect(() => setSystemDefaultAloneLimit(db, "900.00", NOW, "a label of my own")).toThrow(/its own labels only/);
+    // A default written into the record by hand, under another label: refused, no limit, the CFO signs every invoice.
+    const other = withTestDefaults(openDb(":memory:"));
+    other.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('ap.alone_eur', '900.00', ?)").run(NOW.toISOString());
+    audit(other, "system", "policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "900.00", label: "a label of my own" }, NOW);
+    expect(aloneLimitInForce(other)).toBeNull();
   });
 
   it("a test company's default counts, labelled as one in the record, and its payments run", () => {
@@ -118,5 +132,9 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
     db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(p.id);
     audit(db, "system", "proposal.within_limit", p.id, { terms_sha256: p.hash, limit: "EUR 500.00" }, NOW);
     expect(message(() => beginExecution(db, p.id, () => {}, NOW))).toMatch(/no limit to pay alone was in force then/);
+  });
+
+  it("the rule the cloud reads (src/lib/aloneRule.ts) takes exactly the amounts the ledger's arithmetic takes", () => {
+    for (const v of ["500.00", "0.01", "0.00", "000000001.00", "999999999.99", "1000000000.00", "5", "5.0", "5.000", "-5.00", "5,00", " 5.00", "5.00\n", "1e3", "", 500, null]) expect(validLimit(v), JSON.stringify(v)).toBe(typeof v === "string" && (plainCents(v) ?? 0) > 0);
   });
 });

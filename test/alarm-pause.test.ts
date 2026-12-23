@@ -8,6 +8,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { proposePolicyChange, executePolicyChange } from "../src/executors/policyChange.js";
 import { holdReason as invoiceHoldReason } from "../src/executors/invoicePayment.js";
 import { holdReason as supplierHoldReason } from "../src/executors/supplierPayment.js";
@@ -87,7 +88,7 @@ function askers(db: DB, now: Date): Record<string, string | null> {
 
 describe("refused while paused, at every asker of the emergency stop", () => {
   it("a critical alarm pauses every payment: each asker refuses, saying it is the alarm pause, and the rail's refusal is audited", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     for (const [name, why] of Object.entries(askers(db, at(1)))) expect(clear(why), `${name}: ${why}`).toBe(true);
     const r = armAlarmPause(db, alarm(), T0);
     expect(r.outcome).toBe("armed");
@@ -101,7 +102,7 @@ describe("refused while paused, at every asker of the emergency stop", () => {
   });
 
   it("allowed again 60 minutes after it was armed, by itself: refused at 59:59, every asker clear at 60:00", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     armAlarmPause(db, alarm(), T0);
     for (const [name, why] of Object.entries(askers(db, new Date(at(60).getTime() - 1000)))) expect(why, name).not.toBeNull();
     for (const [name, why] of Object.entries(askers(db, at(60)))) expect(clear(why), `${name}: ${why}`).toBe(true);
@@ -109,13 +110,13 @@ describe("refused while paused, at every asker of the emergency stop", () => {
   });
 
   it("nothing stored can lengthen it: the end is the armed row's own time plus one hour, whatever its payload says", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     // A row that claims a ten-hour expiry (written around armAlarmPause): it still ends one hour after it was armed.
     audit(db, "purser-guard", ALARM_PAUSE_EVENTS.armed, "ap-forged", { trigger: "csprng-failure", alarm_at: at(-1).toISOString(), expires_at: at(600).toISOString(), reason: "x" }, T0);
     expect(activeAlarmPause(db, at(59))?.until).toBe(at(60).toISOString());
     expect(halted(db, at(60))).toBe(false);
     // A newer alarm while it stands extends nothing: it is recorded against the standing pause.
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const first = armAlarmPause(db2, alarm(0), T0);
     const again = armAlarmPause(db2, alarm(30), at(30));
     expect(again.outcome).toBe("already_on");
@@ -128,7 +129,7 @@ describe("refused while paused, at every asker of the emergency stop", () => {
   });
 
   it("only listed critical alarms arm it", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => armAlarmPause(db, { ...alarm(), trigger: "signature-burst" as AlarmIn["trigger"] }, T0)).toThrow(/not an alarm that pauses payments/);
     expect(halted(db, at(1))).toBe(false);
   });
@@ -136,7 +137,7 @@ describe("refused while paused, at every asker of the emergency stop", () => {
 
 describe("lifting it before it ends takes the owner's passkey", () => {
   it("refused: a lift approved without a passkey (a typed hash), by code, or naming a pause that does not stand", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const r = armAlarmPause(db, alarm(), T0);
     const id = r.outcome === "armed" ? r.pause.id : "";
     expect(policyValue(db, ALARM_PAUSE_KEY)).toBe(id);
@@ -149,14 +150,14 @@ describe("lifting it before it ends takes the owner's passkey", () => {
     expect(events(db, ALARM_PAUSE_EVENTS.lifted)).toHaveLength(0);
     // Code or an agent cannot propose to switch it on or to anything but off; nothing is proposed when none stands.
     expect(() => proposePolicyChange(db, { changes: [{ key: ALARM_PAUSE_KEY, to: "on" }], reason: "x" }, "purser-guard", T0)).toThrow(/must be one of off/);
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     expect(() => proposePolicyChange(db2, { changes: [{ key: ALARM_PAUSE_KEY, to: "off" }], reason: "x" }, "human", T0)).toThrow(/no change/);
     // A lift is always a loosening (the phone cannot approve it as a tightening).
     expect(loosens({ key: ALARM_PAUSE_KEY, from: id, to: "off" })).toBe(true);
   });
 
   it("refused: a signed lift of a pause that has ended is never applied to a newer one", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const first = armAlarmPause(db, alarm(-5), at(-5));
     expect(first.outcome).toBe("armed");
     // The owner signs a lift of the first pause...
@@ -172,7 +173,7 @@ describe("lifting it before it ends takes the owner's passkey", () => {
   });
 
   it("Purser Cloud's lift: refused without an owner's fresh passkey proof of this company naming the standing pause; with one it ends that pause only, never the stop", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     pullStop(db);
     const r = armAlarmPause(db, alarm(), T0);
     const id = r.outcome === "armed" ? r.pause.id : "";
@@ -199,7 +200,7 @@ describe("lifting it before it ends takes the owner's passkey", () => {
   });
 
   it("accepted: a lift approved with the owner's passkey ends the pause at once, audited, and leaves the emergency stop as it was", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     pullStop(db);
     expect(frozen(db)).toBe(true);
     armAlarmPause(db, alarm(), T0);
@@ -221,7 +222,7 @@ describe("lifting it before it ends takes the owner's passkey", () => {
 
 describe("the re-arm limit", () => {
   it(`at most ${ALARM_PAUSES_PER_DAY} pauses in 24 hours; past it a critical alarm pauses nothing (alert and proposal only), and the limit frees up after a day`, () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const outcomes: string[] = [];
     for (let i = 0; i < ALARM_PAUSES_PER_DAY; i++) {
       const when = at(i * 70);
@@ -243,7 +244,7 @@ describe("the re-arm limit", () => {
 
 describe("the pause never sets or clears the CFO's emergency stop", () => {
   it("arming, expiring and recording the end leave the freeze setting untouched, off or on", () => {
-    const off = openDb(":memory:");
+    const off = permitTypedApprovals(openDb(":memory:"));
     armAlarmPause(off, alarm(), T0);
     expect(setting(off, STOP_KEY)).toBeUndefined();
     expect(frozen(off)).toBe(false);
@@ -252,7 +253,7 @@ describe("the pause never sets or clears the CFO's emergency stop", () => {
     expect(setting(off, STOP_KEY)).toBeUndefined();
     expect(events(off, "policy.changed")).toHaveLength(0);
 
-    const on = openDb(":memory:");
+    const on = permitTypedApprovals(openDb(":memory:"));
     pullStop(on);
     armAlarmPause(on, alarm(), T0);
     recordAlarmPauseExpiries(on, at(61));
@@ -276,7 +277,7 @@ describe("what arms it, and the owner told at once", () => {
   });
 
   it("Sentinel Guard's pass on a critical alarm pauses payments, tells the owner on ntfy, proposes the stop, and never pulls it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "system", "pq.verify_disagreement", null, { code: "pq.verify_disagreement", alg: "ML-DSA-65", where: "approval" }, at(-2));
     const sent: { url: string; title: string | null; priority: string | null }[] = [];
     const notify = ownerChannels({ UPTIME_NTFY_URL: "https://ntfy.example.test/purser-owner" }, async (url, init) => {
@@ -310,7 +311,7 @@ describe("what arms it, and the owner told at once", () => {
   });
 
   it("the process's own CSPRNG alarm pauses payments at once, before the guard's next pass", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const off = wireGuardSignals(db);
     try {
       expect(() => selfTestRandom(() => {})).toThrow(/all zero/);
@@ -321,7 +322,7 @@ describe("what arms it, and the owner told at once", () => {
   });
 
   it("with no alert channel set, nothing is sent and the audit row says so; the pause holds all the same", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "system", "csprng.health_failed", null, { code: "all_zero" }, at(-1));
     const r = await runnerGuardPass(db, { now: T0, notify: ownerChannels({}, async () => { throw new Error("no network in tests"); }), recordsPath: "/nonexistent/guard-records" });
     expect(r.report.tenants[0]!.pause).toBe("armed");
@@ -346,14 +347,14 @@ function scriptedClient(turns: Call[][]): Anthropic {
 
 describe("a pause armed while an operation is under way holds it (fail closed on a later arming)", () => {
   it("a pause armed after the asker's clock stands for that asker, and still ends an hour after its own time", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     armAlarmPause(db, alarm(5), at(5));
     for (const m of [0, 4, 64]) expect(halted(db, at(m)), `at +${m} min`).toBe(true);
     expect(halted(db, at(65))).toBe(false);
   });
 
   it("an agent's wake that started before the pause: the next tool call after it is armed is blocked, and the wake ends idle", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "supplier.notice", { new_price: "0.04" }, "sourcing", "system", T0);
     const looked: string[] = [];
     const profile: AgentProfile = {
@@ -382,7 +383,7 @@ describe("a pause armed while an operation is under way holds it (fail closed on
     const clock = (m: number) => vi.setSystemTime(at(m));
     vi.useFakeTimers({ toFake: ["Date"], now: at(50) });
     try {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       const awx = new FakeAirwallex();
       await seedTreasury(db, awx, awx);
       const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
@@ -411,7 +412,7 @@ describe("a pause armed while an operation is under way holds it (fail closed on
   it("refused: a lift riding along a pause or resume of an agent, approved without a passkey (executePauseChange)", async () => {
     process.env.KIT11_AGENTS = "on";
     try {
-      const db = openDb(":memory:");
+      const db = permitTypedApprovals(openDb(":memory:"));
       armAlarmPause(db, alarm(), T0);
       const calls: string[] = [];
       const chain: PauseChain = {
@@ -436,7 +437,7 @@ describe("each alarm is handled once, and the limit alert goes out once per wind
     const findings = runDetectors([ev("canary.tripped", -10, "audit:1"), ev("document.injection_flagged", -2, "audit:2"), ev("document.injection_flagged", -1, "audit:3")], T0);
     const f = findings.find((x) => x.kind === "injection-campaign")!;
     expect(f).toMatchObject({ severity: "critical", at: at(-1).toISOString(), alarm_at: at(-10).toISOString() });
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(armAlarmPause(db, { trigger: "injection-campaign", alarm_at: f.alarm_at!, finding: f.id, reason: "x", by: "purser-guard" }, T0).outcome).toBe("armed");
     // After the pause ended, more flags (no new canary trip): the same alarm, handled already.
     const later = runDetectors([ev("canary.tripped", -10, "audit:1"), ev("document.injection_flagged", 70, "audit:9")], at(71)).find((x) => x.kind === "injection-campaign")!;
@@ -445,14 +446,14 @@ describe("each alarm is handled once, and the limit alert goes out once per wind
   });
 
   it("an alarm dated in the future is taken as now: it does not shadow a real alarm after the pause ends", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(armAlarmPause(db, { ...alarm(), alarm_at: at(24 * 60).toISOString() }, T0).outcome).toBe("armed");
     expect(JSON.parse(events(db, ALARM_PAUSE_EVENTS.armed)[0]!.payload_json).alarm_at).toBe(T0.toISOString());
     expect(armAlarmPause(db, alarm(70), at(70)).outcome).toBe("armed");
   });
 
   it("the limit path: nothing paused, the emergency stop proposed for the CFO's passkey, and the owner alerted once per window", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     for (const m of [-200, -130, -60]) expect(armAlarmPause(db, alarm(m), at(m)).outcome).toBe("armed");
     audit(db, "system", "pq.verify_disagreement", null, { code: "pq.verify_disagreement", alg: "ML-DSA-65", where: "approval" }, at(-1));
     const sent: string[] = [];
@@ -526,6 +527,12 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       "src/engine/host.ts": "the engine's status, and whether the CFO's stop is already as asked before it is proposed",
       "cloud/src/engine/routes.ts": "tells the owners the stop changed after an approval",
       "cloud/src/console.ts": "the console's stop bar",
+      // 21 Dec 2026, the portal: its stop button and the Security centre show the stop (and the alarm pause); they let nothing spend.
+      "cloud/src/consoleOverviewPlus.ts": "the Overview's folded figures: says the stop is on",
+      "cloud/src/consoleShell.ts": "the stop button's state on every page",
+      // 22 Dec 2026: a held payment's card names no time while a stop stands; it asks all three stops, and lets nothing spend.
+      "cloud/src/consoleHeld.ts": "the held card's \"it goes out at\" line: the CFO's stop, a person's stop and the alarm pause",
+      "cloud/src/consoleSecurity.ts": "the Security centre's first part: shows the stop, and the alarm pause beside it",
       // 13 Dec 2026, Headless Purser: the CFO app's Stats and brief show the stop and the alarm pause; they let nothing spend.
       "cloud/src/headless/stats.ts": "the CFO app's Stats and Daily brief: shows the stop, and the alarm pause beside it",
       "cloud/src/pilotProgress.ts": "counts the emergency_stop.on security event for the pilot's walkthrough step; reads no stop",
@@ -535,7 +542,7 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
     const readers = files.filter((f) => OTHER.test(code(f)) && !Object.hasOwn(SHOWS, f));
     // The card desk's stop (POST /v1/cards/actions and its /sign): it asks the engine's alarm_pause, or the runner's synced one.
     expect(readers).toEqual(["cloud/src/app.ts"]);
-    expect(code("cloud/src/app.ts")).toMatch(/st\.emergency_stop\?\.on \? STOP_ON : st\.alarm_pause \? PAUSE_ON/);
+    expect(code("cloud/src/app.ts")).toMatch(/st\.emergency_stop\?\.on \? STOP_ON : st\.person_stop \? PERSON_ON : st\.alarm_pause \? PAUSE_ON/);
     expect(code("cloud/src/app.ts")).toMatch(/return runnerPauseRefusal\(c(?:, tenantId)?\);/);
   });
 
@@ -544,9 +551,13 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
     // The helpers themselves ask halt().
     expect(code("src/policy/rules.ts")).toMatch(/export function capRefusal[\s\S]*?halt\(db, now\)/);
     expect(code("src/policy/emergencyStop.ts")).toMatch(/export function railStop[\s\S]*?haltWords\(db, now\(\)\)/);
-    // The rail of Purser Cloud's engine is handed railStop, and its sandbox payout halted().
+    // The held card asks all three, so it never names a time while one of them stands.
+    expect(code("cloud/src/consoleHeld.ts")).toMatch(/goesNever=[^;]*eng\.emergency_stop\.on\|\|eng\.person_stop\|\|eng\.alarm_pause/);
+    // The rail of Purser Cloud's engine is handed companyStop (a closed company or a pilot past its end first, then railStop), and its
+    // sandbox payout halted().
+    expect(code("cloud/src/engine/awxWire.ts")).toMatch(/export function companyStop[\s\S]*?const stop = railStop\(db, now\);[\s\S]*?if \(!words\) return stop\(what, ref\);/);
     for (const f of ["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]) {
-      expect(code(f), f).toMatch(/stop: railStop\(db\)/);
+      expect(code(f), f).toMatch(/stop: companyStop\(db, async \(\) => await closedWords\([^)]*\) \?\? await over\(\)\)/);
       expect(code(f), f).not.toMatch(/stopped: \(\) => frozen\(db\)/);
     }
   });

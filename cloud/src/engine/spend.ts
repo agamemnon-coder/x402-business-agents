@@ -31,9 +31,13 @@ export async function expireStale(sql: Sql, now: Date): Promise<number> {
 export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendScope, now: () => Date = () => new Date()) {
   const capsAt = (day: string): { scope: string; cap: number; reason: CappedReason }[] => [
     { scope: `co:${who.tenantId}`, cap: amount(switches.cap_company_micros), reason: "company_cap" },
-    ...(who.pool === "public" && who.address ? [{ scope: `addr:${who.address}:${day}`, cap: amount(switches.cap_addr_micros), reason: "address_cap" as const }] : []),
+    // A trial (pool "trial", ../try/pilotFive.ts) is held to its address's day as the public demo is.
+    ...((who.pool === "public" || who.pool === "trial") && who.address ? [{ scope: `addr:${who.address}:${day}`, cap: amount(switches.cap_addr_micros), reason: "address_cap" as const }] : []),
     { scope: `day:${who.pool}:${day}`, cap: amount(switches[`cap_day_micros_${who.pool}`]), reason: "pool_day_cap" },
-    { scope: "all", cap: amount(switches.cap_all_micros), reason: "all_time_cap" },
+    // Trials (pool "trial") count all time apart from everyone else (re-review, 21 Dec 2026): they never use up the demo's.
+    who.pool === "trial"
+      ? { scope: "all:trial", cap: amount(switches.cap_all_micros_trial), reason: "all_time_cap" }
+      : { scope: "all", cap: amount(switches.cap_all_micros), reason: "all_time_cap" },
   ];
   const spentOn = async (scopes: string[]): Promise<Map<string, number>> =>
     new Map((await sql.all<{ scope: string; micros: number }>(`SELECT scope, micros FROM try_spend WHERE scope IN (${scopes.map(() => "?").join(", ")})`, scopes)).map((r) => [r.scope, r.micros]));

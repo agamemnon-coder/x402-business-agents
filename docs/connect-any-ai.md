@@ -6,7 +6,7 @@
 
 **Claude, ChatGPT, Cursor, VS Code or any MCP client: it reads the books and proposes, and it can never approve or pay.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-6099f4?style=flat-square&labelColor=1f2937)](mcp.md#connect)&nbsp;[![Tools: 15 read, 2 propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-5996f9?style=flat-square&labelColor=1f2937)](mcp.md#tools)&nbsp;[![Prompts: 5](https://img.shields.io/badge/prompts-5-5996f9?style=flat-square&labelColor=1f2937)](#ask-it-anything-about-the-books)&nbsp;[![Approve or pay: never, for any token](https://img.shields.io/badge/approve_or_pay-never%2C_for_any_token-15803d?style=flat-square&labelColor=1f2937)](mcp.md#the-safety-model)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#ask-it-anything-about-the-books)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-007f78?style=flat-square&labelColor=0b1c2c)](mcp.md#connect)&nbsp;[![Tools: 15 read, 2 propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-007f78?style=flat-square&labelColor=0b1c2c)](mcp.md#tools)&nbsp;[![Prompts: 5](https://img.shields.io/badge/prompts-5-007f78?style=flat-square&labelColor=0b1c2c)](#ask-it-anything-about-the-books)&nbsp;[![Approve or pay: never, for any token](https://img.shields.io/badge/approve_or_pay-never%2C_for_any_token-007f78?style=flat-square&labelColor=0b1c2c)](mcp.md#the-safety-model)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#ask-it-anything-about-the-books)
 
 [Ask it anything](#ask-it-anything-about-the-books) · [MCP reference](mcp.md) · [Every integration](integrations/README.md)
 
@@ -17,6 +17,8 @@
 Moved from the [README](../README.md) on 15 November, to keep it short.
 
 Use your own AI assistant with a Purser company: Claude (claude.ai, the Claude apps, Claude Code), ChatGPT, Cursor, VS Code's agent mode, Gemini CLI, Windsurf, or any client that speaks MCP to a remote server. It reads the books and can propose an invoice's payment; **it can never approve or pay**: every payment still needs the CFO's passkey over the exact terms.
+
+**For developers:** one remote MCP server at `/mcp` with 15 read tools, resources and prompts, for Claude, ChatGPT, Microsoft Copilot, GitHub Copilot, Le Chat, Cursor, VS Code, Gemini CLI, Windsurf and any MCP client. A client signs in with OAuth 2.1 or sends a connector token.
 
 1. In Purser Cloud, Connections, Connect your AI: make a connector token (only an owner signed in with a passkey can).
 2. In your AI, add the remote MCP server `https://purser-try.max-31b.workers.dev/mcp` (in Claude Code: `/plugin marketplace add agamemnon-coder/x402-business-agents` and `/plugin install purser@purser`).

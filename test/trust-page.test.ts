@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { TRUST_ANSWERS, TRUST_OPEN, TRUST_PATH, trustPage } from "../src/redesign/trust.js";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { privacyPage } from "../src/redesign/privacy.js";
-import { NET_GROUND_CLASS, NET_GROUND_JS } from "../src/redesign/netGround.js";
 
 const html = trustPage();
 const text = html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -33,7 +32,7 @@ describe("the trust page", () => {
 
   it("says what is not done yet, as the compliance records do", () => {
     for (const line of TRUST_OPEN) expect(text).toContain(line);
-    expect(readFileSync(new URL("../docs/compliance/transfers.md", import.meta.url), "utf8")).toMatch(/A transfer mechanism is recorded for none of them/);
+    expect(readFileSync(new URL("../docs/compliance/transfers.md", import.meta.url), "utf8")).toMatch(/A transfer mechanism is recorded for 4 of them \(Anthropic, Cloudflare, Resend, Twilio\)/);
     expect(text).toMatch(/not been reviewed by a lawyer/);
     expect(text).toMatch(/Test money only/);
   });
@@ -45,7 +44,8 @@ describe("the trust page", () => {
     expect(text).not.toMatch(/\bour customers\b/i);
     // The AI answer says both halves: no training, and that the text passes through the United States.
     const ai = TRUST_ANSWERS.find((a) => a.id === "ai-train")!;
-    expect(ai.a).toMatch(/not used to train/);
+    expect(ai.a).toMatch(/does not train models on them without permission/);
+    expect(ai.a).toMatch(/within 30 days, except/);
     expect(ai.a).toMatch(/United States/);
   });
 
@@ -53,15 +53,7 @@ describe("the trust page", () => {
     expect(html).not.toMatch(/\sstyle="/);
   });
 
-  // 20 Dec 2026 (the owner approved the site's network ground and asked for it on more pages): the header stands on it.
-  it("stands its header on the site's network ground, still for a reader who asks for reduced motion", () => {
-    const head = html.slice(html.indexOf('<section class="ng-head"'), html.indexOf("</section>", html.indexOf('<section class="ng-head"')));
-    expect(head).toContain(`<canvas class="${NET_GROUND_CLASS}" aria-hidden="true"></canvas>`);
-    expect(head).toContain("<h1>");
-    expect(html).toContain(NET_GROUND_JS);
-    expect(NET_GROUND_JS).toContain('matchMedia("(prefers-reduced-motion: reduce)")');
-    expect(NET_GROUND_JS).toContain("if (still) { frame(9000); return; }");
-    // The ground adds no claim: the page's words are the answers and the open points, nothing about customers.
+  it("the page's words are the answers and the open points, nothing about customers using or trusting it", () => {
     expect(text).not.toMatch(/\bcustomers? (?:use|trust|rely)/i);
   });
 });

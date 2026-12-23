@@ -6,7 +6,7 @@
 
 **How an outside AI agent works under the CFO's policy, an x402 endpoint to try with test money, and the GL export for an ERP.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP on stdio: five tools](https://img.shields.io/badge/MCP-stdio_%C2%B7_5_tools-6099f4?style=flat-square&labelColor=1f2937)](#outside-agents-the-agent-api-mcp)&nbsp;[![Every card and limit raise approved with the CFO's Face ID](https://img.shields.io/badge/approval-the_CFO%27s_Face_ID-5996f9?style=flat-square&labelColor=1f2937)](#outside-agents-the-agent-api-mcp)&nbsp;[![x402: 0.01 test *USDZ on Metal testnet](https://img.shields.io/badge/x402-0.01_test_%2AUSDZ_%C2%B7_Metal_testnet-0d9488?style=flat-square&labelColor=1f2937)](#try-it-yourself-an-x402-endpoint-test-money-metal-testnet)&nbsp;[![Settling on testnet: off by default](https://img.shields.io/badge/testnet_settle-off_by_default-f59e0b?style=flat-square&labelColor=1f2937)](#try-it-yourself-an-x402-endpoint-test-money-metal-testnet)&nbsp;[![The books: double entry, checked by a property test](https://img.shields.io/badge/books-double_entry_%C2%B7_property--tested-10b981?style=flat-square&labelColor=1f2937)](#the-books-double-entry)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP on stdio: five tools](https://img.shields.io/badge/MCP-stdio_%C2%B7_5_tools-007f78?style=flat-square&labelColor=0b1c2c)](#outside-agents-the-agent-api-mcp)&nbsp;[![Every card and limit raise approved with the CFO's Face ID](https://img.shields.io/badge/approval-the_CFO%27s_Face_ID-007f78?style=flat-square&labelColor=0b1c2c)](#outside-agents-the-agent-api-mcp)&nbsp;[![x402: 0.01 test *USDZ on Metal testnet](https://img.shields.io/badge/x402-0.01_test_%2AUSDZ_%C2%B7_Metal_testnet-007f78?style=flat-square&labelColor=0b1c2c)](#try-it-yourself-an-x402-endpoint-test-money-metal-testnet)&nbsp;[![Settling on testnet: off by default](https://img.shields.io/badge/testnet_settle-off_by_default-46596a?style=flat-square&labelColor=0b1c2c)](#try-it-yourself-an-x402-endpoint-test-money-metal-testnet)&nbsp;[![The books: double entry, checked by a property test](https://img.shields.io/badge/books-double_entry_%C2%B7_property--tested-007f78?style=flat-square&labelColor=0b1c2c)](#the-books-double-entry)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The agent API](#outside-agents-the-agent-api-mcp) · [Try x402](#try-it-yourself-an-x402-endpoint-test-money-metal-testnet) · [GL export](#gl-coding-and-export-for-the-erp) · [The books](#the-books-double-entry) · [MCP reference](mcp.md)
 
@@ -25,7 +25,8 @@ example, for Claude Code (`.mcp.json`):
   "env": { "KIT11_AGENT": "acme-research", "KIT11_DB": "data/rehearsal-3.sqlite" } } } }
 ```
 
-It also needs the Airwallex sandbox keys in its environment, like the runner.
+It also needs the Airwallex sandbox keys in its environment, like the runner. It ran on the Airwallex sandbox on 29 October
+([record](runs/2026-10-29-agent-api.md)).
 
 The outside agent gets five tools:
 

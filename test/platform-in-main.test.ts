@@ -1,7 +1,7 @@
 // The product for small companies (the payables inbox, the books, the vault, the accounting links, Purser Cloud) came
 // into this repository on the owner's decision of 12 November (docs/decisions.md, D29). Every sentence about where it
 // lives and who can use it must say what is true since then: the code is here, it is tested against stand-ins, it ran
-// once end to end in the Airwallex sandbox on 10 November, a hosted preview exists but is private, no customer uses
+// once end to end in the Airwallex sandbox on 10 November, Purser Cloud runs for pilots on test money, no customer uses
 // it, and it is not ready for real money. Breaks when a text goes back to "on a branch" or "never deployed", names a
 // directory that does not exist, states a count its run record does not hold, or announces a public demo (none exists).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -106,7 +106,7 @@ describe("the product for small companies, in this repository (decision D29, 12 
     const header = flatCode(read("src/vault/sink.ts").split("\nimport ")[0]!);
     expect(header).toMatch(/A sink to the cloud's own store \(R2; the cloud is in cloud\/\) is not built yet/);
     expect(flat(section(read("docs/vault.md"), /^## Not done yet/))).toMatch(/A sink to the cloud's own store \(R2/);
-  });
+  }, 30_000); // it reads every file of the product: 3 s alone, over 5 s beside the other tests
 
   it("the README, llms.txt and after-the-kit.md say where the code is, and every directory they name exists", () => {
     const DIRS = PRODUCT_DIRS;
@@ -122,7 +122,7 @@ describe("the product for small companies, in this repository (decision D29, 12 
     }
   });
 
-  it("says the same four things everywhere: tested against stand-ins, one sandbox run on 10 November, a private hosted preview with no customer, not ready for real money", () => {
+  it("says the same four things everywhere: tested against stand-ins, one sandbox run on 10 November, open to pilots with no customer yet, not ready for real money", () => {
     // llms.txt is served by the site (/llms.txt), whose pages never say "stand-in" (test/site-v4.test.ts): it says "fakes".
     for (const [name, text, tested] of [["README.md", README_SECTION, /tested against stand-ins/], ["llms.txt", LLMS_LINE, /tested offline on fakes of Airwallex and Claude/],
       ["docs/after-the-kit.md", AFTER_KIT, /tested against stand-ins/]] as const) {
@@ -131,16 +131,17 @@ describe("the product for small companies, in this repository (decision D29, 12 
       has(tested);
       has(/10 Nov/);
       has(/docs\/runs\/2026-11-10-platform-e2e\.md|runs\/2026-11-10-platform-e2e\.md/);
-      has(/hosted preview exists but is private \(behind an access key\)/);
-      has(/no customer uses it/);
+      // 22 Dec 2026: app.purseragent.com is public since 16 December (test/claims-true.test.ts holds the sentence).
+      has(/runs at app\.purseragent\.com for pilots, on test money, with no real-money rail/);
+      has(/no customer uses it yet/i);
       has(/not ready for real money/);
     }
     // The cloud's own pages say it too, where they said "not deployed".
     for (const p of ["docs/cloud.md", "docs/go-live.md"]) {
       const t = flat(read(p));
-      expect({ p, preview: /hosted preview exists but is private \(behind an access key\)/.test(t), customer: /no customer uses it/.test(t) }).toEqual({ p, preview: true, customer: true });
+      expect({ p, preview: /runs at app\.purseragent\.com for pilots, on test money/.test(t), customer: /no customer uses it yet/i.test(t) }).toEqual({ p, preview: true, customer: true });
     }
-    expect(flat(RUNBOOK_CLOUD)).toMatch(/hosted preview exists but is private \(behind an access key\)/);
+    expect(flat(RUNBOOK_CLOUD)).toMatch(/runs at app\.purseragent\.com for pilots, on test money/);
     expect(flat(read("docs/cloud.md"))).toMatch(/Not ready for real money/);
     expect(flat(read("docs/go-live.md"))).toMatch(/before real money/);
   });
@@ -178,8 +179,7 @@ describe("the product for small companies, in this repository (decision D29, 12 
     expect(flat(section(cloud, /^## The console/))).toMatch(/first run takes the starter key Purser hands over, makes the owner's passkey/);
     const notDone = flat(section(cloud, /^## Not done yet/));
     for (const re of [/no web app/i, /API-only/i, /beyond the JSON API/i]) expect({ says: String(re), found: re.test(notDone) }).toEqual({ says: String(re), found: false });
-    // 12 Nov (jury check): the public test preview first, then the console's private one.
-    expect(notDone).toMatch(/No production deployment: Purser Cloud runs publicly as a test preview at purser-try[\s\S]*hosted preview exists but is private/);
+    expect(notDone).toMatch(/No real money: Purser Cloud runs at app\.purseragent\.com for pilots[\s\S]*hands-on demo runs at purser-try/);
   });
 
   it("tells the red-team rounds the same way in the README, after-the-kit.md and claims.md: how many, and the one point still open", () => {

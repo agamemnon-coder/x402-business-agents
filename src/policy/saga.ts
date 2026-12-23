@@ -108,12 +108,14 @@ export function moneyActionState(db: DB, proposalId: string, now = new Date()): 
  *
  * `held` (Purser Cloud's engine, src/engine/host.ts resume): why an APPROVED action is not to be begun now, or null.
  * One it names is left as it is and not listed: an approval held on purpose for its Pay step, one in its cancel window,
- * a line of a signed batch. An action EXECUTING is always finished. The runner passes none, so it runs as before.
+ * a line of a signed batch. An action EXECUTING is always finished, unless `notYet` names it: one of which nothing went
+ * anywhere and that may not go on now. The runner passes neither, so it runs as before.
  */
-export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string) => Promise<void>, now = new Date(), held?: (proposalId: string) => string | null): Promise<{ id: string; outcome: string }[]> {
+export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string) => Promise<void>, now = new Date(), held?: (proposalId: string) => string | null, notYet?: (proposalId: string) => boolean): Promise<{ id: string; outcome: string }[]> {
   const ids = (db.prepare("SELECT proposal_id FROM proposals WHERE status = 'EXECUTING' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
   const out: { id: string; outcome: string }[] = [];
   for (const id of ids) {
+    if (notYet?.(id)) continue;
     audit(db, "system", "proposal.resumed", id, { after: "a restart; the executor resumes after its last finished step" }, now);
     resuming.add(db, id);
     try {

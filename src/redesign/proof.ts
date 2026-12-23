@@ -9,7 +9,6 @@ import { KIT_CSS, headHtml } from "./siteKit.js";
 import { CALM_CSS, runsTimelineHtml } from "./partnerKit.js";
 import { AWX_LIVE_CSS, AWX_LIVE_JS, awxLiveHtml } from "./awxLive.js";
 import { VISA_MEETS_ID } from "./visaStory.js";
-import { COUNT_JS } from "./stats.js";
 import { TWO_LOCKS_LOG, airwallexHold } from "../visuals/facts.js";
 import { ownersRun, ownersSteps, type OwnersRun } from "./metalOnchain.js";
 import { SUMMARY_CSS, detailsFold, type SummaryCard } from "./summary.js";
@@ -17,7 +16,6 @@ import { AWX_CALLS_LABEL, SCALE_CSS, scaleBandHtml, scaleFigures, scaleStats, ty
 import { PROOF_RUNS_CSS, PROOF_RUNS_ID, latestVerificationReport, partnerStripHtml, proofRunCount, proofRuns, proofRunsHtml, recordsOf, verifyCalloutHtml } from "./proofRuns.js";
 import { COPY_JS, liveRunCount } from "./runs.js";
 import { VIC3_RUN_FILE, vic3Lead, vic3Run, vic3Summary, type Vic3Record } from "./vic3Run.js";
-import { MOTION_JS } from "../ui/motion.js";
 import { altaWords } from "../ui/formerly.js";
 import { runTimes, runTimesLine } from "./runTimes.js";
 import { REPO_BLOB } from "./metalStory.js";
@@ -46,11 +44,12 @@ import { FLOW_CSS, FLOW_JS, flowHtml } from "./proofFlow.js";
 import { RISKS_CSS, risksHtml } from "./proofRisks.js";
 import { nameBareRecordLinks } from "./linkNames.js";
 import { PROOF_QUESTIONS_CSS, PROOF_QUESTIONS_JS, placeTiles, questionHtml, questionNavHtml, type QExtras, type QuestionId } from "./proofQuestions.js";
-import { PROOF_TOP_CSS, PROOF_WAVE_JS, archHtml, proofHeroHtml } from "./proofArch.js";
+import { PROOF_TOP_CSS, archHtml, proofHeroHtml } from "./proofArch.js";
 import { PROOF_GLASS_CSS } from "./proofGlass.js";
 import { CHAIN_CHECK_CSS, CHAIN_CHECK_JS, CHAIN_CHECK_TITLE, chainCheckHtml, chainChecks } from "./chainCheck.js";
 import { PROOF_CHARTS_CSS, chartHtml, coverageChart, evalChart, liveRunsChart, redTeamChart, refusalsChart } from "./proofCharts.js";
 import { ASSET_VERSIONS, versioned, type VersionedAsset } from "../ui/assetVersions.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 const readJson = <T>(p: string): T => JSON.parse(readFileSync(new URL(`../../${p}`, import.meta.url), "utf8")) as T;
 /** "3 Nov": a record's day, as the run's label writes it. */
@@ -58,41 +57,41 @@ const shortDay = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numer
 
 const CSS = `/* The deep proof, one closed line each (Max, 7 Nov: less text in sight). */
 details.deep { margin-top: 14px; border-top: 1px solid var(--border); }
-details.deep > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+details.deep > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 details.deep > summary::-webkit-details-marker { display: none; }
-details.deep > summary::after { content: "▾"; font-size: 16px; color: var(--accent); } details.deep[open] > summary::after { content: "▴"; }
+details.deep > summary::after { content: "▾"; font-size: 16px; color: var(--text); } details.deep[open] > summary::after { content: "▴"; }
 details.deep h2.sec { display: none; }
-.cnote { margin: 12px 0 0; font-size: 13.5px; color: var(--muted); max-width: 60em; }
-.clink { margin: 14px 0 0; } .clink a { color: var(--accent); font-weight: 650; text-decoration: none; }
+.cnote { margin: 12px 0 0; font-size: 14px; color: var(--muted); max-width: 60em; }
+.clink { margin: 14px 0 0; } .clink a { color: var(--text); font-weight: 600; text-decoration: none; }
 .company { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-width: 60em; }
-.company li { font-size: 17px; line-height: 1.45; border-left: 3px solid var(--accent); padding-left: 12px; }
-.company a { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.company li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--track); padding-left: 12px; }
+.company a { color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
 details.deep section.band { padding: 8px 0 20px; border-top: 0; } details.deep section.band .wrap { padding: 0; } details.deep .sechead { display: none; }
 /* The jury's order (12 Nov): the heading, then the guarantees at once; the partners; the run's label with its numbers. */
 .proofp { padding: 18px 0 24px; }
-.proofp h1 { font-size: clamp(30px, 3vw, 40px); font-weight: 740; letter-spacing: -.02em; margin: 8px 0 6px; }
+.proofp h1 {  font-weight: 600; letter-spacing: -.02em; margin: 8px 0 6px; }
 /* The walkthrough at the top (Max, 14 Nov). */
 .proofp .pwatch { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 18px; }
-.proofp .pwatch a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; font-size: 15px; text-decoration: none; }
+.proofp .pwatch a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--track); background: var(--accent-soft); color: var(--text); font-weight: 600; font-size: 16px; text-decoration: none; }
 .proofp .pwatch a:hover { text-decoration: underline; }
-.proofp .plead { margin: 0 0 18px; font-size: 16.5px; line-height: 1.5; color: var(--muted); max-width: 46em; }
+.proofp .plead { margin: 0 0 18px; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 46em; }
 .proofp .wrap { max-width: 1280px; }
 @media (min-width: 2000px) { .proofp .wrap { max-width: 1680px; } }
 .proofp [id] { scroll-margin-top: 80px; }
 .runline { margin: 26px 0 10px; }
-.split { margin: 0 0 14px; font-size: clamp(17px, 1.8vw, 21px); font-weight: 650; max-width: 46em; }
+.split { margin: 0 0 14px; font-size: 24px; font-weight: 600; max-width: 46em; }
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 900px) { .nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.num { padding: 14px 16px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; transition: border-color .2s; }
-.num:hover { border-color: var(--accent); }
-.num .v { font-size: clamp(30px, 3vw, 40px); font-weight: 780; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
-.num .l { font-size: 15px; font-weight: 650; color: var(--muted); line-height: 1.3; }
-.num .note, .more p.note, .pcard p.note { font-size: 14px; font-weight: 500; color: var(--muted); line-height: 1.35; margin-top: 4px; }
+.num { padding: 14px 16px; text-decoration: none; display: flex; flex-direction: column; gap: 2px; transition: border-color var(--dur) var(--ease); }
+.num:hover { border-color: var(--track); }
+.num .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.num .l { font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.num .note, .more p.note, .pcard p.note { font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; margin-top: 4px; }
 /* The stops by cause, under their figure: one short line each. */
-.num .parts { display: grid; gap: 1px; margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--muted); line-height: 1.35; }
-.num .parts b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.num .parts { display: grid; gap: 1px; margin-top: 6px; font-size: 14px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.num .parts b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .num.claude .v { color: var(--claude); } .num.code .v { color: var(--metal); } .num.awx .v { color: var(--awx); } .num.stop .v { color: var(--bad); }
-h2.sec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 750; margin: 24px 0 10px; }
+h2.sec { font-size: 24px; font-weight: 600; margin: 24px 0 10px; }
 .partners { display: grid; gap: 10px; align-items: start; }
 @media (min-width: 900px) { .partners { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* A partner card, closed: its name, its strongest claim as its one link, and the fold's header in the name's row. */
@@ -100,49 +99,48 @@ h2.sec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 750; margin: 24px 0 1
 .pcard .ph { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .pcard .ph .logo { height: 30px; padding: 0 10px; }
 .pcard .ph .logo + h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.pcard .ph h3 { font-size: 19px; }
-.noend { display: block; font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.pcard .ph h3 { font-size: 18px; }
+.noend { display: block; font-size: 14px; color: var(--muted); margin: 6px 0 0; }
 /* The card's main claim reads as a link, the same on all three cards (review 12 Nov): the accent colour, an accent underline. */
-.pcard > ul.lead a.c { font-size: 16.5px; color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.pcard > ul.lead a.c:hover { text-decoration-color: var(--accent); }
-.pcard .what { font-size: 16.5px; }
+.pcard > ul.lead a.c { font-size: 16px; }
+.pcard .what { font-size: 16px; }
 .pcard > details.fold { border-top: 0; padding-top: 0; }
-.pcard > details.fold > summary { position: absolute; top: 6px; right: 14px; min-height: 44px; font-size: 15px; }
+.pcard > details.fold > summary { position: absolute; top: 6px; right: 14px; min-height: 44px; font-size: 16px; }
 .pcard > details.fold[open] { border-top: 1px solid var(--border); margin-top: 6px; padding-bottom: 2px; }
 .pcard > details.fold > :not(summary) { margin: 10px 0 0; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; }
-.fact { font: 650 14px/1.35 Inter, system-ui, sans-serif; padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--text); }
+.fact { font: 600 14px/1.35 var(--font); padding: 4px 10px; border-radius: 999px; background: var(--sunken); color: var(--text); }
 .fact b { font-variant-numeric: tabular-nums; }
 .logo { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1px solid var(--border); flex: none; }
 .logo.dark { background: #191919; border-color: #191919; } .logo img { display: block; height: 15px; width: auto; }
-.logo.tname { font-weight: 700; font-size: 15px; color: #111827; }
-.logo.txt { background: var(--surface); color: var(--text); font-weight: 750; font-size: 14px; white-space: nowrap; }
+.logo.tname { font-weight: 600; font-size: 16px; color: #111827; }
+.logo.txt { background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }
 details.fold { border-top: 1px solid var(--border); padding-top: 6px; }
-details.fold > summary { cursor: pointer; font-weight: 650; font-size: 15.5px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
+details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "▾"; font-size: 14px; }
 details.fold[open] > summary::after { content: "▴"; }
 ul.pl { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 8px; }
-ul.pl li { font-size: 15.5px; line-height: 1.45; border-left: 3px solid var(--border); padding-left: 11px; overflow-wrap: anywhere; }
-ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--accent); }
+ul.pl li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }
+ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--track); }
 ul.pl small { display: block; color: var(--faint); font-size: 14px; }
-ul.pl code { font: 600 14.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+ul.pl code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
-a.pf { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 15px; }
-.claim { margin: 0; font-size: 15.5px; line-height: 1.5; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; }
-.open { font-size: 15px; font-weight: 650; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+a.pf { color: var(--text); font-weight: 600; text-decoration: none; font-size: 16px; }
+.claim { margin: 0; font-size: 16px; line-height: 1.5; border-left: 1px solid var(--track); padding: 4px 0 4px 12px; }
+.open { font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 .more { display: grid; gap: 12px; }
 @media (min-width: 900px) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .more .card { padding: 16px 20px; scroll-margin-top: 80px; display: grid; gap: 6px; align-content: start; }
 .more h3 { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }
-.more h3 .n { font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; flex: none; }
-.more p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.more h3 .n { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; flex: none; }
+.more p { margin: 0; color: var(--muted); font-size: 16px; }
 /* The archive, its own closed line: one link a row. */
 #archive ul.pl { margin: 4px 4px 16px; gap: 0; } #archive ul.pl li { border-left: 0; padding-left: 0; }
 #archive ul.pl a.pf { display: flex; align-items: center; min-height: 44px; padding-block: 0; }
 /* The utility links, last: one quiet row. */
 .util { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
-.util .open { color: var(--muted); font-weight: 600; min-height: 44px; } .util .open:hover { color: var(--accent); }
+.util .open { color: var(--muted); font-weight: 600; min-height: 44px; } .util .open:hover { color: var(--text); }
 ${READBACK_CSS}
 ${AIRI_CSS}
 ${LEAD_CSS}
@@ -446,14 +444,13 @@ export function stopBreakdown(st: StopStory): { value: number; label: string }[]
 /** The finish (Max, 10 Nov: "same level as the homepage"): the run's label as a clear honest tag, each figure with its
  * colour as a top line, the partner cards lifting on hover, the folds as clear rows. Style only; no words change. */
 const POLISH = `
-.runline .pill.run { background: color-mix(in srgb, var(--awx) 12%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--awx) 40%, var(--border)); font-weight: 650; }
+.runline .pill.run { background: color-mix(in srgb, var(--awx) 12%, var(--surface)); color: var(--text); border: 1px solid color-mix(in srgb, var(--awx) 40%, var(--border)); font-weight: 600; }
 .runline .pill.run .i { color: var(--awx); }
-.nums .num { position: relative; overflow: hidden; border-radius: 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--sunken) 60%, var(--surface)), var(--surface) 70%); transition: border-color .2s ease-out, transform .2s ease-out; }
+.nums .num { position: relative; overflow: hidden; border-radius: 18px; background: var(--card); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .nums .num::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--text); opacity: .7; }
 .nums .num.claude::before { background: var(--claude); } .nums .num.code::before { background: var(--metal); } .nums .num.awx::before { background: var(--awx); } .nums .num.stop::before { background: var(--bad); }
-.nums .num:hover { transform: translateY(-2px); }
-.partners .pcard { transition: border-color .2s ease-out, transform .2s ease-out; }
-.partners .pcard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); transform: translateY(-2px); }
+.partners .pcard { transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.partners .pcard:hover { border-color: var(--track); }
 .facts .fact { border: 1px solid var(--border); }
 details.deep > summary { padding: 0 4px; border-radius: 12px; }
 details.deep > summary:hover { background: var(--sunken); }
@@ -536,7 +533,7 @@ export const VERIFY_COMMANDS: readonly { cmd: string; what: string }[] = [
   { cmd: "verify-all", what: "recomputes the site's figures from the records; reads the linked Alta transactions" },
   { cmd: "verify-approval", what: "checks the owner's passkey approval offline" },
   { cmd: "verify-bundle", what: "checks a /try proof file offline" },
-  { cmd: "verify-anchor", what: "recomputes the sealed head and compares it with Alta" },
+  { cmd: "verify-anchor", what: "recomputes the sealed head and asks Alta for its transaction, which its testnet no longer returns" },
   { cmd: "proof:index", what: "lists every figure on this page with its record" },
 ];
 export function commandsHtml(): string {
@@ -549,10 +546,10 @@ export function commandsHtml(): string {
 const pkgScriptsOf = (): Record<string, string> => { try { return (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return {}; } };
 const COMMANDS_CSS = `
 .pcmds { margin: 16px 0 6px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
-.pcmds h3 { font-size: 16px; font-weight: 720; margin: 0 0 8px; }
+.pcmds h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
 .pcmds ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.pcmds li { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); gap: 2px 14px; align-items: baseline; font-size: 15px; line-height: 1.45; }
-.pcmds code { font: 600 14.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.pcmds li { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); gap: 2px 14px; align-items: baseline; font-size: 16px; line-height: 1.45; }
+.pcmds code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 .pcmds span { color: var(--muted); }
 @media (max-width: 640px) { .pcmds li { grid-template-columns: minmax(0, 1fr); } }
 .pq-band { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; }
@@ -560,9 +557,9 @@ const COMMANDS_CSS = `
 .pq-band ul.scale[data-look="strip"] { display: flex; flex-wrap: wrap; margin: 0; overflow: visible; border: 0; background: none; gap: 8px; }
 .pq-band ul.scale[data-look="strip"] li { border: 0; }
 .pq-band ul.scale[data-look="strip"] a { flex-direction: row; align-items: baseline; gap: 8px; padding: 8px 14px; min-height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.pq-band ul.scale[data-look="strip"] b { font-size: 22px; }
+.pq-band ul.scale[data-look="strip"] b { font-size: 24px; }
 .pq-band ul.scale[data-look="strip"] small { font-size: 14px; }
-.pq-old { margin: 8px 0 14px; } .pq-old > h3 { font-size: 16px; font-weight: 720; margin: 6px 0 8px; }
+.pq-old { margin: 8px 0 14px; } .pq-old > h3 { font-size: 16px; font-weight: 600; margin: 6px 0 8px; }
 /* The card-cent card's ids (src/redesign/cardCent.ts), read at 14 px on /proof like every line in a card. */
 .proofp ul.awc small { font-size: 14px; }
 `;
@@ -580,10 +577,10 @@ ul.sumc[data-look="metric"] { grid-template-columns: repeat(4, minmax(0, 1fr)); 
 @media (max-width: 1000px) { ul.sumc[data-look="metric"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { ul.sumc[data-look="metric"] { grid-template-columns: 1fr; grid-auto-rows: auto; } }
 ul.sumc[data-look="metric"] a { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 18px 18px 16px; border-radius: 14px; }
-ul.sumc[data-look="metric"] .sc-f { font-size: 26px; font-weight: 720; letter-spacing: -.02em; }
-ul.sumc[data-look="metric"] .sc-t { font-size: 15px; font-weight: 650; line-height: 1.3; }
-ul.sumc[data-look="metric"] small { margin: 0; flex: 1; font-size: 13.5px; line-height: 1.45; }
-ul.sumc[data-look="metric"] .sc-l { margin-top: 8px; font-size: 13.5px; font-weight: 650; color: var(--accent); }
+ul.sumc[data-look="metric"] .sc-f { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+ul.sumc[data-look="metric"] .sc-t { font-size: 16px; font-weight: 600; line-height: 1.3; }
+ul.sumc[data-look="metric"] small { margin: 0; flex: 1; font-size: 14px; line-height: 1.45; }
+ul.sumc[data-look="metric"] .sc-l { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
 ul.sumc[data-look="metric"] a:hover .sc-l, ul.sumc[data-look="metric"] a:focus-visible .sc-l { text-decoration: underline; }
 `;
 
@@ -646,11 +643,11 @@ export function proofFactsHtml(facts: ProofFact[] = proofFacts()): string {
 
 const PFACTS_CSS = `
 .pfacts { margin: 14px 0 22px; }
-.pfacts h2 { font-size: 20px; font-weight: 720; margin: 0 0 10px; }
+.pfacts h2 { font-size: 18px; font-weight: 600; margin: 0 0 10px; }
 .pfacts ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 1100px) { .pfacts ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .pfacts ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pfacts li:last-child { grid-column: 1 / -1; } }
-.pfacts li { --pc: var(--accent); --ps: var(--accent-soft); min-width: 0; }
+.pfacts li { --pc: var(--muted); --ps: var(--accent-soft); min-width: 0; }
 .pfacts li.awx { --pc: var(--awx); --ps: var(--awx-soft); }
 .pfacts li.metal { --pc: var(--metal); --ps: var(--metal-soft); }
 .pfacts li.claude { --pc: var(--claude); --ps: var(--claude-soft); }
@@ -658,10 +655,10 @@ const PFACTS_CSS = `
 .pfacts a { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 44px; padding: 14px 14px 12px; border: 1px solid var(--border); border-top: 3px solid var(--pc); border-radius: 14px; background: var(--surface); color: inherit; text-decoration: none; }
 .pfacts a:hover, .pfacts a:focus-visible { border-color: var(--pc); }
 .pfacts .pf-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--ps); color: var(--pc); }
-.pfacts .pf-fig { font-size: 26px; line-height: 1.1; font-weight: 760; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pfacts .pf-fig { font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pfacts .pf-t { font-size: 14px; line-height: 1.4; color: var(--muted); flex: 1; }
-.pfacts .pf-l { font-size: 13px; font-weight: 650; color: var(--pc); }
-@media (max-width: 420px) { .pfacts a { padding: 12px 12px 10px; } .pfacts .pf-fig { font-size: 22px; } .pfacts .pf-t { font-size: 13.5px; } }
+.pfacts .pf-l { font-size: 14px; font-weight: 600; color: var(--pc); }
+@media (max-width: 420px) { .pfacts a { padding: 12px 12px 10px; } .pfacts .pf-fig { font-size: 24px; } .pfacts .pf-t { font-size: 14px; } }
 `;
 
 export function proofPage(run: AgentRun = agentRun()): string {
@@ -707,7 +704,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
       charts: [chartHtml(liveRunsChart(groups, recordsOf(groups.flatMap((g) => g.runs)).split(" ").filter(Boolean)))],
       folds: [
         detailsFold("runs-fold", "Every live run, by partner", `${partnerStripHtml(undefined, liveRunCount())}
-  <p class="pawx" data-rec="${esc(LIVE_FX_RECORD)}"><a href="try">${esc(AWX_LIVE_LINE)}</a></p>
+  <p class="pawx" data-rec="${esc(LIVE_FX_RECORD)}"><a href="/try/full">${esc(AWX_LIVE_LINE)}</a></p>
   ${proofRunsHtml()}
   ${awxLiveHtml()}`),
         detailsFold("details", "Each partner's strongest proof", `<h2 class="sec">The partners</h2>${partnerCards(run)}
@@ -760,7 +757,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a><a class="promo" href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(PROMO_LINK)}&nbsp;↗</a></p>`)}
   <div class="wrap">
   ${flowHtml(wall)}
-  <section class="sk-sec" id="run-timeline" aria-labelledby="run-timeline-h">${headHtml("The latest live runs", "Run by run, on record", "", "run-timeline-h")}${runsTimelineHtml(null, { label: "The six latest live runs, oldest first, each with its record", max: 6, brief: true })}</section>
+  <section class="sk-sec" id="run-timeline" aria-labelledby="run-timeline-h">${headHtml("Run by run, on record", "", "run-timeline-h")}${runsTimelineHtml(null, { label: "The six latest live runs, oldest first, each with its record", max: 6, brief: true })}</section>
   ${risksHtml()}
   ${archHtml(wall)}
   ${questionNavHtml()}
@@ -774,7 +771,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // No footer link to /visa since 12 Nov (before: "Extra, not an award entry", jury review, 6 Nov, #7): Visa is a
   // section of its own now ("Built on", the Airi run's fold); Home drops it too.
   return page({
-    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS + PROOF_GLASS_CSS + KIT_CSS + CALM_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${PROOF_WAVE_JS}\n${VERIFY_TERMS_JS}\n${MOTION_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false, flow: { invite: "business#pilot" },
+    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS + PROOF_GLASS_CSS + KIT_CSS + CALM_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${VERIFY_TERMS_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false, invite: PILOT_PATH,
     source: `Source: ${run.file} (${run.name}) and the run records in docs/runs and docs/evals.`,
   });
 }

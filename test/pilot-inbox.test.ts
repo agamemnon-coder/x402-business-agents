@@ -9,6 +9,7 @@ import { PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_TEST_NOTICE_PATH }
 import { noticeRequest, type Notice } from "../src/ops/uptime.js";
 import { inboxPage, INBOX_PATH } from "../src/ops/inboxPage.js";
 import { INBOX_CSP, INBOX_PAGE } from "../src/servers/dashboard.js";
+import { GROWTH_JS } from "../src/ops/inboxGrowth.js";
 
 const BASE = "https://kit11.example.workers.dev";
 const TOKEN = "relay-token-for-tests";
@@ -24,13 +25,14 @@ type Listed = { requests: { reference: string; email: string; status: string; st
 const NOTICE: Notice = { id: "pilot:PX-1", key: "pilot", kind: "info", at: "2026-12-14T09:00:00.000Z", subject: "New pilot request PX-1", text: "Ada Jansen <ada@northwind.example>" };
 
 describe("the owner's inbox key", () => {
-  it("opens the requests, as the relay token does", async () => {
+  it("opens the requests; the relay token no longer does once there is one, and does without", async () => {
     const d = desk(INBOX);
     await post(d);
     const r = await read(d, INBOX);
     expect(r.status).toBe(200);
     expect(((await r.json()) as { requests: { email: string }[] }).requests.map((x) => x.email)).toEqual([GOOD.email]);
-    expect((await read(d, TOKEN)).status).toBe(200);
+    expect((await read(d, TOKEN)).status).toBe(401);
+    expect((await read(desk(), TOKEN)).status).toBe(200);
   });
 
   it("refuses a wrong key, no key, and an inbox key shorter than the minimum (it opens nothing)", async () => {
@@ -98,12 +100,23 @@ describe("/inbox", () => {
     expect(INBOX_PAGE).toContain('api("/api/pilot-requests/test", { method: "POST" })');
     expect(INBOX_PAGE).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write|eval\(|new Function/);
     // The key is a password field, kept in this tab only: sessionStorage, never localStorage (which keeps only the time
-    // of the last look and the alerts switch).
+    // of the last look, the alerts switch and the language).
     expect(INBOX_PAGE).toContain('type="password" id="ib-key"');
     expect(INBOX_PAGE).toContain("sessionStorage.setItem(KEY, key)");
     expect(INBOX_PAGE).not.toMatch(/localStorage\.setItem\(KEY/);
     expect([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1])).toEqual(expect.arrayContaining(["SEEN", "ALERTS"]));
-    expect(new Set([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1]))).toEqual(new Set(["SEEN", "ALERTS"]));
+    expect(new Set([...INBOX_PAGE.matchAll(/localStorage\.setItem\((\w+)/g)].map((m) => m[1]))).toEqual(new Set(["SEEN", "ALERTS", "LANG"]));
+  });
+
+  it("has the Growth tab: buttons to copy and to say it was sent, never one that sends, and Copy only on a draft the Worker calls ready", () => {
+    expect(INBOX_PAGE).toContain('"/api/growth"');
+    expect(GROWTH_JS).toContain('s.seal_key_missing ? "Set PILOT_SEAL_KEY first. Leads are stored only sealed."');
+    expect(INBOX_PAGE).toContain("I sent this");
+    expect(INBOX_PAGE).toMatch(/copy = d\.ready \? gwB\("Copy"/);
+    const buttons = [...INBOX_PAGE.matchAll(/gwB\("([^"]+)"/g)].map((m) => m[1]!);
+    expect(buttons.length).toBeGreaterThan(10);
+    expect(buttons.filter((b) => /^(send|post|e-?mail|publish)\b/i.test(b))).toEqual([]);
+    expect(GROWTH_JS).not.toMatch(/mailto:|linkedin\.com/i);
   });
 
   it("has the owner's tools: status tabs, search, CSV with the formula guard, the test notice and desktop alerts", () => {
@@ -132,7 +145,7 @@ describe("the owner's status for each request", () => {
       expect([listed.requests[0]!.status, listed.counts[status]]).toEqual([status, 1]);
     }
     // The relay token marks too.
-    expect((await mark(d, TOKEN, { reference: ref, status: "done" })).status).toBe(200);
+    expect((await mark(d, INBOX, { reference: ref, status: "done" })).status).toBe(200);
   });
 
   it("refuses a wrong key (and counts it), a status it does not know, another field, a reference not stored and a body that is not JSON", async () => {

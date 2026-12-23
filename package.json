@@ -61,6 +61,7 @@
     "readme:strip": "tsx scripts/readme-proof-strip.ts",
     "readme:demo": "tsx scripts/readme-demo-svg.ts",
     "readme:visuals": "tsx scripts/readme-visuals.ts",
+    "pages": "tsx scripts/pages.ts",
     "test-count": "tsx scripts/test-count.ts",
     "site:check": "tsx scripts/site-check.ts",
     "site:quality": "tsx scripts/site-quality.ts",
@@ -389,7 +390,11 @@
     "scorecard": "tsx src/cli/scorecard.ts",
     "voice-takes": "tsx src/cli/voiceTakes.ts",
     "social:github": "tsx scripts/social-github.ts",
+    "deadlines": "tsx scripts/company-deadlines.ts",
+    "innovationhub": "tsx scripts/innovationhub.ts",
+    "company:answers": "tsx scripts/company-answers.ts",
     "ct-watch": "tsx src/ops/ctWatch.ts",
+    "cloud:oauth-check": "tsx cloud/scripts/oauthCheck.ts",
     "cloud:mail-route": "tsx scripts/cloud-mail-route.ts"
   },
   "dependencies": {

@@ -19,7 +19,7 @@ import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
-import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS } from "../../../src/policy/companyDefaults.js";
+import { applyCompanyDefaults, CLOUD_COMPANY_DEFAULTS, companyDefaultsFor, isDemoCompany, TEST_RUN_DEFAULTS, TRIAL_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
@@ -36,8 +36,11 @@ import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/stand
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
 // About 5.5 KB gzipped in the Worker's bundle (test/cloud-engine-bundle.test.ts; test/cloud-task-mandates.test.ts).
 import "../../../src/policy/taskMandates.js";
-import { sqlBlobs } from "../blobsSql.js";
-import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
+import { useLedgerSeal } from "../../../src/db/ledgerSeal.js";
+import { cloudBlobs, type FileStoreEnv } from "../sealedFiles.js";
+import { useSealingKeys, type SealingEnv } from "../sealingEnv.js";
+import { d1Sql, type D1Like } from "../store.js";
+import { engineFiles, withEngineFiles } from "./fileKey.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
@@ -45,11 +48,12 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
+import { reapplyKeptFreezes } from "./freezesKept.js";
+import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
 import { resendEmail } from "../alerts.js";
-import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
@@ -58,22 +62,26 @@ import { airwallexActions, type ActNote, type ActStore } from "../../../src/engi
 import type { GatewayPort } from "../../../src/airwallex/gateway.js";
 import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
-import { wireAirwallex } from "./awxWire.js";
+import { companyStop, wireAirwallex } from "./awxWire.js";
+import { filedRegister } from "./filedPayouts.js";
+import { closedWords } from "./closedCompany.js";
+import { pilotOver } from "../pilotWindow.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
 import { halted } from "../../../src/policy/rules.js";
-import { railStop } from "../../../src/policy/emergencyStop.js";
 import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 import { isTestIban } from "../../../src/config/testIbans.js";
 import { companyMode } from "../pilot.js";
+import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
+import { openableCompany } from "./openable.js";
 
-/** What the host needs of the object: its storage. */
-export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
+/** What the host needs of the object: its storage (sync: the writes so far are on disk; absent in tests' storage). */
+export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
-/** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
-export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv {
-  DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+/** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them; encrypted, both, under the company's key (../sealedFiles.ts), with the Worker's own secrets for it (../sealingEnv.ts). */
+export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEnv, SealingEnv {
+  DB: D1Like; RP_ID: string; ORIGIN: string;
   /** The Worker's static files: the committed sanctions list is taken from there after a deploy (./sanctionsLoad.ts). */
   ASSETS?: { fetch(req: Request): Promise<Response> };
   /**
@@ -143,8 +151,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
-  const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
-  if (!company) throw new Error("no such company");
+  // The keys files are encrypted with at rest: this object is an isolate of its own, so the Worker's own setting is not here.
+  await useSealingKeys(env, sql).ready();
+  // A closed company, or a test company past its time or swept, opens no engine (./openable.ts; money-path re-review M3).
+  const company = await openableCompany(sql, tenantId, new Date());
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
@@ -170,18 +180,23 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
   const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
-  useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
     set: (key: string, value: string): void => { storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value); },
   };
+  // 22 Dec 2026: the documents it keeps, and the text read from them, encrypted under the company's file key (./fileKey.ts),
+  // which is fetched before each action; without it no document is filed, and none that is encrypted opens.
+  const companyFiles = engineFiles({ storage, sql, tenantId, state, production: env.DEPLOYMENT === "production", plainRefused: env.PURSER_PLAIN_FILES_REFUSED === "1" });
+  useDocStore(db, companyFiles.docs);
+  useLedgerSeal(db, companyFiles.seal);
+  await companyFiles.enter();
   // The stand-in bank: the one this object kept, when it has been here before; kept as it acts (2 Dec), so an object
   // that dies inside a payment comes back with the bank that did what the ledger recorded, as a bank outside would.
   const bankStore = { load: () => state.get("bank"), save: (text: string) => state.set("bank", text) };
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
-  const blobs = env.DOCS ? r2Blobs(env.DOCS) : sqlBlobs(sql);
+  const blobs = cloudBlobs(env, sql);
   const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
@@ -200,10 +215,14 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     : null;
   const rail = fx ? fx.rail : bank;
   storage.sql.exec(PAYOUT_NOTES);
-  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_");
+  // A trial (../try/pilotFiveCompany.ts) is read once here: its options below, and no Airwallex sandbox transfer of its
+  // test copies (money-path review, L6: a trial's data stays where its erasure reaches; the simulated bank pays it).
+  const pilotFive = await pilotFiveEngineOptions(sql, tenantId, TRIAL_DEFAULTS);
+  const payoutOn = !!env.AWX_FX && tenantId.startsWith("t_try_") && !("maxDocuments" in pilotFive);
   const payoutKit = {
     company: tenantId, source: env.AWX_FX ?? null, db,
-    allowed: async () => on(await readSwitches(sql), "awx_payout"),
+    // A trial is never allowed, whatever the switch says (re-review: by name, not only by payoutOn below).
+    allowed: async () => !("maxDocuments" in pilotFive) && on(await readSwitches(sql), "awx_payout"),
     // The company's emergency stop, asked last before the sandbox is asked (src/policy/emergencyStop.ts).
     stopped: () => halted(db),
     keep: {
@@ -218,8 +237,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // The simulated side is /try's quoting bank when it has one (./liveFx.ts), else the stand-in itself.
   const actStore = doActStore(storage);
   const guard = cloudGuard({ sql: d1Sql(env.DB), tenantId, gateway: !!env.AWX_GATEWAY });
-  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts).
-  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: railStop(db) });
+  // The emergency stop is asked at the rail too, immediately before every create at either bank (src/policy/emergencyStop.ts),
+  // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
+  // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
+  const over = () => pilotOver(sql, tenantId, new Date());
+  const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over()), filed: { ...filedRegister(sql, tenantId), over } });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
@@ -229,7 +251,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const sandbox = (await companyMode(sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};
   const host = new EngineHost({
     ...sandbox,
-    db, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
+    // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
+    planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
+    db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     ...withClaude(env, sql, tenantId),
@@ -243,10 +267,17 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
     notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
+    // The pilot in 5 minutes (../try/pilotFiveCompany.ts), last so it wins: its document cap, no seeded history, the
+    // visitor's own limit, and a real company's "require Face ID and a post-quantum key".
+    ...pilotFive,
   });
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
   const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
+  // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
+  const keptStops = await reapplyKeptStops({ db, sql, tenantId });
+  // And so does every payee Sentinel Guard froze (./freezesKept.ts).
+  await reapplyKeptFreezes({ db, sql, tenantId });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -274,26 +305,30 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via) => withAlonePayout(await kept(acts.propose(invoiceId, via)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
-    passkeyStart: async (rp, add) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined),
+    passkeyStart: async (rp, add, by) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
     passkeyFinish: async (a) => host.passkeyFinish(a),
-    securityKeyStart: async (a) => host.securityKeyStart({ label: a.label, ...(a.rp && rpAllowed(a.rp, own) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
+    securityKeyStart: async (a) => host.securityKeyStart({ label: a.label, person: a.person, ...(a.rp && rpAllowed(a.rp, own) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
     securityKeyFinish: async (a) => host.securityKeyFinish(a),
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
+    paymentStop: async (a) => host.paymentStop(a),
+    paymentStart: async (by, byId) => host.paymentStart(by, byId),
     approve: async (a) => kept(acts.approve(a)),
     securitySettings: async () => host.securitySettings(),
     moneySlo: async (d) => host.moneySlo(d),
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
-    retry: async (proposalId) => kept(acts.retry(proposalId)),
+    retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
+    guardFreeze: async (a) => host.guardFreeze(a),
+    guardFrozen: async () => host.guardFrozen(),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
@@ -318,14 +353,28 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     pqLegRecoveryCancel: async (a) => host.pqLegRecoveryCancel(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
-    clearHold: async (id) => host.clearHold(id),
-    rejectHold: async (id) => host.rejectHold(id),
+    clearHold: async (id, twins) => host.clearHold(id, twins),
+    rejectHold: async (id, credential) => host.rejectHold(id, credential),
+    rejectInvoice: async (a) => host.rejectInvoice(a),
+    rejectionFrees: async (id) => host.rejectionFrees(id),
+    releaseCopyMatch: async (a) => host.releaseCopyMatch(a),
+    // The clerk who corrects an invoice may not start a sync: the read model is fed here, so the page shows it at once.
+    correctInvoice: async (a) => { const r = await host.correctInvoice(a); if (r.ok) await kept(host.sync()); return r; },
+    readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
+    askPayeeBank: async (a) => host.askPayeeBank(a),
+    payees: async () => host.payees(),
     negotiated: async (r, f) => host.negotiated(r, f),
     agreed: async (x, f) => host.agreed(x, f),
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
-    fileSandbox: async (doc, inbox) => host.fileSandbox(doc, inbox),
+    fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
+    sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
+    readFiled: async (sha) => host.readFiled(sha),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
+    doNotPay: async (a) => host.doNotPay(a),
+    clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
+    releaseDebit: async (a) => host.releaseDebit(a),
+    practiceCopy: async (id, by) => host.practiceCopy(id, by),
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).
     terms: async (id) => {
@@ -350,16 +399,23 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
-    bankFile: async (id) => host.bankFile(id),
+    bankFile: async (id, by) => host.bankFile(id, by),
+    ownBankFlags: async (id, answer) => host.ownBankFlags(id, answer),
+    clearOwnBankCheck: async (a) => host.clearOwnBankCheck(a),
+    ownAccount: async () => host.ownAccount(),
+    setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),
-    importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
+    importBankStatement: async (xml, by, onlyWithFile) => host.importBankStatement(xml, by, onlyWithFile),
     keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     callbacks: async () => host.callbacks(),
     callbackContactAdd: async (a) => host.callbackContactAdd(a),
+    callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
+    callbackContactExport: async (id) => host.callbackContactExport(id),
+    callbackContactErase: async (a) => host.callbackContactErase(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
@@ -372,6 +428,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
+    // The PDFs a busy isolate did not get to (22 Dec 2026), then where the payments stand and the read model, as after an upload.
+    readAgain: async () => { if (await host.readAgain({ keep: async () => { await ctx.storage.sync?.(); } })) await kept(host.sync()); },
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
   }, checkpoints), { db, sql, tenantId, state });
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
@@ -379,8 +437,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
   // And after each action, any revocation it made is mirrored to D1 before it answers (fail closed when D1 refuses).
   // Every action, the resume and the reconciliation run after the sanctions list in force was checked (./sanctionsLoad.ts).
-  const screened = withSanctionsList(restart, sanctions);
-  return { api: withSanctionsList(canaryReporting(revocationMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable() };
+  // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
+  await companyFiles.leave();
+  const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

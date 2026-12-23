@@ -1,13 +1,14 @@
 // A dev test proposal: approvable like any other, and its "execution" only records that nothing moved.
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeDevTest, proposeDevTest } from "../src/executors/devTest.js";
 import { decide } from "../src/policy/approvals.js";
 
 describe("dev test proposal", () => {
   it("is labelled as a dev test, and executing it moves nothing", () => {
     const t0 = new Date("2026-10-29T10:00:00Z");
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposeDevTest(db, t0);
     const terms = JSON.parse(p.terms_json) as Record<string, string>;
     expect(terms).toMatchObject({ kind: "dev_test", label: "DEV TEST: moves no money", expires_at: "2026-10-29T10:30:00Z" });

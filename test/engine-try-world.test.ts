@@ -156,6 +156,26 @@ describe("the agent's limit to pay alone (EUR 500.00 in a test company)", () => 
     expect((b.json as unknown as Paid).proposal.status).toBe("PENDING_APPROVAL");
   });
 
+  // 22 Dec 2026 (claims review, money path): what someone outside files is never paid alone, however far within the
+  // limit. A key on the API (here), an AI's ask (test/headless.test.ts), every line of a batch (test/cloud-engine-host-walk.test.ts).
+  it("refused: a key's Pay within the limit is filed for the CFO, never paid alone", async () => {
+    const s = await visitor();
+    const tenantId = (await c.env.sql.first<{ tenant_id: string }>("SELECT tenant_id FROM try_companies ORDER BY created_at DESC, rowid DESC LIMIT 1"))!.tenant_id;
+    const { newApiKey } = await import("../cloud/src/auth.js");
+    const { TenantDb } = await import("../cloud/src/tenant.js");
+    const user = (await c.env.sql.first<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? LIMIT 1", [tenantId]))!.id;
+    const owner = { tenantId, kind: "session", principal: user, scopes: new Set(["read", "propose", "approve", "admin"]), role: "owner", user } as never;
+    const key = (await newApiKey(new TenantDb(c.env.sql, tenantId), { name: "an agent", scopes: ["read", "propose"], caller: owner, now: new Date() })).key;
+    const up = await c.req("POST", "/v1/engine/compose", { key: s, body: typed({ invoice_no: "BTX-9200", amount: "120.00" }) });
+    const id = (up.json as unknown as Upload).invoice!.id;
+    const p = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key });
+    expect(p.status, JSON.stringify(p.json)).toBe(200);
+    expect((p.json as unknown as Paid).alone).toBeUndefined();
+    expect((p.json as unknown as Paid).proposal.status).toBe("PENDING_APPROVAL");
+    const ev = (await c.req("GET", "/v1/engine/events?after=0&limit=200", { key: s })).json.items as { event: string }[];
+    expect(ev.some((e) => e.event === "proposal.within_limit" || e.event === "transfer.created")).toBe(false);
+  });
+
   // 19 Nov (adversarial eval v2): what code's screen flags holds the invoice for a person, below the limit too (it went
   // on to the CFO before); the agent never pays it alone either way.
   it("a written invoice within the limit with an instruction hidden in its note is held for a person: Pay is refused, never paid alone", async () => {

@@ -30,21 +30,21 @@ export const FACTS = {
   },
   claims: {
     // docs/claims.md itself: its tables' rows, its tables, the opening table's rows; docs/demo/main-run.json.
-    rows: 282, tables: 15, openingRows: 13, lastChecked: "26 Nov 2026",
+    rows: 284, tables: 15, openingRows: 13, lastChecked: "26 Nov 2026",
     example: { alone: 87, alta: 86, card: 1 },
   },
   enterprise: {
     // cloud/src/claude/mcp.ts READ_TOOLS and toolsFor; cloud/src/consoleShell.ts SHELL_WORDS.en; docs/cloud.md's alerts.
-    readTools: 15, proposeTools: 2, groups: ["Overview", "Money", "Agents", "Rails", "Pilot", "Security"], alerts: ["e-mail", "Slack", "Teams"],
+    readTools: 15, proposeTools: 2, groups: ["Home", "Money", "Agents", "Security", "Connect"], alerts: ["e-mail", "Slack", "Teams"],
   },
   goLive: {
     // docs/go-live.md's own table: its rows by status.
-    items: 19, done: 6, doneNotExercised: 1, partly: 8, open: 4,
+    items: 19, done: 5, doneNotExercised: 1, partly: 9, open: 4,
     openItems: [
-      ["WAF and edge rate limits", "Max (Cloudflare dashboard)"],
-      ["Airwallex production account", "Max"],
-      ["Domain, Email Routing, SPF / DKIM / DMARC", "Max (domain); code checks after"],
-      ["Platform on-behalf-of through a Purser-held service", "Code, then Max (keys)"],
+      ["WAF and edge rate limits", "the owner (Cloudflare dashboard)"],
+      ["Airwallex production account", "the owner"],
+      ["Domain, Email Routing, SPF / DKIM / DMARC", "the owner (domain); code checks after"],
+      ["Platform on-behalf-of through a Purser-held service", "code, then the owner (keys)"],
     ] as [string, string][],
   },
 } as const;
@@ -159,11 +159,12 @@ ${foot(c, fy + 92, "A public test preview: test companies · test money only")}`
   return frame(c, 640, fy + 114, `What a finance team gets in Purser Cloud: 1, your AI connects over MCP with ${E.readTools} read tools, and ${E.proposeTools} more for a token made to propose; no tool approves or pays; 2, a company in Purser Cloud has a console (${E.groups.join(", ")}) and agents that act only through a fixed set of tools that code checks; 3, the CFO's passkey approves each payment on its exact terms and steps up on sensitive settings. Approval alerts by ${E.alerts.join(", ")} never carry anything that approves; built and tested with stand-ins, not sent live yet. A public test preview, test money only.`, body);
 }
 
-const AMBER = { dark: "#f5b544", light: "#a85d00" } as const;
+/** Neither done nor open: a quiet slate, so that red stays for what is open. */
+const PARTLY = { dark: "#8fa5b4", light: "#566a7a" } as const;
 
 /** docs/go-live.md: the items by status (its pie chart's counts) and the open ones with who does them. */
 export function goLiveSvg(theme: Theme): string {
-  const c = C[theme], amber = AMBER[theme];
+  const c = C[theme], amber = PARTLY[theme];
   const segs: [number, string, string][] = [[G.done, c.ok, "Done"], [G.doneNotExercised, c.ok, "Done, not exercised"], [G.partly, amber, "Partly"], [G.open, c.bad, "Open"]];
   const bx = 30, bw = 580, by = 104;
   let x = bx;

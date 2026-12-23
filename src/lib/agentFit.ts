@@ -60,7 +60,7 @@ export function fitCheck(input: FitInput, site: string): FitAnswer {
   else if (input.approver === "owner") { score += 6; reasons.push("the owner approves today: the owner can be the approver who signs with a passkey"); }
   else if (input.approver === "none") { watch.push("nobody approves payments today: Purser needs at least one approver with a passkey"); }
   if (input.ai_agents === "yes" || input.ai_agents === "planned") { score += 8; reasons.push("lets AI agents act or plans to: Purser is the control between those agents and the money"); }
-  if (input.post_quantum === "yes") { score += 5; reasons.push("wants post-quantum protection: approvals carry an ML-DSA leg beside the passkey; data keys are wrapped with X-Wing"); }
+  if (input.post_quantum === "yes") { score += 5; reasons.push("wants post-quantum protection: on devices that support it, an approval also carries a second signature (ML-DSA-87) beside the passkey's, and Purser Cloud requires both from the company's first such key on; data keys are wrapped with X-Wing where that key is set"); }
   score = Math.max(0, Math.min(100, score));
   const fit = score >= 70 ? "strong" : score >= 45 ? "possible" : "not_yet";
   if (!reasons.length) reasons.push("no facts given: answer with invoices_per_month, currencies, bank, approver and ai_agents for a real assessment");

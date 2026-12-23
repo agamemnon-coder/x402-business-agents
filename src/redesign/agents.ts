@@ -79,37 +79,37 @@ const CSS = `.agentp h1 { margin: 0; }
 .agentp .hd .av { width: 52px; height: 52px; } .agentp .hd .av .i { width: 26px; height: 26px; }
 .agentp .job { color: var(--muted); margin: 0 0 6px; }
 .agentp .models { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
-.agentp .label { font-size: 13px; color: var(--muted); margin: 0 0 16px; }
+.agentp .label { font-size: 14px; color: var(--muted); margin: 0 0 16px; }
 .agentp .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin-bottom: 14px; }
 .agentp .tiles .tile { padding: 16px 18px; } .agentp .tiles .tile:hover { transform: none; border-color: var(--border); }
-.agentp .tiles .v { font-size: clamp(26px, 2.8vw, 34px); }
+.agentp .tiles .v { font-size: 28px; }
 .agentp .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin-bottom: 14px; }
 .agentp .card { padding: 16px 18px; }
 .agentp h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
 .agentp h2 .i { color: var(--muted); }
 .agentp .kv { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0 0 10px; }
-.agentp .kv div { display: flex; flex-direction: column; } .agentp .kv b { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; } .agentp .kv span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.agentp .kv div { display: flex; flex-direction: column; } .agentp .kv b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; } .agentp .kv span { font-size: 14px; color: var(--muted); font-weight: 600; }
 .agentp .gauge { margin: 4px 0 8px; }
 .agentp .gauge .bar { display: block; width: 100%; height: 10px; }
 .agentp .gauge .bar .bg { fill: var(--sunken); } .agentp .gauge .bar .fg { fill: var(--awx); }
-.agentp .gauge .gl { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.agentp .chip { display: inline-flex; font: 600 13px/1.3 Inter, system-ui, sans-serif; padding: 3px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
-.agentp .src { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.agentp .gauge .gl { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.agentp .chip { display: inline-flex; font: 600 14px/1.3 var(--font); padding: 3px 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); }
+.agentp .src { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
 .agentp ol.tl { list-style: none; margin: 0; padding: 0 0 0 18px; position: relative; }
 .agentp ol.tl::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: var(--border); }
 .agentp ol.tl li { position: relative; margin: 0 0 8px; }
 .agentp ol.tl li::before { content: ""; position: absolute; left: -18px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--claude); }
 .agentp ol.tl details summary { cursor: pointer; list-style: none; } .agentp ol.tl details summary::-webkit-details-marker { display: none; }
-.agentp ol.tl .t { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.agentp ol.tl .t { font-size: 14px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
 .agentp ol.tl .s { overflow-wrap: anywhere; }
-.agentp ol.tl .m { color: var(--accent); font-size: 13px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
+.agentp ol.tl .m { color: var(--text); font-size: 14px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
 .agentp ol.tl details[open] .m { display: none; }
-.agentp ol.tl .rest { margin: 4px 0 0; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
-.agentp ol.tl code { font-size: 12px; }
+.agentp ol.tl .rest { margin: 4px 0 0; color: var(--muted); font-size: 16px; overflow-wrap: anywhere; }
+.agentp ol.tl code { font-size: 14px; }
 .agentp ul.pays { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.agentp ul.pays li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 15px; overflow-wrap: anywhere; }
-.agentp ul.pays .amt { font-weight: 700; font-variant-numeric: tabular-nums; }
-.agentp ul.pays .t { font-size: 13px; color: var(--muted); }
+.agentp ul.pays li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 16px; overflow-wrap: anywhere; }
+.agentp ul.pays .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.agentp ul.pays .t { font-size: 14px; color: var(--muted); }
 .agentp details.morel summary { cursor: pointer; margin: 8px 0 4px; color: var(--muted); font-weight: 600; font-size: 14px; }
 .agentp .paid { margin-top: 14px; }
 .agentp .others a { margin-right: 14px; }`;

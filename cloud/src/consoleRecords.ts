@@ -1,0 +1,161 @@
+// Records (22 Dec 2026, governance): the one menu entry for what a firm shows its accountant or auditor, at most three
+// pages: Access (who can reach the company, signed off by an owner with a passkey), Monthly (the digest every owner
+// gets) and Your data (who processes it, how long each kind is kept, export and erasure). The rest lives where people
+// already look: the payment page says why it was paid or held (./consoleDossier.ts), people are changed in Settings.
+// Read only, except an owner's sign-off, which changes nobody's access. Light and dark, 1440 and 390 (the design's
+// tokens; rows like the Connections page's, no pills).
+export const RECORDS_TABS = ["access", "monthly", "data"] as const;
+
+export const RECORDS_JS = String.raw`
+const REC_TABS=${JSON.stringify(RECORDS_TABS)};
+// Each page, by its tab: a tab is in the row only once its page is here.
+const REC_PAGES={};
+function recTabs(on){
+  return el('nav','rec-tabs',REC_TABS.filter((k)=>REC_PAGES[k]).map((k)=>{const a=el('a','rec-tab'+(k===on?' on':''),t('cs.rec.tab.'+k));a.href='#/records'+(k==='access'?'':'/'+k);if(k===on)a.setAttribute('aria-current','page');return a}));
+}
+async function recordsView(q,tab){
+  tab=REC_TABS.includes(tab)?tab:'access';
+  title(t('cs.nav.records'));
+  const body=el('div','rec-body');
+  view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab),body);
+  await REC_PAGES[tab](body,q);
+}
+// One row: what it is, a line under it, and what stands, in words.
+// The name and what stands on the first line (an amount stays on its right, on a phone too); the details under them.
+const recRow=(name,sub,said)=>el('li','rec-row',[el('b','rec-name',name),said!==null&&said!==undefined?el('span','rec-said',said):null,sub?el('span','rec-sub',sub):null]);
+const recList=(h,items,empty)=>el('section','rec-sec',[el('h2','rec-h',h),items.length?el('ul','plain rec-rows',items):el('p','sub',empty)]);
+const recDay=(iso)=>iso?day(iso):'';
+REC_PAGES.access=async function(body){
+  const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
+  if(!owner){body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.owners_only'))]));return}
+  // Who has access is shown after a fresh passkey check, as the CSV is.
+  if(!(S.up&&S.up.exp>Date.now())){const go=btn(t('cs.rec.acc.show'),'primary','scan-face');go.id='rec-show';const o=el('div','');o.setAttribute('role','status');
+    go.onclick=async()=>{go.disabled=true;try{await stepUp();await REC_PAGES.access(body)}catch(e){if(!(e instanceof Expired))o.replaceChildren(note(e.message,'bad'))}finally{go.disabled=false}};
+    body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.acc.why_check')),el('div','row2',[go]),o]));return}
+  const r=await api('/v1/access-review');
+  const last=r.last_sign_off;const due=Date.parse(r.due_at)<=Date.now();
+  const state=el('p','rec-state'+(due?' due':''),last?t(due?'cs.rec.acc.last_due':'cs.rec.acc.last',{at:recDay(last.at),by:(r.people.find((p)=>p.id===last.by)||{}).person||last.by,due:recDay(r.due_at)}):t('cs.rec.acc.never',{due:recDay(r.due_at)}));
+  const people=r.people.map((p)=>recRow(p.person,[cap(tk('cs.role.'+p.role,p.role)),t(p.passkeys===1?'cs.rec.acc.pk_one':'cs.rec.acc.pk',{n:String(p.passkeys)}),...(p.linked||[]).map((l)=>t('cs.rec.acc.linked',{provider:cap(String(l.provider))})),p.last_sign_in?t('cs.rec.acc.signed_in',{at:recDay(p.last_sign_in)}):t('cs.rec.acc.never_in')].join(' · '),tk('cs.rec.acc.st.'+p.status,p.status)));
+  const keys=r.keys.map((k)=>recRow(k.name,[k.purpose?tk('cs.rec.acc.purpose.'+k.purpose,String(k.purpose)):null,t('cs.rec.acc.can',{s:String(k.scopes).split(/[ ,]+/).filter(Boolean).join(', ')}),k.created_by?t('cs.rec.acc.by',{who:k.created_by}):null,k.expires_at?t('cs.rec.acc.until',{at:recDay(k.expires_at)}):null].filter(Boolean).join(' · '),k.last_used_at?t('cs.rec.acc.used',{at:recDay(k.last_used_at)}):t('cs.rec.acc.unused')));
+  const agents=r.agents.map((a)=>recRow(a.name,[t(a.kind==='connector'?'cs.rec.acc.connector':a.kind==='supplier_agent'?'cs.rec.acc.supplier_agent':'cs.rec.acc.passport'),t('cs.rec.acc.can',{s:a.can}),t('cs.rec.acc.since',{at:recDay(a.since)}),a.until?t('cs.rec.acc.until',{at:recDay(a.until)}):null].filter(Boolean).join(' · '),a.last_used_at?t('cs.rec.acc.used',{at:recDay(a.last_used_at)}):a.kind==='connector'?t('cs.rec.acc.unused'):''));
+  const out=el('div','');out.setAttribute('role','status');
+  let sign=null;
+  // Signed, and the list as it was and not due: a quiet "Sign off again". Changed or due: the big button.
+  const fresh=!!last&&last.fingerprint===r.fingerprint&&!due;
+  if(owner){sign=fresh?el('button','linkish',t('cs.rec.acc.again')):btn(t('cs.rec.acc.sign'),'primary','scan-face');if(fresh)sign.type='button';sign.id='rec-sign';
+    sign.onclick=async()=>{sign.disabled=true;out.replaceChildren();
+      try{
+        // The passkey signs this list: SHA-256("purser/access-review/v1" ‖ SHA-256(the statement the server issued)),
+        // the statement naming the company, this owner, the fingerprint shown, the time and a nonce; derived here.
+        const ch=await api('/v1/access-review/challenge',{method:'POST',body:{fingerprint:r.fingerprint}});
+        const enc=new TextEncoder(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(ch.statement))),tag=enc.encode('purser/access-review/v1'),u=new Uint8Array(tag.length+h.length);u.set(tag,0);u.set(h,tag.length);
+        if(ch.statement.split('\n')[3]!==r.fingerprint)throw new Error(t('cs.rec.acc.changed'));
+        let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:new Uint8Array(await crypto.subtle.digest('SHA-256',u)),rpId:CFG.rpId,userVerification:'required',timeout:120000}})}
+        catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
+        const s=await api('/v1/access-review/sign-off',{method:'POST',body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+        out.replaceChildren(note(t('cs.rec.acc.signed',{due:recDay(s.due_at)}),'ok'));await REC_PAGES.access(body)}
+      catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
+  const fp=el('p','fine rec-fp',[t('cs.rec.acc.fp')+' ',el('code','',String(r.fingerprint).slice(0,16)+'…')]);
+  const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';
+  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),
+    recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')));
+};
+// Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.
+function recDigest(d){
+  const mon=(cur,v)=>{try{return ma(cur,v)}catch(e){return cur+' '+v}};
+  const paid=d.paid.map((p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):''].filter(Boolean).join(' · '),mon(p.currency,p.amount)));
+  const held=d.held.map((h)=>recRow(h.payee,[h.invoice,h.why].filter(Boolean).join(' · '),mon(h.currency,h.amount)));
+  const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
+  const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
+  const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
+  const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
+  return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
+    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),
+    recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))];
+}
+REC_PAGES.monthly=async function(body){
+  const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
+  const r=await api('/v1/records/digests');
+  const out=el('div','');out.setAttribute('role','status');
+  let sw=null;
+  // No mail on this cloud: the page says so and offers no switch.
+  if(owner&&r.mail_ready){sw=btn(t(r.mail_on?'cs.rec.mo.mail_off':'cs.rec.mo.mail_on'),'','mail');sw.id='rec-mail';
+    sw.onclick=async()=>{sw.disabled=true;out.replaceChildren();try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/records/digest-mail',{method:'POST',body:{on:!r.mail_on}});await REC_PAGES.monthly(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{sw.disabled=false}}}
+  const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',recMonth(x.month)),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
+    let done=false;f.addEventListener('toggle',async()=>{if(!f.open||done)return;done=true;try{const d=await api('/v1/records/digests/'+x.month);f.append(...recDigest(d.digest))}catch(e){if(!(e instanceof Expired))f.append(note(e.message,'bad'))}});return f});
+  body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t(!r.mail_ready?'cs.rec.mo.no_mail':r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),sw?el('div','row2',[sw]):null,out,r.mail_ready?el('p','fine',t('cs.rec.mo.fine')):null]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month)]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
+};
+const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
+// Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
+// processes it, how long it stays and what an erasure keeps, from the code's own sources.
+const REC_CRIT={critical:'cs.rec.da.crit',important:'cs.rec.da.imp',optional:'cs.rec.da.opt'};
+REC_PAGES.data=async function(body){
+  const m=await me();const owner=m.kind==='session'&&m.role==='owner'&&!m.demo;
+  const r=await api('/v1/records/data'+(NL?'?lang=nl':''));
+  const own=btn(t('cs.rec.da.mine'),'primary','download');own.id='rec-mine';
+  const out=el('div','');out.setAttribute('role','status');
+  own.onclick=async()=>{own.disabled=true;out.replaceChildren();try{await download('/v1/me/data','purser-my-data.json')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{own.disabled=false}};
+  const go=(href,words)=>{const a=el('a','',words);a.href=href;return a};
+  const top=el('section','rec-sec rec-sum',[el('p','rec-state',t('cs.rec.da.own')),el('div','row2',[own,...(owner?[go('#/settings?at=data',t('cs.rec.da.company')),go('#/settings?at=people',t('cs.rec.da.erase'))]:[])]),out,
+    owner?el('p','fine',r.legal_hold?t('cs.rec.da.hold',{since:recDay(r.legal_hold.since),reason:String(r.legal_hold.reason||'')}):t('cs.rec.da.no_hold')):null]);
+  const main=r.processors.filter((p)=>p.criticality!=='optional'),more=r.processors.filter((p)=>p.criticality==='optional');
+  const prow=(p)=>recRow(p.name,[p.does,p.where].filter(Boolean).join(' · '),t(REC_CRIT[p.criticality]||'cs.rec.da.opt'));
+  const fold=more.length?el('details','rec-month',[el('summary','',[el('b','',t('cs.rec.da.more',{n:String(more.length)})),el('span','rec-sub',t('cs.rec.da.more_sub'))]),el('ul','plain rec-rows',more.map(prow))]):null;
+  // A supplier's contact person (an owner): their own data out, or erased; refused, with the reason, while a signed
+  // call-back names them.
+  let people=null;
+  if(owner){const q=await api('/v1/engine/callbacks',{bg:true}).catch((e)=>{if(e instanceof Expired)throw e;return null});
+    const cs=(q&&q.contacts||[]).filter((x)=>x.value!=='[erased]');
+    if(q)people=recList(t('cs.rec.da.contacts'),cs.map((x)=>{const say=el('div','',[]);say.setAttribute('role','status');
+      const ex=el('button','linkish',t('cs.rec.da.c_export'));ex.type='button';
+      ex.onclick=async()=>{try{const d=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/export');saveFile(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}),'purser-contact-'+x.contact_id+'.json')}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,'bad'))}};
+      const er=el('button','linkish',t('cs.rec.da.c_erase'));er.type='button';
+      er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const o=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body);const f=(o.found_in||[]).join(', ')||t('cs.rec.da.c_none'),more=[o.found_stopped?t('cs.rec.da.c_more'):null,(o.not_opened||[]).length?t('cs.rec.da.c_unopened',{list:o.not_opened.join(', ')}):null].filter(Boolean).join('; ');const done=note(t('cs.rec.da.c_done',{n:(o.erased||[]).join(', '),found:f+(more?' ('+more+')':'')}),'');done.setAttribute('role','status');body.prepend(done)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
+      const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
+  body.replaceChildren(top,people,
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
+    el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
+    recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),
+    recList(t('cs.rec.da.keeps'),r.erasure_keeps.map((k)=>recRow(k.what,k.why,k.how_long)),''));
+};
+// Models (on the Agents page, where people already look): each agent's model now, since when, and the ones before.
+function modelsCard(){
+  const card=el('section','card panel rec-models');card.hidden=true;
+  api('/v1/agents/models',{bg:true}).then((r)=>{if(!r||!(r.agents||[]).length)return;
+    const rows=r.agents.map((a)=>{const now=a.spans[a.spans.length-1],before=a.spans.slice(0,-1).reverse().map((s)=>t('cs.rec.md.before',{model:s.model,from:recDay(s.from),to:recDay(s.to)}));
+      return recRow(cap(a.agent)+' · '+a.task,[t('cs.rec.md.since',{at:recDay(a.since)}),t(now.runs===1?'cs.rec.md.run':'cs.rec.md.runs',{n:String(now.runs)})].concat(before.slice(0,2)).join(' · '),a.now)});
+    card.replaceChildren(el('h2','rec-h',t('cs.rec.md.h')),el('p','sub',t('cs.rec.md.sub')),el('ul','plain rec-rows',rows));card.hidden=false}).catch(()=>{});
+  return card;
+}
+`;
+
+/** The pages' look: rows on one card, as Connections draws them; the design's tokens only. */
+export const RECORDS_CSS = String.raw`
+#view nav.rec-tabs { display: flex; gap: 4px; margin: 4px 0 20px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+#view nav.rec-tabs a { padding: 10px 14px; border-radius: 12px 12px 0 0; color: var(--muted); text-decoration: none; font-weight: 600; white-space: nowrap; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; }
+#view nav.rec-tabs a.on { color: var(--text); border-bottom: 2px solid var(--accent); }
+#view .rec-sec { margin: 0 0 26px; }
+#view .card.rec-models { margin: 18px 0; } #view .card.rec-models .rec-said { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+#view .rec-h { font-size: 19px; margin: 0 0 10px; }
+#view .rec-sum { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+#view .rec-state { margin: 0 0 12px; font-size: 16px; }
+#view .rec-sum .row2 { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#view .rec-fp code { font-size: 12.5px; }
+#view ul.rec-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+#view li.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name said" "sub sub"; gap: 2px 16px; align-items: baseline; padding: 14px 18px; }
+#view li.rec-row > .rec-name { grid-area: name; font-weight: 600; overflow-wrap: anywhere; }
+#view li.rec-row > .rec-said { grid-area: said; }
+#view li.rec-row > .rec-sub { grid-area: sub; }
+#view li.rec-row + li.rec-row { border-top: 1px solid var(--border); }
+#view .rec-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#view .rec-tx b { font-weight: 600; overflow-wrap: anywhere; }
+#view .rec-sub { color: var(--muted); font-size: 14px; }
+#view .rec-said { color: var(--text); font-size: 14px; text-align: right; }
+#view .rec-sec .rec-sec { margin: 14px 0 0; }
+#view .rec-sec .rec-h { font-size: 17px; }
+#view details.rec-month { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 0 0 10px; }
+#view details.rec-month summary { cursor: pointer; display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; min-height: 28px; }
+@media (max-width: 760px) { #view li.rec-row { padding: 12px 14px; gap: 2px 12px; } }
+`;

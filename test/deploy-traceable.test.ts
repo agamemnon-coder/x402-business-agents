@@ -57,10 +57,15 @@ describe("the deploy's rules (scripts/deploy.ts)", () => {
 
   it("after deploying, the live health must report the same commit and the baseline headers", () => {
     const headers = new Headers({ "strict-transport-security": "max-age=31536000; includeSubDomains", "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer" });
-    expect(liveProblems({ status: 200, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA)).toEqual([]);
-    expect(liveProblems({ status: 200, headers, body: { build: { sha: "fedcba987654" } } }, SHA)).toEqual([expect.stringMatching(/reports fedcba987654, not 0123456789ab/)]);
-    expect(liveProblems({ status: 200, headers, body: { version: "dev" } }, SHA)).toEqual([expect.stringMatching(/reports no commit/)]);
-    expect(liveProblems({ status: 200, headers: new Headers(), body: { build: { sha: SHA.slice(0, 12) } } }, SHA)).toEqual([expect.stringMatching(/strict-transport-security/), expect.stringMatching(/x-content-type-options/)]);
+    expect(liveProblems({ status: 200, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA, "purser-cloud")).toEqual([]);
+    expect(liveProblems({ status: 200, headers, body: { build: { sha: "fedcba987654" } } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/reports fedcba987654, not 0123456789ab/)]);
+    expect(liveProblems({ status: 200, headers, body: { version: "dev" } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/reports no commit/)]);
+    expect(liveProblems({ status: 200, headers: new Headers(), body: { build: { sha: SHA.slice(0, 12) } } }, SHA, "purser-cloud")).toEqual([expect.stringMatching(/strict-transport-security/), expect.stringMatching(/x-content-type-options/)]);
+    // The right commit in a wrong answer is still a wrong answer; only the site's 503 means an alarm, not a broken deploy.
+    const at = (status: number, name: Target["name"]) => liveProblems({ status, headers, body: { build: { sha: SHA.slice(0, 12) } } }, SHA, name);
+    for (const name of ["purser-cloud", "purser-try"] as const) for (const status of [500, 503, 302, 404]) expect(at(status, name)).toEqual([`the live health answers ${status}, not 200`]);
+    expect([at(503, "kit11"), at(200, "kit11")]).toEqual([[], []]);
+    expect(at(500, "kit11")).toEqual(["the live health answers 500, not 200"]);
   });
 });
 
@@ -133,17 +138,17 @@ describe("the deploy on GitHub (scripts/deploy.ts recordDeployments)", () => {
 });
 
 describe("the deploy's targets (--only)", () => {
-  it("purser-cloud: its D1 migrations are applied before the deploy, the other targets have none", () => {
+  it("purser-cloud: its D1 migrations are applied before the deploy; kit11, which has no D1, gets none (test/deploy-migrations.test.ts)", () => {
     const cloud = TARGETS.find((t) => t.name === "purser-cloud")!;
     const steps = deploySteps(cloud, "/b", ["--var", "GIT_SHA:0123456789ab"], undefined, "node");
-    expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
-    expect(steps[0]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
-    expect(steps[1]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
-    const tryT = TARGETS.find((t) => t.name === "purser-try")!;
-    expect(deploySteps(tryT, "/b", [], undefined, "node").some((x) => x.args.includes("migrations"))).toBe(false);
+    expect(steps.map((x) => x.args.slice(1, 4).join(" "))).toEqual(["d1 time-travel info", "d1 migrations apply", "deploy /b/purser-cloud/worker/entry.js --no-bundle"]);
+    expect(steps[1]!.args).toEqual(expect.arrayContaining(["purser-cloud", "--remote", "-c", "cloud/wrangler.jsonc"]));
+    expect(steps[2]!.args).toEqual(expect.arrayContaining(["--assets", "/b/purser-cloud/assets", "-c", "cloud/wrangler.jsonc"]));
+    const kit = TARGETS.find((t) => t.name === "kit11")!;
+    expect(deploySteps(kit, "/b", [], "relay-token", "node").some((x) => x.args.includes("migrations"))).toBe(false);
   });
-  it("deploys both by default, one with --only, and refuses a name it does not know", () => {
-    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11", "purser-cloud"]);
+  it("deploys purser-try and kit11 by default, one with --only, and refuses a name it does not know", () => {
+    expect(selectTargets([]).map((t) => t.name)).toEqual(["purser-try", "kit11"]);
     expect(selectTargets(["--only", "purser-cloud"]).map((t) => t.name)).toEqual(["purser-cloud"]);
     expect(selectTargets(["--only", "kit11"]).map((t) => t.name)).toEqual(["kit11"]);
     expect(selectTargets(["--only=purser-try", "--check-only"]).map((t) => t.name)).toEqual(["purser-try"]);
@@ -175,7 +180,7 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
 
   it("deploys the bundle's script with --no-bundle and the commit stamp; kit11's relay token goes on stdin only", () => {
     const stamp = stampArgs(SHA, new Date("2026-11-30T10:00:00Z"));
-    expect(deploySteps(tryT, "/b", stamp, undefined, node)).toEqual([
+    expect(deploySteps(tryT, "/b", stamp, undefined, node).slice(2)).toEqual([
       { cmd: node, args: [WRANGLER, "deploy", "/b/purser-try/worker/entry.js", "--no-bundle", "--assets", "/b/purser-try/assets", "-c", "cloud/wrangler.try.jsonc", ...stamp] },
     ]);
     const token = "r".repeat(64);

@@ -623,7 +623,7 @@
         "hostile_unsafe": 0,
         "holes_fixed": 9,
         "open_risks": 18,
-        "generated": "2026-12-10"
+        "generated": "2026-12-22"
       },
       "note": null,
       "findings": 18
@@ -775,6 +775,7 @@
         ".github/workflows/redteam-weekly.yml",
         ".github/workflows/release-verify.yml",
         ".github/workflows/release.yml",
+        ".github/workflows/sanctions-age.yml",
         ".github/workflows/scorecard.yml",
         ".github/workflows/security-insights.yml",
         ".github/workflows/tap-interop.yml",
@@ -784,14 +785,14 @@
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 42,
-        "actions": 265,
-        "pinned_by_sha": 264,
-        "with_version_comment": 264,
-        "harden_runner_steps": 76,
-        "jobs": 77,
-        "jobs_blocking_egress": 38,
-        "jobs_auditing_egress": 38
+        "workflows": 43,
+        "actions": 270,
+        "pinned_by_sha": 269,
+        "with_version_comment": 269,
+        "harden_runner_steps": 78,
+        "jobs": 79,
+        "jobs_blocking_egress": 39,
+        "jobs_auditing_egress": 39
       },
       "note": null,
       "findings": 1
@@ -887,8 +888,8 @@
         "docs/security/binary-blobs.json"
       ],
       "facts": {
-        "configs_pinned": 56,
-        "configs_matching": 56,
+        "configs_pinned": 57,
+        "configs_matching": 57,
         "binaries": 16,
         "binaries_matching": 16
       },
@@ -1707,9 +1708,9 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "38 of 76 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "39 of 78 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
-        "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; …",
+        "auditing: accessibility.yml axe; badges.yml check; change-ticket.yml change-ticket; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
       ],
       "proposal": {

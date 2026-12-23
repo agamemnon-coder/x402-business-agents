@@ -17,7 +17,7 @@ and no drill with real custodians has run**. The first drill record will be the 
 | `oauth-token-key` | `OAUTH_TOKEN_KEY`: Purser Cloud's sealed tokens and fields | `secret-sha256` | 2 of 3 |
 | `seal-ed25519-seed`, `seal-ml-dsa-65-seed`, `seal-slh-dsa-seed` | the anchor seal's three independent legs ([src/anchor/rootSeal.ts](../../src/anchor/rootSeal.ts)); split separately, so no one set holds two families | `secret-sha256` | 2 of 3 each |
 
-Not split, on purpose: **the CFO's passkeys and security keys.** Their private keys never leave the authenticator, so
+Not split, on purpose: **the CFO's passkeys and security keys.** Purser never gets their private keys, so
 there is nothing to split; losing one is handled by a second enrolled key and re-enrolment
 ([approver-continuity.md](approver-continuity.md), and the game day `lost-passkey` below). Not split either: the
 Airwallex and Alta keys (test money; rotated at the provider, never recovered).

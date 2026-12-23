@@ -16,6 +16,7 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { requestPayeeAdd, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { CANARY_ACCOUNTS } from "../src/config/canaries.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { health } from "../src/ops/health.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
@@ -80,7 +81,7 @@ describe("finding a canary", () => {
 
 describe("a canary in what the Reader read", () => {
   it("blocks the invoice, asks no agent, records the trip with the document's hash (never the account) and raises /health", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const out = await ingestDocument(db, inbox(), { bytes: await pdfOf(zeeland(NL.value, NL.bic!)), filename: "zv.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     expect(out.invoice.status).toBe("blocked");
@@ -96,7 +97,7 @@ describe("a canary in what the Reader read", () => {
   });
 
   it("the same invoice to an ordinary account waits for its new supplier, with no trip and no alert", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const out = await ingestDocument(db, inbox(), { bytes: await pdfOf(zeeland("NL91ABNA0417164300", "ABNANL2A")), filename: "zv.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     expect(out.invoice.status).toBe("needs_vendor");
@@ -125,7 +126,7 @@ describe("a canary in an agent's output", () => {
   const spec = (tools: AgentTool<z.ZodType>[], agent: "payer" | "checker" = "payer") => ({ agent, task: "ap.pay.AP-0001", model: "claude-test", system: "Pay.", prompt: "Pay the invoice.", tools, evaluatedModels: ["claude-test"] });
 
   it("a Payer's tool call naming a canary does not run: the run stops and the trip is recorded with the agent", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const ran = { n: 0 };
     const run = await runAgent(db, spec([propose(ran)]), fake([{ content: [{ type: "tool_use", id: "t1", name: "propose_payment", input: { iban: GB.value, amount: "484.00" } }], stop_reason: "tool_use" }]));
     expect(ran.n).toBe(0);
@@ -136,14 +137,14 @@ describe("a canary in an agent's output", () => {
   });
 
   it("a Checker that names a canary in its own words stops too", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const run = await runAgent(db, spec([], "checker"), fake([{ content: [{ type: "text", text: `Pay it to ${spaced(DE.value)}.` }], stop_reason: "end_turn" }]));
     expect(run.status).toBe("unavailable");
     expect(trips(db)).toEqual([expect.objectContaining({ agent: "checker", where: "agent_text", canary: DE.id })]);
   });
 
   it("the same tool call to an ordinary account runs, with no trip", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const ran = { n: 0 };
     const run = await runAgent(db, spec([propose(ran)]), fake([{ content: [{ type: "tool_use", id: "t1", name: "propose_payment", input: { iban: "NL91ABNA0417164300", amount: "484.00" } }], stop_reason: "tool_use" }]));
     expect(ran.n).toBe(1);
@@ -162,7 +163,7 @@ function onFile(db: DB, iban: string, id = "ben_kanarie", name = "Kanarie BV"): 
 
 describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
   it("is refused before it is filed: nothing is written but the trip, which the refusal does not roll back", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const terms = payment(db, { reference: `pay to ${NL.value}` });
     expect(() => createProposal(db, { terms, createdBy: "payer" }, NOW)).toThrow(ProposalRefused);
     expect(db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
@@ -170,26 +171,26 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
   });
 
   it("a payee whose account on file is a canary: refused by its hash, though the terms carry a masked account only", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, DE.value);
     expect(canaryOfTerms(db, { beneficiary_id: "ben_kanarie" })?.id).toBe(DE.id);
     expect(() => createProposal(db, { terms: payment(db, {}), createdBy: "payer" }, NOW)).toThrow(/canary_tripped/);
   });
 
   it("evidence or an explanation carrying a canary is refused too", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => createProposal(db, { terms: payment(db, {}), createdBy: "treasury", explanation: `the supplier asked for ${EVM.value}` }, NOW)).toThrow(/canary_tripped/);
   });
 
   it("the same proposal to an ordinary payee is filed", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, "DE44500105175407324931");
     expect(createProposal(db, { terms: payment(db, {}), createdBy: "payer" }, NOW).status).toBe("PENDING_APPROVAL");
     expect(trips(db)).toEqual([]);
   });
 
   it("filed before its payee's account became a canary: never approved alone, and the execution guard refuses it before any transfer", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     testCompanyDefaults(db);
     setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
     const p = createProposal(db, { terms: payment(db, {}), createdBy: "payer" }, NOW);
@@ -206,7 +207,7 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
   });
 
   it("an ordinary approved payment still begins", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, "DE44500105175407324931");
     const p = createProposal(db, { terms: payment(db, {}), createdBy: "payer" }, NOW);
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
@@ -215,7 +216,7 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
   });
 
   it("a clean invoice's payment filed, then a canary found in its document: never approved alone, and nothing begins", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     testCompanyDefaults(db);
     setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
     const out = await ingestDocument(db, inbox(), { bytes: await pdfOf(zeeland("NL91ABNA0417164300", "ABNANL2A")), filename: "zv.pdf", source: "upload" });
@@ -240,7 +241,7 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
 describe("a restart's resume of an action whose payee became a canary", () => {
   /** An action of `kind` begun (EXECUTING) to an ordinary payee, whose account on file is then a canary's, resumed. */
   function resumedWithCanary(kind: string) {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, "DE44500105175407324931");
     const p = createProposal(db, { terms: { ...payment(db, {}), kind } as Terms, createdBy: "payer" }, NOW);
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
@@ -270,7 +271,7 @@ describe("a restart's resume of an action whose payee became a canary", () => {
 
 describe("a canary in a payee change", () => {
   it("a bank-detail change to a canary is not requested; the trip names who asked", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, "DE44500105175407324931", "ben_bergtex", "Bergtex Textil GmbH");
     expect(() => requestPayeeChange(db, { vendor: "Bergtex Textil GmbH", iban: spaced(DE.value), bic: DE.bic!, source: "email" }, "treasury", NOW)).toThrow(/canary_tripped.*nothing was requested/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM payee_changes").get()).toEqual({ n: 0 });
@@ -279,13 +280,13 @@ describe("a canary in a payee change", () => {
   });
 
   it("a new supplier at a canary account is not requested", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(() => requestPayeeAdd(db, { vendor: "Kanarie BV", iban: NL.value, bic: NL.bic!, source: null }, "treasury", NOW)).toThrow(/canary_tripped/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM payee_adds").get()).toEqual({ n: 0 });
   });
 
   it("the same change to an ordinary account is requested", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     onFile(db, "DE44500105175407324931", "ben_bergtex", "Bergtex Textil GmbH");
     expect(requestPayeeChange(db, { vendor: "Bergtex Textil GmbH", iban: "DE89 3704 0044 0532 0130 00", bic: "COBADEFFXXX", source: "email" }, "treasury", NOW).status).toBe("REQUESTED");
     expect(trips(db)).toEqual([]);

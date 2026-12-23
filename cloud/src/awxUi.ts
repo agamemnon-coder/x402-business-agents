@@ -29,7 +29,7 @@ const awlTime=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeStr
 function awlId(id){if(!id)return el('span','sub','—');const c=el('code','awid',String(id));const b=btn(t('cs.claude.copy'),'mini awcopy','copy');b.setAttribute('aria-label',t('cs.claude.copy')+' '+id);
   b.onclick=async()=>{try{await navigator.clipboard.writeText(String(id));b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(c);const s=getSelection();s.removeAllRanges();s.addRange(r)}};
   return el('span','awidw',[c,b])}
-const awlAmt=(c,v)=>v===null||v===undefined||v===''?'—':(c?cur(c)+' ':'')+(/^-?\d+(\.\d+)?$/.test(String(v))?amount(Number(v).toFixed(2)):String(v));
+const awlAmt=(c,v)=>v===null||v===undefined||v===''?'—':(c?cur(c)+gap(c):'')+(/^-?\d+(\.\d+)?$/.test(String(v))?amount(Number(v).toFixed(2)):String(v));
 const awlDay=(iso)=>iso?dday(String(iso).replace(/([+-]\d\d)(\d\d)$/,'$1:$2')):'—';
 function awlTable(heads,rows){const tb=el('tbody','',rows);return el('div','awscroll',[el('table','table awt',[el('thead','',[el('tr','',heads.map((h)=>el('th',h[1]||'',h[0])))]),tb])])}
 const awlTd=(v,cls)=>el('td',cls||'',v instanceof Node?v:v===null||v===undefined||v===''?'—':String(v));
@@ -81,7 +81,7 @@ const AWL_RENDER={
     return el('div','awaccts',r.map((a)=>el('div','awacct',[el('div','awah',[el('b','',a.name||a.nickname||'—'),a.status?el('span','obadge '+(a.status==='ACTIVE'?'ok':'wait'),a.status):null]),
       dl([[t('cs.awl.col.id'),awlId(a.id)],[t('cs.awl.k.bank'),a.institution],[t('cs.awl.k.country'),a.country],[t('cs.awl.k.currency'),a.currency],[t('cs.awl.k.number'),a.iban_last4?'IBAN •••• '+a.iban_last4:a.account_number_last4?'•••• '+a.account_number_last4:null],[t('cs.awl.k.swift'),a.swift,'mono'],...(a.routing||[]).map((x)=>[x.type,x.value,'mono'])])])))},
   issuing(d){const c=d.cards||[],tx=d.transactions||[];
-    const lim=(x)=>(x.limits||[]).map((l)=>(x.currency?cur(x.currency)+' ':'')+amount(Number(l.amount).toFixed(2))+' '+String(l.interval).toLowerCase().replace(/_/g,' ')).join(' · ')||'—';
+    const lim=(x)=>(x.limits||[]).map((l)=>(x.currency?cur(x.currency)+gap(x.currency):'')+amount(Number(l.amount).toFixed(2))+' '+String(l.interval).toLowerCase().replace(/_/g,' ')).join(' · ')||'—';
     const cards=c.length?awlTable([[t('cs.awl.col.agent')],[t('cs.awl.col.card')],[t('cs.awl.col.status')],[t('cs.awl.col.limits')],[t('cs.awl.col.mcc')]],
       c.map((x)=>el('tr','',[awlTd(x.agent||x.nickname),awlTd(el('span','',[awlId(x.id),x.last4?el('span','sub',' •••• '+x.last4):null])),awlTd(x.status),awlTd(lim(x)),awlTd((x.merchant_categories||[]).join(', '))]))):el('p','sub',t('cs.awl.empty'));
     const auths=tx.length?awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.card')],[t('cs.awl.col.type')],[t('cs.awl.col.status')],[t('cs.awl.col.amount'),'r'],[t('cs.awl.col.merchant')]],

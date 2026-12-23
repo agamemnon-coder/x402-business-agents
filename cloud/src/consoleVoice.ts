@@ -34,22 +34,19 @@ const WORDS = {
 } as const;
 
 export const VOICE_CSS = `
-#pvoice-fab{position:fixed;right:calc(max(16px,env(safe-area-inset-right)) + 58px);bottom:max(16px,env(safe-area-inset-bottom));z-index:2147483000;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(137,181,252,.5);background:radial-gradient(circle at 30% 25%,#5c9afd,#1e3a6e 70%);color:#fff;cursor:pointer;box-shadow:0 10px 28px -8px rgba(92,154,253,.7)}
-#pvoice-fab:focus-visible,#pvoice .pv-orb:focus-visible{outline:3px solid #89b5fc;outline-offset:3px}
-#pvoice-fab.on{box-shadow:0 0 0 6px rgba(92,154,253,.25),0 0 30px rgba(92,154,253,.9)}
-#pvoice{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(74px,calc(env(safe-area-inset-bottom) + 74px));z-index:2147483001;width:min(300px,calc(100vw - 32px));display:grid;justify-items:center;gap:8px;padding:18px 16px 16px;border-radius:24px;border:1px solid rgba(137,181,252,.28);background:radial-gradient(90% 70% at 50% 35%,rgba(30,58,110,.55),transparent 70%),#050b18;color:#eef1f6;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);font:14px/1.45 Inter,system-ui,sans-serif}
+#pvoice-fab{position:fixed;right:calc(max(16px,env(safe-area-inset-right)) + 58px);bottom:max(16px,env(safe-area-inset-bottom));z-index:2147483000;width:46px;height:46px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(63, 208, 191,.5);background:radial-gradient(circle at 30% 25%,#3fd0bf,#132536 70%);color:#fff;cursor:pointer;box-shadow:0 10px 28px -8px rgba(63, 208, 191,.7)}
+#pvoice-fab:focus-visible,#pvoice .pv-orb:focus-visible{outline:3px solid #3fd0bf;outline-offset:3px}
+#pvoice-fab.on{box-shadow:0 0 0 6px rgba(63, 208, 191,.25),0 0 30px rgba(63, 208, 191,.9)}
+#pvoice{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(74px,calc(env(safe-area-inset-bottom) + 74px));z-index:2147483001;width:min(300px,calc(100vw - 32px));display:grid;justify-items:center;gap:8px;padding:18px 16px 16px;border-radius:24px;border:1px solid rgba(63, 208, 191,.28);background:radial-gradient(90% 70% at 50% 35%,rgba(19, 37, 54,.55),transparent 70%),#050b18;color:#eef1f6;box-shadow:0 30px 70px -20px rgba(0,0,0,.85);font:14px/1.45 Inter,system-ui,sans-serif}
 #pvoice[hidden],#pvoice-fab[hidden]{display:none}
 #pvoice .pv-orb{display:block;width:220px;height:220px;max-width:100%;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
 #pvoice canvas{display:block;width:100%;height:100%}
-#pvoice .pv-cap{margin:0;min-height:1.45em;max-width:100%;text-align:center;color:#c9d6ee;font-size:13.5px;overflow-wrap:anywhere}
+#pvoice .pv-cap{margin:0;min-height:1.45em;max-width:100%;text-align:center;color:#e2eaec;font-size:13.5px;overflow-wrap:anywhere}
 #pvoice .pv-cap:empty{visibility:hidden}
 #pvoice .pv-heard{color:#8d97ab;font-style:italic}
 #pvoice form{display:flex;width:100%}
-/* A phone (the console's app bar, cloud/src/consoleShell.ts placeAsk): the mic sits in the top bar beside Ask Purser,
-   over nothing; the orb opens under the bar. */
-.appbar #pvoice-fab{position:static;width:36px;height:36px;border:0;border-radius:10px;box-shadow:none;background:transparent;color:var(--accent,#89b5fc)}
 @media (max-width:1023px){#pvoice{top:calc(62px + env(safe-area-inset-top));bottom:auto}body>#pvoice-fab{bottom:calc(var(--tabbar,64px) + env(safe-area-inset-bottom) + 12px)}}
-#pvoice input{flex:1;min-width:0;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(137,181,252,.3);background:#06101f;color:inherit;font:inherit}
+#pvoice input{flex:1;min-width:0;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid rgba(63, 208, 191,.3);background:#06101f;color:inherit;font:inherit}
 `;
 
 /** In the console's module script, after api() and S (cloud/src/console.ts): the button, the orb and the talk. */
@@ -89,7 +86,7 @@ if (!document.getElementById('pvoice-fab')) {
       const x = x0 * Math.cos(rot) - z0 * Math.sin(rot), z = x0 * Math.sin(rot) + z0 * Math.cos(rot), y = y0;
       const wave = STILL ? 0 : Math.sin(s * (state === 'speaking' ? 7 : 4) + y0 * 6 + x0 * 3) * amp;
       const R = base * (1 + wave), px = W / 2 + x * R, py = H / 2 + y * R, d = (z + 1) / 2;
-      g.globalAlpha = (0.18 + 0.82 * d) * glow; g.fillStyle = d > 0.72 ? '#ffffff' : d > 0.4 ? '#a8c6ff' : '#5996f9';
+      g.globalAlpha = (0.18 + 0.82 * d) * glow; g.fillStyle = d > 0.72 ? '#ffffff' : d > 0.4 ? '#3fd0bf' : '#3fd0bf';
       g.beginPath(); g.arc(px, py, 0.6 + d * 1.5, 0, Math.PI * 2); g.fill();
     }
     g.globalAlpha = 1;
@@ -122,11 +119,10 @@ if (!document.getElementById('pvoice-fab')) {
   const open = (on) => { panel.hidden = !on; fab.setAttribute('aria-expanded', String(on)); if (on) { set('idle'); if (!STILL) raf = requestAnimationFrame(draw); (SR ? orb : input).focus({ focusVisible: false }); } else { stop(); set('idle'); cancelAnimationFrame(raf); } };
   fab.addEventListener('click', () => open(panel.hidden));
   // Only for a signed-in person: the sign-in screen stays as it is (the owner, 13 Dec: "only Purser Cloud and sign in").
-  const PHONE = matchMedia('(max-width: 1023px)');
-  // On a phone, in the top bar beside Ask Purser (#ask-slot), as Ask Purser is; floating on a laptop.
-  const place = () => { const slot = document.getElementById('ask-slot'); const inBar = !!slot && PHONE.matches && document.body.classList.contains('signed-in'); if (inBar && fab.parentElement !== slot) slot.prepend(fab); else if (!inBar && fab.parentElement !== document.body) document.body.append(fab); };
+  // In the page's top line beside Ask Purser (#top-slot), on a laptop and a phone alike: it covers nothing.
+  const place = () => { const to = document.body.classList.contains('signed-in') ? document.getElementById('top-slot') : null; if (to ? fab.parentElement !== to : fab.parentElement !== document.body) (to || document.body).prepend(fab); };
   const sync = () => { const on = !!(S && S.token); fab.hidden = !on; if (!on && !panel.hidden) open(false); place(); };
-  sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); PHONE.addEventListener('change', place); setTimeout(sync, 0);
+  sync(); addEventListener('hashchange', sync); addEventListener('storage', sync); setTimeout(sync, 0);
   // Signing in sets body.signed-in after the hash moves: follow the class itself.
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { open(false); fab.focus(); } });

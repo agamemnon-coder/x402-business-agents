@@ -5,7 +5,7 @@
 // test/vault-tree.test.ts fails when a committed file differs from what the code draws, or a folder name from layout.ts.
 
 import { readFileSync } from "node:fs";
-import { TOKENS } from "../redesign/ui.js";
+import { CONSOLE_TOKENS as TOKENS } from "../ui/premium.js";
 import { invoicePath, monthReportPath, paymentPath, vatPath, yearReportPath } from "./layout.js";
 
 export const VAULT_TREE_RECORD = "docs/runs/2026-11-07-awx-1.md";
@@ -57,6 +57,8 @@ function palette(theme: "light" | "dark"): Record<string, string> {
   const block = (css: string | undefined) => Object.fromEntries([...(css ?? "").matchAll(/--([a-z-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
   const light = block(/:root \{([\s\S]*?)\n\}/.exec(TOKENS)?.[1]);
   const all = theme === "dark" ? { ...light, ...block(/:root\[data-theme="dark"\] \{([\s\S]*?)\n\}/.exec(TOKENS)?.[1]) } : light;
+  // A file on its own has no var(): a token that names another takes that one's colour.
+  for (const k of Object.keys(all)) for (let v = all[k]!; ; all[k] = v) { const n = /^var\(--([a-z-]+)\)$/.exec(v)?.[1]; if (!n || !all[n]) break; v = all[n]!; }
   for (const k of ["bg", "surface", "border", "text", "muted", "accent", "awx"]) if (!all[k]) throw new Error(`design token --${k} missing`);
   return all;
 }

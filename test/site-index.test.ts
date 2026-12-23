@@ -58,9 +58,10 @@ describe("the site's index", () => {
     for (const p of ["/business", "/one-pager", "/privacy"]) expect(SITEMAP_URLS, p).toContain(`${SITE_URL}${p}`);
   });
 
-  it("/try, Purser Cloud's page passed on by the site, names the site's /try as canonical", () => {
-    expect(INDEXABLE_PATHS).toContain("/try");
-    expect(TRY_CANONICAL_LINK).toBe(`<${SITE_URL}/try>; rel="canonical"`);
+  it("/try is not indexed (it goes to the demo on Home); the full demo names the site's own address as canonical", () => {
+    expect(INDEXABLE_PATHS).toContain("/home");
+    for (const p of ["/try", "/try/full"]) expect(INDEXABLE_PATHS).not.toContain(p);
+    expect(TRY_CANONICAL_LINK).toBe(`<${SITE_URL}/try/full>; rel="canonical"`);
   });
 
   it("answers /robots.txt and /sitemap.xml: the public pages only, each canonical address once", async () => {
@@ -80,7 +81,7 @@ describe("the site's index", () => {
     expect(locs).toEqual([...SITEMAP_URLS]);
     expect(new Set(locs).size).toBe(locs.length);
     expect(locs).toContain(`${SITE_URL}/home`);
-    expect(locs).toContain(`${SITE_URL}/try`);
+    expect(locs).not.toContain(`${SITE_URL}/try`);
     expect(locs).not.toContain(`${SITE_URL}/`);
     for (const l of locs) expect(l).not.toMatch(/approve|enrol|policy|try\/sign|\/api\/|\?/);
   });

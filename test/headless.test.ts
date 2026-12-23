@@ -234,6 +234,27 @@ describe("chat signatures: Slack and Teams only with a fresh, valid signature, e
 });
 
 describe("more refusals from the money-path review", () => {
+  // 22 Dec 2026 (claims review, money path): an AI's ask is outside. Filed, it goes to the engine as asked from outside
+  // (channel "ask", the ask's id), so the engine never pays it alone; the answer carries no paid-alone branch.
+  it("refused: an AI's payment ask is filed for the CFO as outside, never paid alone", async () => {
+    const { fileAsk } = await import("../cloud/src/headless/asks.js");
+    const a = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "payment", terms: { invoice_id: "AP-0001" } } });
+    expect(a.status, JSON.stringify(a.json)).toBe(201);
+    const id = (a.json.ask as { id: string }).id;
+    const asked: unknown[][] = [];
+    const proposal = { id: "P-0001", status: "PENDING_APPROVAL", terms_sha256: "a".repeat(64), challenge: "c", facts: [], warnings: [] };
+    const engine = {
+      invoice: async () => ({ id: "AP-0001", total: "120.00" }),
+      // An engine that would pay alone when nobody says who asked: the ask must say it.
+      propose: async (...args: unknown[]) => { asked.push(args); return args[1] ? { ok: true, proposal } : { ok: true, proposal: { ...proposal, status: "EXECUTED" }, alone: { limit: "EUR 500.00", by: "code", why: "within" }, settled: { invoice_status: "paid", error: null } }; },
+    } as never;
+    const caller = { tenantId: t.id, kind: "session", principal: cfo.id, scopes: new Set(["read", "approve"]), role: "cfo", user: cfo.id } as never;
+    const out = await fileAsk(c.env.sql, caller, id, c.clock.now, "https://cloud.test", { engine: () => engine, freshPasskey: async () => true, displayName: "Casey CFO", stopped: async () => null, beforePay: async () => undefined } as never) as Record<string, unknown>;
+    expect(asked).toEqual([["AP-0001", { channel: "ask", key_id: id }]]);
+    expect(out).not.toHaveProperty("alone");
+    expect(out.proposal).toMatchObject({ id: "P-0001", status: "PENDING_APPROVAL" });
+  });
+
   it("filing an ask: an API key or a viewer is refused", async () => {
     const a = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "stop" } } });
     const id = (a.json.ask as { id: string }).id;

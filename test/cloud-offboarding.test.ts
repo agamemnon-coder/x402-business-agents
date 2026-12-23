@@ -3,13 +3,14 @@
 // data around the books at once, keeps the bookkeeping (rows, documents, e-mails) byte for byte so both hash chains still
 // verify, records itself in the security log, and touches no other company's rows or documents; the daily job purges the
 // company only after its retention day. Expired owner-recovery requests are pruned by the daily job too.
+import { dropClosedKeys } from "../cloud/src/closing.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveEmail } from "../cloud/src/mail.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
-import { exportTenant, purgeExpired, STATUTORY_TABLES } from "../cloud/src/privacy.js";
+import { exportTenant, offboardTenant, purgeExpired, STATUTORY_TABLES } from "../cloud/src/privacy.js";
 import { ensureRecoveryTable, pruneRecoveryRequests } from "../cloud/src/recovery.js";
 import { verifyChains } from "../cloud/src/restore.js";
 import { readSecurityLog } from "../cloud/src/securityLog.js";
@@ -23,7 +24,7 @@ import { openDb } from "../src/db/open.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -121,6 +122,16 @@ describe("who may offboard a company", () => {
 });
 
 describe("offboarding a company", () => {
+  it("keeps no evidence bucket and no secret of it, and counts it", async () => {
+    const a = await company("northwind");
+    const exportId = await downloadedExport(a);
+    const set = await c.req("POST", "/v1/evidence-sink", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { endpoint: "https://s3.eu-central-1.example-storage.com", region: "eu-central-1", bucket: "northwind-evidence", access_key_id: "AKIDEXAMPLEPUTONLY01", secret_access_key: "test-only-secret-access-key-0123456789abcdef" } });
+    expect(set.status, JSON.stringify(set.json)).toBe(200);
+    const left = await offboardTenant(c.env.sql, { tenantId: a.id, by: a.owner, confirm: "northwind", exportId, now: c.clock.now });
+    expect(left.hooks_removed).toBe(1);
+    expect(await c.env.sql.all("SELECT tenant_id FROM evidence_sinks")).toEqual([]);
+  });
+
   it("closes it, pseudonymises its people, keeps its books and documents byte for byte, and leaves another company untouched", async () => {
     const a = await company("northwind");
     const b = await company("other");
@@ -177,7 +188,7 @@ describe("offboarding a company", () => {
     expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId })).status).toBe(401);
   });
 
-  it("revokes every person's approval passkey in the company's engine first; if the engine fails, nothing is closed", async () => {
+  it("closes first, then revokes every person's approval passkey in the company's engine; an engine that fails is asked again", async () => {
     const a = await company("northwind");
     const exportId = await downloadedExport(a);
     const asked: string[] = [];
@@ -189,11 +200,15 @@ describe("offboarding a company", () => {
         return { revoked: 1 };
       },
     }) as unknown as EngineApi;
-    const failed = await offboard(a, a.session, { confirm: "northwind", export_id: exportId });
-    expect(failed.status).toBe(502);
-    expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [a.id]))!.closed_at).toBeNull();
+    const r = await offboard(a, a.session, { confirm: "northwind", export_id: exportId });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ approval_keys: "pending" });
+    expect((await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [a.id]))!.closed_at).toBe(NOW.toISOString());
+    // Closed: nobody signs in or signs meanwhile (test/company-closing.test.ts has the refusals and the retries).
+    expect((await c.req("GET", "/v1/me", { key: a.session })).status).toBe(401);
+    expect(asked).toEqual([]);
     fail = false;
-    expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId })).status).toBe(200);
+    expect(await dropClosedKeys(c.env, NOW)).toEqual({ tried: 1, done: 1 });
     const people = (await c.env.sql.all<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? ORDER BY id", [a.id])).map((p) => `${a.id}:${p.id}`);
     expect(asked).toEqual(people);
   });

@@ -6,7 +6,7 @@
 
 **Every Airwallex API Purser calls, why each is a necessary financial action, and the run that proves it.**
 
-[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937)](#airwallex-in-purser)&nbsp;[![Airwallex endpoints: from badges/airwallex-endpoints.json](https://img.shields.io/badge/Airwallex%20endpoints%20live%20%28sandbox%29-71%2F72-16a34a?style=flat-square&labelColor=1f2937)](evidence/airwallex-api-coverage.md)&nbsp;[![Approval hash: in metadata.approval_sha256](https://img.shields.io/badge/approval_hash-metadata.approval__sha256-367ef1?style=flat-square&labelColor=1f2937)](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november)&nbsp;[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-007f78?style=flat-square&labelColor=0b1c2c)](#airwallex-in-purser)&nbsp;[![Airwallex endpoints: from badges/airwallex-endpoints.json](https://img.shields.io/badge/Airwallex%20endpoints%20live%20%28sandbox%29-71%2F72-007f78?style=flat-square&labelColor=0b1c2c)](evidence/airwallex-api-coverage.md)&nbsp;[![Approval hash: in metadata.approval_sha256](https://img.shields.io/badge/approval_hash-metadata.approval__sha256-007f78?style=flat-square&labelColor=0b1c2c)](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november)&nbsp;[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [Runs](#the-runs-of-record) · [The signed hash](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november) · [Issuing](#issuing) · [FX](#fx-rates-quotes-with-expiry-conversions) · [Transfers](#transfers-swift-status-to-paid) · [The scoped key](#the-scoped-key)
 
@@ -322,7 +322,7 @@ There are two roles. The code reads either key from the same two variables (`AIR
 
 ### The company key
 
-The key of a company's own Airwallex account, as in the main run and on 7 November.
+The key of a company's own Airwallex account (main run, 7 November), or OAuth: [real-customers.md](real-customers.md).
 
 | Resource | Endpoints | Permission |
 |---|---|---|

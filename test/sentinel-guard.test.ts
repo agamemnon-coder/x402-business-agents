@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { canaryMissed, guardCanaryMissed, runCanary, CANARY_TENANT } from "../src/guard/canary.js";
 import { runDetectors } from "../src/guard/detectors.js";
@@ -402,7 +403,7 @@ describe("cross-tenant findings never mix", () => {
 
 const BILL = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt", import.meta.url), "utf8");
 async function approvedPayment(): Promise<{ db: DB; id: string; vendor: string }> {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(BILL), BILL);
@@ -416,6 +417,29 @@ const lift = (db: DB, key: string) => {
   executePolicyChange(db, p.proposal_id);
 };
 
+describe("a payee whose name has no Latin letter cannot be frozen, and the owner hears it (22 Dec)", () => {
+  const GREEK = "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03a5\u03c6\u03ac\u03c3\u03bc\u03b1\u03c4\u03b1", CYRILLIC = "\u0422\u043a\u0430\u043d\u0438";
+  const pass = async (events: GuardEvent[]) => {
+    const { port, calls } = fakePort(), told: string[] = [];
+    await guardPass({ ...port, alertOwners: async (_t, _a, f) => { told.push(f.summary); } }, events, NOW);
+    return { calls, told };
+  };
+  it.each([
+    ["added right after a new approval key", [ev({ kind: "approval_key.added" }), ev({ kind: "payee.add_requested", payee: GREEK })]],
+    ["its bank details changed, then a payment to it", [ev({ kind: "payee.changed", payee: GREEK }), ev({ kind: "proposal.created", payee: GREEK, proposal: "P-7" })]],
+    ["beside a worse finding, whose alert would have been the only one", [ev({ kind: "canary.tripped" }), ev({ kind: "payee.changed", payee: GREEK }), ev({ kind: "proposal.created", payee: GREEK, proposal: "P-7" })]],
+  ])("%s: nothing is frozen, an alert says so, without the supplier's words", async (_n, events) => {
+    const { calls, told } = await pass(events);
+    expect(calls.filter((c) => c.m === "freeze_payee")).toEqual([]);
+    expect(told.filter((t) => /name without a Latin letter: the guard could not freeze it/.test(t))).toHaveLength(1);
+    expect(told.join()).not.toMatch(/[\u0370-\u04ff]/);
+  });
+  it("two such payees are not one: a payment to the other is not taken for its payment", async () => {
+    const { calls } = await pass([ev({ kind: "payee.changed", payee: GREEK }), ev({ kind: "proposal.created", payee: CYRILLIC, proposal: "P-8" })]);
+    expect(calls.filter((c) => c.m === "hold_payment")).toEqual([]);
+  });
+});
+
 describe("on the runner, a guard restriction is enforced and only the CFO's signed policy change lifts it", () => {
   it("a payment the guard held never begins (refused, recorded); lifted by the CFO's policy change, it begins", async () => {
     const w = await approvedPayment();
@@ -427,7 +451,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a payment approved before the hold, waiting out the CFO's cancel window, does not begin when the window ends", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     // The CFO's 10-minute cancel window, set by a signed policy change.
@@ -458,7 +482,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a paused agent is paused for the policy too; lifting it is loosening, which the CFO signs", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(paused(db, "treasury")).toBe(false);
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(guardKeys.pause("treasury"), NOW.toISOString());
     expect(paused(db, "treasury")).toBe(true);
@@ -470,7 +494,7 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
   });
 
   it("a policy change is never held (the CFO's own stop must run in an incident)", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const p = proposePolicyChange(db, { changes: [{ key: "freeze", to: "on" }], reason: "stop" }, "human");
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(guardKeys.hold(p.proposal_id), NOW.toISOString());
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" });
@@ -496,10 +520,17 @@ describe("on the runner, a guard restriction is enforced and only the CFO's sign
     // A second pass takes nothing twice.
     const again = await runnerGuardPass(w.db, { now: new Date(NOW.getTime() + 300_000), run: null });
     expect(again.report.tenants[0]!.done.filter((a) => a.action === "hold_payment")).toEqual([]);
+    // Lifted by the CFO: the same finding does not hold or freeze it again (22 Dec); a new payment event does.
+    const later = (min: number) => new Date(NOW.getTime() + min * 60_000);
+    w.db.prepare("UPDATE settings SET value = 'off', updated_at = ? WHERE key LIKE 'guard.%'").run(later(6).toISOString());
+    const restricted = async (min: number) => (await runnerGuardPass(w.db, { now: later(min), run: null })).report.tenants[0]!.done.map((a) => a.action).filter((a) => a === "hold_payment" || a === "freeze_payee");
+    expect(await restricted(10)).toEqual([]);
+    audit(w.db, "treasury", "proposal.created", w.id, { vendor: w.vendor, proposal_id: w.id, agent: "treasury" }, later(11));
+    expect((await restricted(15)).sort()).toEqual(["freeze_payee", "hold_payment"]);
   });
 
   it("an emergency stop the runner's guard proposes is a pending policy change: nothing stops until the CFO signs it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "system", "pq.verify_disagreement", null, { alg: "ml-dsa-65" }, new Date(NOW.getTime() - 60_000));
     const r = await runnerGuardPass(db, { now: NOW, run: null });
     expect(r.report.tenants[0]!.proposals).toHaveLength(1);

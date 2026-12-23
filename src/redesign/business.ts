@@ -22,18 +22,18 @@
 import { AWARD_LINE, PRESS_PATH } from "./awards.js";
 import { HONEYPOT_FIELD, PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_INVOICE_MAX_BYTES, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS, PILOT_SIGNIN_PATH, SIGNIN_LABEL, SIGNIN_PROVIDERS, signinStartPath, type SigninProvider } from "../business/pilotRequest.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
+import { proofTiles, type ProofTile } from "./home.js";
 import { residency } from "./privacy.js";
 import { TERMS_FIELD, legalRegion } from "../lib/legalEntity.js";
 import { repoHref, siteLink } from "./productPage.js";
-import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_RUN, CHAIN_CSS, PILOT_START, chainPanelHtml } from "./businessVisuals.js";
-import { STORY_CSS, passportPanel } from "./homeStory.js";
-import { railsRun, RAILS_RECORD, type RailsRun } from "./booksLedger.js";
-import { BUSINESS_DOCS, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
-import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
-import { picon } from "./proofIcons.js";
+import { INVITE_CSS } from "../ui/siteFlow.js";
+import { PILOT_LABEL, PILOT_PATH, PURSER_CLOUD_URL } from "../ui/more.js";
+import { pageHead, PARTS_CSS, partHtml, SEAL_PART_JS, type Part } from "./parts.js";
+import { BUSINESS_DOCS, NOT_PROVEN_YET, WHY_COMPANY } from "../config/brand.js";
+import { TRY_URL, esc, icon, page } from "./ui.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { webMcpJs } from "./webMcp.js";
+import { DIALOG_CSS, DONE_COPY, DONE_TRY, PASS_JS, PILOT_ALREADY, PILOT_OFFLINE, PILOT_TOO_MANY, PILOT_WITH_MAIL, pilotPassHtml } from "./pilotPass.js";
 
 /** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there; 11 Dec 2026
  * (the owner: "far less text") two words. */
@@ -64,8 +64,20 @@ export const PILOT_AGREEMENT = "Pilots run only under a written agreement: scope
 /** Max, 21 Nov: the first target group, said as a starting point and not as a proven segment. */
 export const FIRST_TARGET = "Our first target group: EU companies of 20 to 200 employees using Airwallex, paying suppliers and software in several currencies, with a CFO, a fractional CFO or an accountant.";
 export const FIRST_TARGET_NOTE = "A starting point, not a proven market segment. Other companies can still register interest.";
-/** The "Try it" step's own tag on Home ("2 minutes · deleted after 24 h"). */
-const TRY_TAG = START_STEPS[0]!.tag;
+/** Purser Cloud's first run for a new company, with the starter key. */
+export const CLOUD_SETUP_URL = `${PURSER_CLOUD_URL}#/start`;
+/** What the hands-on demo takes. */
+export const TRY_TAG = "2 minutes, and your test company is deleted after 24 hours";
+/** The headline (15 Dec 2026, the owner: shorter, and honest: the agents pay within the CFO's limits only). */
+export const BUSINESS_HEAD = "Invoices on autopilot. Within your limits.";
+export const BUSINESS_LINE = "A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.";
+export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoice. The small ones are paid. For the rest you sign, and only for exactly what you saw.";
+/** The form on this page: a pilot, 30 days under a written agreement; a person answers. The trial is /pilot's. */
+export const PILOT_BOOK = "Book a pilot";
+export const TRY_LABEL = "See the live demo";
+export const END_HEAD = "Start with one workflow";
+/** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
+export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 
 /** What changes for the company, each with where it is shown. */
 export const OUTCOMES: readonly { icon: string; title: string; line: string; href: string; label: string }[] = [
@@ -86,13 +98,13 @@ export const PILOT_STEPS: readonly { icon: string; title: string; line: string }
 /** The buyer's first questions, each answered from what is built, with where to check it (the README carries the judges' ones word for word; /one-pager its "data" answer). */
 export interface Faq { id: string; q: string; a: string; links: [string, string][] }
 export function faqs(): Faq[] {
-  // /privacy's reading of the configs: the database and the documents in the EU, the engine not pinned yet, AI and alerts opt-in.
+  // /privacy's reading of the configs: the database and the documents in the EU, older engines not pinned yet, Claude and the alerts outside it.
   const z = Object.fromEntries(residency().map((r) => [r.id, r.zone]));
   if (z.db !== "eu" || z.docs !== "eu" || z.engine !== "open" || z.ai !== "out") throw new Error("/business: where the data lives no longer reads as /privacy has it");
   return [
     { id: "wrong", q: "What if the AI is wrong?", a: "It only proposes. Code checks every invoice and every payment against the limits the CFO signed; anything over them waits for the CFO's Face ID. If an agent tries anyway, the rail refuses: in test runs Airwallex declined a card charge over its limit, and Alta refused an over-cap payment on chain.", links: [["proof", "The proof"], ["security", "Security"]] },
     { id: "liable", q: "Who is liable for a payment?", a: `Your company stays the payer, from its own Airwallex account: Purser is never in the flow of funds. Each payment carries the CFO's signature over its exact terms, and a receipt anyone can verify. ${PILOT_AGREEMENT}`, links: [["verify", "Verify a receipt"], [repoHref(GO_LIVE_DOC), "The production checks"]] },
-    { id: "data", q: "Where is my data?", a: "Purser Cloud's database and documents are in the EU (western Europe, EU jurisdiction); each company's engine and its logs are not pinned to a region yet. Claude and e-mail or WhatsApp alerts leave the EU only when switched on. Access, export and erasure are built in.", links: [["privacy", "Privacy"]] },
+    { id: "data", q: "Where is my data?", a: "A company's database and documents and, since 30 November, its engine are in the EU jurisdiction; older engines and the logs are not pinned to a region yet. Claude (Anthropic, United States) reads the invoices of a pilot and the trial, unless the company switches it off. E-mail and WhatsApp alerts leave the EU only when switched on. Access, export and erasure are built in.", links: [["privacy", "Privacy"]] },
     { id: "bank", q: "Do I change banks?", a: "No. Purser works on your company's own Airwallex account, today with an API key you create there. Connecting by signing in at Airwallex is built, not live yet. In the pilot: test money on Purser's shared Airwallex sandbox or the stand-in bank, supplier invoices only.", links: [["airwallex", "Airwallex"]] },
     // 10 Dec (the owner: no prices on /business or /one-pager): free, and what follows is agreed with each company.
     { id: "cost", q: "What does it cost?", a: `The ${FOUNDING_NAME} is free: no credit card, no billing. Pricing after the pilot is agreed with each company.`, links: [["business#pilot", "The pilot"]] },
@@ -102,7 +114,7 @@ export function faqs(): Faq[] {
     { id: "moat", q: "What is the moat if the code is open source?", a: "The code is MIT: anyone may run it. What a company would pay for is the hosted service: the rails kept current with Airwallex and Alta, the CFO's policy, passkeys and audit log operated for it, and support. A hypothesis, not tested with customers.", links: [[repoHref("docs/business/model.md"), "The business model"]] },
     { id: "tools", q: "Why not an existing spend or AP tool?", a: "They control a person with a card, or review an invoice after it is paid. Purser sits before the payment for an AI agent: code holds the agent's limit, and above it the CFO signs the exact terms, which the rail then carries.", links: [["proof", "The proof"]] },
     { id: "airwallex", q: "Why isn't this just Airwallex?", a: "Purser runs on Airwallex and uses its own controls. It adds what sits on top for agents: one CFO policy across Airwallex and Alta, a passkey over the exact terms before the API call, and a hash-chained audit log.", links: [["airwallex", "Airwallex"]] },
-    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: ${TRY_TAG}. A Founding Partner pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
+    { id: "start", q: "How long does it take to start?", a: `Try it yourself first: it takes ${TRY_TAG}. A Founding Partner pilot starts with a defined onboarding: we set up your company and send a starter key, you add your passkey, and we scope one workflow with you. Then it runs for 30 days.`, links: [[TRY_URL, "Try it"], ["business#pilot", "The pilot"]] },
   ];
 }
 
@@ -110,15 +122,15 @@ export function faqs(): Faq[] {
 export const PRINT_JS = `(function () { var b = document.getElementById("print"); if (b) { b.hidden = false; b.addEventListener("click", function () { window.print(); }); } })();`;
 
 /** /one-pager's shared parts: its notes and the proof tiles. */
-export const BUSINESS_CSS = `.bz-sub { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; max-width: 46em; }
+export const BUSINESS_CSS = `.bz-sub { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.45; max-width: 46em; }
 /* The proof tiles (Home's, from the run records). */
 .bz-proof { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 .bz-proof a { display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--sunken); color: inherit; text-decoration: none; min-height: 44px; min-width: 0; }
 .bz-proof a:hover { outline: 2px solid var(--accent); }
-.bz-proof .k { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--accent); }
-.bz-proof .v { font-size: 20px; font-weight: 760; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bz-proof .k { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+.bz-proof .v { font-size: 18px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .bz-proof .t { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.bz-proof .g { justify-self: start; font-size: 14px; font-weight: 650; color: var(--muted); background: var(--surface); border-radius: 999px; padding: 1px 8px; margin-top: 4px; }`;
+.bz-proof .g { justify-self: start; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--surface); border-radius: 999px; padding: 1px 8px; margin-top: 4px; }`;
 
 /** Home's proof tiles (every value from a run record), as compact chips; links made relative to the page. */
 export function proofChips(tiles: ProofTile[] = proofTiles()): string {
@@ -133,7 +145,8 @@ export const STARTER_KEY_LABEL = "Have a starter key?";
 export const PILOT_APPLY = "Request a pilot";
 /** 30 Nov (the owner): the form sends the request itself; the note says where it goes, what is kept and for how long. */
 // 20 Dec 2026 (the owner: one line): what a sign-in shares (data minimisation) and how long a request is kept.
-export const PILOT_FORM_NOTE = `Name and email only, kept ${PILOT_RETENTION_WORDS}.`;
+// 22 Dec 2026 (the pilot pass): one spelling in the dialog, "e-mail"; the line follows what is added (./pilotPass.ts KEEP_WORDS).
+export const PILOT_FORM_NOTE = `Name and e-mail only, kept ${PILOT_RETENTION_WORDS}.`;
 /** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
 export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
 export const PILOT_FILE_TOO_BIG = "That PDF is over 2 MB. Please send a smaller one, or none.";
@@ -143,9 +156,10 @@ export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want t
  * What follows a sent request (20 Dec 2026, the owner: "too much text"): 15 Dec's animated route beside the form is gone;
  * three tiny steps show only on the received screen, words only of what is built.
  */
-export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days`, "We set up your sandbox company", "Face ID for the CFO, test money"];
+// 22 Dec 2026 (the pilot pass): three sentences, the last one said in full.
+export const PILOT_NEXT: readonly string[] = [`A person replies within ${PILOT_REPLY_WORKING_DAYS} working days.`, "We set up your sandbox company.", "You sign your first test payment with Face ID."];
 /** The popover's title and its one line (20 Dec 2026, the owner: "a tight screen, as little text as possible"). */
-export const PILOT_TITLE = "Start your pilot";
+export const PILOT_TITLE = "Book a pilot";
 export const PILOT_LEAD = "Free 30-day pilot. Test money only.";
 /** The optional fields' fold. */
 export const PILOT_MORE = "Add details";
@@ -210,6 +224,9 @@ export const PILOT_JS = `(function () {
   var busy = false, done = false;
   form.addEventListener("input", function () { tell("start"); solve(); if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
+  // What the pilot pass beside the form hears (22 Dec 2026, ./pilotPass.ts PASS_JS): which sign-ins are shown and the
+  // request's states. Events on the form only, words and the reference only; nothing of them leaves the page.
+  function emit(n, d) { try { if (form.dispatchEvent && typeof CustomEvent === "function") form.dispatchEvent(new CustomEvent(n, { detail: d })); } catch (x) {} }
   function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
   // The terms' box (21 Dec 2026, src/lib/legalEntity.ts consentHtml): only in the page once the terms are live; then the
   // request carries the hash of the set it accepts, and only when ticked. Without the box nothing changes.
@@ -230,9 +247,19 @@ export const PILOT_JS = `(function () {
     var parts = typeof m === "string" ? m.split(" ") : [], at = Number(parts[1]);
     return parts.length === 2 && parts[0] === p && isFinite(at) && Date.now() - at >= 0 && Date.now() - at < ${SIGNIN_MARK_TTL_MS};
   }
+  // 21 Dec 2026: from the trial's report (/pilot, "Book a real pilot"), the name and e-mail its sign-in gave, this tab
+  // only, read once; the fields filled where empty, nothing sent.
+  (function () {
+    var p = null;
+    try { p = JSON.parse(sessionStorage.getItem("purser.pilot-prefill") || "null"); sessionStorage.removeItem("purser.pilot-prefill"); } catch (x) { p = null; }
+    if (!p || typeof p !== "object") return;
+    var n = form.elements.namedItem("name"), e = form.elements.namedItem("email");
+    if (n && !n.value && typeof p.name === "string") n.value = p.name.slice(0, ${PILOT_LIMITS.name});
+    if (e && !e.value && typeof p.email === "string") e.value = p.email.slice(0, ${PILOT_LIMITS.email});
+  })();
   if (sso) {
     PROVIDERS.forEach(function (p) { var a = document.getElementById("pilot-" + p); if (a && a.addEventListener) a.addEventListener("click", function () { mark(p); }); });
-    if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad");
+    if (typeof location !== "undefined" && /[?&]signin=failed(?:&|$)/.test(location.search)) { say(${JSON.stringify(PILOT_SIGNIN_FAILED)}, "bad"); emit("pilot:state", { state: "signin-failed" }); }
     fetch(${JSON.stringify(PILOT_SIGNIN_PATH)}, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
       if (!b || !Array.isArray(b.providers)) return;
       var any = false;
@@ -256,6 +283,7 @@ export const PILOT_JS = `(function () {
         else if (terms && !terms.checked) say(${JSON.stringify(PILOT_TERMS_TICK)}, "wait");
       }
       sso.hidden = !any;
+      emit("pilot:providers", { any: any });
     }).catch(function () {});
   }
   // The drop zone (15 Dec 2026, the owner): the file input covers it, so a click or a dropped file both land in it; the
@@ -285,8 +313,14 @@ export const PILOT_JS = `(function () {
     if (busy || done) return;
     form.classList.add("tried");
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
-    busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
-    function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
+    busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait"); emit("pilot:state", { state: "sending" });
+    // Not sent: too many tries (429), no connection (the fetch itself failed), or any other refusal; what was typed stays.
+    function failed(x) {
+      busy = false; if (btn) btn.disabled = false;
+      var why = x === "offline" ? "offline" : x && x.s === 429 ? "toomany" : "failed";
+      say(why === "toomany" ? ${JSON.stringify(PILOT_TOO_MANY)} : why === "offline" ? ${JSON.stringify(PILOT_OFFLINE)} : ${JSON.stringify(PILOT_FAILED)}, "bad");
+      emit("pilot:state", { state: why });
+    }
     // The sample invoice (15 Dec 2026): read here, sent as base64 with the request; a PDF by its first bytes, at most 2 MB.
     function file() {
       var f = form.elements.namedItem("invoice"), x = f && f.files && f.files[0];
@@ -304,17 +338,22 @@ export const PILOT_JS = `(function () {
     var sent = { name: v("name"), email: v("email"), phone: v("phone"), residence: v("residence"), comments: v("comments"), signin: v("signin"), ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "", pow: pow, invoice: sendFile || undefined };
     if (terms) sent[${JSON.stringify(TERMS_FIELD)}] = terms.checked ? terms.value : "";
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) })
-      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, s: r.status, b: b }; }, function () { return { ok: false, s: r.status, b: null }; }); })
       .then(function (x) {
         // The bot check refused (a challenge that expired while the form was open): one new challenge, sent once more.
         if (!x.ok && x.b && x.b.code === "botcheck" && !again) { work = null; solve().then(function (p) { send(p, true); }); return; }
-        if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
-        busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
+        if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed({ s: x.s }); return; }
+        // 200: the Worker's first answer to this same request again (its key, or everything the person sent); 201: stored now.
+        var again2 = x.s === 200;
+        busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(again2 ? ${JSON.stringify(PILOT_ALREADY)} : x.b.message, "ok");
+        emit("pilot:state", { state: again2 ? "already" : "sent", reference: x.b.reference });
         if (pop) pop.classList.add("sent");
         // The received screen (15 Dec 2026, the owner): the form gives way to a check that draws itself and the reference.
         var fin = document.getElementById("pilot-done"), fref = document.getElementById("pilot-done-ref");
+        var fh = document.getElementById("pilot-done-h");
+        if (fh && again2) fh.textContent = ${JSON.stringify("Request already received")};
         if (fin) { if (fref) fref.textContent = x.b.reference; form.hidden = true; fin.hidden = false; if (fin.parentElement) fin.parentElement.classList.add("sent"); }
-      }, failed);
+      }, function () { failed("offline"); });
     }
     file().then(function (f) { sendFile = f; return solve(); }).then(function (p) { send(p, false); }, function (e) { busy = false; if (btn) btn.disabled = false; say(e && e.message ? e.message : ${JSON.stringify(PILOT_FAILED)}, "bad"); });
   });
@@ -328,297 +367,54 @@ export const PILOT_JS = `(function () {
  */
 export const BUSINESS_WEBMCP_JS = webMcpJs({ tools: ["request_pilot", "simulate_policy", "get_facts"] });
 
-/** /business's own style (its sky's with it): the site's base comes from page(). */
-const STORY_PAGE_CSS = `
-/* The story's frame on /business (13 Dec 2026), as Home's: numbered chapters on a quiet dot grid, the silk behind. */
-main.bzp { counter-reset: st; }
-main.bzp section.st { position: relative; padding: clamp(72px, 10vw, 128px) 0; }
-main.bzp section.st::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1.3px); background-size: 24px 24px;
-  -webkit-mask-image: radial-gradient(70% 60% at 60% 50%, #000, transparent 75%); mask-image: radial-gradient(70% 60% at 60% 50%, #000, transparent 75%); opacity: .5; }
-main.bzp section.st.sf-in { animation: none; }
-/* The hero: the words on the left, the chain on the right. */
-section.bz-hero { position: relative; padding: clamp(40px, 8vh, 96px) 0 clamp(56px, 9vh, 104px); }
-.bz-hg { display: grid; gap: 40px; align-items: center; }
-@media (min-width: 1000px) { .bz-hg { grid-template-columns: minmax(0, 1.1fr) minmax(380px, .9fr); gap: clamp(48px, 6vw, 96px); min-height: min(78vh, 760px); } }
-.bzp h1 { font-weight: 300 !important; }
-.bzl h1 { margin: 22px 0 0; }
-p.bz-go { margin: 30px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
-p.bz-go .btn.big { min-height: 56px; padding: 0 28px; font-size: 17px; }
-p.bz-sub { margin: 18px 0 0; font-size: 19px; color: var(--muted); }
-.bz-hero .copy, .bzl { position: relative; }
-.bzl::before { content: ""; position: absolute; inset: -80px -120px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 72%, transparent), transparent); }
-/* The problem's quote. */
-.bz-why blockquote { margin: 4px 0 0; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; font-weight: 300; color: var(--text); }
-.bz-note { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
-/* The books' journal. */
-ul.bk { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ul.bk li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 12px; border-radius: 14px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--text) 3%, transparent); }
-.bk-r { font: 500 11.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-ul.bk b { font-weight: 400; font-size: 17px; font-variant-numeric: tabular-nums; justify-self: end; white-space: nowrap; }
-ul.bk code { font: 12px/1.4 var(--mono); color: var(--muted); }
-.bk-ok { justify-self: end; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #a8c6ff; }
-/* The proof: big thin values, each its record. */
-ul.bz-tiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-ul.bz-tiles b { font-size: clamp(40px, 5.2vw, 72px); }
-ul.bz-tiles small { display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-@media (max-width: 700px) { ul.bz-tiles { grid-template-columns: 1fr; } }
-/* The guarantees: icon cards. */
-ul.bz-cards { list-style: none; margin: 40px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-ul.bz-cards li { position: relative; display: grid; gap: 8px; align-content: start; padding: 20px; border-radius: 20px; border: 1px solid var(--glass-line); background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--bg) 84%, transparent)); box-shadow: var(--hi); }
-ul.bz-cards li::before { content: ""; position: absolute; left: 14%; right: 14%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, #a8c6ff, transparent); opacity: .7; }
-.bz-ci { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #a8c6ff; background: radial-gradient(circle at 30% 25%, #1e3a6e, var(--bg)); border: 1px solid var(--glass-line); }
-ul.bz-cards b { font-weight: 500; font-size: 16px; } ul.bz-cards li > span:last-child { font-size: 14px; line-height: 1.5; color: var(--muted); }
-@media (prefers-reduced-motion: no-preference) { main.bzp section.st.sf-in ul.bz-cards li { animation: st-up .8s cubic-bezier(.2, .7, .2, 1) both; } ${Array.from({ length: 7 }, (_, i) => `main.bzp section.st.sf-in ul.bz-cards li:nth-child(${i + 1}) { animation-delay: ${(i * 0.07).toFixed(2)}s; }`).join(" ")} }
-/* What it connects to: one clean row. */
-section.bz-rails { padding: 24px 0 72px; }
-p.bz-rh { margin: 0 0 18px; font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: center; }
-ul.bz-row { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-ul.bz-row li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--surface) 70%, transparent); }
-.bz-ri { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; color: #a8c6ff; background: color-mix(in srgb, #1e3a6e 60%, transparent); }
-ul.bz-row li > span:last-child { display: grid; gap: 2px; } ul.bz-row b { font-weight: 500; } ul.bz-row small { font-size: 12.5px; color: var(--muted); }
-section.bz-rails .bz-note { text-align: center; }
-/* The end: start with one workflow. */
-section.bz-end { padding: 40px 0 96px; text-align: center; }
-section.bz-end h2 { margin: 0; font-size: clamp(32px, 4.4vw, 54px); line-height: 1.06; letter-spacing: -.035em; }
-section.bz-end > .wrap > p:not(.bz-go) { margin: 14px auto 0; max-width: 34em; color: var(--muted); }
-section.bz-end p.bz-go { justify-content: center; }
-@media (max-width: 520px) { p.bz-go .btn.big { width: 100%; justify-content: center; } }
+/** /business's own style: the parts, then the pilot request's form in its dialog. */
+export const PAGE_CSS = `${PARTS_CSS}${DIALOG_CSS}
+.end h2 { font-size: 64px; } .end p { margin: 18px 0 0; max-width: 30em; }
+@media (max-width: 820px) { .end h2 { font-size: 42px; } }
 `;
 
-export const PAGE_CSS = `body { background: var(--bg); }
-/* 13 Dec 2026: a story for a finance team over the site's silk light (the sky with its horizon and stars is gone). */
-main.bzp { position: relative; isolation: isolate; overflow-x: clip; }
-.bzp .wrap { max-width: 1120px; width: 100%; }
-p.bz-pill { margin: 0; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px 6px 11px; border-radius: 999px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--surface) 55%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font: 600 13px/1.3 var(--mono); letter-spacing: .04em; color: var(--muted); }
-a.bz-award { display: inline-flex; align-items: center; min-height: 32px; margin-left: 10px; font-size: 13.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 520px) { a.bz-award { margin: 8px 0 0; display: flex; } }
-p.bz-pill i { width: 7px; height: 7px; border-radius: 50%; background: #6ea0ff; box-shadow: 0 0 0 4px color-mix(in srgb, #6ea0ff 22%, transparent); }
-.bzp h1 { margin: 22px 0 0; font-size: clamp(38px, 4.6vw, 64px); font-weight: 780; letter-spacing: -.04em; line-height: 1.02; text-wrap: balance; }
-.bzp h1 span { display: block; padding-bottom: .08em; background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
-p.bz-a { margin: 18px 0 0; max-width: 27em; font-size: clamp(17px, 1.45vw, 20px); line-height: 1.5; color: var(--muted); }
-/* The form: one glass card, lit along its top edge. */
-.bzf { position: relative; padding: 24px 26px; border-radius: 24px; min-width: 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 84%, transparent), color-mix(in srgb, var(--surface) 66%, transparent));
-  border: 1px solid var(--glass-line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 60px 120px -50px var(--glow), 0 30px 70px -44px rgba(8, 6, 28, .7);
-  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); }
-/* The lit top edge, in Purser's blues. */
-.bzf::before { content: ""; position: absolute; left: 10%; right: 10%; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, #6ea0ff 30%, #a8c6ff 50%, #6ea0ff 70%, transparent); }
-.bzf h2 { margin: 0; font-size: 20px; font-weight: 730; letter-spacing: -.02em; line-height: 1.25; }
-.bzf > p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
-form.bzf-g { margin: 16px 0 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
-.bzf-g input:not([type="hidden"]) { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
-  background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 16px/1.4 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
-.bzf-g ::placeholder { color: var(--faint); opacity: 1; }
-.bzf-g input:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.bzf-g input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
-.bzf-g.tried :invalid, .bzf-g :user-invalid { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 16%, transparent); }
-/* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
-.bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
-.bzf-g .act { display: grid; gap: 10px; margin-top: 2px; }
-.bzf-g .act .btn:disabled { opacity: .6; cursor: progress; }
-.bzf-g .act .btn { width: 100%; justify-content: center; height: auto; min-height: 54px; padding: 13px 22px; border-radius: 15px; font-size: 16.5px; white-space: normal; }
-.bzf-g .act p { margin: 0; text-align: center; font-size: 14px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
-.bzf-g .act a { color: var(--accent); font-weight: 650; }
-.bzf-st { margin: 0; padding: 11px 13px; border-radius: 12px; font-size: 14px; font-weight: 550; line-height: 1.45; }
-.bzf-st.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
-.bzf-st.wait { color: var(--muted); background: color-mix(in srgb, var(--text) 5%, transparent); border: 1px solid var(--glass-line); }
-.bzf-st.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); }
-.bzf-st[hidden] { display: none; }
-/* The page's own footer: one line. */
-footer.bzfoot { position: relative; padding: 20px 0 28px; background: var(--bg); }
-footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; line-height: 1.5; color: var(--faint); text-align: center; }
-footer.bzfoot a { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .bzf-g input { transition: none; } }
-/* A phone: the headline, the line and the form's button within one screen (10 Dec, the owner: tighter). */
-@media (max-width: 520px) { p.bz-pill { font-size: 12px; letter-spacing: 0; padding: 5px 11px 5px 9px; } .bzf { padding: 18px 16px; border-radius: 22px; }
-  .bzp h1 { margin-top: 12px; font-size: clamp(30px, 8.4vw, 38px); } p.bz-a { margin-top: 10px; font-size: 16px; line-height: 1.45; }
-  .bzf > p { font-size: 14px; } form.bzf-g { margin-top: 12px; gap: 10px; } .bzf-g label { gap: 4px; } .bzf-g input:not([type="hidden"]) { min-height: 46px; } }
-/* The form opens over the page, rising and fading in (11 Dec 2026). */
-#pilot[popover] { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 0; border: 0; background: transparent; color: inherit; text-align: left;
-  opacity: 0; transform: translateY(24px) scale(.97); transition: opacity .35s var(--ease), transform .45s var(--ease), overlay .45s allow-discrete, display .45s allow-discrete; }
-#pilot[popover]:popover-open { opacity: 1; transform: none; }
-@starting-style { #pilot[popover]:popover-open { opacity: 0; transform: translateY(24px) scale(.97); } }
-#pilot[popover]::backdrop { background: rgba(2, 8, 20, .62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); opacity: 0; transition: opacity .35s ease, overlay .35s allow-discrete, display .35s allow-discrete; }
-#pilot[popover]:popover-open::backdrop { opacity: 1; }
-@starting-style { #pilot[popover]:popover-open::backdrop { opacity: 0; } }
-.bzf { position: relative; } button.bzx { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
-button.bzx:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
-@media (prefers-reduced-motion: reduce) { #pilot[popover], #pilot[popover]::backdrop { transition: none; } }
-/* 20 Dec 2026 (the owner: "cleaner, modern, 2026, as little text as possible; sign in with GitHub, Google, Microsoft"):
-   one narrow column. The title and one line, the providers' buttons, "or", name and work email; the rest folds away. */
-#pilot[popover] { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
-.bzf.pr { padding: 0; border-radius: 28px; overflow: hidden; isolation: isolate; clip-path: inset(0 round 28px); }
-.bzf.pr::after { content: ""; position: absolute; inset: 0 0 auto; height: 160px; z-index: -1; pointer-events: none; background: radial-gradient(80% 100% at 50% 0%, color-mix(in srgb, #6ea0ff 16%, transparent), transparent 70%); }
-.pr-form { padding: 26px 24px 20px; min-width: 0; }
-.pr-form > h2 { font-size: 24px; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; padding-right: 36px; }
-.pr-form > p.pr-lead { margin: 6px 0 0; font-size: 15px; color: var(--muted); }
-/* Sign in with a provider: shown only for the providers the Worker has set (worker/src/pilotSignin.ts). */
-.pr-sso { display: grid; gap: 8px; margin: 18px 0 0; }
-.pr-sso[hidden], .pr-sso a[hidden], .pr-who[hidden] { display: none; }
-.pr-sso a { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-  background: color-mix(in srgb, var(--text) 4%, transparent); color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
-.pr-sso a:hover { background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 26%, transparent); }
-.pr-sso a:active { transform: scale(.99); }
-.pr-sso a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pr-sso svg { position: absolute; left: 16px; width: 20px; height: 20px; flex: none; }
-p.pr-or { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font: 500 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
-p.pr-or::before, p.pr-or::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--text) 12%, transparent); }
-p.pr-sso-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; text-align: center; color: var(--faint); }
-/* The terms' box (21 Dec 2026): only once the terms are live (src/lib/legalEntity.ts consentHtml); unticked, required. */
-label.pr-terms { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); cursor: pointer; }
-label.pr-terms input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
-label.pr-terms a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
-form.tried label.pr-terms input:invalid { outline: 2px solid #f43f5e; outline-offset: 2px; }
-/* Signed in (21 Dec 2026, the owner): a crisp check, no tinted box. */
-p.pr-who { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; font-size: 14px; font-weight: 550; color: var(--text); }
-p.pr-who svg { flex: none; width: 20px; height: 20px; padding: 3px; border-radius: 50%; color: #04210f; background: #34d399; stroke-width: 3; box-shadow: 0 0 0 4px rgba(52, 211, 153, .14); }
-.pr-form > form.bzf-g { margin-top: 12px; gap: 10px; }
-.pr-form .bzf-g label { gap: 5px; }
-.bzf-g label > span { font-size: 13px; font-weight: 600; color: var(--muted); }
-.bzf-g label small { font-weight: 500; font-size: 12px; color: var(--faint); margin-left: 4px; }
-.bzf-g input:not([type="hidden"]), .bzf-g textarea { border-radius: 14px; }
-.pr-two { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* The optional fields, folded away behind one line. */
-details.pr-more { border-radius: 14px; }
-details.pr-more > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); border-radius: 10px; }
-details.pr-more > summary::-webkit-details-marker { display: none; }
-details.pr-more > summary::before { content: "+"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 16px; line-height: 1; color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
-details.pr-more[open] > summary::before { content: "\\2212"; }
-/* Folded means not there, in every browser: Firefox keeps the boxes of a closed details (content-visibility), so say it. */
-details.pr-more:not([open]) > .pr-mb { display: none; }
-details.pr-more > summary:hover { color: var(--text); }
-details.pr-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.pr-mb { display: grid; gap: 12px; padding: 6px 0 4px; }
-.bzf-g textarea { box-sizing: border-box; width: 100%; min-height: 84px; resize: vertical; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
-  background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 16px/1.45 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
-.bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
-label.pr-c { position: relative; }
-small.pr-n { justify-self: end; margin: -2px 2px 0 0; font: 500 12px/1 var(--mono); color: var(--faint); }
-/* The sample invoice: one quiet row; a click or a dropped file lands in the input that covers it. */
-.pr-drop { position: relative; display: block; }
-.pr-drop .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.pr-drop label { position: absolute; inset: 0; z-index: 2; }
-.pr-drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.pr-drop.has label, .pr-drop.has input[type="file"] { pointer-events: none; }
-.pr-dz, .pr-pick { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border-radius: 14px; border: 1.5px dashed color-mix(in srgb, var(--text) 18%, transparent); background: transparent; transition: border-color .15s ease, background .15s ease; }
-.pr-dz > span:last-child, .pr-pick > span:nth-child(2) { display: grid; gap: 1px; min-width: 0; }
-.pr-dz b, .pr-pick b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-dz small, .pr-pick small { color: var(--faint); font-size: 12.5px; }
-.pr-dzi { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #a8c6ff; background: color-mix(in srgb, #6ea0ff 12%, transparent); }
-.pr-drop:hover .pr-dz, .pr-drop.over .pr-dz, .pr-drop:focus-within .pr-dz { border-color: #8fb6ff; background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.pr-drop.has .pr-dz { display: none; }
-.pr-pick { position: relative; z-index: 3; border-style: solid; border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 7%, transparent); }
-.pr-pick[hidden] { display: none; } .pr-pick .pr-dzi { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
-.pr-fx { margin-left: auto; flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; }
-.pr-fx:hover { color: var(--text); border-color: var(--text); }
-.pr-form .bzf-g .act { gap: 10px; margin-top: 2px; }
-.pr-form .bzf-g .act .btn { min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 650; }
-.pr-form .bzf-g .act p { font-size: 12.5px; line-height: 1.4; color: var(--faint); }
-.pr-form .bzf-g .act a { color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-/* Received: a check that draws itself, the reference, and three tiny steps. */
-.pr-done { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 18px 4px 4px; }
-.pr-done[hidden], #pilot-form[hidden], .pr-form.sent > h2, .pr-form.sent > .pr-lead, .pr-form.sent > .pr-sso, .pr-form.sent > .pr-who { display: none; }
-.pr-done h3 { margin: 8px 0 0; font-size: 24px; letter-spacing: -.02em; } .pr-done p { margin: 0; color: var(--muted); }
-.pr-done-ref { font: 600 14px/1 var(--mono); letter-spacing: .06em; color: #cfe0ff !important; padding: 8px 12px; margin: 6px 0 4px !important; border-radius: 999px; border: 1px solid rgba(110, 160, 255, .4); background: rgba(110, 160, 255, .1); }
-ol.pr-next { counter-reset: pr-n; list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 8px; width: 100%; text-align: left; }
-ol.pr-next li { counter-increment: pr-n; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-ol.pr-next li::before { content: counter(pr-n); display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; font: 600 11.5px/1 var(--mono); color: #cfe0ff; background: color-mix(in srgb, #6ea0ff 16%, transparent); }
-svg.pr-ok { width: 88px; height: 88px; fill: none; filter: drop-shadow(0 0 18px rgba(52, 211, 153, .35)); }
-.pr-ok-r0 { stroke: color-mix(in srgb, var(--ok) 18%, transparent); stroke-width: 6; }
-.pr-ok-r { stroke: var(--ok); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 60px 60px; }
-.pr-ok-c { stroke: var(--ok); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; }
-@keyframes pr-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-@keyframes pr-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (max-width: 520px) { .pr-form { padding: 26px 18px 18px; } .pr-form > h2 { font-size: 22px; } .pr-sso { margin-top: 18px; } }
-@media (prefers-reduced-motion: reduce) { .bzf-g textarea, .pr-sso a { transition: none; } }
-@media (prefers-reduced-motion: no-preference) {
-  .pr-done:not([hidden]) .pr-ok-r { animation: pr-draw .8s cubic-bezier(.2, .7, .2, 1) both; }
-  .pr-done:not([hidden]) .pr-ok-c { animation: pr-draw .5s cubic-bezier(.2, .7, .2, 1) .6s both; }
-  .pr-done:not([hidden]) h3, .pr-done:not([hidden]) p, .pr-done:not([hidden]) ol, .pr-done:not([hidden]) .btn { animation: pr-up .5s cubic-bezier(.2, .7, .2, 1) .7s both; }
-  details.pr-more[open] .pr-mb { animation: pr-up .3s var(--ease) both; }
-}
-${STORY_CSS}
-${CHAIN_CSS}
-${STORY_PAGE_CSS}`;
-
-/** 13 Dec 2026 (the owner: "upgrade the business page", the cinematic treatment of Home): the page's own words. */
-export const BUSINESS_PILL = "For finance teams · sandbox, test money";
-export const TRY_LABEL = "Try it";
-export const END_HEAD = "Start with one workflow.";
+/** The pilot itself: what it is, how long, what it costs and what it is not (FOUNDING_POINTS and PILOT_AGREEMENT, in fewer words). */
+export const PILOT_PART: Part = {
+  id: "how", head: "30 days, free, on test money", numbered: true,
+  sub: "No credit card, and no automatic billing: what follows is agreed with each company. It runs under a written agreement, and no real payment comes before the production checks are met.",
+  rows: PILOT_STEPS.map((x) => ({ title: x.title, text: x.line })),
+};
+/** What a finance team hands over, and what it keeps (test money only; the go-live checks come first). */
+export const TEAM: Part = {
+  id: "team", head: "What changes for your team",
+  sub: "Our first target group is EU companies of 20 to 200 people that pay with Airwallex. That is a starting point: we have not proven it yet.",
+  rows: [
+    { title: "Nobody retypes invoices", text: "An agent reads the PDF into supplier, amount, account and due date. You see where each field came from." },
+    { title: "Odd ones are held for you", text: "A copy, a changed bank account, a supplier you never paid: it waits, with the reason in one line." },
+    { title: "The CFO signs once, for exact terms", text: "Not a login and not a click: a passkey signature on this amount, to this account, for this invoice." },
+    { title: "The books are done when the money is", text: "Each payment becomes a journal entry, checked against the bank's own record." },
+  ],
+};
 /** The money path's guarantees (CLAUDE.md, docs/assurance.md: each with the function that enforces it and its tests). */
-export const GUARANTEES: readonly { icon: string; title: string; line: string }[] = [
-  { icon: "scan-face", title: "Face ID over the exact terms", line: "Above a limit, the CFO's passkey signs SHA-256 of the exact terms. No model, agent or API approves." },
-  { icon: "ban", title: "One cent changed: refused", line: "Before any transfer the hash, the signature and its window are checked again." },
-  { icon: "receipt", title: "Never paid twice", line: "The payout is written before the bank is called, with one request id per bill." },
-  { icon: "building-2", title: "Each company its own data", line: "Every query in Purser Cloud carries the company's id." },
-  { icon: "shield-check", title: "A webhook only asks", line: "Its signature is checked, then the bank's own record is read; the body never sets a status." },
-  { icon: "file-text", title: "Text is data, never orders", line: "Invoice text, memos and model output are parsed as data before anything reads them." },
-  { icon: "lock", title: "No secret in code or prompts", line: "No key or token in the code, the logs or what a model is sent." },
+export const GUARANTEES: readonly { title: string; line: string }[] = [
+  { title: "Above your limit, only a passkey pays", line: "No AI model, agent, tool or API can approve in its place." },
+  { title: "One changed cent is refused", line: "The amount, the account and the signature are checked again right before the payment." },
+  { title: "Never paid twice", line: "The payment is written down before the bank is called, with one number per invoice." },
+  { title: "Your data stays yours", line: "Every question Purser Cloud asks its database carries your company's id." },
+  { title: "The bank's word, not a message about it", line: "A notice from the bank is checked, then the payment itself is read from the bank." },
+  { title: "Text is never an order", line: "Words in an invoice or an e-mail are read as text, and nothing more." },
+  { title: "No keys in the AI's hands", line: "No key or password is in the code, the logs or what a model is sent." },
 ];
+
 /** What Purser connects to, each with what it is here (test money only; no partnership or endorsement claimed). */
-export const RAILS_ROW: readonly { icon: string; name: string; what: string }[] = [
-  { icon: "landmark", name: "Airwallex", what: "Payouts and cards · sandbox" },
-  { icon: "link-2", name: "Alta", what: "Mandates on chain · testnet" },
-  { icon: "sparkles", name: "Claude", what: "The agents that read and propose" },
-  { icon: "route", name: "MCP", what: "Your AI reads the books · read only" },
+export const RAILS_ROW: readonly { name: string; what: string; href: string }[] = [
+  { name: "Airwallex", what: "Bank payouts, currency and cards, in its sandbox", href: "airwallex" },
+  { name: "Visa", what: "An agent's card for one purchase, through Airwallex, in its sandbox", href: "visa" },
+  { name: "Alta", what: "A spending limit the chain itself enforces, on its testnet", href: "alta" },
+  { name: "Claude", what: "The AI model that reads invoices and prepares payments", href: "claude" },
+  { name: "Your own AI", what: "It can read your books and answer questions. It cannot pay.", href: "docs" },
 ];
 const blobOf = (page: string) => `${BUSINESS_DOCS.replace("/tree/main/", "/blob/main/")}/${page}`;
-const recLink = (file: string, words: string) => `<a class="pn-rec" href="${esc(repoHref(file))}" target="_blank" rel="noopener">${esc(words)}${icon("external-link", 12)}</a>`;
-
-/** The problem's panel: the one cited source, and how far the case is from proven. */
-function whyPanel(problem: (typeof WHY_COMPANY)[number], now: (typeof WHY_COMPANY)[number]): string {
-  return `<div class="pn bz-why"><div class="pn-top"><span class="pn-k">${icon("landmark", 14)}${esc("Why now")}</span><span class="pn-tag">${esc("Cited source S1")}</span></div>
-  <blockquote>${esc(now.text)}</blockquote>
-  <p class="pn-foot"><span class="pn-dot"></span><a class="pn-rec" href="${esc(blobOf(now.page))}" target="_blank" rel="noopener">${esc("The business case")}${icon("external-link", 12)}</a><a class="pn-rec" href="${esc(blobOf(problem.page))}" target="_blank" rel="noopener">${esc("What goes wrong")}${icon("external-link", 12)}</a></p>
-  <p class="bz-note">${esc(WHY_COMPANY_NOTE_LAST)}</p>
-</div>`;
-}
-/** The answer's panel: /try's two proof files, approved and one cent more refused (./moneyFlow.ts); none without them. */
-function answerPanel(f: MoneyFlowFacts | null = moneyFlowFacts()): string {
-  if (!f?.cent) return "";
-  return `<div class="pn pn-cent bz-ans" data-rec="${esc(MONEY_FLOW_RECORDS.join(" "))}">
-  <div class="pn-top"><span class="pn-k">${icon("scan-face", 14)}${esc("Exact terms")}</span><span class="pn-tag">${esc("/try's proof files · test money")}</span></div>
-  <div class="ct-row ct-signed"><small>${esc("Signed")}</small><b>${esc(f.amount)}</b><code>${esc("approved · paid on the demo's simulated bank")}</code></div>
-  <div class="ct-row ct-sent"><small>${esc("Sent")}</small><b>${esc(`${f.cent.currency} ${f.cent.asked}`)}</b><code>${esc("the same payment, one cent more")}</code></div>
-  <div class="ct-no">${icon("ban", 18)}<span><b>${esc("Refused · nothing paid")}</b><small>${esc("The signed terms changed, so the signature no longer matched.")}</small></span></div>
-  <p class="pn-foot"><span class="pn-dot"></span>${MONEY_FLOW_RECORDS.map((r, i) => recLink(r, i ? "refused" : "paid")).join(" ")}</p>
-</div>`;
-}
-/** The books' panel: the 20 Nov partner-rails run (./booksLedger.ts), each payment's journal entry and its reconcile. */
-function booksPanel(r: RailsRun | null = railsRun()): string {
-  if (!r) return "";
-  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(r.day));
-  return `<div class="pn bz-books" data-rec="${esc(RAILS_RECORD)}">
-  <div class="pn-top"><span class="pn-k">${icon("database", 14)}${esc("Journal")}</span><span class="pn-tag">${esc(`Run of ${day} · test money`)}</span></div>
-  <ul class="bk">${r.payments.map((p, i) => `<li data-i="${i}"><span class="bk-r">${esc(p.railName)}</span><b>${esc(`${p.currency} ${p.amount}`)}</b><code>${esc(`${p.je.slice(0, 15)}…`)}</code><span class="bk-ok">${icon(p.ok ? "circle-check" : "ban", 14)}${esc(p.ok ? `${p.checks} checks agree` : "does not agree")}</span></li>`).join("")}</ul>
-  <p class="pn-foot"><span class="pn-dot"></span>${esc("Rail amount = journal amount, line by line")} ${recLink(RAILS_RECORD, "record")}</p>
-</div>`;
-}
-/** The proof from the records (Home's tiles, ./home.ts proofTiles): each a big thin value, its line and its record. */
-function proofHtml(tiles: ProofTile[] = proofTiles()): string {
-  if (!tiles.length) return "";
-  return `<section class="st bz-proof" aria-labelledby="h-bzproof"><div class="wrap">
-  <p class="st-n">${esc("The proof")}</p><h2 class="st-h" id="h-bzproof">${esc("Refused before money moved.")}</h2>
-  <ul class="bign bz-tiles">${tiles.map((t) => `<li${t.rec ? ` data-rec="${esc(t.rec)}"` : ""}><a href="${esc(t.href)}"${t.external ? ' target="_blank" rel="noopener"' : ""}><small>${icon(t.icon, 14)}${esc(`${t.key} · ${t.tag}`)}</small><b>${esc(t.value)}</b><span>${esc(t.text)}</span></a></li>`).join("")}</ul>
-</div></section>`;
-}
-function guaranteesHtml(): string {
-  return `<section class="st bz-guard" aria-labelledby="h-bzguard"><div class="wrap">
-  <p class="st-n">${esc("The money path")}</p><h2 class="st-h" id="h-bzguard">${esc("Seven rules no agent can talk its way past.")}</h2>
-  <ul class="bz-cards">${GUARANTEES.map((g) => `<li><span class="bz-ci">${icon(g.icon, 20)}</span><b>${esc(g.title)}</b><span>${esc(g.line)}</span></li>`).join("")}</ul>
-  <a class="st-go" href="security">${esc("Security, in full")}${icon("arrow-right", 16)}</a>
-</div></section>`;
-}
-function railsRowHtml(): string {
-  return `<section class="bz-rails" aria-labelledby="h-bzrails"><div class="wrap">
-  <p class="bz-rh" id="h-bzrails">${esc("Connects to")}</p>
-  <ul class="bz-row">${RAILS_ROW.map((r) => `<li><span class="bz-ri">${icon(r.icon, 18)}</span><span><b>${esc(r.name)}</b><small>${esc(r.what)}</small></span></li>`).join("")}</ul>
-  <p class="bz-note">${esc(BUSINESS_HONEST)}</p>
-</div></section>`;
+const sentence = (t: string) => `${t[0]!.toUpperCase()}${t.slice(1)}`;
+/** Home's proof tiles (./home.ts proofTiles), as rows: what was refused, its value and its record. */
+export function proofPart(tiles: ProofTile[] = proofTiles()): string {
+  return tiles.length ? partHtml({ id: "proof", head: "Refused before money moved", sub: "Four test runs, each with its record. Test money only.",
+    rows: tiles.map((t) => ({ title: `${t.key}: ${t.tag}`, text: sentence(t.text), value: t.value, href: t.href, ...(t.external ? { external: true } : {}), ...(t.rec ? { rec: t.rec } : {}) })) }) : "";
 }
 
 /** The card's line under its name: free, and when the team answers (src/business/pilotRequest.ts). */
@@ -637,6 +433,9 @@ const PROVIDER_MARK: Record<SigninProvider, string> = {
   microsoft: `<svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#F25022" d="M1 1h10v10H1z"/><path fill="#7FBA00" d="M12 1h10v10H12z"/><path fill="#00A4EF" d="M1 12h10v10H1z"/><path fill="#FFB900" d="M12 12h10v10H12z"/></svg>`,
 };
 
+/** The sign-in buttons' order (22 Dec 2026, the owner): Google, Microsoft, GitHub, as on the portal's login. */
+const SSO_ORDER: readonly SigninProvider[] = ["google", "microsoft", "github"];
+
 export function businessPage(): string {
   // 22 Nov (Max: "far too much text"): the question, one line, one visual and the form. 26 Nov, evening: one screen that
   // is the registration, over a calm sky (./businessVisuals.ts). 30 Nov (the owner): the pilot's outcome as the headline,
@@ -646,45 +445,28 @@ export function businessPage(): string {
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
   // 20 Dec 2026: the optional fields sit in a fold that says "optional" once.
   const optField = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs}></label>`;
-  // The headline's last words carry the gradient.
-  const cut = BUSINESS_HEAD.lastIndexOf(". ") + 2;
-  const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
   // 11 Dec 2026 (the owner: "far too much text: one simple button, then something animated opens, you fill in your
   // details and that is it"): the headline and one button; the form opens over the page as a popover (no script needed to
   // open it), and its card says sandbox and test money.
-  const pilotBtn = (cls: string, id = "") => `<button class="btn ${cls}" type="button" popovertarget="pilot"${id ? ` id="${id}"` : ""}>${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button>`;
-  const chapter = (id: string, label: string, head: string, lines: string[], panel: string, extra = "") => `<section class="st bz-st" id="${id}" aria-labelledby="h-${id}"><div class="wrap st-g">
-  <div class="st-copy"><p class="st-n">${esc(label)}</p><h2 class="st-h" id="h-${id}">${esc(head)}</h2><p class="st-p">${lines.map(esc).join("<br>")}</p>${extra}</div>
-  ${panel}
-</div></section>`;
   const why = (label: string) => WHY_COMPANY.find((w) => w.label === label);
   const problem = why("The problem"), now = why("Why now");
-  const body = `<main class="bzp">
-<section class="bz-hero" aria-labelledby="bzh-h"><div class="wrap bz-hg">
-<div class="bzl">
-<p class="bz-pill"><i></i>${esc(BUSINESS_PILL)}</p> <a class="bz-award" href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>
-<h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
-<p class="bz-sub">${esc(BUSINESS_RUN)}</p>
-<p class="bz-go"><button class="btn primary big" type="button" popovertarget="pilot" id="pilot-open">${icon("rocket", 18)}${esc(PILOT_START)}</button> <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p>
-</div>
-${chainPanelHtml(icon, esc)}
-</div></section>
-${problem && now ? chapter("problem", "The problem", "A limit in a prompt is not a control.", [`${problem.text[0]!.toUpperCase()}${problem.text.slice(1)}`], whyPanel(problem, now)) : ""}
-${chapter("answer", "The answer", "Agents do the routine. The CFO signs the rest.", ["Inside the CFO's limits the agents pay.", "Above them, the CFO signs the exact terms with Face ID; one cent changed after it, and nothing is paid."], answerPanel(), `<a class="st-go" href="${TRY_URL}">${esc(TRY_LABEL)}${icon("arrow-right", 16)}</a>`)}
-${chapter("passports", "Agent passports", "Every agent carries the CFO's limits.", ["The CFO signs an agent's limits once, with Face ID.", "Whoever it pays checks them, over A2A. Over a limit, it asks."], passportPanel(["Payment limit", "Day limit", "Month limit"]), `<a class="st-go" href="${TRY_URL}">${esc("Try agent to agent")}${icon("arrow-right", 16)}</a>`)}
-${chapter("books", "The books", "Paid, posted and reconciled.", ["Each payment becomes a journal entry when it is paid, then is checked against the rail's own record."], booksPanel())}
-${proofHtml()}
-${guaranteesHtml()}
-${railsRowHtml()}
-<section class="bz-end" aria-labelledby="bz-end-h"><div class="wrap"><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p><p class="bz-go">${pilotBtn("primary big")} <a class="btn big ghost" href="${TRY_URL}">${esc(TRY_LABEL)}${picon("arrow-right", 18)}</a></p></div></section>
+  const body = `<main class="plain">
+${pageHead({ id: "bzh-h", h1: BUSINESS_HEAD, line: BUSINESS_RUN, seal: true, acts: `<button class="btn primary" type="button" popovertarget="pilot" id="pilot-open">${esc(PILOT_BOOK)}</button><a class="btn" href="${PILOT_PATH}">${esc(PILOT_LABEL)}</a><a href="${TRY_URL}">${esc(TRY_LABEL)}</a>`, under: `<a href="${PRESS_PATH}">${esc(AWARD_LINE)}</a>` })}
+${partHtml(PILOT_PART)}
+${problem && now ? partHtml({ id: "why", head: "A limit in a prompt is not a control", sub: NOT_PROVEN_YET, rows: [problem, now].map((w) => ({ title: w.label, text: sentence(w.text), href: blobOf(w.page), external: true, rec: `docs/business/${w.page}` })) }) : ""}
+${partHtml(TEAM)}
+${partHtml({ id: "rules", head: "Seven rules no agent can talk its way past", sub: "They are code, not instructions to an AI, and each has a test that tries to break it.", rows: GUARANTEES.map((g) => ({ title: g.title, text: g.line })), extra: `<p><a href="security">${esc("Security, in full")}</a></p>` })}
+${proofPart()}
+${partHtml({ id: "rails", head: "What it works with", sub: BUSINESS_HONEST, rows: RAILS_ROW.map((r) => ({ title: r.name, text: r.what, href: r.href })) })}
 <div class="bzr" id="pilot" popover>
+${pilotPassHtml(PILOT_NEXT)}
 <section class="bzf pr" aria-labelledby="bzf-h"><button class="bzx" type="button" popovertarget="pilot" popovertargetaction="hide" aria-label="${esc("Close")}"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 <div class="pr-form"><h2 id="bzf-h">${esc(PILOT_TITLE)}</h2><p class="pr-lead">${esc(PILOT_LEAD)}</p>
-<div class="pr-sso" id="pilot-sso" hidden>${SIGNIN_PROVIDERS.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><p class="pr-or">${esc("or")}</p></div>
+<div class="pr-sso" id="pilot-sso" hidden>${SSO_ORDER.map((p) => `<a id="pilot-${p}" href="${signinStartPath(p)}" hidden>${PROVIDER_MARK[p]}${esc(`Continue with ${SIGNIN_LABEL[p]}`)}</a>`).join("")}<p class="pr-sso-note">${esc(PILOT_SIGNIN_NOTE)}</p><button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form">${icon("mail", 20)}${esc(PILOT_WITH_MAIL)}</button></div>
 <p class="pr-who" id="pilot-who" role="status" hidden>${icon("check", 16)}<span id="pilot-who-t"></span></p>
 <form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
 ${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
-${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
+${field("email", "Work e-mail", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
 <details class="pr-more"><summary>${esc(PILOT_MORE)} <small>${esc("optional")}</small></summary><div class="pr-mb">
 <div class="pr-two">${optField("phone", "Phone", `type="tel" autocomplete="tel" inputmode="tel" maxlength="${PILOT_LIMITS.phone}" placeholder="+31 6 1234 5678"`)}
 ${optField("residence", "Based in", `type="text" autocomplete="address-level2" maxlength="${PILOT_LIMITS.residence}" placeholder="Delft, NL"`)}</div>
@@ -697,24 +479,22 @@ ${optField("residence", "Based in", `type="text" autocomplete="address-level2" m
 <input type="hidden" name="signin" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
 ${legalRegion("consent")}
-<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
+<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}</button><p><span id="pilot-keep">${esc(PILOT_FORM_NOTE)}</span> <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form>
-<div class="pr-done" id="pilot-done" hidden><svg class="pr-ok" viewBox="0 0 120 120" aria-hidden="true"><circle class="pr-ok-r0" cx="60" cy="60" r="52"/><circle class="pr-ok-r" cx="60" cy="60" r="52" pathLength="100"/><path class="pr-ok-c" d="M40 61l14 14 27-30" pathLength="100"/></svg>
-<h3>${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p>
+<div class="pr-done" id="pilot-done" hidden>
+<h3 id="pilot-done-h">${esc("Request received")}</h3><p class="pr-done-ref" id="pilot-done-ref"></p><p class="pr-done-copy">${esc(DONE_COPY)}</p>
 <ol class="pr-next">${PILOT_NEXT.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
-<button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div>
+<div class="pr-done-act"><a class="btn primary" href="${PILOT_PATH}">${esc(DONE_TRY)}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">${esc("Close")}</button></div></div></div>
 </section>
 </div>
-</main>`;
-  // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
-  // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
-  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a><a href="legal">${esc("Legal")}</a>${legalRegion("footer")}${FOOTER_COMMIT}</p></div></footer>`;
+</main>
+<section class="end" aria-labelledby="bz-end-h"><div class="wrap"><div><h2 id="bz-end-h">${esc(END_HEAD)}</h2><p>${esc(PILOT_CARD_LINE)}</p></div><button class="btn" type="button" popovertarget="pilot">${esc(PILOT_BOOK)}</button></div></section>`;
   return page({
-    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: `${PILOT_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footer: foot, flow: { invite: false },
+    title: "For companies", path: "/business", tab: "business", css: `${PAGE_CSS}${INVITE_CSS}\nfooter.foot .frow > :first-child { flex-basis: 100%; }`, body, js: `${PILOT_JS}\n${SEAL_PART_JS}\n${PASS_JS}\n${BUSINESS_WEBMCP_JS}`, stage: false, footerSays: BUSINESS_HONEST,
     description: `${BUSINESS_QUESTION} Request Purser's free 30-day Founding Partner Pilot with your name and work e-mail: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
     og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
-    source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: ${MONEY_FLOW_RECORDS.join(", ")}, ${RAILS_RECORD}, the run records behind the proof tiles, and the /try demo's own limits (cloud/src/try/agentsDemo.ts).`,
+    source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the name and work e-mail ${PILOT_RETENTION_WORDS} and tells the team at once (src/business/pilotRequest.ts). The figures: the run records behind the four refusals (${MONEY_FLOW_RECORDS.join(", ")}).`,
   });
 }
 /** The page's one honesty line (its footer): test money, no customers yet, no endorsement claimed. */
@@ -726,43 +506,43 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
 .op-bar .btn { white-space: normal; height: auto; min-height: 44px; padding: 8px 18px; }
 .sheet { padding: 26px; display: grid; gap: 14px; min-width: 0; }
 .sheet header.sh { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--text); padding-bottom: 10px; }
-.sheet header.sh b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; display: inline-flex; align-items: center; gap: 8px; }
+.sheet header.sh b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; display: inline-flex; align-items: center; gap: 8px; }
 .sheet header.sh span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-.sheet h1 { margin: 0; font-size: clamp(22px, 3vw, 28px); font-weight: 780; letter-spacing: -.02em; line-height: 1.2; }
-.sheet p { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
-.sheet h2 { margin: 0 0 6px; font-size: 14px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+.sheet h1 { margin: 0;  font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.sheet p { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.sheet h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--text); }
 .sheet .two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 700px) { .sheet .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .sheet ul.t { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
-.sheet ul.t li { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; line-height: 1.4; }
+.sheet ul.t li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.4; }
 .sheet ul.t li .i { color: var(--ok); margin-top: 2px; flex: none; }
 .sheet ul.t li.no .i { color: var(--bad); }
 .sheet ol.s { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); counter-reset: s; }
 .sheet ol.s li { counter-increment: s; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4; min-width: 0; }
-.sheet ol.s li::before { content: counter(s); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 700; margin-right: 6px; }
-.sheet ol.s li b { font-size: 14.5px; }
-.sheet .bz-proof .v { font-size: 17px; }
+.sheet ol.s li::before { content: counter(s); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; margin-right: 6px; }
+.sheet ol.s li b { font-size: 14px; }
+.sheet .bz-proof .v { font-size: 16px; }
 .sheet footer.sf { border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; font-size: 14px; }
-.sheet footer.sf a { color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+.sheet footer.sf a { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .sheet small.n { color: var(--muted); font-size: 14px; line-height: 1.4; }
 @media print {
   @page { size: A4; margin: 10mm; }
   /* On paper always light, whatever the screen's theme. */
-  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] { --bg: #ffffff; --surface: #ffffff; --sunken: #f1f3f7; --border: #d5d9e0; --text: #0b1220; --muted: #4b5466; --faint: #586174; --accent: #4382e8; --accent-soft: #eef0ff; --ok: #0b7d43; color-scheme: light; }
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] { --bg: #ffffff; --surface: #ffffff; --sunken: #f1f3f7; --border: #d5d9e0; --text: #0b1220; --muted: #4b5466; --faint: #586174; --accent: #007f78; --accent-soft: #eef0ff; --ok: #0b7d43; color-scheme: light; }
   body { background: #fff !important; color: #0b1220 !important; }
   header.top, .awx-row, footer.foot, .op-bar, .noprint { display: none !important; }
   .op { padding: 0; } .op .wrap { max-width: none; gap: 0; }
-  .sheet { border: 0 !important; box-shadow: none !important; padding: 0; gap: 7px; }
-  .sheet p, .sheet ul.t li, .sheet ol.s li { font-size: 10.5px; line-height: 1.38; }
+  .sheet { border: 0 !important; padding: 0; gap: 7px; }
+  .sheet p, .sheet ul.t li, .sheet ol.s li { font-size: 14px; line-height: 1.38; }
   .sheet ul.t { gap: 2px; } .sheet ul.t li .i { width: 12px; height: 12px; }
   .sheet h1 { font-size: 18px; } .sheet header.sh { padding-bottom: 6px; } .sheet header.sh b { font-size: 18px; }
-  .sheet h2 { font-size: 10.5px; margin-bottom: 3px; }
+  .sheet h2 { font-size: 14px; margin-bottom: 3px; }
   .sheet .two { grid-template-columns: 1fr 1fr; gap: 10px; }
   .sheet ol.s { grid-template-columns: repeat(4, 1fr); gap: 6px; } .sheet ol.s li { padding: 6px 8px; }
   .bz-proof { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .bz-proof a { padding: 6px 8px; }
-  .sheet .bz-proof .v { font-size: 15px; }
-  .bz-proof .t, .sheet small.n, .sheet footer.sf { font-size: 10px; }
+  .sheet .bz-proof .v { font-size: 16px; }
+  .bz-proof .t, .sheet small.n, .sheet footer.sf { font-size: 14px; }
   .sheet footer.sf { padding-top: 6px; }
   .sheet a { color: #000 !important; text-decoration: none; }
   * { animation: none !important; transition: none !important; }

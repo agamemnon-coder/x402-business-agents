@@ -39,6 +39,8 @@ describe("a company that turned Claude off", () => {
     expect(await a.reserve({ task: "engine.upload:00000000000000aa" })).toEqual({ ok: false, reason: "company_off" });
     expect(await a.reserve({ task: "engine.propose:AP-0001" })).toEqual({ ok: false, reason: "company_off" });
     expect(await a.reserve({ spare: true })).toEqual({ ok: false, reason: "company_off" });
+    // Nor for an invoice Purser wrote itself: "off" is off for everything.
+    expect(await a.reserve({ task: "engine.compose:00000000000000cc" })).toEqual({ ok: false, reason: "company_off" });
     expect(s.calls.reserve).toBe(0);
     expect(await sql.first("SELECT reader, reason FROM claude_reads WHERE tenant_id = 't_a' AND doc = '00000000000000aa'")).toEqual({ reader: "parser", reason: COMPANY_OFF });
     // Another company's choice is its own.

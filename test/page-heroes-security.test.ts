@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
+import { words } from "../scripts/mona.js";
 import { svgRules } from "../scripts/page-kit.js";
 import { ALT, BRAND, CARD_DOCS, PLACES, README_SECURITY_END, README_SECURITY_START, SECURITY_MD_END, SECURITY_MD_START, SITE, SLUG, WIDE_SLUG, alt, classicalLine, globeLegend, picture, place, placeSecurityMd, readmeSecurityBlock, securityMdBlock, securitySvgs } from "../scripts/page-heroes/security.js";
 import { cardsData } from "../src/redesign/securityVisuals.js";
@@ -15,7 +16,7 @@ import { readmeFull } from "./readmeFull.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
-import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, intentHybrid, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
+import { CBOM, FEATHER, GEOMETRY, GRADIENT, PQ_DOC, SHIELD, TILE, intentHybrid, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
 import { countOf } from "../src/redesign/ui.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -34,7 +35,7 @@ describe("the Purser Security files", () => {
     for (const [f, svg] of Object.entries(securitySvgs())) {
       if (f.startsWith("docs/assets/pages/")) {
         expect({ f, bad: svgRules(svg) }).toEqual({ f, bad: [] });
-        expect(svg).toMatch(/@keyframes sxa-draw/);
+        expect(svg).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
       } else {
         expect({ f, bad: svgRules(svg).filter((b) => b !== "no prefers-reduced-motion") }).toEqual({ f, bad: [] });
         expect(svg).not.toMatch(/animation|@keyframes/); // the brand files stand still
@@ -63,35 +64,17 @@ describe("the mark: the header's feather inside the reference shield", () => {
       expect(paths(svg).slice(1)).toEqual([...FEATHER]);
       for (const [o, c] of GRADIENT) expect(svg).toContain(`<stop offset="${o}" stop-color="${c}"/>`);
     }
-    expect(GRADIENT.map(([, c]) => c)).toEqual(["#a8c6ff", "#6ea0ff", "#5996f9"]);
-    expect([TILE.light, TILE.dark]).toEqual(["#0b1220", "#121a2e"]);
+    // 22 Dec 2026: the design's teal on its ink and night (the old blue gradient is gone).
+    expect(GRADIENT.map(([, c]) => c)).toEqual(["#3fd0bf", "#3fd0bf", "#3fd0bf"]);
+    expect([TILE.light, TILE.dark]).toEqual(["#0b1c2c", "#132536"]);
   });
 
-  it("turns Purser's own mark into the shield: the feather starts where purser-mark.svg draws it and ends where the mark has it", () => {
+  it("is Purser's own mark in a shield: the feather as purser-mark.svg draws it, smaller", () => {
     const mark = read("docs/assets/brand/purser-mark.svg");
     const P = GEOMETRY.purser, S = GEOMETRY.security;
     expect(mark).toContain(`transform="translate(${P.at[0]} ${P.at[1]}) scale(${P.scale})"`);
     expect(mark).toContain(`stroke-width="${P.stroke}"`);
-    // Inside the shield's translate(3 3) group, so the start is Purser's place less (3, 3).
-    expect(MARK_ART_CSS).toContain(`0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; }`);
-    expect(MARK_ART_CSS).toContain(`100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; }`);
-    const art = markArt("t");
-    expect(art).toContain(`class="sxa-fe" transform="translate(${S.at[0]} ${S.at[1]}) scale(${S.scale})"`);
-    // The shield draws itself: a path length of 100, from all dash to none.
-    expect((art.match(/pathLength="100"/g) ?? []).length).toBe(2);
-    expect(MARK_ART_CSS).toMatch(/@keyframes sxa-draw \{ 0% \{ stroke-dasharray: 100 100; stroke-dashoffset: 100;[^}]*\}[^}]*\} 100% \{ stroke-dasharray: 100 100; stroke-dashoffset: 0;/);
-  });
-
-  it("stands still in its end state for a reader who asks for reduced motion", () => {
-    const animated = [...MARK_ART_CSS.matchAll(/^(\.[a-z-]+) \{[^}]*\banimation:/gm)].map((m) => m[1]!);
-    expect(animated.sort()).toEqual([".sxa-fe", ".sxa-glow", ".sxa-halo", ".sxa-node", ".sxa-pop", ".sxa-ring", ".sxa-scan", ".sxa-sh"]);
-    const still = /@media \(prefers-reduced-motion: reduce\) \{ ([^{]+) \{ animation: none; \} \}/.exec(MARK_ART_CSS)![1]!.split(", ");
-    expect(still.sort()).toEqual(animated);
-    // Without the animations: the shield whole (no dash of its own), the feather where the attribute puts it, the scan gone.
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-sh \{[^}]*stroke-dash/m);
-    expect(MARK_ART_CSS).not.toMatch(/^\.sxa-fe \{[^}]*transform:/m);
-    expect(MARK_ART_CSS).toMatch(/^\.sxa-scan \{ opacity: 0;/m);
-    for (const t of ["dark", "light"]) expect(read(`docs/assets/pages/${SLUG}-${t}.svg`)).toContain("@media (prefers-reduced-motion: reduce) { .sxl, .sxw { animation: none; } }");
+    expect(S.scale).toBeLessThan(P.scale);
   });
 });
 
@@ -99,19 +82,19 @@ describe("what the picture says: the records' words, and a refusal when they cha
   it("reads each layer from post-quantum.md and the CBOM, the same as the code and the post-quantum picture", () => {
     const f = pqFacts();
     // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table), so only the passkeys are still classical.
-    expect(f).toEqual({ passkey: "ES256", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
+    expect(f).toEqual({ passkey: "ES256", leg: "ML-DSA-87", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, tlsNames: TRUST.postQuantum.tlsHosts.map((h) => `${h}.max-31b.workers.dev`), cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
     expect(intentHybrid(f)).toBe(true);
     expect(classicalLine(f)).toBe("Still classical: passkeys (ES256); a money row's intent is now hybrid.");
     expect(securityLayers(f).map((l) => [l.title, l.line])).toEqual([
       ["Passkey over exact terms", "ES256 (classical) · SHA-256 of the terms"],
       ["Hybrid ML-DSA signatures", "Ed25519 + ML-DSA-65 · audit checkpoints"],
-      ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`],
+      ["ML-KEM TLS", `X25519MLKEM768 · ${countOf(f.tlsHosts, f.tlsOf, true)} workers.dev hosts`],
       ["Crypto inventory", "CBOM · CycloneDX 1.7"],
     ]);
     for (const t of ["dark", "light"]) for (const slug of [SLUG, WIDE_SLUG]) {
-      const svg = read(`docs/assets/pages/${slug}-${t}.svg`);
-      for (const l of securityLayers(f)) { expect(svg).toContain(`>${l.title}</text>`); expect(svg).toContain(`>${l.line}</text>`); }
-      expect(svg).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
+      const svg = read(`docs/assets/pages/${slug}-${t}.svg`), said = words(svg);
+      for (const l of securityLayers(f)) { expect(said).toContain(l.title); expect(said).toContain(l.line); }
+      expect(said).toContain(classicalLine(f)); // the generator leaves its apostrophe as it is
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
     }
     // The honest line is post-quantum.md's: the passkeys stay classical, a money row's intent is hybrid; nothing is quantum-proof.
@@ -134,7 +117,7 @@ describe("what the picture says: the records' words, and a refusal when they cha
     expect(() => pqFacts(doc.replace(/^\| \d{4}-\d\d-\d\d \| `[^\n]*\n/gm, ""), cbom)).toThrow(/no TLS measurement/);
     const failed = pqFacts(doc.replace("| `X25519MLKEM768` | pq-hybrid |", "| `X25519MLKEM768` | classical |"), cbom);
     expect([failed.tlsHosts, failed.tlsOf]).toEqual([1, 2]);
-    expect(securityLayers(failed)[2]!.line).toBe("X25519MLKEM768 · 1 of 2 public hosts");
+    expect(securityLayers(failed)[2]!.line).toBe("X25519MLKEM768 · 1 of 2 workers.dev hosts");
   });
 });
 
@@ -159,7 +142,7 @@ describe("where the picture is shown", () => {
     // block under the contents since 4 Dec 2026, later still (owner: too high under the pitch).
     expect(readme.indexOf("\n## Security and post-quantum\n")).toBeGreaterThan(0);
     const block = readme.slice(readme.indexOf("\n## Security and post-quantum\n"), readme.indexOf("\n## The proof\n"));
-    expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
+    expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} workers.dev hosts uses ${f.tlsGroup}`);
     expect(block).toContain(`audit checkpoints carry ${f.schemeWords.replace(" + ", " and ")} signatures, both must verify`);
     expect(block).toContain(`Since 4 December a money row's intent is hybrid too (${f.intent.replace(" + ", " and ")}). Still classical: the passkeys (${f.passkey}); nothing here is quantum-proof.`);
     for (const h of [...block.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });
@@ -198,8 +181,7 @@ describe("where the picture is shown", () => {
     expect(text).toContain(`${vectors[0]!.toLocaleString("en-GB")} of ${vectors[1]!.toLocaleString("en-GB")} post-quantum test vectors pass`);
     expect(text).toContain(`a CBOM of ${(JSON.parse(read(CBOM)) as { components: unknown[] }).components.length} assets`);
     const a = stripFigures().attacks;
-    expect(text).toContain(`${a.stopped} of ${a.run} attacks on the payment path stopped`);
-    expect(a.moved).toBe(0);
+    expect(text).toContain(`${a.stopped} of ${a.run} attacks stopped before money moved`); // 21 Dec 2026: one count of attacks everywhere
   });
 
   // 5 Dec 2026 (owner, on PR #574: "Purser Security is about security, not how to report a bug. The globe and the

@@ -14,6 +14,7 @@ import { PRODUCT_CSS, outLink, repoHref, repoText } from "./productPage.js";
 import { MARKS_NOTE, esc, icon, page } from "./ui.js";
 import { builtOnItems } from "./partners.js";
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 export const PARTNERS_AWX_PATH = "/partners/airwallex";
 
@@ -76,29 +77,28 @@ const CSS = `
 .pa-hero-s li.w { grid-column: 1 / -1; }
 .pa-adds { list-style: none; margin: 0; padding: 0; }
 .pa-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.pa-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; font-size: 15px; }
+.pa-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; font-size: 16px; }
 .pa-bars b { font-variant-numeric: tabular-nums; }
-.pa-bars svg { grid-column: 1 / -1; display: block; width: 100%; height: 8px; border-radius: 4px; background: rgba(110, 160, 255, .1); overflow: hidden; }
-.pa-bars rect { fill: url(#pa-g); transform-box: fill-box; transform-origin: left center; }
-@media (prefers-reduced-motion: no-preference) { .pa-bars rect { animation: pa-grow 1s cubic-bezier(.2, .7, .2, 1) both; } }
-@keyframes pa-grow { from { transform: scaleX(0); } }
+.pa-bars svg { grid-column: 1 / -1; display: block; width: 100%; height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden; }
+.pa-bars rect { fill: var(--track); transform-box: fill-box; transform-origin: left center; }
+
 .pa-two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 860px) { .pa-two { grid-template-columns: minmax(0, 1fr); } }
 .pa-box { padding: 22px; border-radius: 20px; display: grid; gap: 14px; min-width: 0; }
 .pa-box h3 { margin: 0; font-size: 18px; }
-.pa-box p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.pa-box p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
 .pa-box p b { color: var(--text); }
-ol.pa-runs { list-style: none; margin: 0; padding: 0 0 0 18px; display: grid; gap: 12px; border-left: 1px solid rgba(110, 160, 255, .3); }
-ol.pa-runs li { position: relative; display: grid; gap: 2px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-ol.pa-runs li::before { content: ""; position: absolute; left: -23px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: #6ea0ff; box-shadow: 0 0 0 4px rgba(110, 160, 255, .16); }
-ol.pa-runs small { color: var(--muted); font-size: 13.5px; }
+ol.pa-runs { list-style: none; margin: 0; padding: 0 0 0 18px; display: grid; gap: 12px; border-left: 1px solid var(--line); }
+ol.pa-runs li { position: relative; display: grid; gap: 2px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+ol.pa-runs li::before { content: ""; position: absolute; left: -23px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+ol.pa-runs small { color: var(--muted); font-size: 14px; }
 .pa-asks { list-style: none; margin: 0; padding: 0; counter-reset: ask; }
 .pa-asks li { counter-increment: ask; }
-.pa-asks .sk-ic::before { content: counter(ask); font-size: 16px; color: var(--sk-pale); }
+.pa-asks .sk-ic::before { content: counter(ask); font-size: 16px; color: var(--muted); }
 .pa-why, .pa-src { font-size: 14px !important; }
 .pa-partners { list-style: none; margin: 0; padding: 0; }
-.pa-partners .fig { font-size: 15px; color: var(--text) !important; }
-.pa-not { margin: 26px 0 0; padding: 18px 20px; border-radius: 18px; color: var(--muted); font-size: 15.5px; line-height: 1.55; }
+.pa-partners .fig { font-size: 16px; color: var(--text) !important; }
+.pa-not { margin: 26px 0 0; padding: 18px 20px; border-radius: 18px; color: var(--muted); font-size: 16px; line-height: 1.55; }
 .pa code { font: 400 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .pa-hero-s { grid-template-columns: minmax(0, 1fr); } }
 `;
@@ -147,7 +147,7 @@ export function integrationLayouts(): { wide: Layout; narrow: Layout } {
 function familyBars(t: Trail): string {
   const rows = FAMILIES.filter((f) => t.byFamily[f]).map((f) => ({ f, n: t.byFamily[f] })).sort((a, b) => b.n - a.n);
   const max = Math.max(1, ...rows.map((r) => r.n));
-  return `<svg width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="pa-g" x1="0" x2="1"><stop offset="0" stop-color="#5996f9"/><stop offset="1" stop-color="#a8c6ff"/></linearGradient></defs></svg><ul class="pa-sum pa-bars" aria-label="Calls per endpoint family">${rows.map((r) => `<li>${esc(FAMILY_LABEL[r.f])} <b>${r.n}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${Math.max(1.5, (100 * r.n) / max).toFixed(2)}" height="8" rx="2"/></svg></li>`).join("")}</ul>`;
+  return `<ul class="pa-sum pa-bars" aria-label="Calls per endpoint family">${rows.map((r) => `<li>${esc(FAMILY_LABEL[r.f])} <b>${r.n}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${Math.max(1.5, (100 * r.n) / max).toFixed(2)}" height="8" rx="2"/></svg></li>`).join("")}</ul>`;
 }
 
 /** The other services Purser is built on: each a card with what Purser uses from it and its proof, from the records. */
@@ -164,28 +164,28 @@ export function partnersAirwallexBody(t: Trail = apiTrail()): string {
   const side = `<ul class="pa-hero-s"><li class="card"><span class="sk-num">${t.calls}</span><small>${esc("calls to the Airwallex sandbox, from the records")}</small></li><li class="card"><span class="sk-num">${t.runs.length}</span><small>${esc("run records")}</small></li><li class="card w"><small>${esc(transferLine(t))}</small></li></ul>`;
   const { wide, narrow } = integrationLayouts();
   return `<main class="pp pa sk"><div class="wrap">
-${heroHtml({ eyebrow: "For Airwallex's partnerships team · sandbox · test money", h1: "Purser on Airwallex", lead: "Purser lets a company's AI agents pay its suppliers through Airwallex, under the CFO's control. This page says what Purser adds, what is built and has run in Airwallex's sandbox, and what we would need from Airwallex next.",
+${heroHtml({ h1: "Purser on Airwallex", lead: "Purser lets a company's AI agents pay its suppliers through Airwallex, under the CFO's control. This page says what Purser adds, what is built and has run in Airwallex's sandbox, and what we would need from Airwallex next.",
     actions: [{ href: "#built", label: "What has run", primary: true, icon: "play" }, { href: "#asks", label: "What we would ask", icon: "mail" }], side })}
-<section class="sk-sec" id="how" aria-labelledby="how-h">${headHtml("Integration", "Where Purser sits on Airwallex", "", "how-h")}
+<section class="sk-sec" id="how" aria-labelledby="how-h">${headHtml("Where Purser sits on Airwallex", "", "how-h")}
 ${diagramHtml({ id: "pa-integ", label: INTEG_LABEL, wide, narrow })}</section>
-<section class="sk-sec" id="adds" aria-labelledby="adds-h">${headHtml("On top of Airwallex", "What Purser adds on top of Airwallex", "", "adds-h")}
+<section class="sk-sec" id="adds" aria-labelledby="adds-h">${headHtml("What Purser adds on top of Airwallex", "", "adds-h")}
 <ul class="sk-grid pa-adds">${ADDS.map((a) => `<li class="pa-add sk-card"><div class="sk-top"><span class="sk-ic">${icon(a.icon, 20)}</span><h3>${esc(a.title)}</h3></div><p>${esc(a.text)}</p></li>`).join("")}</ul></section>
-<section class="sk-sec" id="built" aria-labelledby="built-h">${headHtml("Sandbox", "Built, and run live in the sandbox", "", "built-h")}
+<section class="sk-sec" id="built" aria-labelledby="built-h">${headHtml("Built, and run live in the sandbox", "", "built-h")}
 <div class="pa-two"><div class="pa-box card"><p>From the committed run records only: <b>${t.calls} calls</b> to the Airwallex sandbox in ${t.runs.length} run records, test money, settlement simulated where the sandbox simulates it.</p>
 ${familyBars(t)}
 <p><b>${esc(transferLine(t))}</b>; ${esc(batchLine(t))}, each checked again from the records.</p>
 <p>Every call, its outcome and its record: <a class="pf" href="airwallex/calls">the Airwallex API calls</a>. Offline, no keys: <code>npm run airwallex-trail</code>.</p></div>
 <div class="pa-box card"><h3>${esc("The runs, oldest first")}</h3>${runs}</div></div></section>
-<section class="sk-sec" id="asks" aria-labelledby="asks-h">${headHtml("Next", "What we would ask Airwallex", "", "asks-h")}
+<section class="sk-sec" id="asks" aria-labelledby="asks-h">${headHtml("What we would ask Airwallex", "", "asks-h")}
 <ol class="sk-grid g2 pa-asks">${PARTNERS_AWX_ASKS.map((a) => `<li class="pa-ask sk-card" id="${esc(a.id)}"><div class="sk-top"><span class="sk-ic" aria-hidden="true"></span><h3>${esc(a.title)}</h3></div><p>${esc(a.ask)}</p><p class="pa-why">${esc(a.why)}</p><p class="pa-src">From <a class="pf" href="${esc(repoHref(a.source))}" target="_blank" rel="noopener">${esc(a.source)} ↗</a></p></li>`).join("")}</ol></section>
-<section class="sk-sec" id="stack" aria-labelledby="stack-h">${headHtml("The stack", "What else Purser is built on", "", "stack-h")}
+<section class="sk-sec" id="stack" aria-labelledby="stack-h">${headHtml("What else Purser is built on", "", "stack-h")}
 ${partnerCards()}</section>
 <p class="pa-not card">Purser has no partnership with Airwallex. It uses Airwallex's public APIs, in the sandbox, with test money; nothing here says Airwallex has reviewed it. No company pays a supplier through Purser with real money yet.</p>
 </div></main>`;
 }
 
 export function partnersAirwallexPage(t: Trail = apiTrail()): string {
-  const html = page({ title: "Purser on Airwallex", description: "For Airwallex's partnerships team: what Purser adds on top of Airwallex, what is built and has run in Airwallex's sandbox (from the records), and what we would ask Airwallex. Sandbox and test money only.", path: PARTNERS_AWX_PATH, tab: "airwallex", css: `${PRODUCT_CSS}\n${KIT_CSS}\n${CSS}`, body: partnersAirwallexBody(t), flow: { invite: "business#pilot" }, stage: false,
+  const html = page({ title: "Purser on Airwallex", description: "For Airwallex's partnerships team: what Purser adds on top of Airwallex, what is built and has run in Airwallex's sandbox (from the records), and what we would ask Airwallex. Sandbox and test money only.", path: PARTNERS_AWX_PATH, tab: "airwallex", css: `${PRODUCT_CSS}\n${KIT_CSS}\n${CSS}`, body: partnersAirwallexBody(t), invite: PILOT_PATH, stage: false,
     source: "Source: the run records read by src/airwallex/apiTrail.ts; the asks from docs/real-customers.md, docs/airwallex-platform.md and docs/after-the-kit.md." });
   // Served one level down (/partners/airwallex): the page's own relative links and assets made absolute.
   return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");

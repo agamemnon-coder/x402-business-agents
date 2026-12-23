@@ -14,9 +14,10 @@ export const FLOW_DIR = "docs/assets/hero";
 export const FLOW_FILES = { light: `${FLOW_DIR}/flow-light.svg`, dark: `${FLOW_DIR}/flow-dark.svg` } as const;
 
 interface Palette { bg: string; surface: string; border: string; text: string; muted: string; faint: string; accent: string; accentSoft: string; ok: string; okSoft: string; bad: string; badSoft: string; awx: string; awxSoft: string; metal: string; metalSoft: string }
-// src/redesign/ui.ts's tokens, light and dark.
-const LIGHT: Palette = { bg: "#f7f8fa", surface: "#ffffff", border: "#e3e6ec", text: "#0b1220", muted: "#586174", faint: "#646d7e", accent: "#4382e8", accentSoft: "#eef0ff", ok: "#0b7d43", okSoft: "#e6f6ee", bad: "#c5363c", badSoft: "#fdecec", awx: "#ad4a0c", awxSoft: "#fdf0e7", metal: "#0b7a70", metalSoft: "#e3f5f2" };
-const DARK: Palette = { bg: "#0a0c11", surface: "#12151d", border: "#262b37", text: "#eef1f6", muted: "#a4adbd", faint: "#858fa1", accent: "#85b4ff", accentSoft: "#22314a", ok: "#3ccf82", okSoft: "#12291e", bad: "#ff6b70", badSoft: "#341a1c", awx: "#ff8a4c", awxSoft: "#33200f", metal: "#2dd4bf", metalSoft: "#0f2a28" };
+// The site's design tokens (src/ui/siteLook.ts, 22 Dec 2026): paper and ink, teal for what is yours and paid, red only for
+// refused; the partners keep their own colour.
+const LIGHT: Palette = { bg: "#eef3f4", surface: "#ffffff", border: "#c5d1d6", text: "#0b1c2c", muted: "#46596a", faint: "#46596a", accent: "#00706a", accentSoft: "#e2eaec", ok: "#00706a", okSoft: "#e2eaec", bad: "#c42f08", badSoft: "#f8e6e0", awx: "#ad4a0c", awxSoft: "#fdf0e7", metal: "#0b7a70", metalSoft: "#e3f5f2" };
+const DARK: Palette = { bg: "#07121d", surface: "#0b1826", border: "#24394d", text: "#eef4f6", muted: "#a5b8c5", faint: "#a5b8c5", accent: "#3fd0bf", accentSoft: "#132536", ok: "#3fd0bf", okSoft: "#132536", bad: "#ff7a52", badSoft: "#2b1a17", awx: "#ff8a4c", awxSoft: "#33200f", metal: "#2dd4bf", metalSoft: "#0f2a28" };
 
 /** The amount the drawing pays, from the Airwallex two-locks run's record, and the one a cent above it. */
 export function flowAmounts(): { paid: string; changed: string } {
@@ -40,8 +41,8 @@ export function flowSvg(theme: "light" | "dark", a = flowAmounts()): string {
   const lock = (i: number) => {
     const l = LOCKS[i]!, [c, soft] = tone(l.key), y = 64 + i * 78;
     return `<g transform="translate(440 ${y})">
-  <rect width="330" height="62" rx="14" fill="${p.surface}" stroke="${p.border}"/>
-  <rect class="lit l${i}" width="330" height="62" rx="14" fill="${soft}" stroke="${c}" stroke-width="2"/>
+  <rect width="330" height="62" rx="12" fill="${p.surface}" stroke="${p.border}"/>
+  <rect class="lit l${i}" width="330" height="62" rx="12" fill="${soft}" stroke="${c}" stroke-width="2"/>
   <g transform="translate(18 15)"><rect width="32" height="32" rx="9" fill="${p.bg}" stroke="${p.border}"/><g class="lit l${i}"><rect width="32" height="32" rx="9" fill="${c}"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="${p.surface}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></g>
   <text x="64" y="28" class="t" font-size="16" font-weight="650">${l.label}</text>
   <text x="64" y="47" class="m" font-size="13">${l.sub}</text>
@@ -66,9 +67,9 @@ text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,H
 @keyframes bad{0%,63%{opacity:0}67%,92%{opacity:1}97%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.lit,.sig,.arr,.amt1{animation:none;opacity:1}.amt2,.bad{animation:none;opacity:0}}
 </style>
-<rect width="1200" height="340" rx="20" fill="${p.bg}"/>
+<rect width="1200" height="340" rx="12" fill="${p.bg}"/>
 <g transform="translate(40 64)">
-  <rect width="330" height="218" rx="16" fill="${p.surface}" stroke="${p.border}"/>
+  <rect width="330" height="218" rx="12" fill="${p.surface}" stroke="${p.border}"/>
   <text x="24" y="38" class="m" font-size="13" font-weight="600" letter-spacing=".06em">AGENT · SOURCING</text>
   <text x="24" y="70" class="t" font-size="18" font-weight="650">Pay the supplier's invoice</text>
   <text x="24" y="132" class="t amt1" font-size="40" font-weight="760" letter-spacing="-.02em">${a.paid}</text>
@@ -79,14 +80,14 @@ text{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,H
 <g class="arr" fill="none" stroke="${p.faint}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M384 173h40M416 165l8 8-8 8"/><path d="M784 173h40M816 165l8 8-8 8"/></g>
 ${[0, 1, 2].map(lock).join("\n")}
 <g transform="translate(840 64)">
-  <rect width="320" height="218" rx="16" fill="${p.surface}" stroke="${p.border}"/>
+  <rect width="320" height="218" rx="12" fill="${p.surface}" stroke="${p.border}"/>
   <text x="24" y="38" class="m" font-size="13" font-weight="600" letter-spacing=".06em">THE CFO'S SIGNATURE</text>
-  <g class="sig"><rect x="20" y="62" width="280" height="132" rx="14" fill="${p.okSoft}" stroke="${p.ok}" stroke-width="2"/>
+  <g class="sig"><rect x="20" y="62" width="280" height="132" rx="12" fill="${p.okSoft}" stroke="${p.ok}" stroke-width="2"/>
     <text x="40" y="104" fill="${p.ok}" font-size="20" font-weight="720">✓ Signed</text>
     <text x="40" y="134" class="t" font-size="15">SHA-256 of the exact terms,</text>
     <text x="40" y="156" class="t" font-size="15">with the CFO's passkey</text>
     <text x="40" y="180" class="m" font-size="13">Face ID on iPhone</text></g>
-  <g class="bad"><rect x="20" y="62" width="280" height="132" rx="14" fill="${p.badSoft}" stroke="${p.bad}" stroke-width="2"/>
+  <g class="bad"><rect x="20" y="62" width="280" height="132" rx="12" fill="${p.badSoft}" stroke="${p.bad}" stroke-width="2"/>
     <text x="40" y="104" fill="${p.bad}" font-size="20" font-weight="720">✕ Refused</text>
     <text x="40" y="134" class="t" font-size="15">One cent changed: the</text>
     <text x="40" y="156" class="t" font-size="15">signature no longer matches</text>

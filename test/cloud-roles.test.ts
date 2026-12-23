@@ -162,6 +162,9 @@ describe("the roles through the routes", () => {
       const heldId = (heldUp.json.invoice as { id: string; status: string }).id;
       expect((heldUp.json.invoice as { status: string }).status).toBe("needs_vendor");
       expect((await c.req("GET", "/v1/engine/invoices", { key: clerk.session })).status).toBe(200);
+      // The clerk may not ask for a sync, so the upload itself brings the list up to date (22 Dec 2026).
+      expect((await c.req("POST", "/v1/engine/sync", { key: clerk.session })).status).toBe(403);
+      expect((await c.req("GET", `/v1/invoices/${heldId}`, { key: clerk.session })).status).toBe(200);
       const q = await c.req("GET", "/v1/engine/exceptions", { key: clerk.session });
       expect(q.status, JSON.stringify(q.json)).toBe(200);
       const items = q.json.items as { id: string; reasons: string[]; bank_details: boolean; work: unknown[]; callback: unknown }[];
@@ -218,7 +221,7 @@ describe("the roles through the routes", () => {
     } finally { c.close(); }
   });
 
-  it("a sign-in with Google, Microsoft or Apple (cloud/src/oidc.ts) never carries approve or admin, whatever the role", async () => {
+  it("a sign-in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts) never carries approve or admin, whatever the role", async () => {
     const c = testCloud({ engine: true });
     try {
       const t = await c.tenant("acme");

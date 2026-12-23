@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { verifyAuditChain } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, decide, expireDue, finishExecution } from "../src/policy/approvals.js";
 
@@ -9,7 +10,7 @@ const terms: Terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: 
 const prefix = termsHash(terms).slice(0, 8);
 
 function setup() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   createProposal(db, { terms, createdBy: "support" }, t0);
   return db;
 }

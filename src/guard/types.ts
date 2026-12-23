@@ -37,6 +37,9 @@ export const FINDING_KINDS = [
   "account-takeover", // an owner recovery or an approval key added or removed, then a payee change or new payee within a day
   "alert-silencing", // an alert target or chat hook removed, then a payee change within a day: the owners muted first
   "tamper-alarm", // the audit chain's tamper alarm, or the engine's audit checkpoints started afresh
+  "signed-terms-tamper", // a payment refused because its terms, approval or payee were changed after the CFO signed (21 Dec)
+  "impossible-travel", // one approver's passkey used from two countries too far apart in time to travel (21 Dec)
+  "off-hours-control-change", // who-can-do-what changed outside the company's working hours (21 Dec)
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
@@ -60,11 +63,15 @@ export const GuardEvent = z.strictObject({
   agent: IdToken.nullable().default(null),
   /** The payee as a key (lower case, letters, digits and dashes): never the supplier's own words. */
   payee: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).nullable().default(null),
+  /** A payee whose name has no Latin letter or digit, so it has no key and cannot be frozen: a fingerprint of the name, to tell two apart. */
+  payee_unnamed: z.string().regex(/^[0-9a-f]{8}$/).optional(),
   /** A refusal's reason as a short code ("anomaly", "payee_changed", "bad_signature"). */
   reason: z.string().regex(/^[a-z0-9_.-]{1,60}$/).nullable().default(null),
   /** An anomaly score, 0 to 1, or a severity a record carries. */
   score: z.number().min(0).max(1).nullable().default(null),
   severity: z.enum(GUARD_SEVERITIES).nullable().default(null),
+  /** Where a sign-in or passkey check came from: the country only (ISO 3166 alpha-2, Cloudflare's), never an address. */
+  geo: z.string().regex(/^[A-Z]{2}$/).nullable().default(null),
   /** Marks a synthetic event the daily canary injected: counted, acted on never. */
   synthetic: z.boolean().default(false),
 });
@@ -77,19 +84,30 @@ export function payeeKey(name: string | null | undefined): string | null {
   return k ? k : null;
 }
 
+/** A name without a key (no Latin letter or digit), as a short fingerprint (FNV-1a): never its words. Null when it has a key, or is empty. */
+export function unnamedPayee(name: string): string | null {
+  const n = name.normalize("NFKC").trim().toLowerCase();
+  if (!n || payeeKey(n)) return null;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < n.length; i++) h = Math.imul(h ^ n.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
 /** Keeps a field only when it is a plain token; anything else (free text, an injection) becomes null. */
 const tok = (v: unknown, re: RegExp): string | null => (typeof v === "string" && re.test(v) ? v : null);
 
 /** An event from loose input: every field checked, anything unreadable dropped; null when the event itself is unreadable. */
 export function toGuardEvent(x: Record<string, unknown>): GuardEvent | null {
   const id = /^[A-Za-z0-9][A-Za-z0-9_.:@#/-]{0,119}$/;
+  const unnamed = typeof x.payee === "string" ? unnamedPayee(x.payee) : null;
   const r = GuardEvent.safeParse({
     id: x.id, tenant: x.tenant, at: x.at, source: x.source, kind: x.kind,
     credential: tok(x.credential, id), proposal: tok(x.proposal, id), agent: tok(x.agent, id),
-    payee: typeof x.payee === "string" ? payeeKey(x.payee) : null,
+    payee: typeof x.payee === "string" ? payeeKey(x.payee) : null, ...(unnamed ? { payee_unnamed: unnamed } : {}),
     reason: tok(typeof x.reason === "string" ? x.reason.toLowerCase() : null, /^[a-z0-9_.-]{1,60}$/),
     score: typeof x.score === "number" && x.score >= 0 && x.score <= 1 ? x.score : null,
     severity: tok(x.severity, /^(critical|high|medium|low)$/),
+    geo: tok(x.geo, /^[A-Z]{2}$/),
     synthetic: x.synthetic === true,
   });
   return r.success ? r.data : null;
@@ -117,6 +135,8 @@ export interface GuardFinding {
   evidence: string[];
   /** Code's words: a template with counts and ids, never a supplier's or a model's text. */
   summary: string;
+  /** A payee behind it cannot be frozen (its name has no key): the owners are told in an alert of its own. */
+  unfrozen?: true;
   /** Built from the daily canary's synthetic events only. */
   synthetic: boolean;
 }

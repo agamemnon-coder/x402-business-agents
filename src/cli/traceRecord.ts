@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { oneNameOnly } from "../db/fileId.js";
 import { openDb } from "../db/open.js";
 import { runLedger } from "../demo/runLedger.js";
 import { runTrace, TRACE_FILE } from "../demo/runTrace.js";
@@ -20,6 +21,7 @@ const [ledger] = args;
 if (!ledger) { console.error("usage: npm run trace-record -- <copy of the main run's ledger> [--generated YYYY-MM-DD]"); process.exit(2); }
 
 const record = JSON.parse(readFileSync(AGENT_RUN_FILE, "utf8")) as RunRecord & { snapshot: { audit: { head: string } } };
+oneNameOnly(ledger);
 const source = new Database(ledger, { readonly: true, fileMustExist: true });
 const dir = mkdtempSync(join(tmpdir(), "trace-record-"));
 const copy = join(dir, "ledger.sqlite");

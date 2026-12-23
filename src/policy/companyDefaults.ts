@@ -25,9 +25,10 @@
 //     (signedPolicyValue) keeps it from being written, so an "off" planted in the database keeps nothing off.
 //   The hands-on demo (/try): the visitor watches an agent pay a sample invoice alone and pays one with their passkey at
 //     once; its test company sets those rules off, four eyes off (one visitor, one passkey), the cancel window to none,
-//     the call-back off (a visitor has no supplier to call) and the post-quantum leg not required (its first passkey
-//     does not turn it on either: its engine marks the ledger a demo's by the tenant id alone, src/passkey/pqLegGuard.ts
-//     markDemoLedger), labelled as the demo's own values.
+//     the call-back off (a visitor has no supplier to call), labelled as the demo's own values. The post-quantum leg is
+//     required as in a real company since 21 Dec 2026: from the test company's first leg on, so a device that cannot make
+//     one still signs with its passkey (its engine marks the ledger a demo's by the tenant id alone,
+//     src/passkey/pqLegGuard.ts markDemoLedger, which changes what a first passkey alone turns on, not this).
 //
 // Which of these a company gets is decided in one place, where its engine is made (cloud/src/engine/hostWorker.ts and
 // cloud/src/engine/node.ts): a /try visitor's test company (its exact id, t_try_ and 16 hex digits) the demo's, every
@@ -60,6 +61,17 @@ export const CLOUD_COMPANY_DEFAULTS: CompanyDefaults = {
 export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
   label: "the hands-on demo's own value for a /try test company (test money only), not a real company's default",
   values: { [COOLDOWN_KEY]: "0", [FOUR_EYES_KEY]: "", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00", [CALLBACK_KEY]: DEMO_CALLBACK_DEFAULT, [PQ_REQUIRED_KEY]: DEMO_PQ_REQUIRED_DEFAULT },
+};
+
+/**
+ * The trial's own values (21 Dec 2026, cloud/src/try/pilotFiveCompany.ts): a signed-in visitor's sandbox company, test
+ * money only. The demo's values (no cancel window, one approver), except that Face ID and a post-quantum key are
+ * required as in a real company (the owner: "Face ID combined with PQC was the thing"): approval.pq_required on, in force
+ * from the company's first post-quantum leg, so a passkey without PRF approves alone until then, labelled classical.
+ */
+export const TRIAL_DEFAULTS: CompanyDefaults = {
+  label: "the trial's own value for a signed-in visitor's sandbox company (test money only): the demo's, with the post-quantum key required as in a real company",
+  values: { ...TRY_DEMO_DEFAULTS.values, [PQ_REQUIRED_KEY]: REAL_COMPANY_PQ_REQUIRED_DEFAULT },
 };
 
 /**

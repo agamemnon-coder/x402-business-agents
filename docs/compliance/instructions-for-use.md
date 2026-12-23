@@ -6,7 +6,7 @@
 
 **For a business that deploys Purser: what it does and does not do, its limits, the oversight it needs, how to stop it, and how accurate it was measured to be.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![EU AI Act Art. 13](https://img.shields.io/badge/EU_AI_Act-Art._13%283%29-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#1-the-provider)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![EU AI Act Art. 13](https://img.shields.io/badge/EU_AI_Act-Art._13%283%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#1-the-provider)
 
 [Provider](#1-the-provider) · [Purpose](#2-what-purser-is-for) · [Does not](#3-what-purser-does-not-do) · [Oversight](#4-the-human-oversight-it-needs) · [Stop it](#5-how-to-stop-it) · [Accuracy](#6-accuracy-and-robustness-as-measured) · [Logs](#7-how-logs-are-collected) · [Running it](#8-what-it-needs-to-run) · [AI you meet](#9-the-ai-you-and-your-people-will-meet) · [Failure modes](#10-known-failure-modes) · [Report](#11-reporting-a-problem)
 
@@ -41,7 +41,7 @@ audit log. Intended users: a business's finance team (CFO, a second approver, a 
 
 - **It never lets a model approve or move money.** A model proposes; code (within a limit the CFO signed) or a person
   (with a passkey over the exact terms) decides ([ai-policy.md](ai-policy.md#the-principle-no-model-output-moves-money)).
-- It holds no customer money (the money is in the business's own Airwallex and Alta accounts) and never sees a card number.
+- It holds no customer money (the money is in the business's own Airwallex and Alta accounts) and asks for no card number: it shows only the last four digits of its agents' cards; a supplier's document is stored and read as it was sent, with whatever is printed on it.
 - It does not score, profile or decide about people; it does not decide on credit.
 - It is not a payment service provider: the PSP's own controls (Airwallex's strong customer authentication, card
   controls, screening) apply on top ([psd2-sca.md](psd2-sca.md)).

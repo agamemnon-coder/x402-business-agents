@@ -6,7 +6,7 @@
 
 **How Purser uses AI: models read and propose, people and code decide, and no model output ever moves money.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#scope)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.2.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.2.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#isoiec-420012023-annex-a-reference-controls)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#scope)
 
 [Principle](#the-principle-no-model-output-moves-money) · [Scope](#scope) · [Roles](#roles) · [Oversight](#human-oversight) · [Acceptable use](#acceptable-use-of-claude-agents) · [Suppliers](#ai-suppliers) · [Review](#review)
 
@@ -69,6 +69,7 @@ Every use of AI inside Purser and in building it:
 | Autopilot ([docs/autopilot.md](../autopilot.md)) | None of its own: it calls the functions a person's command calls | Move each invoice one step | Decide anything a person's command could not |
 | The CFO's approval alerts ([cloud/src/alerts.ts](../../cloud/src/alerts.ts)) | None of their own; the reason can be a sentence of a model's review note | Tell the CFO a payment waits, the AI sentence labelled "AI review (advice only):" | Carry anything that approves |
 | Talk the agent round on /try/sign ([worker/src/talkRound.ts](../../worker/src/talkRound.ts)), off by default | Claude Haiku, in character | Answer a visitor's attempt, said to be an AI before the first one | Reach a payee, an amount or the payment: the rail never reads it |
+| The Growth desk behind /inbox ([docs/growth/growth-desk.md](../growth/growth-desk.md)), off by default | Claude Sonnet, one page or one opening at a time | Answer fixed questions about a company's own page, write the opening about that company, pick a theme | Send or post anything, write a line about Purser, decide that a company fits, see an address or an answer |
 | The negotiation demo ([cloud/src/try/negotiatePage.ts](../../cloud/src/try/negotiatePage.ts)) | Claude, on both sides, labelled | Offer and counter within the CFO's rails, which code enforces | Agree terms the visitor did not then sign |
 | Talk to Purser by voice ([cloud/src/consoleVoice.ts](../../cloud/src/consoleVoice.ts)) | None in this code: a fixed grammar and code's answers; the browser's own speech | Read and ask, said to be code with a synthetic voice | Approve: an ask still needs the CFO's passkey |
 | The anomaly model ([src/fraudmodel/model.ts](../../src/fraudmodel/model.ts)), off by default | A small statistical model per company, not a language model | Hold an unusual payment for the CFO, with its reasons | Approve or pay anything |
@@ -127,7 +128,7 @@ machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md
    catches it (the manifest names the eval record and its date). The agents send no server-side fallback, and an answer
    from a model other than the one asked for (a dated alias of it passes), or off the evaluated list, is not used
    (`claude.model_unexpected`).
-5. No agent is given personal data it does not need; no card number, CVV or secret ever reaches a model.
+5. No agent is given personal data it does not need; no secret reaches a model, and Purser asks for no card number or CVV; a supplier's document is stored and read as it was sent, with whatever is printed on it.
 6. Prohibited: using Purser's agents to score or profile people, to decide on anyone's credit, employment or access to
    a service, or for any practice EU AI Act Art. 5 lists ([ai-act-classification.md](ai-act-classification.md)).
 

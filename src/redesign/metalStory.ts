@@ -96,7 +96,7 @@ export const REFUSAL_EVENT = "MandateRefused";
  */
 export function refusalNote(r: MetalStory["refusal"]): string | null {
   if (!r || !/^0x[0-9a-f]{64}$/i.test(r.mandate) || !r.amount || !r.agent) return null;
-  return `On the explorer: log #0 is Alta's ${REFUSAL_EVENT} event (undecoded there); topic 1 is the ${r.agent[0]!.toUpperCase()}${r.agent.slice(1)} mandate ${r.mandate.slice(0, 8)}…${r.mandate.slice(-4)} and its data carries ${r.amount}.`;
+  return `As the explorer showed it: log #0 is Alta's ${REFUSAL_EVENT} event (undecoded there); topic 1 is the ${r.agent[0]!.toUpperCase()}${r.agent.slice(1)} mandate ${r.mandate.slice(0, 8)}…${r.mandate.slice(-4)} and its data carries ${r.amount}.`;
 }
 
 /**

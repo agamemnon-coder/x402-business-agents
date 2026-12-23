@@ -38,8 +38,22 @@ export const API_SCHEMAS: Record<string, Schema> = {
       status: { type: "string", description: "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED" },
       terms_sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
+      payees: { type: "array", items: S, description: "Every payee name in the terms, as written there and on file; a batch's lines included" },
+      payee_frozen: { type: "boolean", description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise" },
       facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 }, description: "[label, value] pairs a person reads" },
       warnings: { type: "array", items: S },
+      batch_card: {
+        type: "object", required: ["count", "totals", "lines"],
+        description: "For a batch: the total of each currency and every payment in it, read from the signed terms, each with its own warnings. With `problem` the lines and the total disagree or one can't be read, and the batch can't be signed",
+        properties: {
+          problem: S, count: { type: "integer" }, totals: { type: "array", items: S },
+          lines: { type: "array", items: { type: "object", required: ["id", "invoice_no", "payee", "account", "amount", "warnings"], properties: { id: S, invoice_no: S, payee: S, account: S, amount: S, fee: S, warnings: { type: "array", items: S } } } },
+        },
+      },
+      other_language: {
+        type: "object", required: ["lang", "facts", "warnings"], description: "The same facts and warnings in the other of the two languages (facts are in the company's); absent when they are the same",
+        properties: { lang: { type: "string", enum: ["en", "nl"] }, facts: { type: "array", items: { type: "array", prefixItems: [S, S], minItems: 2, maxItems: 2 } }, warnings: { type: "array", items: S } },
+      },
       spc: {
         type: "object", required: ["payeeName", "currency", "value", "displayName", "icon"],
         description: "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur).",
@@ -50,7 +64,7 @@ export const API_SCHEMAS: Record<string, Schema> = {
   ProposalAnswer: { type: "object", required: ["proposal"], properties: { proposal: { $ref: "#/components/schemas/Proposal" } } },
   ProposeAnswer: {
     type: "object", required: ["proposal"], additionalProperties: true,
-    description: "The filed proposal. Nothing is paid until the CFO approves these exact terms with their passkey, except within a pay-alone limit the CFO set (off unless set), which `alone` then names.",
+    description: "The filed proposal. Nothing is paid until the CFO approves these exact terms with their passkey, except when a signed-in person files it within a pay-alone limit the CFO set (off unless set; never what a key files), which `alone` then names.",
     properties: { proposal: { $ref: "#/components/schemas/Proposal" }, alone: { type: "object" }, settled: nullable({ type: "object" }) },
   },
   EngineInvoice: {
@@ -151,6 +165,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/agents/verify": "verifyAgentPassport",
   "GET /v1/agents/asks": "listAgentAsks",
   "POST /v1/agents/a2a": "agentToAgentMessage",
+  // A2A for a company's counterparties (21 Dec 2026, cloud/src/a2aCounterparty.ts).
+  "POST /v1/a2a": "counterpartyAgentMessage",
+  "POST /v1/a2a/counterparties": "createSupplierAgentKey",
+  "GET /v1/a2a/counterparties": "listSupplierAgentKeys",
   "GET /v1/agents/receipts": "getAgentReceipt",
   "POST /v1/agents/asks/{id}/approve": "approveAgentAsk",
   "POST /v1/agents/asks/{id}/reject": "rejectAgentAsk",
@@ -169,14 +187,31 @@ export const OPERATION_IDS: Record<string, string> = {
   "DELETE /v1/evidence-sink": "removeEvidenceSink",
   "GET /v1/engine/exceptions": "listExceptions",
   "POST /v1/engine/invoices/{id}/notes": "addInvoiceNote",
+  "POST /v1/engine/invoices/{id}/correction": "correctInvoice",
+  "POST /v1/engine/invoices/{id}/read-again": "readInvoiceAgain",
   "POST /v1/engine/invoices/{id}/callback-request": "requestSupplierCallback",
   "POST /v1/engine/invoices/{id}/callback-confirmed": "confirmSupplierCallback",
   // The out-of-band call-back of a new or changed payee account, signed with the person's passkey (X-PLAN-062).
+  "GET /v1/engine/own-account": "getOwnAccount",
+  "POST /v1/engine/own-account": "setOwnAccount",
+  "POST /v1/engine/proposals/{id}/own-bank-check": "clearOwnBankCheck",
   "POST /v1/engine/supplier-contacts": "addSupplierContact",
+  "POST /v1/engine/callbacks/accounts/{id}/phone": "addFoundSupplierPhone",
+  "GET /v1/engine/supplier-contacts/{id}/export": "exportSupplierContactPerson",
+  "POST /v1/engine/supplier-contacts/{id}/erase": "eraseSupplierContactPerson",
   "GET /v1/engine/callbacks": "listCallbacks",
   "POST /v1/engine/callbacks/open": "openCallbackTask",
   "GET /v1/engine/callbacks/{id}/statement": "getCallbackStatement",
   "POST /v1/engine/callbacks/{id}/outcome": "recordCallbackOutcome",
+  // A person ends a possible invoice clone's hold, or asks the payee's bank again (round 7).
+  "POST /v1/engine/hold-actions/challenge": "startHoldActionConfirmation",
+  "POST /v1/engine/invoices/{id}/rejection": "rejectInvoiceAsOwner",
+  "POST /v1/engine/invoices/{id}/release-copy": "releaseCopyMatch",
+  "POST /v1/engine/invoices/{id}/do-not-pay": "doNotPayInvoice",
+  "POST /v1/engine/invoices/{id}/hold-cleared": "carryOnHeldInvoice",
+  "POST /v1/engine/invoices/{id}/release-debit": "releaseDirectDebitHold",
+  "GET /v1/engine/payees": "listPayees",
+  "POST /v1/engine/payees/{id}/ask-bank": "askPayeeBankAgain",
   "GET /v1/security/settings": "getSecuritySettings",
   "GET /v1/security/sync-pq": "getSyncPqSetting",
   "POST /v1/security/sync-pq": "setSyncPqSetting",
@@ -207,6 +242,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/sandbox/invoices": "submitSandboxInvoice",
   "POST /v1/ai/invoices": "submitInvoice",
   "GET /v1/ai/openapi.json": "getAiSubmitOpenApi",
+  "POST /v1/sandbox/copies": "makePracticeCopy",
   "POST /v1/sandbox/generate": "generateSandboxInvoices",
   "POST /v1/sandbox/reset": "resetSandbox",
   "GET /v1/airwallex/account": "getAirwallexAccount",
@@ -251,6 +287,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/feedback": "sendFeedback",
   "GET /v1/feedback": "listFeedback",
   "GET /v1/pilot/progress": "pilotProgress",
+  "GET /v1/pilot/summary": "getPilotSummary",
+  "GET /v1/pilot/deletion/{receipt}": "getPilotDeletionReceipt",
   "GET /v1/pilot/program": "getPilotProgram",
   "POST /v1/pilot/program/start": "startPilotProgram",
   "POST /v1/pilot/program/pace": "setPilotProgramPace",
@@ -296,6 +334,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/books/invoices/{id}/journal": "getInvoiceJournal",
   "GET /v1/dashboard": "getDashboard",
   "GET /v1/insights": "getInsights",
+  "GET /v1/home": "getHome",
+  "GET /v1/search": "searchRecords",
   "GET /v1/shadow/decisions": "getShadowDecisions",
   "GET /v1/approvals/register": "listApprovalDecisions",
   "GET /v1/suppliers/summary": "listSupplierSummaries",
@@ -307,6 +347,14 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/pq/keys": "getPostQuantumKeys",
   "POST /v1/company/pages": "setCompanyPages",
   "GET /v1/access-review.csv": "getAccessReviewCsv",
+  "GET /v1/access-review": "getAccessReview",
+  "POST /v1/access-review/challenge": "startAccessReviewSignOff",
+  "POST /v1/access-review/sign-off": "signOffAccessReview",
+  "GET /v1/records/data": "getYourData",
+  "GET /v1/records/digests": "listMonthlyDigests",
+  "GET /v1/agents/models": "listAgentModels",
+  "GET /v1/records/digests/{month}": "getMonthlyDigest",
+  "POST /v1/records/digest-mail": "setDigestMail",
   "POST /v1/users/{id}/deactivate": "deactivateUser",
   "POST /v1/users/{id}/reactivate": "reactivateUser",
   "POST /v1/users/{id}/role": "setUserRole",
@@ -346,6 +394,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/users/{id}/enrolment": "startPasskeyEnrolment",
   "GET /v1/users/{id}/passkeys": "listUserPasskeys",
   "DELETE /v1/users/{id}/passkeys/{credential}": "removeUserPasskey",
+  "DELETE /v1/users/{id}/identities/{provider}": "removeUserIdentity",
   "POST /v1/users": "addUser",
   "POST /v1/users/{id}/erase": "eraseUser",
   "POST /v1/users/{id}/profile": "correctUser",
@@ -366,6 +415,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/passkey/pq/{credential}/revoke": "revokePostQuantumLeg",
   "POST /v1/engine/policy/second-key": "proposeSecondKeyRule",
   "POST /v1/engine/emergency-stop": "setEmergencyStop",
+  "POST /v1/engine/payment-stop": "stopOrStartPayments",
   "POST /v1/engine/security-key/start": "startSecurityKey",
   "POST /v1/engine/security-key/finish": "finishSecurityKey",
   "POST /v1/engine/proposals/{id}/approve": "approveProposal",
@@ -442,15 +492,17 @@ export const INTERNAL_TAGS: ReadonlySet<string> = new Set(["Platform", "Hands-on
 /** Whether a route is outside the public API (x-internal: true; left out of openapi/purser.public.yaml). */
 export const isInternal = (path: string, need: string): boolean => INTERNAL_TAGS.has(tagOf(path, need));
 
+/** The pilot in 5 minutes' own routes (cloud/src/try/pilotFive.ts): served by the hands-on demo's Worker only, for its own page. */
+const PILOT_FIVE_PATH = /^\/v1\/pilot\/(?:start|state|reader|standin|share|delete)$/;
 /** The group a route belongs to, for the document's tags and the reference page. */
 export function tagOf(path: string, need: string): string {
   if (need === "platform" || path.startsWith("/v1/admin/")) return "Platform";
-  if (path.startsWith("/v1/try")) return "Hands-on demo";
+  if (path.startsWith("/v1/try") || PILOT_FIVE_PATH.test(path)) return "Hands-on demo";
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
   if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path === "/mcp/headless" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
   // A company's did:web document (/companies/{company}/did.json), the issuer of its agents' credentials (20 Dec 2026).
-  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/")) return "Agent passports (A2A)";
+  if (path.startsWith("/v1/agents/") || path.startsWith("/v1/kya/") || path.startsWith("/companies/") || path === "/v1/a2a" || path.startsWith("/v1/a2a/")) return "Agent passports (A2A)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";
   return "Company";

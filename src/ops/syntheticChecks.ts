@@ -13,6 +13,7 @@
 // Everything here is plain functions over an injected fetch and clock, so test/status-checks.test.ts runs it with a
 // fake clock and fake answers.
 
+import { TRY_FULL_PATH } from "../lib/tryRedirect.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /** HTML-escapes text (kept here so the Worker bundle pulls in nothing of the site's page code). */
@@ -30,6 +31,8 @@ export const STATUS_SITE = "https://kit11.max-31b.workers.dev";
 export const STATUS_PAGES = SITE_URL;
 /** Purser Cloud's test-money deployment, which serves the MCP server (src/ui/more.ts PURSER_CLOUD_MCP). */
 export const STATUS_CLOUD = "https://purser-try.max-31b.workers.dev";
+/** Purser Cloud itself, where customers log in (scripts/deploy.ts purser-cloud). Checked since 21 Dec 2026. */
+export const STATUS_APP = "https://app.purseragent.com";
 /** The demo company's public, read-only connector token (cloud/src/auth.ts DEMO_CONNECTOR_TOKEN; published on /docs). */
 const DEMO_TOKEN = "purser-demo-read-only";
 /** How long one address may take before it counts as failed. */
@@ -47,6 +50,8 @@ export interface CheckTarget {
   /** What the address must answer for the check to pass, in words (shown on /status.json). */
   expect: string;
   pass(status: number, contentType: string, body: string): boolean;
+  /** Why it did not pass, in this code's own fixed words (never the page's); null: "unexpected answer". */
+  why?(status: number, body: string): string | null;
 }
 
 const isHtml = (status: number, type: string, body: string) => status === 200 && type.startsWith("text/html") && /<html[\s>]/i.test(body);
@@ -60,7 +65,9 @@ export const MCP_INITIALIZE = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "i
 export const CHECK_TARGETS: readonly CheckTarget[] = [
   { key: "home", label: "Home (/)", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml },
   { key: "proof", label: "/proof", method: "GET", url: `${STATUS_PAGES}/proof`, expect: "200, an HTML page", pass: isHtml },
-  { key: "try", label: "/try", method: "GET", url: `${STATUS_PAGES}/try`, expect: "200, an HTML page", pass: isHtml },
+  // /try is a redirect to Home since 21 Dec 2026 (src/lib/tryRedirect.ts): the demo is asked where it answers. Its key stays,
+  // so its record goes on.
+  { key: "try", label: "The full demo (/try/full)", method: "GET", url: `${STATUS_PAGES}${TRY_FULL_PATH}`, expect: "200, an HTML page", pass: isHtml },
   {
     key: "health", label: "/health", method: "GET", url: `${STATUS_SITE}/health`, expect: "200 or 503 (an alarm), /health's JSON: a status and a list of alerts",
     // 503 is /health's own way of saying a live run has an alarm (worker/src/core.ts): the address answered as designed.
@@ -78,9 +85,15 @@ export const CHECK_TARGETS: readonly CheckTarget[] = [
   },
   // Production walkthrough, 3 Dec: /status checked the site and /try, not the product a customer signs in to. Purser
   // Cloud's own page (where the sign-in is) and its health route, which answers without a key: no secret is sent.
-  { key: "cloud_signin", label: "Purser Cloud sign-in page", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml },
+  { key: "app_signin", label: "Purser Cloud log-in page (app.purseragent.com)", method: "GET", url: `${STATUS_APP}/`, expect: "200, an HTML page", pass: isHtml },
   {
-    key: "cloud_health", label: "Purser Cloud API health (GET /v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`,
+    key: "app_health", label: "Purser Cloud API health (app.purseragent.com/v1/health)", method: "GET", url: `${STATUS_APP}/v1/health`,
+    expect: "200, JSON whose ok is true (its database and document store answer); 503 when one is down",
+    pass: (status, _type, body) => { const b = obj(parsed(body)); return status === 200 && b?.ok === true; },
+  },
+  { key: "cloud_signin", label: "Purser Cloud's demo deployment, sign-in page", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml },
+  {
+    key: "cloud_health", label: "Purser Cloud's demo deployment, API health (GET /v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`,
     expect: "200, JSON whose ok is true (its database and document store answer); 503 when one is down",
     pass: (status, _type, body) => { const b = obj(parsed(body)); return status === 200 && b?.ok === true; },
   },
@@ -105,7 +118,7 @@ export async function runChecks(fetchFn: FetchLike, now: () => number, targets: 
       status = res.status;
       const body = (await res.text()).slice(0, MAX_BODY);
       ok = t.pass(status, (res.headers.get("content-type") ?? "").toLowerCase(), body);
-      if (!ok) error = `unexpected answer (expected ${t.expect})`;
+      if (!ok) error = t.why?.(status, body) ?? `unexpected answer (expected ${t.expect})`;
     } catch (e) {
       error = ac.signal.aborted ? `no answer within ${timeoutMs / 1000} s` : `network error: ${String((e as Error)?.message ?? e).slice(0, 120)}`;
     } finally {
@@ -213,7 +226,7 @@ export function checksHtml(s: StatusSummary | null): string {
  */
 export const CHECK_GROUPS: readonly { key: string; name: string; targets: readonly string[] }[] = [
   { key: "site", name: "Site", targets: ["home", "proof", "try", "health"] },
-  { key: "cloud", name: "Purser Cloud", targets: ["try_api", "cloud_signin", "cloud_health"] },
+  { key: "cloud", name: "Purser Cloud", targets: ["app_signin", "app_health", "try_api", "cloud_signin", "cloud_health"] },
   { key: "mcp", name: "MCP server", targets: ["mcp"] },
 ];
 export function groupState(s: StatusSummary, targets: readonly string[]): { state: "up" | "down" | "unknown"; uptime7d: number | null; checks7d: number } {

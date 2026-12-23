@@ -52,9 +52,12 @@ describe("the admin's first passkey on the Platform page", () => {
   });
 
   it("a new owner or person whose passkey was not saved is told about private windows too", () => {
-    const start = html.slice(html.indexOf("function startView(q){"), html.indexOf("function platformView(){"));
-    // The owner's first passkey and an invited person's: both show the same reason and the way to the phone.
-    expect(start.split("status.replaceChildren(...passkeyFail(").length - 1).toBe(2);
+    // The owner's first passkey, an invited person's, and the passkey made after an invite accepted with an account: all
+    // three show the same reason and the way to the phone.
+    for (const [from, to] of [["function startView(q){", "function platformView(){"], ["function enrolView(q){", "function startView(q){"], ["async function passkeyNextView(){", "function readOnlyLine(){"]] as const) {
+      const at = html.indexOf(from), end = html.indexOf(to, at);
+      expect(html.slice(at, end < 0 ? at + 6000 : end), from).toContain("status.replaceChildren(...passkeyFail(");
+    }
     expect(html).toContain("function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}");
     expect((MESSAGES.en as Record<string, string>)["cs.passkey_not_saved"]).toMatch(/private window/);
   });

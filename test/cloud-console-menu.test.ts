@@ -4,7 +4,7 @@
 // until an owner hides them. Only the menu: every route stays.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
-import { NAV_GROUPS, TAB_ICONS } from "../cloud/src/consoleShell.js";
+import { NAV_GROUPS, NAV_UNDER, TAB_ICONS } from "../cloud/src/consoleShell.js";
 import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
@@ -61,15 +61,16 @@ describe("which pages the menu shows", () => {
 });
 
 describe("the console's menu", () => {
-  it("has a Pilot group with its four pages, hidden until the company is a pilot, and hides the non-AP pages by GET /v1/me", () => {
+  it("has the pilot's page with its tabs, hidden until the company is a pilot, and hides the non-AP pages by GET /v1/me", () => {
     // 12 Dec 2026 (fewer groups): the pilot's exit report moved into the pilot's own group; it stays hidden until
     // sandboxBar shows it for a pilot company.
-    expect(NAV_GROUPS.find((g) => g[0] === "pilot")?.[1]).toEqual(["pilot", "sandbox", "onboarding", "exit"]);
+    // 21 Dec 2026 (the owner's design): one page in the menu, "Your pilot", under Connect; the other three are its tabs.
+    expect(NAV_GROUPS.find((g) => g[0] === "connect")?.[1]).toEqual(["connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
+    expect(NAV_UNDER).toMatchObject({ sandbox: "pilot", onboarding: "pilot", exit: "pilot" });
     for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(TAB_ICONS[k]).toBeTruthy();
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
-    expect(html).toContain("const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot)");
-    expect(html).toContain('<a href="#/pilot" data-group="pilot" hidden>');
+    expect(html).toContain("show('onboarding',pilot);show('exit',pilot);");
     expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
     expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
     expect(html).toContain("'/onboarding':onboardingView");

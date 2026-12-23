@@ -1,35 +1,20 @@
-// The Purser Security mark and its animation (4 December 2026, owner: "put the security page on our site, where the
-// Purser logo turns into a shield, animated, with visuals; and also on our repo and README"). The mark is Purser's own
-// tile and feather (src/ui/nav.ts's MARK, docs/assets/brand/purser-mark.svg) with the feather scaled into a shield drawn
-// in a blue to green gradient. The animation: the tile appears with Purser's mark as the header draws it, the feather
-// moves into its place in the shield while the shield draws itself around it, a soft scan passes, the glow stays. CSS
-// only, no script; for a reader who asks for reduced motion it stands still in its end state (every rule's static value
-// is the end state; only the animations start elsewhere).
+// The Purser Security mark and lockup (4 December 2026, owner: "put the security page on our site, where the Purser logo
+// turns into a shield"): Purser's own tile and feather (src/ui/nav.ts's MARK, docs/assets/brand/purser-mark.svg) with the
+// feather scaled into a shield. The animated version went with the pictures in the site's look (22 December 2026).
 //
-// One drawing serves three places: the brand files (docs/assets/brand/purser-security-*.svg), the README's and the
-// security docs' animated picture (scripts/page-heroes/security.ts, docs/assets/pages/security-shield-*.svg) and the
-// hero of /security (./security.ts), which inlines it under the page's own policy (no <style> of its own: the page's
-// stylesheet carries MARK_ART_CSS). The four layers it names are read from the records here (securityLayers): a record
-// that no longer says what a label states is an error, never a guess.
+// The brand files are docs/assets/brand/purser-security-*.svg (scripts/page-heroes/security.ts). The four layers the
+// security docs' picture names are read from the records here (securityLayers): a record that no longer says what a label
+// states is an error, never a guess.
 
 import { repoText } from "./productPage.js";
 import { countOf } from "./ui.js";
-import { backdropSvg } from "./securityBackdrop.js";
-import { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, featherGroup, securityMarkSvg, tr } from "../ui/brand/securityMark.js";
+import { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg } from "../ui/brand/securityMark.js";
 
 export { FEATHER, GEOMETRY, GRADIENT, SHIELD, TILE, securityMarkSvg };
 
-/**
- * The ring's nodes and what is still classical (13 Dec 2026, the owner: "make it much cleaner"; no orange): a muted
- * grey-blue, Purser's own, where it was the security post's copper. The name stays for its callers.
- */
-export const COPPER = { light: "#57627a", dark: "#8494b8" } as const;
-
-const S = GEOMETRY.security, P = GEOMETRY.purser;
-
 /** The lockup, "Purser | SECURITY": the mark, the word, a rule, the department in spaced capitals. */
 export function lockupSvg(theme: "light" | "dark"): string {
-  const ink = theme === "dark" ? "#f5f7ff" : "#0b1020", dept = theme === "dark" ? "#a8c6ff" : "#2469db", rule = theme === "dark" ? "rgba(168,198,255,.35)" : "rgba(11,16,32,.22)";
+  const ink = theme === "dark" ? "#f5f7ff" : "#0b1020", dept = theme === "dark" ? "#3fd0bf" : "#007f78", rule = theme === "dark" ? "rgba(63, 208, 191,.35)" : "rgba(11,16,32,.22)";
   const mark = securityMarkSvg(theme, 56).replace(/^<svg [^>]*>/, "").replace(/<\/svg>\n$/, "");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 56" width="330" height="56" role="img" aria-label="Purser Security: the mark, Purser, a rule, SECURITY">` +
     `<g transform="scale(${(56 / 30).toFixed(7)})">${mark}</g>` +
@@ -38,69 +23,6 @@ export function lockupSvg(theme: "light" | "dark"): string {
     `<text x="201" y="37" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Helvetica,Arial,sans-serif" font-size="14" font-weight="700" letter-spacing="4.2" fill="${dept}">SECURITY</text>` +
     `</svg>\n`;
 }
-
-/**
- * The animated mark, in a 200-unit box (the tile 150 units, centred, a ring of copper nodes around it). `id` prefixes the
- * gradients and the clip, so it can sit on a page beside other drawings. Its colours that change with the theme are CSS
- * custom properties (--sxa-*), which MARK_ART_CSS gives a value for each theme.
- */
-export function markArt(id = "sxa"): string {
-  const k = 5; // 150 / 30
-  const nodes = [-62, -22, 22, 62].map((deg) => {
-    const r = (deg * Math.PI) / 180;
-    return `<circle class="sxa-node" cx="${(100 + 94 * Math.cos(r)).toFixed(1)}" cy="${(100 + 94 * Math.sin(r)).toFixed(1)}" r="3.2"/>`;
-  }).join("");
-  return `<defs>
-<linearGradient id="${id}-g" x1="0" y1="0" x2="1" y2="1">${GRADIENT.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>
-<radialGradient id="${id}-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6ea0ff" stop-opacity=".55"/><stop offset=".55" stop-color="#5996f9" stop-opacity=".12"/><stop offset="1" stop-color="#5996f9" stop-opacity="0"/></radialGradient>
-<linearGradient id="${id}-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8c6ff" stop-opacity="0"/><stop offset=".7" stop-color="#a8c6ff" stop-opacity=".55"/><stop offset="1" stop-color="#5996f9" stop-opacity=".9"/></linearGradient>
-<linearGradient id="${id}-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".16"/><stop offset=".5" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
-<clipPath id="${id}-c"><rect width="30" height="30" rx="9"/></clipPath>
-<filter id="${id}-b" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>
-</defs>
-<circle class="sxa-halo" cx="100" cy="100" r="100" fill="url(#${id}-h)"/>
-<circle class="sxa-ring" cx="100" cy="100" r="94"/>
-${nodes}
-<g class="sxa-pop"><g transform="translate(25 25) scale(${k})">
-<rect class="sxa-tile" width="30" height="30" rx="9"/>
-<rect width="30" height="15" fill="url(#${id}-t)" clip-path="url(#${id}-c)"/>
-<g transform="${tr(S.shieldAt, 1)}" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path class="sxa-glow" d="${SHIELD}" pathLength="100" stroke="url(#${id}-g)" stroke-width="3.4" filter="url(#${id}-b)"/>
-<path class="sxa-sh" d="${SHIELD}" pathLength="100" stroke="url(#${id}-g)" stroke-width="${S.shieldStroke}"/>
-${featherGroup(`class="sxa-fe" transform="${tr(S.at, S.scale)}" stroke-width="${S.stroke}"`)}
-</g>
-<g clip-path="url(#${id}-c)"><rect class="sxa-scan" x="0" y="-9" width="30" height="8" fill="url(#${id}-s)"/></g>
-</g></g>`;
-}
-
-/**
- * The animation: 0 to 0.7 s the tile appears with Purser's mark; 0.7 to 1.8 s the feather moves into the shield's place
- * while the shield draws itself (1 to 2.5 s); then the glow comes up and breathes, and a soft scan passes every 7 s; the
- * ring of nodes turns slowly. Under prefers-reduced-motion: none of it, the end state as it stands.
- */
-export const MARK_ART_CSS = `.sxa-tile { fill: var(--sxa-tile); stroke: var(--sxa-tile-line); stroke-width: .3; }
-.sxa-fe { stroke: #ffffff; transform-origin: 0 0; animation: sxa-fe 1.6s .2s cubic-bezier(.65,0,.35,1) both; }
-.sxa-sh { animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both; }
-.sxa-glow { opacity: .55; animation: sxa-draw 1.5s 1s cubic-bezier(.45,0,.2,1) both, sxa-breathe 4s 2.6s ease-in-out infinite; }
-.sxa-pop { transform-box: fill-box; transform-origin: center; animation: sxa-pop .7s cubic-bezier(.2,.7,.2,1) both; }
-.sxa-halo { opacity: var(--sxa-halo); animation: sxa-in 1s 2.1s both; }
-.sxa-ring { fill: none; stroke: var(--sxa-copper); stroke-opacity: .5; stroke-width: 1; stroke-dasharray: 1.5 7; transform-box: fill-box; transform-origin: center; animation: sxa-in 1s 2.1s both, sxa-turn 60s 2.1s linear infinite; }
-.sxa-node { fill: var(--sxa-copper); animation: sxa-in .6s 2.4s both; }
-.sxa-scan { opacity: 0; animation: sxa-scan 7s 2.4s ease-in-out infinite; }
-@keyframes sxa-pop { 0% { opacity: 0; transform: scale(.82); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
-@keyframes sxa-fe { 0%, 30% { transform: translate(${P.at[0] - S.shieldAt[0]}px, ${P.at[1] - S.shieldAt[1]}px) scale(${P.scale}); stroke-width: ${P.stroke}; } 100% { transform: translate(${S.at[0]}px, ${S.at[1]}px) scale(${S.scale}); stroke-width: ${S.stroke}; } }
-@keyframes sxa-draw { 0% { stroke-dasharray: 100 100; stroke-dashoffset: 100; stroke-opacity: 0; } 3% { stroke-opacity: 1; } 100% { stroke-dasharray: 100 100; stroke-dashoffset: 0; stroke-opacity: 1; } }
-@keyframes sxa-breathe { 0%, 100% { opacity: .55; } 50% { opacity: .95; } }
-@keyframes sxa-in { from { opacity: 0; } }
-@keyframes sxa-turn { to { transform: rotate(360deg); } }
-@keyframes sxa-scan { 0% { opacity: 0; transform: translateY(0); } 3% { opacity: .9; } 21% { opacity: .9; } 24%, 100% { opacity: 0; transform: translateY(46px); } }
-@media (prefers-reduced-motion: reduce) { .sxa-fe, .sxa-sh, .sxa-glow, .sxa-pop, .sxa-halo, .sxa-ring, .sxa-node, .sxa-scan { animation: none; } }`;
-
-/** The values MARK_ART_CSS reads, for each theme. */
-export const MARK_ART_VARS = {
-  dark: `--sxa-tile: ${TILE.dark}; --sxa-tile-line: rgba(168,198,255,.22); --sxa-halo: .9; --sxa-copper: ${COPPER.dark};`,
-  light: `--sxa-tile: ${TILE.light}; --sxa-tile-line: rgba(11,18,32,0); --sxa-halo: .55; --sxa-copper: ${COPPER.light};`,
-} as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The four layers the picture names, each read from its record.
@@ -113,12 +35,16 @@ const flat = (text: string) => text.replace(/\*\*|`/g, "").replace(/\s+/g, " ");
 export interface PqFacts {
   /** The passkey algorithm every approval is signed with (classical). */
   passkey: string;
+  /** The second signature of an approval where the passkey can hold its key (the hybrid approval's default leg). */
+  leg: string;
   /** The hybrid signature scheme of the audit checkpoints and manifests, as the records write it. */
   scheme: string;
   /** The same, as people write it (each half capitalised, joined by " + "). */
   schemeWords: string;
   /** The TLS group measured, and on how many of the public hosts the doc's table measured. */
   tlsGroup: string; tlsHosts: number; tlsOf: number;
+  /** The hosts that passed, by name: only these are claimed (purseragent.com is not measured yet, post-quantum.md). */
+  tlsNames: string[];
   /** The CBOM's format and version, from the file itself. */
   cbom: string;
   /**
@@ -136,6 +62,8 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const f = flat(text);
   const passkey = /Every approval is a WebAuthn passkey signature over the hash of the exact terms\. Today that signature is (ES\d+) \(ECDSA P-256\)/.exec(f)?.[1];
   if (!passkey) throw new Error(`${PQ_DOC} no longer says which algorithm every approval's passkey signs with`);
+  const leg = /^\| Hybrid post-quantum approval[^|\n]*\| The passkey's (?:ES\d+) \*\*and\*\* an (ML-DSA-\d+) leg \(FIPS 204/m.exec(text)?.[1];
+  if (!leg) throw new Error(`${PQ_DOC} no longer says which key signs an approval beside the passkey`);
   const scheme = /sig_scheme: "([a-z0-9-]+\+[a-z0-9-]+)"/.exec(f)?.[1];
   if (!scheme) throw new Error(`${PQ_DOC} no longer names the hybrid sig_scheme`);
   if (!f.includes("A hybrid record verifies only when both do")) throw new Error(`${PQ_DOC} no longer says a hybrid record needs both signatures`);
@@ -152,8 +80,14 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const intent = im[2] ? `${im[1]} + ${im[2]}` : im[1]!;
   const bom = JSON.parse(cbom) as { bomFormat?: string; specVersion?: string };
   if (bom.bomFormat !== "CycloneDX" || !bom.specVersion) throw new Error(`${CBOM} is not a CycloneDX file`);
-  return { passkey, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
+  return { passkey, leg, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, tlsNames: [...ok].sort(), cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };
 }
+
+/** Which hosts were measured, in words ("both workers.dev hosts"): never more than post-quantum.md's table names. */
+export const tlsHostWords = (f: Pick<PqFacts, "tlsHosts" | "tlsOf" | "tlsNames">): string =>
+  `${countOf(f.tlsHosts, f.tlsOf, true)} ${f.tlsNames.every((h) => h.endsWith(".workers.dev")) ? "workers.dev" : "measured"} hosts`;
+/** What is not measured, for the sentence after it; "" once the table has a passing row for the site's own domain. */
+export const tlsNotMeasured = (f: Pick<PqFacts, "tlsNames">): string => (f.tlsNames.some((h) => h === "purseragent.com") ? "" : "purseragent.com is not measured yet");
 
 /** The four layers the picture names, top to bottom, each a short title and one line of what holds it. */
 export interface Layer { key: string; title: string; line: string; tone: "classical" | "pq" | "record" }
@@ -161,54 +95,8 @@ export function securityLayers(f: PqFacts = pqFacts()): Layer[] {
   return [
     { key: "passkey", title: "Passkey over exact terms", line: `${f.passkey} (classical) · SHA-256 of the terms`, tone: "classical" },
     { key: "hybrid", title: "Hybrid ML-DSA signatures", line: `${f.schemeWords} · audit checkpoints`, tone: "pq" },
-    { key: "tls", title: "ML-KEM TLS", line: `${f.tlsGroup} · ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts`, tone: "pq" },
+    { key: "tls", title: "ML-KEM TLS", line: `${f.tlsGroup} · ${tlsHostWords(f)}`, tone: "pq" },
     { key: "cbom", title: "Crypto inventory", line: `CBOM · ${f.cbom}`, tone: "record" },
   ];
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The hero of /security: the animated mark beside the heading, the lockup under it, the four layers as a list that
-// comes in one by one (real text, so a screen reader and a phone read it as text). Colours that change with the theme
-// are the site's tokens, or MARK_ART_VARS under the site's own theme selectors.
-
-export const LAYER_ICON: Record<string, string> = { passkey: "scan-face", hybrid: "shield-check", tls: "lock", cbom: "file-check" };
-const SITE_ICON = LAYER_ICON;
-
-/**
- * The figure: the mark (an image with its own words), the lockup, the layers. `icon` draws a site icon by name. Behind
- * the mark, centred on it, the hero's own background (./securityBackdrop.ts: the lattice, the hash chain, the glow).
- */
-export function siteFigureHtml(icon: (name: string, size: number) => string, esc: (s: string) => string, layers: Layer[] = securityLayers()): string {
-  return `<figure class="sxm" aria-label="${esc("Purser Security: the layers around the record")}">
-<div class="sxm-art"><span class="sxm-sv">${backdropSvg("sxb")}<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="${esc("Purser's mark turns into a shield: the feather moves into its place while the shield draws itself around it (animated)")}">${markArt("sxa")}</svg></span>
-<p class="sxm-lock" aria-hidden="true"><b>Purser</b><span>Security</span></p></div>
-<ul class="sxm-ls">${layers.map((l, i) => `<li class="sxm-l l${i + 1} t-${l.tone}"><span class="sxm-ic" aria-hidden="true">${icon(SITE_ICON[l.key]!, 18)}</span><span class="sxm-tx"><b>${esc(l.title)}</b><code>${esc(l.line)}</code></span></li>`).join("")}</ul>
-</figure>`;
-}
-
-const DARK_SEL = (rule: string) => `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) ${rule} }\n:root[data-theme="dark"] ${rule}`;
-/** The hero figure's style: the mark's animation, its colours for each theme (the site's selectors), the layers' list. */
-export const SITE_HERO_CSS = `${MARK_ART_CSS}
-.sxm { ${MARK_ART_VARS.light} --sxm-copper: ${COPPER.light}; margin: 0; display: grid; gap: 14px; min-width: 0; }
-${DARK_SEL(`.sxm { ${MARK_ART_VARS.dark} --sxm-copper: ${COPPER.dark}; }`)}
-.sxm-art { display: grid; justify-items: center; gap: 4px; }
-.sxm-art svg:not(.sxb) { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
-.sxm-lock { margin: 0; display: flex; align-items: center; gap: 12px; animation: sxm-in .7s 1.9s cubic-bezier(.2,.7,.2,1) both; }
-.sxm-lock b { font-size: 22px; font-weight: 400; letter-spacing: -.02em; }
-.sxm-lock span { padding-left: 12px; border-left: 1.5px solid var(--border); font-size: 14px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }
-ul.sxm-ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-li.sxm-l { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px 10px 10px; border: 1px solid var(--glass-line, var(--border)); border-radius: 16px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--surface) 72%, transparent)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--hi, none);
-  animation: sxm-in .7s cubic-bezier(.2,.7,.2,1) both; }
-li.sxm-l.l1 { animation-delay: 2.5s; } li.sxm-l.l2 { animation-delay: 2.8s; } li.sxm-l.l3 { animation-delay: 3.1s; } li.sxm-l.l4 { animation-delay: 3.4s; }
-.sxm-ic { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
-li.t-pq .sxm-ic { background: rgba(110, 160, 255, .16); color: #a8c6ff; }
-li.t-classical { border-color: color-mix(in srgb, var(--sxm-copper) 55%, var(--border)); }
-li.t-classical .sxm-ic { background: color-mix(in srgb, var(--sxm-copper) 16%, var(--surface)); color: var(--sxm-copper); }
-.sxm-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sxm-tx b { font-size: 15.5px; font-weight: 400; line-height: 1.3; }
-.sxm-tx code { font: 400 14px/1.35 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); overflow-wrap: anywhere; }
-li.t-classical .sxm-tx code { color: var(--sxm-copper); }
-li.t-pq .sxm-tx code { color: #a8c6ff; }
-@keyframes sxm-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }`;

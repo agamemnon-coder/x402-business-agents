@@ -6,7 +6,7 @@
 
 **Both public test sites grade A+ (135 of 100), 12 of 12 tests passed, 0 failed (30 November 2026).**
 
-[![Mozilla Observatory: kit11](https://img.shields.io/mozilla-observatory/grade/kit11.max-31b.workers.dev?style=flat-square&labelColor=0b1730&label=observatory%2C%20kit11)](https://developer.mozilla.org/en-US/observatory/analyze?host=kit11.max-31b.workers.dev)&nbsp;[![Mozilla Observatory: purser-try](https://img.shields.io/mozilla-observatory/grade/purser-try.max-31b.workers.dev?style=flat-square&labelColor=0b1730&label=observatory%2C%20purser-try)](https://developer.mozilla.org/en-US/observatory/analyze?host=purser-try.max-31b.workers.dev)&nbsp;[![observatory](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/observatory.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/observatory.yml)
+[![Mozilla Observatory: kit11](https://img.shields.io/mozilla-observatory/grade/kit11.max-31b.workers.dev?style=flat-square&labelColor=0b1c2c&label=observatory%2C%20kit11)](https://developer.mozilla.org/en-US/observatory/analyze?host=kit11.max-31b.workers.dev)&nbsp;[![Mozilla Observatory: purser-try](https://img.shields.io/mozilla-observatory/grade/purser-try.max-31b.workers.dev?style=flat-square&labelColor=0b1c2c&label=observatory%2C%20purser-try)](https://developer.mozilla.org/en-US/observatory/analyze?host=purser-try.max-31b.workers.dev)&nbsp;[![observatory](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/observatory.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/observatory.yml)
 
 [Results](#results) · [Every test](#every-test) · [Not graded, optional](#not-graded-optional-hardening) · [Every night](#every-night)
 

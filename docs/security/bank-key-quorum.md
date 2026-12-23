@@ -160,7 +160,7 @@ Rotating the key is the same ceremony with a new key (regenerated at Airwallex) 
 ## The notary link in production
 
 Since 4 December 2026 (`src/notary/linkSetup.ts`, `src/notary/client.ts useNotaryLinkFromEnv`) the runner
-(`npm run relay`), `npm run approve` and the engine (`EngineHost`, wherever it is an executor:
+(`npm run relay`) and the engine (`EngineHost`, wherever it is an executor:
 `PURSER_BANK_KEY_EXECUTOR`) install the link transport at start when the host configures it:
 `PURSER_NOTARY_LINK_SEED` (a 0600 file holding Purser's 32-byte link seed as 64 hex characters) and
 `PURSER_NOTARY_LINK_PINS` (a JSON file `{ "<notary base URL>": { ed25519, ml_dsa_65, key_id, kem_public_key } }`,

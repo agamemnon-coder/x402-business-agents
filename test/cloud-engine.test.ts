@@ -4,11 +4,11 @@
 // interface (cloud/src/engine/api.ts). The CFO's phone is a software passkey. Nothing reaches the network.
 import { createHash } from "node:crypto";
 import { build } from "esbuild";
+import { BOUND_ACTION_ROUTES, SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { SlowDown } from "../cloud/src/engine/api.js";
 import { TRY_ENGINE_ROUTES } from "../cloud/src/try/engineRoutes.js";
-import { sessionToken } from "../cloud/src/auth.js";
 import { blobVault, vaultKey } from "../cloud/src/engine/vaultR2.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
@@ -16,7 +16,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { listedSession, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // The sample invoice is due 16 Nov 2026 and the engine reads the real date for "overdue": from 17 Nov every run here
 // failed (a date bomb). The real date is held at the day this file was written for; the rest of the clock still runs.
@@ -52,7 +52,7 @@ beforeAll(async () => {
   // The engine speaks the company's language; this company's is English.
   expect((await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } })).status).toBe(200);
   const v = await c.req("POST", "/v1/users", { key: A.session, body: { display_name: "Vera Viewer", role: "viewer" } });
-  viewer = await sessionToken(c.env.sessionSecret, { tenantId: A.id, userId: v.json.id as string, role: "viewer", gen: 0 }, c.clock.now);
+  viewer = await listedSession(c, { tenantId: A.id, userId: v.json.id as string, role: "viewer" });
   reader = (await c.req("POST", "/v1/keys", { key: A.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
   bytes = await pdfOf(EN);
 });
@@ -70,12 +70,36 @@ describe("the route table", () => {
       "POST /v1/engine/invoices/{id}/notes ap",
       "POST /v1/engine/invoices/{id}/callback-request ap",
       "POST /v1/engine/invoices/{id}/callback-confirmed ap",
+      // 22 Dec 2026: a person corrects what was read, or has it read again.
+      "POST /v1/engine/invoices/{id}/correction ap",
+      "POST /v1/engine/invoices/{id}/read-again ap",
+      // 22 Dec: the company's own account its bank files are paid from: read by its last four digits, set by an owner.
+      "GET /v1/engine/own-account read",
+      "POST /v1/engine/own-account admin",
       // 10 Dec (X-PLAN-062): the call-back of a new or changed payee account. A contact is an owner's (admin, a session
       // with a fresh assertion); the rest let a reader in, then admit only a signed-in owner, CFO or AP clerk, and the
       // outcome only with that person's own approval passkey (test/cloud-callback-routes.test.ts).
       "POST /v1/engine/supplier-contacts admin",
+      // Round 7: a person ends a possible invoice clone's hold, or asks the payee's bank again: an owner's (admin, a
+      // session, the passkey over that one action's one-time confirmation; test/cloud-clone-routes.test.ts).
+      "POST /v1/engine/hold-actions/challenge admin",
+      "POST /v1/engine/invoices/{id}/rejection admin",
+      // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts).
+      "POST /v1/engine/invoices/{id}/do-not-pay ap",
+      "POST /v1/engine/invoices/{id}/hold-cleared admin",
+      // 22 Dec 2026: a bill its supplier collects, paid by the company after all (test/cloud-debit-release.test.ts).
+      "POST /v1/engine/invoices/{id}/release-debit admin",
+      "POST /v1/engine/invoices/{id}/release-copy admin",
+      "GET /v1/engine/payees read",
+      "POST /v1/engine/payees/{id}/ask-bank admin",
+      // 22 Dec 2026 (governance): a contact person's own data (read, then a signed-in owner, CFO or AP clerk) and their
+      // erasure (an owner's, a session with a fresh assertion; refused while a signed call-back names them).
+      "GET /v1/engine/supplier-contacts/{id}/export read",
+      "POST /v1/engine/supplier-contacts/{id}/erase admin",
       "GET /v1/engine/callbacks read",
       "POST /v1/engine/callbacks/open read",
+      // 22 Dec: a phone number an owner found themselves, for a supplier with none from before the change.
+      "POST /v1/engine/callbacks/accounts/{id}/phone admin",
       "GET /v1/engine/callbacks/{id}/statement read",
       "POST /v1/engine/callbacks/{id}/outcome read",
       "GET /v1/engine/invoices read",
@@ -83,6 +107,7 @@ describe("the route table", () => {
       "GET /v1/engine/proposals/{id} read",
       // v1.7.0: the bank file an approved bank file payment was executed as (src/payouts/bankFile.ts), read only.
       "GET /v1/engine/proposals/{id}/bank-file approve",
+      "POST /v1/engine/proposals/{id}/own-bank-check admin",
       // v1.7.0: a payment's authorisation dossier, read only (src/dossier/dossier.ts).
       "GET /v1/engine/proposals/{id}/dossier read",
       "POST /v1/engine/passkey/start approve",
@@ -110,6 +135,8 @@ describe("the route table", () => {
       "POST /v1/engine/policy/second-key admin",
       // 26 Nov: the CFO's emergency stop (src/policy/emergencyStop.ts), pulled and lifted with the passkey.
       "POST /v1/engine/emergency-stop approve",
+      // 22 Dec: a person's stop (src/policy/personStop.ts); the route admits only an owner or an approver, signed in.
+      "POST /v1/engine/payment-stop read",
       "POST /v1/engine/security-key/start approve",
       "POST /v1/engine/security-key/finish approve",
       "POST /v1/engine/proposals/{id}/approve approve",
@@ -188,7 +215,7 @@ describe("one supplier invoice, from upload to paid, booked and archived, over H
     expect(start.status, JSON.stringify(start.json)).toBe(200);
     expect(start.json).toEqual({
       challenge: expect.stringMatching(/^[A-Za-z0-9_-]{20,}$/), code: expect.any(String), rp: { id: RP, name: "Purser" },
-      user: { id: A.owner, name: "Owner", displayName: "Owner" }, exclude: [],
+      user: { id: expect.stringMatching(/^[\w-]{22}$/), name: "Owner", displayName: "Owner" }, exclude: [],
     });
     // A passkey made for another challenge is refused, in the engine's words.
     const other = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: new FakeAuthenticator().register({ challenge: "bm90LXRoZS1jaGFsbGVuZ2U", origin: ORIGIN, rpId: RP }) } });
@@ -323,7 +350,7 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
     const t = await c.tenant("charlie");
     expect((await c.req("POST", "/v1/company", { key: t.session, body: { language: "en" } })).status).toBe(200);
     const v = await c.req("POST", "/v1/users", { key: t.session, body: { display_name: "Vic Viewer", role: "viewer" } });
-    const tViewer = await sessionToken(c.env.sessionSecret, { tenantId: t.id, userId: v.json.id as string, role: "viewer", gen: 0 }, c.clock.now);
+    const tViewer = await listedSession(c, { tenantId: t.id, userId: v.json.id as string, role: "viewer" });
     const tReader = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "read only", scopes: ["read"] } })).json.api_key as string;
     const own = new FakeAuthenticator();
     expect((await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", base64: b64(bytes) } })).status).toBe(200);
@@ -381,11 +408,11 @@ describe("the cloud's own gates", () => {
   // (test/cloud-bank-file.test.ts); every other read answers by itself. The call-back's reads (10 Dec, X-PLAN-062) show
   // the contact to call and the statement to sign: a signed-in owner, CFO or AP clerk only, never a viewer or a key
   // (test/cloud-callback-routes.test.ts holds those refusals).
-  const CALLBACK_READS = ["/v1/engine/callbacks", "/v1/engine/callbacks/{id}/statement"];
+  const CALLBACK_READS = ["/v1/engine/callbacks", "/v1/engine/callbacks/{id}/statement", "/v1/engine/supplier-contacts/{id}/export"];
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.need !== "admin" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file" && !CALLBACK_READS.includes(r.path));
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(38); // 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel). 10 Dec (X-PLAN-098): the Security settings area. 10 Dec (X-PLAN-062): the call-back (a supplier contact, a task opened, an outcome recorded). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(52); // 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a supplier contact person's erasure. 22 Dec: a flagged bank statement line an owner checked. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel). 10 Dec (X-PLAN-098): the Security settings area. 10 Dec (X-PLAN-062): the call-back (a supplier contact, a task opened, an outcome recorded). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -482,7 +509,7 @@ describe("erasing a person and purging a closed company reach the company's engi
     try {
       const t = await e.tenant("echo");
       const second = await e.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second Owner", role: "owner" } });
-      const other = await sessionToken(e.env.sessionSecret, { tenantId: t.id, userId: second.json.id as string, role: "owner", gen: 0 }, e.clock.now);
+      const other = await listedSession(e, { tenantId: t.id, userId: second.json.id as string, role: "owner" });
       const own = new FakeAuthenticator();
       const start = await e.req("POST", "/v1/engine/passkey/start", { key: t.session });
       const done = await e.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: start.json.code, credential: own.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
@@ -518,7 +545,7 @@ describe("erasing a person and purging a closed company reach the company's engi
     try {
       const t = await e.tenant("retry");
       const second = await e.req("POST", "/v1/users", { key: t.session, body: { display_name: "Second Owner", role: "owner" } });
-      const other = await sessionToken(e.env.sessionSecret, { tenantId: t.id, userId: second.json.id as string, role: "owner", gen: 0 }, e.clock.now);
+      const other = await listedSession(e, { tenantId: t.id, userId: second.json.id as string, role: "owner" });
       const own = new FakeAuthenticator();
       const start = await e.req("POST", "/v1/engine/passkey/start", { key: t.session });
       expect((await e.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: start.json.code, credential: own.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
@@ -578,7 +605,8 @@ describe("erasing a person and purging a closed company reach the company's engi
       expect((await e.req("POST", "/v1/close", { key: t.key })).status).toBe(200);
       const purge = (await import("../cloud/src/privacy.js")).purgeExpired;
       expect(await purge(e.env.sql, e.env.blobs, new Date("2034-01-01T12:00:00Z"), e.env.engine)).toEqual([t.id]);
-      expect(await e.env.engine!(t.id).invoices()).toEqual([]);
+      // Purged: its engine never opens again (cloud/src/engine/openable.ts, 22 Dec 2026), so nothing of it can come back.
+      await expect(e.env.engine!(t.id).invoices()).rejects.toThrow(/was erased: its engine does not open again/);
     } finally { e.close(); }
   });
 });
@@ -602,7 +630,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(56); // 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(73); // 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a contact person's export and erasure. 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
@@ -610,7 +638,10 @@ describe("a cloud with no engine wired", () => {
           if (key === t.key && r.need === "approve") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           // A supplier contact (X-PLAN-062) is a signed-in owner's with a fresh passkey assertion: the router's step-up gate
           // (cloud/src/stepUp.ts ASSERTION_ROUTES, SESSION_ONLY_ROUTES) refuses a key and a session without one before the engine is asked.
-          if (r.path === "/v1/engine/supplier-contacts") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
+          // So is letting a held payment go (22 Dec), the approver's.
+          if (r.path === "/v1/engine/supplier-contacts" || r.path === "/v1/engine/callbacks/accounts/{id}/phone" || r.path === "/v1/engine/supplier-contacts/{id}/erase" || r.path === "/v1/engine/proposals/{id}/release") { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
+          // Round 7's routes that end a hold refuse a key at the router too (cloud/src/stepUp.ts BOUND_ACTION_ROUTES).
+          if (key === t.key && (BOUND_ACTION_ROUTES.has(`${r.method} ${r.path}`) || SESSION_WRITE_ROUTES.has(`${r.method} ${r.path}`))) { expect(res.status, `${r.method} ${r.path}`).toBe(403); continue; }
           expect(res.status, `${r.method} ${r.path}`).toBe(404);
           expect(res.json.code).toBe("not_found");
         }

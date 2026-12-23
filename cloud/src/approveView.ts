@@ -22,8 +22,13 @@
 // tab); the approval goes to the same route as the console's (POST /v1/engine/proposals/{id}/approve), with the same
 // passkey ceremony (./consoleSpc.ts, ./pqHybridUi.ts). Nothing here approves: the engine checks the signature.
 
+import { HELD_KEY_JS } from "./consoleHeld.js";
+import { TIMING_JS } from "./consoleSignCard.js";
 import { MESSAGES } from "../../src/ui/i18n.js";
+import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
+import { BATCH_CARD_CSS } from "./batchCard.js";
+import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 
 /** The proposal id in an approval screen's path, or null for any other path. */
@@ -130,6 +135,23 @@ function avRows(t){const out=[];
       for(const k of ks)walk(v[k],Array.isArray(v)?path+'['+k+']':(path?path+'.':'')+k);return}
     out.push({path,value:typeof v==='string'?v:JSON.stringify(v),raw:v,flags:typeof v==='string'?avFlags(v):[]})};
   walk(t,'');return out}
+// A batch, read here from the signed lines: who, how much and which account on each, and the total per currency added up
+// from them (Purser's fee included). whole: false when a line cannot be read or the signed count or totals are not theirs.
+function avBatch(t,lang){const sums={};let whole=Array.isArray(t.lines)&&t.lines.length>0;const cents=(v)=>avAmountOk(v)?BigInt(v.replace('.','')):null;
+  const lines=(Array.isArray(t.lines)?t.lines:[]).map((l,i)=>{const x=l&&l.terms&&typeof l.terms==='object'&&!Array.isArray(l.terms)?l.terms:{},at='lines['+i+'].terms.',s=(k)=>typeof x[k]==='string'?x[k]:'';
+    const fee=x.platform_fee&&typeof x.platform_fee==='object'?x.platform_fee:null,name=s('beneficiary_name'),amount=avAmount(x.currency,x.amount,lang),feeSaid=fee?avAmount(fee.currency,fee.amount,lang):null;
+    const ap=s('account')?'account':s('iban_last4')?'iban_last4':null,acct=ap?avAccount(ap,x[ap]):null;
+    if(!name.trim()||!amount||!acct||!(ap==='account'?/\u2026[0-9A-Za-z]{4}(?![0-9A-Za-z])/:/^[0-9A-Za-z]{4}$/).test(x[ap])||!['invoice_payment','supplier_payment'].includes(x.kind)||l.kind!==x.kind||fee&&(!feeSaid||fee.currency!==x.currency))whole=false;
+    else sums[x.currency]=(sums[x.currency]||0n)+cents(x.amount)+(fee?cents(fee.amount):0n);
+    const no=s('invoice_no'),end=' \u00B7 '+s('vendor');
+    return {id:l&&typeof l.proposal_id==='string'?l.proposal_id:'',invoice_no:avVisible(s('vendor')&&no.endsWith(end)?no.slice(0,-end.length):no),payee:avVisible(name),payee_flags:avFlags(name),payee_path:at+'beneficiary_name',
+      account:ap==='account'?avVisible(x[ap]):acct?acct.text:'',account_path:at+(ap||'account'),amount:amount||'',amount_path:at+'amount',...(feeSaid?{fee:feeSaid}:{}),warnings:[]}});
+  const signed=t.totals&&typeof t.totals==='object'&&!Array.isArray(t.totals)?t.totals:{},cs=Object.keys(sums);
+  if(t.count!==String(lines.length)||Object.keys(signed).length!==cs.length||!cs.every((c)=>cents(signed[c])===sums[c]))whole=false;
+  return {whole,count:lines.length,lines}}
+// Whether each line's own hash is that of the terms beside it: the whole batch's hash covers both, so it does not tell them
+// apart, and the executor pays a line by its own. Hashed here, from the same text the page shows.
+async function avLinesHashed(t){for(const l of Array.isArray(t.lines)?t.lines:[]){let h=null;try{h=await avSha256Hex(avCanon(l.terms))}catch(e){}if(!h||h!==l.terms_sha256)return false}return true}
 // What the screen puts first, from the signed fields only (each with the path it was read from).
 function avModel(t,lang){
   const s=(k)=>typeof t[k]==='string'?t[k]:null;const blocked=[],warnings=[];
@@ -139,11 +161,15 @@ function avModel(t,lang){
   for(const a of amounts){a.display=avAmount(a.currency,a.value,lang);a.spoken=avSpoken(a.currency,a.value,lang);
     if(!avCurrencyOk(a.currency))blocked.push('currency_form');else if(!avAmountOk(a.value))blocked.push('amount_form')}
   let payee=null;const pk=['beneficiary_name','payee','vendor'].find((k)=>s(k)!==null);
-  if(pk){const f=avFlags(t[pk]);payee={path:pk,text:t[pk],visible:avVisible(t[pk]),flags:f};
+  // A file for the company's own bank signs who it pays as creditor (src/payouts/bankFile.ts): that name and account.
+  const cr=t.kind==='bank_file_payment'&&t.creditor&&typeof t.creditor.name==='string'&&typeof t.creditor.iban_last4==='string'?t.creditor:null;
+  if(cr||pk){const name=cr?cr.name:t[pk],f=avFlags(name);payee={path:cr?'creditor.name':pk,text:name,visible:avVisible(name),flags:f};
     if(f.some((x)=>AV_HIDING.includes(x)))blocked.push('payee_hidden');
     for(const x of f)if(!AV_HIDING.includes(x))warnings.push(x)}
-  const account=s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
-  const lines=Array.isArray(t.lines)?t.lines.length:0;
+  const account=cr?{...avAccount('iban_last4',cr.iban_last4),path:'creditor.iban_last4'}:s('account')!==null?avAccount('account',t.account):s('iban_last4')!==null?avAccount('iban_last4',t.iban_last4):null;
+  const lines=Array.isArray(t.lines)?t.lines.length:0,batch=t.kind==='payment_batch'?avBatch(t,lang):null;
+  if(batch){if(!batch.whole)blocked.push('batch');
+    for(const l of batch.lines)for(const x of l.payee_flags){if(AV_HIDING.includes(x))blocked.push('payee_hidden');else warnings.push(x)}}
   // Terms v3 (P08-014): the company, the CFO policy at filing and the payout attempt are signed; an attempt after the
   // first is named before signing.
   const bound=s('schema')==='kit11.approval-terms/v3'?{tenant:s('tenant'),policy_version:s('policy_version'),attempt:s('attempt')}:null;
@@ -156,7 +182,8 @@ function avModel(t,lang){
   for(const a of amounts){shown.push({path:a.path,role:'amount',text:a.display});shown.push({path:a.currency_path,role:'currency',text:a.currency})}
   if(payee)shown.push({path:payee.path,role:'payee',text:payee.visible});
   if(account)shown.push({path:account.path,role:'account',text:account.text});
-  return {kind:s('kind')||'',amounts,payee,account,shown,lines,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
+  if(batch)for(const l of batch.lines)shown.push({path:l.amount_path,role:'amount',text:l.amount},{path:l.payee_path,role:'payee',text:l.payee},{path:l.account_path,role:'account',text:l.account});
+  return {kind:s('kind')||'',amounts,payee,account,shown,lines,batch,bound,changes:Array.isArray(t.changes)?t.changes.length:0,test_money:t.test_money===true,
     rows,blocked:[...new Set(blocked)],warnings:[...new Set(warnings)],odd}}
 `;
 
@@ -229,39 +256,69 @@ async function start(){
   const check=await avCheck(v,p);
   if(!check.ok){draw([note(t('av.mismatch',{why:t('av.why.'+check.why)}),'bad'),back()]);return}
   const m=avModel(check.terms,LANG);
-  const kids=[headline(m)];
+  if(m.batch&&!(await avLinesHashed(check.terms)))m.blocked.push('batch_line');
+  // EU AI Act Art. 50, the pilot agreement: the details came from a model's reading; said before the terms, never in them.
+  const ai=p.read_by_ai?note(t('av.ai'),'info'):null;if(ai){ai.id='av-ai';ai.setAttribute('data-ai-generated','true')}
+  // Each line of a batch with what the engine warns about for it: its own terms' reading, never the engine's figures.
+  const sent=(factsIn(p,LANG).batch_card||{}).lines||[];
+  if(m.batch)for(const l of m.batch.lines)l.warnings=(sent.find((x)=>x.id===l.id)||{}).warnings||[];
+  const every=m.batch?el('section','head',[el('h2','',t('av.payments_h')),batchLines(m.batch,LANG)]):null;if(every)every.id='av-batch';
+  // A kind whose amount or payee is not in the fields read above (a policy change, a new supplier): what the engine reads in it, in words.
+  const facts=factsIn(p,LANG).facts||[];
+  const inWords=!m.batch&&(!m.amounts.length||!m.payee)&&facts.length?el('section','head',[el('h2','',t('av.facts_h')),...facts.map(([k,x])=>el('div','fact',[el('p','k',avVisible(k)),el('p','',avVisible(x))]))]):null;if(inWords)inWords.id='av-facts';
+  // The engine's own answer too, for a batch as for any other: what it found wrong is said, and there is no button.
+  const unseen=noSign(p,LANG);
+  const kids=[headline(m),ai];
   for(const w of m.warnings)kids.push(note(t('av.w.'+w),'warn'));
   if(m.odd.length)kids.push(note(t('av.w.fields',{paths:m.odd.join(', ')}),'warn'));
-  for(const w of p.warnings||[])kids.push(note(w,'warn'));
-  if(p.second_key)kids.push(note(p.second_key.message,'warn'));
+  for(const w of warningsOf(p,LANG))kids.push(note(w,'warn'));
+  const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
+  kids.push(every||inWords);
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
   const say=(n)=>{status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
   if(p.status!=='PENDING_APPROVAL')act.append(note(t('av.not_waiting',{status:p.status}),'info'));
-  else if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));
+  // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
+  else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
+  // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
+  else if(p.copy_held)act.append(note(t('av.copy_held'),'bad'));
+  // A bill its supplier collects itself (409 supplier_collects).
+  else if(p.supplier_collects)act.append(note(t('av.supplier_collects'),'bad'));
+  else if(!(me.scopes||[]).includes('approve')&&me.raises_to&&(me.raises_to.scopes||[]).includes('approve'))act.append(note(t('av.account_only'),'info'));
   else if(!(me.scopes||[]).includes('approve'))act.append(note(t('av.cfo_only'),'info'));
   else if(!(window.PublicKeyCredential&&navigator.credentials))act.append(note(t('av.no_webauthn'),'bad'));
   else if(!mine)act.append(note(t('av.no_passkey'),'warn'));
+  // This person signed already and a second one signs next (four eyes): nothing more to press here.
+  else if(signedByMe(p,ids)){const done=note(t('av.signed_first'),'info');done.id='av-signed';act.append(done)}
   else{
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    const keyNext=keyStep(p,ids)==='mine';
     const words=keyNext?t('av.touch_key'):m.amounts.length===1&&m.amounts[0].display?t('av.approve',{amount:m.amounts[0].display}):t('av.approve_plain');
     const b=btn(words,'primary');b.id='av-approve';
     // The challenge this page derived itself: never one the server handed it (they are equal, or nothing was offered).
     const signed=Object.assign({},p,{challenge:check.challenge,terms_sha256:check.hash});
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
-        const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+        const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+        if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
+        const other=await timingChanged(p,async()=>(await api('/v1/engine/proposals/'+encodeURIComponent(PID))).proposal);
+        if(other){const now=await api('/v1/engine').catch(()=>eng);await start();say(note(changedWords(p,other,now),'warn'));return}
         await pqWraps();const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
         const c=await approvalCredential(signed,allow,keyNext||legged,pqExt());
         const body=await approvalBody(c,signed);
         const r=await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/approve',{method:'POST',body});
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
-        if(r.status!=='approved'){say(note(r.message,'bad'));return}
-        act.replaceChildren(note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):r.message,'ok'),back());b.remove()}
+        if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
+        // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
+        const show=async(n)=>{const now=r.cooldown_until?await api('/v1/engine').catch(()=>null):null,h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
+          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):r.cooldown_until&&goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(r.cooldown_until?t('av.waits',{when:stamp(r.cooldown_until)}):t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),back());
+          if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
+        await show(1);b.remove()}
       catch(e){if(e instanceof Expired)say(note(t('av.signed_out'),'warn'));else say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),'bad'))}
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
+    if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
+    else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
     act.append(b,el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
@@ -275,59 +332,63 @@ start();
 `;
 
 /** The page's own look: one column, phone first, light and dark; nothing loaded but the console's font. */
+const { light: L, dark: D } = PALETTE;
 const APPROVE_VIEW_CSS = `
+@font-face{font-family:"Mona Sans";src:url(/assets/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
 @font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--bg:#f6f7f9;--card:#fff;--ink:#111827;--sub:#4b5563;--line:#e5e7eb;--brand:#1d4ed8;--brand-ink:#fff;--warn-bg:#fff7ed;--warn:#9a3412;--bad-bg:#fef2f2;--bad:#991b1b;--ok-bg:#f0fdf4;--ok:#166534;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1020;--card:#121a2e;--ink:#f3f4f6;--sub:#a7b0c0;--line:#25304a;--brand:#5b8cff;--brand-ink:#0b1020;--warn-bg:#2a1a0a;--warn:#fdba74;--bad-bg:#2a0f12;--bad:#fca5a5;--ok-bg:#0d2418;--ok:#86efac}}
+:root{--bg:${L.bg};--card:${L.surface};--raise:${L.sunken};--ink:${L.text};--sub:${L.muted};--line:${L.border};--brand:${L.accent};--brand-ink:${L["on-accent"]};--warn-bg:${L.sunken};--warn:${L.warn};--bad-bg:${L.sunken};--bad:${L.warn};--ok-bg:${L.sunken};--ok:${L.text};--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:${D.bg};--card:${D.surface};--raise:${D.sunken};--ink:${D.text};--sub:${D.muted};--line:${D.border};--brand:${D.accent};--brand-ink:${D["on-accent"]};--warn-bg:${D.sunken};--warn:${D.warn};--bad-bg:${D.sunken};--bad:${D.warn};--ok-bg:${D.sunken};--ok:${D.text}}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
-.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);font-weight:600}
+.bar{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto;padding:20px 16px 4px;font-size:18px;font-weight:600}
 .bar .sub{font-weight:400;color:var(--sub);font-size:14px}
 .vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
-.head{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px;margin:0 0 12px}
-.k{margin:0;color:var(--sub);font-size:13px;text-transform:uppercase;letter-spacing:.04em}
-.amount{margin:2px 0 0;font-size:34px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.head{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 12px}
+.k{margin:0;color:var(--sub);font-size:14px}
+.amount{margin:2px 0 0;font:700 28px/1.2 "Mona Sans",Inter,system-ui,sans-serif;font-stretch:112%;letter-spacing:-.03em;overflow-wrap:anywhere}
 .exact{margin:4px 0 14px;color:var(--sub);font-size:14px}
-.who{margin:2px 0 0;font-size:22px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
+.who{margin:2px 0 0;font-size:18px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .acct{margin:4px 0 0;color:var(--sub)}
-.badge{display:inline-block;margin:0 0 10px;padding:2px 10px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:13px;font-weight:600}
+.fact{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.fact p{margin:0}
+.badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:14px}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
-.note{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.note{margin:8px 0;padding:12px 16px;border-radius:12px;background:var(--raise);font-size:14px}
 .note.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
 .note.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
 .note.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.exact-terms{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.exact-terms{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:12px 0}
 h2{font-size:18px;margin:0 0 2px}
 .sub,.muted,.fine{color:var(--sub);font-size:14px;margin:4px 0}
 .fine.ok{color:var(--ok)}
 .terms{margin:12px 0 0}
 .terms .row{display:block;padding:8px 0;border-top:1px solid var(--line)}
-.terms dt{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;color:var(--sub);font-size:13px}
+.terms dt{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;color:var(--sub);font-size:14px}
 .terms dt .lbl{color:var(--ink);font-weight:600}
-.terms dt .path{font-size:12px}
+.terms dt .path{font-size:14px}
 .terms dd{margin:2px 0 0;font-family:var(--mono);font-size:14px;overflow-wrap:anywhere;white-space:pre-wrap}
 .terms dd.odd{color:var(--warn);font-weight:600}
 .hash{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .hash .k{display:block}
-.act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
-button.primary{display:block;width:100%;min-height:52px;padding:12px 16px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:700;font-size:17px;cursor:pointer}
+.act{margin:16px 0 0}details.why{margin:10px 0 0;color:var(--sub);font-size:14px}details.why summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}details.why ul{margin:6px 0 0;padding-left:18px}details.why li{margin:4px 0;line-height:1.45}
+button.primary{display:block;width:100%;min-height:52px;padding:12px 24px;border:0;border-radius:26px;background:var(--brand);color:var(--brand-ink);font:inherit;font-weight:600;font-size:16px;cursor:pointer}
 button.primary:disabled{opacity:.6;cursor:progress}
 button:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
 .back{display:inline-block;margin:14px 0 0;padding:12px 0;color:var(--brand);min-height:48px}
-@media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}.amount{font-size:40px}}
+${BATCH_CARD_CSS.trim().replace(/\n/g, "")}
+@media (min-width:720px){main{padding-top:32px}.terms .row{display:grid;grid-template-columns:minmax(160px,38%) 1fr;gap:12px}.terms dd{margin:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 `;
 
 /** The words the page carries: its own (av.*) and those of the console's passkey ceremonies it runs. */
 const WORDS = (lang: "en" | "nl") =>
-  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || k === "cs.eng.cancelled" || k.startsWith("cs.eng.why_")));
+  Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => /^(av|cs\.spc|cs\.pq)\./.test(k) || /^cs\.eng\.(cancelled|you_signed|goes_stopped|goes_frozen|goes_over|no_channel|practice_now|timing_changed|timing_waits|changed_open|not_checked|telling|held(_failed|_silent)?|why_.*)$/.test(k) || k === "cs.sec.no_key"));
 
 /** The approval screen: one document, its words and config inline, one script under the nonce. */
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

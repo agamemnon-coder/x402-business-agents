@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { approverName, buildSnapshot, parseReview, summarize } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { openEnrolment, recordPasskey } from "../src/passkey/ledger.js";
 import { createProposal } from "../src/policy/approvals.js";
@@ -29,7 +30,7 @@ const t0 = new Date("2026-10-29T06:30:00Z");
 
 /** A ledger shaped like rehearsal 2: 40 stock checks at 0.05 then 10 at 0.07, supplier 0.02 then 0.04, 3 refunds, one sweep. */
 function ledger(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const acct = db.prepare("INSERT INTO metal_accounts (address, role) VALUES (?, ?)");
   for (const [a, r] of [[B, "business"], [C, "customer"], [S, "supplier"], [W, "sweep"]]) acct.run(a, r);
   const bound = (agent: string, cap: string, budget: string, payee: string) => audit(db, "owner-signer", "mandate.bound", agent, { cap, budget, payee, principal: B, tx: TX });

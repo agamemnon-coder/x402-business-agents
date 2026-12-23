@@ -18,6 +18,7 @@ import { connectPage } from "./connectPage.js";
 import { isSandbox, LIVE_REFUSED, pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer, SUBMIT_PURPOSE, type AskOutcome } from "./mcp.js";
 import { createAsk, HeadlessRefused, proposerOf } from "../headless/asks.js";
+import { isGateRefusal } from "../pilotAgreement.js";
 import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, SUBMIT_ONLY_REFUSED, submitFor, submitTokenMay } from "./submit.js";
 import { requireSandbox } from "../sandboxRoutes.js";
 import type { AwxReadPort } from "./awxCodemode.js";
@@ -109,7 +110,7 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
     } },
     { method: "POST", path: AI_SUBMIT_PATH, summary: "For a sandbox company's own AI, as an OpenAPI action (ChatGPT's GPT actions, or any agent that calls HTTP): submit a test invoice, exactly as submit_invoice does at /mcp. A submit-only connector token as Authorization: Bearer, and nothing else. The body is the manual form's ({ supplier: { name, iban (a test IBAN only), ... }, invoice_no, issue_date, due_date, lines, ... }); untrusted data, parsed strictly, filed through the same inbox and the same checks; rate-limited, counted against the monthly quota. Answers { invoice, filed, approved: false, paid: false }. It never proposes, approves or pays.", need: "read", run: async (c) => {
       const out = await submitFor(c)(await kit.body(c, z.unknown(), 20_000) as Record<string, unknown>);
-      if (!out.ok) return json(out.code === "invoice_quota" || out.code === "rate_limited" ? 429 : out.code === "sandbox_only" ? 403 : 400, { error: out.message, code: out.code });
+      if (!out.ok) return json(out.code === "invoice_quota" || out.code === "rate_limited" ? 429 : out.code === "invalid_arguments" ? 400 : 403, { error: out.message, code: out.code });
       return json(201, { invoice: out.invoice, filed: out.kind, approved: false, paid: false, note: "nothing is approved or paid: people decide, and only the CFO's passkey pays" });
     } },
     { method: "GET", path: AI_OPENAPI_PATH, summary: "The OpenAPI 3.1 document of POST /v1/ai/invoices alone, for an AI's action (ChatGPT: Configure, Actions, Import from URL; authentication: API key, Bearer, the submit-only token). Public; nothing of any company in it.", need: "public", run: async (c) => {
@@ -155,6 +156,7 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
           const a = await createAsk(c.env.sql, { tenantId: caller.tenantId, kind, terms, source: "mcp", by: proposerOf(caller), now: c.now, origin: c.env.origin });
           return { ok: true, ask: { id: a.id, kind: a.kind, status: a.status, terms_sha256: a.terms_sha256, signing_link: a.signing_link, executed: false } };
         } catch (e) {
+          if (isGateRefusal(e)) return { ok: false, code: e.code, message: e.message };
           if (e instanceof HeadlessRefused) return { ok: false, code: e.status === 429 ? "rate_limited" : e.status === 400 ? "invalid_arguments" : "refused", message: e.message };
           throw e;
         }

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { buildAuditReport, renderAuditPdf, reportLines, type AuditReport } from "../src/audit/report.js";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
 import { BLOCKED_EVENT, BLOCKED_STATUS } from "../src/policy/blocked.js";
@@ -17,12 +18,12 @@ const file = (db: ReturnType<typeof openDb>, id: string) => createProposal(db, {
 
 describe("the report from a ledger", () => {
   it("an empty ledger's anchor is 0:", () => {
-    const r = buildAuditReport(openDb(":memory:"), now);
+    const r = buildAuditReport(permitTypedApprovals(openDb(":memory:")), now);
     expect(r).toMatchObject({ anchor: "0:", decisions: [], refusals: [], label: "ledger" });
   });
 
   it("needs a new approval with no error recorded; approved and blocked at execution; a refusal with its rule; a stored certificate", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     file(db, "P-0001");
     db.prepare("UPDATE proposals SET status = 'NEEDS_REAPPROVAL' WHERE proposal_id = 'P-0001'").run();
     audit(db, "system", "proposal.needs_reapproval", "P-0001", {}, now);

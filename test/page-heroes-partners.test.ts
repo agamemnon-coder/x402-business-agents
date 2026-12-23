@@ -138,7 +138,7 @@ describe("FACTS are the records' and the code's", () => {
     const all = toolsFor({ purpose: "claude-propose" } as unknown as Caller);
     expect({ read: READ_TOOLS.length, propose: all.length - READ_TOOLS.length }).toEqual({ read: FACTS.enterprise.readTools, propose: FACTS.enterprise.proposeTools });
     const en = SHELL_WORDS.en as Record<string, string>;
-    expect(NAV_GROUPS.map(([g]) => en[`b_${g}`])).toEqual([...FACTS.enterprise.groups]);
+    expect(NAV_GROUPS.map(([g]) => en[`g_${g}`])).toEqual([...FACTS.enterprise.groups]);
     for (const ch of ["email", "slack", "teams"]) expect(ALERT_CHANNELS).toContain(ch);
     expect(read("docs/cloud.md")).toMatch(/\| E-mail \|[^\n]*not yet sent live \|\n\| Slack, Teams \|[^\n]*not yet sent live \|/);
   });
@@ -149,6 +149,7 @@ describe("FACTS are the records' and the code's", () => {
     const by = (s: string) => rows.filter((r) => r[1] === s);
     expect({ items: rows.length, done: by("Done").length, doneNotExercised: by("Done (not exercised)").length, partly: by("Partly").length, open: by("Open").length })
       .toEqual({ items: FACTS.goLive.items, done: FACTS.goLive.done, doneNotExercised: FACTS.goLive.doneNotExercised, partly: FACTS.goLive.partly, open: FACTS.goLive.open });
-    expect(by("Open").map((r) => [r[0], r[3]])).toEqual(FACTS.goLive.openItems);
+    // The page names who does each; the picture says "the owner", never a person's name (22 Dec 2026).
+    expect(by("Open").map((r) => [r[0], r[3]!.replace(/\bMax\b/g, "the owner").replace(/^Code\b/, "code")])).toEqual(FACTS.goLive.openItems);
   });
 });

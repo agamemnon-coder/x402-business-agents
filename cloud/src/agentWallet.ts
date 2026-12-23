@@ -124,7 +124,7 @@ function cardFace(x){
     x.last4?pcEl('text',{class:'ac-net txt',x:394,y:234,'text-anchor':'end',transform:'skewX(-10)','transform-origin':'394 234','font-family':'Arial Black,'+CARD_FONT,'font-weight':900,'font-size':17,'letter-spacing':.6,fill:'url(#pc-vs)'},'VISA'):null,
     pcEl('use',{href:'#pc-sheen'})]);
   face.append(art,el('span','ac-shine'));
-  const C=x.currency?cur(x.currency)+' ':'';
+  const C=x.currency?cur(x.currency)+gap(x.currency):'';
   face.setAttribute('role','img');
   face.setAttribute('aria-label',[x.name,x.last4?'•••• '+x.last4:dw('no_card'),x.statusText,x.spent!==null&&x.cap>0?C+cents(x.spent)+' '+dw('of',{cap:C+cents(x.cap)}):null,x.last4?honestOf(x):null].filter(Boolean).join(', '));
   return face}
@@ -134,7 +134,7 @@ function pcEl(tag,attrs,kids){const e=document.createElementNS('http://www.w3.or
 const honestOf=(x)=>x.demo?dw('sim_card'):dw('sbx_card');
 // Under the card, in small muted words: its status and honesty label, then what it spent of its month's limit on a thin meter.
 function cardMeta(x,tail){
-  const C=x.currency?cur(x.currency)+' ':'';
+  const C=x.currency?cur(x.currency)+gap(x.currency):'';
   const st=el('p','dk-st',[el('i','dk-dot '+x.status),el('span','',x.statusText),x.last4?el('span','dk-hon',honestOf(x)):null,tail||null].filter(Boolean));
   if(!(x.spent!==null&&x.cap>0))return el('div','dk-meta',st);
   const bar=el('span','ac-bar'+(x.spent>=x.cap?' full':''));const f=el('span','');bar.append(f);f.dataset.w=Math.min(100,x.spent/x.cap*100).toFixed(1);
@@ -172,7 +172,7 @@ function negoBand(){
   const steps=el('ol','dk-nsteps');steps.hidden=true;
   const band=el('section','card dk-nego',[el('div','dk-nh',[el('div','dk-nav',[el('span','dk-sw p-'+styleOf('sourcing')),el('span','dk-sw sup')]),el('div','',[el('p','dk-neb',[el('span','dk-nchip',dw('nego_eb'))]),el('h2','',dw('nego_h')),el('p','sub',dw('nego_sub'))]),go]),steps]);
   api('/v1/negotiation/recorded').then((n)=>{if(!n||!Array.isArray(n.turns)||!n.turns.length||!band.isConnected)return;
-    const C=cur(n.currency)+' ',amt=(a)=>C+cents(toCents(a));
+    const C=cur(n.currency)+gap(n.currency),amt=(a)=>C+cents(toCents(a));
     const inv=el('li','dk-ns inv',[el('span','dk-nw',dw('n_inv')),el('b','num',amt(n.amount)),el('span','dk-nd',n.supplier)]);
     const turns=n.turns.map((tn,i)=>{const deal=tn.accept&&tn.ok;const li=el('li','dk-ns '+(tn.who==='sourcing'?'us':'them')+(tn.ok?'':' bad')+(deal?' deal':''),[
       el('span','dk-nw',tn.who==='sourcing'?dw('n_you'):dw('n_sup')),el('b','num',deal?dw('n_agreed')+' · '+amt(tn.amount):amt(tn.amount)),
@@ -245,7 +245,7 @@ function openDesign(items){
   const msg=el('p','sub');msg.setAttribute('aria-live','polite');
   const changed=()=>{if(DESIGN_MODE!=='company')keepLocal();if(DECK_REDRAW)DECK_REDRAW();preview()};
   // Colour
-  const col=el('input','dk-col');col.type='color';col.value=DESIGN.color||'#4382e8';col.setAttribute('aria-label',dw('d_color'));
+  const col=el('input','dk-col');col.type='color';col.value=DESIGN.color||'#007f78';col.setAttribute('aria-label',dw('d_color'));
   col.oninput=()=>{DESIGN.color=col.value.toLowerCase();changed()};
   const all=btn(dw('d_color_all'),'mini','');all.onclick=()=>{DESIGN.color=col.value.toLowerCase();for(const x of items)DESIGN.styles[x.r.id]='brand';changed();drawStyles()};
   // Mark: initials or a logo
@@ -264,7 +264,7 @@ function openDesign(items){
       b.onclick=()=>{DESIGN.styles[x.r.id]=p;changed();drawStyles();const n=styles.querySelector('[data-a="'+x.r.id+'"] .dk-sw.on');if(n)n.focus()};opts.append(b)}
     g.dataset.a=x.r.id;g.append(opts);return g}));drawStyles();
   const pv=el('div','dk-pv');const preview=()=>{const x=items[0];if(x)pv.replaceChildren(cardFace(x.face));fillMeters(pv)};preview();
-  const reset=btn(dw('d_reset'),'ghost2','');reset.onclick=()=>{DESIGN={v:1,color:null,initials:null,logo:null,styles:{}};col.value='#4382e8';ini.value='';changed();drawMark();drawStyles()};
+  const reset=btn(dw('d_reset'),'ghost2','');reset.onclick=()=>{DESIGN={v:1,color:null,initials:null,logo:null,styles:{}};col.value='#007f78';ini.value='';changed();drawMark();drawStyles()};
   const save=DESIGN_MODE==='company'?btn(dw('d_save'),'primary','check'):null;
   if(save)save.onclick=async()=>{save.disabled=true;msg.textContent=dw('d_saving');try{const r=await api('/v1/card-design',{method:'POST',body:DESIGN});DESIGN=Object.assign(DESIGN,r.design);msg.textContent=dw('d_saved')}catch(e){if(e instanceof Expired)return;msg.textContent=dw('d_save_fail',{why:e.message})}finally{save.disabled=false}};
   const done=btn(dw('d_done'),save?'':'primary','');
@@ -363,10 +363,10 @@ label.dk-up:focus-within { outline: 3px solid var(--accent); outline-offset: 2px
 button.dk-sw { width: 28px; height: 19px; border-radius: 5px; border: 0; cursor: pointer; padding: 0; }
 button.dk-sw.on { outline: 2px solid var(--text); outline-offset: 2px; }
 button.dk-sw:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.dk-sw.p-aurora, .dk-sw.p-lagoon, .dk-sw.p-midnight, .dk-sw.p-ember, .dk-sw.p-graphite, .dk-sw.p-rose, .dk-sw.p-citrus, .dk-sw.p-sky, .dk-sw.p-bullion, .dk-sw.p-brand { --brand: #4382e8; }
+.dk-sw.p-aurora, .dk-sw.p-lagoon, .dk-sw.p-midnight, .dk-sw.p-ember, .dk-sw.p-graphite, .dk-sw.p-rose, .dk-sw.p-citrus, .dk-sw.p-sky, .dk-sw.p-bullion, .dk-sw.p-brand { --brand: #007f78; }
 /* 21 Nov (Max): one family of navy metal cards; a swatch is the agent's accent on it, at the card's edge. */
-.dk-sw[class*=" p-"] { background: linear-gradient(90deg, var(--acc, #e9c46a) 0 4px, transparent 4px), radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--acc, #e9c46a) 35%, transparent), transparent 70%), linear-gradient(140deg, #13265a, #060d24); box-shadow: inset 0 0 0 1px rgba(233,196,106,.6); }
-.dk-sw.p-aurora { --acc: #89b5fc; } .dk-sw.p-lagoon { --acc: #2dd4bf; } .dk-sw.p-midnight { --acc: #60a5fa; } .dk-sw.p-ember { --acc: #fb923c; } .dk-sw.p-graphite { --acc: #cbd5e1; }
+.dk-sw[class*=" p-"] { background: linear-gradient(90deg, var(--acc, #e9c46a) 0 4px, transparent 4px), radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--acc, #e9c46a) 35%, transparent), transparent 70%), linear-gradient(140deg, #132536, #060d24); box-shadow: inset 0 0 0 1px rgba(233,196,106,.6); }
+.dk-sw.p-aurora { --acc: #3fd0bf; } .dk-sw.p-lagoon { --acc: #2dd4bf; } .dk-sw.p-midnight { --acc: #3fd0bf; } .dk-sw.p-ember { --acc: #fb923c; } .dk-sw.p-graphite { --acc: #cbd5e1; }
 .dk-sw.p-rose { --acc: #fb7185; } .dk-sw.p-citrus { --acc: #a3e635; } .dk-sw.p-sky { --acc: #38bdf8; } .dk-sw.p-bullion { --acc: #e9c46a; }
 .dk-sw.p-brand { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 45%, #000), var(--brand)); }
 .dk-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--border); } .dk-foot > span { flex: 1; }

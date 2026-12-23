@@ -890,6 +890,7 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
     // dry-179: an agent's tool that would spend from a mandate a replace is about to change waits for it.
     case "spend.held": return out(`${capFirst(agentWho(s))}'s ${str(p.path) === "sweep_earnings" ? "sweep" : str(p.path) === "settle_dispute" ? "dispute settlement (its refunds)" : str(p.path)} waits: ${refusalWords(str(p.reason))}`, "refusal");
     case "execution.blocked": return out(`${s} was approved, but its execution was refused before it began: ${str(p.reason)}. Nothing was paid; it waits for you until it expires`, "refusal");
+    case "execution.lookup_clear": return out(`${s}: asked again whether another payment of this bill exists, and none was found; the earlier finding is over`);
     case "proposal.superseded": return out(`${s} closed: another option (${str(p.by)}) was approved`);
     case "proposal.expired": return out(`${s} expired: its terms can no longer be approved or run`, "refusal");
     case "approval.too_late": return out(`${str(p.approver) || "A person"} approved ${s} after it expired; nothing ran`, "refusal");
@@ -955,7 +956,7 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
       return out(`Airwallex refused attempt ${str(p.attempt)} of the ${str(p.amount)} payout (${why}). ${next}`, "info");
     }
     case "transfer.ledger_behind": return out(`The payout was not sent: Airwallex already holds a later attempt of this bill (${str(p.later)}, ${str(p.status)}), so this ledger is behind Airwallex, perhaps restored from a backup; a person compares the two`, "refusal");
-    case "transfer.left_open": return out(`Airwallex refused the ${str(p.amount)} payout ${str(p.attempts)} times, but it could not be shown that nothing exists under its request_id (${str(p.reason)}); the payout stays under way until a person checks it`, "refusal");
+    case "transfer.left_open": return p.attempts == null ? out(`The ${str(p.amount)} payout stays under way: ${str(p.reason)}`, "refusal") : out(`Airwallex refused the ${str(p.amount)} payout ${str(p.attempts)} times, but it could not be shown that nothing exists under its request_id (${str(p.reason)}); the payout stays under way until a person checks it`, "refusal");
     case "transfer.held_before_create": return out(`The payment was not sent: ${str(p.reason)}. It was checked again just before the ${str(p.before) === "conversion" ? "conversion" : "payout"} was created; nothing was paid`, "refusal");
     case "transfer.retry_stopped": return out(`The payout's retries stopped after attempt ${str(p.after_attempt)}: ${str(p.reason)}; nothing was paid`, "refusal");
     case "transfer.refused": {
@@ -1234,6 +1235,7 @@ export const REFUSAL_WHAT: Record<string, string> = {
   "card.charge_reversed": "Card purchase reversed",
   "sale.prepaid_undelivered": "Prepaid sale owed",
   "execution.blocked": "Approved, blocked at execution",
+  "execution.lookup_clear": "Asked again: no other payment found",
 };
 
 const AGENT_OF: Record<string, string> = {

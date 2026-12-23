@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { GUIDE, RUN, SAME_STEP, START, STEPS } from "../cloud/src/tryCopy.js";
+import { GUIDE, RUN, SAME_STEP, STEPS } from "../cloud/src/tryCopy.js";
 import { RUN_JS, START_LOGOS, STEP_PROOF, TOUR_JS } from "../cloud/src/try/run.js";
 import { LOGO_FILES } from "../cloud/src/try/logos.gen.js";
 import { tryPage } from "../cloud/src/tryPage.js";
@@ -131,13 +131,8 @@ describe("the start's partners", () => {
       }
     } finally { c.close(); }
   });
-  it("name Alta as Alta (formerly Metal), Visa in text, and say no endorsement is implied", () => {
-    expect(START.formerly).toBe("(formerly Metal)");
-    expect(START.visa).toBe("Visa via Airwallex Airi");
-    expect(START.runs_note).toMatch(/No endorsement implied/);
-    const html = tryPage("n", { origin: ORIGIN, rpId: RP });
-    expect(html).toContain(JSON.stringify(START_LOGOS));
-    // Airwallex is the header's "Built on Airwallex" badge, not a logo in this row (14 Nov, owner).
+  it("name Alta as Alta (formerly Metal)", () => {
+    expect(START_LOGOS.find((l) => l.key === "alta" || /Alta/.test(l.alt))!.alt).toBe("Alta (formerly Metal)");
     expect(START_LOGOS.map((l) => l.alt)).toEqual(["Alta (formerly Metal)", "Claude"]);
   });
 });

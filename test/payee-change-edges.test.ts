@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { PAYEE_CHECK_FLAG } from "../src/airwallex/payeeName.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { createProposal, decide } from "../src/policy/approvals.js";
@@ -22,7 +23,7 @@ let db: DB;
 let awx: FakeAirwallex;
 
 beforeEach(() => {
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_old', ?, ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(VENDOR, OLD.slice(-4), ibanSha(OLD));
 });

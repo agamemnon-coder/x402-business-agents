@@ -43,7 +43,7 @@ describe("a payables payment on the phone", () => {
     expect(f.amount).toBe("€ 302,50");
     expect(f.first).toContainEqual(["Betaald van", "Northwind Outdoor B.V. (Airwallex, via Purser), acct_northwind"]);
     expect(f.first).toContainEqual(["Purser-vergoeding", "€ 1,51 (0,50%) naar acct_purser_platform, na de betaling"]);
-    expect(f.first).toContainEqual(["Totaal eraf", "€ 304,01: het bedrag en de vergoeding van Purser"]);
+    expect(f.first).toContainEqual(["Totaal afgeschreven", "€ 304,01: het bedrag en de vergoeding van Purser"]);
     expect(f.first).toContainEqual(["Reden", "Zakelijke of professionele diensten"]);
     expect(f.first).toContainEqual(["Op de factuur", "“Totaal te betalen € 302,50”"]);
     const all = [f.title, f.amount, ...f.first.flat(), ...f.details.flat(), ...f.warnings].join(" | ");
@@ -55,6 +55,16 @@ describe("a payables payment on the phone", () => {
     expect(f.title).toBe("Pay invoice ZV-4480 · Zeeland Verpakkingen B.V.");
     expect(f.first).toContainEqual(["Paid from", "Northwind Outdoor B.V. (Airwallex, through Purser), acct_northwind"]);
     expect(f.first).toContainEqual(["Purser fee", "EUR 1.51 (0.50%) to acct_purser_platform, after the payment"]);
+  });
+
+  it("what a person changed is on the first screen, before Face ID, in the page's language; terms without it show nothing more", () => {
+    const fixed = { ...single, document_corrected: [{ field: "vendor", read: "Zeeland Verpakking", now: "Zeeland Verpakkingen B.V." }, { field: "iban", read: "", now: "…4300" }] };
+    expect(payablesFacts(fixed, "nl").first).toEqual(expect.arrayContaining([
+      ["Door een persoon aangepast: leverancier", "\u201cZeeland Verpakkingen B.V.\u201d; Purser las \u201cZeeland Verpakking\u201d"], ["Door een persoon aangepast: bankrekening", "\u201c…4300\u201d; Purser las niets"],
+    ]));
+    expect(payablesFacts(fixed, "en").first).toContainEqual(["Changed by a person: bank account", "\u201c…4300\u201d; Purser read nothing"]);
+    expect(describeTerms(fixed, {}).rows.filter(([k]) => k.startsWith("Changed by a person"))).toHaveLength(2);
+    for (const none of [single, { ...single, document_corrected: "x" }]) expect(JSON.stringify([payablesFacts(none, "en"), describeTerms(none, {})])).not.toContain("Changed by a person");
   });
 
   it("warns in the page's language, and an account named the old way is not named twice", () => {

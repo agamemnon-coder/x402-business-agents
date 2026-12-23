@@ -58,7 +58,7 @@ export const PREVAILING_WORDS: Record<PrevailingLanguage, Record<LegalLang, stri
 
 /** The liability cap's words, from the floor setting. */
 function liabilityCap(lang: LegalLang, floor = LEGAL_SETTINGS.liabilityMinimumEur): string {
-  if (lang === "nl") return `het bedrag dat u Purser voor de dienst heeft betaald in de twaalf maanden vóór de gebeurtenis die de schade veroorzaakte${floor > 0 ? `, of EUR ${floor} als dat hoger is` : ""}`;
+  if (lang === "nl") return `het bedrag dat voor de dienst aan Purser is betaald in de twaalf maanden vóór de gebeurtenis die de schade veroorzaakte${floor > 0 ? `, of EUR ${floor} als dat hoger is` : ""}`;
   return `the fees you paid Purser for the service in the twelve months before the event that caused the loss${floor > 0 ? `, or EUR ${floor} if that is higher` : ""}`;
 }
 

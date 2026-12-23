@@ -13,11 +13,15 @@ const ALLOWED = [
   "cloud/src/auth.ts -> worker/src/webauthn.ts",
   "cloud/src/engine/routes.ts -> worker/src/webauthn.ts",
   "cloud/src/stepUp.ts -> worker/src/webauthn.ts",
+  // 21 Dec: the owner's bound actions on a held invoice (one passkey signature per action) verify it with the same module.
+  "cloud/src/holdActions.ts -> worker/src/webauthn.ts",
   // 12 Dec: the approval-key AAGUID allowlist reads the AAGUID through the same module (attestationAaguid), so the
   // Worker loads @simplewebauthn lazily; it imported the library directly before. Same debt as the three above.
   "cloud/src/passkeyAaguid.ts -> worker/src/webauthn.ts",
   // Purser Cloud's mail asks whether a company is the guest demo (the demo takes no mail).
   "cloud/src/mail.ts -> cloud/src/guest/guest.ts",
+  // So does the agreement gate: the demo company needs no signed agreement.
+  "cloud/src/pilotAgreement.ts -> cloud/src/guest/guest.ts",
   // The site's address, and the engine's words in the visitor's language.
   "src/config/brand.ts -> src/ui/siteUrl.ts",
   "src/engine/host.ts -> src/ui/i18n.ts",

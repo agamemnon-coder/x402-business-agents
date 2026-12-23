@@ -185,10 +185,10 @@ describe("the console", () => {
     // 12 Dec 2026, later (the owner: "cluster the tabs together"): six groups. Suppliers in Money beside the invoices
     // they read (13 Dec 2026: Shadow mode out of the menu, linked from Settings), Passports & asks in Agents, the pilot report in the pilot's own group, the security
     // centre, the approvals register and Post-quantum with Settings under Security.
-    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "suppliers", "receivables", "cash", "transactions", "books", "agents", "passports", "tokenisation", "airwallex", "claude", "connections", "pilot", "sandbox", "onboarding", "exit", "security", "register", "pq", "settings"]);
-    // 21 Nov: the Claude tab (hidden until Claude is connected) sits in the Rails group beside Airwallex.
-    expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "rails", "pilot", "security"]);
-    expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "rails", "pilot", "security"]);
+    expect([...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "security", "register", "pq", "records", "connections", "airwallex", "claude", "pilot", "sandbox", "onboarding", "exit", "settings"]);
+    // 21 Dec 2026 (the owner's design): Home, Money, Agents, Security and Connect; on a phone the last is More.
+    expect([...html.matchAll(/data-sg="([a-z]+)"/g)].map((m) => m[1])).toEqual(["money", "agents", "security", "connect"]);
+    expect([...html.matchAll(/data-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(["overview", "money", "agents", "security", "more"]);
     expect(html).toContain("'/invoices':invoicesView,'/books':booksView");
     expect(html).toContain("'/agents':agentsView");
     expect(html).toContain("'/tokenisation':tokensView");
@@ -220,13 +220,12 @@ describe("the console", () => {
   });
   // 26 Nov (the console redesign): the Overview's own header names the company and the day its figures stand at; the
   // "Purser Cloud is…" box (the older Overview's, no longer drawn) is gone with it, so the phone header stays short.
-  it("says on the Overview's header whose figures they are and as of when, with no 'Purser Cloud is…' box", () => {
+  // 21 Dec 2026 (the owner's design): Home's title is what waits for the person; whose company it is stands above the
+  // menu on every page, and there is no "Purser Cloud is…" box.
+  it("has no 'Purser Cloud is…' box, and says whose figures they are above the menu on every page", () => {
     expect(html).not.toContain("whatCloud(");
-    const hero = scriptCalls(html, "head").find((args) => args[0] === "t('cs.nav.overview')");
-    expect(hero?.[1]).toMatch(/^sw\('as_of',\s*\{\s*name:\s*m\.tenant\.name/);
-    expect(hero?.[1]).toMatch(/day:\s*dday\(/);
-    // 2 Dec (site audit): on a phone the rails card (its globe) goes below the work; wider, beside the header as before.
-    expect(hero?.[2]).toMatch(/^net\s*&&\s*!phone\s*\?\s*\[net\]\s*:\s*null$/);
+    expect(html).toContain('<a class="co" id="co" href="#/company"></a>');
+    expect(html).toContain("co.append(el('span','cn',c),el('span','aw',line));");
   });
   it("labels the demo's fallback decisions as a simulated month, from its own count (jury, 13 Nov)", async () => {
     expect((await get("/v1/dashboard")).json.agents).toEqual({ decisions: 33, by_fallback: 8 });

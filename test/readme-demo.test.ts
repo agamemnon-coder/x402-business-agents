@@ -1,11 +1,12 @@
 // The README's small demo and its two step cards (21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps;
 // the second architecture animation can go; far fewer headings"), drawn by scripts/readme-demo-svg.ts from one recorded
 // /try walk and the evidence wall. Redrawn here and compared with the committed files; every figure read again from the
-// walk's record a second way; and, as GitHub shows each in an <img>: no script, nothing external, under 16 KB, played
-// once (nothing infinite), stopped by prefers-reduced-motion (the still frame is the last frame).
+// walk's record a second way; and, as GitHub shows each in an <img>: no script, nothing external, the words as outlines
+// of the site's typeface, under 64 KB, and still (since 22 Dec 2026 only the README's hero moves).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readmeInFull } from "../scripts/readme-in-full.js";
+import { words } from "../scripts/mona.js";
 import { DEMO_FILES, DEMO_RECORD, STEP_FILES, WALL_RECORD, demoAlt, demoFigures, demoSvgs, readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -56,10 +57,10 @@ describe("the README's small demo", () => {
   it("says test money and sandbox in every picture, and in the README's alt text what the picture shows", () => {
     const f = demoFigures();
     for (const file of Object.values(DEMO_FILES)) {
-      const svg = read(file);
+      const svg = words(read(file));
       for (const s of ["Test money · sandbox", "test money only", "Airwallex sandbox", "settlement simulated", f.invoice.no, `EUR ${f.invoice.amount}`, f.refused.amount.slice(0, -1), "Refused · nothing paid", f.wall.cent]) expect({ file, s, shown: svg.includes(s) }).toEqual({ file, s, shown: true });
     }
-    for (const file of Object.values(STEP_FILES)) expect(read(file)).toContain("test money");
+    for (const file of Object.values(STEP_FILES)) expect(words(read(file))).toContain("test money");
     const alt = demoAlt();
     expect(alt).toContain("test money");
     expect(alt).toContain("(settlement simulated)");
@@ -71,24 +72,15 @@ describe("the README's small demo", () => {
     expect(readmeDemoLine()).toMatch(/^<a href="https:\/\/purseragent\.com\/try"><picture><source media="\(max-width: 600px\) and \(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-narrow-dark\.svg"><source media="\(max-width: 600px\)" srcset="docs\/assets\/readme\/demo-narrow-light\.svg"><source media="\(prefers-color-scheme: dark\)" srcset="docs\/assets\/readme\/demo-dark\.svg"><img src="docs\/assets\/readme\/demo-light\.svg" alt="[^"]+" width="100%"><\/picture><\/a>$/);
   });
 
-  it("has a title, no script or external link, stays under 16 KB, plays once and stops under reduced motion", () => {
+  it("has a title, no script or external link, no font of its own, stays under 64 KB and does not move", () => {
     for (const f of ALL) {
       const svg = read(f);
       expect(svg).toMatch(/<title id="t">[^<]{20,}<\/title>/);
-      expect({ f, script: /<script|on[a-z]+=|<foreignObject|javascript:|<image/i.test(svg) }).toEqual({ f, script: false });
+      expect({ f, script: /<script|\son[a-z]+=|<foreignObject|javascript:|<image/i.test(svg) }).toEqual({ f, script: false });
       expect({ f, external: /(?:xlink:)?href="(?!#)|src="|url\((?!#)|@import|="https?:\/\/(?!www\.w3\.org\/2000\/svg")/.test(svg) }).toEqual({ f, external: false });
-      expect({ f, kb: Buffer.byteLength(svg) < 16 * 1024 }).toEqual({ f, kb: true });
-      expect(svg).not.toMatch(/infinite/);
+      expect({ f, kb: Buffer.byteLength(svg) < 64 * 1024 }).toEqual({ f, kb: true });
+      expect({ f, moves: /@keyframes|animation|<animate/.test(svg), text: /<text\b/.test(svg) }).toEqual({ f, moves: false, text: false });
     }
-    for (const f of Object.values(DEMO_FILES)) {
-      const svg = read(f);
-      expect(svg).toMatch(/<desc id="d">[^<]{200,}<\/desc>/);
-      expect(svg).toMatch(/@keyframes/);
-      expect(svg).toMatch(/@media \(prefers-reduced-motion:reduce\)\{\.in,\.tick,\.fill,\.fill\.v,\.cent\{animation:none\}\}/);
-      // Every animation runs once (the cent blinks three times) and is done within 8 s.
-      const delays = [...svg.matchAll(/animation-delay:([\d.]+)s/g)].map((m) => Number(m[1]));
-      expect(Math.max(...delays) + 0.5).toBeLessThanOrEqual(8);
-      expect(svg).toMatch(/\.cent\{animation:blink \.45s ease-in-out [\d.]+s 3 both\}/);
-    }
+    for (const f of Object.values(DEMO_FILES)) expect(read(f)).toMatch(/<desc id="d">[^<]{200,}<\/desc>/);
   });
 });

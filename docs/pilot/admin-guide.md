@@ -21,7 +21,14 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Each of these (and the access review) asks for your passkey again, is told to every owner and recorded as a
   security event (Settings → Security events; `person.deactivated`, `person.reactivated`, `person.role_changed`).
 - Review access regularly: the People table shows each person's last sign-in and status (active, invited,
-  deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys and status.
+  deactivated); **Export access review (CSV)** downloads person, role, created, last sign-in, passkeys, status
+  and linked accounts.
+- An invite that somebody else used first: press **Invite** again. A person without a passkey starts over: the account
+  linked with the first invite stops signing in and its sessions end. For a person who has a passkey, press
+  **Passkeys** on their row and remove the Google, Microsoft, GitHub or Apple account that is not theirs, and any
+  passkey that is not theirs: whoever used the invite could also make a passkey with it. Removing an account also stops
+  the person's open invites, so invite them again after it, not before. If in doubt, remove them all and invite the
+  person again.
 
 **Menu.** A pilot company's menu has a Pilot group: Pilot programme, Sandbox and Onboarding progress (which checklist
 steps your records show done, and what each open one still lacks). Receivables, Agents and Tokenisation are not part of
@@ -44,5 +51,6 @@ changing policy, people or keys asks for your passkey again however recently you
 **For approvers (5-minute training)**
 1. Read the amount, payee and IBAN on the approval screen, not in an e-mail.
 2. The screen shows exactly the terms you sign; if anything differs from the invoice, reject.
-3. A new or changed supplier account waits for a call-back on a number you already had.
-4. If something feels wrong: the emergency stop, then tell the owner.
+3. A new or changed supplier account waits until someone called the supplier on a phone number you already had. An
+   e-mail does not count: it can come from the fraudster.
+4. If something feels wrong: **Stop all payments**, then tell the owner. It works at once; starting again takes your passkey.

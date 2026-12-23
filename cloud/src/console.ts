@@ -5,12 +5,16 @@
 // page as text (textContent), never as HTML; account numbers come masked from the runner. The console reads and
 // manages; it never pays: a payment is approved on the CFO's phone with Face ID, through the runner's approval flow.
 
-import { CONSOLE_PREMIUM_CSS, LOOK_CSS } from "../../src/ui/premium.js";
 import { OVERVIEW_PLUS_CSS, OVERVIEW_PLUS_JS } from "./consoleOverviewPlus.js";
-import { THEME_CSS } from "./consoleTheme.js";
-import { CLEAN_CSS, CLEAN_JS } from "./consoleClean.js";
+import { CONSOLE_LOOK, flatten } from "./consoleLook.js";
 import { ASK_BUTTON_JS } from "./ask/page.js";
-import { SIGNIN_CSS, SIGNIN_HERO, SIGNIN_JS } from "./signInLook.js";
+import { SIGNIN_JS } from "./consoleSignIn.js";
+import { TODAY_JS } from "./consoleToday.js";
+import { NEWS_CSS, NEWS_JS } from "./consoleNews.js";
+import { SECURITY_TOP_JS } from "./consoleSecurity.js";
+import { SEAL_CSS, SEAL_JS } from "../../src/ui/seal.js";
+import { NOTE_JS } from "./consoleNote.js";
+import { PAYMENT_JS } from "./consolePayment.js";
 import { PREVIEW_TAGS } from "./brand.js";
 import { EVENT_LINE_JS } from "../../src/ui/engineEvents.js";
 import { consoleKeys, DATA_NL, I18N_JS, keysUsedIn, MESSAGES, t as tr } from "../../src/ui/i18n.js";
@@ -27,6 +31,10 @@ import { AIRWALLEX_LOGO_PATH } from "../../src/ui/builtOn.js";
 import { AIRWALLEX_LOGO_DATA_URL } from "./awxLogo.gen.js";
 import { ASSET_VERSIONS, DAY_CACHE, IMMUTABLE_CACHE, type VersionedAsset } from "../../src/ui/assetVersions.js";
 import { tryPageResponse, VERIFY_URL } from "./tryPage.js";
+import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
+import { pilotFivePageResponse } from "./try/pilotFivePage.js";
+import { on, readSwitches } from "./try/switches.js";
+import { sharedReport } from "./try/pilotFive.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
 import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
@@ -43,6 +51,16 @@ import { PASSPORTS_JS } from "./consolePassports.js";
 import { EXIT_CSS, EXIT_JS } from "./consoleExit.js";
 import { REGISTER_JS } from "./consoleRegister.js";
 import { PQ_JS } from "./consolePq.js";
+import { AGREEMENT_CSS, AGREEMENT_JS } from "./consoleAgreement.js";
+import { KYB_CSS, KYB_JS } from "./consoleKyb.js";
+import { FIX_CSS, FIX_JS } from "./consoleFix.js";
+import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
+import { HELD_JS } from "./consoleHeld.js";
+import { SIGN_CARD_JS } from "./consoleSignCard.js";
+import { BATCH_CARD_CSS } from "./batchCard.js";
+import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
+import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
+import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
 import { REGISTRY_CSS, REGISTRY_JS } from "./consoleRegistry.js";
@@ -52,6 +70,8 @@ import { TOKEN_LIFE_CSS, TOKEN_LIFE_JS } from "./tokenLife.js";
 import { AWX_CSS, AWX_JS } from "./awxActUi.js";
 import { AWX_UI_CSS, AWX_UI_JS } from "./awxUi.js";
 import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "./connectionsView.js";
+import { DOSSIER_JS } from "./consoleDossier.js";
+import { RECORDS_CSS, RECORDS_JS } from "./consoleRecords.js";
 import { OFFBOARDING_VIEW_JS } from "./offboardingView.js";
 import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { SPC_JS } from "./consoleSpc.js";
@@ -68,9 +88,10 @@ import { SECURITY_SETTINGS_CSS, SECURITY_SETTINGS_JS } from "./securitySettingsV
 import { SETTINGS_CSS, SETTINGS_JS } from "./consoleSettings.js";
 import { GUARD_VIEW_JS } from "./guardView.js";
 import { t0CloseLine } from "./t0Close.js";
-import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
+import { SITE_ORIGIN } from "./siteHeader.js";
 import { PRIVACY_NOTICE } from "./privacy.js";
 import type { CloudEnv } from "./app.js";
+import { offered } from "./oidc.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
 import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
@@ -78,9 +99,10 @@ import { SESSION_JS } from "./sessionWarn.js";
 import { INVOICE_LIST_JS } from "./invoiceList.js";
 import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
-const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
+const ICONS = ["database", "wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
   "download", "mail", "scan-face", "users", "key-round", "log-out", "arrow-left", "flask", "x", "arrow-down-left", "arrow-up-right", "shield-check", "copy",
-  "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins"];
+  "bot", "credit-card", "link-2", "external-link", "receipt", "ban", "snowflake", "landmark", "check", "lock", "circle-dot", "chevron-down", "sparkles", "arrow-right", "zap", "info", "layout-dashboard", "arrow-left-right", "file-check", "settings-2", "play", "search", "coins",
+  "house", "plug", "flag", "menu", "book-open", "circle-user", "chevrons-up-down", "sliders-horizontal"];
 
 const EXTRA_CSS = `
 /* Search, sort and filters on Invoices (12 Dec 2026): the same calm. */
@@ -95,11 +117,12 @@ const EXTRA_CSS = `
 .card.list.selectable > .selrow:first-child { border-top: 0; }
 .card.list.selectable > .selrow > .row { border-top: 0; }
 .card.list.selectable > .selrow.th { position: sticky; top: var(--top, 0); z-index: 3; background: color-mix(in srgb, var(--sunken) 70%, var(--surface)); }
-.selcb { display: flex; justify-content: center; } .selcb input { width: 16px; height: 16px; accent-color: var(--text); }
+.selcb { display: flex; justify-content: center; } 
 .selbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; }
 .selbar .sub { font-weight: 400; letter-spacing: .01em; margin-right: auto; }
 /* 12 Dec 2026: hidden means hidden (its display: flex showed an empty bar above every company's invoices). */
 .selbar[hidden] { display: none; }
+.signed-in #view :is(.selpanel, .awx) dl.read dd.mono { white-space: normal; word-break: break-all; min-width: 0; }
 .selpanel h2 { font-weight: 400; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .seltbl td.num { font-variant-numeric: tabular-nums; font-weight: 300; white-space: nowrap; } .seltbl .pill { font-weight: 400; }
 .pdfframe { display: block; width: 100%; max-width: 820px; height: 600px; border: 0; background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(16,24,40,.08), 0 8px 24px -8px rgba(16,24,40,.18); }
@@ -111,13 +134,7 @@ ul.plain li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .appbar { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--bg) 84%, transparent); }
 @media (min-width: 901px) { .appbar { position: sticky; top: 64px; z-index: 30; backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); } }
 .appbar .wrap { display: flex; align-items: center; gap: 12px; }
-.apptabs { display: flex; gap: 4px; margin-left: -12px; overflow-x: auto; scrollbar-width: none; }
-.apptabs::-webkit-scrollbar { display: none; }
-.apptabs a { padding: 7px 12px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 650; font-size: 14px; white-space: nowrap; }
-.apptabs a:hover { color: var(--text); }
-.apptabs a[aria-current="page"] { color: var(--text); background: var(--sunken); }
 .who-am-i { display: none; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.appbar nav.apptabs { flex: none; }
 .who-am-i { min-width: 0; flex: 1 1 auto; justify-content: flex-end; }
 .who-am-i #who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .who-am-i #who .wn { color: var(--text); font-weight: 600; }
@@ -126,7 +143,7 @@ ul.plain li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .signed-in .who-am-i { display: inline-flex; }
 .who-am-i button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 8px; display: inline-flex; }
 .who-am-i button:hover { color: var(--text); background: var(--sunken); }
-.signed-out .appbar .apptabs, .signed-out .who-am-i { display: none; }
+.signed-out .who-am-i { display: none; }
 .signed-out .appbar .wrap { height: 44px; padding-top: 0; align-content: center; }
 .appbar .test { margin-left: 12px; padding: 5px 9px; font-size: 12px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--surface)); }
 @media (max-width: 640px) { .appbar .test .tl { display: none; } }
@@ -251,10 +268,8 @@ ul.legend li.zero { opacity: .55; }
 @media (max-width: 900px) { .ovtop { grid-template-columns: minmax(0, 1fr); } }
 .panel.due h2 { margin: 0 0 12px; }
 p.fine { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
-details.why-faceid { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
-details.why-faceid summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 500; }
-details.why-faceid summary .ic svg { width: 14px; height: 14px; }
-details.why-faceid ul { margin: 6px 0 0; padding-left: 18px; } details.why-faceid li { margin: 4px 0; line-height: 1.45; }
+details.about-sign > :is(p, ul) { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); } details.about-sign ul { padding-left: 18px; } details.about-sign li + li { margin-top: 4px; }
+details.about-sign h3 { margin: 18px 0 0; font-size: 15px; }
 .waits { margin-top: 18px; }
 .inbox { margin: 14px 0 0; }
 .mailpops { position: fixed; top: 76px; right: max(16px, env(safe-area-inset-right)); z-index: 60; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); }
@@ -299,7 +314,6 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 }
 @media (max-width: 900px) {
   .appbar .wrap { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: 8px; }
-  .appbar nav.apptabs { order: 9; flex: 1 0 100%; margin: 4px 0 0 -9px; padding-bottom: 6px; }
   .who-am-i #who { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 640px) {
@@ -327,7 +341,7 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 .pay p { overflow-wrap: anywhere; }
 .pay dl.read { margin-top: 14px; }
 .pay .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.pay details { margin-top: 12px; }
+.pay details { margin-top: 12px; } .pay > details + [class^=note-], .pay > .acts + [role=status]:not(:empty) { margin-top: 14px; }
 .pay summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .pay details dl.read { margin-top: 10px; }
 .stack > .work { margin-top: 0; }
@@ -480,29 +494,34 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
   ul.cx-grid > li.cx-card { padding: 13px; }
 }`;
 
-// The sidebar's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS, 12 Dec 2026: fewer, clearer groups): each
-// group's name over its pages (none over the Overview alone), each page's name from the catalogue (data-t, so Dutch
-// re-words it). Hidden until the company has them: Claude (once connected), a pilot company's own pages.
+// The menu's pages in their groups (consoleShell.ts NAV_GROUPS and TAB_KEYS): each group's name over its pages (none over
+// Home), each page's name from the catalogue (data-t, so Dutch re-words it). Hidden until the company has them: Claude
+// (once connected), a pilot company's own pages.
 const HIDDEN_TABS = new Set(["claude", "pilot", "sandbox", "onboarding", "exit"]);
-const MENU_HTML = NAV_GROUPS.map(([g, pages]) => (g === "overview" ? "" : `<span class="ng" data-sg="${g}"${g === "pilot" ? " hidden" : ""}>${escAttr((SHELL_WORDS.en as Record<string, string>)[`g_${g}`] ?? g)}</span>`)
+const MENU_HTML = NAV_GROUPS.map(([g, pages]) => (g === "overview" ? "" : `<span class="ng" data-sg="${g}">${escAttr((SHELL_WORDS.en as Record<string, string>)[`g_${g}`] ?? g)}</span>`)
   + pages.map((k) => { const key = TAB_KEYS[k]; return `<a href="#/${k}" data-tab="${k}"${key ? ` data-t="${key}"` : ""}${HIDDEN_TABS.has(k) ? " hidden" : ""}>${key ? tr("en", key as Parameters<typeof tr>[1]) : "Claude"}</a>`; }).join("")).join("");
 
-// The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
+// The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch: the menu, the
+// line on top (where you are, Ask Purser, Help, Stop all payments, your account), what every page must say, the page.
 const BODY = `
-${siteHeader(null)}
-<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}">${MENU_HTML}</nav>
-<span class="spacer"></span>
-<span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
-<button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
-<span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
-${SIGNIN_HERO}
-<div class="sandboxbar" id="sandboxbar" role="note" hidden><div class="wrap"><p>${svg("triangle-alert", 16)}<span data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</span><b id="sandboxbar-pilot" data-t="cs.sandbox.pilot" hidden>${tr("en", "cs.sandbox.pilot")}</b><a href="#/sandbox" data-t="cs.sandbox.tools">${tr("en", "cs.sandbox.tools")}</a><a href="#/pilot" id="sandboxbar-program" data-t="cs.pp.h" hidden>${tr("en", "cs.pp.h")}</a></p></div></div>
-<div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
-<main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
+<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap">
+<div class="cosw" id="cosw"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${CLOUD_MARK}</span></a><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevrons-up-down", 17)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></div>
+<button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 17)}<span class="kt">Search</span> <kbd>⌘K</kbd></button>
+<nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}">${MENU_HTML}</nav>
+<a class="rqp" id="rqp" href="${SITE_ORIGIN}/pilot" hidden></a></div></div>
+<main id="main"><div class="ctop"><button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 17)}</button><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><span id="top-slot"></span>
+<span class="tm-w"><button type="button" class="tb" id="helpbtn" aria-haspopup="true" aria-controls="helpmenu">Help</button><span class="tmenu" id="helpmenu" hidden></span></span>
+<button type="button" class="tb stop-all" id="stopbtn" aria-haspopup="dialog" hidden>Stop all payments</button>
+<span class="tm-w"><button type="button" class="tb tb-i" id="acctbtn" aria-haspopup="true" aria-controls="acct">${svg("circle-user", 20)}</button><span class="tmenu" id="acct" hidden><span id="who"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}<span class="ol">Sign out</span></button></span></span></div>
+<div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div>
+<div class="sandboxbar" id="sandboxbar" role="note" hidden><p data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</p></div>
+<div class="stopbar" id="stopbar" role="status" hidden><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div>
+<div class="stopbar frzbar" id="frzbar" role="status" hidden><p>${svg("octagon-x", 16)}<span></span></p></div>
+<div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
-<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}"${g === "pilot" ? " hidden" : ""}>${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
+<nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => { const more = g === "connect"; return `<a href="#/${more ? "more" : pages[0]}" data-group="${more ? "more" : g}">${svg(icon, 22)}<span class="bl">${more ? SHELL_WORDS.en.b_more : (SHELL_WORDS.en as Record<string, string>)[`g_${g}`]}</span></a>`; }).join("")}</nav>`;
 
 // The client: plain JS (no template literals in it, so it can sit in this file as a raw string).
 const SCRIPT = String.raw`
@@ -525,7 +544,6 @@ for(const a of document.querySelectorAll('[data-t]'))a.textContent=(a.classList.
 // The footer is written by footLine once the shell knows the session (jury round 2: a guest saw the sandbox line for
 // ~1.5 s before the demo line); nothing until then.
 document.querySelector('#foot').textContent='';
-document.querySelector('#testchip').title=t('test.title');
 document.querySelector('.appbar').setAttribute('aria-label',t('cs.appbar_label'));
 for(const b of [document.querySelector('#out')]){b.title=t('cs.sign_out');b.setAttribute('aria-label',t('cs.sign_out'))}
 const IC=__ICONS__;
@@ -540,11 +558,14 @@ const btn=(label,cls,icon)=>{const b=el('button','btn'+(cls?' '+cls:''),[icon?ic
 // reached (v1.5.2 sweep: due 17 and 23 Nov read late on 27 Nov).
 let today=new Date().toISOString().slice(0,10);
 const view=()=>$('#view');
+// Which opening of a page this is (route() counts them). A page that waited for its reads asks live() before it draws:
+// another page may have been opened meanwhile, and a slow one is never drawn over it (22 Dec 2026).
+let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
 const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
 // 11 Dec 2026 (X-591-101, empty and error states): one shape for "nothing here yet" and "this did not load": an icon, a
 // title, one line, and the way on (a button or a link). Kept the class "empty" so the views' own checks still find it.
 const stateBox=(kind,icon,title,sub,actions)=>el('div','empty state '+kind,[el('span','st-i',[ic(icon)]),el('b','',title),el('span','st-s',sub),actions&&actions.length?el('div','st-a',actions):null]);
-const ST_IC={paid:'circle-check',ready:'circle-check',waiting_cfo:'scan-face',needs_vendor:'clock',needs_review:'triangle-alert',blocked:'octagon-x',rejected:'circle-minus'};
+const ST_IC={paid:'circle-check',ready:'circle-check',waiting_cfo:'scan-face',needs_vendor:'clock',needs_review:'triangle-alert',blocked:'octagon-x',rejected:'circle-minus',bank_file:'landmark'};
 const chip=(status,words)=>el('span','st '+String(status||'').replace(/[^a-z_]/g,''),[ST_IC[status]?ic(ST_IC[status]):null,statusWords(status,words)]);
 // A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none).
 let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el('label','',text);l.htmlFor=ctrl.id;return el('div','',[l,ctrl])};
@@ -587,12 +608,14 @@ const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))retur
 class Expired extends Error{}
 async function api(path,o){
   o=o||{};const token=o.token||(S&&S.token);
-  const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';
+  const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.xml!==undefined)headers['content-type']='application/xml';
   // A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts.
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
   // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
   if(o.bg)headers['x-purser-background']='1';
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body)});
+  // No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
+  // Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost).
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
   // How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
   // two minutes before it (./sessionWarn.ts) follows it.
   const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}
@@ -606,19 +629,27 @@ async function api(path,o){
   if(NL&&j&&typeof j==='object'){if(r.ok&&(!o.method||o.method==='GET')&&NL_DATA_PATHS.test(path))j=nxAll(j,nlFields(path));else if(typeof j.error==='string')j.error=nx(j.error)}
   // The server asks for the passkey again: one Face ID prompt, then the same request once more.
   if(r.status===403&&j.code==='step_up_required'&&!o.token&&!o.stepped&&S){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}
+  // Signed in with an account, something to change (cloud/src/auth.ts PasskeyRequired): the person's passkey once, which
+  // makes this a passkey session, then the same request. A read that needs it never prompts: the page offers it instead.
+  if(r.status===403&&j.code==='passkey_required'&&!o.token&&!o.stepped&&S){if(o.method&&o.method!=='GET'){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}if(!o.bg)setTimeout(()=>{if(S&&S.via)askPasskeyBar()},400)}
   // The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
   // gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts).
+  if(r.status===503&&j.code==='platform_frozen')frozenNow();
   if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;x.status=r.status;throw x}
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
 // signs a fresh challenge; the step-up token lasts five minutes and works with this session only.
 async function stepUp(){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
-  const ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true});
+  let ch;try{ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true})}
+  // No passkey made yet, after an invite accepted with an account: made now, with what the invite left (consoleSignIn.ts).
+  catch(e){if(e.code!=='no_passkey')throw e;if(!pkWaiting())throw new Error(si('no_passkey'));await makeMyPasskey();ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true})}
   let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
   catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
   const r=await api('/v1/auth/step-up',{method:'POST',stepped:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
-  S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);
+  // Signed in with an account until now: the answer carries a passkey session in its place.
+  if(r.session){S={token:r.session,exp:Date.now()+r.session_expires_in*1000-5000,slug:S.slug};ME=null}
+  S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);if(r.session)await me();
 }
 function saveFile(blob,name){const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name)}
@@ -632,97 +663,42 @@ function shell(){
   // The demo company (Try as guest): one ribbon on every page says what it is, and offers the way out.
   // Demo from the first paint: a guest session says so when it is stored (S.guest), before /v1/me answers.
   const dm=$('#demo');if(dm){const on=!!(S&&(ME?ME.demo:S.guest));dm.hidden=!on;document.body.classList.toggle('demo',on);footLine()}
-  // A pilot company's menu (pilotNav): set again on every paint, since the body's class was just set anew.
-  pilotNav(!!(S&&ME&&ME.sandbox&&ME.sandbox.on&&ME.sandbox.pilot));
   // The tester portal (cloud/src/consoleCompany.ts feedbackFab): a pilot company's Feedback button on every page.
   feedbackFab();
-  // An invoice's page lights the Invoices tab (14 Nov: Invoices and Books are two tabs again).
-  const tab=(location.hash.split('/')[1]||'').split('?')[0];
-  for(const a of document.querySelectorAll('#tabs a'))if(a.dataset.tab===tab){a.setAttribute('aria-current','page');if(a.parentElement.scrollWidth>a.parentElement.clientWidth)a.scrollIntoView({block:'nearest',inline:'nearest'})}else a.removeAttribute('aria-current');
   navSync();
 }
-// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Pilot programme and
-// Onboarding progress; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents,
-// Tokenisation) only while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company).
-// Only the menu: a hidden page's route stays, and a link to it still opens it.
+// The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Your pilot and its
+// tabs; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents, Tokenisation) only
+// while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company). Only the menu: a hidden
+// page's route stays, the search finds it, and a link to it still opens it.
 const NON_AP_TABS=['receivables','agents','tokenisation'];
 function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilot),nonAp=!(ME.pages&&ME.pages.non_ap===false);
   const show=(k,on)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');if(a)a.hidden=!on};
-  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);
-  for(const k of NON_AP_TABS)show(k,nonAp);
-  const grp=(g,on)=>{const h=document.querySelector('#tabs [data-sg='+g+']');if(h)h.hidden=!on;const b=document.querySelector('#btabs a[data-group='+g+']');if(b)b.hidden=!on};
-  grp('pilot',pilot||(!!sb&&!!CFG.engine));grp('agents',nonAp||!!document.querySelector('#tabs a[data-tab=passports]:not([hidden])'))}
+  show('pilot',pilot&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('onboarding',pilot);show('exit',pilot);
+  for(const k of NON_AP_TABS)show(k,nonAp)}
 // A language chosen in the page (the person's own, or the company's for an owner who follows it): remember it in this
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
 // me(): the demo company's name in the page's language ("Northwind Outdoor (demobedrijf)"), a company's own name stays.
-async function me(){if(!ME){ME=await api('/v1/me');if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want)}return ME}
+async function me(){if(!ME){ME=await api('/v1/me');
+  // An account's session: the page shows what the person's role may do, and the server asks their passkey when they do it.
+  if(ME.raises_to){ME.scopes=ME.raises_to.scopes;ME.approves=ME.raises_to.approves}
+  if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want);if(S)shell()}return ME}
 const title=(t)=>{document.title=t?'Purser Cloud · '+t:'Purser Cloud'};
-const head=(h,sub,tools)=>{const g=groupWords();return el('div','head',[el('div','',[g?el('span','eyebrow',g):null,el('h1','',h),sub?el('p','lede',sub):null]),tools?el('div','tools',tools):null])};
+const head=(h,sub,tools)=>{return el('div','head',[el('div','',[el('h1','',h),sub?el('p','lede',sub):null]),tools?el('div','tools',tools):null])};
 
 // --- Signing in -------------------------------------------------------------------------------------------------
+// slug: the company, or null to let the passkey say which one it was made for (cloud/src/auth.ts companyOfPasskey).
 async function signIn(slug,status){
   status.replaceChildren(note(t('cs.waiting_passkey')));
-  const ch=await api('/v1/auth/challenge',{method:'POST',body:{tenant:slug},token:'-'});
+  const ch=await api('/v1/auth/challenge',{method:'POST',body:slug?{tenant:slug}:{},token:'-'});
   const cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
-  const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{tenant:slug,challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
-  S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:slug};save(S);ME=null;
+  const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{...(slug?{tenant:slug}:{}),challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
+  S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||slug};save(S);ME=null;
 }
-// An OpenID Connect start waiting for the provider to send the browser back: in this tab only, ten minutes at most.
-const OIDC_KEY='purser.oidc';
-function oidcPending(o){try{if(o)sessionStorage.setItem(OIDC_KEY,JSON.stringify(Object.assign({at:Date.now()},o)));else{const v=JSON.parse(sessionStorage.getItem(OIDC_KEY)||'null');sessionStorage.removeItem(OIDC_KEY);return v&&Date.now()-v.at<600000?v:null}}catch(e){return null}}
-// Back from Google, Microsoft or Apple (GET or POST /v1/auth/oidc/{provider}/callback put the code in this fragment):
-// a sign-in gets a read-only session; a link is finished by the signed-in person who started it.
-async function oidcBack(q){
-  const p=q.get('provider');const pend=oidcPending();
-  history.replaceState(null,'',S?'#/settings':'#/sign-in');
-  if(!pend||pend.provider!==p){notice=t('cs.oidc.lost');return go(S?'#/settings':'#/sign-in')}
-  if(q.get('error')||!q.get('code')){if(pend.purpose==='link'){idNote=[t('cs.oidc.declined'),'bad'];return go('#/settings')}notice=t('cs.oidc.declined');return go('#/sign-in')}
-  const body={code:q.get('code'),state:q.get('state'),browser_secret:pend.browser_secret};
-  if(pend.purpose==='link'){if(!S)return go('#/sign-in');try{await api('/v1/me/identities/'+p+'/finish',{method:'POST',body});idNote=[t('cs.oidc.linked'),'ok']}catch(e){if(e instanceof Expired)return;idNote=[e.message,'bad']}return go('#/settings')}
-  try{const r=await api('/v1/auth/oidc/'+p+'/finish',{method:'POST',token:'-',body});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||pend.slug,via:'oidc'};save(S);dropPage();ME=null;go('#/overview')}
-  catch(e){notice=e.message;go('#/sign-in')}
-}
-function signInView(){
-  title(t('cs.sign_in'));
-  const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
-  try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
-  const status=el('div','');status.setAttribute('role','status');
-  const b=btn(t('cs.sign_in_passkey'),'primary big','scan-face');
-  // What Purser Cloud is (13 Nov), as the card's own lede: one line, so the card and the trust line still fit a phone.
-  // 21 Nov (Max, his mockup: "no paragraphs"): the card is the heading, the address, the passkey, set it up, or the
-  // guest way; what Purser Cloud is stays in the page's description, what a passkey is in the button's title.
-  b.title=t('cs.passkey_note');
-  const slugLab=el('label','',t('cs.company_address'));slugLab.htmlFor='slug';
-  const card=el('div','card auth',[el('h1','',t('cs.sign_in')),
-    slugLab,el('div','addr',[slug,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),b,status,
-    // The lost-passkey question shares the "New company?" line, so the card and the trust line still fit a phone.
-    el('div','alt-row',[el('p','alt',[t('cs.new_company'),(()=>{const a=el('a','',t('cs.set_it_up'));a.href='#/start';return a})()]),lostPasskey()])]);
-  // Try as guest: the demo company, read only, no passkey and no e-mail (POST /v1/auth/guest). Its data is demo data.
-  const gb=btn(t('cs.guest.button'),'ghost big','arrow-up-right');gb.id='guest';
-  const gs=el('div','');gs.setAttribute('role','status');
-  gb.onclick=async()=>{gb.disabled=true;gs.replaceChildren(note(t('cs.guest.opening')));
-    try{await guestIn(true)}
-    catch(e){gs.replaceChildren(note(t('cs.guest.failed',{error:e.message}),'bad'));gb.disabled=false}};
-  gb.title=t('cs.guest.sub');card.append(el('div','guest',[el('div','or',[el('span','',t('cs.guest.or'))]),gb,gs]));
-  if(notice){status.append(note(notice,'bad'));notice=null}
-  if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}
-  // Sign in with a linked Google, Microsoft or Apple account (cloud/src/oidc.ts): read only; only the providers this
-  // cloud has switched on. The browser secret stays in this tab until the provider sends the browser back.
-  const idps=el('div','idps');
-  api('/v1/auth/oidc',{token:'-'}).then((r)=>{for(const p of r.providers||[]){const ob=btn(t('cs.oidc.with.'+p),'ghost','log-out');ob.id='oidc-'+p;
-    ob.onclick=async()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
-      ob.disabled=true;try{const o=await api('/v1/auth/oidc/'+p+'/start',{method:'POST',token:'-',body:{tenant:s}});oidcPending({purpose:'sign-in',provider:p,browser_secret:o.browser_secret,slug:s});try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}location.assign(o.url)}
-      catch(e){status.replaceChildren(note(e.message,'bad'));ob.disabled=false}};idps.append(ob)}
-    if(idps.children.length){idps.append(el('p','sub',t('cs.oidc.read_only')));b.after(idps)}},()=>{});
-  b.onclick=async()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
-    b.disabled=true;try{await signIn(s,status);try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}go(takePage(s)||'#/overview')}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):signInWords(e),'bad'))}finally{b.disabled=false}};
-  slug.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
-  view().replaceChildren(card);slug.focus({preventScroll:true});
-}
-
 // Lost a passkey, or a new phone (production walkthrough, 3 Dec): what exists, in plain words, and no new way in: a synced
-// passkey, an owner's new invite, the platform's recovery by two admins (cloud/src/recovery.ts), a second key beforehand.
+// passkey, an owner's new invite, and that the platform's recovery needs two admins
+// (cloud/src/recovery.ts) while there is one (22 Dec 2026: a second one changes cs.lost.platform and cs.cont.w.one_approver).
 function lostPasskey(){
   const contact=pilotLink(t('cs.lost.contact'));
   return el('details','lost',[el('summary','',t('cs.lost.short')),el('p','lq',t('cs.lost.q')),el('p','',t('cs.lost.sync')),el('p','',t('cs.lost.owner')),
@@ -734,7 +710,7 @@ function lostPasskey(){
 function consentBox(b){
   const box=el('input','');box.type='checkbox';box.id='privacy-ok';
   const a=el('a','',t('cs.privacy_notice'));a.href=CFG.privacyUrl;a.target='_blank';a.rel='noopener noreferrer';
-  const lb=el('label','consent',[box,' ',t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').']);lb.htmlFor='privacy-ok';
+  const lb=el('label','consent',[box,el('span','',[t('cs.privacy_accept'),a,' (',CFG.privacyNotice,').'])]);lb.htmlFor='privacy-ok';
   const was=b.disabled;b.disabled=true;box.onchange=()=>{b.disabled=!box.checked||was};
   return lb;
 }
@@ -747,6 +723,12 @@ const pkPhone=(on)=>on?{hints:['hybrid']}:{};
 function phoneRetry(b,o){const ph=el('button','linkish',t('cs.passkey_use_phone'));ph.type='button';ph.onclick=()=>{o.phone=true;b.click()};return el('p','',[ic('scan-face'),' ',ph])}
 // What a failed enrolment shows: its reason, and under a passkey that was not saved the way to the phone.
 function passkeyFail(e,b,how){const out=[note(e.name==='NotAllowedError'?t('cs.passkey_not_saved'):e.message,'bad')];if(e.name==='NotAllowedError')out.push(phoneRetry(b,how));return out}
+// The passkey was saved, and only the log-in after it was cancelled or failed: one button, which logs in and does nothing
+// else. The starter key or invite is used up, so the address and the language button open the log-in page from here.
+function savedLogIn(e,slug,status,put,then){siKeep=null;history.replaceState(null,'','#/sign-in');
+  const b=btn(t('cs.log_in'),'primary big','scan-face');const say=(x)=>status.replaceChildren(...(x.name==='NotAllowedError'?[]:[note(signInWords(x),'bad')]));
+  b.onclick=async()=>{b.disabled=true;try{await signIn(slug,status);await then()}catch(x){b.disabled=false;if(!(x instanceof Expired))say(x)}};
+  put([note(t('cs.saved_log_in'),'ok'),b]);say(e)}
 async function enrolPasskey(o){
   const userId=crypto.getRandomValues(new Uint8Array(16));
   const made=await navigator.credentials.create({publicKey:{rp:{id:CFG.rpId,name:'Purser Cloud'},user:{id:userId,name:o.name,displayName:o.name},challenge:crypto.getRandomValues(new Uint8Array(32)),
@@ -755,7 +737,7 @@ async function enrolPasskey(o){
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
   const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
-  await api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed),privacy_notice:CFG.privacyNotice}});
+  return api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed),privacy_notice:CFG.privacyNotice}});
 }
 
 // --- First run: a new company, with the owner key Purser handed over ------------------------------------------------
@@ -765,7 +747,9 @@ function startView(q){
   // An invite link (16 Dec 2026): the company's address and the starter key in the fragment, never sent to a server. They
   // leave the address bar and the history at once, as the enrolment link's secret does; the page keeps them in memory.
   const inv=q&&q.get('c')&&q.get('k')?{c:String(q.get('c')).toLowerCase(),k:String(q.get('k'))}:null;
-  if(inv)history.replaceState(null,'','#/start');
+  // Until the passkey is made, changing the page's language opens the same invite again (siLang, ./consoleSignIn.ts).
+  if(inv){history.replaceState(null,'','#/start');siKeep='#/start?c='+encodeURIComponent(inv.c)+'&k='+encodeURIComponent(inv.k)}
+  if(inv&&inviteLang(q.get('l')))return;
   const box=el('div','card auth start');
   // The three steps in one row: numbered, the current one marked, done ones ticked; the current one's line below.
   const steps=el('ol','stepper');const sub=el('p','stepsub');const status=el('div','');status.setAttribute('role','status');
@@ -779,6 +763,8 @@ function startView(q){
   }
   // Each stage in a fresh block, so it fades in (CSS only, off for those who ask for less motion).
   const body=el('div','');const stageOf=(kids)=>body.replaceChildren(el('div','stage',kids));
+  // Set up already, and here again by the same link: the way to the log-in page.
+  const login=()=>el('p','hint',[t('cs.have_passkey')+' ',siLink(t('cs.log_in'),'#/sign-in')]);
   function stage1(){
     draw(1);
     const s=el('input','field');s.placeholder='your-company';s.spellcheck=false;s.id='start-slug';
@@ -788,7 +774,7 @@ function startView(q){
     // No starter key yet: the way to one (the pilot), under the field that asks for it.
     const apply=pilotLink(t('cs.apply_pilot'));
     stageOf([ls,el('div','addr',[s,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),lk,k,
-      el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b]);
+      el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b,login()]);
     // Plain words for what went wrong; the API's own reason ("not a Purser API key") stays out of the page.
     b.onclick=async()=>{slug=s.value.trim().toLowerCase();key=k.value.trim();
       if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
@@ -806,32 +792,41 @@ function startView(q){
     const ln=el('label','',t('cs.company_name'));ln.htmlFor='start-name';
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
-    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,consentBox(b),b]);
     const how={phone:false};
+    // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
+    // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
+    const nameIt=()=>api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
+    const inviteOf=()=>api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
+    // Or with an account first (cloud/src/consoleSignIn.ts): the owner looks around at once, and makes the passkey next.
+    const idps=info.owner_has_passkey?[]:idpsOn().map((p)=>idpBtn(p,si('with',{p:provName(p)}),async()=>{await nameIt();const e=await inviteOf();await idpGo(p,{invite:{enrolment_id:e.enrolment_id,token:e.token},privacy_notice:CFG.privacyNotice},{purpose:'invite'})},status));
+    const pkOff=b.disabled;const c=consentBox({set disabled(v){b.disabled=v||pkOff;for(const x of idps)x.disabled=v},get disabled(){return false}});
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,c,b,...(idps.length?[el('div','or',si('or')),...idps]:[]),login()]);
+    let saved=false;
     b.onclick=async()=>{b.disabled=true;try{
-      // The company's language becomes the page's (16 Dec 2026): the cloud stores Dutch for a new company, and a payment's
-      // terms are worded in the company's language, so an English page showed them in Dutch. An owner changes it in Settings.
-      await api('/v1/company',{method:'POST',token:key,body:{language:L.lang,...(name.value.trim()&&name.value.trim()!==info.tenant.name?{name:name.value.trim()}:{})}});
+      await nameIt();
       status.replaceChildren(note(t('cs.follow_device')));
-      const e=await api('/v1/users/'+encodeURIComponent(info.user.id)+'/enrolment',{method:'POST',token:key});
-      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});
+      const e=await inviteOf();
+      await enrolPasskey({slug,name:(info.user.display_name||t('cs.owner'))+' · '+slug,enrolment_id:e.enrolment_id,token:e.token,phone:how.phone});saved=true;
       status.replaceChildren(note(t('cs.passkey_saved'),'ok'));
       await signIn(slug,status);
-      stage3()}catch(e){b.disabled=false;if(!(e instanceof Expired))status.replaceChildren(...passkeyFail(e,b,how))}};
+      stage3()}catch(e){b.disabled=false;if(e instanceof Expired)return;
+      if(saved)savedLogIn(e,slug,status,stageOf,stage3);else status.replaceChildren(...passkeyFail(e,b,how))}};
   }
   async function stage3(){
-    draw(3);status.replaceChildren();
+    draw(3);status.replaceChildren();siKeep=null;const lb=$('.si-lang');if(lb)lb.remove();
     ME=null;const m=await me();
-    const inbox=m.inbox?el('p','inbox',[ic('mail'),t('cs.mail_to'),el('b','mono',m.inbox)]):note(t('cs.inbox_later'));
+    // 22 Dec 2026: a second way in, asked for here, while the owner can still sign in (cs.lost.platform says why).
+    const sa=el('a','btn',t('cs.second.go'));sa.href='#/settings?at=people';const second=el('div','w5',[el('h3','',t('cs.second.h')),el('p','sub',t('cs.second.p')),sa]);second.id='second-way';
+    const inbox=m.inbox?agMail(m):note(agClosed(m)?agGate(m,'g_page'):t('cs.inbox_later'));
     // A sandbox company cannot sync a runner (POST /v1/sync answers sandbox_live_refused): its next step is the Sandbox page.
     if(m.sandbox&&m.sandbox.on){const go=el('a','btn primary',t('cs.sbx.start'));go.href='#/sandbox';
-      // The first 5 minutes (16 Dec 2026): each step in order, with the page it happens on; nothing here is done for them.
-      const w5link=(n,href)=>{const li=el('li','',t('cs.w5.'+n));if(href){const a=el('a','',' →');a.href=href;li.append(a)}return li};
-      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[w5link(1,'#/sandbox'),w5link(2,'#/sandbox'),w5link(3,'#/invoices'),w5link(4,'#/invoices'),w5link(5,'#/pilot')])]);w5.id='first-5';
-      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
+      // What to do first (16 Dec 2026; four short lines and one button since the pilot walk of 22 Dec): nothing is done for them.
+      const w5link=(n)=>el('li','',t('cs.w5.'+n));
+      const w5=el('div','w5',[el('h3','',t('cs.w5.h')),el('ol','steps',[1,2,3,4].map((n)=>w5link(n)))]);w5.id='first-5';
+      stageOf([note(t('cs.starter_gone'),'ok'),m.inbox?inbox:null,w5,go,second,el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);key='';return}
     const make=btn(t('cs.make_runner_key'),'primary','key-round');
     const out=el('div','');
-    stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),
+    stageOf([note(t('cs.starter_gone'),'ok'),inbox,el('p','',[t('cs.connect_runner')]),make,out,el('p','sub',t('cs.runner_optional')),second,
       el('p','alt',[(()=>{const a=el('a','',t('cs.open_console'));a.href='#/overview';return a})()])]);
     make.onclick=async()=>{make.disabled=true;try{sync=await api('/v1/keys',{method:'POST',body:{name:t('cs.runner_key_name'),scopes:['sync'],expires_in_days:90}});
       out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.run_this'),
@@ -841,42 +836,15 @@ function startView(q){
   // Test money, said where the company is set up, in the console's colour for it (amber, consoleColor.ts).
   const tm=()=>el('p','tm-chip',[ic('flask'),t('cs.side.status')]);
   box.append(el('h1','',t('cs.setup')),el('p','',t('cs.setup_lede')),tm(),steps,sub,body,status);
-  view().replaceChildren(box);stage1();
+  siFrame(box);stage1();
   // From an invite link: both fields filled and checked as if typed; a link that is not well formed fills nothing.
   if(inv&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(inv.c)&&/^pck_[A-Za-z0-9_-]{10,200}$/.test(inv.k)){const s=$('#start-slug'),k=$('#start-key'),b=body.querySelector('button');if(s&&k&&b){s.value=inv.c;k.value=inv.k;b.click()}}
 }
 
-// --- An invited person makes their passkey (the owner shares the link; its secret is in the fragment, never sent) ---
-function enrolView(q){
-  // The secret leaves the address bar and the history at once (red team round 5); the page keeps it in memory only.
-  const e=q.get('e')||'',k=q.get('k')||'';
-  history.replaceState(null,'','#/enrol');
-  title(t('cs.enrol_title'));
-  const status=el('div','');status.setAttribute('role','status');
-  const b=btn(t('cs.make_passkey'),'primary big','scan-face');b.disabled=true;
-  const who=el('p','',t('cs.checking_invite'));
-  const consent=el('div','');
-  const card=el('div','card auth enrol',[el('span','en-mk',ic('key-round')),el('h1','',t('cs.enrol_title')),el('p','tm-chip',[ic('flask'),t('cs.side.status')]),who,consent,b,status]);
-  view().replaceChildren(card);
-  if(!e||!k){who.replaceChildren(note(t('cs.link_used'),'bad'));return}
-  if(!hasPasskeys()){status.append(note(t('cs.no_passkeys_short'),'bad'))}
-  // Which company and person the secret is for comes from the server, never from the link (red team round 5).
-  api('/v1/auth/invite',{method:'POST',token:'-',body:{enrolment_id:e,token:k}}).then((inv)=>{
-    who.replaceChildren(t('cs.enrol_added'),el('b','',inv.company),' (',el('span','mono',inv.tenant),')',t('cs.enrol_as'),el('b','',inv.person),t('cs.enrol_no_password'));
-    if(hasPasskeys())b.disabled=false;
-    consent.replaceChildren(consentBox(b));
-    const how={phone:false};
-    b.onclick=async()=>{b.disabled=true;try{status.replaceChildren(note(t('cs.follow_device')));
-      await enrolPasskey({slug:inv.tenant,name:inv.person+' · '+inv.tenant,enrolment_id:e,token:k,phone:how.phone});
-      history.replaceState(null,'','#/sign-in');try{localStorage.setItem('purser.cloud.slug',inv.tenant)}catch(x){}
-      status.replaceChildren(note(t('cs.enrol_done'),'ok'));setTimeout(()=>go('#/sign-in'),900)}catch(x){b.disabled=false;status.replaceChildren(...passkeyFail(x,b,how))}};
-  },(x)=>{who.replaceChildren(note(x.message,'bad'))});
-}
-
 // --- Overview ------------------------------------------------------------------------------------------------------
 const byCur=(m)=>Object.entries(m||{}).filter(([,v])=>v!==0).sort(([a],[b])=>a.localeCompare(b));
-function money(m,emptyWord){const e=byCur(m);if(!e.length)return emptyWord||t('none');const s=el('span','');s.append(el('small','',cur(e[0][0])),'\u00a0'+cents(e[0][1]));return s}
-function others(m){const e=byCur(m).slice(1);return e.length?e.map(([c,v])=>cur(c)+' '+cents(v)).join(' · '):''}
+function money(m,emptyWord){const e=byCur(m);if(!e.length)return emptyWord||t('none');const s=el('span','');s.append(el('small','',cur(e[0][0])),gap(e[0][0])+cents(e[0][1]));return s}
+function others(m){const e=byCur(m).slice(1);return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):''}
 function tile(label,icon,value,extra,tone){const t=el('div','card tile'+(tone?' '+tone:''));const v=el('div','v num');if(value instanceof Node)v.append(value);else v.textContent=value;t.append(el('div','l',[ic(icon),label]),v);if(extra)t.append(el('div','x',extra));return t}
 const initials=(n)=>{const w=String(n||'?').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/).filter(Boolean);return (((w[0]||'?')[0]||'?')+((w[1]||'')[0]||'')).toUpperCase()};
 // A name's own hue, one of eight (cloud/src/consoleColor.ts), the same name always the same colour.
@@ -910,7 +878,7 @@ const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function countUp(node,target,fmt){node.textContent=fmt(target)}
 const dday=(iso)=>new Date(String(iso).slice(0,10)+'T12:00:00Z').toLocaleDateString(L.lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 const kfmt=(c)=>{const a=Math.abs(c)/100;return (c<0?'-':'')+(a>=1000?(a/1000).toFixed(a>=10000?0:1).replace('.',L.lang==='nl'?',':'.')+'k':String(Math.round(a)))};
-const amt=(D,c)=>cur(D.currency)+' '+cents(Math.round(c));
+const amt=(D,c)=>mc(D.currency,Math.round(c));
 function dcard(cls,title,sub,body){return el('section','card dcard rise '+cls,[el('div','dh',[el('h2','',title),sub?el('p','',sub):null]),body])}
 function kpi(D,label,icon,c,sub,tone,plain){const v=el('b','num');countUp(v,c,plain?(x)=>String(Math.round(x)):(x)=>amt(D,x));return el('div','card kpi rise'+(tone?' '+tone:''),[el('span','kl',[ic(icon),label]),v,sub?el('span','ks',sub):null])}
 // Net cash, day by day: one line, its area to zero, three gridlines, the first, middle and last day, the end value.
@@ -958,14 +926,25 @@ function spendBars(D){
 // --- The engine (test money, on its stand-in bank) -----------------------------------------------------------------
 // Only a page whose config says engine true asks /v1/engine: a cloud with no engine answers 404 there, so its page never
 // asks and looks as it always did. The answer is kept for the signed-in session; engineStale() has it asked again.
-const ENG={token:null,p:null};
+// No answer (the network, a 5xx) is not "no engine": it is never kept, ENG.down says it, and ENG.last holds the last answer
+// of this session, so the stop button and its banner stay where they were (stopKnown).
+const ENG={token:null,p:null,down:false,last:null,t:0,n:0};
 function engineStatus(){
   // The demo company has no engine (its guests only read): it is never asked, so no 404 lands in the browser's console.
-  if(!CFG.engine||!S||S.guest)return Promise.resolve(null);
-  if(ENG.token!==S.token){ENG.token=S.token;ENG.p=null}
-  if(!ENG.p)ENG.p=api('/v1/engine').catch((e)=>{if(e instanceof Expired)throw e;return null});
+  // What it knew of the company signed in before goes with it: no banner of that company's stop over the demo.
+  if(!CFG.engine||!S||S.guest){Object.assign(ENG,{token:null,p:null,down:false,last:null,n:0});return Promise.resolve(null)}
+  if(ENG.token!==S.token)Object.assign(ENG,{token:S.token,p:null,down:false,last:null,n:0});
+  if(!ENG.p){const token=S.token,mine=()=>ENG.token===token;
+    const p=ENG.p=api('/v1/engine',{bg:ENG.n>0}).then((st)=>{if(mine()){ENG.down=false;ENG.last=st}return st},(e)=>{if(e instanceof Expired)throw e;
+      if(mine()){ENG.down=!(e&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429);if(ENG.down){if(ENG.p===p)ENG.p=null}else ENG.last=null}return null})}
   return ENG.p}
 const engineStale=()=>{ENG.p=null};
+/** What the page knows of the emergency stop: this answer, or the last one of this session while the engine does not answer. */
+const stopKnown=(st)=>st||(ENG.down?ENG.last:null);
+/** Asks the engine for the frame of the page (its chip, the stop button, the banner); without an answer it asks again by
+ *  itself, after 5 seconds, then 10, up to a minute (in the background: that does not keep the session open). */
+function engineLook(){clearTimeout(ENG.t);engineStatus().then((st)=>{if(!S)return;stopBar(st);
+  if(ENG.down){ENG.t=setTimeout(engineLook,Math.min(60000,5000*2**ENG.n));ENG.n++}else{ENG.n=0;engineChip(!!st)}},()=>{})}
 // The company switcher's workspace line says the engine is there (test money), and in its title what that means.
 // The footer's one line: the engine's own when it runs (it pays, on a stand-in bank), else the demo company's (jury review,
 // 13 Nov), else the console's.
@@ -975,12 +954,19 @@ function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mai
 // 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice that comes in by e-mail pops up on
 // whatever page is open, a card with its amount that opens it. A quiet look at the engine's events every 20 s while the
 // page is visible and signed in; the first look only notes where the events stand, so nothing old pops up.
-const MAILW={seq:null,timer:null};
+// 22 Dec 2026: only once this session's engine answered (engineStatus), not on ENG_ON, which a view assumes while it opens:
+// a guest of the demo company has no engine, and the look got a 404. Another company starts from the beginning; a renewed session of the same one goes on.
+const MAILW={of:null,seq:null,timer:null,wait:[]};
+// 22 Dec 2026 (the pilot walk): a practice invoice was made here, on purpose, so no card says it came; and no card covers a payment while someone
+// reads or signs it: it waits until they are on another page.
+const mailNew=(e)=>e.event==='ap.received'&&!!e.fields&&e.fields.source==='email'&&!e.fields.practice&&/^AP-\d{1,8}$/.test(String(e.subject||''));
+const mailQuiet=()=>/^#\/(?:invoices\/AP-|approvals)/.test(location.hash);
 function mailWatch(){if(MAILW.timer)return;
-  const look=async()=>{let seq=MAILW.seq??0;const fresh=[];
+  const look=async()=>{const token=S.token;if(!await engineStatus()||!S||S.token!==token)return;const of=S.slug||token;if(MAILW.of!==of){MAILW.of=of;MAILW.seq=null;MAILW.wait=[]}
+    let seq=MAILW.seq??0;const fresh=[];
     for(let i=0;i<20;i++){const r=await api('/v1/engine/events?after='+seq+'&limit=200',{bg:true});const items=r.items||[];const next=Number(r.next)||0;fresh.push(...items);const moved=next>seq;if(moved)seq=next;if(items.length<200||!moved)break}
-    const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
-    for(const e of fresh)if(e.event==='ap.received'&&e.fields&&e.fields.source==='email'&&/^AP-\d{1,8}$/.test(String(e.subject||'')))mailPop(e)};
+    if(!S||S.token!==token)return;const first=MAILW.seq===null;MAILW.seq=seq;if(first)return;
+    MAILW.wait.push(...fresh.filter(mailNew));if(MAILW.wait.length&&!mailQuiet())MAILW.wait.splice(0).slice(-3).forEach(mailPop)};
   const tick=async()=>{MAILW.timer=setTimeout(tick,20000);if(!S||!ENG_ON||document.visibilityState==='hidden')return;try{await look()}catch(e){/* asked again on the next tick */}};
   MAILW.timer=setTimeout(tick,1500)}
 function mailPop(e){const box=document.getElementById('mailpops')||document.body.appendChild(Object.assign(el('div','mailpops'),{id:'mailpops'}));
@@ -1052,6 +1038,9 @@ function uploadRow(o){
   const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
   const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
+  // After it is filed: the lists read the cloud's copy, which a sync feeds. The clerk may not ask for one, and the upload's
+  // own answer did it (r). Filed stays filed: a sync that fails is said beside it.
+  const fed=async(r)=>{if(!(ME&&ME.scopes||[]).includes('admin'))return r;try{return await engineCall('/v1/engine/sync',{method:'POST'})}catch(e){if(e instanceof Expired)throw e;return {error:e.message}}};
   const busy=(on)=>{up.disabled=on;up.textContent=on?t('cs.eng.uploading'):t('cs.eng.upload')};
   async function send(fs){
     if(!fs.length||up.disabled)return;
@@ -1069,8 +1058,7 @@ function uploadRow(o){
       const inv=r.invoice&&r.invoice.id?r.invoice:null;
       const open=()=>{const a=el('a','',t('cs.eng.open_invoice'));a.href='#/invoices/'+encodeURIComponent(inv.id);return a};
       if(r.kind==='duplicate_document'){said.replaceChildren(el('p','note-info',[t('cs.eng.duplicate'),inv?' ':null,inv?open():null]));return}
-      // The upload filed it in the engine; the list reads the cloud's copy, which the engine feeds on a sync.
-      const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();
+      const s=await fed(r);engineStale();
       await o.filed();
       said.replaceChildren(note(inv?t('cs.eng.filed',{id:inv.id}):t('cs.eng.filed_other'),'ok'));
       if(s&&s.error)said.append(note(s.error,'bad'));
@@ -1078,14 +1066,14 @@ function uploadRow(o){
     finally{busy(false)}
   }
   async function sendMany(fs){
-    busy(true);said.replaceChildren();let filed=0,dup=0;const bad=[];
+    busy(true);said.replaceChildren();let filed=0,dup=0,last=null;const bad=[];
     try{
       for(const [n,f] of fs.entries()){up.textContent=t('cs.eng.batch_busy',{n:n+1,of:fs.length});
         const name=String(f.name||'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,200)||'upload',mime=fileType(f);
         if(!mime||f.size>ENG_MAX||!f.size){bad.push(name+': '+(!mime?t('cs.eng.wrong_type'):f.size>ENG_MAX?t('cs.eng.too_big'):t('cs.eng.unreadable')));continue}
-        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else filed++}
+        try{const base64=await readBase64(f);const r=await engineCall('/v1/engine/documents',{method:'POST',body:{filename:name,mime,base64}});if(r.kind==='duplicate_document')dup++;else{filed++;last=r}}
         catch(e){if(e instanceof Expired)throw e;bad.push(name+': '+(e&&e.message?e.message:''))}}
-      if(filed){const s=await engineCall('/v1/engine/sync',{method:'POST'});engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
+      if(filed){const s=await fed(last);engineStale();await o.filed();if(s&&s.error)bad.push(s.error)}
       said.replaceChildren(note(t('cs.eng.batch_done',{n:filed,d:dup,b:bad.length}),filed?'ok':'info'),...bad.slice(0,10).map((x)=>note(x,'bad')));
     }catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}
     finally{busy(false)}
@@ -1101,33 +1089,40 @@ function uploadRow(o){
 // Why, in two or three words with an icon; the whole finding stays in the row's title and on the invoice's page.
 function why(i){const fs=i.findings||[];const f=fs.filter(x=>x.level!=='warn')[0]||fs[0];const full=f?cap(finding(f)):'';
   if(i.status==='paid')return ['circle-check',i.paid_at?t('cs.w.paid',{date:day(i.paid_at)}):t('paid'),''];if(i.status==='ready')return ['circle-check',t('cs.w.ready'),t('all_checks_passed')];
+  if(i.own_bank)return [OB_IC[i.own_bank.state]||'file-text',obState(i.own_bank),obSays(i.own_bank)[0][0]];
   if(i.status==='waiting_cfo')return ['scan-face',t('cs.w.phone'),t('cs.why_on_phone')];if(i.status==='rejected')return ['circle-minus',t('cs.w.rejected'),full];
   if(i.status==='needs_vendor')return ['clock',t('cs.w.vendor'),full];if(i.status==='blocked')return ['octagon-x',f?tk('cs.w.f.'+f.code,t('cs.w.blocked')):t('cs.w.blocked'),full];
   return ['triangle-alert',f?tk('cs.w.f.'+f.code,t('cs.w.review')):t('cs.w.review'),full]}
 const rowHead=()=>el('div','row th',[el('span','',t('supplier')),el('span','',t('invoice')),el('span','',t('due')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('why')),el('span','')]);
+// Where a payment somebody decided on stands (GET /v1/home stands): the list calls those waiting_cfo too, and a signed one
+// does not wait for a signature. Read with the list; an invoice not in it waits, as its status says.
+let STANDS={};
+const readStands=async(items)=>{STANDS=items.some((i)=>i.status==='waiting_cfo')?((await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}))||{}).stands||{}:{}};
+const standChip=(s)=>el('span','st',[ic(['blocked','unfinished'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
 function invoiceRow(i){
   const a=el('a','row s-'+String(i.status||'').replace(/[^a-z_]/g,''));a.href='#/invoices/'+encodeURIComponent(i.id);
   const sup=el('span','sup',[av(i.vendor),el('span','sn',i.vendor||t('unknown_supplier'))]);sup.title=i.vendor||'';
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
-  const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status);
-  const w=why(i);const wy=el('span','why',[ic(w[0]),el('span','',w[1])]);wy.title=w[2]||w[1];
-  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[el('span','c',cur(i.currency)),'\u00a0'+(amount(i.total)||'–')]),el('span','stc',[chip(i.status,i.status_words)]),wy);
+  const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
+  // The status said it already for these: a reason stands only where it adds one.
+  const w=why(i);const wy=el('span','why',['ready','waiting_cfo','paid','bank_file'].includes(i.status)?'':['needs_review','needs_vendor','blocked'].includes(i.status)?heldWhy(i):w[1]);wy.title=w[2]||w[1];
+  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[i.status==='waiting_cfo'&&STANDS[i.id]&&!i.own_bank?standChip(STANDS[i.id]):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 // Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list.
 let BOOKED={};
-const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','rejected','blocked'].includes(i.status)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
+const FILTERS=[['all',t('filter.all'),()=>true],['open',t('cs.filter.open'),(i)=>!['paid','rejected','blocked'].includes(i.status)],['act',t('filter.act'),(i)=>['ready','needs_review','needs_vendor'].includes(i.status)],['waiting_cfo',t('filter.waiting_cfo'),(i)=>i.status==='waiting_cfo'],['held','',(i)=>['needs_review','needs_vendor','blocked'].includes(i.status)],['ready','',(i)=>i.status==='ready'],['bank_file','',(i)=>i.status==='bank_file'],['paid',t('filter.paid'),(i)=>i.status==='paid'],['booked',t('cs.filter.booked'),(i)=>!!(BOOKED[i.id]&&BOOKED[i.id].length)],['blocked',t('filter.blocked'),(i)=>i.status==='blocked'],['rejected',t('filter.rejected'),(i)=>i.status==='rejected']];
 async function invoicesView(q,embed){
-  if(!embed)title(t('nav.invoices'));
+  const live=running();if(!embed)title(t('nav.invoices'));
   // Which invoices the ledger books, for the Booked filter (read with the list since Invoices is its own tab again, 14 Nov).
   try{BOOKED=(await api('/v1/books/bookings')).bookings||{}}catch(e){if(e instanceof Expired)throw e;BOOKED={}}
-  // With an engine: the panel "At work" for everyone, the upload for who may manage the company (an owner).
-  const eng=await engineStatus();const write=!!eng&&(await me()).scopes.includes('admin');
+  // With an engine: the panel "At work" for everyone, the upload for who may upload (an owner, the AP clerk).
+  const eng=await engineStatus();const mine=await me();const may=eng?mine.scopes:[],write=may.includes('admin'),files=write||may.includes('ap');if(!live())return;
   // Pay selected (12 Dec 2026): who files payments (an owner) ticks ready invoices, and one batch over them goes to the
   // same route as Pay all ready (POST /v1/engine/batch). It bypasses nothing: each invoice is planned as on its own, the
   // batch waits for one passkey signature over every line's exact terms (the CFO's), and the panel says what the batch
   // did with each invoice it was given.
   const SEL=new Set(),canSel=write,BATCH_MAX=20;const selBar=el('div','selbar');selBar.hidden=true;const selOut=el('div','selout');selOut.setAttribute('role','status');
-  let all=[];let cursor=null;let filter=q&&FILTERS.some(f=>f[0]===q.get('f'))?q.get('f'):'all';
+  const wrap=el('section','section ilist');let all=[];let cursor=null;let filter=q&&FILTERS.some(f=>f[0]===q.get('f'))?q.get('f'):'all';
   // Search, sort and filters (12 Dec 2026; ./invoiceList.ts): over the invoices read so far ("Load more" reads on).
   // The status filter is the chips; totals per currency of what is shown, and a converted total only at a rate Purser
   // recorded (GET /v1/treasury, the FX advisor's conversions), named with its time; never a rate of its own.
@@ -1140,16 +1135,19 @@ async function invoicesView(q,embed){
   for(const v of ['filed','date_desc','date_asc','amount_desc','amount_asc','due_asc','due_desc']){const o=el('option','',t('cs.il.sort.'+v));o.value=v;qSort.append(o)}
   qSort.onchange=()=>{const v=qSort.value;if(v==='filed'){Q.sort='';Q.dir='desc'}else{const [k,d]=v.split('_');Q.sort=k;Q.dir=d}draw()};
   const qClear=btn(t('cs.il.clear'),'','x');qClear.onclick=()=>{Object.assign(Q,{text:'',supplier:'',from:'',to:'',sort:'',dir:'desc'});qText.value='';qSup.value='';qFrom.value='';qTo.value='';qSort.value='filed';draw()};
-  const tools=el('div','ilist-tools',[qText,qSup,el('label','ilist-d',[el('span','sub',t('cs.il.from')),qFrom]),el('label','ilist-d',[el('span','sub',t('cs.il.to')),qTo]),qSort,qClear]);
+  // On a phone the list comes first: the filters stand behind one button, which says how many are on.
+  const qMore=btn(t('cs.il.filter'),'il-more','sliders-horizontal');qMore.setAttribute('aria-expanded','false');qMore.onclick=()=>qMore.setAttribute('aria-expanded',String(wrap.classList.toggle('il-open')));
+  const filterCount=()=>{const n=[filter!=='all',Q.supplier,Q.from,Q.to,Q.sort].filter(Boolean).length;qMore.lastChild.textContent=n?t('cs.il.filter_n',{n}):t('cs.il.filter')};
+  const tools=el('div','ilist-tools',[qText,qMore,qSup,el('label','ilist-d',[el('span','sub',t('cs.il.from')),qFrom]),el('label','ilist-d',[el('span','sub',t('cs.il.to')),qTo]),qSort,qClear]);
   const totals=el('div','ilist-tot');totals.setAttribute('aria-live','polite');
   function drawSuppliers(){const want=qSup.value;const names=invoiceSuppliers(all);qSup.replaceChildren(el('option','',t('cs.il.supplier_all')),...names.map((n)=>{const o=el('option','',n);o.value=n;return o}));qSup.firstChild.value='';qSup.value=names.includes(want)?want:'';Q.supplier=qSup.value}
   async function rates(){if(FXR)return FXR;try{const tr=await api('/v1/treasury');FXR=(tr&&tr.treasury&&tr.treasury.fx&&tr.treasury.fx.proposals)||[]}catch(e){if(e instanceof Expired)throw e;FXR=[]}return FXR}
   function drawTotals(shown){const ct=currencyTotals(shown);if(!ct.rows.length){totals.replaceChildren();return}
-    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',cur(r[0])+'\u00a0'+cents(r[1])))]);
+    const line=el('p','',[el('span','sub',t('cs.il.totals',{n:shown.length})),...ct.rows.map((r)=>el('b','num',mc(r[0],r[1])))]);
     totals.replaceChildren(line,...(ct.skipped?[el('p','sub',t('cs.il.skipped',{n:ct.skipped}))]:[]));
     if(ct.rows.length<2)return;
     rates().then((fx)=>{if(!totals.isConnected||totals.firstChild!==line)return;const cv=convertedTotal(ct.rows,fx);if(!cv)return;
-      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',cur(cv.target)+'\u00a0'+cents(cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
+      totals.append(cv.ok?el('p','ilist-cv',[el('b','num',mc(cv.target,cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
         :el('p','sub',t('cs.il.no_rate',{missing:cv.missing.join(', '),target:cv.target})))},()=>undefined)}
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
   // Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
@@ -1157,22 +1155,23 @@ async function invoicesView(q,embed){
   // Amounts only when every invoice is in one currency; counts otherwise.
   const sum=el('div','isum');
   function drawSum(){const C=(all[0]||{}).currency,same=all.every((i)=>i.currency===C);
-    const g=[['waiting_cfo','v'],['act','a'],['paid','p'],['blocked','r']].map(([k,c])=>{const xs=all.filter(k==='blocked'?(i)=>['blocked','rejected'].includes(i.status):FILTERS.find((f)=>f[0]===k)[2]);return {k,c,n:xs.length,v:xs.reduce((n,i)=>n+toCents(i.total),0)}}).filter((x)=>x.c!=='r'||x.n);
-    const tot=same?g.reduce((n,x)=>n+x.v,0):0,sb=el('div','isb');sb.setAttribute('aria-hidden','true');
+    const g=[['waiting_cfo','v'],['act','a'],['paid','p'],['blocked','r']].map(([k,c])=>{const xs=all.filter(k==='blocked'?(i)=>['blocked','rejected'].includes(i.status):FILTERS.find((f)=>f[0]===k)[2]);return {k,c,n:xs.length,v:xs.reduce((n,i)=>n+inC(i),0)}}).filter((x)=>x.c!=='r'||x.n);
+    const tot=same?g.reduce((n,x)=>n+Math.max(0,x.v),0):0,sb=el('div','isb');sb.setAttribute('aria-hidden','true');
     for(const x of g)if(x.v>0&&tot){const s=el('span',x.c);s.style.width=(x.v/tot*100).toFixed(2)+'%';sb.append(s)}
-    sum.replaceChildren(...g.map((x)=>{const b=el('button','isc '+x.c,[el('span','isl',[el('i',''),x.c==='r'?t('cs.dash.inv_stopped'):FILTERS.find((f)=>f[0]===x.k)[1],el('span','isn',String(x.n))]),el('b','num',same?cur(C)+' '+cents(x.v):String(x.n))]);b.type='button';
+    sum.replaceChildren(...g.map((x)=>{const b=el('button','isc '+x.c,[el('span','isl',[el('i',''),x.c==='r'?t('cs.dash.inv_stopped'):FILTERS.find((f)=>f[0]===x.k)[1],el('span','isn',String(x.n))]),el('b','num',same?mc(C,x.v):String(x.n))]);b.type='button';
       b.setAttribute('aria-pressed',String(filter===x.k));b.onclick=()=>{filter=x.c==='r'&&!all.some((i)=>i.status==='blocked')?'rejected':x.k;draw()};return b}),sb)}
   function draw(){
     bar.querySelectorAll('.chip').forEach(c=>c.remove());
-    for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;if(k!=='all'&&!n&&k!=='act')continue;const b=el('button','chip',[label,' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
+    for(const [k,label,fn] of FILTERS){const n=all.filter(fn).length;// To sign, held, ready, paid and rejected add up to all; the older groups open where a link names them.
+      if(k!=='all'&&!n||['act','blocked','open'].includes(k)&&filter!==k)continue;const b=el('button','chip',[label||td('f_'+k),' ',el('b','',String(n))]);b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.onclick=()=>{filter=k;draw()};bar.append(b)}
     list.replaceChildren();
-    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),write?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
+    if(!all.length){sum.replaceChildren();list.append(stateBox('none','inbox',t('no_invoices_yet'),agClosed(mine)?agw('g_after'):files?t('cs.eng.empty_sub'):t('cs.invoices_empty_sub')));return}
     if(!embed)drawSum();
     const byStatus=all.filter(FILTERS.find(f=>f[0]===filter)[2]);
     const shown=invoiceQuery(Q.sort?byStatus:byStatus.slice().reverse(),Q);
     // A tick on an invoice the search or a filter now hides is taken off: Pay selected pays only what is in view.
     if(SEL.size){const seen=new Set(shown.map((i)=>i.id));for(const id of [...SEL])if(!seen.has(id))SEL.delete(id)}
-    drawTotals(shown);
+    drawTotals(shown);filterCount();
     list.classList.toggle('selectable',canSel);
     list.append(canSel?selHead(shown):rowHead());if(!shown.length)list.append(stateBox('none','inbox',t('nothing_here'),t('no_invoice_in_state')));
     for(const i of shown)list.append(canSel?selRow(i):invoiceRow(i));
@@ -1192,10 +1191,11 @@ async function invoicesView(q,embed){
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
   // What the batch did with each invoice it was given: in it (its line's proposal, then its status once signed), or
   // not, with the engine's reason.
-  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
+  // Who is paid and how much: from the batch's signed lines; the list's own figures only for an invoice that is not in it.
+  function batchTable(ids,r,st){const by=new Map(all.map((i)=>[i.id,i])),cd=r.proposal&&factsIn(r.proposal).batch_card,line=new Map(((cd&&cd.lines)||[]).map((l)=>[l.id,l])),plan=new Map((r.planned||[]).map((x)=>[x.id,x])),why=new Map((r.not_planned||[]).map((x)=>[x.id,x.reason]));
     const tb=el('tbody','');
-    for(const id of ids){const i=by.get(id)||{},x=plan.get(id);
-      tb.append(el('tr','',[el('td','',[el('b','',i.vendor||id),el('span','sub',' '+(i.invoice_no||id))]),el('td','num',i.total?cur(i.currency)+'\u00a0'+amount(i.total):'–'),
+    for(const id of ids){const i=by.get(id)||{},x=plan.get(id),l=x&&line.get(x.proposal_id);
+      tb.append(el('tr','',[el('td','',[el('b','',l?l.payee:i.vendor||id),el('span','sub',' '+((l&&l.invoice_no)||i.invoice_no||id))]),el('td','num',l?l.amount:!x&&i.total?maI(i):'–'),
         el('td','',x?[el('span','pill',t('cs.sel.in_batch')),' ',el('code','idc',x.proposal_id)]:[el('span','pill warn',t('cs.sel.not_in'))]),
         el('td','',x?(st&&st[id]?tk('cs.sel.st.'+st[id],st[id]):t('cs.sel.waits_short')):(why.get(id)||''))]))}
     return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
@@ -1205,38 +1205,36 @@ async function invoicesView(q,embed){
     const p=r.proposal;SEL.clear();draw();
     // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
     const signer=((await me()).scopes||[]).includes('approve');const sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
-    const panel=el('div','card panel selpanel');
-    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st),...(st?[]:[sign?el('div','acts',[sign]):note(t('cs.sel.waits'),'info')]));
+    const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!(r.planned||[]).some((y)=>y.id===x));
+    const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]
+      :batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
     if(sign)sign.onclick=async()=>{sign.disabled=true;
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
-        show(st,[note(a.message,a.status==='approved'?'ok':'bad')]);AWX.p=null;await reload()}
+        const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
       catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
-  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
+  async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;await readStands(all.concat(p.items));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
   more.onclick=()=>page();
   // The first page again, drawn once it has come (no empty list in between); one reload at a time, and one more if asked meanwhile.
   let reloading=null,again=false;
   function reload(){if(reloading){again=true;return reloading}
-    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');all=p.items;cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}while(again)}
+    reloading=(async()=>{try{do{again=false;gen++;const p=await api('/v1/invoices?limit=200');await readStands(p.items);all=p.items;cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}while(again)}
       catch(e){if(!(e instanceof Expired))list.before(note(e.message,'bad'))}finally{reloading=null}})();
     return reloading}
   // The call-backs of new or changed supplier accounts (X-PLAN-062): one link away, for who works them.
   const cbLink=eng&&!(ME&&ME.demo)&&((ME&&ME.scopes)||[]).some((s)=>CB_WORK.includes(s))?(()=>{const a=el('a','btn',[ic('shield-check'),t('cs.cb.open_link')]);a.href='#/callbacks';return a})():null;
-  const nodes=[embed?null:head(t('nav.invoices'),write?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),write?uploadRow({filed:reload}):null,write?awxBar({reload}):null,eng?workPanel():null,el('section','section',[bar,sum,tools,totals,selBar,selOut,list,more])].filter(Boolean);
+  wrap.append(tools,bar,sum,totals,selBar,selOut,list,more);
+  const nodes=[embed?null:head(t('nav.invoices'),files?t('cs.eng.invoices_lede'):ME&&ME.demo?t('cs.demo.invoices_lede'):t('cs.invoices_lede'),cbLink?[cbLink]:null),agClosed(mine)?note(agGate(mine,'g_page'),'warn'):null,files?uploadRow({filed:reload}):null,wrap,
+    // The company's test bank and what the engine is doing, after the invoices: the list is what someone opens this page for.
+    write?awxBar({reload}):null,eng?workPanel():null].filter(Boolean);
   if(embed)embed.replaceChildren(...nodes);else view().replaceChildren(...nodes);
   // An invoice that arrived, was paid or was filed in the archive: the list is read again.
   if(eng)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='ap.received'||e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))reload()};
   await page();
 }
 const RES={block:['octagon-x',t('res.block')],review:['triangle-alert',t('res.review')],wait:['clock',t('res.wait')],warn:['triangle-alert',t('res.warn')]};
-// The invoice's head (who, its status chip, the amount, when it is due or was paid) and its timeline, from the read model.
-function detailTop(i){
-  const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status);
-  return el('div','dhead',[el('div','who',[el('h1','',i.vendor||t('unknown_supplier')),el('div','meta',[chip(i.status,i.status_words),el('span','',t('dt.invoice',{no:i.invoice_no||t('no_number')})),el('span','','·'),el('span','',i.id),el('span','','·'),el('span','',t('cs.received_on',{date:day(i.received_at)}))])]),
-    el('div','money',[el('div','big',[el('small','',cur(i.currency)),'\u00a0'+(amount(i.total)||'–')]),el('div','when',i.status==='paid'&&i.paid_at?t('paid_on',{date:day(i.paid_at)}):i.due_date?t(late?'dt.was_due':'dt.due',{date:day(i.due_date)}):t('dt.no_due'))])])}
-
 // --- The proof on a paid invoice (engine only): paid, booked, archived, each from what the read model and the archive say --
 // Every page of a list route (limit 200, its cursor), so nothing is missed on a busy company.
 async function everyPage(path){let out=[],cursor=null;for(let n=0;n<50;n++){const r=await api(path+(path.includes('?')?'&':'?')+'limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));out=out.concat(r.items||[]);cursor=r.next_cursor;if(!cursor)break}return out}
@@ -1279,14 +1277,14 @@ function proofCard(i0){
     if(byId.length)return byId.pop();
     const sure=same.filter((x)=>x.status==='PAID'&&x.currency===i.currency&&toCents(x.amount)===toCents(i.total));
     return sure.length===1?sure[0]:null}
-  function paid(i,ps,txs){
+  function paid(i,ps,txs,bank){
     if(ps.e)return block('paid wait','clock',t('cs.eng.paid_h'),'',[failed(ps.e)]);
     const p=paymentOf(i,ps,txs);
     if(!p)return waiting('paid',t('cs.eng.paid_h'),t('cs.eng.paid_wait'));
     const tx=txs.v?txs.v.find((x)=>x.id==='transfer:'+p.id):null;
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
-    const b=block('paid','circle-check',t('cs.eng.paid_h'),t('cs.eng.paid_line',{money:ma(p.currency,p.amount),date:day(p.updated_at)}),[]);
-    b.firstChild.append(el('span','pill ok',String(p.status||'')),el('span','pill warn',AWX_ON?aw('test_money'):t('cs.eng.test_bank')));
+    // "Paid" is said once; another answer from the bank is said in its own words.
+    const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
     b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
@@ -1307,7 +1305,7 @@ function proofCard(i0){
     const even=Object.keys({...dr,...cr}).every((c)=>(dr[c]||0)===(cr[c]||0));
     const tb=el('tbody','');
     for(const e of mine){const h=el('td','','#'+e.entry_id+' · '+day(e.posting_date)+' · '+data('journal',e.description||''));h.colSpan=3;tb.append(el('tr','en',[h]));
-      for(const l of e.lines||[])tb.append(el('tr','ln',[el('td','',l.account+(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')),el('td','r',l.debit_cents?cur(l.currency)+' '+cents(l.debit_cents):''),el('td','r',l.credit_cents?cur(l.currency)+' '+cents(l.credit_cents):'')]))}
+      for(const l of e.lines||[])tb.append(el('tr','ln',[el('td','',l.account+(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')),el('td','r',l.debit_cents?mc(l.currency,l.debit_cents):''),el('td','r',l.credit_cents?mc(l.currency,l.credit_cents):'')]))}
     const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.eng.account')),el('th','r',t('cs.debit')),el('th','r',t('cs.credit'))])]),tb]);
     // The head of the ledger chain: the newest entry's own hash, as the read model holds it (a session may not ask /v1/sync/state).
     const head=es.v[es.v.length-1];
@@ -1326,11 +1324,11 @@ function proofCard(i0){
   // One read at a time; one more if asked meanwhile.
   let busy=null,more=false,inv=i0,seen='';
   async function load(){
-    const [ps,txs,es,vs]=await Promise.all([get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail=airwallex_transfer')),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
+    const [bank,ps,txs,es,vs]=await Promise.all([awxView(true).then((v)=>bankOf(v,inv.id)),get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail=airwallex_transfer')),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
     if(seen&&!box.isConnected)return;
     // Drawn again only when an answer changed, so an open fold or file stays open while the engine carries on.
-    const sig=JSON.stringify([inv.status,inv.invoice_no,inv.vendor,inv.doc_sha256,ps,txs,es,vs]);if(sig===seen)return;seen=sig;
-    box.replaceChildren(el('h2','',t('cs.eng.proof_h')),paid(inv,ps,txs),booked(inv,ps,txs,es),archived(inv,vs))}
+    const sig=JSON.stringify([inv.status,inv.invoice_no,inv.vendor,inv.doc_sha256,bank,ps,txs,es,vs]);if(sig===seen)return;seen=sig;
+    box.replaceChildren(el('h2','',t('cs.eng.proof_h')),paid(inv,ps,txs,bank),booked(inv,ps,txs,es),archived(inv,vs))}
   box.refresh=(j)=>{if(j)inv=j;if(busy){more=true;return busy}
     busy=(async()=>{try{do{more=false;await load()}while(more)}catch(e){if(!(e instanceof Expired))box.append(note(e.message,'bad'))}finally{busy=null}})();return busy};
   box.refresh();
@@ -1355,7 +1353,8 @@ async function approvalPasskey(add){
   // PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg.
   const made=await spcCreate({rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
     pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
-    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()});
+    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()})
+    .catch((e)=>{throw e&&e.name==='InvalidStateError'?new Error(t('cs.eng.key_here')):e});
   const body={code:s.code,credential:registrationOf(made)};
   let r;
   try{r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body})}
@@ -1370,7 +1369,8 @@ async function approvalPasskey(add){
       // Else a second owner signs in-place with their own Purser passkey.
       if(!confirm(t('cs.eng.cosign_q')))throw new Error(t('cs.eng.endorse_needed'));
       const o=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,userVerification:'required',timeout:120000}});
-      r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{cosign:{credential_id:b64u(o.rawId),assertion:assertionOf(o)}})});
+      r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{cosign:{credential_id:b64u(o.rawId),assertion:assertionOf(o)}})})
+        .catch((x)=>{throw x&&(x.code==='endorsement_refused'||x.status===403)?new Error(t('cs.eng.endorse_needed')):x});
     }
   }
   engineStale();
@@ -1380,7 +1380,8 @@ async function approvalPasskey(add){
   return Object.assign({},r||{},{pq})}
 // What the person is told once their new approval key is in: at once, or after its cooling-off (a /try test company: none, labelled).
 const keyNote=(r)=>el('div','',[r&&r.cooling_until?note(t('cs.eng.cooling',{when:stamp(r.cooling_until)}),'warn'):r&&r.cooling_note?note(r.cooling_note,'warn'):note(t('cs.eng.set_up'),'ok'),
-  r&&r.pq?note(r.pq.kind==='hybrid'?t('cs.pq.made_hybrid'):t('cs.pq.made_classical')+(r.pq.why?' '+r.pq.why:''),r.pq.kind==='hybrid'?'ok':'warn'):null,pqOffer()].filter(Boolean));
+  // A key without the second signature is said under "About this signature" (./consoleSignCard.ts).
+  r&&r.pq&&r.pq.kind==='hybrid'?note(t('cs.pq.made_hybrid'),'ok'):null,pqOffer()].filter(Boolean));
 // The engine's own view of the invoice (o.inv, from GET /v1/engine/invoices) decides what the card offers; o.write: an owner;
 // o.moved(): the read model is read again. Nothing shows as done before its answer is in: the one button is off and says
 // it is working while a request or a passkey prompt is open; a cancelled prompt leaves the card as it was.
@@ -1392,44 +1393,74 @@ function payCard(o){
   if(['paid','rejected'].includes(i.status))return null;
   const box=el('section','card panel pay');box.id='pay';
   const said=el('div','');said.setAttribute('role','status');
-  const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),...kids.filter(Boolean));
+  // The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign.
+  let seal=null;const sealOf=(p)=>{if(!seal||seal.dataset.sha!==p.terms_sha256){seal=paySeal(p.terms_sha256,o.approve&&p.status==='PENDING_APPROVAL'?payKeys(eng):null);seal.dataset.sha=p.terms_sha256;seal.to(sealStateOf(p,myIds()))}
+    const by=p.cosigned_by||[];seal.so(by.length>0,by.some((k)=>myIds().includes(k)));return seal};
+  const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
+  // A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it.
+  o.strays=obStrays().fill(i.unmatched_lines);
+  const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),o.strays,...kids.filter(Boolean));
+  // A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first.
+  const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const fs=p.facts||[];return [...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(p.second_key.message,'warn'):null,awxBankNote(i.id),factsDl(fs.slice(0,4)),
-    fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
+  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
+    fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null])]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
-  // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
-  const cancelBtn=(p)=>{const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/cancel',{method:'POST'});draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
+  // Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch.
+  const admin=()=>((ME&&ME.scopes)||[]).includes('admin');
+  const decided=(q,batch)=>({draw,said,foot:()=>[bankLine(q)],file:fileOf,approve:o.approve,admin:admin(),batch,above:!batch,moved:o.moved});
+  const cancelBtn=(p)=>decidedParts(p,decided(p)).cancel();
+  const signedBefore=async(p)=>{const q=p.batch?(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.batch))).proposal:p,ran=q.status!=='APPROVED';
+    // A batch that ran and left this line unpaid: the line stands alone, is not run again by itself, and is cancelled here.
+    return ran?{q:p,held:decidedCard(p,eng,decided(p))}:{q,held:decidedCard(q,eng,decided(q,!!p.batch))}};
+  // The engine says it (src/policy/practiceNow.ts): this one goes out at once, so no word here about a wait it does not have.
+  const noChannel=(p)=>p.practice_now?note(t('cs.eng.practice_now'),'info'):p.kind!=='policy_change'&&((eng&&eng.cancel_window)||{}).minutes>0&&eng.alert_channels===0?el('p','note-info',[t('cs.eng.no_channel')+' ',channelLink()]):null;
   function proposal(p){
-    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),cancelBtn(p),said,print(p)]);return}
+    o.strays.hidden=['PENDING_APPROVAL','APPROVED'].includes(p.status);
+    if(p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),said,bankLine(p),print(p)]);
+      signedBefore(p).then(({q,held})=>{if(held||!o.approve)return;const w=windowFor(eng,q.id);draw([w?goesNote(eng,w.not_before,goesAt(q,w.not_before)):null,...terms(p),decidedParts(q,decided(q)).cancel(),said,bankLine(p),print(p)])},(e)=>{if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))});return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
-    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,print(p)]);return}
-    if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),print(p)]);return}
+    if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([p.status==='PENDING_APPROVAL'?sealOf(p):null,fileOf(p),...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,bankLine(p),print(p)]);return}
+    if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),bankLine(p),print(p)]);return}
+    // What this page cannot show (no amount, no payee, a line of a batch) it does not ask anyone to sign (./batchCard.ts).
+    const unseen=noSign(p);if(unseen){draw([...terms(p),note(unseen,'bad'),bankLine(p),print(p)]);return}
     const mine=myKey();
-    // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in: the security key is next.
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
-    const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'primary','key-round'):btn(t('cs.eng.approve'),'primary','scan-face')):btn(t('cs.eng.setup'),'primary','key-round');
-    if(mine)act(b,()=>approve(p));
+    // A high-risk payment (src/policy/secondKey.ts) whose Face ID is in, and is this person's: their security key is next.
+    const keyNext=keyStep(p,myIds())==='mine';
+    const b=mine?(keyNext?btn(t('cs.eng.touch_key'),'sign','key-round'):btn(t('cs.eng.approve'),'sign','scan-face')):btn(t('cs.eng.setup'),'sign','key-round');
+    if(mine)act(b,async()=>{const z=sealOf(p),was=z.dataset.state;z.to('signing');
+      // Only a prompt or a request that failed before anything was stored leaves it signing: then it stands as it stood.
+      try{await approve(p)}finally{if(z.dataset.state==='signing')z.to(was)}});
     else act(b,async()=>{const r=await approvalPasskey();eng=await engineStatus();proposal(p);said.replaceChildren(keyNote(r))});
-    draw([...terms(p),o.ownerApproves?note(t('cs.eng.owner_approves')):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,
-      el('p','fine',t('cs.eng.signs')),whyFaceId(),mine&&!keyNext?spcLine(p,myAllow(eng,mine)):null,el('div','acts',[b,mine?trustedLink(p):null].filter(Boolean)),mine?el('p','fine',t('cs.eng.holder',{name:mine.label})):null,said,print(p)])}
-  // "Why Face ID?" (16 Dec 2026): a person who has never approved with a passkey can open, on the card itself, why this
-  // payment waits for them and what the signature covers; closed by default, so the terms stay first.
-  function whyFaceId(){const d=el('details','why-faceid',[el('summary','',[ic('info'),' ',t('cs.eng.why_h')]),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]);d.id='why-faceid';return d}
+    // Whatever a signer should know first stands above the button: what Purser warns about, a key that still cools off, the
+    // terms and the fold with the rest of them. What only explains is in one fold after it (./consoleSignCard.ts).
+    // Held as a possible copy (./consoleHolds.ts): the engine takes no signature on it (409 copy_held), so nobody is asked.
+    // The same for a bill its supplier collects itself (409 supplier_collects).
+    const twin=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held)),held=twin||!!p.supplier_collects;if(held)b.disabled=true;
+    // This person signed already and a second one signs next (four eyes): nothing more to press here.
+    if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
+    const needs=el('div','');
+    draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
+      el('div','acts',[b]),said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}
   async function approve(p){
     let c;
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
-    const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
+    const keyNext=keyStep(p,myIds())==='mine';
     const mine=myKey();
-    const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
+    if(keyNext&&!keyIds(p,eng).length){engineStale();eng=await engineStatus()}
+    const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
+    // Changed or cancelled while this page stood open (./consoleSignCard.ts): the card says how it is now, and only a new press signs.
+    const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
+    if(other){engineStale();eng=await engineStatus().catch(()=>eng);proposal(other);if(!said.isConnected)box.append(said);said.replaceChildren(note(changedWords(p,other,eng),'warn'));if(movedOn(p,other))await o.moved();return}
     // SPC (cloud/src/consoleSpc.ts) and the post-quantum leg (./pqHybridUi.ts) exclude each other: SPC's payment dialog
     // returns no PRF output, which the worker leg needs. A key with a worker leg signs through WebAuthn with PRF; SPC
     // stays for keys without one; the security key as before.
@@ -1444,23 +1475,36 @@ function payCard(o){
     const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body}),
       read:async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
       checking:(why)=>said.replaceChildren(note(why==='lost'?t('cs.eng.lost_check'):t('cs.eng.already_check'),'info'))});
+    const z=sealOf(p),st=sealAfter(x,p,myIds());if(st!=='signed')z.to(st,x.answer&&x.answer.terms_sha256);
+    if(!x.answer&&['cosigned','key'].includes(st)){said.replaceChildren();proposal(x.proposal);return}
     if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
       draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
     const r=x.answer;
     // One key of a high-risk payment: the page says why and asks for the other one.
-    if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
+    if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));sealOf(q.proposal).to(sealStateOf(q.proposal,myIds()));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
+    // The first of two people: their signature is stored, and the card says who is next, not that it was refused.
+    if(st==='cosigned'){proposal(Object.assign({},p,{cosigned_by:(p.cosigned_by||[]).concat(mine.credential_id)}));said.replaceChildren(note(r.message,'info'));return}
     // The engine's own words, for a refusal as for an approval.
     if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
-    if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
+    // Which signatures the seal draws is the engine's to say: the post-quantum rings only when that leg is bound to this payment.
+    const nt=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)).then((q)=>q.proposal&&q.proposal.signed_note,(e)=>{if(e instanceof Expired)throw e;return null});
+    sealOf(p).to('signed',null,noteSigs(nt));
+    engineStale();eng=await engineStatus();
+    if(r.cooldown_until&&decidedCard(Object.assign({},p,{status:'APPROVED'}),eng,decided(p))){await o.moved();return}
+    o.strays.hidden=false;
+    if(r.cooldown_until){draw([goesNote(eng,r.cooldown_until,goesAt(p,r.cooldown_until,true),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
+    // The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold.
     const s=r.settled||{};
-    draw([note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
+    draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
     await o.moved()}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable){
     const b=o.write?btn(t('cs.eng.pay'),'primary'):null;
     // Filed: the proposal shows; the engine then feeds the read model, so the head says what the engine says.
     if(b)act(b,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
-    draw([el('p','lead',t('cs.eng.ready')),b?el('div','acts',[b]):null,said])}
+    // Or as a file for the company's own bank: the same request with from, the same card after it.
+    const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
+    draw([el('p','lead',t('cs.eng.ready')),b?el('div','acts',[b]):null,other,said])}
   // Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
   // not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it.
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
@@ -1482,21 +1526,26 @@ async function drawPdf(src,box,name){
     if(box._pdf!==mine)return;
     if(buf.byteLength>PDF_MAX_BYTES){box.replaceChildren(el('p','wait',t('cs.too_large')));return}
     const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts');f.src='/pdfview';f.className='pdfframe';f.title=name||t('cs.invoice_drawn');f.setAttribute('referrerpolicy','no-referrer');
-    let sent=false;
+    // The frame gets the file once it is on screen: a browser stops the drawing of a frame nobody sees, and the frame
+    // gives up after 15 seconds, so a person who scrolled down later found "could not be drawn" (21 Dec 2026). Until it is
+    // drawn, and when it can't be, one short line stands here, never an empty box.
+    const wait=el('p','wait',t('drawing_document'));let ready=false,seen=false,sent=false;f.style.height='1px';
+    const send=()=>{if(!ready||!seen||sent||!f.contentWindow)return;sent=true;f.contentWindow.postMessage({type:'pdf',data:buf},'*',[buf])};
     const onMsg=(ev)=>{if(!f.isConnected){window.removeEventListener('message',onMsg);return}if(ev.source!==f.contentWindow||ev.origin!=='null')return;const d=ev.data||{};
-      if(d.type==='ready'&&!sent){sent=true;f.contentWindow.postMessage({type:'pdf',data:buf},'*',[buf])}
-      else if(d.type==='size'&&typeof d.h==='number')f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px';
+      if(d.type==='ready'){ready=true;send()}
+      else if(d.type==='size'&&typeof d.h==='number'){wait.remove();f.style.height=Math.max(120,Math.min(20000,Math.round(d.h)))+'px'}
       else if(d.type==='failed'){window.removeEventListener('message',onMsg);box.replaceChildren(el('p','wait',t('cs.not_drawn')))}};
     window.addEventListener('message',onMsg);
-    box.replaceChildren(f);
+    if(typeof IntersectionObserver==='function'){const io=new IntersectionObserver((es)=>{if(es.some((x)=>x.isIntersecting)){io.disconnect();seen=true;send()}});io.observe(wait)}else seen=true;
+    box.replaceChildren(wait,f);
   }catch(e){if(e instanceof Expired||box._pdf!==mine)return;box.replaceChildren(el('p','wait',t('cs.not_drawn')))}
 }
 
 // --- Transactions --------------------------------------------------------------------------------------------------
-const RAILS=[['',t('cs.every_rail')],...['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing'].map(k=>[k,t('tx.rail.'+k)])];
+const RAILS=[['',t('cs.every_rail')],...['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing','bank_file'].map(k=>[k,t('tx.rail.'+k)])];
 const RECS=[['',t('tx.every_state')],['matched',t('rec.matched')],['missing_booking',t('rec.missing_booking')],['missing_rail_record',t('cs.no_rail_record')],['amount_mismatch',t('cs.amounts_differ')]];
 async function transactionsView(q0){
-  title(t('nav.transactions'));
+  title(t('cs.nav.payments'));
   // A chart's link opens this list already filtered (a week, a day, a rail): the filters below show what is applied.
   const q=new URLSearchParams();const iso=/^\d{4}-\d{2}-\d{2}$/;
   if(q0&&q0.get){const r=q0.get('rail'),f=q0.get('from'),to=q0.get('to');if(r&&RAILS.some(([k])=>k&&k===r))q.set('rail',r);if(f&&iso.test(f))q.set('from',f);if(to&&iso.test(to))q.set('to',to)}
@@ -1508,7 +1557,7 @@ async function transactionsView(q0){
   const tiles=el('div','tiles');const list=el('div','card list');
   const railSel=sel(RAILS,'rail');railSel.value=q.get('rail')||'';from.value=q.get('from')||'';to.value=q.get('to')||'';
   const filters=el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)]);
-  view().replaceChildren(head(t('nav.transactions'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]));
+  view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]));
   async function load(){
     const [s,p]=await Promise.all([api('/v1/transactions/summary?'+q.toString()),api('/v1/transactions?limit=200&'+q.toString())]);
     const tot=s.totals||[];const inn={},out={},fee={};for(const t of tot){inn[t.currency]=Math.round(Number(t.in||0)*100);out[t.currency]=Math.round(Number(t.out||0)*100);if(t.fees)fee[t.currency]=Math.round(Number(t.fees)*100)}
@@ -1516,9 +1565,10 @@ async function transactionsView(q0){
       tile(t('tx.tile.unreconciled'),'shield-check',String(s.check.unreconciled),s.check.unreconciled?t('cs.x.look'):t('cs.x.all_match'),s.check.unreconciled?'alert':'calm'),
       tile(t('tx.tile.no_approval'),'octagon-x',String(s.check.without_approval.length),s.check.without_approval.length?t('cs.x.look'):t('cs.x.all_approved'),s.check.without_approval.length?'alert':'calm'));
     list.replaceChildren(el('div','trow th',[el('span','',t('date')),el('span','',t('what')),el('span','',t('rail')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('books')),el('span','')]));
-    if(!p.items.length)list.append(stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')));
+    if(!p.items.length){const go=el('a','btn',t('cs.tx_none_b'));go.href='#/invoices';
+      list.append(q.toString()?stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')):stateBox('none','arrow-left-right',t('cs.tx_none_h'),t('cs.tx_none'),[go]))}
     for(const r of p.items){const b=el('div','trow '+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
-      const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),'\u00a0'+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
+      const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),gap(r.currency)+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
       b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
         el('span','stx',[el('span','pill '+(r.moved?'ok':'bad'),data('status',r.status_words||r.status))]),el('span','',[el('span','pill '+(r.reconciliation==='matched'?'ok':r.reconciliation==='not_applicable'?'':'warn'),tk('rec.'+r.reconciliation,r.reconciliation_words||r.reconciliation))]),el('span',''));
       list.append(b)}
@@ -1561,7 +1611,7 @@ async function archiveView(){
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){
   title(t('cs.cb.title'));
   if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
@@ -1573,18 +1623,36 @@ async function callbacksView(_q,flash){
   const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
   // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
   const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
+  // No number from before the change: an owner puts one on file that they found themselves, with where. The engine
+  // asks again about one the bill or its mail prints, and refuses the bill or a mail as the place.
+  const owner=scopes.includes('admin')&&m.kind==='session';
+  const found=(w)=>{if(!owner)return el('p','sub',t('cs.cb.find_owner'));
+    const value=el('input','field');value.type='tel';value.maxLength=40;value.autocomplete='off';const where=el('input','field');where.maxLength=120;where.autocomplete='off';
+    const put=btn(t('cs.cb.found_add'),'primary','check');const ask=el('div','');ask.setAttribute('role','status');ask.setAttribute('aria-live','polite');
+    const send=async(printed)=>{put.disabled=true;ask.replaceChildren();
+      try{const r=await engineCall('/v1/engine/callbacks/accounts/'+encodeURIComponent(w.account_id)+'/phone',{method:'POST',body:Object.assign({value:value.value.trim(),where:where.value.trim()},printed?{printed:true}:{})});return callbacksView(null,[t('cs.cb.found_done',{id:r.contact.contact_id}),'ok'])}
+      catch(e){put.disabled=false;
+        // A number that the supplier's own bill prints: said first, and taken only when the owner says it again.
+        if(e&&e.code==='printed_on_bill'){const yes=btn(t('cs.cb.found_elsewhere'),'','check');yes.onclick=()=>send(true);ask.replaceChildren(note(t('cs.cb.printed_ask',{id:(e.body&&e.body.printed_on)||''}),'warn'),el('div','row2',[yes]));return}
+        fail(e)}};
+    put.onclick=()=>send(false);
+    return el('div','',[el('div','form2',[fld(t('cs.cb.found_value'),value),fld(t('cs.cb.found_where'),where)]),el('div','row2',[put]),ask])};
+  // The numbers a call could not reach: each may be tried again, by name.
+  const again=(w)=>(w.unreachable||[]).map((c)=>{const b=btn(t('cs.cb.again'),'','arrow-right');b.onclick=async()=>{b.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id,contact_id:c.contact_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){b.disabled=false;fail(e)}};
+    return el('div','',[el('p','',[t('cs.cb.not_reached')+' ',cbTel(c)]),el('div','row2',[b])])});
   if(!q.waiting.length)waiting.append(el('p','sub',t('cs.cb.waiting_none')));
   for(const w of q.waiting){
     const start=btn(t('cs.cb.start'),'primary','arrow-right');start.disabled=!w.contact;
     start.onclick=async()=>{start.disabled=true;try{const r=await engineCall('/v1/engine/callbacks/open',{method:'POST',body:{account:w.account_id}});return callbacksView(null,[t('cs.cb.started',{task:r.task.task_id}),'ok'])}catch(e){start.disabled=false;fail(e)}};
     waiting.append(el('div','cbrow',[el('h3','',w.vendor),dl([[t('cs.cb.account'),w.account,'mono'],[t('cs.cb.change'),(w.reason==='new_payee'?t('cs.cb.reason_new_payee'):t('cs.cb.reason_account_change'))+' · '+w.change_ref],[t('cs.cb.requested'),cbWhen(w.requested_at)]]),
-      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.contact?cbContact(w.contact):note(w.no_contact,'warn'),el('div','row2',[start])]))}
+      w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.by_email?note(t('cs.cb.by_email'),'warn'):null,
+      el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t(w.unreachable&&w.unreachable.length?'cs.cb.find_other':'cs.cb.find'),'warn'),...again(w),found(w)])]))}
   // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
   const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
   if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
   for(const k of q.tasks){
     const fs=el('fieldset','cbout',[el('legend','',t('cs.cb.outcome'))]);const name='cb-'+k.task_id;
-    for(const code of q.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
+    for(const code of k.outcomes){const r=el('input','');r.type='radio';r.name=name;r.value=code;r.id=name+'-'+code;const l=el('label','',tk('cs.cb.o.'+code,code));l.htmlFor=r.id;fs.append(el('div','radio',[r,l]))}
     const rec=btn(t('cs.cb.record'),'primary','scan-face');
     rec.onclick=async()=>{const pick=fs.querySelector('input:checked');if(!pick){fs.querySelector('input').focus();return}
       rec.disabled=true;
@@ -1593,14 +1661,14 @@ async function callbacksView(_q,flash){
         const r=await engineCall('/v1/engine/callbacks/'+encodeURIComponent(k.task_id)+'/outcome',{method:'POST',body:{outcome:st.outcome,recorded_at:st.recorded_at,credential:signedOf(c)}});
         engineStale();return callbacksView(null,[r.lifted?t('cs.cb.lifted'):t('cs.cb.recorded',{outcome:tk('cs.cb.o.'+st.outcome,st.outcome)}),r.lifted?'ok':'info'])}
       catch(e){rec.disabled=false;fail(e)}};
-    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),cbContact(k.contact),fs,el('div','row2',[rec])]))}
+    tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),k.contact&&k.contact.kind==='email'?note(t('cs.cb.email_only'),'warn'):null,cbContact(k.contact),fs,el('div','row2',[rec])]))}
   // Recorded: the latest outcomes, who and when.
   const done=q.done.length?el('section','card panel',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
   // The master data: what is on file, and (an owner) a contact added from the company's own records.
-  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede'))]);
+  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede')),el('p','sub',t('cs.cb.need_phone'))]);
   if(!q.contacts.length)contacts.append(el('p','sub',t('cs.cb.contacts_none')));
   else contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
-  if(scopes.includes('admin')&&m.kind==='session'){
+  if(owner){
     const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
     const kind=el('select','field');for(const [v,k] of [['phone','cs.cb.kind_phone'],['email','cs.cb.kind_email']]){const o=el('option','',t(k));o.value=v;kind.append(o)}
     const value=el('input','field');value.maxLength=200;value.autocomplete='off';
@@ -1628,7 +1696,7 @@ function journalTable(items,empty,newest){
   const es=items.slice().sort((a,b)=>String(a.posting_date).localeCompare(String(b.posting_date))||a.entry_id-b.entry_id);if(newest)es.reverse();
   for(const e of es){tb.append(el('tr','en',[el('td','',day(e.posting_date)),el('td','',[el('b','','#'+e.entry_id+' '),data('journal',e.description||'')]),el('td',''),el('td','')]));
     // The account's number in its kind's colour (1 assets, 2 liabilities, 3 equity, 4 revenue, 5 to 9 costs).
-    for(const l of e.lines||[])tb.append(el('tr','ln',[el('td',''),el('td','',[el('span','acn k'+String(l.account).charAt(0),String(l.account)),(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')]),jl(el('td','r',l.debit_cents?cur(l.currency)+' '+cents(l.debit_cents):''),t('cs.debit')),jl(el('td','r',l.credit_cents?cur(l.currency)+' '+cents(l.credit_cents):''),t('cs.credit'))]))}
+    for(const l of e.lines||[])tb.append(el('tr','ln',[el('td',''),el('td','',[el('span','acn k'+String(l.account).charAt(0),String(l.account)),(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')]),jl(el('td','r',l.debit_cents?mc(l.currency,l.debit_cents):''),t('cs.debit')),jl(el('td','r',l.credit_cents?mc(l.currency,l.credit_cents):''),t('cs.credit'))]))}
   if(!es.length)tb.append(el('tr','',[el('td','',empty),el('td',''),el('td',''),el('td','')]));
   tbl.append(tb);return el('div','scroll',tbl)}
 // The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports.
@@ -1734,40 +1802,80 @@ function securityKeyButton(){
         const made=await navigator.credentials.create({publicKey:{rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
           pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
           authenticatorSelection:{authenticatorAttachment:'cross-platform',userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
-        await engineCall('/v1/engine/security-key/finish',{method:'POST',body:{credential:registrationOf(made)}});keyMsg.replaceChildren(note(t('cs.sec.key_added'),'ok'))}
+        await engineCall('/v1/engine/security-key/finish',{method:'POST',body:{credential:registrationOf(made)}});engineStale();keyMsg.replaceChildren(note(t('cs.sec.key_added'),'ok'))}
       catch(e){if(!(e instanceof Expired))keyMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{add.disabled=false}};
   return [add,keyMsg]}
 // The approver's security key on its own card: for a CFO, who has no settings of the company to manage.
 function securityKeyCard(){const [add,keyMsg]=securityKeyButton();return settingsCard([settingsRow(t('cs.sec.key_h'),t('cs.sec.key_lede'),add),keyMsg],{cls:'security'})}
-// The CFO's emergency stop (POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts): pulled or lifted by one policy
-// change, signed here with the CFO's passkey (Face ID); nothing stops or restarts before that signature. Only who may
-// approve asks (the route's approve scope); the others read the state.
+// Stop all payments (POST /v1/engine/payment-stop, src/policy/personStop.ts): an owner, or whoever may sign, stops at once
+// with their session; starting again is one policy change that names exactly this stop, signed here with the approval
+// passkey. The CFO's signed stop (the policy setting "freeze", POST /v1/engine/emergency-stop) shows here too, and is
+// lifted here the same way once no person's stop stands.
+const stopOn=(e)=>!!(e&&((e.emergency_stop&&e.emergency_stop.on)||e.person_stop));
+/** The card while the engine does not answer: it says so, never "running" or "stopped", with a button that asks again.
+ *  said: what was signed just now and ran; then the card says that, and that the state now is not read yet. */
+function stopLost(said){const card=el('div','card panel set-card estop');card.id='estop';card.lost=true;
+  const again=btn(sw('stop_again'),'primary');again.id='estop-again';
+  again.onclick=async()=>{again.disabled=true;engineStale();const next=await stopSoon(said);stopBar(ENG.last);
+    if(next){card.replaceWith(next);const f=next.querySelector('button');if(f)f.focus()}else{const d=card.closest('dialog');if(d)d.close();else card.remove()}};
+  const say=el('span','',said?said+' '+sw('stop_unread'):sw('stop_lost'));say.setAttribute('role','status');card.append(settingsRow(t('cs.stop.h'),say,again));return card}
+/** The card, or after 8 seconds without an answer the one that says so: nobody waits for a browser to give up. */
+function stopSoon(said){let open=true;
+  return Promise.race([stopCard().then((c)=>{open=false;return c&&c.lost?stopLost(said):c},(e)=>{open=false;if(e instanceof Expired)throw e;return stopLost(said)}),
+    new Promise((r)=>setTimeout(()=>{if(open){ENG.down=true;r(stopLost(said))}},8000))])}
 async function stopCard(){
-  const eng=await engineStatus();const st=eng&&eng.emergency_stop;if(!st)return null;
-  const m=await me();const on=!!st.on;
+  const eng=await engineStatus();if(!eng&&ENG.down)return stopLost();const st=eng&&eng.emergency_stop;if(!st)return null;
+  const m=await me();const ps=eng.person_stop||null,on=stopOn(eng);
+  const sess=m.kind==='session',signs=sess&&m.scopes.includes('approve'),stops=signs||(sess&&m.role==='owner');
   const card=el('div','card panel set-card estop');card.id='estop';
   const msg=el('div','');msg.setAttribute('role','status');
   const state=el('span','pill '+(on?'bad':'ok'),t(on?'cs.stop.is_on':'cs.stop.is_off'));
-  const desc=[t('cs.stop.lede'),on&&st.since?' '+t('cs.stop.since',{when:stamp(st.since)}):''];
-  if(m.kind!=='session'||!m.scopes.includes('approve')){card.replaceChildren(settingsRow(t('cs.stop.h'),desc,state),note(t('cs.stop.cfo_only')));return card}
+  const when=ps?(ps.by?t('cs.stop.by',{name:ps.by,when:stamp(ps.at)}):t('cs.stop.since',{when:stamp(ps.at)})):on&&st.since?t('cs.stop.since',{when:stamp(st.since)}):'';
+  const count=(k,n)=>n?el('p','sub',t('cs.stop.'+k+(n===1?'_1':'_n'),{n})):null;
+  const facts=ps?[count('sent',ps.sent),count('file',ps.files)].filter(Boolean):[];
+  if(ps&&stops){const out=el('a','',t('cs.stop.others'));out.href='#/settings?at=sessions';facts.push(el('p','sub',[t('cs.stop.not_you')+' ',out]))}
+  const desc=[t('cs.stop.lede'),when?' '+when:''],row=(end)=>settingsRow(t('cs.stop.h'),desc,end);
+  if(on?!signs:!stops){card.replaceChildren(row(state),...facts,note(t(on?'cs.stop.cfo_only':'cs.stop.may_not')),msg);return card}
+  if(on&&!eng.my_passkey){const make=el('a','btn primary',t('cs.stop.make_key'));make.href='#/settings?at=people';make.id='estop-key';card.replaceChildren(row(state),...facts,note(t('cs.stop.no_key')),el('div','acts',make),msg);return card}
   const ask=btn(t(on?'cs.stop.lift':'cs.stop.pull'),on?'':'danger solid','octagon-x');ask.id='estop-ask';
-  const yes=btn(t(on?'cs.stop.lift_yes':'cs.stop.pull_yes'),on?'primary':'danger solid','scan-face');yes.id='estop-yes';
+  const yes=btn(t(on?'cs.stop.lift_yes':'cs.stop.pull_yes'),on?'primary':'danger solid',on?'scan-face':'octagon-x');yes.id='estop-yes';
   const no=btn(t('cancel'),'','x');no.id='estop-no';
   const confirmBox=el('div','estop-confirm',[note(t(on?'cs.stop.lift_confirm':'cs.stop.pull_confirm'),'warn'),el('div','row2',[yes,no])]);confirmBox.hidden=true;
   const flip=(c)=>{confirmBox.hidden=!c;ask.hidden=c;if(c)yes.focus()};
   ask.onclick=()=>{msg.replaceChildren();flip(true)};no.onclick=()=>flip(false);
   yes.onclick=async()=>{yes.disabled=no.disabled=true;
-    try{const mine=eng.my_passkey;if(!mine)throw new Error(t('cs.sec.passkey_first'));
-      const p=(await engineCall('/v1/engine/emergency-stop',{method:'POST',body:{on:!on}})).proposal;
-      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
-      const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
-      if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
-      engineStale();const st2=await engineStatus();stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
+    try{let a=null,why='';
+      if(on){const p=(await engineCall(ps?'/v1/engine/payment-stop':'/v1/engine/emergency-stop',{method:'POST',body:{on:false}})).proposal;
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,eng.my_passkey),userVerification:'required',timeout:120000,extensions:pqExt()}});
+        const body=await approvalBody(c,p);
+        // No answer (the network, a 5xx) is not a no: the signature may have arrived, so the engine's own state decides below.
+        try{a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body})}catch(e){if(e instanceof Expired||(e.status>=400&&e.status<500))throw e;why=e.message}
+        if(a&&a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
+        if(a&&a.settled&&a.settled.error)why=a.settled.error}
+      else{try{a=await engineCall('/v1/engine/payment-stop',{method:'POST',body:{on:true}})}catch(e){if(e instanceof Expired||(e.status>=400&&e.status<500))throw e;why=e.message}}
+      // Done only when the engine reads so; without its answer, only when it said it also ran (then that is the last known state).
+      engineStale();const words=t(on?'cs.stop.done_off':'cs.stop.done_on');let next=await stopSoon();
+      const done=ENG.down?!!(a&&!why&&(on?a.settled:true)):!!ENG.last&&stopOn(ENG.last)!==on;
+      if(done&&ENG.down)ENG.last=on?{...eng,person_stop:null,emergency_stop:{on:false}}:{...eng,person_stop:{by:null,at:new Date().toISOString(),sent:0,files:0}};
+      stopBar(ENG.last);if(!next)return;
+      if(done&&next.lost)next=stopLost(words);else if(done)next.append(note(words,'ok'));else if(why&&(a||!next.lost))next.append(note(why,'bad'));
+      card.replaceWith(next)}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
-  card.replaceChildren(settingsRow(t('cs.stop.h'),desc,[state,ask]),confirmBox,msg);
+  card.replaceChildren(row([state,ask]),...facts,confirmBox,msg);
   return card}
-// The banner on every page while the stop is on (GET /v1/engine's emergency_stop), with the way to the card.
-function stopBar(st){const b=$('#stopbar');if(b)b.hidden=!(S&&st&&st.emergency_stop&&st.emergency_stop.on)}
+// The platform freeze (./platformFreeze.ts): one line on every page while it stands, from GET /v1/me's frozen { since },
+// asked again a minute later at the earliest and at once when a write was refused for it. The buttons that sign, pay or
+// save are off meanwhile, with that line as their reason; what only reads (.r) and the emergency stop stay on. This only
+// spares people a refusal: the server refuses every write by itself, whatever the page shows.
+let FRZ=null,frzAt=0,frzTimer=null,frzEye=null;
+function freezeSweep(){for(const b of document.querySelectorAll('#view :is(.btn.sign,.btn.primary):not(.r):not(:disabled)')){b.disabled=true;b.dataset.frz='';b.title=t('cs.frz.why');b.setAttribute('aria-describedby','frzbar')}}
+function freezeShow(f){FRZ=f;clearTimeout(frzTimer);const b=$('#frzbar');if(b){b.hidden=!(S&&f);b.querySelector('span').textContent=f?(f.since?t('cs.frz.bar',{when:stamp(f.since)}):t('cs.frz.bar_now')):''}
+  if(S&&f){freezeSweep();if(!frzEye){frzEye=new MutationObserver(freezeSweep);frzEye.observe($('#view'),{childList:true,subtree:true})}frzTimer=setTimeout(()=>freezeAsk(true),60000)}
+  else{if(frzEye){frzEye.disconnect();frzEye=null}for(const x of document.querySelectorAll('[data-frz]')){x.disabled=false;delete x.dataset.frz;x.removeAttribute('title');x.removeAttribute('aria-describedby')}}}
+function frozenNow(){if(!FRZ)freezeShow({since:null});frzAt=0;freezeAsk()}
+async function freezeAsk(now){if(!S){frzAt=0;freezeShow(null);return}if(!now&&Date.now()-frzAt<60000)return;frzAt=Date.now();try{freezeShow((await api('/v1/me',{bg:true})).frozen||null)}catch(e){if(FRZ)freezeShow(FRZ)}}
+// The banner on every page while either stop is on (GET /v1/engine's person_stop and emergency_stop), with the way to the card.
+function stopBar(st0){const st=stopKnown(st0),b=$('#stopbar');if(b)b.hidden=!(S&&stopOn(st));stopSync(st)}
 // The pilot sandbox's page (./sandboxRoutes.ts): scenario packs, an invoice typed in (test IBANs only) or one's own PDF,
 // all into the same inbox, the month's count, and the reset (an owner, with the passkey). A sandbox company only.
 async function sandboxView(){
@@ -1780,7 +1888,8 @@ async function sandboxView(){
   // The count again after invoices went in, and the way to them (16 Dec 2026): the page said 0 of 100 after ten.
   const recount=()=>api('/v1/sandbox').then((s)=>{meter.textContent=used(s.invoices||{})}).catch(()=>{});
   const seeLink=()=>{const a=el('a','btn',[ic('file-text'),t('cs.sbx.see')]);a.href='#/invoices';return el('div','row2',[a])};
-  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:(money.balance_cents/100).toFixed(2),budget:(money.budget_cents/100).toFixed(2)})):null;
+  const firstLink=(id)=>{const a=el('a','btn primary',t('cs.sbx.first'));a.href='#/invoices/'+encodeURIComponent(id);a.id='sbx-first';const r=seeLink();r.prepend(a);return r};
+  const moneyP=money?el('p','sub',t('cs.sbx.balance',{balance:mc('EUR',money.balance_cents),budget:mc('EUR',money.budget_cents)})):null;
   // The caps before a payment meets one (pilot audit, 11 Dec): per payment, today's and this month's use of theirs.
   const eur=(c)=>(c/100).toLocaleString('en',{minimumFractionDigits:0,maximumFractionDigits:2});
   const capsP=money&&money.caps&&money.used?el('p','sub',t('cs.sbx.caps',{each:eur(money.caps.invoice_max_cents),day:eur(money.used.day_cents),dayCap:eur(money.caps.day_cents),month:eur(money.used.month_cents),monthCap:eur(money.caps.month_cents)})):null;
@@ -1795,7 +1904,8 @@ async function sandboxView(){
       await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);engineStale();
       const held=r.filed.filter((f)=>f.invoice&&!f.invoice.payable).length;
       recount();
-      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held),seed:r.seed}),'ok'),seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
+      const first=await engineStatus().then((x)=>x&&x.practice_first,()=>null);
+      genSaid.replaceChildren(note(t('cs.sbx.generated',{n:String(r.filed.length),held:String(held)}),'ok'),first?firstLink(first):seeLink(),...(r.not_filed.length?[note(r.not_filed[0].reason,'bad')]:[]))}
     catch(e){if(!(e instanceof Expired))genSaid.replaceChildren(note(e.message,'bad'))}finally{gen.disabled=false}};
   // An invoice typed in: one line, a test IBAN from the list.
   const said=el('div','');said.setAttribute('role','status');
@@ -1820,23 +1930,18 @@ async function sandboxView(){
     try{await api('/v1/sandbox/reset',{method:'POST',body:{confirm:'RESET'}});engineStale();resetSaid.replaceChildren(note(t('cs.sbx.reset_done'),'ok'))}
     catch(e){if(!(e instanceof Expired))resetSaid.replaceChildren(note(e.message,'bad'))}finally{reset.disabled=false}};
   const program=sb.pilot?(()=>{const a=el('a','btn primary',[ic('sparkles'),t('cs.pp.open')]);a.href='#/pilot';return el('div','row2',[a])})():null;
-  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','section',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
+  view().replaceChildren(...[head(t('cs.sbx.h'),t('cs.sbx.lede')),el('section','card panel',[meter,nearQuota,moneyP,capsP,program].filter(Boolean)),
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.packs_h')),el('div','form-row',[fld(t('cs.sbx.pack'),pack),fld(t('cs.sbx.n'),n)]),el('div','row2',[gen]),genSaid]),
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.manual_h')),el('p','sub',t('cs.sbx.manual_sub')),
       el('div','form-row',[fld(t('cs.sbx.supplier'),name),fld('IBAN',iban),fld(t('cs.sbx.no'),no)]),
       el('div','form-row',[fld(t('cs.sbx.issue'),issue),fld(t('cs.sbx.due'),dueIn),fld(t('cs.sbx.vat'),vat)]),
       el('div','form-row',[fld(t('cs.sbx.desc'),desc),fld(t('cs.sbx.qty'),qty),fld(t('cs.sbx.price'),price)]),el('div','row2',[send]),said]),
-    el('section','section',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
-    ME&&ME.role==='owner'?el('section','section',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
+    el('section','card panel',[el('h2','sub-h',t('cs.sbx.upload_h')),uploadRow({filed:async()=>{}})]),
+    ME&&ME.role==='owner'?el('section','card panel',[el('h2','sub-h',t('cs.sbx.reset_h')),el('p','sub',t('cs.sbx.reset_sub')),el('div','row2',[reset]),resetSaid]):null].filter(Boolean));
 }
-// The pilot sandbox (./pilot.ts): a SANDBOX banner on every page of a sandbox company (GET /v1/me's sandbox), never hidden by it.
-function sandboxBar(){const b=$('#sandboxbar');const sb=!!(S&&ME&&ME.sandbox&&ME.sandbox.on);if(b)b.hidden=!sb;const p=$('#sandboxbar-pilot');if(p)p.hidden=!(sb&&ME.sandbox.pilot);const pp=$('#sandboxbar-program');if(pp)pp.hidden=!(sb&&ME.sandbox.pilot);const xt=$('#tabs a[data-tab=exit]');if(xt)xt.hidden=!(sb&&ME.sandbox.pilot);pilotNav(sb&&ME.sandbox.pilot)}
-// A pilot company's menu (12 Dec): only the pages a pilot needs, in the pilot's order (the stylesheet's .pilot-nav); every
-// other page stays one search away (the menu's search lists every page not hidden) and its deep links still work.
-const PILOT_TABS=['overview','pilot','invoices','suppliers','register','exit','settings'];
-// Whether the Pilot programme tab shows is menuTabs's (a pilot company with an engine); this only tucks the rest away.
-function pilotNav(on){document.body.classList.toggle('pilot-nav',!!on);
-  for(const a of document.querySelectorAll('#tabs a[data-tab]')){if(on&&!PILOT_TABS.includes(a.dataset.tab))a.setAttribute('data-more','');else a.removeAttribute('data-more')}}
+// The pilot sandbox (./pilot.ts): "Test money only" on every page of a sandbox company (GET /v1/me's sandbox), never hidden
+// by it: under the company's name in the menu on a laptop, a line under the page's name on a phone or a closed menu.
+function sandboxBar(){const b=$('#sandboxbar');if(b)b.hidden=!(S&&ME&&ME.sandbox&&ME.sandbox.on)}
 // "Your own key" (4 Dec, ./tenantKeys.ts, docs/security/byok.md): a key in the company's own AWS KMS or Cloud KMS seals
 // every secret Purser keeps for it. Owners only; setting it asks for the passkey; there is no way back to Purser's key
 // (revoking the key in the KMS is how it ends, and then those secrets are unreadable).
@@ -1875,6 +1980,11 @@ async function securityCard(){
     try{const o=await api('/v1/security/settings',{method:'POST',body:{step_up:want}});box.checked=!!o.step_up;msg.replaceChildren(note(t(o.step_up?'cs.sec.step_up_on':'cs.sec.step_up_off'),'ok'))}
     catch(e){box.checked=!want;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{box.disabled=false}};
   const kids=[settingsRow(t('cs.sec.step_up'),t('cs.sec.step_up_sub'),box,{for:'step-up',cls:'set-sw-row'}),msg];
+  // How the company's files are kept (22 Dec 2026, ./sealedFilesView.ts): the state the server read, never a fixed claim.
+  const fr=r.files;
+  if(fr){const line=el('p','',t(fr.state==='partly'&&fr.waiting===null?'cs.fe.partly_uncounted':'cs.fe.'+fr.state,{n:fr.state==='partly'?fr.waiting:fr.unopenable}));line.id='files-at-rest';line.dataset.state=fr.state;
+    const lines=[line];if(fr.state==='encrypted'||fr.state==='partly')lines.push(el('p','sub',t('cs.fe.note')));
+    if(fr.state==='unopenable'||fr.state==='key_missing')line.className='note-bad';kids.push(...lines)}
   // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
   if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the
@@ -1917,7 +2027,7 @@ async function securityCard(){
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
         ruleMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
-    kids.push(...(mayApprove?[el('h2','sub-h',t('cs.sec.key_h')),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
+    kids.push(...(mayApprove?[(()=>{const h=el('h2','sub-h',t('cs.sec.key_h'));h.id='own-security-key';return h})(),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
       el('h2','sub-h',t('cs.sec.rule_h')),el('p','',t('cs.sec.rule_lede')),el('div','form-row',[fld(t('cs.sec.t_amount'),amount)]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,note(t('cs.sec.tested')));
     // 30 Nov (layer 4): the cancel window (approval.cooldown_minutes, off by default), a policy change signed here too.
     const eng0=await engineStatus().catch(()=>null);const now=eng0&&eng0.cancel_window?eng0.cancel_window.minutes:0;
@@ -1978,7 +2088,8 @@ async function chatCard(){
       const val=el('input','field');val.id='chat-'+p;val.type='url';val.maxLength=500;val.autocomplete='off';val.placeholder=t('cs.chat.ph.'+p);
       const save=btn(h?t('cs.chat.replace'):t('cs.chat.save'),'primary','scan-face');
       save.onclick=async()=>{if(!val.value.trim())return;save.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'POST',body:{url:val.value.trim()}});out.replaceChildren(note(t('cs.chat.saved'),'ok'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{save.disabled=false}};
-      const line=[el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),' ',el('b','',t('cs.chat.name.'+p)),h?el('span','mono',' · '+h.host):null];
+      // 22 Dec 2026: the name first, then its state ("Slack: not set").
+      const line=[el('b','',t('cs.chat.name.'+p)+':'),' ',el('span','pill'+(h?(h.status==='on'?' ok':' warn'):''),h?tk('cs.chat.st.'+h.status,h.status):t('cs.chat.st.none')),h?el('span','mono',' · '+h.host):null];
       const acts=[];
       if(h){const test=btn(t('cs.chat.test'),'','zap');test.onclick=async()=>{test.disabled=true;try{const o=await api('/v1/chat-hooks/'+p+'/test',{method:'POST'});out.replaceChildren(note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{test.disabled=false}};
         const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(test,rm)}
@@ -1991,7 +2102,7 @@ async function chatCard(){
   return card;
 }
 
-// Sign-in accounts (cloud/src/oidc.ts): the signed-in person links their own Google, Microsoft or Apple account (a fresh
+// Sign-in accounts (cloud/src/oidc.ts): the signed-in person links their own Google, Microsoft, GitHub or Apple account (a fresh
 // passkey check), or unlinks it. A linked account signs them in to read only; settings and approving need the passkey.
 async function identitiesCard(m){
   const r=await api('/v1/me/identities');
@@ -2000,9 +2111,8 @@ async function identitiesCard(m){
   for(const p of r.offered){const l=r.linked.find(x=>x.provider===p);
     let act;
     if(l){act=btn(t('cs.oidc.unlink'),'danger','x');act.onclick=async()=>{act.disabled=true;try{await api('/v1/me/identities/'+p,{method:'DELETE'});go('#/settings');route()}catch(e){if(!(e instanceof Expired)){out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}}
-    else{act=btn(t('cs.oidc.link'),'primary','scan-face');act.disabled=m.signed_in_with==='oidc';act.onclick=async()=>{act.disabled=true;try{const o=await api('/v1/me/identities/'+p+'/start',{method:'POST'});oidcPending({purpose:'link',provider:p,browser_secret:o.browser_secret});location.assign(o.url)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}
-    kids.push(settingsRow(t('cs.oidc.name.'+p),l&&l.email?el('span','mono',l.email):null,[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),act]))}
-  if(m.signed_in_with==='oidc')kids.push(note(t('cs.oidc.signed_in_read_only')));
+    else{act=btn(t('cs.oidc.link'),'','scan-face');act.onclick=async()=>{act.disabled=true;try{const o=await api('/v1/me/identities/'+p+'/start',{method:'POST'});oidcPending({purpose:'link',provider:p,browser_secret:o.browser_secret});location.assign(o.url)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'));act.disabled=false}}}
+    kids.push(settingsRow(provName(p),l&&(l.email||l.account)?String(l.email||l.account):null,[el('span','pill'+(l?' ok':''),l?t('cs.oidc.st.linked'):t('cs.oidc.st.not_linked')),act]))}
   if(idNote){out.replaceChildren(note(idNote[0],idNote[1]));idNote=null}
   card.replaceChildren(...kids,out);return card;
 }
@@ -2011,7 +2121,7 @@ async function identitiesCard(m){
 function uaWords(u){u=String(u||'');const b=/Edg\//.test(u)?'Edge':/Firefox\//.test(u)?'Firefox':/(Chrome|CriOS)\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'';
   const o=/iPhone|iPad/.test(u)?'iOS':/Android/.test(u)?'Android':/Mac OS X/.test(u)?'macOS':/Windows/.test(u)?'Windows':/Linux/.test(u)?'Linux':'';
   return b&&o?t('cs.ses.on',{browser:b,os:o}):u.slice(0,80)}
-// Where the person is signed in (ASVS V3.3.4; cloud/src/sessions.ts): each passkey or Google, Microsoft or Apple
+// Where the person is signed in (ASVS V3.3.4; cloud/src/sessions.ts): each passkey or Google, Microsoft, GitHub or Apple
 // session, ended one by one.
 async function sessionsCard(){
   const card=el('div','card panel set-card');card.id='sessions';const msg=el('div','');msg.setAttribute('role','status');
@@ -2021,7 +2131,10 @@ async function sessionsCard(){
       end.onclick=async()=>{end.disabled=true;try{await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.ended'),'ok'))}catch(e){end.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}};
       const ua=el('span','',(s.current?t('cs.ses.this')+' · ':'')+uaWords(s.user_agent)+' · '+s.ip+' · '+s.created_at.slice(0,16).replace('T',' '));ua.title=String(s.user_agent||'');
       list.push(settingsRow(ua,null,end,{cls:s.current?'set-cur':''}))}
-    card.replaceChildren(settingsRow(t('cs.ses.title'),t('cs.ses.lede'),null,{cls:'set-lead'}),...list,msg)}
+    // Every session but this one, ended one by one: what a person does when someone else acted as them.
+    const rest=r.items.filter((s)=>!s.current),all=rest.length?btn(t('cs.stop.others'),'','log-out'):null;
+    if(all){all.id='sessions-others';all.onclick=async()=>{all.disabled=true;try{for(const s of rest)await api('/v1/sessions/'+encodeURIComponent(s.id),{method:'DELETE'});await draw();msg.replaceChildren(note(t('cs.ses.others_done'),'ok'))}catch(e){all.disabled=false;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}}}
+    card.replaceChildren(settingsRow(t('cs.ses.title'),t('cs.ses.lede'),all,{cls:'set-lead'}),...list,msg)}
   await draw();return card}
 
 // Close and offboard (cloud/src/offboardingView.ts): the steps POST /v1/offboarding asks for, an owner's passkey session only.
@@ -2061,7 +2174,7 @@ function offboardingCard(m){
   const card=el('div','card panel offboarding');card.id='offboarding';card.replaceChildren(...kids);return card}
 
 async function settingsView(q){
-  title(t('cs.nav.settings'));
+  const live=running();title(t('cs.nav.settings'));
   const m=await me();
   const owner=m.scopes.includes('admin');
   // The pages' language: an owner sets the company's; a signed-in person may choose their own (or follow the company).
@@ -2070,12 +2183,12 @@ async function settingsView(q){
   const langNames=[['nl','Nederlands'],['en','English']];
   const langCoMsg=el('div','');langCoMsg.setAttribute('role','status');const langMeMsg=el('div','');langMeMsg.setAttribute('role','status');
   let langCo=null,langMe=null;
-  if(owner){const c=langSel(langNames,m.tenant.language||'nl','set-lang-co');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langCoMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langCoMsg.replaceChildren(note(e.message,'bad'))}};langCo=settingsRow(t('cs.language_company'),t('cs.set.lang_company_d'),c,{for:c.id})}
-  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id})}
+  if(owner){const c=langSel(langNames,m.tenant.language||'nl','set-lang-co');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langCoMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langCoMsg.replaceChildren(note(e.message,'bad'))}};langCo=settingsRow(t('cs.language_company'),t('cs.set.lang_company_d'),c,{for:c.id,id:'company-language'})}
+  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id,id:'my-language'})}
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed'))),fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;
   // 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
@@ -2086,50 +2199,25 @@ async function settingsView(q){
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
   if(you&&langMe)you.append(langMe,langMeMsg);
-  const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  const ownBank=await ownAccountCard(m);
+  const estop=await stopSoon();
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
   const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The keys that can approve for you, from the company's key log, checked on this device too (./keyLogView.ts).
   const kt=await keyLogCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
   // The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard).
-  let sk=null;
-  if(!owner){sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;
-    view().replaceChildren(head(t('cs.nav.settings')),settingsPage([
-      settingsSection('profile','you','scan-face',t('cs.set.s.profile'),[you]),
-      settingsSection('signin','you','link-2',t('cs.set.s.signin'),[ids]),
-      settingsSection('passkeys','you','key-round',t('cs.set.s.passkeys'),[sk,cont,kt]),
-      settingsSection('sessions','you','clock',t('cs.set.s.sessions'),[sessions]),
-      settingsSection('company','company','landmark',t('cs.set.s.company'),[company]),
-      settingsSection('policy','company','file-check',t('cs.set.s.policy'),[policy]),
-      settingsSection('people','company','users',t('cs.set.s.people'),[access,note(t('cs.only_owner',{name:m.tenant.name}))]),
-      settingsSection('estop','safety','octagon-x',t('cs.set.s.estop'),[estop]),
-      settingsSection('security','safety','shield-check',t('cs.set.s.security'),[securitySettingsCard(m)]),
-      settingsSection('shadow','safety','circle-dot',t('cs.set.s.shadow'),[shadowCard()]),
-      settingsSection('feedback','advanced','info',t('cs.set.s.feedback'),[fb]),
-      settingsSection('danger','advanced','triangle-alert',t('cs.set.s.danger'),[danger])]));scrollToAt(q);return}
+  if(!live())return;
+  const cards={profile:you,identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,'own-bank':ownBank,policy,access,estop,'security-settings':securitySettingsCard(m),'shadow-mode':shadowCard(),feedback:fb,'sign-out':danger};
+  if(!owner){if(CFG.engine&&m.kind==='session'&&m.scopes.includes('approve'))cards['security-key']=securityKeyCard();cards['owner-only']=note(t('cs.only_owner',{name:m.tenant.name}));
+    view().replaceChildren(head(t('cs.nav.settings')),settingsPage(settingsOf(cards,m)));settingsLand(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
   // Purser Security's command centre (./securityCentreView.ts): a signed-in owner's link to #/security.
   const centre=securityCentreCard(m);
   // Which pages the menu shows (./consolePages.ts): an owner's choice; the demo company keeps its menu.
-  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  view().replaceChildren(head(t('cs.nav.settings'),t('cs.settings_lede')),settingsPage([
-    settingsSection('profile','you','scan-face',t('cs.set.s.profile'),[you]),
-    settingsSection('signin','you','link-2',t('cs.set.s.signin'),[ids]),
-    settingsSection('passkeys','you','key-round',t('cs.set.s.passkeys'),[sk,cont,kt]),
-    settingsSection('sessions','you','clock',t('cs.set.s.sessions'),[sessions]),
-    settingsSection('company','company','landmark',t('cs.set.s.company'),[company]),
-    settingsSection('policy','company','file-check',t('cs.set.s.policy'),[policy]),
-    settingsSection('notify','company','mail',t('cs.set.s.notify'),[notify]),
-    settingsSection('people','company','users',t('cs.set.s.people'),[access,people,keys]),
-    settingsSection('menu','company','layout-dashboard',t('cs.set.s.menu'),[menuCard]),
-    settingsSection('estop','safety','octagon-x',t('cs.set.s.estop'),[estop]),
-    settingsSection('security','safety','shield-check',t('cs.set.s.security'),[security,securitySettingsCard(m),centre]),
-    settingsSection('shadow','safety','circle-dot',t('cs.set.s.shadow'),[shadowCard()]),
-    settingsSection('data','advanced','download',t('cs.set.s.data'),[dataCard]),
-    settingsSection('feedback','advanced','info',t('cs.set.s.feedback'),[fb]),
-    settingsSection('offboarding','advanced','circle-minus',t('cs.set.s.offboarding'),[offboardingCard(m)]),
-    settingsSection('danger','advanced','triangle-alert',t('cs.set.s.danger'),[danger])]));
+  const menuCard=m.demo?null:await menuPagesCard().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
+  Object.assign(cards,{notify,people,keys,'menu-pages':menuCard,security,'security-centre':centre,data:dataCard,offboarding:offboardingCard(m)});
+  view().replaceChildren(head(t('cs.nav.settings'),t('cs.settings_lede')),settingsPage(settingsOf(cards,m)));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');
@@ -2137,8 +2225,8 @@ async function settingsView(q){
     const e=await api('/v1/users/'+encodeURIComponent(p.id)+'/enrolment',{method:'POST'});
     const qr=el('img','qr');qr.alt=t('cs.qr_alt',{name:p.display_name});qr.width=180;qr.height=180;qr.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(e.qr_svg);
     const link=el('code','cmd',e.link);link.id='invite-link';
-    const copy=btn(t('cs.copy_link'),'primary','copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(e.link);copy.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(link);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}};
-    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),link,el('div','row2',[copy])])]));
+    const copy=btn(t('cs.copy_link'),'primary r','copy');copy.onclick=async()=>{try{await navigator.clipboard.writeText(e.link);copy.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){const r=document.createRange();r.selectNodeContents(link);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}};
+    invites.replaceChildren(el('div','once invite',[qr,el('div','',[el('b','',t('cs.invite_for',{name:p.display_name})),el('p','',t('cs.invite_until',{when:stamp(e.expires_at)})),(e.accounts_unlinked||[]).length?note(t('cs.invite_unlinked',{name:p.display_name,list:e.accounts_unlinked.map(provName).join(', ')}),'warn'):null,link,el('div','row2',[copy])])]));
     invites.scrollIntoView({block:'nearest'});
   }
   // A person's passkeys, each removable by an owner (red team round 5: a passkey planted with a leaked starter key was
@@ -2151,17 +2239,23 @@ async function settingsView(q){
       rm.onclick=async()=>{if(!confirm(t('cs.remove_passkey_q',{name:p.display_name})))return;rm.disabled=true;
         try{await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id),{method:'DELETE'});await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
-    keysOf.replaceChildren(el('div','once',[el('b','',t('cs.passkeys_of',{name:p.display_name})),r.items.length?list:el('p','',t('cs.no_passkey_yet'))]));
+    // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
+    const accts=el('ul','plain');
+    for(const pr of p.linked_accounts||[]){const rm=btn(t('cs.remove'),'danger','x');
+      rm.onclick=async()=>{if(!confirm(t('cs.remove_account_q',{name:p.display_name,provider:provName(pr)})))return;rm.disabled=true;
+        try{await api('/v1/users/'+encodeURIComponent(p.id)+'/identities/'+pr,{method:'DELETE'});p.linked_accounts=p.linked_accounts.filter((x)=>x!==pr);await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+      accts.append(el('li','',[el('span','',provName(pr)),' ',rm]))}
+    keysOf.replaceChildren(el('div','once',[el('b','',t('cs.passkeys_of',{name:p.display_name})),r.items.length?list:el('p','',t('cs.no_passkey_yet')),...(accts.childElementCount?[el('b','',t('cs.accounts_of',{name:p.display_name})),accts]:[])]));
     keysOf.scrollIntoView({block:'nearest'});
   }
   async function drawPeople(){
     const u=await api('/v1/users?limit=200');
-    const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
+    const tbl=el('table','table ppl',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
     // A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
     // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
     const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
     for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
-      const st=p.erased_at?null:off?'deactivated':p.passkeys>0?'active':'invited';
+      const st=p.erased_at?null:off?'deactivated':p.passkeys>0||(p.linked_accounts||[]).length?'active':'invited';
       if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');
         tog.onclick=async()=>{if(!off&&!confirm(t('cs.deactivate_q',{name:p.display_name})))return;await personAct(tog,'/v1/users/'+encodeURIComponent(p.id)+(off?'/reactivate':'/deactivate'),{})};
         acts.append(tog,' ')}
@@ -2175,7 +2269,7 @@ async function settingsView(q){
         for(const r of ['owner','cfo','accountant','clerk','viewer']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;o.selected=r===p.role;rs.append(o)}
         rs.onchange=async()=>{const to=rs.value;if(!confirm(t('cs.role_q',{name:p.display_name,role:tk('cs.role.'+to,to)}))){rs.value=p.role;return}await personAct(rs,'/v1/users/'+encodeURIComponent(p.id)+'/role',{role:to})};roleCell=rs}
       tb.append(el('tr','',[el('td','pn',[p.erased_at?null:av(p.display_name),el('b','',p.erased_at?t('cs.erased'):p.display_name),p.email?el('span','sub',' '+p.email):null]),el('td','',[roleCell]),
-        el('td','num',p.erased_at?'':p.last_sign_in_at?stamp(p.last_sign_in_at):t('cs.never')),el('td','',st?[el('span','pill'+(st==='deactivated'?' bad':st==='invited'?' warn':''),t('cs.pstatus.'+st))]:''),acts]))}
+        el('td','num',p.erased_at?'':p.last_sign_in_at?stamp(p.last_sign_in_at):t('cs.never')),el('td','',st?[el('span','pill'+(st==='deactivated'||st==='invited'?' warn':''),t('cs.pstatus.'+st))]:''),acts]))}
     tbl.append(tb);
     // The access review (GET /v1/access-review.csv): a download, so the passkey is asked first (a raw answer is not retried).
     const review=btn(t('cs.access_review'),'','download');review.onclick=async()=>{review.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const r=await api('/v1/access-review.csv',{raw:true});saveFile(await r.blob(),'purser-access-review.csv')}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{review.disabled=false}};
@@ -2202,7 +2296,7 @@ async function settingsView(q){
   const exp=btn(t('cs.download_all'),'','download');exp.onclick=()=>download('/v1/export','purser-cloud-export.json').catch(e=>{if(!(e instanceof Expired))dataCard.append(note(e.message,'bad'))});
   dataCard.classList.add('set-card');dataCard.replaceChildren(settingsRow(t('cs.your_data'),t('cs.data_lede',{name:m.tenant.name}),exp));
   await Promise.all([drawPeople(),drawKeys()]);
-  scrollToAt(q);
+  settingsLand(q);
 }
 
 
@@ -2211,8 +2305,13 @@ async function settingsView(q){
 // connecting: your AI (MCP), the signed webhook, Slack and Teams, approval alerts, accounts by OAuth (when the cloud
 // offers them), Moneybird on the runner, and the company's own Airwallex account (when the cloud offers it).
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
-const jump=(id)=>{const n=document.getElementById(id);if(n&&!n.hidden){n.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600);return true}return false};
-async function connectionsView(q){
+// 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
+// (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it.
+const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];
+async function connectionsView(q,one){
+  const at0=q&&q.get&&q.get('at');
+  if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}
+  if(one&&!CX_FORMS.includes(one))one=null;
   title(t('cs.nav.connections'));
   const m=await me();
   const owner=m.scopes.includes('admin');const session=m.kind==='session';
@@ -2221,13 +2320,16 @@ async function connectionsView(q){
   const offers=(p)=>!!(offered.switched_on&&(offered.connections||[]).find((x)=>x.provider===p&&x.offered));
   const awx=el('div','card panel');awx.id='awx';awx.hidden=true;
   const ints=el('div','card panel');ints.id='integrations';const conn=el('div','card panel');conn.id='connect';conn.hidden=true;
-  const claude=await claudeCard(m,owner);
-  const hook=owner&&session?await webhookCard():null;
-  const alerts=owner&&session?await alertsCard():null;
-  const chat=owner&&session?await chatCard():null;
+  const may=owner&&session;
+  const claude=one==='claude'?await claudeCard(m,owner):null;
+  const hook=one==='webhook'&&may?await webhookCard():null;
+  const alerts=one==='alerts'&&may?await alertsCard():null;
+  const chat=one==='chat'&&may?await chatCard():null;
+  // The company's own bank account: the same card as Settings, for its own row under Your bank.
+  const ownCard=one==='own-bank'?await ownAccountCard(m):null;
   // A card's button: only where this console really does it, for someone who may.
   const go=(label,icon,fn,cls)=>{const b=btn(label,cls||'',icon);b.onclick=fn;return b};
-  const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{if(!jump(id))location.hash='#/settings?at='+id});
+  const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id});
   const nav=(hash,label)=>{const a=el('a','btn',[label,' ',ic('arrow-right')]);a.href=hash;return a};
   const csv=(f,k,label)=>go(label,'download',async(e)=>{const b=e.currentTarget;b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(x){if(!(x instanceof Expired))b.after(note(x.message,'bad'))}finally{b.disabled=false}});
   const copyText=(text,label)=>go(label,'copy',async(e)=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){}});
@@ -2238,25 +2340,33 @@ async function connectionsView(q){
     mcp:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),claude:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),'awx-codemode':()=>to('claude'),
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
-    webhook:()=>hook?to('webhook'):null,
+    webhook:()=>may?to('webhook'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
-    'slack-teams':()=>chat?to('chat'):null,alerts:()=>alerts?to('alerts'):null,
+    'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,
     inbox:()=>m.inbox?copyText(m.inbox,t('cs.cx.copy_inbox')):null,
     'sign-in':()=>session&&!m.demo&&mine&&mine.items.some((x)=>/^sign_in_/.test(x.id)&&x.status!=='not_available')?to('identities',t('cs.cx.link_account')):null,
     export:()=>owner&&session?to('data',t('cs.cx.download')):null,
   };
+  // One form, in its own view.
+  if(one){
+    const back=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);back.href='#/connections';
+    const card={claude,webhook:hook,chat,alerts,connect:conn,integrations:owner?ints:null,awx:owner?awx:null,'own-bank':ownCard}[one];
+    if(!card){view().replaceChildren(back,note(t('cs.cxp.setup_sub_reader',{name:m.tenant.name})));return}
+    view().replaceChildren(back,card);
+    try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
+    if(card.hidden){card.hidden=false;card.replaceChildren(el('h2','',t('cs.nav.connections')),note(t('cs.cx.here.not_available')))}
+    return;
+  }
   const cat=await api('/v1/connections');await connState().catch((e)=>{if(e instanceof Expired)throw e});
+  // Which bank this company's payments really run on (the footer says the same): the engine's own test bank, the
+  // Airwallex sandbox beside it while its Airwallex actions are on, or, without the engine, the Airwallex sandbox.
+  let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
+  let own=null;if(CFG.engine&&!m.demo){try{const a=(await api('/v1/engine/own-account')).account;own={set:a.set,last4:a.iban_last4,action:may?to('own-bank',t(a.set?'cs.cx.own_change':'cs.cx.own_do')):null}}catch(e){if(e instanceof Expired)throw e}}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
-  // A row of the groups, each a jump to its heading (a long page on a phone).
-  const heads=[...grid.querySelectorAll('h2.sub-h')];heads.forEach((h,k)=>{h.id='cx-g'+k});
-  const jumps=el('div','cx-jump',heads.map((h)=>{const b=el('button','',[h.firstChild.textContent,el('span','num',(h.querySelector('.cx-n')||{}).textContent||'')]);b.type='button';b.onclick=()=>h.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});return b}));
-  const links=grid.querySelector('.cx-links');if(links)links.after(jumps);
-  const setupHead=el('div','cx-setup-h',[el('h2','',t('cs.cxp.setup')),el('p','sub',owner?t('cs.cxp.setup_sub'):t('cs.cxp.setup_sub_reader',{name:m.tenant.name}))]);
-  view().replaceChildren(...[head(t('cs.nav.connections'),t('cs.cxp.lede')),grid,setupHead,claude,hook,chat,alerts,conn,owner?ints:null,awx].filter(Boolean));
-  if(owner)await Promise.all([drawAwx().catch(e=>{if(!(e instanceof Expired)){awx.hidden=false;awx.replaceChildren(note(e.message,'bad'))}}),drawInts().catch(e=>{if(!(e instanceof Expired))ints.replaceChildren(el('h2','',t('cs.int.title')),note(e.message,'bad'))}),drawConn().catch(e=>{if(!(e instanceof Expired)){conn.hidden=false;conn.replaceChildren(note(e.message,'bad'))}})]);
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);
   scrollToAt(q);
   // Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The
   // owner signs in at Airwallex or Moneybird and agrees there; Purser keeps the tokens sealed and never shows them.
@@ -2304,7 +2414,7 @@ async function connectionsView(q){
     const msg=el('div','');
     const a=r.account;
     if(a){
-      const tone={active:'ok',refused:'bad',closed:'bad',action_required:'warn',dormant:'warn'}[a.status]||'';
+      const tone={active:'ok',refused:'bad',closed:'warn',action_required:'warn',dormant:'warn'}[a.status]||'';
       const kids=[el('h2','',t('cs.awx.title')),dl([[t('cs.awx.business'),a.business_name],[t('cs.awx.account'),a.account_id||'…','mono'],[t('cs.awx.status'),el('span','pill'+(tone?' '+tone:''),tk('cs.awx.status.'+a.status,a.status))],[t('cs.awx.since'),stamp(a.updated_at)]])];
       if(a.account_id&&!['active','refused','closed'].includes(a.status)){
         const go=btn(t('cs.awx.verify'),'primary','shield-check');
@@ -2334,7 +2444,7 @@ function platformView(){
   title(t('cs.pf.title'));
   const tok=el('input','field');tok.type='password';tok.autocomplete='off';tok.id='pf-token';tok.placeholder=t('cs.pf.token');tok.setAttribute('aria-label',t('cs.pf.token'));
   const b=btn(t('cs.pf.show'),'primary','users');const out=el('div','');const status=el('div','');status.setAttribute('role','status');
-  const sum=(m)=>{const e=Object.entries(m||{});return e.length?e.map(([c,v])=>cur(c)+' '+amount(v)).join(' · '):''};
+  const sum=(m)=>{const e=Object.entries(m||{});return e.length?e.map(([c,v])=>ma(c,v)).join(' · '):''};
   const lab=(td,l)=>{td.dataset.l=l;return td};
   // The token lives in this closure only: never in storage, gone when the page is left or the person signs out here.
   let token='';
@@ -2387,14 +2497,11 @@ function platformView(){
       // The list, drawn again after a company is made (16 Dec 2026: it still said "No companies yet"); made is what the
       // new-company card says then (the invite link), kept as it was.
       // 18 Dec 2026: a pilot's window (30 days, 100 own invoices) and, once it ends or nears it, the owner extends it
-      // (POST /v1/admin/tenants/{id}/pilot/window, 30 more days and 100 more invoices) with the same passkey step-up.
-      const pilotCell=(c)=>{const P=c.pilot;const w=el('span','sub pfpilot',[t(P.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(P.ends_at).slice(0,10),u:P.used,l:P.invoice_limit})]);
-        const x=el('button','btn sm',t('cs.pf.pilot_extend'));x.type='button';
-        x.onclick=async()=>{x.disabled=true;try{const body={days:30,invoices:100};let {r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body);
-          if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',body))}
-          if(!r.ok)throw new Error(j.error||r.statusText);w.replaceChildren(t('cs.pf.pilot_runs',{end:String(j.window.ends_at).slice(0,10),u:j.window.used,l:j.window.invoice_limit}))}
-          catch(e){w.replaceChildren(note(e.message,'bad'))}finally{x.disabled=false}};
-        return el('span','pfpilot-w',[w,x])};
+      // (POST /v1/admin/tenants/{id}/pilot/window, 30 more days and 100 more invoices) with a reason: opsPilot (./consolePilotOps.ts).
+      // One platform action, with this admin's passkey step-up when the API asks for it; its answer, or its words as an error.
+      const opsCall=async(path,body)=>{let {r,j}=await adminCall(path,body);
+        if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall(path,body))}
+        if(!r.ok)throw Object.assign(new Error(j.error||r.statusText),{code:j.code});return j};
       const draw=async(j,made)=>{
       const tt=j.totals,cs=j.companies;const act=cs.filter(c=>c.airwallex&&c.airwallex.status==='active').length,none=cs.filter(c=>!c.airwallex).length,chk=cs.length-act-none;
       const fees=sum(tt.fees);
@@ -2404,10 +2511,14 @@ function platformView(){
       const mainCur=Object.entries(tt.payouts||{}).sort((x,y)=>toCents(y[1])-toCents(x[1]))[0];const maxP=mainCur?Math.max(...cs.map(c=>toCents((c.payouts.totals||{})[mainCur[0]]))):0;
       const tbl=el('table','table pft',[el('thead','',[el('tr','',[el('th','',t('cs.pf.company')),el('th','',t('cs.pf.account')),el('th','',t('cs.pf.payouts')),el('th','r',t('cs.pf.fees')),el('th','',t('cs.pf.last_push'))])])]);const tb=el('tbody','');
       for(const c of cs){const aw=c.airwallex;const pc=mainCur?toCents((c.payouts.totals||{})[mainCur[0]]):0;
-        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?pilotCell(c):null])]),
+        tb.append(el('tr','',[el('td','pco',[av(c.name),el('span','',[el('b','',c.name),el('span','sub',[el('code','idc',c.slug),c.closed?' · '+t('cs.pf.closed'):'']),c.pilot?opsPilot(c,opsCall):null,agreementCell(c,opsCall)])]),
           el('td','',aw?[el('span','pill '+(aw.status==='active'?'ok':['refused','closed'].includes(aw.status)?'bad':'warn'),tk('cs.awx.status.'+aw.status,aw.status)),aw.account_id?el('span','sub',[el('code','idc',aw.account_id)]):null]:el('span','pill',t('cs.awx.none'))),
           lab(el('td','pay',[el('span','pv',[el('b','num',sum(c.payouts.totals)||'–'),el('span','sub',[t('cs.pf.paid',{n:c.payouts.count}),c.waiting?' · '+t('cs.pf.waiting',{n:c.waiting}):''])]),mainCur?meter(pc,maxP):null]),t('cs.pf.payouts')),
-          lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]))}
+          lab(el('td','r',sum(c.fees)||t('cs.pf.no_fees')),t('cs.pf.fees')),lab(el('td','',c.last_push?stamp(c.last_push):t('cs.pf.never')),t('cs.pf.last_push'))]));
+        // Its start link while nobody started it, and a pilot's limits (./consolePilotOps.ts).
+        const more=opsRow(c,opsCall);if(more)tb.append(more)}
+      // Ended pilots nobody could be told about: they stay open, and the operator has to reach their owners.
+      const nt=j.pilots_not_told||[];const untold=nt.length?el('div','pfuntold',[note(t('cs.pf.not_told'),'warn'),el('ul','fine',nt.map((x)=>el('li','',t('cs.pf.not_told_row',{name:x.name,slug:x.slug,end:x.ended_on,n:x.tries}))))]):null;
       if(!cs.length)tb.append(el('tr','',[el('td','',t('cs.pf.none')),el('td',''),el('td',''),el('td',''),el('td','')]));
       tbl.append(tb);
       // A new company and its first owner (POST /v1/admin/tenants), with this admin's passkey step-up like every platform
@@ -2415,25 +2526,29 @@ function platformView(){
       const nf=(id,ph)=>{const i=el('input','field');i.id=id;i.placeholder=t(ph);i.setAttribute('aria-label',t(ph));i.autocomplete='off';return i};
       const nSlug=nf('pf-new-slug','cs.pf.new.slug'),nName=nf('pf-new-name','cs.pf.new.name'),nOwner=nf('pf-new-owner','cs.pf.new.owner');
       const nPilot=el('input','');nPilot.type='checkbox';nPilot.id='pf-new-pilot';nPilot.checked=true;
+      // The company's language: its pages', and the invite's, which opens in it (the owner can still switch there).
+      const nLang=el('select','field');nLang.id='pf-new-language';for(const [v,l] of [['nl','Nederlands'],['en','English']]){const o=el('option','',l);o.value=v;if(v===L.lang)o.selected=true;nLang.append(o)}
       const nBtn=btn(t('cs.pf.new.make'),'primary','users');const nOut=el('div','');nOut.setAttribute('role','status');
-      nBtn.onclick=async()=>{nBtn.disabled=true;nOut.replaceChildren();
-        const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},pilot:nPilot.checked};
+      // A pilot is made only with its business identity check (./consoleKyb.ts): asked here, judged by the API.
+      const kyb=kybForm(nName,()=>nOut.replaceChildren());nPilot.onchange=()=>{kyb.box.hidden=!nPilot.checked};
+      nBtn.onclick=async()=>{const k=nPilot.checked?kyb.read():null;if(k&&k.error){nOut.replaceChildren(note(k.error,'bad'));return}nBtn.disabled=true;nOut.replaceChildren();
+        const body={slug:nSlug.value.trim().toLowerCase(),name:nName.value.trim(),owner:{display_name:nOwner.value.trim()},language:nLang.value,pilot:nPilot.checked,...(k?{kyb:k.body}:{})};
         try{let {r,j}=await adminCall('/v1/admin/tenants',body);
           if(r.status===403&&(j.code==='admin_passkey_required'||j.code==='admin_step_up_required')){await adminPasskey(j.code==='admin_passkey_required');({r,j}=await adminCall('/v1/admin/tenants',body))}
-          if(!r.ok)throw new Error(j.error||r.statusText);
+          if(!r.ok){kyb.refused(j.code);throw new Error(j.error||r.statusText)}
           const key=el('code','idc',j.api_key);const cp=btn(t('cs.pf.new.copy'),'','copy');cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(j.api_key)};
           // The invite link (16 Dec 2026): one click for the owner. The address and the key ride in the fragment, which a
           // browser never sends; made here from this answer and kept nowhere.
-          const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key);
-          const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
+          const link=CFG.origin+'/#/start?c='+encodeURIComponent(j.tenant.slug)+'&k='+encodeURIComponent(j.api_key)+'&l='+body.language;
+          const lk=el('code','idc',link);lk.id='pf-invite-link';const lcp=btn(t('cs.pf.new.copy_link'),'primary r','copy');lcp.id='pf-invite-copy';lcp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link)};
           const said=[note(t('cs.pf.new.done',{slug:j.tenant.slug}),'ok'),el('p','',t('cs.pf.new.link_h')),el('div','row2',[lk,lcp]),el('p','fine',t('cs.pf.new.link_next')),j.mail?(j.mail.routed?note([ic('mail'),' ',t('cs.pf.new.mail_ok'),' ',el('b','mono',j.mail.address)],'ok'):note(t('cs.pf.new.mail_no',{why:j.mail.why}),'warn')):null,el('details','',[el('summary','',t('cs.pf.new.key_h')),el('div','row2',[key,cp]),el('p','fine',t('cs.pf.new.next'))])];
           const again=await adminCall('/v1/admin/companies');if(again.r.ok)draw(again.j,said);else nOut.replaceChildren(...said)}
         catch(e){nOut.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{nBtn.disabled=false}};
-      const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),el('div','row2',[nBtn]),nOut]);
+      const make=el('div','card pfnew',[el('div','l',[ic('users'),t('cs.pf.new.title')]),el('div','pfin',[nSlug,nName,nOwner]),fld(t('cs.pf.new.language'),nLang),el('label','fine',[nPilot,' ',t('cs.pf.new.pilot')]),kyb.box,el('div','row2',[nBtn]),nOut]);
       if(made)nOut.replaceChildren(...made);
       // The testers' notes (18 Dec 2026, the tester portal): the operator reads them here, by company name.
       let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok)fb=el('section','section',[feedbackList(f.j.items)])}catch(e){}
-      out.replaceChildren(tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]),fb||'')};
+      out.replaceChildren(...(untold?[untold]:[]),tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])]),fb||'')};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
   tok.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
@@ -2452,25 +2567,29 @@ __UI__
 // Ask Purser in context (cloud/src/ask/context.ts): the page and the record the person views, as data on <body> that the
 // button reads when it opens (a kind and a record's id, never a token); in the demo company (a guest) the agent may read it.
 const ASK_KINDS={'/overview':'overview','/invoices':'invoices','/transactions':'transactions','/agents':'agents','/books':'books','/archive':'audit','/settings':'policy','/tokenisation':'proof'};
-function askContext(path){const b=document.body.dataset,m=/^\/invoices\/([^/]+)$/.exec(path),k=S?(m?'invoice':ASK_KINDS[path]||''):'';
+function askContext(path){const b=document.body.dataset,m=/^\/invoices\/([^/]+)$/.exec(path),k=S?(m?'invoice':ASK_KINDS[path]||'overview'):'';
   if(k)b.askKind=k;else delete b.askKind;
   let id='';try{id=m?decodeURIComponent(m[1]):''}catch(e){}
   if(k&&id&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(id))b.askId=id;else delete b.askId;
   if(k&&(S.guest||(ME&&ME.demo)))b.askDemo='1';else delete b.askDemo}
 async function route(){
+  const run=++RUN;
   const h=location.hash||'#/';const [path,qs]=h.slice(1).split('?');const q=new URLSearchParams(qs||'');
   S=load();shell();askContext(path);
   // The person and the demo's day first, so every page counts due and overdue from the same day (cached after once).
-  if(S&&!ME){try{await me()}catch(e){}}
+  if(S&&!ME){try{await me()}catch(e){}if(run!==RUN)return}
   sandboxBar();
   // No timer of the panel "At work" outlives the view it was mounted in.
   workStop();
   // The emergency stop's banner is asked afresh on every page: another person's Face ID may have pulled it meanwhile.
-  if(CFG.engine){engineChip(true);if(S){engineStale();engineStatus().then((st)=>{engineChip(!!st);stopBar(st)},()=>{})}else stopBar(null)}
+  if(S&&ME&&!frzAt){frzAt=Date.now();freezeShow(ME.frozen||null)}else freezeAsk().catch(()=>{});
+  if(CFG.engine){engineChip(true);if(S){engineStale();engineLook()}else{clearTimeout(ENG.t);stopBar(null)}}
   const open={'/sign-in':signInView,'/start':startView,'/platform':platformView};
   try{
     if(path==='/enrol')return enrolView(q);
     if(path==='/oidc')return oidcBack(q);
+    if(path==='/passkey'&&S)return passkeyNextView();
+    if(path==='/deleted')return deletedView(q);
     if(open[path])return open[path](q);
     // Try as guest from a link (the hands-on demo's last step, 13 Nov): the demo company opens read only, as the sign-in's
     // button does; a session already open is kept.
@@ -2486,23 +2605,33 @@ async function route(){
     // Back from Airwallex's or Moneybird's consent screen (GET /v1/connect/{provider}/callback put the code here, in the
     // fragment, which no server sees): the signed-in owner who started it finishes the connection.
     if(path==='/connect'){const p=q.get('provider');if(!['airwallex','moneybird','xero','quickbooks','exact'].includes(p))return go('#/connections');
-      if(q.get('error')||!q.get('code')){connNote=[t('cs.conn.declined'),'bad'];return go('#/connections')}
-      history.replaceState(null,'','#/connections');
+      if(q.get('error')||!q.get('code')){connNote=[t('cs.conn.declined'),'bad'];return go('#/connections/connect')}
+      history.replaceState(null,'','#/connections/connect');
       try{await api('/v1/connect/'+p+'/finish',{method:'POST',body:Object.assign({code:q.get('code'),state:q.get('state')},q.get('realm_id')?{realm_id:q.get('realm_id')}:{})});connNote=[t('cs.conn.done'),'ok']}catch(e){if(e instanceof Expired)return;connNote=[e.message,'bad']}
       return route()}
     // Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader).
     view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
     const m=/^\/invoices\/([^/]+)$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]));
+    const sp=/^\/suppliers\/([^/]+)$/.exec(path);
+    if(sp)return await payeeView(decodeURIComponent(sp[1]));
+    const cxf=/^\/connections\/([a-z-]{2,20})$/.exec(path);
+    if(cxf){await connectionsView(q,cxf[1]);shell();return}
+    // Records (./consoleRecords.ts): its pages by their tab.
+    const rcf=/^\/records(?:\/([a-z]{2,20}))?$/.exec(path);
+    if(rcf){await recordsView(q,rcf[1]||'access');shell();navCountOnce();
+      // The line on top names the tab in words, not its address.
+      const cb=$('#crumbs b');if(cb&&rcf[1]&&run===RUN)cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
-    await pages[path](q);shell();
+    await pages[path](q);shell();navCountOnce();
   // A session that ended while the page loaded (another request met the 401 first) has gone to the sign-in already:
   // its page is not overwritten by this one's failure.
-  }catch(e){if(e instanceof Expired||!S)return;
-    const again=btn(t('cs.state.retry'),'primary','arrow-right');again.onclick=()=>route();
+  // Nor is the page opened after it.
+  }catch(e){if(e instanceof Expired||!S||run!==RUN)return;
+    const again=btn(t('cs.state.retry'),'primary r','arrow-right');again.onclick=()=>route();
     const home=el('a','btn',[t('cs.state.home')]);home.href='#/overview';
     view().replaceChildren(stateBox('bad','triangle-alert',t('cs.state.err_h'),t('cs.load_failed',{error:e.message}),[again,home]))}
 }
@@ -2520,7 +2649,7 @@ function sessionTick(){
   if(p.phase!=='warn'){sessBarOff();return}
   if(!sessBar){
     const st=el('div','');st.setAttribute('role','status');
-    const stay=btn(t(S.guest?'cs.sess.stay_guest':'cs.sess.stay'),'primary',S.guest?'arrow-right':'scan-face');stay.id='sess-stay';
+    const stay=btn(t(S.guest?'cs.sess.stay_guest':'cs.sess.stay'),'primary r',S.guest?'arrow-right':'scan-face');stay.id='sess-stay';
     // Any passkey of the company may answer: when it is another person's, the page is drawn again for them (route), never
     // left showing what the previous person had open.
     stay.onclick=async()=>{stay.disabled=true;const was=S;const who=ME&&ME.user?ME.user.id:null;
@@ -2569,8 +2698,6 @@ const CLOUD_CSS = `
 body { background: var(--bg); font-size: 15px; letter-spacing: -.005em; }
 header.top, .appbar { background: var(--surface); border-bottom: 1px solid var(--border); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .appbar .wrap { min-height: 52px; }
-.apptabs a { border-radius: 8px; font-weight: 600; color: var(--muted); }
-.apptabs a[aria-current="page"] { background: var(--sunken); color: var(--text); box-shadow: inset 0 -2px 0 var(--text); border-radius: 8px 8px 0 0; }
 main { padding: 32px 0 72px; }
 #view h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 4px; }
 #view h2 { font-weight: 650; letter-spacing: -.01em; }
@@ -2780,27 +2907,36 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+
+/** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
+let css = "";
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + SEAL_CSS);
+
+/**
+ * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
+ * demo company, and which ways of telling people are set up (never a secret: names and yes or no).
+ */
+export interface ConsoleConfig { origin: string; rpId: string; mailDomain: string; engine?: boolean; trial?: boolean; idps?: string[]; guest?: boolean; tells?: { email: boolean; push: boolean } }
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
-export function consolePage(n: string, cfg: { origin: string; rpId: string; mailDomain: string; engine?: boolean }): string {
+export function consolePage(n: string, cfg: ConsoleConfig): string {
   // Both languages' words (the console's only) as JSON: the script picks English unless the person chose Dutch.
   const keep = (k: string) => consoleKeys(k as keyof typeof MESSAGES.en) || USED.has(k);
   const cat = (lang: "nl" | "en") => ({ lang, m: Object.fromEntries(Object.entries(MESSAGES[lang]).filter(([k]) => keep(k))), ...(lang === "nl" ? { data: DATA_NL, x: NL_EXACT, p: NL_PATTERNS } : { data: {} }) });
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + CLEAN_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
-<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
-<meta name="color-scheme" content="dark">
-<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` }))}">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
+<meta name="color-scheme" content="light dark">
+<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, site: SITE_ORIGIN }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${REGISTRY_CSS}${TABLE_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${VOICE_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${PILOT_CSS}${VALUE_CSS}${EXIT_CSS}${SUPPLIERS_CSS}${ONBOARD_CSS}${SECURITY_CENTRE_CSS}${SECURITY_SETTINGS_CSS}${THEME_CSS}${LOOK_CSS}${SETTINGS_CSS}${CLEAN_CSS}</style></head><body class="signed-out">
+<style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${script}
-${SIGNIN_JS}
 ${ASK_BUTTON_JS}</script>
 </body></html>`;
 }
@@ -2860,18 +2996,30 @@ const PAGE_HEADERS = {
   "strict-transport-security": "max-age=31536000; includeSubDomains", "x-frame-options": "DENY",
 };
 
+/** The console's font files (SIL OFL 1.1, their licences beside them in src/ui). */
+const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2": "inter.woff2", "/assets/mona-sans.woff2": "mona-sans.woff2" };
+
 /** Paths people type for the console, and the console route each one opens. */
 export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/overview": "#/overview" };
 
+
+/** Whether the trial on somebody's own invoices is open now: its one switch (./try/switches.ts pilot_five); unreadable, no. */
+const trialOpen = async (env: CloudEnv): Promise<boolean> => { try { return !!env.tryIt && on(await readSwitches(env.sql), "pilot_five"); } catch { return false; } };
 
 /** Everything outside /v1: the console page at /, its font, pdf.js from the bundle's assets, and a plain 404. Only GET and HEAD. */
 export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Promise<Response> {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" } });
   if (url.pathname === "/") {
     const n = nonce();
-    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+    return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
-  if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // 21 Dec 2026: the demo is on the site's Home (src/redesign/homeDemo.ts); the full demo is a page of its own. The site
+  // answers /try itself; this is Purser Cloud's own host.
+  if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
+  if (url.pathname === TRY_FULL_PATH) return tryPageResponse(req, url, env);
+  // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): /pilot, and a shared report at /pilot/r/<link>.
+  const trial = await pilotFivePageResponse(url, env, env.now?.() ?? new Date(), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
+  if (trial) return trial;
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
   // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
@@ -2907,14 +3055,15 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   // Site audit, 19 Nov: a file asked for with its content version (src/ui/assetVersions.ts) is cached for a year; else a day.
   const cacheFor = (name: VersionedAsset) => (url.searchParams.get("v") === ASSET_VERSIONS[name] ? IMMUTABLE_CACHE : DAY_CACHE);
-  // The console's font (Inter, src/ui/inter.woff2), not base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB
-  // compressed limit): env.asset serves it from the site Worker (the SITE binding, cloud/src/worker.ts).
-  if (url.pathname === "/assets/inter.woff2" && env.asset) {
-    const r = await env.asset("/assets/inter.woff2");
-    if (r && r.ok) return new Response(r.body, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
+  // The console's fonts, never base64 in the Worker (26 Nov: the bundle reached Cloudflare's 3 MiB compressed limit): Inter
+  // for its rows and Mona Sans for headings and amounts (21 Dec 2026, the site's own), from the Worker's assets
+  // (cloud/scripts/pdfjs.ts copies them there before a deploy) or, for Inter, the site Worker (the SITE binding).
+  const font = FONTS[url.pathname];
+  if (font) {
+    const r = env.asset ? await env.asset(url.pathname) : null;
+    const file = r?.ok ? r.body : localAsset(url.pathname);
+    if (file) return new Response(file as BodyInit, { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor(font), "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
   }
-  const localFont = url.pathname === "/assets/inter.woff2" ? localAsset("/assets/inter.woff2") : null;
-  if (localFont) return new Response(new Uint8Array(localFont), { status: 200, headers: { "content-type": "font/woff2", "cache-control": cacheFor("inter.woff2"), "x-content-type-options": "nosniff" } });
   // The partners' official logos for /try's start screen (cloud/src/try/logos.gen.ts, the files unaltered): the paths and
   // bytes the site serves, so the page shows them on kit11 (the site's own /assets) and on purser-try alike.
   // The Airwallex logo of the "Built on" badge, from this origin (17 Nov: from the live site, it made every page's load wait

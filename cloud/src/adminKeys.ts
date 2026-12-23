@@ -41,6 +41,7 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/passkey": "any",
   "POST /v1/admin/step-up": "any",
   "POST /v1/admin/tenants": "tenants",
+  "POST /v1/admin/tenants/{id}/starter-link": "tenants",
   "POST /v1/admin/tenants/{id}/pilot": "tenants",
   "POST /v1/admin/tenants/{id}/pilot/window": "tenants",
   "POST /v1/admin/tenants/{id}/mail-route": "tenants",
@@ -48,6 +49,7 @@ export const ADMIN_ROUTE_SCOPES: Record<string, AdminScope | "any"> = {
   "POST /v1/admin/tenants/{id}/recovery/{request}/approve": "recovery",
   "GET /v1/admin/companies": "read",
   "GET /v1/admin/security-log": "read",
+  "GET /v1/admin/freeze": "read",
   "POST /v1/try/ops": "read",
   "POST /v1/try/admin": "try",
 };
@@ -179,7 +181,10 @@ export async function observeAdminKeys(sql: Sql, cfg: { adminKeys?: string | und
     if (notInferred) logEvent("error", "admin_keys_removal_not_inferred", { keys: notInferred, why, note: "keys seen before and not listed now are not marked removed: set ADMIN_KEYS complete, with serial:<n> raised" }, now);
     return removed;
   };
+  // A removal is for good, and requests overlap: a slower one that read the table before a key was marked never takes
+  // back what another has seen meanwhile. What is kept is the union, read again after the wait.
   const removed = await observe();
+  for (const [sha, at] of observed.get(sql)?.removed ?? []) if (!removed.has(sha)) removed.set(sha, at);
   observed.set(sql, { value, removed });
   return removed;
 }

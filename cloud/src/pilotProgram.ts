@@ -21,6 +21,7 @@ import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
+import { ownInvoicesState } from "./pilotAgreement.js";
 import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -198,7 +199,7 @@ export async function releaseDue(d: DripDeps, tenantId: string, now: Date, max =
     const t0 = Date.now();
     let row: { filed: string; invoice_id: string | null; status: string | null; payable: number | null; findings: string; doc: string | null };
     try {
-      const out = await engine.fileSandbox(inv, d.mailDomain ? `ap@${d.mailDomain}` : undefined);
+      const out = await engine.fileSandbox(inv, d.mailDomain ? `ap@${d.mailDomain}` : undefined, undefined, true);
       if (out.kind === "duplicate_document" || !out.invoice) await give();
       row = { filed: out.kind, invoice_id: out.invoice?.id ?? null, status: out.invoice?.status ?? null, payable: out.invoice ? (out.invoice.payable ? 1 : 0) : null, findings: codesOf(out), doc: /^[0-9a-f]{64}$/.test(out.sha256) ? out.sha256.slice(0, 16) : null };
     } catch (e) {
@@ -312,7 +313,7 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     time_saved: {
       invoices_handled: handled.all,
       measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
-      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
+      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
       minutes_saved: saved.all,
       // Your invoices and the practice ones apart: a buyer trusts its own numbers.
       groups: {
@@ -333,6 +334,8 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     stopped_cases: { total: checks.all.stopped, by_code: checks.all.by_code, held_for_a_person: checks.all.held_for_review, fraud_sent: fraud.sent, fraud_held: fraud.outcomes.stopped + fraud.outcomes.held_other },
     // The pilot's steps for a real company: its suppliers, its invoices, Purser's checks, the CFO's first signature, the report.
     steps: {
+      // Whether the company's own invoices and files are taken in yet (./pilotAgreement.ts); until then the page says practice.
+      own_open: (await ownInvoicesState(d.sql, tenantId, now)) === "open",
       suppliers: { listed, on_file: onFile },
       invoices: { yours: handled.yours, practice: handled.practice },
       checks: { checked: handled.all, held_for_review: checks.all.held_for_review, stopped: checks.all.stopped },

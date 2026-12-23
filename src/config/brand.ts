@@ -5,12 +5,6 @@ import { PRICING_LABEL, PRICING_LINE } from "./pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /**
- * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
- * controller's contact only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT; a role address since 21 Dec 2026); no other page,
- * README, llms.txt or generated pack carries it, so there is no contact address here any more.
- */
-export const CONTACT_LINE = "Pilot or partnership?";
-/**
  * Where a company that wants to use Purser goes (review 9 Nov: no call to action anywhere). Once set (an https: or
  * mailto: URL), the link shows on /try/sign's closing card and, by hand, in the README (its Links;
  * test/design-partner.test.ts keeps the README in step). Set on 20 Nov to a mailto; 30 Nov, the owner: the pilot's form
@@ -19,8 +13,6 @@ export const CONTACT_LINE = "Pilot or partnership?";
 export const DESIGN_PARTNER_URL = `${SITE_URL}/business#pilot`;
 // 21 Nov (Max): the 30-Day Founding Partner Pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
 export const DESIGN_PARTNER_LABEL = "Become a Founding Partner";
-/** Home's Founding Partner link (30 Nov, buyer review): the pilot's form on /business, like Home's other calls to action. */
-export const HOME_PARTNER_HREF = "business#pilot";
 /** /try/sign's (30 Nov): the same form by its path from the site's root (the page is at /try/sign; nothing off-site). */
 export const SIGN_PARTNER_HREF = "/business#pilot";
 /** The design-partner link as HTML (an https: or mailto: URL, or a page of this site), or "" while there is none. */
@@ -80,10 +72,15 @@ export const HOME_BADGE = "Kit 11 · Metal Award and Visa Award · built on Airw
 /** D3, in one sentence: who decides what. */
 export const SPLIT_LINE = "Claude decides the exceptions; routine buying and selling per query is code.";
 /**
- * Home's heading (Max, 5 Nov: as the film and the social preview say it). No absolute claim: the core sentence under it
- * says who holds which limit, and that the CFO approves anything beyond them.
+ * Home's heading, in this one constant (the owner, 22 Dec 2026: AI agents can make mistakes, and with Purser you use your
+ * Face ID; before it "AI pays your invoices. You hold the pen.", and "AI agents spend. You sign off.", which the film and
+ * the submission's records keep). Only "the big ones": within the limit no signature is asked, and the lead under it says so.
  */
-export const HERO = "AI agents spend. You sign off.";
+export const HERO = "AI pays your invoices. Your Face ID signs the big ones.";
+/** The line the owner liked in the first version of the heading; since 22 Dec 2026 it closes Home. */
+export const CLOSING = "You hold the pen.";
+/** The title Purser was handed in under (November 2026): the submission's texts, its deck and the film keep it. */
+export const SUBMITTED_TITLE = "AI agents spend. You sign off.";
 /**
  * The core sentence (jury review, 4 Nov), word for word, wherever the story is told in one line: who holds which
  * limit. Never "enforce every limit": the refund, FX and other thresholds are held by Purser's own code.
@@ -185,6 +182,8 @@ export const PRICE_LINE = PRICING_LINE;
 export const WHY_COMPANY_NOTE = "Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue. Every line below is a hypothesis except the cited source.";
 /** The same, as one small line under the lines (Proof, Max 7 Nov: the content first, the disclaimer last). */
 export const WHY_COMPANY_NOTE_LAST = "Not validated with customers yet: 2 finance conversations (a CFO and a bank finance professional, quoted, anonymous); more in progress; no pilots, no revenue; every line above is a hypothesis except the cited source.";
+/** The same truth on /business, where no list of claims stands above it (22 Dec 2026). */
+export const NOT_PROVEN_YET = "We have no customers yet. We have talked with two people in finance, and what we say here still has to be proven.";
 export const WHY_COMPANY: readonly { label: string; text: string; page: string }[] = [
   { label: "The problem", text: "when an AI agent pays today, its limit lives in a prompt it can be talked out of, or in a month-end review that finds the money after it has left.", page: "problem.md#what-goes-wrong" },
   { label: "Who buys", text: "the finance team of a small company or scale-up that already banks with Airwallex and lets AI agents pay; the CFO uses it and decides.", page: "model.md#who-buys-and-who-uses-it-hypothesis" },

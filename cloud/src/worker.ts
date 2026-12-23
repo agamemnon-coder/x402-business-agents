@@ -1,6 +1,10 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { remindDueReviews } from "./accessReviewSign.js";
+import { runMonthlyDigests } from "./monthlyDigest.js";
+import { noticeModelChanges } from "./agentModels.js";
+import { freezeState } from "./platformFreeze.js";
 import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { purgeExpired } from "./privacy.js";
@@ -8,20 +12,21 @@ import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
-import { fieldKeyring, resealAll, useFieldKey } from "./sealedFields.js";
+import { fieldKeyring, resealAll } from "./sealedFields.js";
+import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
+import { useSealingKeys } from "./sealingEnv.js";
 import { useCloudPqSecret } from "./pqSigning.js";
 import { loadCompositePq } from "../../src/crypto/compositeSig.js";
 import { loadXwing } from "../../src/crypto/xwingLean.js";
 import { runSecurityCheckpoints } from "./securityCheckpoints.js";
-import { hybridWrapDeks, useDekClassicalRefused, useDekPqKey } from "./tenantDek.js";
-import { useTenantKeys } from "./tenantKeys.js";
+import { hybridWrapDeks } from "./tenantDek.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests, retryRecoveryRevocations } from "./recovery.js";
+import { pruneAgreements, useBedrockSetting } from "./pilotAgreement.js";
 import { pruneKyb } from "./pilotKyb.js";
 import { seedSanctionsList } from "./sanctionsList.js";
 import { pruneSecurityLog } from "./securityLog.js";
-import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
-import { sqlBlobs } from "./blobsSql.js";
+import { d1Sql, type D1Like, type R2Like, type Sql } from "./store.js";
 import { ENGINE_MODE, engineStubs, type EngineNamespace } from "./engine/client.js";
 import { placementLookup, placementSetting } from "./engine/placement.js";
 import { pruneAutopilot, runAutopilot } from "./edge/autopilot.js";
@@ -34,8 +39,11 @@ import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch, aiStatus } from "../../src/lib/aiChain.js";
+import { aiTeller } from "./aiOutage.js";
 import { askWithFallback, workersAiAskModel, workersAiFrom, type WorkersAi } from "./ask/fallback.js";
 import { expireStale } from "./engine/spend.js";
+import { dropClosedKeys } from "./closing.js";
+import { runPilotEnds } from "./pilotEnd.js";
 import { runPilotDrip } from "./pilotProgram.js";
 import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
@@ -64,6 +72,11 @@ export interface Bindings {
   /** The documents' R2 bucket. Absent (a deployment without R2, cloud/wrangler.try.jsonc): they are kept in D1 (./blobsSql.ts). */
   DOCS?: R2Like;
   SESSION_SECRET: string;
+  /**
+   * The session secret before a PLANNED rotation, while sessions it signed may still be live (8 hours at most). Never set
+   * it when rotating after a leak: it keeps the leaked secret valid. After a leak, rotate without it, so every session ends.
+   */
+  SESSION_SECRET_PREVIOUS?: string;
   /** The legacy platform admin token's SHA-256; works, logged as legacy, until deleted (cloud/src/adminKeys.ts). */
   ADMIN_TOKEN_SHA256: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
@@ -116,6 +129,11 @@ export interface Bindings {
   HANDS_ON?: string;
   /** "production": a deployment with no samples (ASVS V14.2.2; cloud/src/app.ts CloudEnv.production). */
   DEPLOYMENT?: string;
+  /**
+   * "1": no file that stands unencrypted is read, for any company, whatever the database says (./sealedFiles.ts, ./engine/
+   * fileKey.ts). Set by the owner once docs/security/key-management.md says every company's older files are encrypted.
+   */
+  PURSER_PLAIN_FILES_REFUSED?: string;
   /** "on": the engine may call Claude (with its key, under the demo's caps). */
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
@@ -153,6 +171,12 @@ export interface Bindings {
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
   TURNSTILE_SECRET?: string;
   /**
+   * The pilot in 5 minutes (cloud/src/try/pilotFive.ts): the ticket's secret shared with the site's Worker (the same
+   * value as kit11's PILOT_TICKET_KEY) and the share links' own secret; both set by hand, at least 32 characters.
+   */
+  PILOT_TICKET_KEY?: string;
+  PILOT_SHARE_KEY?: string;
+  /**
    * Connecting a company's own accounts by OAuth (cloud/src/connect.ts, docs/real-customers.md), off unless
    * PURSER_OAUTH_CONNECT is "on": the sealing key (32 bytes, base64) and, per provider, the OAuth application Purser
    * registered there. All secrets (wrangler secret put); the redirect URI is <ORIGIN>/v1/connect/<provider>/callback.
@@ -174,6 +198,7 @@ export interface Bindings {
    * classical_left 0.
    */
   PURSER_DEK_CLASSICAL_REFUSED?: string;
+  PURSER_SEALING_KEYS_LOST?: string;
   /** During a rotation of PURSER_CLOUD_CHECKPOINT_KEY: the one before it, whose composite keys still verify (./pqSigning.ts). */
   PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS?: string;
   /**
@@ -208,7 +233,7 @@ export interface Bindings {
   ALERT_EMAIL_FROM?: string;
   ALERTS_LIVE_MONEY?: string;
   /**
-   * Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
+   * Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts): the OpenID Connect clients the platform registers once;
    * each person then links their own account in Settings. All secrets (wrangler secret put); a provider whose settings
    * are not all set is off. Redirect URI: <ORIGIN>/v1/auth/oidc/<provider>/callback.
    */
@@ -223,6 +248,9 @@ export interface Bindings {
   OIDC_MICROSOFT_TENANT?: string;
   /** Apple: the Services ID, the team id, the Sign in with Apple key's id and its private key (the .p8 file's text). */
   OIDC_APPLE_CLIENT_ID?: string;
+  /** GitHub: an OAuth app of its own (its callback is this cloud's, not the pilot form's). */
+  OIDC_GITHUB_CLIENT_ID?: string;
+  OIDC_GITHUB_CLIENT_SECRET?: string;
   OIDC_APPLE_TEAM_ID?: string;
   OIDC_APPLE_KEY_ID?: string;
   OIDC_APPLE_PRIVATE_KEY?: string;
@@ -284,6 +312,7 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
     ...(b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256 && b.OIDC_MICROSOFT_CERT_KEY
       ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, certificate: { thumbprintS256: b.OIDC_MICROSOFT_CERT_THUMBPRINT_S256, privateKeyPem: b.OIDC_MICROSOFT_CERT_KEY }, tenant: b.OIDC_MICROSOFT_TENANT || "common" } }
       : b.OIDC_MICROSOFT_CLIENT_ID && b.OIDC_MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: b.OIDC_MICROSOFT_CLIENT_ID, clientSecret: b.OIDC_MICROSOFT_CLIENT_SECRET, tenant: b.OIDC_MICROSOFT_TENANT || "common" } } : {}),
+    ...(b.OIDC_GITHUB_CLIENT_ID && b.OIDC_GITHUB_CLIENT_SECRET ? { github: { clientId: b.OIDC_GITHUB_CLIENT_ID, clientSecret: b.OIDC_GITHUB_CLIENT_SECRET } } : {}),
     ...(b.OIDC_APPLE_CLIENT_ID && b.OIDC_APPLE_TEAM_ID && b.OIDC_APPLE_KEY_ID && b.OIDC_APPLE_PRIVATE_KEY ? { apple: { clientId: b.OIDC_APPLE_CLIENT_ID, apple: { teamId: b.OIDC_APPLE_TEAM_ID, keyId: b.OIDC_APPLE_KEY_ID, privateKeyPem: b.OIDC_APPLE_PRIVATE_KEY } } } : {}),
   };
   return Object.keys(clients).length ? { clients, fetch: (i, init) => fetch(i, init) } : undefined;
@@ -314,46 +343,46 @@ async function cloudPqLibs(b: Bindings): Promise<void> {
  * Ask Purser's model: Claude through the fallback chain (Anthropic, then Bedrock where configured), then, only for this
  * chat and only where the owner set it, a Workers AI model, labelled. Sentinel Guard's triage never gets the latter.
  */
-function askModelOf(b: Bindings, key: string) {
+function askModelOf(b: Bindings, key: string, sql: Sql) {
   const w = workersAiFrom(b);
-  return askWithFallback(claudeAskModel(key, aiFetch(b), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
+  return askWithFallback(claudeAskModel(key, aiFetch(b, { told: aiTeller(sql) }), anthropicBaseUrl(b)), w ? workersAiAskModel(w.ai, w.model) : null);
 }
 
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
-  // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
-  // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
-  useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
-  // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the hybrid wrap of each company's data keys, and the
-  // composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
-  useDekPqKey(b.PURSER_DEK_PQ_KEY ?? null, b.PURSER_DEK_PQ_KEY_PREVIOUS ?? null);
-  useDekClassicalRefused(b.PURSER_DEK_CLASSICAL_REFUSED === "1");
+  // Where Claude's second route is on, the agreement gate asks for Amazon's row of the register too (./pilotAgreement.ts).
+  useBedrockSetting(Boolean(b.AI_BEDROCK_REGION && b.AI_BEDROCK_MODELS && b.AWS_BEARER_TOKEN_BEDROCK));
+  // Post-quantum (12 Dec 2026; docs/security/post-quantum.md): the composite (Ed25519 + ML-DSA-65) keys of its export manifests, security-event checkpoints and webhooks.
   useCloudPqSecret(b.PURSER_CLOUD_CHECKPOINT_KEY ?? null, b.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
-  // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
-  const awsId = b.BYOK_AWS_ACCESS_KEY_ID, awsSecret = b.BYOK_AWS_SECRET_ACCESS_KEY;
-  useTenantKeys(sql, awsId && awsSecret ? { aws: { credentials: async () => ({ accessKeyId: awsId, secretAccessKey: awsSecret }) } } : {});
+  // The keys that seal the webhook secret, alert targets and chat hooks (./sealedFields.ts) and every company's files
+  // (./sealedFiles.ts) at rest: the tokens' key, its hybrid wrap, and which KMS a company's own key may be in.
+  useSealingKeys(b, sql);
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
-      // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.
-      if (path === "/assets/inter.woff2" && b.SITE) return b.SITE.fetch(new Request(new URL(path, "https://kit11.site")));
+      // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
+      // serves); when it has none, and for everything else, from this Worker's assets.
+      if (/^\/assets\/(inter|mona-sans)\.woff2$/.test(path) && b.SITE) {
+        const r = await b.SITE.fetch(new Request(new URL(path, "https://kit11.site"))).catch(() => null);
+        if (r?.ok || !assets) return r ?? new Response("not found", { status: 404 });
+      }
       return assets ? assets.fetch(new Request(new URL(path, b.ORIGIN))) : new Response("not found", { status: 404 });
     } } : {}),
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}) } } : {}) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? { engine: engineStubs(b.ENGINE, placementLookup(sql)), engineJurisdiction: placementSetting(b.ENGINE_JURISDICTION), ...(b.HANDS_ON === "on" ? { tryIt: { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, ...(b.TRY_BOTCHECK_SECRET ? { botSecret: b.TRY_BOTCHECK_SECRET } : {}), ...(b.TURNSTILE_SECRET ? { turnstileSecret: b.TURNSTILE_SECRET, siteverify: (url: string, init: RequestInit) => fetch(url, init) } : {}), ...(b.PILOT_TICKET_KEY ? { pilotTicketKey: b.PILOT_TICKET_KEY } : {}), ...(b.PILOT_SHARE_KEY ? { pilotShareKey: b.PILOT_SHARE_KEY } : {}) } } : {}) } : {}),
     // 21 Dec 2026: every Claude call through the fallback chain (../../src/lib/aiChain.ts): bounded retries on 429/5xx/529,
     // a breaker a hop, and Claude on Bedrock next where the owner configured it. The negotiation keeps its own deterministic
     // fallback (the recorded negotiation, labelled); it gets no other model.
-    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) } : {}),
+    ...(b.ENGINE && b.ENGINE_MODE === ENGINE_MODE && b.HANDS_ON === "on" ? { negotiateClaude: negotiateClaudeOf(sql, b.ENGINE_CLAUDE, b.KIT11_ANTHROPIC_API_KEY, aiFetch(b, { told: aiTeller(sql) }), anthropicBaseUrl(b)) } : {}),
     // Ask Purser (cloud/src/ask/): Claude with the demo's capped key where the engine may call Claude; its switches and
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     // With Claude unreachable, a Workers AI model may answer the chat, labelled (./ask/fallback.ts), where the owner set it.
-    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY) } : {}),
-    ai: () => aiStatus(b, { claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
+    ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: askModelOf(b, b.KIT11_ANTHROPIC_API_KEY, sql) } : {}),
+    ai: (refused) => aiStatus(b, { refused, claude: b.ENGINE_CLAUDE === "on" && !!b.KIT11_ANTHROPIC_API_KEY, workersAi: workersAiFrom(b, () => undefined) !== null }),
     // The pilot page says whether Claude reads here, and if not, which var and secret the operator sets (never a value).
     pilotClaude: { engine_claude: b.ENGINE_CLAUDE === "on", key: !!b.KIT11_ANTHROPIC_API_KEY },
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : []), ...(b.AWS_BEARER_TOKEN_BEDROCK ? [b.AWS_BEARER_TOKEN_BEDROCK] : [])],
@@ -387,7 +416,9 @@ export default {
     const got = await receiveEmail(env.sql, env.blobs, msg, { domain: b.MAIL_DOMAIN ?? "", now: new Date() });
     // Where the cloud runs the engine, the stored e-mail goes on the queue to be filed there (cloud/src/edge/inbox.ts).
     // A send that fails is logged; the daily job puts e-mail still waiting after an hour on the queue again.
-    if (got.queued && got.id && env.engine && b.INBOX_QUEUE) {
+    // During the platform freeze (./platformFreeze.ts) the mail is kept but not filed into the engine: the daily job puts
+    // mail still waiting after an hour on the queue again once the freeze is lifted.
+    if (got.queued && got.id && env.engine && b.INBOX_QUEUE && !(await freezeState(env.sql)).on) {
       try { await enqueueMail(env.sql, b.INBOX_QUEUE, { to: msg.to, domain: b.MAIL_DOMAIN ?? "", mailId: got.id }); } catch (e) {
         logEvent("warn", "inbox_not_queued", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
       }
@@ -400,6 +431,8 @@ export default {
     await ensureSchema(env.sql);
     // No engine here (switched off since): the e-mail stays queued in the database for the company's runner.
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
+    // During the platform freeze nothing is filed: each message comes back in five minutes.
+    if ((await freezeState(env.sql)).on) { for (const m of batch.messages) m.retry({ delaySeconds: 300 }); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
   async scheduled(event: unknown, b: Bindings): Promise<void> {
@@ -410,7 +443,7 @@ export default {
     // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
     const guard = async () => {
       try {
-        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY, aiFetch(b, { told: aiTeller(env.sql) }), anthropicBaseUrl(b)) : null, modelSetting: env.guard?.model }, new Date());
         logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
       } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
@@ -426,6 +459,14 @@ export default {
         if (r.tried) logEvent(r.revoked < r.tried ? "error" : "info", "recovery_revocations_retried", r);
       } catch (e) { logEvent("error", "recovery_revocations_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // The approval keys of companies that closed while their engine was away (./closing.ts): only removes, so also
+    // during the platform freeze.
+    const closedKeys = async () => {
+      try {
+        const r = await dropClosedKeys(env, new Date());
+        if (r.tried) logEvent(r.done < r.tried ? "error" : "info", "closing_keys_retried", r);
+      } catch (e) { logEvent("error", "closing_keys_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The pilot programme's drip (./pilotProgram.ts): each pilot company's invoices that are due, into its inbox, on every
     // cron (the five-minute one paces 10x and "now"); one company that fails is logged and keeps no other from its turn.
     const drip = async () => {
@@ -435,9 +476,21 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await ship(); await drip(); return; }
-    await drip();
+    // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
+    // two weeks later, and the receipts of those whose data is gone.
+    const pilotEnds = async () => {
+      try {
+        const r = await runPilotEnds({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, engine: env.engine }, new Date());
+        if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
+      } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
+    // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
+    const frozen = (await freezeState(env.sql)).on;
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
+    if (!frozen) await drip();
     await recoveryRevocations();
+    await closedKeys();
     await ship();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
@@ -447,7 +500,9 @@ export default {
         logEvent("error", "try_sweep_failed", { error: e instanceof Error ? e.message : String(e) });
       }
     }
+    if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
     await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
+    await pilotEnds();
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
     await sweepExports(env.sql, env.blobs, new Date());
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep and each on its own: one that fails is
@@ -476,6 +531,12 @@ export default {
       logEvent(r.unopenable ? "error" : "info", "tenant_deks_hybrid_wrapped", r);
       // A company just marked had its data keys rotated: its values move under the new ones now (./sealedFields.ts).
       if (r.rotated) await resealAll(env.sql, new Date());
+    });
+    // 22 Dec 2026: files stored before they were encrypted, a small batch a day, and every file's key under the key that is
+    // current now (./sealedFiles.ts). The engines encrypt their own as they are opened (./engine/fileKey.ts).
+    await edge("files_seal_failed", async () => {
+      const r = await asSealedFiles(env.blobs)!.seal();
+      logEvent(r.unopenable || r.blocked ? "error" : "info", "files_encrypted", { ...r });
     });
     // 12 Dec 2026: a signed checkpoint (Ed25519 + ML-DSA-65) over each company's security events (./securityCheckpoints.ts).
     await edge("security_checkpoints_failed", async () => {
@@ -512,9 +573,17 @@ export default {
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     // Pilot customers' business identity checks past 31 December of their seventh year (./pilotKyb.ts; docs/privacy/retention.md).
     await edge("kyb_prune_failed", () => pruneKyb(env.sql, new Date()));
+    // Signed agreements past the same term, of companies that are closed or gone (./pilotAgreement.ts).
+    await edge("agreement_prune_failed", () => pruneAgreements(env.sql, new Date()));
     // The deployment's own sanctions list, when none or an older one is stored (./sanctionsList.ts seedSanctionsList).
     await edge("sanctions_list_seed_refused", () => seedSanctionsList(env.sql, env.asset, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
+    // The access review due (./accessReviewSign.ts): 90 days after the last sign-off, every owner told once.
+    await edge("access_review_remind_failed", async () => { await remindDueReviews({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // Last month's digest for every owner (./monthlyDigest.ts): kept in the portal, mailed where mail is set and on.
+    await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    // An agent that runs another model than before (./agentModels.ts): every owner told once.
+    await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
     // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
     await edge("evidence_forward_failed", async () => {

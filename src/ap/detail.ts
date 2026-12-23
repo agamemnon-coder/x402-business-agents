@@ -4,6 +4,7 @@
 // reason when one is closed. The reading's account is masked as on the list (publicInvoice).
 
 import { batchesOf } from "../policy/batchLines.js";
+import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { payableCurrency } from "../payouts/routes.js";
 import { readRationale, type PaymentRationale } from "../payouts/rationale.js";
@@ -18,12 +19,12 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
   { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "receipt", "credit_note", "reminder", "no_text", "read_from_scan"] },
-  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total"] },
-  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim"] },
+  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "reference_wrong", "corrected"] },
+  { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
-  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency"] },
+  { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear"] },
   { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "hidden_text"] },
-  { key: "amount", title: "An amount as usual for this supplier", codes: ["unusual_amount"] },
+  { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["unusual_amount"] },
   { key: "route", title: "A currency and country Purser pays", codes: ["currency_not_paid", "country_not_paid", "payment_not_planned"] },
   { key: "due", title: "Not past its due date", codes: ["overdue"] },
 ];
@@ -74,6 +75,10 @@ export function scanView(db: DB, id: string): ScanView | null {
   return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: JSON.parse(r.boxes_json) as Box[] } : null;
 }
 
+/** The words of a scan's pages as they were read, or null (none kept, or no scan). Throws where they are kept encrypted and do not open. */
+export const scanTranscription = (db: DB, id: string): string | null =>
+  readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(id) as { doc_sha256: string; transcription: string | null } | undefined);
+
 /** The line the CFO sees beside the amount for a scan: there is no text line on it, so it says what was read and how. */
 export function scanTotalLine(inv: { currency: string; total: string }, scan: ScanView): string {
   return `read from a scan: ${inv.currency} ${inv.total}${scan.agreed ? " (two readings agree)" : " (a person checks it against the page)"}`;
@@ -105,14 +110,15 @@ const word = (s: string) => STATUS_WORDS[s] ?? s.replace(/_/g, " ");
 
 /** The invoice's story from the audit log, oldest first. */
 export function timeline(db: DB, id: string): TimelineRow[] {
-  const rows = db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.review_note', 'ap.duplicate_cleared') ORDER BY seq").all(id) as
+  const rows = db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE subject = ? AND event IN ('ap.received', 'ap.status', 'ap.review_note', 'ap.duplicate_cleared', 'ap.corrected') ORDER BY seq").all(id) as
     { ts: string; actor: string; event: string; payload_json: string }[];
   const out: TimelineRow[] = [];
   for (const r of rows) {
     const p = JSON.parse(r.payload_json) as Record<string, unknown>;
     const s = (k: string) => (typeof p[k] === "string" ? (p[k] as string) : "");
     if (r.event === "ap.received") {
-      out.push({ at: r.ts, what: "Received", detail: `${s("filename")}, ${SOURCE_WORDS[s("source")] ?? s("source")}`, by: "Purser", kind: "received", vars: { filename: s("filename"), source: s("source") } });
+      // Read again: received once, checked now.
+      if (p.read_again !== true) out.push({ at: r.ts, what: "Received", detail: `${s("filename")}, ${SOURCE_WORDS[s("source")] ?? s("source")}`, by: "Purser", kind: "received", vars: { filename: s("filename"), source: s("source") } });
       out.push({ at: r.ts, what: `Checked: ${word(s("status"))}`, detail: s("read_by") === "parser" ? "read by Purser's code" : `read by ${s("read_by")}, checked by Purser's code`, by: "Purser", kind: "checked", vars: { status: s("status"), read_by: s("read_by") } });
     } else if (r.event === "ap.status") {
       const to = s("to") as ApStatus;
@@ -121,6 +127,9 @@ export function timeline(db: DB, id: string): TimelineRow[] {
     } else if (r.event === "ap.review_note") {
       const by = s("by");
       out.push({ at: r.ts, what: "Note written", detail: by.startsWith("claude:") ? `by ${by.slice("claude:".length)} (advisory)` : "by Purser's code", by: by.startsWith("claude:") ? "Claude" : "Purser", kind: "note", vars: { model: by.startsWith("claude:") ? by.slice("claude:".length) : "" } });
+    } else if (r.event === "ap.corrected") {
+      const n = Array.isArray(p.fields) ? p.fields.length : 0;
+      out.push({ at: r.ts, what: p.typed === true ? "Typed by a person" : "Corrected by a person", detail: `by ${s("by")}: ${n} ${n === 1 ? "field" : "fields"}`, by: "a person", kind: p.typed === true ? "typed" : "corrected", vars: { by: s("by"), n: String(n) } });
     } else {
       out.push({ at: r.ts, what: "Cleared as not a duplicate", detail: `by ${s("by")}${s("note") ? `: ${s("note")}` : ""}`, by: "a person", kind: "cleared", vars: { by: s("by"), note: s("note") } });
     }
@@ -157,7 +166,7 @@ export async function invoiceDetail(db: DB, id: string): Promise<InvoiceDetail |
   const scan = scanView(db, id);
   if (scan) line = scanTotalLine(inv, scan);
   else if (doc) {
-    try { line = totalLine((await documentText(readDoc(db, doc.path))).text); } catch { line = ""; }
+    try { line = totalLine((await documentText(readDoc(db, doc.path), db)).text); } catch { line = ""; }
   }
   const meta = doc ? (JSON.parse(doc.meta_json) as Record<string, unknown>) : {};
   const m = (k: string) => (typeof meta[k] === "string" ? (meta[k] as string).slice(0, 200) : "");

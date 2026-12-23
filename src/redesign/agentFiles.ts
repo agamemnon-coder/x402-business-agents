@@ -14,7 +14,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
+import { DEMO_CONNECTOR_TOKEN, LOGIN_URL, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 import { agentCard } from "./forAgents.js";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -118,13 +118,14 @@ export function limitationsFile(site = SITE_URL) {
 /** What is live, what is built but not live, and where the live numbers are read. */
 export function statusFile(site = SITE_URL) {
   return {
-    ...base("status", site, ["src/ui/more.ts (PURSER_CLOUD_URL)", "src/redesign/status.ts (/status and /status.json)"]),
+    ...base("status", site, ["src/ui/more.ts (PURSER_CLOUD_URL, LOGIN_URL)", "src/redesign/status.ts (/status and /status.json)"]),
     live: [
       { what: "This site", url: site },
-      { what: "Purser Cloud's test-money deployment and the hands-on demo", url: `${site}/try` },
+      { what: "The live demo at the top of the home page, on Purser Cloud's test-money deployment; it needs a person with a passkey", url: `${site}/home` },
       { what: "The read-only MCP server (demo company)", url: `${site}/.well-known/mcp.json` },
+      { what: "Purser Cloud for pilots: test money, no real-money rail, no customer yet", url: LOGIN_URL },
     ],
-    built_not_live: ["Purser Cloud's production deployment (configured, not live)", "a live bank rail with real money"],
+    built_not_live: ["a live bank rail with real money"],
     live_numbers: `${site}/status.json`,
     status_page: `${site}/status`,
   };

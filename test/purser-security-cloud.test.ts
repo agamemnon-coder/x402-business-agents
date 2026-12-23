@@ -250,3 +250,40 @@ describe("the console's command centre", () => {
     expect(script).not.toMatch(/securityViewOf[\s\S]{0,4000}innerHTML/);
   });
 });
+
+describe("a new company's first day (cloud/src/securitySignals.ts startsAfresh)", () => {
+  const alarm = (tenant: string, what: Record<string, unknown>, minutesAgo = 5) =>
+    recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant, actor: "purser", detail: what }, at(minutesAgo));
+  const bornAgo = (hours: number) => c.env.sql.run("UPDATE tenants SET created_at = ? WHERE id = ?", [new Date(c.clock.now.getTime() - hours * 3_600_000).toISOString(), A.id]);
+  const read = async (t: TestTenant) => {
+    const s = RuntimeSignals.parse((await c.req("GET", "/v1/security/signals", { key: t.session })).json);
+    const p = await c.req("GET", "/v1/security/posture", { key: t.session });
+    return { count: s.signals.integrity_alarms.count, whats: p.json.integrity as string[] };
+  };
+  const FIRST = { what: "audit_checkpoint_reset", reason: "first_use", stored: 0 };
+
+  it("raises nothing for the first checkpoints and for a payment signed before anyone chose a channel", async () => {
+    await bornAgo(2);
+    await alarm(A.id, FIRST);
+    await alarm(A.id, { what: "confirmation_undelivered", no_channel_yet: "yes" });
+    expect(await read(A)).toEqual({ count: 0, whats: [] });
+  });
+
+  it.each([
+    ["the checkpoints start again a day later", 25, FIRST],
+    ["the first checkpoints found rows already there", 2, { ...FIRST, stored: 3 }],
+    ["the checkpoints were lost, not begun", 2, { ...FIRST, reason: "missing" }],
+    ["a channel was there and removed, or did not deliver", 2, { what: "confirmation_undelivered", no_channel_yet: "no" }],
+    ["the event does not say whether there was one", 2, { what: "confirmation_undelivered" }],
+  ] as const)("is an alarm when %s", async (_why, hours, what) => {
+    await bornAgo(hours);
+    await alarm(A.id, what);
+    expect(await read(A)).toEqual({ count: 1, whats: [what.what] });
+  });
+
+  it("never names another company's alarm", async () => {
+    await alarm(B.id, { what: "audit_chain_broken" });
+    expect(await read(A)).toEqual({ count: 0, whats: [] });
+    expect((await read(B)).whats).toContain("audit_chain_broken");
+  });
+});

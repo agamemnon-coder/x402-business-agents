@@ -6,7 +6,7 @@
 
 **Purser in pictures: the site, the phone, the console and four animations, light or dark as your GitHub is.**
 
-[![Pictures from the site and the records](https://img.shields.io/badge/pictures-from_the_site_and_the_records-5996f9?style=flat-square&labelColor=1f2937)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](https://img.shields.io/badge/animations-4_%C2%B7_CSS_only_%C2%B7_still_under_reduced_motion-0ea5e9?style=flat-square&labelColor=1f2937)](#animations)&nbsp;[![Light and dark, as your GitHub is](https://img.shields.io/badge/themes-light_%C2%B7_dark-10b981?style=flat-square&labelColor=1f2937)](#gallery)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![Pictures from the site and the records](https://img.shields.io/badge/pictures-from_the_site_and_the_records-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Four animations, CSS only, still under reduced motion](https://img.shields.io/badge/animations-4_%C2%B7_CSS_only_%C2%B7_still_under_reduced_motion-007f78?style=flat-square&labelColor=0b1c2c)](#animations)&nbsp;[![Light and dark, as your GitHub is](https://img.shields.io/badge/themes-light_%C2%B7_dark-007f78?style=flat-square&labelColor=0b1c2c)](#gallery)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The pictures](#gallery) · [Animations](#animations) · [See it](see-it.md) · [Charts](charts.md) · [/try](https://purseragent.com/try)
 
@@ -15,11 +15,11 @@
 Moved from the [README](../README.md) on 15 November, to keep it short.
 
 <table>
-<tr><td width="50%" align="center"><a href="https://purseragent.com/try"><img src="assets/readme/try-phone.webp" alt="/try on a phone: the approval with the exact terms, the conversion, the bank fee's cap and the deadline; test money" width="62%"></a><br><b>/try on a phone</b>: the approval with the exact terms (recorded from the live page; test money, a virtual test passkey)</td><td width="50%" align="center"><a href="https://purseragent.com/proof"><img src="assets/readme/proof.webp" alt="/proof: each claim with its id, its code and its run"></a><br><b>/proof</b>: what Purser guarantees, who enforces it, the evidence</td></tr>
+<tr><td width="50%" align="center"><a href="https://purseragent.com/try"><img src="assets/readme/try-phone.webp" alt="The live demo on a phone, before signing: the amount, the supplier, the account's last four and the due date; test money" width="62%"></a><br><b>The live demo on a phone</b>, before signing (a local build; test money, a virtual test passkey)</td><td width="50%" align="center"><a href="https://purseragent.com/proof"><img src="assets/readme/proof.webp" alt="/proof: each claim with its id, its code and its run"></a><br><b>/proof</b>: what Purser guarantees, who enforces it, the evidence</td></tr>
 <tr><td width="50%" align="center"><a href="https://purser-try.max-31b.workers.dev/"><img src="assets/readme/cloud-guest.webp" alt="Purser Cloud as a guest: the demo company's overview, made-up data, test money"></a><br><b>Purser Cloud as a guest</b>: the demo company, made-up data, test money</td><td width="50%" align="center"><a href="https://purseragent.com/security"><img src="assets/readme/security.webp" alt="/security: the layers a payment must pass"></a><br><b>/security</b>: the layers a payment must pass</td></tr>
 </table>
 
-<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI agents spend. You sign off. One sample invoice from Read to Paid (a local build of this repository)" width="100%"></picture></a>
+<a href="https://purseragent.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.webp"><img src="assets/readme/hero-light.webp" alt="Purser's Home page: AI pays your invoices. Your Face ID signs the big ones. The live demo beside it: EUR 1,850.00 to Bergtex Textil GmbH, waiting for a signature. Test money." width="100%"></picture></a>
 
 *Home, light or dark as your GitHub is: one sample invoice from Read to Paid.*
 

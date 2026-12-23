@@ -12,6 +12,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { asciiLower } from "../lib/htmlMarkdown.js";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents/";
@@ -24,7 +25,7 @@ export const ALLOWED_HOSTS = ["airwallex.com", "testnet.metalntwx.com", "youtu.b
  * a standard (ISO 20022, EIP-712, ERC-20), a model family's version is never shown. Each is a name the page uses for a
  * thing, and none can differ from a record.
  */
-export const NAMES = new Set(["x402", "x402.", "x402:", "T:0", "T:0's", "T:0:", "T:0.", "SHA-256", "SHA-256.", "SHA-256:", "P-256", "(P-256)", "WebAuthn/P-256", "ISO", "20022", "EIP-712", "ERC-20", "ERC-4337", "ES256", "secp256r1", "secp256k1", "2-of-2", "24/7", "P-256,", "SHA-256,", "x402,"]);
+export const NAMES = new Set(["x402", "x402.", "x402:", "A2A", "A2A.", "T:0", "T:0's", "T:0:", "T:0.", "SHA-256", "SHA-256.", "SHA-256:", "P-256", "(P-256)", "WebAuthn/P-256", "ISO", "20022", "EIP-712", "ERC-20", "ERC-4337", "ES256", "secp256r1", "secp256k1", "2-of-2", "24/7", "P-256,", "SHA-256,", "x402,"]);
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "path", "circle", "rect", "line", "polyline", "polygon", "use", "stop", "ellipse"]);
 export interface El { tag: string; attrs: Record<string, string> }
@@ -57,7 +58,7 @@ function parseAttrs(tag: string, from: number): Record<string, string> {
 
 /** The text nodes of a page, each with the elements open around it (outermost first). */
 export function textNodes(html: string): TextNode[] {
-  const out: TextNode[] = [], stack: El[] = [], low = html.toLowerCase();
+  const out: TextNode[] = [], stack: El[] = [], low = asciiLower(html);
   let i = 0;
   while (i < html.length) {
     const lt = html.indexOf("<", i);

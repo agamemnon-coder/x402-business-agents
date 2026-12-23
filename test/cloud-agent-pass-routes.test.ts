@@ -259,7 +259,9 @@ describe("A2A task messaging (POST /v1/agents/a2a)", () => {
     expect((await send({ skill: "agent_trust", company: "northwind" })).json).toMatchObject({ result: { parts: [{ data: { company: { slug: "northwind" } } }] } });
     expect((await send({ skill: "agent_kya", company: "nope-co", passport_sha256: p.sha256 })).json).toMatchObject({ result: { parts: [{ data: { ok: false, code: "not_found" } }] } });
     expect((await send({ skill: "approve_payment" })).json).toMatchObject({ error: { code: -32602 } });
-    expect((await send({ skill: "agent_trust", company: "northwind" }, "tasks/get")).json).toMatchObject({ error: { code: -32601 } });
+    // A2A 0.3's own errors (21 Dec 2026): this endpoint keeps no task, so tasks/get finds none (-32001); an unknown method is -32601.
+    expect((await send({ skill: "agent_trust", company: "northwind" }, "tasks/get")).json).toMatchObject({ error: { code: -32001 } });
+    expect((await send({ skill: "agent_trust", company: "northwind" }, "tasks/approve")).json).toMatchObject({ error: { code: -32601 } });
   });
 });
 

@@ -143,9 +143,9 @@ describe("the README against the site (jury findings, 13 Nov)", () => {
   const readme = readmeFull();
 
   it("calls the guest console public, names purser-try and the connector, and has the 2-minute block", () => {
-    // The public guest console on purser-try is said; the product's own console deployment stays private, and is said so.
+    // The public guest console on purser-try is said; where the product's own console runs is said too.
     expect(readme).toMatch(/Try as guest\* opens a demo company read-only/);
-    expect(readme).toMatch(/product's own console deployment is another matter: that hosted preview exists but is private/);
+    expect(readme).toMatch(/product's own console runs at app\.purseragent\.com for pilots, on test money/);
     expect(readme).toContain("https://purser-try.max-31b.workers.dev/");
     expect(readme).toContain("https://purser-try.max-31b.workers.dev/mcp");
     const block = readme.slice(readme.indexOf("## Try it in 2 minutes"), readme.indexOf("\n## ", readme.indexOf("## Try it in 2 minutes") + 5));

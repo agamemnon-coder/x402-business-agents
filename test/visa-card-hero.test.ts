@@ -55,10 +55,8 @@ describe("/visa's card scene, from the vic-5 record", () => {
     expect(visaCardHeroHtml(null)).toBe("");
   });
 
-  it("plays once, and not at all under reduced motion", () => {
-    const motion = /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/.exec(VISA_CARD_HERO_CSS)![0];
-    expect(motion).toContain("animation");
-    expect(VISA_CARD_HERO_CSS.replace(motion, "")).not.toMatch(/animation:/);
-    expect(VISA_CARD_HERO_CSS).not.toMatch(/infinite/);
+  // 21 Dec 2026 (the site's new look): a still drawing; only the home page's seal and globe move.
+  it("is still: no animation in its style", () => {
+    expect(VISA_CARD_HERO_CSS).not.toMatch(/animation|@keyframes|infinite/);
   });
 });

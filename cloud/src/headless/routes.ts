@@ -16,7 +16,7 @@ import { guardGate } from "../guard.js";
 import { pilotPrecheck } from "../pilot.js";
 import { askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
 import { AuditLinkBody, auditView, makeAuditLink, revokeAuditLink } from "./auditor.js";
-import { answerIntent, intentFor, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
+import { answerIntent, intentFor, linkedCompany, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
 import { delegationView, draftDelegation, DraftBody, issueDelegation, IssueBody, revokeDelegation, type DelegationRow } from "./delegation.js";
 import { KybBody, kybView, saveKyb } from "./kyb.js";
 import { pushWaiting, subscribe, SubscriptionBody, unsubscribe } from "./push.js";
@@ -94,7 +94,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
   };
   return [
     // ---- Asks -------------------------------------------------------------------------------------------------------
-    { method: "POST", path: "/v1/headless/asks", summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company.", need: "propose", run: go(async (c) => { const b = await kit.body(c, AskBody, 16_000); return ask(c, b.kind, b.terms, "api"); }, 201) },
+    { method: "POST", path: "/v1/headless/asks", summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or transfer_record_missing) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored.", need: "propose", run: go(async (c) => { const b = await kit.body(c, AskBody, 16_000); return ask(c, b.kind, b.terms, "api"); }, 201) },
     { method: "GET", path: "/v1/headless/asks", summary: "The company's asks, newest first (at most 200; ?status=waiting|filed|rejected|expired): each one's terms, SHA-256, source, status and links. Reads only.", need: "read", run: go(async (c) => ({ asks: await listAsks(c.db!, c.env.origin, c.now, c.url.searchParams.get("status") ?? undefined) })) },
     { method: "GET", path: "/v1/headless/asks/{id}", summary: "One ask: its exact terms, their SHA-256, where it came from, where it stands, the engine proposal it was filed as (with the approval screen's link). Another company's ask is 404.", need: "read", run: go(async (c) => ({ ask: askView(await oneAsk(c.db!, c.params[0] ?? ""), c.env.origin, c.now) })) },
     { method: "GET", path: "/v1/headless/asks/{id}/ap2", summary: "A payment ask as AP2-shaped intent and cart mandates, labelled \"AP2-shaped, not AP2's wire format\" (no Verifiable Credential, no SD-JWT). 404 for another kind or another company's ask.", need: "read", run: go(async (c) => { const v = ap2Views(askView(await oneAsk(c.db!, c.params[0] ?? ""), c.env.origin, c.now)); if (!v) throw new HeadlessRefused(404, "not_a_payment", "only a payment ask has AP2 mandates"); return v; }) },
@@ -130,8 +130,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "linking a chat workspace");
       const b = await kit.body(c, LinkBody, 1_000);
-      const taken = await c.env.sql.first<{ tenant_id: string }>("SELECT tenant_id FROM headless_channel_links WHERE channel = ? AND external_id = ? AND removed_at IS NULL", [b.channel, b.external_id]);
-      if (taken) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
+      if (await linkedCompany(c.env.sql, b.channel, b.external_id)) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
       const id = `hl_${randomBytes(12).toString("hex")}`;
       await c.db!.apply([c.db!.insert("headless_channel_links", { id, channel: b.channel, external_id: b.external_id, linked_by: who.user, linked_at: c.now.toISOString(), removed_at: null })]);
       return { id, ...b };
@@ -159,7 +158,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     }) },
     { method: "GET", path: "/v1/headless/quarantine", summary: "Quarantined notes: mail to the ask address from a sender not on the list, unauthenticated, without a PDF or over the day's limit (the sender as SHA-256, the reason, when). Nothing of it was kept or filed.", need: "admin", run: go(async (c) => ({ notes: await c.db!.select("headless_quarantine", {}, { order: ["at"], desc: true, limit: 200 }) })) },
     // ---- Standards ------------------------------------------------------------------------------------------------------
-    { method: "POST", path: "/v1/headless/acp/checkout-sessions", summary: "An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant.", need: "propose", run: go(async (c) => { const b = await kit.body(c, AcpBody, 32_000); return ask(c, "payment", acpAskTerms(b.checkout_session, b.merchant), "acp"); }, 201) },
+    { method: "POST", path: "/v1/headless/acp/checkout-sessions", summary: "An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant. 403 agreement_missing (or transfer_record_missing) until the company's signed pilot agreement is recorded.", need: "propose", run: go(async (c) => { const b = await kit.body(c, AcpBody, 32_000); return ask(c, "payment", acpAskTerms(b.checkout_session, b.merchant), "acp"); }, 201) },
     // ---- Delegation -----------------------------------------------------------------------------------------------------
     { method: "GET", path: "/v1/headless/delegations", summary: "The CFO's delegations: deputy, most per ask, currency, window, terms SHA-256, status (active, expired, revoked).", need: "read", run: go(async (c) => {
       // Who may stand in for the CFO is the owners' and the CFO's to read (the money-path review, 13 Dec 2026), not every read key's.

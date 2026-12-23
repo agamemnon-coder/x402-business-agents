@@ -7,8 +7,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { transfers } from "../src/compliance/gdpr.js";
 import { transferClass } from "../src/compliance/templates.js";
+import { transferGaps } from "../src/compliance/transferRecord.js";
 import { ADEQUATE, chapterV, EEA, loadRegister, type Provider } from "../src/compliance/thirdParties.js";
 
+/** The providers whose own terms a person read (22 Dec 2026). */
+const RECORDED = ["anthropic", "cloudflare", "resend", "twilio"];
 const base = loadRegister().providers.find((p) => p.id === "anthropic")!;
 const with_ = (t: Partial<NonNullable<Provider["transfer"]>>): Provider => ({ ...base, transfer: { ...base.transfer!, ...t } });
 
@@ -19,9 +22,17 @@ describe("Chapter V: outside the EEA and not adequate", () => {
       expect(t, p.id).toBeDefined();
       for (const k of ["contracting_entity", "entity_country", "data_country", "dpf_checked", "mechanism"] as const) expect(typeof t[k], `${p.id}.${k}`).toBe("string");
       expect(t.dpf_checked, p.id).toMatch(/^(not checked|\d{4}-\d{2}-\d{2}: (listed|not listed))$/);
-      // Nothing is claimed the repository does not record: no DPF check and no mechanism yet.
-      expect(t.dpf_checked, p.id).toBe("not checked");
-      expect(t.mechanism, p.id).toBe("none recorded");
+      // Nothing is claimed the repository does not record: a DPF check and a mechanism come with the pages they were read
+      // from, the day, and what those pages could not show; every other provider has neither.
+      if (RECORDED.includes(p.id)) {
+        expect(transferGaps(t), p.id).toEqual([]);
+        expect(t.dpf_checked.slice(0, 10), p.id).toBe(t.checked);
+        expect(t.not_verified!.length, p.id).toBeGreaterThan(0);
+        expect(t.mechanism, p.id).not.toMatch(/compliant|approved|lawful/i);
+      } else {
+        expect(t.dpf_checked, p.id).toBe("not checked");
+        expect(t.mechanism, p.id).toBe("none recorded");
+      }
     }
   });
 
@@ -47,7 +58,7 @@ describe("Chapter V: outside the EEA and not adequate", () => {
 
   it("flags exactly the recipients the register places outside the EEA without adequacy, and the templates agree", () => {
     const flagged = transfers().filter((t) => t.third_country).map((t) => t.id).sort();
-    expect(flagged).toEqual(["anthropic", "resend", "twilio"]);
+    expect(flagged).toEqual(["anthropic"]);
     for (const p of loadRegister().providers) expect(transferClass(p) === "third-country", p.id).toBe(flagged.includes(p.id));
     expect(readFileSync("src/compliance/gdpr.ts", "utf8")).not.toMatch(/third_country: \/United States\//);
   });
@@ -59,5 +70,12 @@ describe("Chapter V: outside the EEA and not adequate", () => {
     expect(md).toContain("Template, not legal advice; not reviewed by counsel.");
     for (const step of ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5", "Step 6"]) expect(md, step).toContain(step);
     expect(md).toContain("third-parties.json");
+    // The first one filled in: a draft, for a lawyer to read, with every step; it concludes nothing.
+    const draft = readFileSync("docs/compliance/templates/tia-anthropic.md", "utf8");
+    expect(draft).toContain("Draft, not legal advice; no lawyer has read it.");
+    for (const step of ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5", "Step 6"]) expect(draft, step).toContain(step);
+    expect(draft).toContain("Not signed off");
+    expect(draft).not.toMatch(/\bcompliant\b|\bapproved\b/i);
+    expect(md).toContain("tia-anthropic.md");
   });
 });

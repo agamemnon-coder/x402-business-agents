@@ -1,11 +1,11 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 222,
-  "process": 147,
-  "file-write": 475,
+  "network": 238,
+  "process": 144,
+  "file-write": 476,
   "dynamic-code": 15,
-  "time-literal": 53,
+  "time-literal": 55,
   "opaque-blob": 0,
   "credential": 8
  },
@@ -94,6 +94,9 @@
   },
   "src/autonomy/teamProfiles.ts": {
    "process": 2
+  },
+  "src/business/pilotRequest.ts": {
+   "network": 1
   },
   "src/chaos/money.ts": {
    "credential": 1
@@ -737,6 +740,9 @@
   "src/fuzz/untrustedParsers.ts": {
    "time-literal": 1
   },
+  "src/growth/readPage.ts": {
+   "network": 1
+  },
   "src/guard/records.ts": {
    "file-write": 1
   },
@@ -837,6 +843,9 @@
   "src/ops/gateDeps.ts": {
    "process": 2
   },
+  "src/ops/inboxCompanies.ts": {
+   "network": 1
+  },
   "src/ops/inboxPage.ts": {
    "network": 2
   },
@@ -900,8 +909,8 @@
   "src/redesign/claudeEvidence.ts": {
    "dynamic-code": 1
   },
-  "src/redesign/evidenceMap.ts": {
-   "process": 2
+  "src/redesign/homeDemo.ts": {
+   "network": 1
   },
   "src/redesign/metalMandates.ts": {
    "network": 1
@@ -911,6 +920,9 @@
   },
   "src/redesign/t0CloseTile.ts": {
    "network": 1
+  },
+  "src/redteam/agenticAttacks.ts": {
+   "time-literal": 2
   },
   "src/redteam/corpus.ts": {
    "file-write": 1
@@ -983,6 +995,9 @@
   "src/ui/engineEvents.ts": {
    "dynamic-code": 1
   },
+  "src/ui/engravedGlobe.ts": {
+   "network": 1
+  },
   "src/ui/formerly.ts": {
    "file-write": 1
   },
@@ -1030,7 +1045,7 @@
    "network": 1
   },
   "cloud/src/ask/page.ts": {
-   "network": 1
+   "network": 2
   },
   "cloud/src/auth.ts": {
    "credential": 1
@@ -1060,10 +1075,10 @@
    "network": 3
   },
   "cloud/src/node.ts": {
-   "file-write": 2
+   "file-write": 3
   },
   "cloud/src/oidc.ts": {
-   "network": 1,
+   "network": 2,
    "file-write": 1
   },
   "cloud/src/tlsProbe.ts": {
@@ -1084,6 +1099,9 @@
   "cloud/src/try/negotiatePage.ts": {
    "network": 1
   },
+  "cloud/src/try/pilotFivePage.ts": {
+   "network": 2
+  },
   "cloud/src/try/stagePage.ts": {
    "network": 2
   },
@@ -1092,9 +1110,6 @@
   },
   "cloud/src/try/visuals.ts": {
    "network": 1
-  },
-  "cloud/src/tryCopy.ts": {
-   "process": 1
   },
   "cloud/src/tryEvents.ts": {
    "dynamic-code": 1
@@ -1120,20 +1135,29 @@
   "worker/src/awxRead.ts": {
    "network": 2
   },
+  "worker/src/companyDesk.ts": {
+   "network": 1
+  },
   "worker/src/core.ts": {
+   "network": 1
+  },
+  "worker/src/crmDesk.ts": {
    "network": 1
   },
   "worker/src/fxQuote.ts": {
    "network": 1
   },
+  "worker/src/growthDesk.ts": {
+   "network": 1
+  },
   "worker/src/index.ts": {
-   "network": 30
+   "network": 31
   },
   "worker/src/metalInspector.ts": {
    "network": 1
   },
   "worker/src/pilotDesk.ts": {
-   "network": 1
+   "network": 4
   },
   "worker/src/pilotSignin.ts": {
    "network": 3

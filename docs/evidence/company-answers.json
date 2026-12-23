@@ -1,0 +1,215 @@
+{
+ "format": "purser-company-answers/v1",
+ "note": "Made by npm run company:answers from the pages it names. Never edit it: change the page.",
+ "pages": [
+  {
+   "id": 10001,
+   "doc": "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md",
+   "title": "How can AI agents pay supplier invoices safely?",
+   "url": "https://purseragent.com/answers/ai-agents-pay-supplier-invoices-safely",
+   "text": "Let the agents read and propose, never approve. Code checks every proposal against the CFO's rules; above the CFO's limit, the CFO signs a hash of the exact payment terms with a passkey (Face ID); the bank call runs only if the terms still match that signature. If one cent changes after the signature, nothing is paid. This is how Purser works, on test money only.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10002,
+   "doc": "docs/growth/answers/what-is-agentic-accounts-payable.md",
+   "title": "What is agentic accounts payable?",
+   "url": "https://purseragent.com/answers/what-is-agentic-accounts-payable",
+   "text": "Agentic accounts payable (AP) is paying supplier invoices with AI agents that do the work, reading the invoice, checking it, coding it to the books and proposing the payment, while a person keeps the decision to pay above a limit. The agents act; they do not hold the authority to move money on their own.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10003,
+   "doc": "docs/growth/answers/cfo-passkey-signature-ai-payment.md",
+   "title": "How does a CFO approve an AI payment with a passkey?",
+   "url": "https://purseragent.com/answers/cfo-passkey-signature-ai-payment",
+   "text": "The payment's exact terms are turned into one SHA-256 hash, and the CFO's passkey (Face ID, WebAuthn with user verification) signs that hash. The payment can only run on terms that hash to the same value. Change one cent, the payee or the date afterwards and the hash no longer matches, so nothing is paid.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10004,
+   "doc": "docs/growth/answers/ai-agent-spending-limits.md",
+   "title": "How do spending limits for AI agents work?",
+   "url": "https://purseragent.com/answers/ai-agent-spending-limits",
+   "text": "A limit an agent cannot raise must live outside the agent. Purser sets each limit in more than one place: Purser's own checks in code, the rail's controls (the card's limit at Airwallex, the agent's mandate on the Alta testnet), and the CFO's passkey above them. The layers do not trust each other, so a payment over the limit is refused even if one layer fails.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10005,
+   "doc": "docs/growth/answers/x402-vs-card-payments-for-agents.md",
+   "title": "x402 vs card payments for AI agents: which should an agent use?",
+   "url": "https://purseragent.com/answers/x402-vs-card-payments-for-agents",
+   "text": "Use x402 when the seller is an API that answers HTTP 402 and wants small payments per call, settled on chain; use a card when the seller already takes cards and the purchase needs the protections and controls of card rails. Either way, the limit should sit outside the agent. Purser uses both, under the same company limits, on test money only.",
+   "lang": "en",
+   "whole": true
+  },
+  {
+   "id": 10006,
+   "doc": "docs/growth/answers/ai-agent-facturen-veilig-betalen.md",
+   "title": "Hoe laat je een AI-agent veilig facturen betalen?",
+   "url": "https://purseragent.com/answers/ai-agent-facturen-veilig-betalen",
+   "text": "Laat de agent lezen en voorstellen, maar nooit goedkeuren. Code controleert elk voorstel tegen de regels van de CFO; boven de limiet tekent de CFO met een passkey (Face ID) voor precies die betaling: dit bedrag, naar deze rekening, voor deze factuur. De opdracht gaat alleen naar de bank als alles nog precies klopt met die handtekening. Verandert er daarna één cent, dan wordt er niets betaald. Zo werkt Purser, alleen met testgeld.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10007,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Wie",
+   "url": "https://purseragent.com/privacy",
+   "text": "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10008,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Pilotaanvraag",
+   "url": "https://purseragent.com/privacy",
+   "text": "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10009,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Hebben wij je bedrijf geschreven",
+   "url": "https://purseragent.com/privacy",
+   "text": "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10010,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: De proef (/pilot)",
+   "url": "https://purseragent.com/privacy",
+   "text": "De proef (/pilot): we bewaren hoogstens 10 facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na 7 dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10011,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
+   "url": "https://purseragent.com/privacy",
+   "text": "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10012,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Inloggen met GitHub, Google of Microsoft is optioneel",
+   "url": "https://purseragent.com/privacy",
+   "text": "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10013,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+   "url": "https://purseragent.com/privacy",
+   "text": "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10014,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Serverlogs",
+   "url": "https://purseragent.com/privacy",
+   "text": "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10015,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
+   "url": "https://purseragent.com/privacy",
+   "text": "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10016,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Je rechten",
+   "url": "https://purseragent.com/privacy",
+   "text": "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, op het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10017,
+   "doc": "src/redesign/privacy.ts",
+   "title": "Privacy: Klacht",
+   "url": "https://purseragent.com/privacy",
+   "text": "Klacht? Bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).",
+   "lang": "nl",
+   "whole": true
+  },
+  {
+   "id": 10018,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-sandbox",
+   "text": "Part 1 of the pilot programme (10 Dec 2026). A pilot company runs Purser Cloud on test money, with realistic\ninvoices Purser generates for it, so it can try everything before a single real invoice goes in. The full reference is\nin cloud.md, Sandbox mode; this page is the short version.",
+   "lang": "en"
+  },
+  {
+   "id": 10019,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: What a pilot company is",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#what-a-pilot-company-is",
+   "text": "- A sandbox, set when the platform makes it, never left. The platform owner makes it with pilot: true\n (POST /v1/admin/tenants). The company itself cannot switch it off. Moving to real money is a new company.\n- Visible everywhere. A SANDBOX banner on every page of the console; a SANDBOX · TEST MONEY watermark on every\n generated PDF; GET /v1/me and GET /v1/sandbox say so.\n- Test IBANs only. Only the published example IBANs on GET /v1/sandbox are taken (src/config/testIbans.ts).\n A typed real IBAN is refused before anything is filed; an uploaded or mailed invoice with one is blocked and never paid.\n- Never a live account or key. Connecting an Airwallex or Moneybird account, opening an Airwallex account through\n Purser, a runner's binding or token, and a runner's push are refused (403 sandbox_live_refused).\n- Test money, under its own caps. Payments run on Purser's test-money engine: the stand-in bank, or Purser's shared\n Airwallex sandbox through kit11's gateway (never with keys of the pilot's own). …",
+   "lang": "en"
+  },
+  {
+   "id": 10020,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: Invoices to try it with",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#invoices-to-try-it-with",
+   "text": "- Scenario packs. POST /v1/sandbox/generate { pack, n, seed? } puts realistic test invoices in the company's\n inbox: mixed (a normal week with some fraud), fraud_week (every fraud scenario) or month_end (many lines,\n credit notes, foreign currency). The same seed gives the same invoices, so a run can be repeated exactly.\n- What they are. Fictitious suppliers (SaaS, freight, cleaning, hardware, consultants, utilities) from the\n Netherlands, Germany, Austria, Belgium, France, Ireland and the UK, each in its own language and layout, with real VAT\n cases (21%, 9%, 0%, reverse charge, intra-EU, outside the EU), credit notes, several lines, GBP and USD. Each arrives\n as a PDF watermarked SANDBOX · TEST MONEY, mostly in the supplier's e-mail.\n- The fraud in them. A changed IBAN, a lookalike supplier, a duplicate under a new number, an inflated total, and\n an \"urgent, pay today\" e-mail from a spoofed sender. Purser's own checks hold each one; none of them can be paid.\n- Your own. The console's Sandbox page (the link in the SANDBOX banner) has a form to type an invoice in\n (supplier, lines, amounts, an IBAN from the test list) and an upload for your own PDF. …",
+   "lang": "en"
+  },
+  {
+   "id": 10021,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: Bring your own AI",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#bring-your-own-ai",
+   "text": "An owner makes a submit-only token (Connect your AI, \"Submit test invoices only\"). With it, ChatGPT (as an MCP\nconnector, or a custom GPT's OpenAPI action from /v1/ai/openapi.json), Claude or any MCP client sends the company\ntest invoices with submit_invoice, and reads how one stands with get_invoice. It goes through the same inbox and\nchecks as everything else, counts against the month's invoices, is limited to 20 a minute, and can never propose,\napprove or pay. How to connect each client: mcp.md.\n\nEverything else is Purser as it is for any company: the agents read and propose, code checks every proposal, and above\nthe CFO's limit only the CFO's passkey (Face ID) over the exact terms pays.",
+   "lang": "en"
+  },
+  {
+   "id": 10022,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: The pilot programme: 100 invoices over 30 days",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#the-pilot-programme-100-invoices-over-30-days",
+   "text": "Part 2, started 12 Dec 2026 (cloud/src/pilotProgram.ts, cloud/src/pilotReads.ts; the full reference:\ncloud.md, Sandbox mode).\n\n- Start it. The owner or the CFO, signed in, opens the console's Pilot programme page (#/pilot, linked from the SANDBOX\n banner) and starts it. 100 generated invoices are scheduled over 30 days; the first arrives at once. Each goes into\n the same inbox and through the same checks as any invoice, and does not count against the company's own 100.\n- The pace. Real time (30 days), 10x (3 days) or now (the rest at once). The clock never goes back.\n- Claude reads 100. Claude reads up to 100 of the company's invoices, the programme's and its own; 60 are kept for\n its own, so practice never uses them all up (OWN_RESERVED, cloud/src/pilotReads.ts). After that,\n Purser's parser and checks read the rest, each one marked, and the programme stops releasing.\n- Time saved, with its assumption shown. Invoices handled times the minutes a person would take by hand, minus\n the time Purser measured. The minutes by hand are an assumption (12 by default); the owner or the CFO changes it on\n the page. It is never presented as measured.\n- What the page shows. …",
+   "lang": "en"
+  },
+  {
+   "id": 10023,
+   "doc": "docs/pilot/sandbox.md",
+   "title": "The pilot sandbox: When it ends",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/sandbox.md#when-it-ends",
+   "text": "The pilot runs 30 days, for up to 100 invoices of the company's own. At the hundredth no new invoice of its own is taken\nin; practice invoices and payments go on until the 30 days end. Only the platform extends it. The owners are told on day 25\nand at the end (e-mail where the deployment can send it, the company's own Slack, Teams or ntfy channel, and always the\nportal). Nobody extended it 14 days later: Purser closes the company, the books go after 30 days more, and the owners'\nreceipt page says the day they went (retention.md).",
+   "lang": "en"
+  },
+  {
+   "id": 10024,
+   "doc": "docs/pilot/guide.md",
+   "title": "Your pilot guide: Purser pilot: your one-page guide (X-591-074)",
+   "url": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/pilot/guide.md#purser-pilot-your-one-page-guide-x-591-074",
+   "text": "Test money only. Your company runs in a sandbox: invoices are real or generated, payments go to the Airwallex\nsandbox, no real money moves.\n\n1. Sign in at the Purser Cloud address we send you with your starter key (pck_…), then enrol your passkey (Face ID\n or a security key) and sign in with it. Purser Cloud has no production deployment yet (cloud.md, \"Not done\n yet\"): the platform operator makes your company on the deployment it runs the pilot on\n (POST /v1/admin/tenants with pilot: true) and sends that deployment's address, its configured ORIGIN\n (cloud.md, \"Going live\", step 3), with the starter key. Use only that\n address: your passkeys are bound to it (RP_ID), so they do not work on another host, and the public test preview\n (/try) is not your company's console. The starter key works only until the first owner's passkey exists and\n expires after 7 days; ask us for a new one.\n2. Invoices in: your own invoices are taken in once Purser has recorded the agreement you signed\n (agreement-gate.md); practice invoices work from the first minute. Drop a PDF, type one, generate a scenario pack (Sandbox page), or let your own AI submit one\n (submit_invoice, Settings → Connect your AI). …",
+   "lang": "en"
+  }
+ ]
+}

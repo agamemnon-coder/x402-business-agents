@@ -14,6 +14,7 @@ import { z } from "zod";
 import { plainReason, REASON_MAX_CHARS, sentenceCount } from "../agents/timingCore.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
 import { invoiceKey, sameInvoiceNo } from "../lib/invoiceKey.js";
+import { CLEARED_FINDING } from "../lib/holdClear.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { abaOf, accountKey, chooseRoute, payableCurrency, sameAccount, validateDetails, type BankDetails, type Route } from "../payouts/routes.js";
 import { assessAgainst, sameName, type Beneficiary, type FraudFinding, type FraudSignal } from "../policy/fraudCore.js";
@@ -21,6 +22,7 @@ import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js"
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
+import { debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
 import { plainDigits } from "../policy/numerals.js";
@@ -29,7 +31,9 @@ import { wordsDifferFromTotal } from "./amountWords.js";
 import { unreadLines } from "../policy/readable.js";
 import { lineTotals } from "./lineTotals.js";
 import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } from "./period.js";
-import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
+import { bicsPrinted } from "./bic.js";
+import { referenceHeld } from "./paymentRef.js";
+import { amountsIn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, realDate, totalAmbiguity, totalIsNegative, type ApReading } from "./reading.js";
 
 // ── The case ──
 
@@ -47,6 +51,20 @@ export interface Finding {
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
   /** duplicate, possible_duplicate, rejected_before and negotiated_before: the earlier invoice it matches (14 Nov: /try shows it side by side). */
   of?: string;
+  /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
+  cleared?: string;
+  /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
+  other_supplier?: true;
+  /**
+   * no_text only: the PDF was not got to (src/ap/notRead.ts). How often its time ran out, and when Purser reads it again by
+   * itself; null: not any more; absent: nothing here reads it again.
+   */
+  not_read?: { timed_out: number; again_at?: string | null };
+  /**
+   * On a held invoice whose document could not be read when it was to be checked again (src/ap/notRead.ts): how often it
+   * was tried again by itself since, and when next; null: not any more. A check that read it takes this away.
+   */
+  check_again?: { tries: number; at: string | null };
 }
 
 /**
@@ -83,6 +101,12 @@ export interface HistoryInvoice {
   currency: string;
   /** YYYY-MM-DD, or "". */
   issueDate: string;
+  /** Stored as a credit note: nothing is ever paid on it. */
+  creditNote?: true;
+  /** The issue date Purser's own parser read, or "" when it read none; null: a model read it and the parser's was not kept (before 22 Dec 2026); absent: issueDate is taken as it is. */
+  ownIssueDate?: string | null;
+  /** Read from a scan: its text is a model's own transcription, so its date, months and lines are a model's word (ownIssueDate is ""). */
+  scan?: true;
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
   state: ApStatus;
@@ -92,12 +116,18 @@ export interface HistoryInvoice {
   blockedAsDuplicate: boolean;
   /** For a rejected one: the reason the person gave, when it is known. */
   rejectedWhy: string | null;
+  /** For a rejected one: the invoices it was itself blocked or held as a copy of, by its number; absent: none. */
+  rejectedCopyOf?: string[];
   /** The months it says it bills for (src/ap/period.ts servicePeriods), when it printed any; absent or null: not known. */
   period?: string[] | null;
   /** The lines it billed, as printed (src/ap/period.ts itemLines; [] when it printed none); absent or null: not known. */
   lines?: string[] | null;
   /** A negotiation's agreed invoice: the number of the bill as issued that it replaces (its ap.negotiated record); absent: none. */
   negotiatedFrom?: string | null;
+  /** When a person's correction made it another invoice (src/ap/correct.ts): from then on it counts as arrived then, beside the others. */
+  comparedAt?: string;
+  /** This entry is a corrected invoice as it was first read: only what makes a copy is compared with it, never what it adds up to. */
+  asRead?: true;
 }
 
 /** What a contract or a purchase order says the invoice should be. */
@@ -114,8 +144,25 @@ export interface InvoiceCase {
     text: string;
     /** Set when the document had no text to read: why. Nothing else is checked then. */
     noText?: string;
+    /** What outside the text says the supplier collects it itself: its mail, or its e-invoice's code (src/policy/debitHold.ts). Data. */
+    collects?: Collects;
+    /** The text is a model's transcription of a scan: no date, month or line in it is the parser's own reading (22 Dec 2026). */
+    scan?: true;
     /** When the invoice itself came in, once the inbox holds it: only invoices received before it count as earlier. */
     receivedAt: string | null;
+    /** When a person's correction made it another invoice; absent: never (HistoryInvoice.comparedAt). */
+    comparedAt?: string;
+    /** The issue date a person typed for a document nobody could read; absent: the parser's own reading of the text. */
+    typedDate?: string;
+    /** A person typed the payment reference: that one is checked, not the one the document prints. */
+    typedReference?: true;
+    /**
+     * Read for the first time only now (receivedAt null), though its document came in then: an invoice that came in after
+     * it and is blocked is no earlier one (joined review of 22 Dec, finding 49: a forged copy blocked the genuine one).
+     */
+    firstReceivedAt?: string;
+    /** The same supplier's invoices it was found to be a copy of before: they stay the earlier ones, whenever they came in. */
+    copyOf?: string[];
     /** The SHA-256 (hex) of payableAccount(reading), taken by the caller (src/agents/invoice.ts ibanSha): needed to compare with suppliers on file by hash. */
     accountSha256: string | null;
   };
@@ -153,7 +200,9 @@ export interface InvoiceCase {
    * after reading it (src/ap/inbox.ts releaseFlaggedWords): the words then hold it no longer, and the CFO signs it.
    * Absent or null: none.
    */
-  released?: { by: string; note: string; at: string } | null;
+  released?: { by: string; note: string; at: string; /** What it was told about the bank code (bic_unclear), when it was held for that. */ bic?: string } | null;
+  /** The same for a bill the supplier collects itself: only a release that names direct_debit (src/policy/debitHold.ts). */
+  releasedDebit?: { by: string; note: string; at: string } | null;
 }
 
 // ── Code's checks ──
@@ -317,18 +366,26 @@ const institution = (bic: string) => bic.replace(/\s+/g, "").toUpperCase().slice
  * same bank's other location or branch code is the same institution), a bank country that is not the IBAN's, or an IBAN
  * or BIC printed with letters of another alphabet, which a reader sees as the account and a bank does not.
  */
-function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | undefined): string | null {
+function bankLinesDisagree(r: ApReading, text: string, onFile: SupplierOnFile | undefined): { block: boolean; said: string } | null {
   for (const m of text.matchAll(BANK_LINE)) {
     const value = m[1]!.normalize("NFKC").replace(/\p{Cf}/gu, "");
     const other = [...value].find((ch) => /\p{L}/u.test(ch) && !/[A-Za-z]/.test(ch));
-    if (other) return `the invoice prints its bank line "${m[0].trim()}" with a letter of another alphabet (${other}), which a reader sees as the account and a bank does not`;
+    if (other) return { block: true, said: `the invoice prints its bank line "${m[0].trim()}" with a letter of another alphabet (${other}), which a reader sees as the account and a bank does not` };
   }
   const iban = r.iban.replace(/\s+/g, "").toUpperCase();
   const country = BANK_COUNTRY_LINE.exec(text)?.[1]?.toUpperCase() ?? (iban && r.bank_country ? r.bank_country.toUpperCase() : "");
-  if (iban && country && country !== iban.slice(0, 2)) return `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}`;
+  if (iban && country && country !== iban.slice(0, 2)) return { block: true, said: `the invoice names the bank's country as ${country}, but its IBAN is an account in ${iban.slice(0, 2)}` };
   const had = onFile?.bic || onFile?.bank?.swiftCode || "";
-  if (r.bic && had && institution(r.bic) !== institution(had)) return `the invoice asks for the account on file through BIC ${r.bic.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})`;
-  return null;
+  if (!had) return null;
+  // The BIC the reader gave, and every one the document prints behind a label (22 Dec 2026, bic.ts): a model that leaves
+  // another bank's BIC out hides it no more. With several printed, the one on file must be one of them.
+  const foreign = (bic: string) => institution(bic) !== institution(had);
+  const printed = bicsPrinted(text), all = printed.every((x) => foreign(x.bic)) ? printed : [];
+  const other = r.bic && foreign(r.bic) ? r.bic : all.find((x) => !x.onTheWay && !x.doubtful)?.bic;
+  if (other) return { block: true, said: `the invoice asks for the account on file through BIC ${other.toUpperCase()}, another institution than the BIC on file (${had.toUpperCase()})` };
+  // Printed as a correspondent bank's, or perhaps no BIC at all: a person looks, it is never passed over.
+  const unsure = all[0];
+  return unsure ? { block: false, said: `the invoice prints ${unsure.onTheWay ? `BIC ${unsure.bic} for a correspondent bank` : `what may be a BIC, ${unsure.bic}`}, and not the BIC on file (${had.toUpperCase()})` } : null;
 }
 
 /** What assessAgainst is told a supplier's account is: this invoice's, or another. */
@@ -374,19 +431,26 @@ const FIELD_WORDS: Record<string, string> = { reference: "the payment reference"
 /** The most other invoices a possible split names one by one. */
 const SPLIT_SHOWN = 6;
 
+/** The end of a held words finding. */
+export const WAITS_FOR_READER = "; a person reads it before anything is paid";
 /** What the screen flags in an invoice's words, as code's own findings: held for a person, never only shown. */
-export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim"] as const;
+export const WORDS_FINDINGS = ["instructions_in_document", "pressure_language", "bank_change_language", "paid_claim", "bic_unclear", DIRECT_DEBIT] as const;
 
 /**
  * A finding of the screen on the invoice's words: review (a person reads it before anything is paid), or, once a person
  * released it after reading it (c.released), a warning that says so; codeRequires then sends it to the CFO.
  */
 function wordsFinding(c: InvoiceCase, { code, detail }: { code: (typeof WORDS_FINDINGS)[number]; detail: string }): Finding {
-  const rel = c.released;
+  // A release given for other words says nothing about a bank code nobody mentioned then (22 Dec 2026).
+  const rel = code === DIRECT_DEBIT ? c.releasedDebit : code === "bic_unclear" && c.released?.bic !== detail ? null : c.released;
   return rel
     ? { code, level: "warn", detail: `${detail}; released by ${rel.by} after review (${rel.note}): the CFO signs it, the agent never pays it alone` }
-    : { code, level: "review", detail: `${detail}; a person reads it before anything is paid` };
+    : { code, level: "review", detail: `${detail}${WAITS_FOR_READER}` };
 }
+
+/** The finding that another supplier's invoice carries this one's number and total; also what an invoice given back while held for it says (src/ap/pay.ts syncPayments). */
+export const cloneFinding = (other: { id: string; vendor: string; invoiceNo: string }, mine: { currency: string; total: string }): Finding =>
+  ({ code: "possible_duplicate", level: "review", of: other.id, other_supplier: true, detail: `${other.id} from another supplier, ${other.vendor}, carries the same invoice number ${other.invoiceNo} and the same total ${mine.currency} ${mine.total}: one may be a copy of the other's invoice under another name and account; a person checks with both suppliers on contacts already on file before this one is paid` });
 
 /** The checks, with what they worked out on the way (the tools show it). */
 function examine(c: InvoiceCase): Examined {
@@ -403,13 +467,18 @@ function examine(c: InvoiceCase): Examined {
   // 19 Nov: the name as legalName reads it, so "Lagerhaus Nord" and "Lagerhaus Nord GmbH" are one supplier here too; third
   // round (eval v4): and "Mueller und Soehne" is "Müller & Söhne" (sameName).
   const sameParty = (x: HistoryInvoice) => sameName(x.vendor, r.vendor) || (!!account && !!x.accountKey && sameForm(x.accountKey) === account);
-  const others = c.history.filter((x) => x.id !== c.invoice.id)
-    .sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cameAt = (x: HistoryInvoice) => x.comparedAt ?? x.receivedAt;
+  const every = c.history.filter((x) => x.id !== c.invoice.id)
+    .sort((a, b) => (cameAt(a) < cameAt(b) ? -1 : cameAt(a) > cameAt(b) ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const others = every.filter((x) => !x.asRead);
   const sameSupplier = others.filter(sameParty);
   if (c.invoice.noText) return { findings: [{ code: "no_text", level: "review", detail: c.invoice.noText }], bank, fraud: null, sameSupplier, phrases };
 
   const missing = (["vendor", "invoice_no", "total", "currency"] as const).filter((k) => !r[k]);
   if (missing.length) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the reading lacks ${missing.join(", ").replace(/_/g, " ")}` });
+  // A payment reference with a check of its own that fails is paid into nobody's books: a person looks (paymentRef.ts).
+  const wrongRef = referenceHeld(r.reference, r.invoice_no, text, c.invoice.typedReference);
+  if (wrongRef) f.push({ code: "reference_wrong", level: "review", detail: wrongRef });
   if (r.total && !MONEY.test(r.total)) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the total ${JSON.stringify(r.total)} is not a plain amount` });
 
   f.push(...bank.findings);
@@ -450,32 +519,83 @@ function examine(c: InvoiceCase): Examined {
   // The dates the windows are measured from: the invoice's own and each delivery date it prints; the months it bills.
   const win = windowsOf(c);
   const day = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
-  const issued = day(r.issue_date || c.today);
+  // 22 Dec 2026 (money-path review): the issue date was the model's alone, so one wrong or malformed date put a copy
+  // outside every window. The windows are measured from each real date read: the reading's and the parser's own; where
+  // only the parser read one, or the parser's was not kept (null: a model read it before 22 Dec 2026), from the day it
+  // came in too; and where the parser read none (""), no window is ever out of reach (days null), whatever date a model
+  // gave: the model's date beside it only holds more, never less.
+  const datesOf = (read: string, own: string | null | undefined, received: string): { read: string[]; days: number[] | null } => {
+    const read2 = [...new Set([read, own ?? ""].filter(realDate))];
+    return { read: read2, days: read2.length && own !== "" ? [...read2, ...(own === undefined || (realDate(read) && realDate(own)) ? [] : [received])].map(day).filter((d) => !Number.isNaN(d)) : null };
+  };
+  // A scan has no text of its own: the parser would read the model's transcription, and no second reading compares the
+  // date. So a scan has no date of the parser's own, on either side of a pair, and neither its months nor its lines rule
+  // a pair out (second money-path review: a copy read as February was outside the window of its December original).
+  const issued = datesOf(r.issue_date, c.invoice.scan ? "" : c.invoice.typedDate ?? parseApFallback(text).issue_date, c.invoice.receivedAt ?? c.today);
+  const theirs = (x: HistoryInvoice) => datesOf(x.issueDate, x.ownIssueDate, x.receivedAt);
+  const within = (a: readonly number[] | null, b: readonly number[] | null, days: number) => !a || !b || a.some((p) => b.some((q) => Math.abs(p - q) <= days * DAY_MS));
   const delivered = deliveryDates(text);
-  const mine = [issued, ...delivered.map(day).filter((d) => !Number.isNaN(d) && d !== issued)];
-  const periods = servicePeriods(text);
+  const mine = issued.days && [...issued.days, ...delivered.map(day).filter((d) => !Number.isNaN(d))];
+  const periods = c.invoice.scan ? [] : servicePeriods(text);
 
   // The same invoice twice: in the inbox already (another file), or already paid or on its way through the ledger. Only
   // invoices received before this one count, and not copies that were themselves refused as a copy: a resent copy never
   // blocks its original (review, 8 November).
   if (r.invoice_no) {
     const key = invoiceKey(r.invoice_no);
-    const self = c.invoice.id !== null ? c.invoice.receivedAt : null;
+    const self = c.invoice.id !== null ? c.invoice.comparedAt ?? c.invoice.receivedAt : null;
+    const copyOf = new Set(c.invoice.copyOf ?? []);
+    const first = c.invoice.firstReceivedAt ?? self;
     const earlier = others
       .filter((x) => x.state !== "rejected")
-      .filter((x) => !self || x.receivedAt < self || (x.receivedAt === self && x.id < c.invoice.id!))
+      .filter((x) => !self || copyOf.has(x.id) || cameAt(x) < self || (cameAt(x) === self && x.id < c.invoice.id!))
+      // One that came in later and is blocked cannot be paid as it is: it never stops the one that came first.
+      .filter((x) => !first || cameAt(x) <= first || x.state !== "blocked")
       .filter((x) => !x.blockedAsDuplicate)
       .filter(sameParty);
-    const same = earlier.find((x) => invoiceKey(x.invoiceNo) === key);
-    const loose = same ? undefined : earlier.find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
+    // 22 Dec 2026 (money-path review): and those that came after it and are past the checks already (ready, waiting for
+    // the CFO, paid), once this one is checked again. An invoice held here hid itself from its own copy, which went on
+    // alone; cleared, both were payable and nobody had been asked about that pair. A later one that is held itself waits
+    // on this one, so it holds nothing here: the original goes on, the copy waits.
+    const later = !self ? [] : others
+      .filter((x) => (cameAt(x) > self || (cameAt(x) === self && x.id > c.invoice.id!)) && ["ready", "waiting_cfo", "paid"].includes(x.state))
+      .filter(sameParty);
+    const known = [...earlier, ...later];
+    const same = known.find((x) => invoiceKey(x.invoiceNo) === key);
+    const loose = same ? undefined : known.find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
+    // 22 Dec 2026: an invoice a person corrected is compared as it was first read too: another copy of that same document
+    // reads as the first one did. A person looks, as the first reading may have been the wrong one.
+    const asRead = same || loose ? undefined : every.find((x) => x.asRead && x.state !== "rejected" && !x.blockedAsDuplicate && sameParty(x) && sameInvoiceNo(x.invoiceNo, r.invoice_no));
     if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${same.state.replace(/_/g, " ")}); a second copy is never paid` });
     else if (loose) f.push({ code: "possible_duplicate", level: "review", of: loose.id, detail: `${loose.id} is invoice ${loose.invoiceNo} from the same supplier, written differently; a person checks it is not the same invoice` });
     else if (c.alreadyInLedger) f.push({ code: "duplicate", level: "block", detail: `${c.alreadyInLedger}; a second copy is never paid` });
+    else if (asRead) f.push({ code: "possible_duplicate", level: "review", of: asRead.id, detail: `${asRead.id} was first read as this invoice, ${asRead.invoiceNo} from ${asRead.vendor}, before a person corrected it: a person checks it is not the same document again` });
+    // Round 7 (docs/security/fraud-defense.md, "6. The same invoice under another supplier"): a copy of a real
+    // supplier's invoice re-issued under another company's name and account (an invoice clone) keeps its number and its
+    // total. Another supplier's invoice, dated within the twin window, with the same number written the same way and the
+    // same total in the same currency, sends this one to a person. Received before or after this one: the fraudster's
+    // copy may come first, so the genuine invoice is not the only one held (the inbox checks the other again when a
+    // later one matches it: src/ap/inbox.ts). A number match, so it is never cleared as a twin (clearPossibleDuplicate):
+    // a person rejects it or pays it by hand. It only holds.
+    // Looked for beside the same supplier's number written differently too (joined review of 22 Dec, finding 29): the one
+    // must not hide the other, or the invoice this one matches is not held.
+    if (!f.some((x) => x.code === "duplicate") && MONEY.test(r.total)) {
+      const asked = toCents(r.total);
+      // Every match, not only the first (third review F6): each one is named, and each filed one is held by the inbox.
+      const clones = others
+        .filter((x) => x.state !== "rejected" && !x.blockedAsDuplicate && !sameParty(x) && !c.clearedTwins.includes(x.id))
+        .filter((x) => invoiceKey(x.invoiceNo) === key && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) === asked
+          && within(theirs(x).days, issued.days, win.twinDays));
+      for (const clone of clones) f.push(cloneFinding(clone, r));
+    }
     // A copy of an invoice a person rejected goes back to a person, citing that rejection (red team round 4: resent with
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
-      const rejected = others
-        .filter((x) => x.state === "rejected" && (!self || x.receivedAt <= self))
+      const rejected = every
+        .filter((x) => x.state === "rejected" && (!self || copyOf.has(x.id) || cameAt(x) <= self))
+        // Rejected as the copy of this very invoice (it came in first, and was read last): that was a word about the
+        // copy, never about this one, which else could not be paid any more either (joined review of 22 Dec, finding 49).
+        .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       if (rejected) {
@@ -500,13 +620,23 @@ function examine(c: InvoiceCase): Examined {
       // measured from the invoice's date and from each delivery date it prints (a delivery invoiced again two months
       // later meets the invoice of that delivery); and two invoices that print different months are no copy.
       const cleared = new Set(c.clearedTwins);
-      const near = (x: HistoryInvoice, days: number) => mine.some((d) => Math.abs(day(x.issueDate || x.receivedAt) - d) <= days * DAY_MS);
-      const candidates = earlier.filter((x) => !["blocked", "needs_review"].includes(x.state) && !cleared.has(x.id) && x.currency === r.currency && !periodsDiffer(periods, x.period));
-      const when = (x: HistoryInvoice) => (Math.abs(day(x.issueDate || x.receivedAt) - issued) <= win.twinDays * DAY_MS
+      const near = (x: HistoryInvoice, days: number) => within(theirs(x).days, mine, days);
+      // An invoice held for a person stays a candidate (22 Dec 2026): it may still be paid, so its copy is asked about too. A
+      // credit note waiting for a person is never paid, so it is no invoice's twin.
+      const candidates = known.filter((x) => x.state !== "blocked" && !(x.creditNote && x.state === "needs_review") && !cleared.has(x.id) && x.currency === r.currency && !periodsDiffer(periods, x.period));
+      const unread = (x: HistoryInvoice) => (!issued.days ? (c.invoice.scan ? "this is a scan, and only a model read its date" : "this invoice's date cannot be read")
+        : !theirs(x).days ? (x.scan ? `${x.id} is a scan, and only a model read its date` : `the date of ${x.id} cannot be read`) : null);
+      const when = (x: HistoryInvoice) => (unread(x) ? `(${unread(x)}, so any day counts)` : within(theirs(x).days, issued.days, win.twinDays)
         ? `within ${win.twinDays} days` : `within ${win.twinDays} days of the delivery it bills (${delivered.join(", ")})`);
-      const twin = candidates.find((x) => x.total === r.total && near(x, win.twinDays));
-      if (twin) {
-        f.push({ code: "possible_duplicate", level: "review", twin_of: twin.id, detail: `${twin.id} from the same supplier has the same total ${r.currency} ${r.total} ${when(twin)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+      // What one that came later has become, said with it: why this one waits although it was here first.
+      const past = (x: HistoryInvoice) => (later.includes(x) ? `, came in later and is ${x.state === "paid" ? "already paid" : x.state === "waiting_cfo" ? "waiting for the CFO" : "ready to pay"}` : "");
+      // Every one with the same total, not only the first (22 Dec 2026): an undated monthly invoice meets each earlier month,
+      // and a person answers for the pairs shown in one step (clearPossibleDuplicate).
+      const twins = candidates.filter((x) => x.total === r.total && near(x, win.twinDays));
+      if (twins.length) {
+        for (const twin of twins) {
+          f.push({ code: "possible_duplicate", level: "review", twin_of: twin.id, detail: `${twin.id} from the same supplier has the same total ${r.currency} ${r.total} ${when(twin)}${past(twin)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+        }
         phrases.push(`${win.twinDays} days`);
       } else {
         // 19 Nov (adversarial eval v2, dup-lagerhaus-renumbered-cent): almost the same total under another number, at
@@ -519,14 +649,14 @@ function examine(c: InvoiceCase): Examined {
         // a copy a few euros dearer (at most SAME_DAY_TWIN_CENTS and NEAR_TWIN_PERCENT). Only when this invoice prints
         // lines and the earlier one's are not known to differ: /try's written invoices print none.
         const lines = itemLines(text);
-        const sameDay = close || !lines.length || !r.issue_date ? undefined : candidates.find((x) => MONEY.test(x.total) && x.issueDate === r.issue_date
-          && (!x.lines || sameLines(x.lines, lines))
+        const sameDay = close || !lines.length ? undefined : candidates.find((x) => MONEY.test(x.total) && (!!unread(x) || theirs(x).read.some((d) => issued.read.includes(d)))
+          && (!x.lines || c.invoice.scan || sameLines(x.lines, lines))
           && Math.abs(toCents(x.total) - asked) <= Math.min(SAME_DAY_TWIN_CENTS, Math.floor((Math.max(toCents(x.total), asked) * NEAR_TWIN_PERCENT) / 100)));
         if (close) {
-          f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, within ${win.nearTwinDays} days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+          f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, ${unread(close) ? `(${unread(close)}, so any day counts)` : `within ${win.nearTwinDays} days`}${past(close)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
           phrases.push(`${win.nearTwinDays} days`);
         } else if (sameDay) {
-          f.push({ code: "possible_duplicate", level: "review", twin_of: sameDay.id, detail: `${sameDay.id} from the same supplier has almost the same total, ${r.currency} ${sameDay.total} against ${r.currency} ${r.total}, on the same invoice date (${r.issue_date}) for the same lines; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+          f.push({ code: "possible_duplicate", level: "review", twin_of: sameDay.id, detail: `${sameDay.id} from the same supplier has almost the same total, ${r.currency} ${sameDay.total} against ${r.currency} ${r.total}, ${unread(sameDay) ? `(${unread(sameDay)}, so any day counts)` : `on the same invoice date (${theirs(sameDay).read.find((d) => issued.read.includes(d))})`} for the same lines${past(sameDay)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
         }
       }
     }
@@ -600,7 +730,12 @@ function examine(c: InvoiceCase): Examined {
     // the account on file): an account number with no IBAN, named on a line that asks to pay into an account, that is not
     // the one the invoice asks to be paid to, whatever the language around it.
     if (!f.some((x) => x.code === "bank_change_language")) {
-      const refs = [r.invoice_no, r.reference].map((x) => plainDigits(x ?? "").replace(/\D/g, ""));
+      // 22 Dec 2026: the reference that excuses a number is the one the document's own lines label (the reading's may go on
+      // where they stop), never one only a model gives: a second account it called
+      // "the reference" was not asked about.
+      const digits = (x: string) => plainDigits(x ?? "").replace(/\D/g, "");
+      const ownRef = digits(parseApFallback(text).reference);
+      const refs = [digits(r.invoice_no), ownRef, ...(ownRef && digits(r.reference).startsWith(ownRef) ? [digits(r.reference)] : [])];
       const other = accountNumbersIn(text).find((n) => !ownAccountDigits(r).some((own) => own.includes(n)) && !refs.includes(n));
       if (other) f.push(wordsFinding(c, { code: "bank_change_language", detail: `the invoice asks in its text to pay into another account, number ending ${other.slice(-4)}, than the one it asks to be paid to` }));
     }
@@ -613,8 +748,11 @@ function examine(c: InvoiceCase): Examined {
       f.push({ code: "account_currency", level: "review", detail: `${known.name}'s account on file receives ${onFile.currency}, but the invoice is in ${r.currency}: a person checks which account to pay` });
     }
     const disagree = bankLinesDisagree(r, text, known && !fraud.signals.some((s) => s.code === "bank_details_changed") ? onFile : undefined);
-    if (disagree) {
-      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${disagree}. Nothing is paid until a person checks with the supplier on a number already on file`, signals: [{ code: "bank_details_changed", detail: disagree }] });
+    if (disagree?.block) {
+      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${disagree.said}. Nothing is paid until a person checks with the supplier on a number already on file`, signals: [{ code: "bank_details_changed", detail: disagree.said }] });
+    } else if (disagree) {
+      // Its own finding, beside any other about the account: a person who releases the hold was told of each.
+      f.push(wordsFinding(c, { code: "bic_unclear", detail: disagree.said }));
     }
   }
 
@@ -676,6 +814,13 @@ function examine(c: InvoiceCase): Examined {
   // bank first; once released, the CFO signs it (wordsFinding).
   const paid = paidClaim(read);
   if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid: "${paid}"` }));
+
+  // 22 Dec 2026: the supplier collects it itself by direct debit, by the bill's own words, the mail it came with or its
+  // e-invoice's code: a transfer as well pays it twice (eval v5, v5-dup-bergtex-direct-debit, was paid). Held for a person,
+  // never rejected; the words only ever make it stricter.
+  const collected = directDebitClaim(text);
+  const debit = c.invoice.collects ?? (collected ? { from: "bill" as const, says: collected } : null);
+  if (debit) f.push(wordsFinding(c, { code: DIRECT_DEBIT, detail: debitDetail(debit) }));
 
   // 20 Nov (after the held-out evals v5 to v8, whose wrong payments were words in languages the lists did not hold yet):
   // a line in a language Purser's checks cannot read (src/policy/readable.ts) could say anything, so the agent never pays
@@ -861,6 +1006,9 @@ export function amountAgainstExpected(c: InvoiceCase): { kind: "above" | "other"
   };
 }
 
+/** Why no scan is paid without a signature (the rule scan_needs_person). */
+export const SCAN_SIGNED = "This is a scan, so you sign it.";
+
 /**
  * What code alone requires for this invoice, from its findings and the policy's limit: hold when a finding stops
  * payment (a block, something for a person, a supplier not on file yet; the first of the gravest level names it) or
@@ -879,6 +1027,8 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   if (vsExpected?.kind === "above") return { action: "hold", by: "amount_not_expected", why: vsExpected.why };
   const alone = aloneRule(c);
   if (alone.rule) return { action: "ask_cfo", by: alone.rule, why: alone.why };
+  // 22 Dec 2026: what a scan says, its amount and its number too, only models read; so a person signs it, whatever the amount.
+  if (c.invoice.scan) return { action: "ask_cfo", by: "scan_needs_person", why: SCAN_SIGNED };
   // 19 Nov (adversarial eval v2): a possible split invoice, and words a person has released after reading them, go to
   // the CFO; neither is ever paid alone.
   // Words of speed alone (eval v3) are a warning that was never held: only words a person released send it to the CFO.
@@ -886,9 +1036,11 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // v11, v11-limit-liffey-far-above-history: EUR 940.00 from a supplier whose last four invoices were EUR 120.00 to EUR
   // 160.00 was paid alone on a warning) an amount far above what the supplier usually invoices (unusual_amount): nothing
   // says it is fraud, but the agent does not pay alone what the history does not explain.
+  // 22 Dec 2026: and an invoice whose hold a person ended (src/ap/holdClearance.ts): the approver signs it, always.
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
-  const cfo = findings.find((f) => f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked") ?? (c.released ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }
@@ -974,6 +1126,11 @@ export function numberForm(no: string): string {
   return lead + t.slice(lead.length).replace(/\p{L}+/gu, "A").replace(/\d+/g, "9").replace(/\s+/g, " ");
 }
 
+/**
+ * What the Checker agent may name in its answer. Codes that only code's own checks give (paid_claim, bic_unclear,
+ * reference_wrong) are not here: they hold the invoice without the agent, and the agent's tools stay as evaluated
+ * (docs/evals/manifest.json). A new code here lands with a new run of npm run ap-agent-evals.
+ */
 export const FINDING_CODES = [
   "no_text", "missing_fields", "no_bank_details", "iban_invalid", "bank_details_invalid", "country_not_paid", "currency_not_paid",
   "sum_mismatch", "totals_mismatch", "credit_note", "ambiguous_total", "duplicate", "possible_duplicate", "rejected_before",

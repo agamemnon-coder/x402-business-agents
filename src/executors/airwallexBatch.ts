@@ -20,6 +20,8 @@
 //     web app (Purser never approves there and never simulates past it); otherwise Airwallex schedules it.
 //  followAirwallexBatch reads it back later (GET only) and records each booked transfer id on its payout row.
 
+import { submitSealRefusal, type SealedTerms } from "../policy/submitSeal.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -36,6 +38,9 @@ import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem,
 import { describeTransferStatus } from "../airwallex/approvals.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
+import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 
 export interface OneBatchResult {
@@ -183,7 +188,10 @@ const GOING = new Set(["IN_APPROVAL", "SCHEDULED", "OVERDUE", "BOOKING", "BOOKED
 function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
   // The canary tripwire (src/policy/canary.ts) per line, last of all: its payee and its own document, also a trip recorded
   // after the line began (a resume at DRAFTING, or one that lands between the lines' guards and the submit).
-  const held = holdReason(db, l.terms, at) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
+  // The submit seal per line (src/policy/submitSeal.ts): its terms, its approval and its signed payee, at the begin and
+  // again right before the submit.
+  const held = submitSealRefusal(db, l.terms as unknown as SealedTerms, l.terms_sha256, { statuses: ["APPROVED", "FAILED", "EXECUTING"] }) ?? holdReason(db, l.terms, at) ?? guardHoldRefusal(db, l.proposal_id, l.terms) ?? invoiceRefusal(db, l.proposal_id) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms)
+    ?? sanctionsCreateHold(db, l.proposal_id, l.terms, at); // the list may name the payee since the batch began
   if (held) return `${l.proposal_id}: ${held}`;
   if (Date.parse(l.terms.expires_at) <= at.getTime()) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
   return null;
@@ -229,7 +237,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
 
   // 1 and 2: every check, and in the same transaction the payout rows and the record of the Airwallex batch, under the
   // payout lock: from the moment the floor is judged, these rows count as money under way.
-  const lines = await exclusive(async () => {
+  const lines = await exclusive(db, async () => {
     const pre = submitted ? null : treasuryState(db, await snapshot(db, rails.rail, `pre-exec:${batchId}`));
     let checked: Line[] = [];
     beginExecution<BatchTerms>(db, batchId, (t) => {
@@ -328,6 +336,10 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     }
     let read: AwxBatchItem[] = [];
     if (batch.status === "DRAFTING") {
+      // The batch's approval itself, before anything is added: a restart may be here to look up a batch begun on an
+      // approval that does not stand (hashFirst). A draft is deleted; past DRAFTING it is adopted, below.
+      const stopped = signerStopped(db, batchId);
+      if (stopped) return await refuse(batch, [stopped], []);
       // 4: the items (≤ 100 per call; a Purser batch holds at most 50). A repeated request_id is ignored by Airwallex.
       const items = lines.map((l) => itemOf(l, sha));
       for (let i = 0; i < items.length; i += 100) batch = await rails.batches.addItems(batch.id, items.slice(i, i + 100));
@@ -343,7 +355,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
       });
       if (differences.length) return await refuse(batch, differences, read);
       // The holds, the payee and each line's expiry, again just before submit (several calls have passed).
-      const late = lines.map((l) => lineRefusalNow(db, l, now())).filter((x): x is string => !!x);
+      const late = [...lines.map((l) => lineRefusalNow(db, l, now())), signerStopped(db, batchId)].filter((x): x is string => !!x);
       if (late.length) return await refuse(batch, late, read);
       // 6: submit.
       batch = await rails.batches.submitBatch(batch.id);
@@ -393,6 +405,9 @@ async function findOrCreate(db: DB, rail: BatchTransferRail, batchId: string, re
     const found = await rail.findBatchByRequestId(requestId);
     if (found) { audit(db, "awx-executor", "awx_batch.adopted", found.id, { batch_id: batchId, request_id: requestId }); return found; }
   }
+  // Nothing at Airwallex under its request id: a new batch is made only on an approval that stands now.
+  const stopped = signerStopped(db, batchId);
+  if (stopped) throw new Error(`${stopped}; no batch is created at Airwallex`);
   try {
     return await rail.createBatch({ requestId, name: `Purser ${batchId} (${n} invoices)`, metadata: { approval_sha256: sha, purser_batch: batchId } });
   } catch (err) {

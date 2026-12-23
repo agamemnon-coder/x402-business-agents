@@ -6,8 +6,9 @@ import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js
 import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
+import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
-import { endAllSessions, recordSession, touchSession } from "./sessions.js";
+import { endAllSessions, endSession, recordSession, touchSession } from "./sessions.js";
 import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 import { isDeactivated, noteSignIn } from "./people.js";
 
@@ -72,6 +73,29 @@ export const deviceOfAttestKey = (purpose: string | null | undefined): string | 
   const d = purpose.slice(DEVICE_ATTEST_PREFIX.length);
   return DEVICE_NAME.test(d) ? d : null;
 };
+/**
+ * A supplier's agent key (21 Dec 2026, A2A for pilots; cloud/src/a2aCounterparty.ts, docs/integrations/a2a.md): another
+ * company's agent, the supplier's, talks to this company's Purser over A2A. Bound to ONE supplier of ONE company (its
+ * purpose is "a2a-supplier:<binding>", the SHA-256 of the supplier's exact name in NFC), with the read scope, it calls POST
+ * /v1/a2a and nothing else (A2A_SUPPLIER_ROUTES; cloud/src/app.ts refuses it every other route before the route's own
+ * check), and that route takes no other caller. It files that supplier's own invoices into the company's inbox (test
+ * IBANs, a sandbox or pilot company) and reads how those stand, never another supplier's; it never proposes, approves or
+ * pays. Made only by a signed-in owner after a fresh passkey assertion; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const A2A_SUPPLIER_PREFIX = "a2a-supplier:";
+export type A2aSupplierPurpose = `a2a-supplier:${string}`;
+/** The only routes a supplier's agent key may call ("METHOD path"). */
+export const A2A_SUPPLIER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/a2a"]);
+/** A supplier's agent key lives at most this long: the company makes the supplier a new one. */
+export const A2A_SUPPLIER_KEY_MAX_DAYS = 90;
+/** A supplier binding: SHA-256 (hex) of the supplier's exact name in NFC (a2aCounterparty.ts supplierBinding); never a lossy slug. */
+export const SUPPLIER_BINDING = /^[0-9a-f]{64}$/;
+/** The supplier a supplier's agent key is bound to, or null for any other caller. */
+export const supplierOfA2aKey = (purpose: string | null | undefined): string | null => {
+  if (!purpose?.startsWith(A2A_SUPPLIER_PREFIX)) return null;
+  const s = purpose.slice(A2A_SUPPLIER_PREFIX.length);
+  return SUPPLIER_BINDING.test(s) ? s : null;
+};
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-submit" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
@@ -94,6 +118,14 @@ export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
  * (an owner may do what the AP clerk does).
  */
 export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
+/**
+ * A payment from the company's own bank carries that account's full number in the terms that are signed
+ * (src/payouts/bankFile.ts). A signed-in person who may sign them, or set the account, reads them; no key does, whatever its
+ * scopes, and no read-only caller (22 Dec 2026).
+ */
+export function ownAccountGate(c: Caller, kind: string | undefined): void {
+  if (kind === "bank_file_payment" && (c.kind !== "session" || (!c.scopes.has("approve") && !c.scopes.has("admin")))) throw new AuthError(403, "this payment's exact terms hold your company's full bank account number: a signed-in person who approves payments, or an owner, reads them; a key does not");
+}
 
 export interface Caller {
   tenantId: string;
@@ -107,7 +139,7 @@ export interface Caller {
   /** 'first-owner': a new company's starter key, good only for the first owner's passkey (red team round 5). */
   purpose?: string | null;
   /**
-   * How a session signed in: "oidc" for Sign in with Google, Microsoft or Apple (cloud/src/oidc.ts), which reads only:
+   * How a session signed in: "oidc" for Sign in with Google, Microsoft, GitHub or Apple (cloud/src/oidc.ts), which reads only:
    * never admin, never a step-up's "fresh passkey", never an approval. Absent: the passkey.
    */
   via?: "oidc";
@@ -129,6 +161,17 @@ export class AuthError extends Error {
 }
 
 /**
+ * A session signed in with Google, Microsoft, GitHub or Apple asked for something that takes the passkey (21 Dec 2026):
+ * 403 passkey_required. The console asks the person's passkey once (POST /v1/auth/step-up), which answers a passkey
+ * session (raisedSession), and sends the request again. A key, or a role that may not do it with any sign-in, never gets
+ * this answer: it gets the plain refusal.
+ */
+export class PasskeyRequired extends AuthError {
+  readonly code = "passkey_required";
+  constructor(what = "change anything") { super(403, `this sign-in reads only: confirm with your passkey to ${what}`); }
+}
+
+/**
  * A session without a listed row (the demo's guest, a /try visitor's test company): 15 minutes from its sign-in, never
  * extended. A person's own passkey or OIDC session follows SESSION_IDLE_MS and SESSION_ABSOLUTE_MS instead.
  */
@@ -146,7 +189,7 @@ export const SESSION_ABSOLUTE_MS = 8 * 3_600_000;
 /** How long `role` may sit idle (a role the code does not know: the shortest). */
 export const idleMsOf = (role: string): number => SESSION_IDLE_MS[role as Role] ?? Math.min(...Object.values(SESSION_IDLE_MS));
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-/** Sign-in challenges a company may have open (unused, unexpired) at once. */
+/** Sign-in challenges a company may have open (unused, unexpired) at once; and those of passkey sign-ins that name none. */
 export const MAX_OPEN_CHALLENGES = 200;
 export const ENROLMENT_TTL_MS = 30 * 60 * 1000;
 /** Every key expires: 90 days unless it is made with fewer, at most a year. */
@@ -163,7 +206,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> } }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -171,6 +214,8 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   if (a.purpose === AUDITOR_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > AUDITOR_KEY_MAX_DAYS)) throw new AuthError(403, "an auditor key has the read scope only, lives at most 30 days, and only a signed-in owner makes one");
   // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
+  // A supplier's agent key: one supplier, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;
@@ -307,6 +352,14 @@ export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> 
   return new Set<Scope>(["read"]);
 }
 
+/** Why a person whose role holds these scopes may approve, or null (Caller.approves). */
+const approvesAs = (role: Role, scopes: Set<Scope>): NonNullable<Caller["approves"]> | null => !scopes.has("approve") ? null : role === "cfo" ? "cfo" : "owner_without_cfo";
+/** What a role may do with a passkey session: for a page of someone signed in with an account (GET /v1/me raises_to). */
+export function raisesTo(role: Role, companyHasCfoNow: boolean): { scopes: Scope[]; approves: ReturnType<typeof approvesAs> } {
+  const scopes = scopesOf(role, { companyHasCfo: companyHasCfoNow });
+  return { scopes: [...scopes], approves: approvesAs(role, scopes) };
+}
+
 /** A visitor's test company's id starts so (cloud/src/try/start.ts TRY_PREFIX, held equal by a test). */
 export const TRY_TENANT_PREFIX = "t_try_";
 /** A test company's whole id (start.ts: TRY_PREFIX and 16 hex); an admin-made company is t_ and 12 letters or digits. */
@@ -335,10 +388,30 @@ export async function sessionToken(secret: string, s: { tenantId: string; userId
   return `pcs.${body}.${await hmacB64u(secret, body)}`;
 }
 
-async function fromSession(sql: Sql, secret: string, token: string, now: Date, o: { slide: boolean }): Promise<Caller> {
-  const p = await signedPayload(secret, "pcs", token, Infinity) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; s?: unknown; i?: unknown } | null;
+/** The companies whose sessions have no row (a /try visitor's test company, the demo's guest): every other one must. */
+const ROWLESS_SESSIONS = (tenantId: string) => TRY_TENANT_ID.test(tenantId) || tenantId === "t_demo_company" /* ./guest/guest.ts DEMO_TENANT */;
+
+/**
+ * A session token's payload under the session secret, or under the previous one while a rotation is under way
+ * (SESSION_SECRET_PREVIOUS: set it to the old secret, put the new one in SESSION_SECRET, remove the old after 8 hours).
+ * For a planned rotation only: after a leak, rotate WITHOUT it, so every session signed with the leaked secret ends at once.
+ */
+export async function sessionPayload(secret: string, token: string, previous?: string | null): Promise<unknown> {
+  return (await signedPayload(secret, "pcs", token, 4096)) ?? (previous ? await signedPayload(previous, "pcs", token, 4096) : null);
+}
+
+async function fromSession(sql: Sql, secret: string, token: string, now: Date, o: { slide: boolean; previous?: string | null }): Promise<Caller> {
+  const p = await sessionPayload(secret, token, o.previous) as { t: string; u: string; r: Role; g: number; exp: number; m?: unknown; s?: unknown; i?: unknown } | null;
   if (!p) throw new AuthError(401, "bad session");
   if (typeof p.exp !== "number" || p.exp <= now.getTime()) throw new AuthError(401, "the session expired; sign in again");
+  // MEDIUM audit finding (21 Dec 2026): a token's end is capped by what a session may last, whatever it says: a listed
+  // session SESSION_ABSOLUTE_MS from its sign-in, one without a row SESSION_TTL_MS. A token that claims longer is refused.
+  const cap = p.s !== undefined ? SESSION_ABSOLUTE_MS : SESSION_TTL_MS;
+  if (p.exp > now.getTime() + cap || (typeof p.i === "number" && p.exp - p.i > cap)) throw new AuthError(401, "bad session");
+  // And a session without a row is a test company's or the demo guest's only: a person's own session is always listed
+  // (./sessions.ts), so it can be ended on its own and sits idle no longer than its role allows.
+  if (p.m !== undefined && p.m !== "oidc") throw new AuthError(401, "bad session");
+  if (p.s === undefined && !ROWLESS_SESSIONS(String(p.t))) throw new AuthError(401, "this sign-in is no longer valid");
   // A person erased, given another role or signed out since the token was issued, or a closed company: access ends at once.
   const user = await sql.first<{ role: Role; erased_at: string | null; session_gen: number; closed_at: string | null; deactivated_at: string | null }>(
     "SELECT u.role, u.erased_at, u.session_gen, t.closed_at, pa.deactivated_at FROM users u JOIN tenants t ON t.id = u.tenant_id LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND u.id = ?", [p.t, p.u]);
@@ -355,25 +428,52 @@ async function fromSession(sql: Sql, secret: string, token: string, now: Date, o
     if (live === "idle") throw new AuthError(401, "the session sat idle too long, or reached its 8 hours; sign in again");
     sessionEndsAt = live.endsAt;
   }
-  // Signed in with Google, Microsoft or Apple: read only, whatever the role (cloud/src/oidc.ts): never admin, never
+  // Signed in with Google, Microsoft, GitHub or Apple: read only, whatever the role (cloud/src/oidc.ts): never admin, never
   // approve (docs/security/roles.md), so no approves either.
   if (p.m === "oidc") return { tenantId: p.t, kind: "session", principal: p.u, scopes: new Set<Scope>(["read"]), role: p.r, user: p.u, via: "oidc", sessionId: sid, sessionEndsAt };
   if (p.m !== undefined) throw new AuthError(401, "bad session");
   const hasCfo = p.r === "owner" ? await companyHasCfo(sql, p.t) : false;
   const scopes = scopesOf(p.r, { companyHasCfo: hasCfo });
-  const approves = !scopes.has("approve") ? undefined : p.r === "cfo" ? "cfo" as const : "owner_without_cfo" as const;
+  const approves = approvesAs(p.r, scopes);
   return { tenantId: p.t, kind: "session", principal: p.u, scopes, role: p.r, user: p.u, sessionId: sid, sessionEndsAt, ...(approves ? { approves } : {}) };
 }
 
 /** A read-only session for a person who signed in with a linked identity (cloud/src/oidc.ts finishSignIn). */
-export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
+export async function oidcSession(sql: Sql, secret: string, tenantId: string, userId: string, now: Date, client?: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; session_id: string; idle_ms: number; absolute_ms: number }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   const u = await new TenantDb(sql, tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: userId });
   if (!t || t.closed_at || !u || u.erased_at || (await isDeactivated(sql, tenantId, userId))) throw new AuthError(401, "this person has no access");
   await noteSignIn(sql, tenantId, userId, now);
   // Listed and ended like a passkey's (./sessions.ts; ASVS V3.3.4).
   const sid = await recordSession(sql, { tenantId, userId, userAgent: client?.userAgent ?? null, ip: client?.ip ?? null, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
-  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+  return { token: await sessionToken(secret, { tenantId, userId, role: u.role, gen: u.session_gen, via: "oidc", sid }, now), role: u.role, user_id: userId, session_id: sid, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
+}
+
+/**
+ * What a session signed in with a provider's account may send that is not a read (21 Dec 2026): the passkey check that
+ * raises it, signing out, ending one of its own sessions, and a question to Ask Purser (which only reads). Everything
+ * else that is not a GET takes the passkey first, whatever scope its route asks for: several routes ask for "read" and
+ * check the person themselves (the pilot programme, one's own name, an agent's passport).
+ */
+export const OIDC_WRITES: ReadonlySet<string> = new Set(["POST /v1/auth/step-up/start", "POST /v1/auth/step-up", "POST /v1/auth/logout", "DELETE /v1/sessions/{id}", "POST /v1/ask/company"]);
+export function requirePasskeySession(c: Caller, method: string, routeKey: string): void {
+  if (c.via && method !== "GET" && method !== "HEAD" && !OIDC_WRITES.has(routeKey)) throw new PasskeyRequired();
+}
+
+/**
+ * A provider's read-only session raised to a passkey session, after the person's own passkey signed a fresh challenge
+ * (./stepUp.ts stepUpAssertion, which refuses anyone else's passkey): what a passkey sign-in gives, no more. The
+ * read-only session ends, so one sign-in stays one session in the person's list.
+ */
+export async function raisedSession(sql: Sql, secret: string, c: Caller, now: Date, client: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; idle_ms: number; absolute_ms: number }> {
+  if (c.kind !== "session" || !c.via || !c.user) throw new AuthError(403, "only a session signed in with a provider's account is raised");
+  const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
+  if (!u || u.erased_at || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
+  await noteSignIn(sql, c.tenantId, c.user, now);
+  const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + idleMsOf(u.role)) });
+  const token = await sessionToken(secret, { tenantId: c.tenantId, userId: c.user, role: u.role, gen: u.session_gen, sid }, now);
+  if (c.sessionId) await endSession(sql, c.tenantId, c.user, c.sessionId, now);
+  return { token, role: u.role, idle_ms: idleMsOf(u.role), absolute_ms: SESSION_ABSOLUTE_MS };
 }
 
 /** How long an access token Purser signs for a connector key lasts (never past the key's own expiry). */
@@ -414,13 +514,13 @@ export async function endSessions(sql: Sql, tenantId: string, userId: string): P
 }
 
 /** `o.slide` false: a page's own poll in the background, which leaves a session's idle end where it was. */
-export async function callerOf(sql: Sql, sessionSecret: string, authorization: string | null, now: Date, o: { slide?: boolean } = {}): Promise<Caller> {
+export async function callerOf(sql: Sql, sessionSecret: string, authorization: string | null, now: Date, o: { slide?: boolean; previous?: string | null } = {}): Promise<Caller> {
   const token = /^Bearer (\S+)$/.exec(authorization ?? "")?.[1];
   if (!token) throw new AuthError(401, "sign in, or send an API key as Authorization: Bearer");
   if (token.startsWith("pck_")) return fromApiKey(sql, token, now);
   const no = sessionFormatRefusal(token);
   if (no) throw new AuthError(401, `${no}; sign in again`);
-  if (token.startsWith("pcs.")) return fromSession(sql, sessionSecret, token, now, { slide: o.slide !== false });
+  if (token.startsWith("pcs.")) return fromSession(sql, sessionSecret, token, now, { slide: o.slide !== false, previous: o.previous ?? null });
   if (token.startsWith("pca.")) return fromAccessToken(sql, sessionSecret, token, now);
   // The demo company's public connector token: read only, demo data, the same for everyone (docs/connect-claude.md).
   if (token === DEMO_CONNECTOR_TOKEN) return { tenantId: DEMO_CONNECTOR_TENANT, kind: "key", principal: "demo-connector", scopes: new Set<Scope>(["read"]), user: null, purpose: "claude-demo" };
@@ -429,6 +529,8 @@ export async function callerOf(sql: Sql, sessionSecret: string, authorization: s
 }
 
 export function need(c: Caller, scope: Scope): void {
+  // What this person's own role may do once their passkey confirms it is them; the refusals below are for everyone else.
+  if (c.via && c.role && !hasScope(c.scopes, scope) && hasScope(scopesOf(c.role, { companyHasCfo: false }), scope)) throw new PasskeyRequired(scope === "approve" ? "approve payments" : "do this");
   if (scope === "approve" && !hasScope(c.scopes, scope)) {
     throw new AuthError(403, c.kind === "key" ? "a key never approves: approving is a signed-in CFO's passkey over the exact terms"
       : c.role === "owner" ? "this company has a CFO: the CFO approves payments, not an owner (separation of duties; docs/security/roles.md)"
@@ -449,16 +551,43 @@ export async function isPlatformAdmin(adminTokenSha256: string, authorization: s
  * A challenge's purpose is in its id (final review S6): "c…" signs in, "u…" steps up an existing session. Each is taken
  * only by its own ceremony, so a sign-in challenge never serves as a step-up, nor the other way round.
  */
-export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpose: "sign-in" | "step-up" = "sign-in"): Promise<{ challenge_id: string; challenge: string }> {
+export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpose: "sign-in" | "step-up" = "sign-in", secret?: string): Promise<{ challenge_id: string; challenge: string }> {
+  // A sign-in challenge is stateless (HIGH audit finding, 21 Dec 2026): anyone could fill a company's MAX_OPEN_CHALLENGES
+  // rows in five minutes and so lock its CFO out of signing in. Its id carries its end, its bytes are an HMAC under the
+  // session secret over the company and the id, and nothing is stored until a sign-in takes it (once: passkeyLogin).
+  if (purpose === "sign-in" && secret) return statelessChallenge(secret, tenantId, now);
   const id = `${purpose === "step-up" ? "u" : "c"}${randomToken(12)}`;
   const challenge = randomToken(32);
   // Expired challenges go at once, and a company has a bounded number open (red team round 4: every unauthenticated
-  // call added a row until the daily housekeeping; from many addresses that was unbounded).
+  // call added a row until the daily housekeeping; from many addresses that was unbounded). Only a signed-in person's
+  // step-up makes such a row now: its callers are authenticated.
   await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [tenantId, now.toISOString()]);
   const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges WHERE tenant_id = ? AND used_at IS NULL", [tenantId]))?.n ?? 0;
   if (open >= MAX_OPEN_CHALLENGES) throw new AuthError(429, "too many sign-ins are open for this company; try again in a few minutes");
   await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at) VALUES (?, ?, ?, ?)", [id, tenantId, challenge, new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString()]);
   return { challenge_id: id, challenge };
+}
+
+/** A stateless sign-in challenge's id: "c", 16 random characters, ".", its end in milliseconds (base 36). */
+export const STATELESS_CHALLENGE_ID = /^c([A-Za-z0-9_-]{16})\.([0-9a-z]{6,12})$/;
+const challengeBytes = (secret: string, tenantId: string, id: string) => hmacB64u(`purser/signin-challenge/v1:${secret}`, `${tenantId}|${id}`);
+
+/** A sign-in challenge that is stored nowhere: its bytes are derived from the session secret, the company and its id. */
+export async function statelessChallenge(secret: string, tenantId: string, now: Date): Promise<{ challenge_id: string; challenge: string }> {
+  const id = `c${randomToken(12)}.${(now.getTime() + CHALLENGE_TTL_MS).toString(36)}`;
+  return { challenge_id: id, challenge: await challengeBytes(secret, tenantId, id) };
+}
+
+/**
+ * The bytes of a stateless sign-in challenge this cloud issued to this company, while it lasts; null for anything else
+ * (another company's id, one past its end, one with an end further than a challenge lives, a stored challenge's id).
+ */
+export async function statelessChallengeBytes(secret: string, tenantId: string, id: string, now: Date): Promise<string | null> {
+  const m = STATELESS_CHALLENGE_ID.exec(id);
+  if (!m) return null;
+  const end = parseInt(m[2]!, 36);
+  if (!Number.isSafeInteger(end) || end <= now.getTime() || end > now.getTime() + CHALLENGE_TTL_MS) return null;
+  return challengeBytes(secret, tenantId, id);
 }
 
 /**
@@ -468,6 +597,9 @@ export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpos
  * 3 Dec: the challenge said 200 or 404, the sign-in "no company"). The reason itself goes to the security log only.
  */
 export const SIGN_IN_FAILED = "the sign-in did not work: check the company address and use a passkey made for this company";
+
+/** The challenges of a sign-in that names no company (21 Dec 2026): the passkey itself says which one (companyOfPasskey). */
+export const ANY_COMPANY = "";
 
 /** A tenant id no company has: the decoys below ask the database about it, so an unknown company costs the same queries. */
 const NO_COMPANY = "";
@@ -482,7 +614,9 @@ const NO_COMPANY = "";
  * Reaching that takes 200 starts within 5 minutes, past the sign-in limit per address (rate.signInPerMinute), so
  * several addresses; it is left so, rather than store a row for every name anyone types.
  */
-export async function decoyChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string }> {
+export async function decoyChallenge(sql: Sql, now: Date, secret?: string): Promise<{ challenge_id: string; challenge: string }> {
+  // Stateless as a company's (newChallenge): the same shape and no write either way, and no cap any more to tell them apart.
+  if (secret) return statelessChallenge(secret, NO_COMPANY, now);
   const id = `c${randomToken(12)}`;
   const challenge = randomToken(32);
   await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [NO_COMPANY, now.toISOString()]);
@@ -509,14 +643,42 @@ export async function decoyEnrol(sql: Sql, enrolmentId: string): Promise<never> 
   throw new AuthError(401, "the enrolment is unknown, used or expired");
 }
 
-export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
+/**
+ * The one open company a passkey was made for, or null: unknown, or the same id in more than one company (someone who
+ * registers another person's credential id in a company of their own only sends that person back to typing the company's
+ * address). Looked up by the credential's id across companies, as an invite is by its own; the caller learns nothing
+ * from it, since the signature is checked next and every failure answers SIGN_IN_FAILED.
+ */
+export async function companyOfPasskey(sql: Sql, credentialId: string): Promise<string | null> {
+  const rows = await sql.all<{ tenant_id: string }>("SELECT c.tenant_id FROM credentials c JOIN tenants t ON t.id = c.tenant_id AND t.closed_at IS NULL WHERE c.credential_id = ? LIMIT 2", [credentialId]);
+  return rows.length === 1 ? rows[0]!.tenant_id : null;
+}
+
+/** `challengeOf`: the company the challenge was issued for, when the sign-in named none (ANY_COMPANY). */
+export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
   // Used once, whatever the outcome, and taken atomically: the same assertion sent several times at once gets one
   // session (the update succeeds for one request only); a failed attempt cannot be retried with the same challenge.
   const iso = a.now.toISOString();
   if (!a.challengeId.startsWith("c")) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-  const taken = await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, a.challengeId, a.tenantId, iso]);
-  if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
-  const ch = (await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [a.challengeId, a.tenantId]))!;
+  // The company the challenge was issued for: none when the sign-in named none (ANY_COMPANY).
+  const of = a.challengeOf ?? a.tenantId;
+  let ch: { challenge: string };
+  const derived = await statelessChallengeBytes(a.secret, of, a.challengeId, a.now);
+  if (derived) {
+    // A stateless challenge (newChallenge): taken by writing its row, used at once; a second take of the same id meets
+    // the row (its primary key) and is refused. The row goes with the housekeeping once its end is past.
+    const end = new Date(parseInt(STATELESS_CHALLENGE_ID.exec(a.challengeId)![2]!, 36)).toISOString();
+    // The rows takes write go once their end is past: anyone may post a sign-in, so none stays for good (review 1.7).
+    await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [of, iso]);
+    const taken = await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at, used_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING", [a.challengeId, of, "stateless", end, iso]);
+    if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
+    ch = { challenge: derived };
+  } else {
+    if (STATELESS_CHALLENGE_ID.test(a.challengeId)) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
+    const taken = await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, a.challengeId, of, iso]);
+    if (taken.changes !== 1) throw new AuthError(401, "the sign-in challenge is unknown, used or expired");
+    ch = (await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [a.challengeId, of]))!;
+  }
   const db = new TenantDb(sql, a.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
   if (!cred) throw new AuthError(401, "unknown passkey");
@@ -539,7 +701,7 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
 // with it. A sync push can no longer bring a credential at all.
 
 /** Starts one person's enrolment: its secret is returned once; single use, 30 minutes. */
-export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string }> {
+export async function startEnrolment(db: TenantDb, caller: Caller, userId: string, now: Date): Promise<{ enrolment_id: string; token: string; expires_at: string; accounts_unlinked?: string[] }> {
   const person = await db.one<{ role: Role; erased_at: string | null }>("users", { id: userId });
   if (!person || person.erased_at) throw new AuthError(403, `no person ${userId} in this company`);
   if ((await db.one<{ deactivated_at: string | null }>("people_access", { user_id: userId }))?.deactivated_at) throw new AuthError(403, `${userId} is deactivated: an owner reactivates them first`);
@@ -562,22 +724,37 @@ export async function startEnrolment(db: TenantDb, caller: Caller, userId: strin
   // enrolment): the caller is still live, and for an owner's passkey asked by anyone but a signed-in owner, still no
   // owner has one.
   const byOwner = caller.kind === "session" && caller.role === "owner";
+  // No passkey yet: whoever accepted the earlier invite with an account may be somebody else who saw its link (review of
+  // 22 Dec 2026). A new invite starts over: the accounts linked by the earlier one stop signing in, and their sessions
+  // end. Someone with a passkey keeps their accounts: an owner removes one with DELETE /v1/users/{id}/identities/{provider}.
+  // Decided when it commits, as is what the event names: an acceptance that finished a moment before is undone as well.
+  const unlinked = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+  const startsOver = "EXISTS (SELECT 1 FROM identity_links WHERE tenant_id = ? AND user_id = ?) AND NOT EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ?)";
+  const them = [db.tenantId, userId, db.tenantId, userId];
   const ownerByOther = person.role === "owner" && !byOwner && !recovery;
   try {
     // A new enrolment for a person cancels their unused ones (red team round 5: a re-invite left the first link working).
     await db.apply([db.callerGuard(caller, iso), ...(ownerByOther ? [db.noOwnerPasskeyGuard(iso)] : []),
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      { sql: `INSERT INTO security_events (id, tenant_id, at, kind, actor, detail_json) SELECT ?, ?, ?, 'identity.unlinked', ?,
+          json_object('person', ?, 'providers', json((SELECT json_group_array(provider) FROM (SELECT provider FROM identity_links WHERE tenant_id = ? AND user_id = ? ORDER BY provider))), 'why', 'a new invite') WHERE ${startsOver}`,
+        params: [unlinked, db.tenantId, iso, caller.principal, userId, db.tenantId, userId, ...them] },
+      { sql: `UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ? AND ${startsOver}`, params: [db.tenantId, userId, ...them] },
+      { sql: "DELETE FROM identity_links WHERE tenant_id = ? AND user_id = ? AND NOT EXISTS (SELECT 1 FROM credentials WHERE tenant_id = ? AND user_id = ?)", params: them },
+      // An acceptance of an earlier invite that is open at a provider cannot finish afterwards (its invite is cancelled too).
+      { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ? AND purpose = 'invite'", params: [db.tenantId, userId] },
       db.insert("enrolments", { id, user_id: userId, token_sha256: await sha256Hex(token), created_by: caller.principal, created_by_kind: caller.kind,
         created_by_user: caller.user, by_owner: byOwner ? 1 : 0, recovery: recovery ? 1 : 0, created_at: iso, expires_at })]);
   } catch (e) {
     if (e instanceof WriteConflict) throw new AuthError(403, "the caller was revoked meanwhile, or an owner now has a passkey: only a signed-in owner may enrol an owner's passkey");
     throw e;
   }
-  return { enrolment_id: id, token, expires_at };
+  const event = await db.one<{ detail_json: string }>("security_events", { id: unlinked });
+  return { enrolment_id: id, token, expires_at, ...(event ? { accounts_unlinked: (JSON.parse(event.detail_json) as { providers: string[] }).providers } : {}) };
 }
 
 /** Finishes an enrolment: the secret matches, it is unused and unexpired, and the new passkey signed the secret. */
-export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true }> {
+export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId: string; token: string; credentialId: string; x: string; y: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<{ user_id: string; credential_id: string; recovery?: true; accounts_unlinked?: string[] }> {
   const db = new TenantDb(sql, a.tenantId);
   const e = await db.one<{ user_id: string; token_sha256: string; created_by: string; created_by_kind: "key" | "session"; by_owner: number; recovery: number }>("enrolments", { id: a.enrolmentId });
   if (!e || !sameString(e.token_sha256, await sha256Hex(a.token))) throw new AuthError(401, "the enrolment is unknown, used or expired");
@@ -604,6 +781,9 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // What changed in the company's access lately, for the owners to check after a recovery (red team 6: a thief of the
   // passkey could add an owner, a key or a webhook before the recovery; the recovery event names them all).
   const recent = recovery ? await recentAccessChanges(db, a.now) : null;
+  // The accounts linked to this owner (Google, Microsoft, GitHub, Apple) go too (review of 21 Dec 2026): whoever held the
+  // lost passkey could have linked their own and would go on reading. The owner is told which, and links again.
+  const linked = recovery ? (await db.select<{ provider: string }>("identity_links", { user_id: e.user_id }, { order: ["provider"] })).map((l) => l.provider) : [];
   try {
     await db.apply([db.callerGuard({ kind: e.created_by_kind, principal: e.created_by }, iso),
       ...(owner && !e.by_owner && !recovery ? [db.noOwnerPasskeyGuard(iso)] : []),
@@ -619,16 +799,19 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
         db.update("api_keys", { created_by_user: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("api_keys", { created_by: e.user_id, revoked_at: null }, { revoked_at: iso }),
         db.update("enrolments", { created_by_user: e.user_id, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        db.delete("identity_links", { user_id: e.user_id }),
+        // A link or an invite acceptance they had open at a provider cannot finish afterwards.
+        { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [a.tenantId, e.user_id] },
         db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "recovery.completed", actor: e.user_id,
           detail_json: JSON.stringify({ owner: e.user_id, recovery_key: e.created_by, new_passkey: a.credentialId.slice(0, 12),
-            ended: "the owner's other passkeys and sessions, every key behind the owner (and the keys those made), and every open invite the owner or those keys started",
+            ended: "the owner's other passkeys and sessions, every key behind the owner (and the keys those made), every open invite the owner or those keys started, and every sign-in account linked to the owner", accounts_unlinked: linked,
             check_these: recent }) }),
       ] : [])]);
   } catch (err) {
     if (err instanceof WriteConflict) throw new AuthError(401, "this enrolment no longer holds: whoever started it lost access, or an owner already has a passkey; ask an owner for a new invite");
     throw err;
   }
-  return { user_id: e.user_id, credential_id: a.credentialId, ...(recovery ? { recovery: true as const } : {}) };
+  return { user_id: e.user_id, credential_id: a.credentialId, ...(recovery ? { recovery: true as const, accounts_unlinked: linked } : {}) };
 }
 
 /** How far back a recovery lists the company's access changes. */
@@ -658,13 +841,13 @@ async function recentAccessChanges(db: TenantDb, now: Date): Promise<Record<stri
 /** Failed authentications from one address in the current minute: at the limit, requests are turned away before any lookup. */
 export async function failedAuthBlocked(sql: Sql, ip: string, now: Date, max: number): Promise<boolean> {
   const win = Math.floor(now.getTime() / 60_000) * 60;
-  const row = await sql.first<{ count: number }>("SELECT count FROM rate_hits WHERE bucket = ? AND window_start = ?", [`authfail:${ip}`, win]);
+  const row = await sql.first<{ count: number }>("SELECT count FROM rate_hits WHERE bucket = ? AND window_start = ?", [`authfail:${edgeKey(ip)}`, win]);
   return (row?.count ?? 0) >= max;
 }
 
 export async function noteFailedAuth(sql: Sql, ip: string, keyId: string | null, now: Date): Promise<void> {
   const win = Math.floor(now.getTime() / 60_000) * 60;
-  for (const b of [`authfail:${ip}`, ...(keyId ? [`authfail-key:${keyId}`] : [])]) await bump(sql, b, win, 1);
+  for (const b of [`authfail:${edgeKey(ip)}`, ...(keyId ? [`authfail-key:${keyId}`] : [])]) await bump(sql, b, win, 1);
 }
 
 /** A counter in a fixed window that grows by `amount` (the mail quota counts bytes); returns the new count. */
@@ -683,11 +866,17 @@ export async function withinRate(sql: Sql, bucket: string, now: Date, limit: { w
 /** What an invite's secret is for, without signing in: the company and the person (red team round 5: the link named its
  * company in plain text, so a link could claim any company). Unknown, used, cancelled or expired: 401. */
 export async function inviteInfo(sql: Sql, a: { enrolmentId: string; token: string; now: Date }): Promise<{ tenant: string; company: string; person: string; expires_at: string }> {
-  const e = await sql.first<{ tenant_id: string; user_id: string; token_sha256: string; used_at: string | null; cancelled_at: string | null; expires_at: string }>(
-    "SELECT tenant_id, user_id, token_sha256, used_at, cancelled_at, expires_at FROM enrolments WHERE id = ?", [a.enrolmentId]);
+  const { tenant, company, person, expires_at } = await openInvite(sql, a);
+  return { tenant, company, person, expires_at };
+}
+
+/** An invite by its secret, still open: whose it is, for the route that starts accepting it with a provider's account. */
+export async function openInvite(sql: Sql, a: { enrolmentId: string; token: string; now: Date }): Promise<{ tenant: string; company: string; person: string; expires_at: string; tenantId: string; userId: string; recovery: boolean }> {
+  const e = await sql.first<{ tenant_id: string; user_id: string; token_sha256: string; used_at: string | null; cancelled_at: string | null; expires_at: string; recovery: number }>(
+    "SELECT tenant_id, user_id, token_sha256, used_at, cancelled_at, expires_at, recovery FROM enrolments WHERE id = ?", [a.enrolmentId]);
   if (!e || !sameString(e.token_sha256, await sha256Hex(a.token)) || e.used_at || e.cancelled_at || e.expires_at <= a.now.toISOString()) throw new AuthError(401, "this invite is unknown, used, replaced or expired; ask an owner for a new one");
   const t = await sql.first<{ slug: string; name: string; closed_at: string | null }>("SELECT slug, name, closed_at FROM tenants WHERE id = ?", [e.tenant_id]);
   const u = await sql.first<{ display_name: string; erased_at: string | null }>("SELECT display_name, erased_at FROM users WHERE tenant_id = ? AND id = ?", [e.tenant_id, e.user_id]);
   if (!t || t.closed_at || !u || u.erased_at) throw new AuthError(401, "this invite is unknown, used, replaced or expired; ask an owner for a new one");
-  return { tenant: t.slug, company: t.name, person: u.display_name, expires_at: e.expires_at };
+  return { tenant: t.slug, company: t.name, person: u.display_name, expires_at: e.expires_at, tenantId: e.tenant_id, userId: e.user_id, recovery: e.recovery === 1 };
 }

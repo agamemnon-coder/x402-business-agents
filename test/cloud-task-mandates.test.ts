@@ -92,7 +92,7 @@ describe("task mandates in Purser Cloud's engine (its Durable Object)", { timeou
     const value = canonicalMandate(MANDATE);
     const filed = proposePolicyChange(db, { changes: [{ key: "task_mandate.nov-suppliers", to: value }], reason: "task mandate nov-suppliers" }, "human", new Date());
     const grant = (await api.proposal(filed.proposal_id))!;
-    expect(await api.approve({ proposal_id: grant.id, terms_sha256: grant.terms_sha256, credential: sign(grant) })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: grant.id, terms_sha256: grant.terms_sha256, credential: sign(grant), person: "u_cfo" })).toMatchObject({ status: "approved" });
     expect((db.prepare("SELECT value FROM settings WHERE key = 'task_mandate.nov-suppliers'").get() as { value: string }).value).toBe(value);
 
     // Inside the mandate: EUR 321.00 to Bergtex, an invoice of November, paid alone; the approval names the mandate.

@@ -6,7 +6,7 @@
 
 **De Nederlandse tekst van de verwerkersovereenkomst (art. 28 AVG) tussen een onderneming die Purser Cloud gebruikt (de verwerkingsverantwoordelijke) en Purser (de verwerker): instructies, beveiliging, subverwerkers, datalekken binnen 48 uur, rechten van betrokkenen, audits, doorgifte en verwijdering.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![AVG art. 28](https://img.shields.io/badge/AVG-art._28-0ea5e9?style=flat-square&labelColor=1f2937)](dpa.md)&nbsp;[![English](https://img.shields.io/badge/English-data_processing_agreement-5996f9?style=flat-square&labelColor=1f2937)](dpa.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![AVG art. 28](https://img.shields.io/badge/AVG-art._28-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)&nbsp;[![English](https://img.shields.io/badge/English-data_processing_agreement-007f78?style=flat-square&labelColor=0b1c2c)](dpa.md)
 
 </div>
 
@@ -76,7 +76,7 @@ van tevoren in te lichten.
    goeder trouw naar een oplossing, en is die er niet, dan mag de verwerkingsverantwoordelijke de dienst beëindigen
    voordat de wijziging ingaat, zonder kosten. In een noodgeval (een subverwerker valt uit of wordt onveilig) mag de
    verwerker eerder vervangen en licht hij de verwerkingsverantwoordelijke direct in.
-3. De verwerker legt iedere subverwerker contractueel dezelfde verplichtingen op, in het bijzonder passende technische
+3. De verwerker legt iedere subverwerker contractueel dezelfde verplichtingen inzake gegevensbescherming op, in het bijzonder passende technische
    en organisatorische maatregelen, en blijft volledig aansprakelijk jegens de verwerkingsverantwoordelijke voor de
    nakoming door iedere subverwerker.
 4. **Vandaag:** iedere aanbieder in bijlage III wordt gebruikt op zijn standaardvoorwaarden (test-, sandbox- of
@@ -87,7 +87,7 @@ van tevoren in te lichten.
 
 De verwerker helpt de verwerkingsverantwoordelijke verzoeken te beantwoorden van mensen die hun rechten uitoefenen
 (art. 12 tot en met 22 AVG), met de routes van Purser Cloud die de Engelse tekst noemt: inzage via `GET /v1/me` en de
-export van de onderneming, rectificatie via `/v1/me`, verwijdering via `POST /v1/users/{id}/erase` (de administratie
+export van de onderneming, rectificatie via `/v1/me` (bankgegevens van een leverancier alleen via de procedure voor gewijzigde bankgegevens), verwijdering via `POST /v1/users/{id}/erase` (de administratie
 blijft bewaard, art. 17 lid 3 sub b AVG), en overdraagbaarheid via de export in JSON en CSV. Een verzoek dat de
 verwerker rechtstreeks bereikt, geeft hij binnen **{{dsr_forward}}** door aan de verwerkingsverantwoordelijke; hij
 beantwoordt het niet zelf.
@@ -95,10 +95,10 @@ beantwoordt het niet zelf.
 ## 8. Datalekken en effectbeoordelingen
 
 1. De verwerker meldt iedere getroffen verwerkingsverantwoordelijke een inbreuk in verband met persoonsgegevens zonder
-   onredelijke vertraging, en **binnen 48 uur** nadat hij ervan op de hoogte is geraakt, met wat
+   onredelijke vertraging, en **binnen 48 uur** nadat hij er kennis van heeft genomen, met wat
    [incident-response.md](../incident-response.md#personal-data-breaches) vastlegt: wat er gebeurde, de betrokken
    gegevens en personen, de waarschijnlijke gevolgen, de genomen en voorgestelde maatregelen, en een contactpersoon. Wat
-   nog niet bekend is, volgt in fasen zonder verdere onredelijke vertraging (art. 33 lid 4 AVG). Melden aan de
+   nog niet bekend is, volgt in stappen, zonder onredelijke verdere vertraging (art. 33 lid 4 AVG). Melden aan de
    Autoriteit Persoonsgegevens (art. 33) en aan de betrokkenen (art. 34) is aan de verwerkingsverantwoordelijke; de
    verwerker geeft haar wat zij daarvoor nodig heeft.
 2. De verwerker legt iedere inbreuk vast in zijn [register van datalekken](../breach-register.md), gemeld of niet.
@@ -110,12 +110,12 @@ beantwoordt het niet zelf.
 
 Aan het einde van de dienst kiest de verwerkingsverantwoordelijke; standaard is **teruggave, daarna verwijdering**:
 
-- **Teruggave:** de export van de onderneming (JSON en CSV, ieder document met zijn SHA-256), die de eigenaar
-  downloadt.
+- **Teruggave:** de export van de onderneming (JSON en CSV, ieder document met zijn SHA-256), die een eigenaar van
+  de onderneming downloadt.
 - **Verwijdering (standaard):** na die export vertrekt de onderneming (offboarding). Namen worden gepseudonimiseerd en
-  contactgegevens, passkeys en sleutels direct verwijderd. De administratie, documenten en auditketens blijven
-  **30 dagen** ongewijzigd bewaard (zodat een vergissing kan worden hersteld en de export gecontroleerd), en worden dan
-  in hun geheel verwijderd.
+  contactgegevens, passkeys en sleutels direct verwijderd. De administratie, documenten en auditlogboeken blijven
+  **30 dagen** ongewijzigd bewaard, zodat een vergissing kan worden hersteld en de export kan worden gecontroleerd. Daarna
+  worden ze in hun geheel verwijderd.
 - **Archivering, alleen op instructie:** draagt de verwerkingsverantwoordelijke de verwerker op haar administratie
   voor haar te bewaren voor de zeven jaar van art. 2:10 BW en art. 52 AWR, dan bewaart de verwerker die, ongewijzigd en
   voor niemand anders dan de platformbeheerder toegankelijk, tot 31 december van het zevende jaar na de laatste
@@ -130,11 +130,11 @@ die de verwerker zelf verplicht de gegevens te bewaren. *Counsel: open. Bevestig
    worden nagekomen: de bijlagen van deze overeenkomst, het [overzicht van maatregelen](../controls.md), en op verzoek
    de vastleggingen die Purser bijhoudt.
 2. De verwerker staat audits en inspecties toe door de verwerkingsverantwoordelijke of een onafhankelijke auditor die
-   zij aanwijst en die tot geheimhouding is verplicht, en werkt eraan mee: met **{{audit_notice}}** schriftelijke
-   aankondiging, tijdens kantooruren, ten hoogste eenmaal per jaar, tenzij na een datalek of op verzoek van een
+   zij aanwijst en die tot geheimhouding is verplicht, en werkt eraan mee, als zij **{{audit_notice}}** van tevoren
+   schriftelijk zijn aangekondigd: tijdens kantooruren, ten hoogste eenmaal per jaar, tenzij na een datalek of op verzoek van een
    toezichthouder. De verwerker mag eerst antwoorden met documentatie (de bijlagen, de compliancevastleggingen en een
    ingevulde beveiligingsvragenlijst); een inspectie volgt als dat niet volstaat. Iedere partij draagt haar eigen kosten,
-   tenzij de audit laat zien dat de verwerker deze overeenkomst wezenlijk schond.
+   tenzij uit de audit blijkt dat de verwerker wezenlijk is tekortgeschoten in de nakoming van deze overeenkomst.
 3. **Vandaag:** niemand heeft Purser Cloud geaudit.
 
 ## 11. Doorgifte buiten de EU
@@ -159,19 +159,19 @@ modelcontractbepalingen) en legt hij het vast. *Counsel: open. Per subverwerker 
 | | |
 |---|---|
 | **Categorieën betrokkenen** | De medewerkers van de onderneming (eigenaren, CFO, boekhouders, kijkers); goedkeurders; leveranciers die natuurlijke personen zijn en contactpersonen van leveranciers; klanten aan wie wordt terugbetaald of gefactureerd; personen die als meldingsadres zijn opgegeven |
-| **Soorten persoonsgegevens** | Namen, e-mailadressen, rollen, publieke sleutels van passkeys en handtekeningen over hashes van voorwaarden, bankgegevens van leveranciers, facturen en documenten, betalingen en terugbetalingen, telefoonnummers en e-mailadressen voor meldingen, netwerkadressen (ingekort tot hun netwerk waar bewaard) |
+| **Soorten persoonsgegevens** | Namen, e-mailadressen, rollen, publieke sleutels van passkeys en handtekeningen over hashes van voorwaarden, bankgegevens van leveranciers, facturen en documenten, betalingen en terugbetalingen, telefoonnummers en e-mailadressen voor meldingen, IP-adressen (ingekort als ze worden bewaard) |
 | **Bijzondere categorieën** | Niet beoogd. Een document van een leverancier kan alles bevatten; de verwerkingsverantwoordelijke bepaalt wat zij uploadt |
-| **Aard en doel** | Inloggen, goedkeuring van betalingen, crediteurenadministratie en boekhouding, betalingen door agents, geschillen, meldingen over goedkeuringen, debiteurenadministratie (R1 tot en met R5, R7 en R9 van het [verwerkingsregister](../gdpr.md#record-of-processing-activities-art-30)) |
+| **Aard en doel** | Inloggen, goedkeuring van betalingen, crediteurenadministratie en boekhouding, betalingen door agents, geschillen, meldingen over goedkeuringen, debiteurenadministratie (R1 tot en met R5, R7 en R9 van het [verwerkingsregister](../gdpr.md#record-of-processing-activities-art-30)). De eigen activiteiten van Purser (R6, R8 en R10 tot en met R13: het beveiligingslogboek, de demo, pilotaanvragen, privacyverzoeken en de website) vallen niet onder deze overeenkomst |
 | **Duur en bewaring** | Zoals de bewaartermijnen per categorie ([retention.md](../../privacy/retention.md)); na het einde artikel 9 |
 
 ## Bijlage II: technische en organisatorische maatregelen
 
 Zoals gebouwd in deze repository en getest; niet geaudit. Gelijk aan bijlage II van de Engelse tekst: scheiding van
-ondernemingen (iedere rij draagt de `tenant_id` van de onderneming), toegang met passkeys, sleutels met beperkte
-reikwijdte en rollen, goedkeuring boven de limieten alleen met een passkey-handtekening over de SHA-256 van de exacte
+ondernemingen (iedere rij draagt de `tenant_id` van de onderneming), toegang met passkeys, API-sleutels met beperkte
+rechten, en rollen, goedkeuring boven de limieten alleen met een passkey-handtekening over de SHA-256 van de exacte
 voorwaarden, gehashte ketens voor het auditlogboek en het grootboek, geheimen alleen verzegeld of als hash bewaard,
-de database in West-Europa en documenten in de EU-jurisdictie, dataminimalisatie, exports achter ondertekende links
-van 15 minuten, en een incidentprocedure.
+dataminimalisatie, exports achter ondertekende links van 15 minuten, en een incidentprocedure. Plaats: de database, met
+de documenten erin, in de EU-jurisdictie; engines van vóór 30 november 2026 en de logs staan niet vast in een regio.
 
 ## Bijlage III: subverwerkers
 

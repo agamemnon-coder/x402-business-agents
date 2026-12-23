@@ -89,16 +89,23 @@ describe("every public page's Markdown", () => {
       expect({ path, h1: (md.match(/^# /gm) ?? []).length }).toEqual({ path, h1: 1 });
     }
     // The page's own content is there: Home's heading, /nl's Dutch, /press's awards.
-    expect(pages.markdown!["/home"]).toContain("## AI agents spend. You sign off.");
+    expect(pages.markdown!["/home"]).toContain("## AI pays your invoices. Your Face ID signs the big ones.");
     expect(pages.markdown!["/nl"]).toContain("Alleen testgeld");
     expect(pages.markdown!["/press"]).toContain("Founder's Award");
-    expect(pages.markdown!["/try"]).toContain("Test money only");
-    // Purser Cloud's /try (the page production serves) links the site's /try.md too.
-    expect(cloudTryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" })).toContain(`<link rel="alternate" type="text/markdown" href="${SITE_URL}/try.md" title="This page in Markdown">`);
+    expect(pages.markdown!["/home"]).toContain("Test money only");
+    // 21 Dec 2026: /try is Home's demo now, and /try.md leads to /home.md (worker/src/core.ts). The full demo's page, /try/full,
+    // is an app, not a text: it names no Markdown twin.
+    expect(cloudTryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" })).not.toContain("/try.md");
   });
 });
 
 describe("the converter, on the site's own markup", () => {
+  it("finds a script's end where it is, also after letters whose small form is longer (review of 22 Dec 2026, finding 44)", () => {
+    const md = htmlToMarkdown(`<html><body><main><p>${"İ".repeat(12)}</p><script>x()</script><p>Four</p></main></body></html>`, { url: "https://purseragent.com/" });
+    expect(md).toContain("Four");
+    expect(md).not.toContain("script");
+  });
+
   it("writes headings, paragraphs, lists, tables, quotes and code, links made absolute, the rest left out", () => {
     const html = `<!doctype html><html><head><title>T &amp; T · Purser</title><meta name="description" content="D &quot;x&quot;"></head><body>
 <header><nav><a href="/x">Menu</a></nav></header>

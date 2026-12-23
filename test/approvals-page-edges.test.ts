@@ -16,7 +16,7 @@ afterEach(() => { while (servers.length) servers.pop()!.close(); });
 async function page(terms: Record<string, unknown>, o: { now?: Date } = {}) {
   const db = openDb(":memory:");
   createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: "2099-01-01T00:00:00Z", total: "0.60", ...terms } as Terms, createdBy: "support" }, o.now);
-  const server = approvalsApp(db, { approver: "max", execute: async () => {} }).listen(0, "127.0.0.1");
+  const server = approvalsApp(db, { approver: "max" }).listen(0, "127.0.0.1");
   await new Promise<void>((r) => server.once("listening", () => r()));
   servers.push(server);
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -57,10 +57,10 @@ describe("the approvals page's terms", () => {
 describe("the approvals page's form", () => {
   it("a field sent twice is a malformed form; a wrong prefix and an expired proposal decide nothing", async () => {
     const { post, db } = await page({});
-    const twice = await post("prefix=a&prefix=b&decision=approve");
+    const twice = await post("prefix=a&prefix=b&decision=reject");
     expect(twice.status).toBe(400);
     expect(twice.text).toContain("malformed form: prefix and note must be single text fields");
-    const wrong = await post("prefix=zzzzzzzz&decision=approve");
+    const wrong = await post("prefix=zzzzzzzz&decision=reject");
     expect(wrong.status).toBe(400);
     expect((db.prepare("SELECT status FROM proposals").get() as { status: string }).status).toBe("PENDING_APPROVAL");
   });
@@ -68,7 +68,7 @@ describe("the approvals page's form", () => {
   it("an expired proposal is said to be expired, with nothing recorded", async () => {
     const { post, db } = await page({ expires_at: "2026-01-01T00:00:00Z" }, { now: new Date("2025-12-31T23:00:00Z") });
     const hash = (db.prepare("SELECT terms_sha256 FROM proposals").get() as { terms_sha256: string }).terms_sha256;
-    const r = await post(`prefix=${hash.slice(0, 8)}&decision=approve`);
+    const r = await post(`prefix=${hash.slice(0, 8)}&decision=reject`);
     expect(r.status).toBe(409);
     expect(r.text).toContain('<p class="flash err" role="alert">P-0001 is EXPIRED, not waiting for approval</p>');
     expect(db.prepare("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });

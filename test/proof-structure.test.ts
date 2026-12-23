@@ -68,7 +68,7 @@ describe("a record's day (src/proof/recordDate.ts)", () => {
 describe("the charts", () => {
   it("read the red team's runs, the eval rounds, the newest round's refusals and the coverage from their records", () => {
     const rt = redTeamChart()!;
-    const runs = ["docs/redteam/report.json", "docs/redteam/rerun-2026-11-19.json", "docs/redteam/rerun-2026-11-19b.json", "docs/redteam/rerun-2026-11-20.json"].map(json) as { attempts: number; blocked: number; caught_after: number }[];
+    const runs = ["docs/redteam/report.json", "docs/redteam/rerun-2026-11-19.json", "docs/redteam/rerun-2026-11-19b.json", "docs/redteam/rerun-2026-11-20.json", "docs/redteam/rerun-2026-12-21.json"].map(json) as { attempts: number; blocked: number; caught_after: number }[];
     expect(rt.rows.map((r) => r.values.before! + r.values.after! + r.values.not!)).toEqual(runs.map((r) => r.attempts));
     expect(rt.rows.map((r) => r.values.after)).toEqual(runs.map((r) => r.caught_after));
     const rounds = evalRounds();

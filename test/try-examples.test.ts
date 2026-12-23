@@ -178,7 +178,7 @@ describe("the page's frame: an opening, six steps, a closing card, one line of d
     for (const w of ["test world", "No payment or conversion at Airwallex, no Alta call, and no money moves", "fixed text", "stand-in", "passkey signature", "server's check", "docs/demo/main-run.json"]) expect(wr).toContain(w);
     // One "What's real?" on the page: the footer's copy is gone.
     expect(page.split("What's real?</summary>").length - 1).toBe(1);
-    expect(page).not.toContain('<details class="real"');
+    expect(page).not.toContain('<details class="real" id="real"'); // 21 Dec 2026: the footer keeps its other fold, "All pages"
   });
 
   it("after a refused cheat, one closing line, said first", () => {

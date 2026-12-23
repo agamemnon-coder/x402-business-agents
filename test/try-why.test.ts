@@ -11,6 +11,7 @@ import { TWIN_DAYS, UNUSUAL_FACTOR } from "../src/ap/checkerCore.js";
 import { CHECKER_HOLD, CHECKER_REJECT } from "../src/ap/checkerAgent.js";
 import { PAY_LATER } from "../src/ap/payerAgent.js";
 import { AI_HOLD_CODE } from "../src/ap/read.js";
+import { DIRECT_DEBIT } from "../src/policy/directDebit.js";
 import { SAMPLE_SOURCES } from "../src/engine/tryWorld.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -26,11 +27,12 @@ const inv = (findings: unknown[], o: Record<string, unknown> = {}) => ({ kind: "
 
 describe("one place maps every finding code to plain words", () => {
   // Every code the engine can return, read from its sources: a new code without words fails here.
-  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/pay.ts", "src/policy/fraudCore.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/correct.ts", "src/ap/pay.ts", "src/policy/fraudCore.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
   const codes = new Set([...sources.matchAll(/code: "([a-z_]+)"/g)].map((m) => m[1]!));
   codes.delete("unknown_vendor"); // never a finding: new_supplier says it
   // 21 Dec 2026: an invoice held because Claude gave no usable reading (src/ap/read.ts aiHoldFinding, by constant).
-  for (const c of [CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
+  // 22 Dec 2026: a bill the supplier collects itself, by constant too.
+  for (const c of [DIRECT_DEBIT, CHECKER_HOLD, CHECKER_REJECT, PAY_LATER, ...Object.values(AI_HOLD_CODE)]) codes.add(c);
 
   it("has words for each code the engine returns, and no others", () => {
     expect([...codes].sort()).toEqual(Object.keys(WHY.codes).filter((k) => codes.has(k) || k === "possible_fraud").sort());
@@ -64,6 +66,17 @@ describe("one place maps every finding code to plain words", () => {
     const w = kit.whyOf(WHY, inv([{ level: "warn", code: "overdue", message: "the due date 2026-10-01 has passed" }, { level: "block", code: "sum_mismatch", message: "the subtotal 80.00 plus tax 16.80 is 96.80, not the total 100.00" }]), fmt)!;
     expect([w.code, w.head, w.said]).toEqual(["sum_mismatch", WHY.codes.sum_mismatch!.head, "The subtotal 80.00 plus tax 16.80 is 96.80, not the total 100.00."]);
     expect(w.words).toEqual(["The due date 2026-10-01 has passed.", "The subtotal 80.00 plus tax 16.80 is 96.80, not the total 100.00."]);
+  });
+
+  it("shows every invoice with the same total it waits on, and names them all as what clearing may clear", () => {
+    const e = (id: string, no: string) => ({ level: "review", code: "possible_duplicate", twin_of: id, message: `${id} has the same total`, earlier: { id, vendor: "Bergtex Textil GmbH", invoice_no: no, currency: "EUR", total: "1850.00", issue_date: "2026-11-02", paid_at: null } });
+    const w = kit.whyOf(WHY, inv([e("AP-0001", "BTX-1"), e("AP-0002", "BTX-2"), e("AP-0003", "BTX-3")]), fmt)! as Why & { pairs?: string[] };
+    expect(w.rows).toHaveLength(4);
+    for (const no of ["BTX-1", "BTX-2", "BTX-3"]) expect(w.rows.some((r) => r[1].includes(no))).toBe(true);
+    expect(w.pairs).toEqual(["AP-0001", "AP-0002", "AP-0003"]);
+    // One the page cannot show (its record is gone) is not among them, and another kind of hold names none.
+    expect((kit.whyOf(WHY, inv([e("AP-0001", "BTX-1"), { ...e("AP-0002", "BTX-2"), earlier: undefined }]), fmt)! as Why & { pairs?: string[] }).pairs).toEqual(["AP-0001"]);
+    expect(kit.whyOf(WHY, inv([{ level: "block", code: "duplicate", message: "x", earlier: e("AP-0001", "BTX-1").earlier }]), fmt)!).not.toHaveProperty("pairs");
   });
 
   it("a code it does not know: a person must look, in the engine's words", () => {

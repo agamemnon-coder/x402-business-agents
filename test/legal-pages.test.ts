@@ -4,6 +4,7 @@
 // here is made up: no real name, number or address is in the repository.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { TRY_FULL_PATH } from "../src/lib/tryRedirect.js";
 import { buildPages } from "../src/relay/assets.js";
 import { notFoundResponse, pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, sitemapXml } from "../src/lib/siteIndex.js";
@@ -74,8 +75,11 @@ describe("the always-public legal pages", () => {
     for (const p of PUBLIC) {
       const html = pages.legal![LEGAL_ROUTES.find((r) => r.path === p)!.key]!.page;
       for (const m of html.matchAll(/href="(\/[^"#]*)/g)) {
+        if (m[1] === TRY_FULL_PATH) continue;
         const res = get(m[1]!);
-        expect({ p, href: m[1], status: res?.status }).toEqual({ p, href: m[1], status: 200 });
+        // 21 Dec 2026: /try/full is Purser Cloud's page, passed on by the site's Worker (test/relay-worker-entry.test.ts); the header's button is /pilot, which the site answers or sends to /business's form.
+        const want = m[1] === "/pilot" && res?.status === 301 ? 301 : 200;
+        expect({ p, href: m[1], status: res?.status }).toEqual({ p, href: m[1], status: want });
       }
       for (const g of LEGAL_GATED_PATHS) expect(html, p).not.toContain(`href="${g}"`);
     }
@@ -92,9 +96,13 @@ describe("/subprocessors, from the third-party register", () => {
       expect(t).toContain(r.where);
       expect(t).toContain(TRANSFER_WORDS[r.transfer]);
     }
-    expect(t).toContain("26 November 2026"); // register.as_of
-    expect(register.as_of).toBe("2026-11-26");
-    expect(t).toMatch(/No data processing agreement with any of them is recorded yet/);
+    expect(t).toContain("22 December 2026"); // register.as_of
+    expect(register.as_of).toBe("2026-12-22");
+    expect(t).toMatch(/No data processing agreement that Purser signed with any of them is recorded yet/);
+    // A recorded mechanism is said with where it comes from, never as Purser's own contract; the rest say that none is recorded.
+    expect(t).toMatch(/Recorded from its own terms: EU standard contractual clauses/);
+    expect(t).toMatch(/For Anthropic, Cloudflare, Resend, Twilio the transfer basis that their own standard terms name is recorded/);
+    expect(t).toMatch(/not a lawyer's opinion/);
   });
   it("follows the register: a provider added there appears on the page", () => {
     const anthropic = register.providers.find((p) => p.id === "anthropic")!;

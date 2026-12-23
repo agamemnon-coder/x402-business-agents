@@ -9,12 +9,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { apJournal } from "../src/ap/books.js";
-import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
+import { correctReading, ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { decide } from "../src/policy/approvals.js";
 import type { SupplierPaymentTerms } from "../src/payouts/plan.js";
@@ -35,7 +36,7 @@ let awx: FakeAirwallex;
 let deps: InboxDeps;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "fx-pay-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   // EUR 35,000.00 held, floor 25,000.00: with no other commitments, 10,000.00 is free to fund a shortfall.
@@ -210,6 +211,21 @@ describe("stopped before anything moves", () => {
     expect(f.rows).toContainEqual(["On the invoice", '"Total due GBP 960.00" (currency read from that line: GBP)']);
     // A total line in another currency than the one paid is a warning on the phone.
     expect(describeTerms({ ...terms, document_currency: "SEK" }, {}).warnings).toContain("The invoice's own total line reads SEK, not GBP");
+  });
+
+  it("what a person corrected is in the supplier payment's signed terms and on the phone, as read and as it is now", async () => {
+    const { describeTerms } = await import("../src/approve/client.js");
+    const id = await add(UK, "uk.pdf");
+    await addSupplier(id);
+    await correctReading(db, { now: () => now }, id, { by: "u_owner1", actor: "human", fields: { reference: "Order 4711" } });
+    expect(apInvoice(db, id)!.status).toBe("needs_review");
+    // As a later release of that hold would leave it.
+    db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]' WHERE id = ?").run(id);
+    const out = await payApInvoice(db, awx, id, now);
+    if (out.kind !== "proposed") throw new Error(out.reason);
+    const terms = JSON.parse(out.proposal.terms_json);
+    expect(terms).toMatchObject({ kind: "supplier_payment", reference: "Order 4711", document_corrected: [{ field: "reference", read: "HR-0042", now: "Order 4711" }] });
+    expect(describeTerms(terms, {}).rows).toContainEqual(["Changed by a person: payment reference", "\u201cOrder 4711\u201d; Purser read \u201cHR-0042\u201d"]);
   });
 
   it("the same invoice is never paid twice", async () => {

@@ -60,7 +60,7 @@ describe("a line for every event", () => {
   });
 
   it("the catalogue holds no line for an event that is not on the list", () => {
-    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why)$/, ""));
+    const lines = Object.keys(MESSAGES.en).filter((k) => k.startsWith("cs.eng.ev.")).map((k) => k.slice("cs.eng.ev.".length).replace(/_(plain|why|reread|afterfail)$/, ""));
     expect(lines.length).toBeGreaterThan(70);
     expect(lines.filter((n) => !NAMES.includes(n))).toEqual([]);
   });
@@ -75,6 +75,12 @@ describe("a line for every event", () => {
     expect(nl).toContain("€ 1.850,00");
     expect(nl).toContain("klaar om te betalen");
     expect(eventLine(row("ap.status", { from: "waiting_cfo", to: "paid" }), "en").text).toContain("paid");
+    // Closed after it failed: nothing had changed about it, and that request is not approved again (22 Dec 2026).
+    for (const lang of ["en", "nl"] as const) {
+      const failed = eventLine(row("proposal.needs_reapproval", { from: "FAILED", error: "x" }), lang).text, changed = eventLine(row("proposal.needs_reapproval", { from: "APPROVED", error: "x" }), lang).text;
+      expect(failed).toMatch(lang === "en" ? /^The payment failed and is closed\./ : /^De betaling is mislukt en afgesloten\./);
+      expect(changed).toMatch(lang === "en" ? /^Something changed/ : /er iets veranderd/);
+    }
     // A finding or a status with no words of its own is shown as its code, in words.
     expect(eventLine(row("ap.received", { status: "ready", total: "1.00", currency: "EUR", findings: [{ code: "brand_new_code" }] }), "en").text).toContain("brand new code");
     expect(eventLine(row("transfer.status", { status: "IN_REVIEW" }), "en").text).toContain("in review");
@@ -171,7 +177,9 @@ describe("the page's copy of the same code", () => {
       const ctx: Record<string, unknown> = {};
       const events = NAMES.flatMap((name) => PAYLOADS.map((p) => row(name, p))).concat([row("setting.changed", {})]);
       new Script(`const L=${JSON.stringify({ lang, m: MESSAGES[lang], data: lang === "nl" ? DATA_NL : {} })};${I18N_JS};${EVENT_LINE_JS};const line=eventLineOf(L.m,ma);out=JSON.stringify(${JSON.stringify(events)}.map(line))`).runInNewContext(ctx);
-      expect(JSON.parse(ctx.out as string)).toEqual(events.map((e) => eventLine(e, lang)));
+      // The page writes the sign (€1,850.00, 21 Dec 2026), the server's line the code (EUR 1,850.00): the same amount.
+      const code = (s: string) => s.replace(/\u00a0/g, " ").replace(/([€£$])\s?(?=\d)/g, (_m, c: string) => (lang === "nl" && c === "€" ? "€ " : `${{ "€": "EUR", "£": "GBP", $: "USD" }[c]} `));
+      expect((JSON.parse(ctx.out as string) as { text: string }[]).map((l) => ({ ...l, text: code(l.text) }))).toEqual(events.map((e) => { const l = eventLine(e, lang); return { ...l, text: l.text.replace(/\u00a0/g, " ") }; }));
     }
   });
 });

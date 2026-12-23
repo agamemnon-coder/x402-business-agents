@@ -20,7 +20,7 @@ import { deckHtml, type DeckShots } from "../src/submission/deck.js";
 import { packFacts } from "../src/submission/facts.js";
 import { trySignPage } from "../src/try/sign.js";
 /** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
-const AWARD_FACT_PAGES = ["press", "nl", "llms"];
+const AWARD_FACT_PAGES = ["press", "nl", "llms", "home", "business", "visa"]; // 22 Dec 2026: /visa opens with the award, read from the same record as Home's row
 
 const { record } = loadRecord();
 /** The words as a person reads them: tags gone, entities decoded, white space single. */
@@ -108,7 +108,7 @@ describe("1. the main run's CFO dashboard (/?autonomy) counts as Home, Watch and
 });
 
 describe("2. What's real?, on each page its own", () => {
-  const real = (html: string) => words(/<details class="real"[^>]*>[\s\S]*?<\/details>/.exec(html)?.[0] ?? "");
+  const real = (html: string) => words(/<details class="real" id="real">[\s\S]*?<\/details>/.exec(html)?.[0] ?? "");
   const MAIN = "Real Claude decisions, real Alta testnet and Airwallex sandbox calls";
 
   it("/try/sign says what it is: a test world, no Airwallex payment or Alta call, no money, the live agents (Sonnet reads, Opus advises) labelled; none of the main run's lines", () => {
@@ -116,7 +116,7 @@ describe("2. What's real?, on each page its own", () => {
     const html = trySignPage(), a = html.indexOf('<details class="wr">');
     const r = words(html.slice(a, html.indexOf("</details>", a)));
     expect(a).toBeGreaterThan(0);
-    expect(html).not.toContain('<details class="real"');
+    expect(html).not.toContain('<details class="real" id="real">');
     expect(r).toContain("No payment or conversion at Airwallex, no Alta call, and no money moves");
     expect(r).toContain("read-only, nothing is converted, no money moves");
     expect(r).toContain("Only the invoice and the test world's facts go in, never anything you type");
@@ -128,11 +128,13 @@ describe("2. What's real?, on each page its own", () => {
 
   it("the main run's pages keep the main run's lines", () => {
     const pages = buildPages();
-    for (const [name, html] of Object.entries({ home: pages.home!, watch: pages.watch!, proof: pages.proof!, metal: pages.metal, airwallex: pages.airwallex!, claude: pages.claude! })) {
+    for (const [name, html] of Object.entries({ watch: pages.watch!, proof: pages.proof!, metal: pages.metal, airwallex: pages.airwallex!, claude: pages.claude! })) {
       // Review, 21 Nov: on a page whose main never names Alta (/watch), the first mention is this footer's.
       const r = real(html).replace("Alta (formerly Metal)", "Alta");
       expect({ name, main: r.includes(MAIN), setup: r.includes(WORLD_SETUP) }).toEqual({ name, main: true, setup: true });
     }
+    // 21 Dec 2026: Home is the live demo, no recorded run; its lines are its own.
+    expect({ main: real(pages.home!).includes(MAIN), engine: real(pages.home!).includes("The demo runs on Purser's real engine."), customer: real(pages.home!).includes("No customer uses Purser with real money yet.") }).toEqual({ main: false, engine: true, customer: true });
     // /visa is the Airi run's page since 12 Nov (jury panel): its "What's real?" is that run's own line and its record,
     // with no paragraph of the main run (the main run's TAP-signed buy sits in the page's one closed TAP fold, with its source).
     expect({ main: real(pages.visa).includes(MAIN), setup: real(pages.visa).includes(WORLD_SETUP), airi: real(pages.visa).includes("docs/demo/airi-run.json") && /scripted, no Claude call: Airwallex sandbox, test card, test money/.test(real(pages.visa)) }).toEqual({ main: false, setup: false, airi: true });
@@ -260,7 +262,7 @@ describe("6. TAP's status (Visa, 5 Nov: not eligible Visa tooling), said once, o
     for (const [name, body] of Object.entries(pages)) if (typeof body === "string" && name !== "visa") expect({ name, has: body.includes(VISA_TAP_STATUS) }).toEqual({ name, has: false });
     for (const [name, html] of Object.entries({ home: homePage(), proof: proofPage() })) expect({ name, link: /Extra, not an award entry/.test(html) }).toEqual({ name, link: false });
     // Since the jury check of 12 Nov Home has a Visa Intelligent Commerce proof card (vic-3, to /visa) and the logos; still no TAP and no award wording.
-    expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "")).not.toMatch(/Visa TAP|Visa Award|\bTAP\b|\bawards?\b/);
+    expect(homePage().replace(/<details class="att-all"[\s\S]*?<\/details>/, "")).not.toMatch(/Visa TAP|\bTAP\b/); // 21 Dec 2026: the red team's list names its TAP attacks; the award line is the record's (test/press-page.test.ts)
     // Visa judge, 14 Nov: TAP is shown openly on /visa, in its own section headed as outside the entry (no longer a
     // closed fold); outside that section TAP is named only in the agent identity row that points to it.
     // 21 Nov (Max: "less text on /visa"): the TAP section may sit after "not yet" now; it ends at its own </section>.

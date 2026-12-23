@@ -20,6 +20,7 @@ import { sandboxPayout } from "../cloud/src/engine/livePayout.js";
 import { HeldBeforeCreate, RoutedRail, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
 import type { Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { railStop, STOP_WORDS } from "../src/policy/emergencyStop.js";
 import { BLOCKED_EVENT } from "../src/policy/blocked.js";
 import { decide } from "../src/policy/approvals.js";
@@ -104,7 +105,7 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     const big = await api.propose(up.invoice!.id);
     if (!big.ok) throw new Error(big.reason);
     const bigSig = sign(phone, big.proposal);
-    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: bigSig, hold: true })).toMatchObject({ status: "approved", held: true });
+    expect(await api.approve({ proposal_id: big.proposal.id, terms_sha256: big.proposal.terms_sha256, credential: bigSig, person: "u_cfo", hold: true })).toMatchObject({ status: "approved", held: true });
 
     // Asking for the stop changes nothing; the CFO's passkey on the policy change pulls it.
     expect((await api.status()).emergency_stop).toEqual({ on: false, since: null, proposal_id: null });
@@ -112,7 +113,7 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     if (!pull.ok) throw new Error(pull.reason);
     expect(pull.proposal).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
     expect((await api.status()).emergency_stop?.on).toBe(false);
-    expect(await api.approve({ proposal_id: pull.proposal.id, terms_sha256: pull.proposal.terms_sha256, credential: sign(phone, pull.proposal) })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: pull.proposal.id, terms_sha256: pull.proposal.terms_sha256, credential: sign(phone, pull.proposal), person: "u_cfo" })).toMatchObject({ status: "approved" });
     expect((await api.status()).emergency_stop).toMatchObject({ on: true, proposal_id: pull.proposal.id });
     expect(await api.emergencyStop(true)).toEqual({ ok: false, reason: "the emergency stop is already on" });
 
@@ -139,9 +140,9 @@ describe("the emergency stop inside a company's engine (its Durable Object)", { 
     const lift = await api.emergencyStop(false);
     if (!lift.ok) throw new Error(lift.reason);
     const stranger = new FakeAuthenticator();
-    expect((await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(stranger, lift.proposal) })).status).toBe("refused");
+    expect((await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(stranger, lift.proposal), person: "u_cfo" })).status).toBe("refused");
     expect((await api.status()).emergency_stop?.on).toBe(true);
-    expect(await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(phone, lift.proposal) })).toMatchObject({ status: "approved" });
+    expect(await api.approve({ proposal_id: lift.proposal.id, terms_sha256: lift.proposal.terms_sha256, credential: sign(phone, lift.proposal), person: "u_cfo" })).toMatchObject({ status: "approved" });
     expect((await api.status()).emergency_stop).toMatchObject({ on: false, proposal_id: lift.proposal.id });
 
     // Lifted: the payment approved before the stop is sent now, once, and only now asked of the sandbox.
@@ -258,11 +259,12 @@ describe("the rail asks the stop once more, immediately before every create", ()
     return { rail: rail as unknown as Rails3, creates };
   }
   function setup() {
-    const db: DB = openDb(":memory:");
+    const db: DB = permitTypedApprovals(openDb(":memory:"));
     const sim = bank(""), awx = bank("AWX-");
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const spent: string[] = [], released: string[] = [];
-    const guard: ActGuard = { blocked: async () => null, spend: async (a) => { spent.push(a.key); }, release: async (k) => { released.push(k); } };
+    // As the Cloud's guard (cloud/src/engine/awxGuard.ts): true when this call newly spoke for the key (review C2).
+    const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async (a) => { const fresh = !spent.includes(a.key); spent.push(a.key); return fresh; }, release: async (k) => { released.push(k); } };
     const rail = new RoutedRail(awx.rail, sim.rail, { get: (k) => routes.get(k) ?? null, set: (k, v) => { routes.set(k, v); } }, guard, undefined, () => undefined, railStop(db));
     const held = () => (db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'transfer.held_before_create'").all() as { subject: string; payload_json: string }[]).map((r) => ({ subject: r.subject, ...JSON.parse(r.payload_json) as object }));
     return { db, sim, awx, rail, spent, released, held, stopNow: () => setSetting(db, "human", "freeze", "on") };
@@ -293,7 +295,7 @@ describe("the rail asks the stop once more, immediately before every create", ()
 
 describe("an executor on the routed rail, the stop landing after its own last check", () => {
   it("nothing is created, the payout row is closed (not left under way), the holds are released and the payment FAILED", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const bill = readFileSync("fixtures/bergtex-invoice-BTX-2026-11.txt", "utf8");
@@ -304,7 +306,7 @@ describe("an executor on the routed rail, the stop landing after its own last ch
     // The stop lands at the very moment the payout reaches the rail: after the executor's own refuseIfHeld.
     const asked = railStop(db);
     const stop = (what: "conversion" | "transfer" | "batch", ref: string) => { if (what === "transfer") setSetting(db, "human", "freeze", "on"); return asked(what, ref); };
-    const guard: ActGuard = { blocked: async () => null, spend: async () => undefined, release: async () => undefined };
+    const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async () => undefined, release: async () => undefined };
     const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
     const rail = new RoutedRail(awx as unknown as Rails3, awx as unknown as Rails3, { get: (k) => routes.get(k) ?? null, set: (k, v) => { routes.set(k, v); } }, guard, undefined, () => undefined, stop);
     await expect(executeInvoicePayment(db, rail, awx, id)).rejects.toBeInstanceOf(HeldBeforeCreate);
@@ -320,7 +322,7 @@ describe("an executor on the routed rail, the stop landing after its own last ch
 
 describe("/try's sandbox mirror of a paid payment asks the stop last", () => {
   it("while the stop is on, nothing is sent to the Airwallex sandbox and the skip is audited", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const kept = new Map<string, string>();
     const asked: unknown[] = [];
     const sha = "c".repeat(64);

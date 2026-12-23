@@ -6,7 +6,7 @@
 
 **Purser's mark, the Purser Security mark and the "Built on Airwallex" badge: what each file is, where it is used, and what checks it.**
 
-[![One mark: the site header's own](https://img.shields.io/badge/mark-one_%C2%B7_the_site_header%27s_own-5996f9?style=flat-square&labelColor=1f2937)](#pursers-mark)&nbsp;[![The mark for the light and the dark theme](https://img.shields.io/badge/themes-light_%C2%B7_dark-0ea5e9?style=flat-square&labelColor=1f2937)](#pursers-mark)&nbsp;[![Checked by test/brand-mark.test.ts](https://img.shields.io/badge/checked_by-test%2Fbrand--mark.test.ts-10b981?style=flat-square&labelColor=1f2937)](../../../test/brand-mark.test.ts)&nbsp;[![Built on Airwallex: the official logo, unaltered](https://img.shields.io/badge/Built_on-Airwallex_%C2%B7_logo_unaltered-ff6b35?style=flat-square&labelColor=1f2937)](#built-on-airwallex-14-nov-2026)&nbsp;[![No partnership or endorsement implied](https://img.shields.io/badge/partnership-none_implied-f59e0b?style=flat-square&labelColor=1f2937)](../logos/SOURCES.md)
+[![One mark: the site header's own](https://img.shields.io/badge/mark-one_%C2%B7_the_site_header%27s_own-007f78?style=flat-square&labelColor=0b1c2c)](#pursers-mark)&nbsp;[![The mark for the light and the dark theme](https://img.shields.io/badge/themes-light_%C2%B7_dark-007f78?style=flat-square&labelColor=0b1c2c)](#pursers-mark)&nbsp;[![Checked by test/brand-mark.test.ts](https://img.shields.io/badge/checked_by-test%2Fbrand--mark.test.ts-007f78?style=flat-square&labelColor=0b1c2c)](../../../test/brand-mark.test.ts)&nbsp;[![Built on Airwallex: the official logo, unaltered](https://img.shields.io/badge/Built_on-Airwallex_%C2%B7_logo_unaltered-007f78?style=flat-square&labelColor=0b1c2c)](#built-on-airwallex-14-nov-2026)&nbsp;[![No partnership or endorsement implied](https://img.shields.io/badge/partnership-none_implied-46596a?style=flat-square&labelColor=0b1c2c)](../logos/SOURCES.md)
 
 [Purser's mark](#pursers-mark) · [Purser Security](#purser-security-4-dec-2026) · [Built on Airwallex](#built-on-airwallex-14-nov-2026) · [Logo sources](../logos/SOURCES.md) · [Back to the README](../../../README.md)
 
@@ -56,7 +56,7 @@ One badge, "Built on" and the official Airwallex logo (`src/ui/logos/airwallex.p
 in the console's footer (on a phone, signed out: in the console's app bar; on /try's start: over the band's empty
 top, so the first screen keeps its card). A white pill in both themes (the file is a dark wordmark with no light version), the logo
 14 px high, below Purser's 30 px mark. The link preview (`built-on-airwallex-og.png`, the same file as
-`../social-preview.png` and `src/ui/brand/og.png`, served as `/assets/og-1121.png` since 21 Nov, the new design with the badge on a white pill) says it too. "Built on" only: no
+`../social-preview.png` and `src/ui/brand/og.png`, served as `/assets/og-1221.png` since 21 December 2026, the second design with the badge on a white pill) says it too. "Built on" only: no
 partnership or endorsement implied. Screenshots, rendered locally before the deploy:
 
 | File | What |

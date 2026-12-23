@@ -31,6 +31,8 @@ const NOW = new Date("2026-12-10T10:00:00Z");
 async function cloudSql() {
   const sql = sqliteSql(":memory:");
   await sql.exec(SCHEMA);
+  // The companies the guard acts for (since 22 Dec 2026 it reads each one's closed mark before anything is sent).
+  for (const id of ["t_pilot_a", "t_pilot_b", "t_ordinary"]) await sql.run("INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, 'Caps Co', 'en', '2026-12-01')", [id, id]);
   const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
   await set("awx_act", "on"); await set("awx_act_company_cents_day", "100000"); await set("awx_act_global_cents_day", "500000");
   const pilot = async (tenantId: string, eur: { invoice: number; day: number; month: number; budget: number }) =>
@@ -218,7 +220,7 @@ describe("the cloud's routes refuse a payment over a pilot's cap before anything
     expect(refused.json).toMatchObject({ code: "pilot_cap" });
     expect(String(refused.json.error)).toMatch(/cap per payment is EUR 1,000.00 of test money and this payment is EUR 1,190.00: nothing was filed/);
     expect((await c.env.engine!(P.id).invoice(id))!.proposal).toBeNull();
-    await c.req("POST", `/v1/admin/tenants/${P.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_max_eur: 5_000 } });
+    await c.req("POST", `/v1/admin/tenants/${P.id}/pilot`, { key: ADMIN_TOKEN, body: { sandbox: true, invoice_max_eur: 5_000, reason: "back to the default" } });
     const filed = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: P.session, body: {} });
     expect(filed.status).toBe(200);
     expect((filed.json.proposal as { id: string }).id).toMatch(/^P-/);

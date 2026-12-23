@@ -14,9 +14,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { sessionToken } from "../../cloud/src/auth.js";
+import { recordSession } from "../../cloud/src/sessions.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
+import { recordTestAgreement } from "../support/pilotAgreement.js";
 import { FakePayeeNames } from "../../src/airwallex/payeeName.js";
 import type { Rails3 } from "../../src/airwallex/routedRail.js";
 import { FakeAirwallex } from "../../src/redteam/airwallex.js";
@@ -69,9 +71,16 @@ ok(made.status === 201, "a test company");
 // The admin's switch on and small caps (500.00 a company, 2,000.00 in all, a day).
 for (const [k, v] of <[string, string][]>[["awx_act", "on"], ["awx_act_company_cents_day", "50000"], ["awx_act_global_cents_day", "200000"]]) await sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '')", [k, v]);
 const tenant = (made.json.tenant as { id: string } | undefined)?.id ?? (await sql.first<{ id: string }>("SELECT id FROM tenants WHERE slug = 'northwind'"))!.id;
+// Its signed agreement is on record, so its own invoices may come in (docs/pilot/agreement-gate.md).
+await recordTestAgreement(sql, tenant, new Date());
 const owner = (await sql.first<{ id: string; session_gen: number }>("SELECT id, session_gen FROM users WHERE tenant_id = ? AND role = 'owner'", [tenant]))!;
 await call("POST", "/v1/company", made.json.api_key as string, { language: "en" });
-const session = await sessionToken(SECRET, { tenantId: tenant, userId: owner.id, role: "owner", gen: owner.session_gen }, new Date());
+// A session as a passkey sign-in lists it (cloud/src/sessions.ts): since 21 Dec a company's session without its row is refused.
+const started = new Date(), who = { tenantId: tenant, userId: owner.id };
+const bare = await sessionToken(SECRET, { ...who, role: "owner", gen: owner.session_gen }, started);
+ok((await call("GET", "/v1/engine/invoices", bare)).status === 401, "a session that is not listed is refused, its signature right or not");
+const sid = await recordSession(sql, { ...who, userAgent: "check", ip: null, now: started, expiresAt: new Date(started.getTime() + 15 * 60_000) });
+const session = await sessionToken(SECRET, { ...who, role: "owner", gen: owner.session_gen, sid }, started);
 for (const key of ["unknown", "clean"]) {
   const s = SAMPLES.find((x) => x.key === key)!;
   const up = await call("POST", "/v1/engine/documents", session, { filename: s.filename, mime: "application/pdf", base64: s.base64 });
@@ -121,6 +130,9 @@ ok(/Airwallex sandbox, with test money/.test((await page.textContent("#pay")) ??
 await page.click("#pay >> text=Approve with passkey");
 await page.waitForTimeout(2000);
 await page.reload();
+// The bank's card is under "Every step, entry and id" (21 Dec 2026).
+const openRest = async () => { await page.waitForSelector("details.inv-rest", { timeout: 30_000 }); if (await page.locator("details.inv-rest:not([open])").count()) await page.click("details.inv-rest > summary"); };
+await openRest();
 await page.waitForSelector("#airwallex >> text=PAID", { timeout: 30_000 });
 const card = (await page.textContent("#airwallex")) ?? "";
 ok(/Airwallex sandbox · test money/.test(card), "the invoice's Airwallex card names the bank and test money");
@@ -140,6 +152,7 @@ await snap("console-airwallex-invoices-1440.png");
 
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${ORIGIN}/#/invoices/${encodeURIComponent(zeeland.id)}`);
+await openRest();
 await page.waitForSelector("#airwallex >> text=PAID", { timeout: 20_000 });
 const wide = await page.evaluate(() => document.documentElement.scrollWidth);
 ok(wide <= 390, `nothing wider than the phone (${wide})`);

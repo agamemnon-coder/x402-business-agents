@@ -18,6 +18,7 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { COMPANY } from "../config/brand.js";
 import { COST_CENTRE_NAMES } from "../config/gl.js";
+import { DocUnopenable, readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { LEDGER_ACCOUNTS } from "../ledger/accounts.js";
 import { toCents } from "../lib/money.js";
@@ -252,10 +253,14 @@ export async function codeInvoice(db: DB, inv: ApInvoiceRow, text: string, deps:
 async function documentText(db: DB, inv: ApInvoiceRow): Promise<string> {
   const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number } | undefined;
   try {
-    const text = doc?.text_chars ? (await fileText(readDoc(db, doc.path))).text : "";
+    const text = doc?.text_chars ? (await fileText(readDoc(db, doc.path), db)).text : "";
     if (text) return text;
-  } catch { /* A PDF that cannot be opened has no text layer to read: the scan's transcription, if any, is used. */ }
-  return (db.prepare("SELECT transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { transcription: string | null } | undefined)?.transcription ?? "";
+  } catch (e) {
+    // Kept encrypted and it does not open: it is not coded on an empty text (ensureCoded books it with the engine's own coding).
+    if (e instanceof DocUnopenable) throw e;
+    /* A PDF that cannot be opened has no text layer to read: the scan's transcription, if any, is used. */
+  }
+  return readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { doc_sha256: string; transcription: string | null } | undefined) ?? "";
 }
 
 /** Whether a sink or the stored ledger already holds this invoice's accrual. */
@@ -275,6 +280,8 @@ function accrualBooked(db: DB, id: string): boolean {
 export async function ensureCoded(db: DB, inv: ApInvoiceRow, deps: CoderDeps & { text?: string | undefined; env?: Record<string, string | undefined> | undefined; early?: Promise<CoderAnswer> | undefined } = {}): Promise<ApInvoiceRow> {
   try {
     if (!apAgentsOn(deps.env) || inv.doc_kind !== "invoice" || !bookable(inv) || inv.coding || accrualBooked(db, inv.id)) return inv;
+    // Coded once already, before a person corrected what was read (src/ap/correct.ts): a coding is stored once, so code's default stands.
+    if (db.prepare("SELECT 1 FROM ap_codings WHERE invoice_id = ?").get(inv.id)) return inv;
     await codeInvoice(db, inv, deps.text ?? (await documentText(db, inv)), deps);
     return apInvoice(db, inv.id) ?? inv;
   } catch {

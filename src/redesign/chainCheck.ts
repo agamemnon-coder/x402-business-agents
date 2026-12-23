@@ -9,7 +9,7 @@
 // The Worker reads only these transactions, read-only and cached; a local copy says it makes no chain call. Testnet,
 // test money; nothing is claimed beyond what the chain returns.
 
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRecord } from "../anchor/anchor.js";
@@ -19,16 +19,26 @@ import { MANDATE_REFUSED_TOPIC } from "../../worker/src/metalInspector.js";
 import { EXPLORER, explorerLink, metalStory } from "./metalStory.js";
 import type { RunRecord } from "./run.js";
 import { esc } from "./ui.js";
+import { TESTNET_READ } from "../ui/testnetNote.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 export interface ChainCheck extends AltaTxTarget {
   explorer: string;
+  /** The day the testnet's first block is dated, when that is after this transaction: the chain cannot know it any more. */
+  restarted?: string;
   /** What the repo says the chain should show. */
   expect: { head?: string; height?: number; from?: string; block?: number; mandate?: string; topic?: string };
 }
 
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(iso));
+
+/** The dated read of the testnet (22 Dec 2026): its first block, when that is later than `madeAt`; undefined otherwise. */
+export function restartedSince(madeAt: string): string | undefined {
+  const first = (JSON.parse(readFileSync(join(ROOT, TESTNET_READ), "utf8")) as { first_block: { time: string } }).first_block.time;
+  return Date.parse(madeAt) < Date.parse(first) ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(first)) : undefined;
+}
+const since = (madeAt: string) => { const restarted = restartedSince(madeAt); return restarted ? { restarted } : {}; };
 
 /** Every anchor record whose head the repo still recomputes, oldest first; the head is recomputed here, never copied. */
 export function anchorChecks(root = ROOT): ChainCheck[] {
@@ -37,7 +47,7 @@ export function anchorChecks(root = ROOT): ChainCheck[] {
     const r = readRecord(join(dir, f));
     let head;
     try { head = computeAnchorHead(root, r.parts.map(({ name, file, kind }) => ({ name, file, kind }))); } catch { return []; }
-    return [{ hash: r.tx.toLowerCase(), kind: "anchor", label: `The anchor of ${dayOf(r.anchored_at)}`, record: `docs/runs/${f}`, explorer: `${EXPLORER}/tx/${r.tx}`, expect: { head: head.head, height: head.height, from: r.from.toLowerCase(), block: r.block } }];
+    return [{ hash: r.tx.toLowerCase(), kind: "anchor", label: `The anchor of ${dayOf(r.anchored_at)}`, record: `docs/runs/${f}`, explorer: `${EXPLORER}/tx/${r.tx}`, ...since(r.anchored_at), expect: { head: head.head, height: head.height, from: r.from.toLowerCase(), block: r.block } }];
   });
 }
 
@@ -45,7 +55,7 @@ export function anchorChecks(root = ROOT): ChainCheck[] {
 export function refusalCheck(record: RunRecord, file: string): ChainCheck[] {
   const r = metalStory(record).refusal, link = explorerLink(r?.proof.href);
   if (!r || link?.kind !== "tx") return [];
-  return [{ hash: link.id.toLowerCase(), kind: "refusal", label: `Purchase #${r.seq} refused on chain`, record: file, explorer: `${EXPLORER}/tx/${link.id}`, expect: { ...(/^0x[0-9a-f]{64}$/i.test(r.mandate) ? { mandate: r.mandate.toLowerCase() } : {}), topic: MANDATE_REFUSED_TOPIC } }];
+  return [{ hash: link.id.toLowerCase(), kind: "refusal", label: `Purchase #${r.seq} refused on chain`, record: file, explorer: `${EXPLORER}/tx/${link.id}`, ...since(record.recorded_at), expect: { ...(/^0x[0-9a-f]{64}$/i.test(r.mandate) ? { mandate: r.mandate.toLowerCase() } : {}), topic: MANDATE_REFUSED_TOPIC } }];
 }
 
 export const chainChecks = (record: RunRecord, file: string, root = ROOT): ChainCheck[] => [...refusalCheck(record, file), ...anchorChecks(root)];
@@ -54,35 +64,35 @@ export const chainChecks = (record: RunRecord, file: string, root = ROOT): Chain
 export const altaTxTargets = (checks: ChainCheck[]): AltaTxTarget[] => checks.map(({ hash, label, kind, record }) => ({ hash, label, kind, record }));
 
 export const CHAIN_CHECK_TITLE = "Check it on chain";
-export const CHAIN_CHECK_NOTE = "Alta testnet, test money. Each button asks this site to read the transaction from Alta testnet now (read-only, only these transactions, kept an hour) and compares what the chain returns with the repo. Alta's RPC address carries an access key, so your browser does not call it directly; the explorer link reads the same transaction there.";
+export const CHAIN_CHECK_NOTE = "Alta testnet, test money. When we asked on 22 December 2026, the testnet no longer returned these transactions; our records of them are in the repository. Each button asks the testnet again (read-only, only these transactions, kept an hour) and shows what it answers beside the record. Alta's RPC address carries an access key, so this site asks, not your browser.";
 
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
 
 export function chainCheckHtml(checks: ChainCheck[]): string {
   if (!checks.length) return "";
   const item = (c: ChainCheck) => {
-    const data = Object.entries({ hash: c.hash, kind: c.kind, ...c.expect }).map(([k, v]) => ` data-${k}="${esc(String(v))}"`).join("");
+    const data = Object.entries({ hash: c.hash, kind: c.kind, ...(c.restarted ? { restarted: c.restarted } : {}), ...c.expect }).map(([k, v]) => ` data-${k}="${esc(String(v))}"`).join("");
     const says = c.kind === "anchor"
       ? `Its calldata should be the text "${ANCHOR_SCHEMA} ${short(c.expect.head ?? "")} ${c.expect.height}": the anchor head recomputed from the committed records when this page was built.`
       : `Its log should be Alta's MandateRefused event for the mandate ${short(c.expect.mandate ?? "")}, as the main run's record says.`;
     return `<li class="ccx"${data} data-rec="${esc(c.record)}"><div class="ccx-h"><b>${esc(c.label)}</b> <code>${esc(short(c.hash))}</code> <a class="pf" href="${esc(c.explorer)}" target="_blank" rel="noopener">${esc("explorer")}&nbsp;↗</a></div><p class="ccx-s">${esc(says)}</p><button type="button" class="ccx-b">${esc(CHAIN_CHECK_TITLE)}</button><dl class="ccx-r" aria-live="polite" hidden></dl></li>`;
   };
-  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
+  return `<article class="ccxa" id="chain-check" data-path="${esc(ALTA_TX_PATH.slice(1))}/"><p class="q" data-rec="${esc(TESTNET_READ)}">${esc(CHAIN_CHECK_NOTE)}</p><ul class="ccxl">${checks.map(item).join("")}</ul></article>`;
 }
 
 export const CHAIN_CHECK_CSS = `
 .ccxl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
 .ccx { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px 12px; min-width: 0; font-size: 14px; line-height: 1.45; }
 .ccx-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.ccx-h code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.ccx-h code { font: 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
 .ccx-h a { display: inline-flex; align-items: center; min-height: 44px; }
-.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.ccx-b { font: 650 13px/1 Inter, system-ui, sans-serif; padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.ccx-b:hover { border-color: var(--accent); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
+.ccx-s { margin: 2px 0 8px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.ccx-b { font: 600 14px/1 var(--font); padding: 7px 14px; min-height: 44px; min-width: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.ccx-b:hover { border-color: var(--track); } .ccx-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ccx-b[disabled] { opacity: .6; cursor: progress; }
 .ccx-r { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 0; }
 .ccx-r dt { color: var(--muted); } .ccx-r dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.ccx-r .m { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.ccx-r .ok { color: var(--ok); font-weight: 650; } .ccx-r .bad { color: var(--bad); font-weight: 650; }
+.ccx-r .m { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ccx-r .ok { color: var(--ok); font-weight: 600; } .ccx-r .bad { color: var(--bad); font-weight: 600; }
 @media (max-width: 640px) { .ccx-r { grid-template-columns: minmax(0, 1fr); } .ccx-r dd { margin-bottom: 4px; } }`;
 
 /**
@@ -101,6 +111,12 @@ function ccxVerdict(d, a) {
   var rows = [], t = a && a.tx;
   rows.push(["Source", a && a.says ? a.says : "no answer", null]);
   if (!a || a.source !== "chain") return { rows: rows, match: null };
+  // Older than the testnet itself: the chain cannot know it, which says nothing for or against the record (22 Dec 2026).
+  if (!t && d.restarted) {
+    rows.push(["Result", "Alta started this testnet again: its first block is dated " + d.restarted + ", after this transaction was made", null]);
+    rows.push(["Verdict", "Not compared: there is nothing on the chain to hold the record against", null]);
+    return { rows: rows, match: null };
+  }
   if (!t) { rows.push(["Result", "the chain does not know this transaction", false]); return { rows: rows, match: false }; }
   rows.push(["Status", t.status, t.status === "success"]);
   rows.push(["Block", t.block === null ? "not yet in a block" : String(t.block) + (d.block ? (String(t.block) === d.block ? ", as the record says" : ", the record says " + d.block) : ""), d.block ? String(t.block) === d.block : null]);

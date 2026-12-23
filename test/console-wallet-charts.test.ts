@@ -7,6 +7,7 @@ import { REGISTRY_JS } from "../cloud/src/consoleRegistry.js";
 import { CARD_ART_CSS, CARD_PRESETS, DEFAULT_STYLE } from "../cloud/src/agentCardArt.js";
 import { ROSTER } from "../cloud/src/agentRoster.js";
 import { CHARTS_CSS, CHARTS_JS } from "../cloud/src/consoleCharts.js";
+import { flatten } from "../cloud/src/consoleLook.js";
 import { consolePage } from "../cloud/src/console.js";
 
 const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.cloud.test" });
@@ -14,7 +15,7 @@ const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.t
 describe("the agents' cards (23 Nov)", () => {
   it("are in the console, its script and its one stylesheet, with the card art the phone's view shares", () => {
     expect(html).toContain(WALLET_JS.trim());
-    expect(html).toContain(WALLET_CSS.trim());
+    expect(html).toContain(flatten(WALLET_CSS).trim());
     expect(WALLET_CSS).toContain(CARD_ART_CSS.trim());
   });
   it("show the card's last four only, never a card number, a CVV or a way to move money", () => {

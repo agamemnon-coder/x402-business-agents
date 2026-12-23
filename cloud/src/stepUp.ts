@@ -57,10 +57,12 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
+  // A supplier's agent key for A2A (./a2aCounterparty.ts, 21 Dec 2026): an owner's, with a fresh assertion.
+  "POST /v1/a2a/counterparties",
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys",
-  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
+  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
-  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv",
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
   // Which pages the company's menu shows (./consolePages.ts): a company setting like its name and language.
@@ -68,7 +70,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish",
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
-  "POST /v1/engine/supplier-contacts",
+  "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/supplier-contacts/{id}/erase",
   // The runner's post-quantum sync proof (./syncChannel.ts, 4 Dec): pinning a runner's key to a sync key, and requiring
   // the proof or not (stopping it also needs a fresh passkey assertion in the route itself, whatever this setting says).
   "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
@@ -86,7 +88,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
  */
 export const CONTROL_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/keys/{id}/pq-channel",
-  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
+  "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role",
   "POST /v1/engine/policy/second-key", "POST /v1/engine/policy/cooldown", "POST /v1/engine/invoices/{id}/supplier",
   // The Security settings area (src/policy/securitySettings.ts): a tightening at once after this check; a loosening
@@ -115,10 +117,15 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/customer-key",
   // Sentinel Guard (./guard.ts): undoing what it did is a person's, with a fresh passkey assertion.
   "POST /v1/security/guard/{id}/undo",
+  // Letting go a signed payment that no alert channel was told of (./engine/routes.ts): the approver's, with a fresh
+  // assertion. The hold exists because the page itself may be false, so a tap in it is too little. It approves no terms.
+  "POST /v1/engine/proposals/{id}/release",
   // A Sentinel posture key for the workstation's Cloud app (./auth.ts POSTURE_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/posture-keys",
   // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/auditor-keys",
+  // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's, with a fresh assertion.
+  "POST /v1/a2a/counterparties",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
   "POST /v1/security/device-attest-keys",
   // The IP allowlist for keys (A8): an owner's, with a fresh assertion. (Confirming what a key proposed takes its own
@@ -128,7 +135,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/passkey-aaguids",
   // A supplier contact in the master data (X-PLAN-062): what a call-back of a changed bank account is made on; an owner's,
   // with a fresh assertion (a stolen session must not plant the number a fraudster answers).
-  "POST /v1/engine/supplier-contacts",
+  "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/supplier-contacts/{id}/erase",
   // The pilot sandbox's reset (../sandboxRoutes.ts): an owner's, with a fresh assertion.
   "POST /v1/sandbox/reset",
   // Ask Purser's own kill switch for the company (./ask/routes.ts, X-PLAN-113): an owner's, with a fresh assertion.
@@ -138,18 +145,37 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/payments/{id}/evidence/reveal",
   // A person's lifecycle (./people.ts, 12 Dec 2026): an owner's, with a fresh passkey assertion (a stolen session must
   // not lock the owners out, nor read who has access).
-  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv",
+  "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
   "POST /v1/suppliers/import"]);
-/** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import"]);
+/**
+ * Step-up routes a key may not call at all: a signed-in owner only. Round 7's three routes that end a hold (an invoice's
+ * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
+ * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
+ */
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
- * in its own process, and its payments file. They record a statement of a person and never move money, approve,
+ * in its own process, its payments file, and what was read wrong on an invoice (22 Dec: a correction only ever holds it, src/ap/correct.ts). They record a statement of a person and never move money, approve,
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
-export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import"]);
+export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
+  // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
+  "POST /v1/engine/payment-stop"]);
+/**
+ * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
+ * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action
+ * takes the person's passkey over that one action's bound, one-time challenge, checked in the route. The router refuses
+ * a key here too (requireStepUp).
+ */
+export const BOUND_ACTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/hold-actions/challenge", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
+  // 22 Dec 2026: "I checked it, carry on" on a held invoice, over its content and exactly the reasons shown.
+  "POST /v1/engine/invoices/{id}/hold-cleared",
+  // 22 Dec 2026: a bill its supplier says it collects, paid by the company after all, over the latest notice shown.
+  "POST /v1/engine/invoices/{id}/release-debit",
+  // 22 Dec 2026: the company's own account for bank files, over its exact values; a bank statement line an owner checked.
+  "POST /v1/engine/own-account", "POST /v1/engine/proposals/{id}/own-bank-check"]);
 /** Whether no key may call a route at all: a session-only step-up route or a session write. */
 export const sessionOnly = (routeKey: string): boolean => SESSION_ONLY_ROUTES.has(routeKey) || SESSION_WRITE_ROUTES.has(routeKey);
 /**
@@ -194,7 +220,7 @@ const bindingOf = async (session: string) => (await sha256Hex(`purser-step-up|${
 export async function sessionIssuedAt(secret: string, token: string): Promise<number | null> {
   if (!token.startsWith("pcs.")) return null;
   const p = await signedPayload(secret, "pcs", token, Infinity) as { exp?: unknown; m?: unknown; i?: unknown } | null;
-  // A session signed in with Google, Microsoft or Apple was no passkey check (cloud/src/oidc.ts).
+  // A session signed in with Google, Microsoft, GitHub or Apple was no passkey check (cloud/src/oidc.ts).
   if (p && p.m !== undefined) return null;
   // Its sign-in as the token says it (12 Dec 2026: a session's end moves with use, its sign-in never does); a token from
   // before then carries none and was made SESSION_TTL_MS before its end.
@@ -253,6 +279,7 @@ export const CONTROL_APPROVER_ROUTES: ReadonlySet<string> = new Set(["POST /v1/e
  */
 export async function requireStepUp(sql: Sql, secret: string, routeKey: string, req: Request, caller: Caller, now: Date): Promise<void> {
   if (SESSION_WRITE_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in person records this; a key cannot");
+  if (BOUND_ACTION_ROUTES.has(routeKey) && caller.kind === "key") throw new AuthError(403, "only a signed-in owner changes this, with their passkey; a key cannot");
   const always = ALWAYS_STEP_UP_ROUTES.has(routeKey) || (CONTROL_APPROVER_ROUTES.has(routeKey) && caller.kind === "session" && !caller.tenantId.startsWith(TRY_TENANT_PREFIX));
   if (!STEP_UP_ROUTES.has(routeKey) && !always) return;
   if (caller.kind === "key") {

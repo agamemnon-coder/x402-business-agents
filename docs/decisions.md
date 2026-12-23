@@ -6,7 +6,7 @@
 
 **Decisions taken while working without Max present: what was decided, why, and what it costs if it turns out wrong.**
 
-[![Decisions D1 to D30](https://img.shields.io/badge/decisions-D1_to_D30-5996f9?style=flat-square&labelColor=1f2937)](#29-october-2026)&nbsp;[![Each decision says what, why, and what it costs if wrong](https://img.shields.io/badge/each_says-what_%C2%B7_why_%C2%B7_if_wrong-0ea5e9?style=flat-square&labelColor=1f2937)](#29-october-2026)&nbsp;[![Max can overrule any of them](https://img.shields.io/badge/the_owner-can_overrule_any-f59e0b?style=flat-square&labelColor=1f2937)](#29-october-2026)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![Decisions D1 to D30](https://img.shields.io/badge/decisions-D1_to_D30-007f78?style=flat-square&labelColor=0b1c2c)](#29-october-2026)&nbsp;[![Each decision says what, why, and what it costs if wrong](https://img.shields.io/badge/each_says-what_%C2%B7_why_%C2%B7_if_wrong-007f78?style=flat-square&labelColor=0b1c2c)](#29-october-2026)&nbsp;[![Max can overrule any of them](https://img.shields.io/badge/the_owner-can_overrule_any-46596a?style=flat-square&labelColor=0b1c2c)](#29-october-2026)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [29 October](#29-october-2026) · [30 October](#30-october-2026-night) · [D14 Kit 11's names](#d14-the-agents-carry-kit-11s-names-word-for-word-31-october) · [D24 Who decided](#d24-who-decided-recorded-at-the-source-max-2-november) · [D27 Visa](#d27-visa-tap-is-not-eligible-the-entry-is-metal-only-max-5-november) · [D30 Worst case](#d30-the-worst-case-counts-the-task-cards-12-november)
 
@@ -737,7 +737,8 @@ Cloud) sat on its integration branch, pull request #113, under the note "Do not 
   - It is not ready for real money; [go-live.md](go-live.md) lists what is missing.
   - It is built and tested against stand-ins, and it ran once end to end in the Airwallex sandbox on 10 November
     ([run record](runs/2026-11-10-platform-e2e.md)).
-  - A hosted preview exists but is private (behind an access key), and no customer uses it.
+  - A hosted preview exists but is private (behind an access key), and no customer uses it. (Since 16 December 2026 it
+    runs at app.purseragent.com for pilots, on test money; still no customer.)
   - The independent review of the integrated tree is still pending: a code and security review, and a red team on
     PDFs, e-mail, tokens and tenancy, before any go-live.
 - **If wrong:** a juror reads the product as part of the Kit 11 submission, or as finished. The README, the form text
@@ -776,6 +777,8 @@ Since 10 December the leg is required by default for Purser Cloud companies once
   passkey-confirmed proposal ([alarm-pause](security/alarm-pause.md)).
 - **Rejected:** an automatic emergency stop (a false alarm would freeze a company until the CFO acts); alerting only
   (a real attack moves money in the minutes before anyone reads the alert).
+- **Beside it since 22 December:** a person's own stop, at once and with no signature (D37). The pause and the CFO's
+  signed stop did not change.
 - **Held by:** `test/alarm-pause.test.ts`, `test/alarm-pause-cloud.test.ts`.
 
 ### D33. A call-back on a known contact before a new or changed account is paid; on for real companies (the owner, 10 December)
@@ -818,3 +821,16 @@ Since 10 December the leg is required by default for Purser Cloud companies once
 - **Revisit:** when the Microsoft certificate is registered (then `private_key_jwt` for Microsoft, ASVS V2.2.5 row
   updated), or when Google offers it.
 - **Held by:** `test/cloud-oidc.test.ts`, `test/cloud-oidc-token-refusals.test.ts`; ASVS L3 V2.2.5 row ([asvs-l3](security/asvs-l3.md)).
+
+### D37. A signed-in owner or approver stops every payment at once; only a passkey starts them again (22 December)
+
+- **Chosen:** a second stop beside the CFO's signed one, asked through the same `halt()` ([person-stop](security/person-stop.md)).
+  Stopping takes a session; starting again takes an approval passkey over exactly that stop.
+- **Why:** the signed stop is a dead end for a company with no signing key yet, and slow for an owner who is not the
+  approver. An emergency stop that first asks for a ceremony is one people do not reach for.
+- **Accepted risk:** a stolen session can stop a company's payments, never start them. It costs time, not money. Every
+  owner is told who stopped, with the way to sign out every other session.
+- **Rejected:** making the CFO's `freeze` settable by a session (a policy change would then exist that nobody signed); a
+  stop that ends by itself (an attacker waits it out); letting an owner who may not sign start payments again.
+- **Held by:** `test/person-stop.test.ts`, `test/cloud-person-stop.test.ts`.
+

@@ -10,6 +10,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { decide } from "../src/policy/approvals.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
 import { agentId, executeAgentOnboard } from "../src/platform/externalAgents.js";
@@ -27,7 +28,7 @@ const ARGS = { display_name: "Acme Research agent", purpose: "market reports", p
 
 /** An outside agent with a fresh key pair (rotation hands out the private key once), and an MCP client for it. */
 async function setup(mode: IdentityMode) {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const id = agentId("acme-research");
   const awx = new FakeIssuing();
   const rotated = rotatePrincipalKey(db, id, "max");
@@ -44,7 +45,7 @@ async function setup(mode: IdentityMode) {
 
 describe("the agents' signing keys", () => {
   it("gives each agent principal a hybrid key (Ed25519 + ML-DSA-65) at creation and at rotation; the ledger keeps only the public keys", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     principal(db, "sourcing");
     const first = currentIdentityKey(db, "sourcing")!;
     expect(first.key_id).toMatch(/^aik2_[0-9a-f]{32}$/);
@@ -77,7 +78,7 @@ describe("the agents' signing keys", () => {
   });
 
   it("carries the proof in one HTTP header for an HTTP surface, and reads it back exactly", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const r = rotatePrincipalKey(db, "treasury", "max");
     const proof = signAgentRequest(r.identity!.private_pem, { agent: "treasury", keyId: r.identity!.key_id, method: "POST", target: "/v1/pay", body: Buffer.from('{"a":1}') });
     expect(IDENTITY_HEADER).toBe("purser-agent-identity");

@@ -6,7 +6,8 @@
 // The world's runner lock (src/ops/runnerLock.ts) names its process group; every process in it must carry the lock's run
 // token, or nothing is signalled. SIGTERM to that group, a wait (--grace, default 90 s: a running execution finishes
 // first), SIGKILL to the same group only if it is still there, then a check with ps that nothing of it is left, and
-// the lock is removed. Exit 0 only when the world is verifiably stopped (or was not running).
+// the lock is removed. A ledger file with a second name (a hard link) is not opened: its run is found in the process table
+// and stopped the same way, its lock stays, and the second name is still to be removed by hand. Exit 0 only when the world is verifiably stopped (or was not running).
 
 import { hostname } from "node:os";
 import { resolve } from "node:path";

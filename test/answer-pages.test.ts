@@ -30,7 +30,8 @@ describe("the answer pages", () => {
       expect(res?.status, p).toBe(200);
       const csp = res.headers.get("content-security-policy") ?? "";
       expect(csp, p).toMatch(/^default-src 'none'/);
-      expect(csp, p).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
+      expect(csp, p).toMatch(/style-src 'sha256-[A-Za-z0-9+/=]+'/);
+      expect(csp, p).not.toContain("script-src"); // 21 Dec 2026: no script on these pages, so none is allowed
       expect(csp, p).not.toMatch(/'unsafe-inline'|'unsafe-eval'/);
       expect(res.headers.get("x-robots-tag"), p).toBeNull();
       expect(res.headers.get("link")?.split(", ")[0], p).toBe(`<${canonicalUrl(p)}>; rel="canonical"`);
@@ -41,11 +42,11 @@ describe("the answer pages", () => {
     }
   });
 
-  it("carry exactly one inline script and one style, which the CSP's hashes name", async () => {
+  it("carry no inline script and one style, which the CSP's hashes name", async () => {
     for (const p of ANSWER_PATHS) {
       const res = get(p)!;
       const html = await res.text();
-      expect(html.split("<script>").length - 1, p).toBe(1);
+      expect(html.split("<script>").length - 1, p).toBe(0);
       expect(html.match(/<style>/g)?.length, p).toBe(1);
     }
   });
@@ -73,7 +74,7 @@ describe("the answer pages", () => {
   });
 
   it("link only to files in this repository, to the answer pages, or to this site's own pages", async () => {
-    const own = new Set(INDEXABLE_PATHS.map((p) => `${BASE}${p}`).concat([`${BASE}/auth.md`]));
+    const own = new Set(INDEXABLE_PATHS.map((p) => `${BASE}${p}`).concat([`${BASE}/auth.md`, `${BASE}/try`])); // /try: 302 to the live demo on Home (21 Dec 2026)
     for (const a of ANSWERS) {
       const html = await get(answerPath(a.slug))!.text();
       const body = html.slice(html.indexOf('<article'), html.indexOf("</article>"));

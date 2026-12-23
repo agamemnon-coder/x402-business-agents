@@ -25,7 +25,7 @@ The silver level requires the front page to show the badge and link to it. This 
 this line at the top of `README.md`, with the other badges:
 
 ```markdown
-[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)
+[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-46596a?style=flat-square&labelColor=0b1c2c)](https://www.bestpractices.dev/projects/16923)
 ```
 
 The badge shows the level the project has by itself (now *passing*, later *silver*). After that,
@@ -180,7 +180,7 @@ The product's pages (the payables and transactions pages, the CFO's phone pages,
 
 #### `sites_password_security` (MUST): **Met**
 
-The project sites store no passwords of their own for external users: the repository, issues and downloads are on GitHub (which, as this criterion's details say, meets it), and the project's website and Purser Cloud sign people in with passkeys (WebAuthn) only, storing public keys; API keys it issues are stored as SHA-256 hashes.
+The project sites store no passwords of their own for external users: the repository, issues and downloads are on GitHub (which, as this criterion's details say, meets it), and the project's website and Purser Cloud sign people in with passkeys (WebAuthn), storing public keys, or, to read only, with Google, Microsoft, GitHub or Apple; API keys it issues are stored as SHA-256 hashes.
 
 ### Change Control (1 Met, 0 Unmet, 0 N/A)
 

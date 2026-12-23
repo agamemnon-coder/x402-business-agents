@@ -5,6 +5,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { pending, publish } from "../src/autonomy/bus.js";
 import { wake } from "../src/autonomy/runtime.js";
 import { sourcingProfile, type SourcingWorld } from "../src/autonomy/sourcingProfile.js";
@@ -34,7 +35,7 @@ const finish = { name: "finish", input: { summary: "Switched to Ridgeline with a
 
 describe("the autonomous Sourcing agent", () => {
   it("meets a refusal by choosing: switches supplier within its cap, caches, and asks Treasury", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "upstream.refused", { seq: 41, supplier: "stockline", reason: "mandate_cap_exceeded: 0.04 is over the sourcing mandate's 0.03 a payment" }, "sourcing", "system", T0);
     const w = await wake(db, sourcingProfile(world()), { client: fake([[{ name: "market", input: {} }], [policy("ridgeline", "0.03", 60), { name: "send_message", input: { to: "treasury", text: "Stockline is at 0.04, over my 0.03 cap; I moved to Ridgeline (15-min-old data). A 0.04 cap would let me buy fresh again." } }], [finish]]), now: T0 });
     expect(w!.source).toBe("claude");
@@ -43,10 +44,10 @@ describe("the autonomous Sourcing agent", () => {
   });
 
   it("refuses a policy over the mandate's cap, or one that would buy below the goal margin", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const w = await wake(db, sourcingProfile(world(5)), { client: fake([[policy("stockline", "0.05", 0)], [policy("stockline", null, 0)], [finish]]), now: T0, force: true });
     expect(w!.run!.calls.map((c) => c.blocked ?? "ok")).toEqual(["over the cap", "ok", "ok"]);
-    const db2 = openDb(":memory:");
+    const db2 = permitTypedApprovals(openDb(":memory:"));
     const tight: SourcingWorld = { ...world(5), mandate: async () => ({ capCents: 5, budgetLeftCents: 900 }) };
     const w2 = await wake(db2, sourcingProfile(tight), { client: fake([[policy("stockline", "0.05", 0)], [finish]]), now: T0, force: true });
     expect(w2!.run!.calls[0]).toMatchObject({ blocked: "margin" });
@@ -55,13 +56,13 @@ describe("the autonomous Sourcing agent", () => {
   });
 
   it("may choose not to buy at all, or to serve from the cache", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     await wake(db, sourcingProfile(world()), { client: fake([[policy("none", null, 300)], [finish]]), now: T0, force: true });
     expect(buyPolicy(db)).toMatchObject({ supplier: "none", cache_seconds: 300 });
   });
 
   it("without Claude keeps the policy and tells Treasury about a refusal over the cap, labelled code", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "upstream.refused", { seq: 41, reason: "mandate_cap_exceeded: 0.04 is over the sourcing mandate's 0.03 a payment" }, "sourcing", "system", T0);
     const w = await wake(db, sourcingProfile(world()), { client: null, now: T0 });
     expect(w).toMatchObject({ source: "fallback" });
@@ -82,7 +83,7 @@ describe("the autonomous Sourcing agent buys its software on the rail it picks (
   const buy = (plan: string, rail: string) => ({ name: "buy_software", input: { plan, rail, reason: "Packwise ends Starter; Pro keeps the warehouse sync." } });
 
   it("refuses a rail the supplier does not accept, with the reason, and pays on the card when the agent picks it", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "supplier.notice", { supplier: "Packwise", text: "Starter ends; Pro is 45.00 EUR a month." }, "sourcing", "system", T0);
     const { w, bought } = withCard(true);
     const r = await wake(db, sourcingProfile(w), { client: fake([[buy("packwise-pro", "metal_x402")], [buy("packwise-pro", "airwallex_card")], [finish]]), now: T0 });
@@ -91,7 +92,7 @@ describe("the autonomous Sourcing agent buys its software on the rail it picks (
   });
 
   it("reports Airwallex's decline as it is and does not retry the same plan in that wake", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "supplier.notice", { supplier: "Packwise", text: "Starter ends; Pro is 45.00 EUR a month." }, "sourcing", "system", T0);
     const { w, bought } = withCard(false);
     const r = await wake(db, sourcingProfile(w), { client: fake([[buy("packwise-pro", "airwallex_card")], [buy("packwise-pro", "airwallex_card")], [finish]]), now: T0 });
@@ -101,7 +102,7 @@ describe("the autonomous Sourcing agent buys its software on the rail it picks (
   });
 
   it("asks the CFO for a card raise before buying: at least the plan's price, at most 1.25x, one at a time", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     publish(db, "supplier.notice", { supplier: "Packwise", text: "Starter ends; Pro is 45.00 EUR a month." }, "sourcing", "system", T0);
     const asked: { per: string; reason: string }[] = [];
     const w: SourcingWorld = { ...withCard(true).w, askCardRaise: async (per, reason) => { asked.push({ per, reason }); return { proposal_id: `P-000${asked.length}` }; } };
@@ -112,8 +113,8 @@ describe("the autonomous Sourcing agent buys its software on the rail it picks (
   });
 
   it("has no software tool where the world has no card", () => {
-    expect(sourcingProfile(world()).tools(openDb(":memory:")).map((t) => t.name)).not.toContain("buy_software");
-    expect(sourcingProfile(world()).tools(openDb(":memory:")).map((t) => t.name)).not.toContain("ask_card_raise");
+    expect(sourcingProfile(world()).tools(permitTypedApprovals(openDb(":memory:"))).map((t) => t.name)).not.toContain("buy_software");
+    expect(sourcingProfile(world()).tools(permitTypedApprovals(openDb(":memory:"))).map((t) => t.name)).not.toContain("ask_card_raise");
   });
 });
 
@@ -125,7 +126,7 @@ describe("the agent hears when the CFO changed its card (Max, 1 Nov)", () => {
       const prev = { a: process.env.KIT11_AGENTS, b: process.env.KIT11_AUTONOMY };
       process.env.KIT11_AGENTS = on ? "on" : "off"; process.env.KIT11_AUTONOMY = on ? "on" : "off";
       try {
-        const db = openDb(":memory:");
+        const db = permitTypedApprovals(openDb(":memory:"));
         const p = proposePolicyChange(db, { changes: [{ key: "card.sourcing.per_tx", to: "45.00" }], reason: "Packwise Pro" }, "sourcing", T0);
         decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, T0);
         executePolicyChange(db, p.proposal_id, T0);

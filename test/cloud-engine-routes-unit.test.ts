@@ -14,6 +14,7 @@ import { BadRequest } from "../cloud/src/read.js";
 import { storageUse } from "../cloud/src/storageQuota.js";
 import { STEP_UP_HEADER, stepUpToken, StepUpRequired } from "../cloud/src/stepUp.js";
 import type { TenantDb } from "../cloud/src/tenant.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 type Json = Record<string, unknown>;
 const TENANT = "t_routesunit1", TRY = "t_try_routes01";
@@ -26,6 +27,8 @@ function kit(heard: Heard, o: { approvedFails?: boolean } = {}) {
     json: (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
     err: (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { "content-type": "application/json" } }),
     body: async <T>(c: EngineCtx, schema: z.ZodType<T>) => schema.parse(await c.req.json()),
+    optionalBody: async <T>(c: EngineCtx, schema: z.ZodType<T>) => { const text = await c.req.text(); return text ? schema.parse(JSON.parse(text)) : null; },
+    legalHold: async () => null,
     approved: async (_c: EngineCtx, answer: { status: string }) => { heard.approved.push(answer as Json); if (o.approvedFails) throw new Error("the wall is down"); },
     tellOwners: async (_c: EngineCtx, kind: string, detail: Record<string, string | null>) => { heard.told.push([kind, detail]); },
   };
@@ -112,6 +115,7 @@ describe("POST /v1/engine/documents", () => {
   it("decodes in pieces, passes the mime when given, and keeps a stored document's bytes in the quota; a duplicate gives them back", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
+    await recordTestAgreement(sql, TENANT, new Date("2026-11-20T10:00:00Z"));
     const seen: { bytes: Uint8Array; filename: string; mime?: string }[] = [];
     const body = Buffer.alloc(70_000, 7);
     const upload = async (doc: { bytes: Uint8Array; filename: string; mime?: string }) => { seen.push(doc); return seen.length === 1 ? { kind: "invoice", sha256: "s", invoice: null } : { kind: "duplicate_document", sha256: "s", invoice: null }; };
@@ -130,6 +134,7 @@ describe("POST /v1/engine/documents", () => {
   it("what the inbox refuses is a 400 in its own words; anything else fails the request; the quota is given back either way", async () => {
     const sql = sqliteSql(":memory:");
     await ensureSchema(sql);
+    await recordTestAgreement(sql, TENANT, new Date("2026-11-20T10:00:00Z"));
     const refused = { upload: async () => { throw new Error("x.txt is not a PDF, a photo (JPEG or PNG) or an e-mail (.eml); nothing was filed"); } } as unknown as Partial<EngineApi>;
     await expect(run({ method: "POST", path: "/v1/engine/documents", body: { filename: "x.txt", base64: pdf }, engine: refused, env: { sql } })).rejects.toThrow(BadRequest);
     const broken = { upload: async () => { throw new Error("the disk is full"); } } as unknown as Partial<EngineApi>;
@@ -196,8 +201,11 @@ describe("the approval passkey", () => {
   it("start: a key is refused; a person whose row is gone is refused; the relying party and the person otherwise", async () => {
     await expect(run({ method: "POST", path: "/v1/engine/passkey/start", caller: key(), engine: {} })).rejects.toThrow(/a key cannot/);
     await expect(run({ method: "POST", path: "/v1/engine/passkey/start", rows: { users: [] }, engine: {} })).rejects.toThrow(/no longer valid/);
-    const s = await run({ method: "POST", path: "/v1/engine/passkey/start", engine: { passkeyStart: async () => ({ challenge: "ch", code: "c1", exclude: [] }) } as unknown as Partial<EngineApi> });
-    expect(s.json).toEqual({ challenge: "ch", code: "c1", rp: { id: "cloud.test", name: "Purser" }, user: { id: "u_cfo", name: "Carla CFO", displayName: "Carla CFO" }, exclude: [] });
+    const asked: unknown[][] = [];
+    const s = await run({ method: "POST", path: "/v1/engine/passkey/start", engine: { passkeyStart: async (...a: unknown[]) => { asked.push(a); return { challenge: "ch", code: "c1", exclude: [], user_id: "uh" }; } } as unknown as Partial<EngineApi> });
+    expect(s.json).toEqual({ challenge: "ch", code: "c1", rp: { id: "cloud.test", name: "Purser" }, user: { id: "uh", name: "Carla CFO", displayName: "Carla CFO" }, exclude: [] });
+    // Whose registration it is goes with it: only they finish it.
+    expect(asked).toEqual([[{ rpId: "cloud.test", origin: "https://cloud.test" }, undefined, { person: "u_cfo" }]]);
   });
 
   it("finish: endorsement required is a 409 with the challenge; a refused endorsement a 403 told to the owners; any other refusal a 409", async () => {

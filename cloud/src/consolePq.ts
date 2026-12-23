@@ -13,7 +13,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const PQ_WORDS = {
   en: {
-    h: "Post-quantum", lede: "What protects your company against a future quantum computer, from your own records: hybrid means a classical and a post-quantum algorithm, both needed to forge or open it.",
+    h: "Face ID and keys", lede: "Every key that signs or protects something for your company, and how it stands against a future quantum computer. Hybrid means a classical and a post-quantum algorithm, both needed to forge or open it.",
     hybrid: "Hybrid", partial: "Partly hybrid", classical: "Classical", off: "Not set up", broken: "Refused",
     what: "What", how: "How it is protected now", state: "State", record: "Read from",
     sign_in: "Sign-in passkeys", approvals: "Approval signatures", sync: "Runner sync channel", data_keys: "Data keys at rest", exports: "Exports and archive",
@@ -25,12 +25,12 @@ export const PQ_WORDS = {
     fine: "Nothing here is quantum-proof. AES-256 and HMAC-SHA256 are not threatened by a known quantum attack; the signatures and key exchanges are what a quantum computer would break, and hybrid ones hold while either half does. Test money only.",
   },
   nl: {
-    h: "Post-quantum", lede: "Wat uw bedrijf beschermt tegen een toekomstige quantumcomputer, uit uw eigen gegevens: hybride betekent een klassiek en een post-quantum algoritme, allebei nodig om het te vervalsen of te openen.",
+    h: "Face ID en sleutels", lede: "Elke sleutel die iets ondertekent of beschermt voor je bedrijf, en hoe die staat tegen een toekomstige quantumcomputer. Hybride betekent een klassiek en een post-quantum algoritme, allebei nodig om het te vervalsen of te openen.",
     hybrid: "Hybride", partial: "Deels hybride", classical: "Klassiek", off: "Niet ingesteld", broken: "Geweigerd",
     what: "Wat", how: "Hoe het nu beschermd is", state: "Staat", record: "Gelezen uit",
     sign_in: "Passkeys om in te loggen", approvals: "Handtekeningen voor goedkeuring", sync: "Synckanaal van de runner", data_keys: "Gegevenssleutels in opslag", exports: "Exports en archief",
     webhooks: "Webhooks", audit_checkpoints: "Auditcheckpoints", security_checkpoints: "Checkpoints beveiligingsgebeurtenissen",
-    keys_h: "Sleutels om vast te pinnen", keys_lede: "Uw publieke sleutels, om te controleren wat Purser Cloud voor u tekent zonder het bestand met de handtekening te vertrouwen.",
+    keys_h: "Sleutels om vast te pinnen", keys_lede: "Je publieke sleutels, om te controleren wat Purser Cloud voor jou tekent zonder het bestand met de handtekening te vertrouwen.",
     k_export: "Exportmanifesten", k_cp: "Checkpoints beveiligingsgebeurtenissen", k_hook: "Webhookheader (ML-DSA-65)", none_key: "hier niet ingesteld",
     dl: "Publieke sleutels downloaden", dl_done: "Opgeslagen: pin ze met npm run verify-cloud-export -- <manifest> --keys <bestand>.", since: "sinds {d}", n: "{n} vastgelegd",
     bar: "Hybride {h}, deels {p}, klassiek {c}, niet ingesteld {o}, geweigerd {b}",

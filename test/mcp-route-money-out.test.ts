@@ -64,6 +64,7 @@ beforeAll(async () => {
   await invoice("AP-0005", "blocked", "Blocked BV", "EUR", "45.00");
   await invoice("AP-0006", "paid", "Paid Co", "USD", "99.00", { proposal_id: "P-0002" });
   await invoice("AP-0007", "ready", "Dollar Inc", "USD", "1000.00");
+  await invoice("AP-0008", "bank_file", "Own Bank BV", "EUR", "77.00", { proposal_id: "P-0009" });
 });
 afterAll(() => { sql.close(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -136,6 +137,14 @@ describe("route_money_out: a transfer goes to the checked invoice it pays", () =
     const paid = await route(proposer(), { payee: "Paid Co", amount: "99.00", currency: "USD" });
     expect(paid.structuredContent).toMatchObject({ route: "paid", next_tool: "explain_payment" });
     expect(first(paid)).toMatch(/is paid already: do not pay it again/);
+  });
+
+  it("a bill whose file for the company's own bank is made is not filed again, and is not called paid", async () => {
+    const r = (await route(proposer(), { invoice_id: "AP-0008" }));
+    expect(r.structuredContent).toMatchObject({ route: "bank_file" });
+    expect(r.structuredContent!.next_tool).not.toBe("propose_invoice_payment");
+    expect(first(r)).toMatch(/do not file it again\. A file is not a payment/);
+    expect(first(r)).not.toMatch(/is paid/);
   });
 
   it("files no transfer without an invoice: it says to send the invoice to Purser, and matches nothing by a near amount", async () => {

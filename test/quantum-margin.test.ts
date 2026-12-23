@@ -95,6 +95,9 @@ const ALLOWED: Allowed[] = [
   { file: "src/crypto/pqzoo/families.ts", rule: "aes-128", line: /assumption: "AES-128 as a one-way function"/, reason: "FAEST-128s's description: AES-128 is the one-way function its signature proves knowledge of a key for, not a cipher used on data" },
   { file: "scripts/cbom.ts", rule: "aes-128", line: /a VOLE-in-the-head proof of knowledge of an AES-128 key/, reason: "the CBOM's quantum note for FAEST-128s (an experimental signature, off); it computes nothing" },
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
+  { file: "worker/src/pilotSeal.ts", rule: "short-random", line: /const iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends; each stored value is sealed under a key of its own place" },
+  { file: "worker/src/growthDesk.ts", rule: "short-random", line: /const newId = \(kind = "GL"\)/, reason: "a Growth desk row's id, not a secret and not a key: every action needs the owner's key or session" },
+  { file: "cloud/src/oidc.ts", rule: "short-random", line: /const iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV of the sign-in's sealed state, 96 bits as SP 800-38D recommends" },
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "cloud/src/tenantDek.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV for a wrapped data key or a sealed value, 96 bits as SP 800-38D recommends" },
@@ -113,6 +116,7 @@ const ALLOWED: Allowed[] = [
   // Identifiers, not secrets: guessing one gives nothing.
   { file: "src/audit/seal.ts", rule: "short-random", line: /rec:\$\{secureRandomHex\(12\)/, reason: "a sealed record's id (96 bits), not key material; the sealing key and IV are separate" },
   { file: "cloud/src/try/start.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(8\)\)/, reason: "a /try demo world's display id, not a secret" },
+  { file: "cloud/src/try/pilotFive.ts", rule: "short-random", line: /const hex = \[\.\.\.crypto\.getRandomValues\(new Uint8Array\(8\)\)\]/, reason: "a trial's company id (t_try_<16 hex>), as a /try company's: not a secret: its sessions are signed by the cloud's key" },
   { file: "scripts/engine-smoke.ts", rule: "short-random", line: /smoke-\$\{randomBytes\(5\)/, reason: "a smoke test's tenant slug" },
   { file: "src/agents/loop.ts", rule: "short-random", line: /run-\$\{spec\.agent\}/, reason: "an agent run's id in logs" },
   { file: "src/approve/client.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(4\)\)/, reason: "a client-side display id" },
@@ -133,6 +137,7 @@ const ALLOWED: Allowed[] = [
   { file: "cloud/src/headless/channels.ts", rule: "short-random", line: /id: `hq_\$\{randomBytes\(12\)/, reason: "a quarantine note's row id (96 bits), a label read only by the company's owners" },
   { file: "cloud/src/headless/routes.ts", rule: "short-random", line: /const id = `hl_\$\{randomBytes\(12\)/, reason: "a chat link's row id (96 bits), a label; the owner's session and the tenant id guard it" },
   { file: "cloud/src/headless/routes.ts", rule: "short-random", line: /const id = `he_\$\{randomBytes\(12\)/, reason: "an allow-listed sender's row id (96 bits), a label; the owner's session and the tenant id guard it" },
+  { file: "src/ap/inbox.ts", rule: "short-random", line: /`HC-\$\{randomBytes\(9\)/, reason: "the row id of a hold a person cleared (72 bits), a label in the record; the passkey signs the hold's SHA-256, never this id" },
   { file: "cloud/src/headless/push.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push's content coding, fixed by RFC 8188 and RFC 8291 (every push service takes only aes128gcm); the message says only \"N waiting for your Face ID\", no amount" },
   { file: "cloud/src/headless/push.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"|content-e/, reason: "the same RFC 8291 content coding, named in the request header" },
   { file: "src/policy/secondChannel.ts", rule: "short-random", line: /window_id: `W-\$\{randomBytes\(8\)/, reason: "a second-device enrolment window's id (64 bits), a label; the window is opened by the CFO's passkey and expires" },

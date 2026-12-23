@@ -1,0 +1,150 @@
+// The Growth desk's rules as code (src/growth/rules.ts), from docs/compliance/marketing-outreach.md. The refusals first:
+// each rule broken once, by itself, is named. Made-up companies only (.example names never resolve). No network.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { asksToStop, contactRefusals, FOLLOW_UP_DAYS, isGeneralMailbox, stopLine, textRefusals, timeRefusals, wordRefusals, type Contact, type Lang, type TextContext } from "../src/growth/rules.js";
+import { firstMessage, followUp } from "../src/growth/write.js";
+import { growthSender } from "../worker/src/growthDesk.js";
+import { BUILT_BY } from "../src/redesign/press.js";
+import type { Fact } from "../src/growth/agents.js";
+
+const SITE = "molenaar-techniek.example";
+const contact: Contact = { channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company" };
+const sender = growthSender({});
+const facts: Fact[] = [{ id: "invoices", label: "Many supplier invoices", weight: "must", answer: "yes", quote: "We buy parts from 140 suppliers in 9 countries.", from: SITE }];
+const KNOWN = `${facts[0]!.quote}\nMolenaar Techniek`;
+const ctx = (lang: Lang = "en", over: Partial<TextContext> = {}): TextContext => ({ kind: "first", lang, contact, sender, known: KNOWN, ...over });
+const first = (lang: Lang = "en") => firstMessage({ company: "Molenaar Techniek", host: SITE, facts, opening: null, contact, sender, lang });
+const why = (text: string, c = ctx(), subject = "Supplier invoices at Molenaar Techniek") => textRefusals(subject, text, c).map((r) => r.why).join(" | ");
+const rules = (text: string, c = ctx(), subject = "Supplier invoices") => textRefusals(subject, text, c).map((r) => r.rule);
+
+describe("who writes", () => {
+  it("is the person on /press and the KvK number of the outreach rules, or the deployment's own", () => {
+    expect(sender.name).toBe(BUILT_BY.name);
+    expect(readFileSync("docs/compliance/marketing-outreach.md", "utf8")).toContain(`KvK ${sender.kvk}`);
+    expect(growthSender({ PURSER_LEGAL_ENTITY: JSON.stringify({ legal_name: "Purser Test", legal_form: "eenmanszaak", kvk: "12345678", email: "a@purser.example" }) }).kvk).toBe("12345678");
+  });
+});
+
+describe("a message by code", () => {
+  it("passes every rule, in Dutch and in English, first message and both follow-ups", () => {
+    for (const lang of ["en", "nl"] as const) {
+      const m = first(lang);
+      expect(textRefusals(m.subject, m.text, ctx(lang)), m.text).toEqual([]);
+      for (const kind of ["followup1", "followup2"] as const) {
+        const f = followUp({ company: "Molenaar Techniek", kind, firstSentAt: Date.parse("2026-12-21T09:00:00Z"), sender, lang });
+        expect(textRefusals(f.subject, f.text, ctx(lang, { kind })), f.text).toEqual([]);
+      }
+    }
+  });
+});
+
+describe("the checker refuses, and says which rule", () => {
+  const good = first().text;
+  it("a message without the identity line: the name, Purser or the KvK number", () => {
+    expect(why(good.replaceAll("99470160", ""))).toContain("The KvK number is missing");
+    expect(why(good.replaceAll(sender.name, "Me"))).toContain("Say who writes");
+    expect(why(good.replaceAll("99470160", "99470161"))).toContain("The KvK number is missing");
+  });
+  it("one without the way to stop, the source or the privacy page", () => {
+    expect(rules(good.replace(stopLine("en"), ""))).toEqual(["Do 4"]);
+    expect(why(good.replace(`I found this address on https://${SITE}/contact.`, ""))).toContain("Say where you found their details");
+    expect(why(good.replace("https://purseragent.com/privacy", ""))).toContain("privacy page is missing");
+    // An address that only starts like the privacy page is not the privacy page.
+    for (const x of ["https://purseragent.com/privacy.example.org", "https://purseragent.com/privacy-old", "https://other.example/?to=https://purseragent.com/privacy"]) expect(why(good.replace("https://purseragent.com/privacy", x)), x).toContain("privacy page is missing");
+  });
+  it("one that does not say sandbox and test money", () => {
+    expect(why(good.replace("Purser runs in a sandbox with test money only: no real payments are made.", ""))).toContain("sandbox with test money only");
+  });
+  it.each([
+    ["Purser is live for finance teams.", "not live"],
+    ["Purser is a licensed payment company.", "holds no licence"],
+    ["Purser heeft een vergunning.", "holds no licence"],
+    ["You get bank-grade security.", "No record shows that kind of security"],
+    ["The software is SOC 2 certified.", "no outside audit"],
+    ["Your payments are guaranteed.", "guarantees nothing"],
+    ["Many companies like yours are our customers.", "no customers yet"],
+    ["Purser is trusted by finance teams.", "no customers yet"],
+    ["Airwallex endorsed the product.", "No partner endorses"],
+    ["It moves real money.", "no real money"],
+    ["You would work with the best tool there is.", "first, the best or the only"],
+    ["You will save hours.", "No record shows a saving"],
+  ])("the unsupported claim: %s", (line, reason) => {
+    expect(why(`${good}\n\n${line}`)).toContain(reason);
+  });
+  it("any sentence about Purser that is not on the list, however harmless, and lets the list through", () => {
+    expect(why(`${good}\n\nWe connect to every ERP.`)).toContain("No record in the list backs this sentence");
+    expect(why(`${good}\n\nThe software reads your mailbox.`)).toContain("No record in the list backs this sentence");
+    expect(why(`${good}\n\nDid you know Purser reads every invoice in a second?`)).toContain("No record in the list backs this sentence");
+    expect(why(`${good}\n\nShall we speak on Tuesday?`)).toBe("");
+    expect(why(`${good}\n\nPurser refuses an invoice that is already paid, and holds a changed bank account until a person has confirmed it.`)).toBe("");
+  });
+  it("a figure from nowhere, and keeps one from their own page, a day, a time and a call's length", () => {
+    expect(why(`${good}\n\nCould 40 hours a month be right?`)).toContain('"40" is a figure');
+    expect(why(`${good}\n\nCould 80% be right?`)).toContain('"80%" is a figure');
+    expect(why(`${good}\n\nAre thousands of invoices a year right?`)).toContain('"thousands" is a figure');
+    // "14" is part of their "140", not their figure.
+    expect(why(`${good}\n\nDo you have 14 suppliers?`)).toContain('"14" is a figure');
+    expect(why(`${good}\n\nWith 140 suppliers you will know the work.`)).toBe("");
+    expect(why(`${good}\n\nWould Tuesday 13 January at 10:30 suit you, for 20 minutes?`)).toBe("");
+  });
+  it("a link elsewhere, a subject that looks like an answer, and a message too long", () => {
+    expect(why(`${good}\n\nhttps://bit.ly/abc`)).toContain("Only links to purseragent.com");
+    expect(why(`${good}\n\nhttps://purseragent.com.evil.example/try`)).toContain("Only links to purseragent.com");
+    expect(why(good, ctx(), "Re: your invoices")).toContain("look like an answer");
+    expect(why(`${good}\n\n${"Dear all. ".repeat(200)}`)).toContain("Too long");
+  });
+  it("does not hold the company's own quoted words against it, but does hold words only dressed as a quote", () => {
+    const known = "The leading supplier of pumps, live since 1998.";
+    const m = firstMessage({ company: "Pomp BV", host: SITE, facts: [{ ...facts[0]!, quote: known }], opening: null, contact, sender, lang: "en" });
+    expect(textRefusals(m.subject, m.text, ctx("en", { known }))).toEqual([]);
+    expect(wordRefusals('They say "Purser is live".', { known }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("whom Purser may write to", () => {
+  const no = (over: Partial<Contact>) => contactRefusals({ ...contact, ...over }, SITE).map((r) => r.why).join(" | ");
+  it("a general address the company published on its own site, for a legal person", () => {
+    expect(no({})).toBe("");
+    expect(no({ found: "kvk", found_where: "" })).toBe("");
+    expect(contactRefusals(null, SITE)).toHaveLength(1);
+  });
+  it("never a person's address without an invitation", () => {
+    for (const address of [`jan@${SITE}`, `j.molenaar@${SITE}`, "not-a-person@gmail.com", "info@gmail.com"]) expect(no({ address }), address).toContain("a person's own address");
+    expect(isGeneralMailbox(`sales@${SITE}`)).toBe(true);
+  });
+  it("never an eenmanszaak, vof or maatschap without an invitation, by e-mail or LinkedIn", () => {
+    expect(no({ legal_form: "person" })).toContain("counts as a person");
+    expect(no({ legal_form: "person", channel: "linkedin", address: "the owner", found: "linkedin", found_where: "" })).toContain("connection request by hand");
+  });
+  it("either of them once they invited contact, with when and how written down", () => {
+    const invited = { address: `jan@${SITE}`, legal_form: "person", found: "invited", found_where: "asked at the fair in Utrecht, 3 December" } as const;
+    expect(no(invited)).toBe("");
+    expect(no({ ...invited, found_where: "yes" })).toContain("when and how");
+  });
+  it("not before the legal form is looked up, and never at an address without its page (a guess)", () => {
+    expect(no({ legal_form: "unknown" })).toContain("KvK register");
+    expect(no({ found_where: "" })).toContain("Never guess an address");
+    expect(no({ found_where: "https://some-list.example/molenaar" })).toContain("Never guess an address");
+    expect(no({ found: "linkedin" })).toContain("not one the company published");
+    expect(no({ address: "info" })).toContain("not an e-mail address");
+  });
+});
+
+describe("when Purser may write", () => {
+  const DAY = 86_400_000, t0 = Date.parse("2026-12-21T09:00:00Z"), open = { stopped: false, replied: false };
+  it("a follow-up a week later, two at most, never after an answer or a stop", () => {
+    expect(timeRefusals("first", [], open, t0)).toEqual([]);
+    expect(timeRefusals("followup1", [t0], open, t0 + 3 * DAY)[0]!.why).toContain("2026-12-28");
+    expect(timeRefusals("followup1", [t0], open, t0 + FOLLOW_UP_DAYS * DAY)).toEqual([]);
+    expect(timeRefusals("followup2", [t0, t0 + 7 * DAY], open, t0 + 14 * DAY)).toEqual([]);
+    expect(timeRefusals("followup2", [t0, t0 + 7 * DAY, t0 + 14 * DAY], open, t0 + 90 * DAY)[0]!.why).toContain("Two follow-ups");
+    expect(timeRefusals("followup1", [t0], { stopped: false, replied: true }, t0 + 30 * DAY)[0]!.rule).toBe("Don't 4");
+    expect(timeRefusals("first", [], { stopped: true, replied: false }, t0)[0]!.rule).toBe("Do 4");
+  });
+});
+
+describe("an answer that asks to stop", () => {
+  it.each(["stop", "STOP!", "Please stop.", "Hi,\nstop with these mails", "Unsubscribe", "Please remove us from your list", "Don't contact me again", "We are not interested.", "Geen interesse", "Graag uitschrijven", "Verwijder mijn gegevens", "Stop, thanks", "Remove my address please", "Graag geen e-mails meer"])("%s", (a) => expect(asksToStop(a)).toBe(true));
+  it.each(["Tell me more.", "Stop by our office on Tuesday!", "Interessant, bel me morgen.", `Sounds good\n> ${stopLine("en")}`, `Prima.\n${stopLine("nl")}`, "", "Can you remove our test invoice from last week?", "How do I remove my old passkey?", "Stop button works well, we tried it yesterday.", "We kregen geen e-mail toen de factuur werd vastgehouden", "Ik kreeg geen berichten op mijn telefoon.", "Verwijder onze testfactuur maar"])("not: %s", (a) => expect(asksToStop(a)).toBe(false));
+});

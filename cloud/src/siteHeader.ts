@@ -6,19 +6,19 @@
 
 import { HEADER_CSS, header, type HeaderLinks } from "../../src/redesign/ui.js";
 import type { PageKey } from "../../src/ui/more.js";
+import { SITE_ORIGIN } from "./siteOrigin.js";
 
-/** The site's origin: package.json's homepage (test/site-header-shared.test.ts holds the two equal). */
-export const SITE_ORIGIN = "https://purseragent.com";
+export { SITE_ORIGIN };
 
 /** Every link to the site, except the two pages this Worker serves itself. */
-export const SITE_HEADER_LINKS: HeaderLinks = { base: SITE_ORIGIN, here: { try: "/try", cloud: "/" } };
+export const SITE_HEADER_LINKS: HeaderLinks = { base: SITE_ORIGIN, here: { cloud: "/" } };
 
 /**
  * /try's: the same, except Purser Cloud, which is absolute, always (src/ui/more.ts's address): /try is served on the
  * site's own host too (kit11's TRY_ENGINE binding, worker/src/index.ts), where "/" is the site's home. Try stays "/try",
  * which is this page on either host. The console is never served on the site's host and keeps "/".
  */
-export const TRY_HEADER_LINKS: HeaderLinks = { base: SITE_ORIGIN, here: { try: "/try" } };
+export const TRY_HEADER_LINKS: HeaderLinks = { base: SITE_ORIGIN, here: {} };
 
 /** The site's header, `current` marked as the site marks it ("try" on /try, "cloud", under "More", on the console). */
 export const siteHeader = (current: PageKey | null): string => header(current, current === "try" ? TRY_HEADER_LINKS : SITE_HEADER_LINKS);

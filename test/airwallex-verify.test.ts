@@ -5,6 +5,7 @@ import { proposeInvoicePayment, seedTreasury, type InvoicePaymentTerms } from ".
 import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { verifyAirwallex } from "../src/airwallex/verify.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { decide } from "../src/policy/approvals.js";
 import { FakeAirwallex, SANDBOX_SWIFT_FEE_CENTS } from "./fakes/airwallex.js";
@@ -13,7 +14,7 @@ const text = readFileSync(new URL("../fixtures/bergtex-invoice-BTX-2026-11.txt",
 
 /** A ledger with one executed invoice payment, and what an honest Airwallex would answer about it. */
 async function paid() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

@@ -20,6 +20,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import Database from "better-sqlite3";
+import { oneNameOnly } from "../db/fileId.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -50,6 +51,7 @@ export function asOf(day: string | undefined, now = new Date()): Date {
 
 /** The ledger's agent identity keys: ids, owner, status and dates only (never the public_key column). */
 function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } {
+  oneNameOnly(path);
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try {
     const has = (t: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
@@ -63,6 +65,7 @@ function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } 
 
 /** The rotation engine's keys in the ledger: class, id, algorithm, status and dates only (never descriptor_json). */
 function rotationKeys(path: string): { rows: unknown[]; source: string } {
+  oneNameOnly(path);
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try {
     const has = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rotation_keys'").get();

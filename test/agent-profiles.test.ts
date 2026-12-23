@@ -6,6 +6,7 @@ import { audit } from "../src/audit/log.js";
 import { CLAUDE_JOBS } from "../src/claude/tools.js";
 import { buildSnapshot } from "../src/dashboard/snapshot.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { currentPolicy } from "../src/policy/rules.js";
@@ -21,7 +22,7 @@ const of = (db: DB, id: string) => agentProfiles(db, now).find((a) => a.id === i
 
 describe("agent profiles", () => {
   it("shows each agent's mandate as bound on chain, and the replacement once one is made", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     // Before this fix every agent read "No mandate": the page looked in a table nothing writes (seen 31 Oct).
     expect(of(db, "sourcing").mandate).toBeNull();
     const bind = (agent: string, event: string, cap: string, budget: string) =>
@@ -35,7 +36,7 @@ describe("agent profiles", () => {
   });
 
   it("has one profile per agent, with its job, card, mandate limit, velocity and settings", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const ps = agentProfiles(db, now);
     expect(ps.map((p) => [p.id, p.name])).toEqual([["sourcing", "Sourcing agent"], ["support", "Support agent"], ["treasury", "Treasury agent"]]);
     const ops = ps[0]!;
@@ -48,7 +49,7 @@ describe("agent profiles", () => {
 
   // Breaks if the page keeps its own copy of a limit: the policy is the one source.
   it("follows the CFO policy: a tighter card limit shows at once", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     change(db, "card.sourcing.per_tx", "25.00");
     expect(of(db, "sourcing").card.per_tx).toBe("25.00");
     const policy = new Map(currentPolicy(db).map((e) => [e.key, e.value]));
@@ -56,7 +57,7 @@ describe("agent profiles", () => {
   });
 
   it("says what each agent does alone and what waits for the CFO, with the policy's numbers", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     change(db, "approval.refund_each", "0.08");
     const sales = of(db, "support");
     expect(sales.alone.join(" ")).toMatch(/refunds up to 0\.08/i);
@@ -66,7 +67,7 @@ describe("agent profiles", () => {
   });
 
   it("names the Claude model for each job, from the same list the tools use", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const sales = of(db, "support");
     expect(sales.models).toContainEqual(expect.objectContaining({ model: "Claude Sonnet 5.5", job: expect.stringMatching(/dispute/i) }));
     for (const p of agentProfiles(db, now)) {
@@ -80,7 +81,7 @@ describe("agent profiles", () => {
   });
 
   it("shows a stopped agent and the emergency stop", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     change(db, "stop.support", "on");
     expect(of(db, "support").status).toBe("stopped");
     expect(of(db, "sourcing").status).toBe("working");
@@ -89,7 +90,7 @@ describe("agent profiles", () => {
   });
 
   it("includes an outside agent once the CFO approved its card", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     db.prepare("INSERT INTO external_agents (agent_id, display_name, purpose, per_tx_cents, monthly_cents, status, created_at) VALUES ('ext:trailbot', 'Trailbot', 'buys route maps', 2000, 8000, 'ACTIVE', ?)").run(now.toISOString());
     const t = of(db, "ext:trailbot");
     expect(t).toMatchObject({ name: "Trailbot (outside agent)", job: "buys route maps", card: { per_tx: "20.00", monthly: "80.00" } });
@@ -97,7 +98,7 @@ describe("agent profiles", () => {
   });
 
   it("is on the dashboard snapshot", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     expect(buildSnapshot(db, now).agents.map((a) => a.id)).toEqual(["sourcing", "support", "treasury"]);
   });
 });

@@ -274,9 +274,9 @@ describe("SPC on the pages: what they are handed and how they ask", () => {
     expect(html).toContain("const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));");
     expect(html).toContain("const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));");
     // A new approval passkey is made through spcCreate with the PRF extension, so it can hold its worker leg.
-    expect(html).toContain("attestation:'none',timeout:120000,extensions:pqExt()});");
+    expect(html).toMatch(/spcCreate\([\s\S]{0,900}?attestation:'none',timeout:120000,extensions:pqExt\(\)\}\)/);
     expect(html).toContain("supportedMethods:'secure-payment-confirmation'");
     expect(html).toContain("payment:{isPayment:true}");
     expect(scriptCalls(html, "spcCreate")).toHaveLength(1);
-  });
+  }, 30_000); // building the whole console page takes seconds on a busy machine
 });

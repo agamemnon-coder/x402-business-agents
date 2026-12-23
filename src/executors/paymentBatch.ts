@@ -1,7 +1,8 @@
 // Runs an approved payment batch (src/policy/batch.ts): each line is its own approved payment proposal, run by its own
 // executor, which checks again everything a single payment checks (its approval and hash, fraud, duplicates, floors,
 // limits) and pays at most once by its own request id. A line that fails leaves the others as they are; the batch is
-// then FAILED, and running it again runs only the lines not paid yet. The result per line is recorded.
+// then FAILED, and running it again runs only the lines neither paid nor closed (one that failed before anything was sent is closed
+// by the next sync: its invoice is filed and signed again, src/ap/pay.ts). The result per line is recorded.
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";

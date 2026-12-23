@@ -6,7 +6,7 @@
 
 **How long each kind of record on the runner's ledger is kept by default, how to check it, and how records leave.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Check: reports, never deletes](https://img.shields.io/badge/check-reports%2C_never_deletes-0ea5e9?style=flat-square&labelColor=1f2937)](#check-it)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-10b981?style=flat-square&labelColor=1f2937)](#document-control)
+[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Check: reports, never deletes](https://img.shields.io/badge/check-reports%2C_never_deletes-007f78?style=flat-square&labelColor=0b1c2c)](#check-it)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Lifecycle](#the-lifecycle) · [Periods](#the-periods) · [Check it](#check-it) · [How records leave](#how-records-leave) · [Cloud](#purser-cloud)
 
@@ -116,7 +116,8 @@ log a year, sessions a day past expiry, exports a day: [docs/privacy/retention.m
 ## Erased data in backups (P15-019)
 
 When a person or a company is erased, the live database and files lose it at once. Copies made before the erasure
-survive only in backups, and only for the backup window ([backup-and-restore](../ops/backup-and-restore.md)): D1 Time
-Travel 30 days, the offsite copy 30 days. They are never restored into the live service except to recover from a
+survive only in backups ([backup-and-restore](../ops/backup-and-restore.md)): D1 Time Travel keeps up to 30 days. Once the
+nightly backup job is switched on there is also a sealed off-site copy. Purser's code never deletes it: it ends only by an
+expiry rule on the store that the owner picks, and none is recorded yet. They are never restored into the live service except to recover from a
 disaster; if that happens, every erasure since the backup is re-applied from the erasure log before the service opens.
-After the window, nothing of the erased data remains.
+After D1's 30 days nothing of the erased data remains at Cloudflare; an off-site copy can still hold it, sealed, until it is deleted there.

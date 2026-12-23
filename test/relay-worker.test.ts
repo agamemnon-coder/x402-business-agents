@@ -1,5 +1,6 @@
 // The relay Worker's logic, run in Node over an in-memory SQLite (the Durable Object's SQL API has the same shape).
 // The relay stores what the runner pushes and queues what the phone submits; it can refuse early, never approve.
+import { tryRedirect } from "../src/lib/tryRedirect.js";
 import { batchRemovalSha256 } from "../src/policy/batch.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -389,7 +390,7 @@ describe("pages", () => {
     expect(page("/demo")!.headers.get("content-security-policy")).toBe(pages.csp.demo);
     expect(page("/live")!.headers.get("content-security-policy")).toBe(pages.csp.live);
     expect(page("/film")!.headers.get("content-security-policy")).toBe(pages.csp.film);
-    expect(page("/try")!.headers.get("content-security-policy")).toBe(pages.csp.try);
+    expect([page("/try")!.status, page("/try")!.headers.get("location")]).toEqual([302, tryRedirect("")]); // 21 Dec 2026: the demo is on Home
     expect(page("/lab")!.headers.get("content-security-policy")).toBe(pages.csp.lab);
     expect(page("/alta")!.headers.get("content-security-policy")).toBe(pages.csp.metal);
     expect(await page("/metal/report")!.text()).toBe(pages.metalReport);

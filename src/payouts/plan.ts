@@ -16,7 +16,7 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
-import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type NegotiatedPayment } from "../agents/euroBill.js";
+import { invoiceAlreadyHandled, negotiationProblem, PROPOSAL_ID_PENDING, type CorrectedTerm, type NegotiatedPayment } from "../agents/euroBill.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { corridorRefusalOf, counterpartyAllowed, feeReserveDefaultCents, halt, policyValue } from "../policy/rules.js";
 import { heldPayoutCents, owedPlatformFeeCents } from "../policy/payoutLock.js";
@@ -28,6 +28,7 @@ import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
+import { filedRefusal, outsideOf } from "./outside.js";
 import { planRequestId } from "./requestId.js";
 import { sepaFeeReserveCents } from "./sepa.js";
 
@@ -61,7 +62,8 @@ export interface SupplierPaymentTerms extends Terms {
   balances_before: Record<string, string>;
   floors: Record<string, string>;
   evidence: { type: string; ref: string; sha256: string }[];
-  // The payables inbox adds document_total_line and document_currency (see proposeSupplierPayment's `document`).
+  // The payables inbox adds document_total_line and document_currency, and document_corrected where a person corrected
+  // what was read (see proposeSupplierPayment's `document`).
 }
 
 /** Purser as a platform: what the terms add when it is on (absent otherwise, so terms without it hash as before). */
@@ -164,7 +166,7 @@ export interface SupplierInvoice {
 /** Plans the payment and files it for the CFO's Face ID; any reason not to pay is an escalation with nothing moved. */
 export async function proposeSupplierPayment(
   db: DB, rail: PayoutRail, inv: SupplierInvoice, documentText: string, now = new Date(),
-  document?: { total_line: string; currency: string },
+  document?: { total_line: string; currency: string; corrected?: CorrectedTerm[] },
   /** Shown the plan just before it is filed (src/payouts/planGate.ts); absent: the plan is filed as always. */
   gate?: PlanGate,
   /** The legal entity that pays (src/policy/entities.ts), when the company holds several; `rail` acts for its account. */
@@ -220,6 +222,9 @@ export async function proposeSupplierPayment(
   // (src/payouts/requestId.ts). Before any call to Airwallex.
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null });
   if (!rid.ok) return escalate(rid.reason);
+  // A file made for the company's own bank under this id that a restored ledger forgot (./outside.ts).
+  const filed = await filedRefusal(outsideOf(rail), rid.requestId);
+  if (filed) return escalate(filed.words);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;
@@ -309,7 +314,7 @@ export async function proposeSupplierPayment(
     ...(platformFee > 0 ? { platform_fee: { amount: fromCents(platformFee), currency: cur, bps: String(feeBps), to_account: feeTo!, request_id: randomUUID() } } : { platform_fee: null }),
     // The payables inbox: the supplier's own total line, and that this is test money (this build only talks to the
     // Airwallex sandbox, src/airwallex/client.ts), both in the signed terms so the phone shows them first (S6).
-    ...(document ? { document_total_line: document.total_line.slice(0, 120), document_currency: document.currency, test_money: true, source: "payables_inbox" } : {}),
+    ...(document ? { document_total_line: document.total_line.slice(0, 120), document_currency: document.currency, ...(document.corrected?.length ? { document_corrected: document.corrected } : {}), test_money: true, source: "payables_inbox" } : {}),
   };
   let proposal: ProposalRow;
   try {

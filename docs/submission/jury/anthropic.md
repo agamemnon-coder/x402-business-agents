@@ -7,7 +7,7 @@ answer in two sentences, and say "not tested yet" where that is the truth.
 
 ## 1. What can Claude do with money?
 
-Nothing on its own: Claude reads and proposes, holds no key, never sees a card number and approves nothing. Code checks every answer, the rails hold the limits, and beyond the limits a person signs the exact terms.
+Nothing on its own: Claude reads and proposes, holds no key, is asked for no card number (a supplier's document is read as it was sent) and approves nothing. Code checks every answer, the rails hold the limits, and beyond the limits a person signs the exact terms.
 
 **Source:** [docs/claude.md](../../claude.md); `test/adversarial.test.ts`
 
@@ -85,7 +85,7 @@ With Claude Code as the build tool. Where it touched a run we say so: the second
 
 ## 14. Does Claude see personal or card data?
 
-Claude never sees a card number, and the documents it reads in the runs are test invoices and test messages. Each reading is logged with a hash of its input, not the input in the clear.
+Purser asks for no card number and shows only the last four digits of its agents' cards; a supplier's document is read as it was sent, and the documents Claude reads in the runs are test invoices and test messages. Each reading is logged with a hash of its input, not the input in the clear.
 
 **Source:** [docs/claude.md](../../claude.md); [docs/compliance.md](../../compliance.md), sections 2 and 4
 

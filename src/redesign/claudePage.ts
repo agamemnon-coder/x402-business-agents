@@ -17,16 +17,16 @@ import { liveTryRecords, liveTryTotals } from "./liveTry.js";
 import { NEGOTIATE_MODEL } from "../negotiate/claude.js";
 import { ASK_MODEL } from "../../cloud/src/ask/model.js";
 
-export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --cv-face: #4382e8; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cv-code: #858fa1; --cv-claude: #d27650; --cv-face: #70a2f3; } }
-:root[data-theme="dark"] { --cv-code: #858fa1; --cv-claude: #d27650; --cv-face: #70a2f3; }
+export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --cv-face: #007f78; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cv-code: #858fa1; --cv-claude: #d27650; --cv-face: #3fd0bf; } }
+:root[data-theme="dark"] { --cv-code: #858fa1; --cv-claude: #d27650; --cv-face: #3fd0bf; }
 .csplit { margin: 0; padding: 18px 20px 14px; display: grid; gap: 10px; }
 .csplit svg { display: block; width: 100%; height: auto; overflow: visible; }
 .csplit .nar { display: none; }
 .sbars ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
 .sbars li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; }
-.sbars .sb-n { color: var(--text); font: 780 26px/1.1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.sbars .sb-l { color: var(--text); font-size: 15.5px; line-height: 1.35; }
+.sbars .sb-n { color: var(--text); font: 600 28px/1.1 var(--font); font-variant-numeric: tabular-nums; }
+.sbars .sb-l { color: var(--text); font-size: 16px; line-height: 1.35; }
 .sbars .sb-tot { margin: 0; }
 .sbars svg { grid-column: 1 / -1; display: block; width: 100%; height: 10px; margin-top: 4px; }
 .sbars .sb-trk { fill: var(--border); }
@@ -40,55 +40,50 @@ export const CLAUDE_CSS = `:root { --cv-code: #646d7e; --cv-claude: #a84d2b; --c
 .cag:has(a.cag-a:hover), .cag:has(a.cag-a:focus-visible) { border-color: var(--claude); } .cag:has(a.cag-a:focus-visible) { outline: 2px solid var(--claude); outline-offset: 2px; }
 .ctiles .ctile { position: relative; } .ctile a.ct-a { display: grid; gap: 4px; color: inherit; text-decoration: none; outline: none; }
 .ctile a.ct-a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; } .ctile .r a { position: relative; z-index: 1; }
-.ctiles .ctile:has(a.ct-a:hover), .ctiles .ctile:has(a.ct-a:focus-visible) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--claude); }
-.csplit figcaption { font-size: 15px; color: var(--muted); line-height: 1.45; border-top: 1px solid var(--border); padding-top: 10px; font-variant-numeric: tabular-nums; }
+.ctiles .ctile:has(a.ct-a:hover), .ctiles .ctile:has(a.ct-a:focus-visible) { background: var(--surface); }
+.csplit figcaption { font-size: 16px; color: var(--muted); line-height: 1.45; border-top: 1px solid var(--border); padding-top: 10px; font-variant-numeric: tabular-nums; }
 .csplit figcaption b { color: var(--text); }
 .sk-code { fill: var(--cv-code); } .sk-claude { fill: var(--cv-claude); } .sk-face { fill: var(--cv-face); }
 .sk-rib { fill-opacity: .22; } .sk-rib:hover { fill-opacity: .4; }
-.sk-tn { fill: var(--text); font-weight: 780; }
+.sk-tn { fill: var(--text); font-weight: 600; }
 /* 21 Nov (the owner: "really good, clear, correct visuals"): the split lights up once, code first, then Claude, then
    Face ID. Every frame shows the whole drawing (a width change that swaps the two drawings restarts an animation), and
    nothing moves under reduced motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .csplit .wid .sk-rib { animation: ck-glow 1.1s ease-in-out both; } .csplit .wid .sk-rib.sk-code { animation-delay: .2s; } .csplit .wid .sk-rib.sk-claude { animation-delay: 1s; } .csplit .wid .sk-rib.sk-face { animation-delay: 1.8s; }
-  .csplit .nar .sb-n { animation: ck-pop 1s ease-in-out both; } .csplit .nar li:nth-child(2) .sb-n { animation-delay: .6s; } .csplit .nar li:nth-child(3) .sb-n { animation-delay: 1.2s; }
-}
-@keyframes ck-glow { 50% { fill-opacity: .6; } }
-@keyframes ck-pop { 50% { color: var(--cv-claude); } }
+
 .sk-src { fill: var(--muted); }
-.sk-t { fill: var(--muted); font: 600 15px Inter, system-ui, sans-serif; }
-.sk-n { fill: var(--text); font: 780 34px Inter, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.sk-l { fill: var(--text); font: 600 16px Inter, system-ui, sans-serif; }
-h2.csec { font-size: clamp(21px, 2.1vw, 26px); font-weight: 750; letter-spacing: -.01em; margin: 10px 0 -6px; scroll-margin-top: 80px; }
+.sk-t { fill: var(--muted); font: 600 16px var(--font); }
+.sk-n { fill: var(--text); font: 600 34px var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sk-l { fill: var(--text); font: 600 16px var(--font); }
+h2.csec { font-size: 24px; font-weight: 600; letter-spacing: -.01em; margin: 10px 0 -6px; scroll-margin-top: 80px; }
 .cagents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 760px) { .cagents { grid-template-columns: minmax(0, 1fr); } }
 .cag { padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
 .cag { min-width: 0; } .cag .top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .cag .fam { white-space: nowrap; }
 .cag .ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--claude-soft); color: var(--claude); flex: none; }
-.cag h3 { margin: 0; font-size: 17px; font-weight: 720; }
+.cag h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .cag .fam { margin-left: auto; }
-.cag .v { font-size: clamp(30px, 3vw, 40px); font-weight: 780; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.cag .v small { font-size: 15px; font-weight: 650; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
-.cag .s { font-size: 14.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cag .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cag .v small { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+.cag .s { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 svg.bar { display: block; width: 100%; height: 10px; }
 .bar .trk { fill: var(--sunken); } .bar .fil { fill: var(--cv-claude); } .bar .fil.alt { fill: var(--cv-code); }
 .cev.tiles { padding: 18px 20px; display: grid; gap: 12px; }
-.cev.tiles h2 { font-size: clamp(21px, 2.1vw, 26px); font-weight: 750; margin: 0; }
+.cev.tiles h2 { font-size: 24px; font-weight: 600; margin: 0; }
 .ctiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .ctiles .ctile { padding: 14px; border-top: 0; border-radius: 16px; background: var(--sunken); display: grid; gap: 4px; align-content: start; min-width: 0; }
 .ctile .ic { color: var(--claude); display: flex; }
-.ctile .tv { font-size: clamp(28px, 2.8vw, 36px); font-weight: 780; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.ctile .tl { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.ctile .tv { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ctile .tl { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .ctile .r { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .ctile .r a.pf { min-height: 44px; display: inline-flex; align-items: center; }
 .cmodels { padding: 18px 20px; display: grid; gap: 14px; }
-.cmodels h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.cmodels h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .cmg { display: grid; gap: 6px; }
-.cmr { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 250px); align-items: center; gap: 4px 12px; font-size: 15px; font-variant-numeric: tabular-nums; }
-.cmr .m { font-weight: 650; } .cmr .n { color: var(--muted); } .cmr .n b { color: var(--text); }
-.cmr .use { color: var(--claude); font-weight: 700; }
+.cmr { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 250px); align-items: center; gap: 4px 12px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.cmr .m { font-weight: 600; } .cmr .n { color: var(--muted); } .cmr .n b { color: var(--text); }
+.cmr .use { color: var(--claude); font-weight: 600; }
 @media (max-width: 640px) { .cmr { grid-template-columns: 64px minmax(0, 1fr); } .cmr .n { grid-column: 2; } }
-.cmodels .key { margin: 0; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
+.cmodels .key { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.45; }
 .cmodels .key a.pf { min-height: 44px; display: inline-flex; align-items: center; }`;
 
 const link = (file: string, label = "record") => `<a class="pf" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
@@ -275,11 +270,11 @@ export const HELD_OUT_CSS = `.chold { padding: 18px 20px; display: grid; grid-te
 .chold { position: relative; } .chold a.ch-fig::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .chold .r a { position: relative; z-index: 1; }
 .chold:has(a.ch-fig:hover), .chold:has(a.ch-fig:focus-visible) { border-color: var(--claude); } .chold:has(a.ch-fig:focus-visible) { outline: 2px solid var(--claude); outline-offset: 2px; }
-.ch-v { font-size: clamp(40px, 5vw, 56px); font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch-v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chold { --amb: #a15c00; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .chold { --amb: #ffb547; } } :root[data-theme="dark"] .chold { --amb: #ffb547; }
-.ch-v b { color: var(--ok); } .ch-v b.was { color: var(--amb); } .ch-v b.no { color: var(--bad); } .ch-v span { font-size: .45em; color: var(--muted); font-weight: 650; letter-spacing: 0; }
-.ch-k { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 650; color: var(--muted); }
-.ch-t { display: grid; gap: 4px; min-width: 0; } .ch-t h2 { margin: 0; font-size: 17px; line-height: 1.3; } .ch-t p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.ch-v b { color: var(--ok); } .ch-v b.was { color: var(--amb); } .ch-v b.no { color: var(--bad); } .ch-v span { font-size: .45em; color: var(--muted); font-weight: 600; }
+.ch-k { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.ch-t { display: grid; gap: 4px; min-width: 0; } .ch-t h2 { margin: 0; font-size: 16px; line-height: 1.3; } .ch-t p { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
 .ch-t .r { display: flex; flex-wrap: wrap; gap: 0 16px; } .ch-t .r a.pf { min-height: 44px; display: inline-flex; align-items: center; }`;
 
 /**
@@ -308,7 +303,7 @@ export function inProductHtml(items: InProduct[] = inProductItems()): string {
   return `<details class="fold cinp" id="in-product"><summary>${esc("Claude in the product today: five places, each with its record")}</summary><ul>${items.map((x) => `<li id="inp-${x.id}" data-rec="${esc(x.href.replace(REPO_BLOB, ""))}"><b>${esc(x.title)}</b><span>${esc(x.line)}</span><span class="g"><span class="pill">${esc(x.label)}</span>${link(x.href.replace(REPO_BLOB, ""), x.link)}</span></li>`).join("")}</ul></details>`;
 }
 export const IN_PRODUCT_CSS = `.cinp ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
-.cinp li { display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--sunken); min-width: 0; font-size: 14.5px; }
+.cinp li { display: grid; gap: 4px; align-content: start; padding: 12px; border-radius: 14px; background: var(--sunken); min-width: 0; font-size: 14px; }
 .cinp li > span { color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; } .cinp .g { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .cinp .g a.pf { min-height: 44px; display: inline-flex; align-items: center; }`;
 

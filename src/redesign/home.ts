@@ -1,125 +1,50 @@
-// Home (13 Dec 2026, the owner after his reference video: "keep the globe; after it the page scrolls clean and rich;
-// remove the old stuff"):
-//   1. The hero, as it was: Purser Cloud for companies, "AI agents spend. You sign off.", the idea, three figures from
-//      the evidence wall, Try it, the film and the pilot, the finalist line, post-quantum; the globe beside it.
-//   2. The story (./homeStory.ts): 01 the run, 02 the passport, 03 one cent, each with a live panel read from its record;
-//      then the three numbers, large.
-//   3. Agent to agent, small, as an extra (./agentToAgent.ts); a line with Ask Purser, the design-partner link and the
-//      judge tour's start.
-//   4. The pilot's invitation (src/ui/siteFlow.ts), then the footer with "What's real?" and "What is not finished".
-// Cut on 13 Dec 2026, each still on the site: the integrations band (/docs and the hub), "Works where your AI already
-// works" (Purser Cloud's /connect-ai), the four agents' tiles (/agents, /try/negotiate), the proof row (/proof) and the
-// judge tour's map (its bar still runs from /judge). Every id, amount and date is read from the run records.
+// Home (21 Dec 2026, the owner's banknote design; the mock he approved). The page, in order:
+//   1. The headline, one button, and the live demo: one real payment inside its seal (./homeDemo.ts).
+//   2. The night band: the limit, and what Purser does with four invoices.
+//   3. Two signatures, one payment: what the seal is made of.
+//   4. The note every approval leaves; after the demo, the visitor's own.
+//   5. The night band again: every attack of the red team's newest run, by name (./redTeamRecord.ts).
+//   6. The engraved globe: every country Purser has a payment rule for (../ui/engravedGlobe.ts, src/payouts/routes.ts).
+//   7. One invoice of a recorded run, and what each agent did with it, to T:0 (./oneInvoice.ts).
+//   8. What it is built on: Airwallex, Alta, Visa and T:0, each a scene with one line from its record (./builtOnRows.ts,
+//      ../ui/railScenes.ts), and Claude; then all it connects to, each with how far it is (./connectionsPage.ts).
+//   9. Whose invoices they are, and who answers.
+//  10. The way on: the visitor's own invoices.
+// Each statement on the page is one the code or docs/privacy backs today (test/home-story.test.ts reads the sources).
 
-import { AWARD_LINE, PRESS_PATH } from "./awards.js";
-import { HOME_PREMIUM_CSS } from "../ui/premium.js";
+import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { FILM_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, HOME_PARTNER_HREF, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, CLOSING, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
 import { metalStory, REPO_BLOB } from "./metalStory.js";
-import { heroDemoFacts } from "./heroDemo.js";
 import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js";
-import { esc, icon, MAIN_RUN_REAL, page, TRY_URL } from "./ui.js";
+import { esc, page } from "./ui.js";
 import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
-import { PURSER_CLOUD_URL } from "../ui/more.js";
+import { PILOT_LABEL, PILOT_PATH } from "../ui/more.js";
+import { PILOT_REPLY_WORKING_DAYS, pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
-import { TOUR_ID, TOUR_START_HREF } from "./tour.js";
-import { HERO_WAVE_CSS, HERO_WAVE_HTML, HERO_WAVE_JS, heroStatsHtml, WORKFLOW_RECORD } from "./heroWave.js";
-import { A2A_HOME_CSS, a2aHomeHtml } from "./agentToAgent.js";
-import { STORY_CSS, storyFacts, storyHtml } from "./homeStory.js";
+import { TOUR_ID } from "./tour.js";
+import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
+import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
+import { MOVING_CSS, motionTag } from "../ui/sealMotion.js";
+import { plateTag } from "../ui/plate.js";
+import { GLOBE_COPY, GLOBE_CSS, globeHtml, globeJs } from "../ui/engravedGlobe.js";
+import { PRIVACY_CONTACT, SECURITY_CONTACT } from "./privacy.js";
+import { redTeamRun, type RedTeamRun } from "./redTeamRecord.js";
+import { builtOnRows } from "./builtOnRows.js";
+import { CONNECTS_CSS, connectsHtml } from "./connectionsPage.js";
+import { ONE_INVOICE_CSS, oneInvoiceHtml } from "./oneInvoice.js";
+import { RAILS_CSS, T0_ZERO_CSS, railSceneHtml, railsTag, t0Name } from "../ui/railScenes.js";
+import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { webMcpJs } from "./webMcp.js";
-
-/** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
-export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
-
-const CSS = `/* Home, 13 Dec 2026: the hero, the story, agent to agent; on an 8 px grid, 1120 px wide, neutral greys and one accent; one heading per part. */
-main.ent .wrap { max-width: 1120px; }
-main.ent section { padding: 104px 0; }
-main.ent section + section { border-top: 0; background-image: linear-gradient(90deg, transparent, var(--border) 18%, var(--border) 82%, transparent); background-size: 100% 1px; background-repeat: no-repeat; }
-.eyebrow { margin: 0 0 14px; font: 600 12.5px/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
-.eyebrow:not(.cloud)::before { content: ""; display: inline-block; width: 22px; height: 1px; margin-right: 12px; vertical-align: .3em; background: linear-gradient(90deg, transparent, currentColor); }
-.e-cen .eyebrow:not(.cloud)::after { content: ""; display: inline-block; width: 22px; height: 1px; margin-left: 12px; vertical-align: .3em; background: linear-gradient(90deg, currentColor, transparent); }
-.e-h { margin: 0; font-size: clamp(30px, 3.6vw, 48px); line-height: 1.06; font-weight: 760; letter-spacing: -.035em; max-width: 20em; background: linear-gradient(180deg, var(--text) 40%, color-mix(in srgb, var(--text) 74%, var(--bg))) 0 0 / 100% 1.06em repeat-y; -webkit-background-clip: text; background-clip: text; color: transparent; }
-.e-sub { margin: 14px 0 0; font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 36em; }
-.e-cen { text-align: center; } .e-cen .e-h, .e-cen .e-sub { margin-left: auto; margin-right: auto; }
-.btn.big { height: 54px; font-size: 16.5px; padding: 0 24px; gap: 8px; }
-.btn.ghost:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-line)); }
-
-/* 1. The hero (11 Dec 2026, the owner: "take the example away; the demo and /try show what happens; it is our business
-   card"): the words, three figures and three buttons on the left; the network over a dotted Earth on the right
-   (src/ui/netGlobe.ts, mounted by src/redesign/heroWave.ts). */
-main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hidden; }
-/* The product card in a frame of its own: a pane of glass, lit from below. */
-.e-hero .wrap { position: relative; display: grid; gap: 40px; align-items: center; }
-.e-hero .wf { width: 100%; max-width: 500px; justify-self: center; }
-@media (min-width: 1040px) { .e-hero .wrap { grid-template-columns: minmax(0, 660px); } main.ent section.e-hero { padding: 72px 0 96px; min-height: min(88vh, 860px); display: flex; align-items: center; } main.ent section.e-hero > .wrap { width: 100%; } }
-.e-biz { align-items: center; } .e-partner a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
-.e-hero p.cloud { margin: 0 0 22px; display: inline-flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; box-shadow: none; font: 500 13px/1.3 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; color: var(--muted); }
-.e-hero p.cloud::before { content: ""; width: 28px; height: 1px; border-radius: 0; background: linear-gradient(90deg, transparent, var(--accent)); box-shadow: none; }
-.e-hero p.pqline { margin: 14px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); } .e-hero p.pqline svg { color: var(--accent); flex: none; }
-.e-hero .h-hero { font-size: clamp(42px, 5.6vw, 64px); line-height: 1.06; letter-spacing: -.04em; font-weight: 790; } .e-hero .h-hero span { display: block; padding-bottom: .1em; margin-bottom: -.06em; }
-@media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
-.e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
-.e-hero p.finalist a { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; } /* a 44 px tap target (pages check) */
-/* A fact, not an endorsement (30 Nov, the owner): plain text, no logo. */
-.e-hero p.finalist { margin: 18px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); letter-spacing: .01em; }
-.e-tourgo { margin-top: 28px; }
-/* 13 Dec 2026 (the owner: the silk behind the globe): the strands run through the hero; a soft shade of the ground under
-   the words keeps them easy to read where a strand crosses. */
-.e-hero .copy { position: relative; }
-.e-hero .copy::before { content: ""; position: absolute; inset: -90px -140px -70px -160px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 78%, transparent), color-mix(in srgb, var(--bg) 40%, transparent) 60%, transparent); }
-/* The hierarchy (Max, 21 Nov): Try the one primary, the film the clear secondary, Pilot a quiet text link. */
-.ctas .btn.pilot { background: none; border-color: transparent; box-shadow: none; padding: 0 10px; color: var(--muted); }
-.ctas .btn.pilot:hover { color: var(--text); border-color: transparent; transform: none; }
-.ctas .btn.pilot .i { transition: transform .2s ease; } .ctas .btn.pilot:hover .i { transform: translateX(3px); }
-.ctas { margin: 32px 0 0; display: flex; flex-wrap: wrap; gap: 12px; }
-.reassure { margin: 16px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--muted); }
-.reassure .i { color: var(--ok); }
-@media (prefers-reduced-motion: no-preference) {
-  .e-hero .copy > * { animation: h-up .7s cubic-bezier(.2, .7, .2, 1) both; }
-  .e-hero .copy > :nth-child(2) { animation-delay: .06s; } .e-hero .copy > :nth-child(3) { animation-delay: .12s; } .e-hero .copy > :nth-child(4) { animation-delay: .18s; } .e-hero .copy > :nth-child(5) { animation-delay: .24s; } .e-hero .copy > :nth-child(6) { animation-delay: .3s; }
-  .e-hero .wf { animation: h-card 1s cubic-bezier(.2, .7, .2, 1) .1s both; }
-}
-@keyframes h-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes h-card { from { opacity: 0; transform: translateY(24px) scale(.98); } to { opacity: 1; transform: none; } }
-.hf-note { margin: 12px 0 0; font-size: 13.5px; color: var(--faint); }
-.hf-note a { color: var(--accent); display: inline-flex; align-items: center; min-height: 44px; }
-
-.st-end { padding: 8px 0 0; }
-.st-more { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; font-size: 14.5px; color: var(--muted); }
-.st-more p { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
-.st-more a { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
-.st-more a:hover { text-decoration: underline; text-underline-offset: 3px; }
-
-@media (max-width: 640px) {
-  main.ent section { padding: 64px 0; } main.ent section.e-hero { padding: 22px 0 48px; }
-  /* A phone (Max, 21 Nov): a compact hero, Try large, the other two small side by side, the Workflow card early. */
-  .e-hero .wrap { gap: 28px; }
-  .e-hero p.cloud { margin-bottom: 14px; padding: 5px 11px; font-size: 11px; letter-spacing: .14em; }
-  .e-hero .h-hero { font-size: clamp(34px, 9.6vw, 40px); }
-  .e-hero .what { margin: 14px 0 0; font-size: 16px; line-height: 1.45; }
-  ul.hstats { margin-top: 16px; } ul.hstats b { font-size: 24px; }
-  .ctas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 18px; }
-  .ctas .btn { width: 100%; justify-content: center; }
-  .ctas .btn.primary { grid-column: 1 / -1; }
-  .ctas .btn.ghost { height: 44px; min-height: 44px; padding: 0 10px; font-size: 14.5px; gap: 6px; }
-  main.ent .e-hero .ctas .btn.ghost { min-height: 44px; }
-  .reassure { margin-top: 12px; font-size: 13.5px; }
-  .e-sub { font-size: 16.5px; }
-  .e-hero::before { inset: -10% -40% auto 20%; height: 60%; opacity: .7; }
-  .e-more .btn { flex: 1 1 100%; justify-content: center; min-width: 0; max-width: 100%; white-space: normal; height: auto; min-height: 54px; padding-top: 12px; padding-bottom: 12px; text-align: center; line-height: 1.25; }
-}
-
-`;
 
 /**
  * Home is served at "/" too (worker/src/core.ts). The CFO's viewer link opens "/" with its key after the "#" (never sent
  * to a server), and a device that opened it keeps the key (kit11.view, as src/dashboard/page.html stores it): either
  * goes on to the dashboard, "#" and all, by the same patterns the dashboard reads. The key leaves this page's address at
- * once, as it does on the dashboard. A guest stays on Home, and the Home tab (/home) is always Home.
+ * once, as it does on the dashboard. A guest stays on Home, and /home is always Home.
  */
 export const CFO_FORWARD_JS = `
 (function () {
@@ -132,15 +57,6 @@ export const CFO_FORWARD_JS = `
     if (h) try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
     location.replace("./?dashboard" + h);
   } catch (e) {}
-})();`;
-
-const JS = `${CFO_FORWARD_JS}
-(function () {
-  // "What's real?" (the card's note) opens the footer's fold of the same name.
-  var real = document.getElementById("real");
-  var open = function () { if (real) real.open = true; };
-  if (location.hash === "#real") open();
-  document.querySelectorAll("[data-real]").forEach(function (a) { a.addEventListener("click", open); });
 })();`;
 
 /**
@@ -156,56 +72,193 @@ export function whyCompanyHtml(): string {
 </div></section>`;
 }
 
-/** The heading's markup: HERO's two sentences, each its own line (A10: the break comes after "spend.", never mid-sentence). */
-export function homeHeadingHtml(): string {
-  const [first, ...rest] = HERO.split(/(?<=\.)\s+/);
-  return `<h1 class="h-hero"><span>${esc(first!)}</span> <span>${esc(rest.join(" "))}</span></h1>`;
-}
-/**
- * The idea in one sentence (15 Nov, Founder's and Judges' Choice: one sharp idea, understood in 10 seconds). The same
- * sentence opens the README (test/first-screen.test.ts holds the two equal).
- */
+/** The heading's markup: HERO, the owner's one constant (src/config/brand.ts); it wraps where the width asks. */
+export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
+/** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
 export const HOME_SUB = IDEA;
-/**
- * The one sentence under the heading, on every screen (30 Nov, the owner, on phones; 2 Dec, site audit: on a wide screen
- * too, the clearer sentence, and it says test money above the fold). HOME_SUB stays the README's opening sentence.
- */
-// 11 Dec 2026 (the owner: "take Test money only out of the description"): test money is said on the cent's tile and in the
-// footer's "What's real?".
-export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID.";
-/**
- * The hackathon line under the buttons. 30 Nov (the owner): "Finalist", said as it is. 15 Dec 2026: Airwallex announced
- * the winners and Purser won three awards; the line is now read from the committed record of that announcement
- * (./awards.ts, docs/evidence/airwallex-hackathon-2026.json) and links to /press. Words only: no logo, no endorsement.
- */
-export const FINALIST_LINE = AWARD_LINE;
+/** Why, in two sentences, with both limits of the claim: above the limit, and the exact amount. */
+export const HOME_LEAD = "AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount with Face ID.";
+export const HOME_CTA = PILOT_LABEL;
+/** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
+const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
+export const AWARD_WORDS = `${COUNT_WORDS[AWARDS.awards.length] ?? `${AWARDS.awards.length} awards`} at the ${AWARDS.event}`;
 /** Home's <title> (30 Nov, the owner: descriptive), and its link preview's. */
 export const HOME_TITLE = "Purser · AI agents pay supplier invoices, the CFO signs above their limit";
-/** Purser Cloud first (the owner, 20 Nov); 21 Nov (Max: "it's for companies in general"), not only finance teams; the
- * owner's concept (21 Nov): "PURSER CLOUD · FOR COMPANIES", in capitals by its style. */
-// 11 Dec 2026 (the owner: "agentic banking and post-quantum must be clearly in it"; then: "not a blue tag over the
-// title"): what Purser is, said first, as plain small type; post-quantum has its own line under the buttons (PQ_LINE).
-/** The post-quantum line under the buttons: what /v1/engine/passkey/pq/start enforces (cloud/src/engine/routes.ts): once
- * a company binds an ML-DSA-65 key, every approval needs both signatures over the same terms. */
-export const PQ_LINE = "Post-quantum ready: bind an ML-DSA-65 key and every approval needs it as well as Face ID.";
-export const CLOUD_EYEBROW = "Agentic banking for companies";
-/**
- * The hero's three buttons (the owner's concept, 21 Nov: "clear Try / Demo / Pilot actions"): the hands-on demo
- * (TRY_URL, the one primary), the film, and the three steps to a pilot on this page. The judge tour's button
- * (src/redesign/tour.ts) moved to the judge tour's own part, under its map.
- */
-export const TOUR_BUTTON = "Start the judge tour";
-export const START = "Try it";
-export const WATCH_BUTTON = "Watch the demo";
-export const PILOT_CTA = "Start a pilot";
-/** "What is not finished" (review, 21 Nov), in Home's footer: /security's own list. */
+/** "What is not finished" (review, 21 Nov), in the footer: /security's own list. */
 export const NOT_FINISHED = ["security#not-finished", "What is not finished"] as const;
-// Site audit, 20 Nov (finding 6.3): a short sandbox disclosure beside the buttons.
-export const SANDBOX_NOTE = "Sandbox demo: test money, no real settlement.";
-/** The line under the buttons, with /try/sign in the bundle or not (both keys kept for the callers). */
-export const REASSURE = { sign: SANDBOX_NOTE, world: SANDBOX_NOTE } as const;
-/** The link in the card's note: it opens the footer's fold of the same name. */
-export const WHATS_REAL = "What's real?";
+
+/** The page's sections, every word in one place. */
+export const HOME_COPY = {
+  how: { head: "You set one number. Purser does the rest.", lead: "Move the limit and see who decides. Below it, Purser pays. Above it, it asks you. If something is off, nobody gets paid.",
+    /** Each part of it is on /security, with where it is shown to hold (the stop: POST /v1/engine/emergency-stop, src/policy/emergencyStop.ts). */
+    wrong: "And if something goes wrong? Nothing above your limit moves without your signature, every step is written down, and you can stop all payments at once.", more: "How that holds" },
+  two: { head: "Two signatures. One payment.", lead: "Each pattern is drawn from the payment's own fingerprint: the amount, the account, the date. Another cent gives another pattern.",
+    parts: [
+      { sig: "passkey", title: "Face ID", text: "You sign this exact amount, account and date." },
+      { sig: "pq", title: "A post-quantum key", text: "A second signature, built to withstand quantum computers. On devices that support it." },
+      { sig: "passkey,pq", title: "Sealed", text: "Change a cent and neither signature fits any more." },
+    ] },
+  note: { head: "Every approval leaves a note.", lead: "Who gets paid, how much, and that you signed it. Send it to your accountant, print it, or check it yourself. Nobody has to take our word for it.", check: "Check a note",
+    example: "An example, for the demo's invoice. Sign it at the top of this page and this note becomes yours.", yours: "This one is yours, drawn from the payment you just signed in the demo.",
+    /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment", save: "Save as a picture", print: "Print it", proof: "Save its proof file" },
+  data: { head: "Your invoices stay yours.", rows: [
+    { title: "Claude reads them, to find the supplier, amount and account", text: "At Anthropic, in the US: deleted within 30 days, with few exceptions. Switch it off, and Purser reads alone." },
+    { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
+    { title: "No bank connection to try it", text: "Purser never pays a real account in the sandbox. It shows you what it would have done." },
+  ], more: "What is kept, where, and for how long" },
+  attacks: { lead: "Fake invoices, a swapped bank account, a stolen phone, a changed amount. We attack Purser ourselves and publish every try.", by: "in our own tests. No outside firm has tested Purser yet.", stopped: "Stopped", prev: "Previous attack", next: "Next attack", list: "The seals, one for each attack" },
+  built: { head: "Built on names you know." },
+  // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
+  who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
+} as const;
+
+/** The three seals of "Two signatures": the same payment, drawn with one signature, the other, and both. */
+const twoHtml = () => {
+  const T = HOME_COPY.two, words = { passkey: "The passkey's part of the seal", pq: "The post-quantum key's part of the seal", "passkey,pq": "The whole seal: both parts together" } as const;
+  return `<section class="part" id="signatures" aria-labelledby="h-two"><div class="wrap"><h2 id="h-two">${esc(T.head)}</h2><p class="lead">${esc(T.lead)}</p>
+<div class="sum">${T.parts.map((p, i) => `${i ? `<span class="op" aria-hidden="true">${i === 1 ? "+" : "="}</span>` : ""}<div><div class="ring" role="img" aria-label="${esc(words[p.sig])}" data-purser-seal data-terms-sha256="${SAMPLE_SHA256}" data-state="signed" data-signatures="${p.sig}"></div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join("")}</div></div></section>`;
+};
+/** The note's fields for the demo's invoice, before anyone signed it: said on the note itself. */
+export const EXAMPLE_NOTE = { sha: SAMPLE_SHA256, signatures: "passkey,pq", amount: euros(SIGNED.cents), payee: SIGNED.vendor, invoice: SIGNED.no, due: SIGNED.dueLong, account: "", at: HOME_COPY.note.unsigned } as const;
+const noteHtml = () => {
+  const N = HOME_COPY.note;
+  return `<section class="part" id="note" aria-labelledby="h-note"><div class="wrap"><div class="nt"><h2 id="h-note">${esc(N.head)}</h2><div><p class="lead">${esc(N.lead)}</p><a class="btn" href="/verify">${esc(N.check)}</a></div></div>
+<div class="purser-note" id="h-paper"></div>
+<div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><button type="button" class="nt-stop" id="h-note-stop" data-pause="${esc(GLOBE_COPY.pause)}" data-play="${esc(GLOBE_COPY.play)}" hidden>${esc(GLOBE_COPY.pause)}</button><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
+};
+const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "", rec = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"${rec ? ` data-rec="${rec}"` : ""}><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
+const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
+export function whoHtml(): string {
+  const W = HOME_COPY.who;
+  return linesHtml("who", W.head, [
+    { title: W.person, html: `${esc(W.personText)} <a href="/business#pilot">Ask here</a>. About your data: ${mail(PRIVACY_CONTACT)}. A security problem: ${mail(SECURITY_CONTACT)}.` },
+    { title: W.open, html: `${esc(W.openText)} <a href="/status">Status</a>, <a href="/security">Security</a>, <a href="/security#not-finished">What isn't finished</a>.` },
+  ], "", "src/business/pilotRequest.ts");
+}
+
+/** The longest of some texts: it holds the room for all of them. */
+const longest = (all: readonly string[]): string => all.reduce((a, b) => (b.length > a.length ? b : a), "");
+/** The attacks: one broken seal each on the canvas; the same names stand as a list under it, open without a script too. */
+export function attacksHtml(r: RedTeamRun = redTeamRun()): string {
+  const A = HOME_COPY.attacks, a0 = r.attacks[r.first]!, arrow = (id: string, label: string, d: string) => `<button type="button" id="${id}" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  return `<section class="night" id="security" aria-labelledby="h-att" data-rec="${esc(r.file)}"><div class="wrap"><div class="att"><div><h2 id="h-att">${r.all ? `${r.run} attacks. <br>All stopped.` : `${r.stopped} of ${r.run} attacks stopped.`}</h2><p>${esc(A.lead)}</p><p class="att-by">Run on ${esc(r.day)}, ${esc(A.by)}</p></div>
+<div class="att-pic" id="h-att-pic"><canvas id="h-att-cv" tabindex="0" role="slider" aria-label="${esc(A.list)}" aria-valuemin="1" aria-valuemax="${r.run}" aria-valuenow="${r.first + 1}" aria-valuetext="${esc(`${a0.name}. ${A.stopped}: ${a0.why}.`)}"></canvas>
+<div class="att-say"><i class="att-room" aria-hidden="true" data-name="${esc(longest(r.attacks.map((a) => `${a.name}.`)))}" data-why="${esc(longest(r.attacks.map((a) => `${A.stopped}: ${a.why}.`)))}"></i><p id="h-att-name"><b>${esc(a0.name)}.</b> <span>${esc(`${A.stopped}: ${a0.why}.`)}</span></p><div class="att-go" id="h-att-go" hidden>${arrow("h-att-prev", A.prev, "m14.5 5-7 7 7 7")}${arrow("h-att-next", A.next, "m9.5 5 7 7-7 7")}</div></div></div></div>
+<details class="att-all"><summary class="btn">Read all ${r.run}</summary><ol id="h-att-list">${r.attacks.map((a) => `<li data-why="${esc(a.why)}">${esc(a.name)}</li>`).join("")}</ol><p><a href="${REPO_BLOB}${esc(r.page)}" target="_blank" rel="noopener">The full record, with what stopped each one</a></p></details></div></section>`;
+}
+export const builtHtml = (rows = builtOnRows()): string => `<section class="part" id="built" aria-labelledby="h-built"><div class="wrap"><h2 id="h-built">${esc(HOME_COPY.built.head)}</h2><p class="lead">${esc(AWARD_WORDS)}.</p>
+<ul class="rail">${rows.map((x) => `<li${x.scene ? "" : ' class="plain"'}>${x.scene ? railSceneHtml(x.scene) : ""}<a href="${x.href}" data-rec="${esc(x.rec)}"><b>${t0Name(esc(x.name))}</b><span>${t0Name(esc(x.proof))}</span>${x.award ? ` <em>${esc(x.award)}</em>` : ""}</a></li>`).join("")}</ul></div></section>`;
+
+export const HOME_CSS = `
+.hero { position: relative; overflow-x: clip; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
+.hero-t { position: relative; z-index: 3; padding-top: 84px; }
+.hero-t h1 { font-size: min(72px, 5vw); line-height: .98; text-wrap: balance; }
+.hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; }
+.acts { display: flex; gap: 14px; flex-wrap: wrap; }
+.award { margin: 32px 0 0; font-size: 15px; color: var(--muted); text-wrap: balance; max-width: 24em; } .award a { text-underline-offset: 3px; }
+.hero .demo { justify-self: center; width: min(806px, 56vw, max(560px, 100svh - 156px)); margin: -26px -140px 40px; }
+/* Between the two widths the seal stands against the right side of the window, so its right half stays inside when it parts. */
+@media (min-width: 1181px) and (max-width: 1439px) { .hero .demo { justify-self: end; margin-right: calc(24px - max(40px, (100vw - 1240px) / 2)); } }
+.night { background: var(--night); color: var(--on-night); padding: 120px 0 128px; }
+.home h2 { font-size: 68px; line-height: .96; max-width: 13em; }
+.home .lead { max-width: 33em; margin-top: 24px; }
+.night .lead { color: var(--night-soft); margin-bottom: 54px; }
+.wrong { margin: 34px 0 0; max-width: 46em; color: var(--night-soft); } .wrong a { color: var(--on-night); text-underline-offset: 4px; white-space: nowrap; }
+.part { padding: 136px 0 0; }
+.sum { display: grid; grid-template-columns: 1fr 46px 1fr 46px 1fr; margin-top: 64px; }
+.sum .op { font: 300 60px/1 var(--font); text-align: center; color: var(--muted); align-self: start; margin-top: calc(13.5vw - 30px); }
+.sum h3 { font-size: 23px; margin-top: 16px; text-align: center; } .sum p { color: var(--muted); text-align: center; font-size: 17px; max-width: 19em; margin: 6px auto 0; }
+@media (min-width: 1320px) { .sum .op { margin-top: 155px; } }
+.nt { display: grid; grid-template-columns: 7fr 5fr; gap: 20px 60px; align-items: end; margin-bottom: 52px; }
+.nt .lead { margin: 0 0 20px; font-size: 20px; }
+.part .purser-note { box-shadow: 0 1px 0 var(--line), 0 34px 60px -34px rgba(11, 28, 44, .45); }
+.nt-foot { display: flex; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; margin-top: 34px; font-size: 16px; color: var(--muted); } .nt-foot p { margin: 0 auto 0 0; }
+.nt-acts { display: contents; } .nt-acts[hidden] { display: none; }
+.nt-stop, .nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.nt-stop[hidden], .nt-acts button[hidden] { display: none; }
+#note { padding-bottom: 136px; }
+.att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
+.att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
+#h-att-cv { width: 100%; aspect-ratio: 9 / ${Math.ceil(redTeamRun().run / 9)}; display: block; cursor: crosshair; border-radius: 12px; } .att-say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; align-items: start; margin-top: 18px; } .att #h-att-name { font-size: 18px; margin: 0; max-width: none; } #h-att-name b { display: block; color: var(--on-night); font-size: 20px; font-weight: 640; }
+/* The room the longest name and the longest reason take at this width, so that nothing moves from one attack to the next: the text lies over it. */
+.att-room, .att #h-att-name { grid-area: 1 / 1; } .att-room { visibility: hidden; font-style: normal; font-size: 18px; line-height: 1.45; } .att-room::before, .att-room::after { display: block; content: attr(data-why); } .att-room::before { content: attr(data-name); font-size: 20px; font-weight: 640; }
+.att-go { grid-area: 1 / 2; display: flex; gap: 8px; } .att-go[hidden] { display: none; } .att-go button { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--night-soft); border-radius: 12px; background: none; color: var(--on-night); cursor: pointer; } .att-go button:hover { border-color: var(--on-night); } .att-go svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The button stands under the words on the left. Where they are as tall as the wall, they keep room for it. */
+.att-all { position: relative; margin-top: -58px; } @media (min-width: 821px) and (max-width: 1240px) { .att { grid-template-columns: 6fr 7fr; gap: 48px; } .att > div:first-child { padding-bottom: 82px; } } @media (min-width: 821px) and (max-width: 959px) { .att h2 { font-size: 52px; } } .att-all summary { list-style: none; color: var(--on-night); } .att-all summary::-webkit-details-marker { display: none; }
+.att-all ol { columns: 3; column-gap: 48px; margin: 40px 0 0; padding: 0 0 0 1.9em; font-size: 16px; line-height: 1.45; color: var(--night-soft); } .att-all li { break-inside: avoid; padding: 0 0 14px 4px; } .att-all a { color: var(--on-night); }
+.night :focus-visible { outline-color: var(--on-night); }
+.lines { display: grid; grid-template-columns: 5fr 7fr; gap: 60px; position: relative; margin-top: 136px; padding-top: 104px; }
+.lines::before { content: ""; position: absolute; top: 0; left: var(--gut); right: var(--gut); border-top: 2px solid var(--text); }
+.lines + .lines { margin-top: 74px; } .lines:last-child { margin-bottom: 128px; }
+.home .lines h2 { font-size: 60px; }
+.lines dl { margin: 0; } .lines dt { font-weight: 700; font-size: 23px; line-height: 1.3; letter-spacing: -.02em; } .lines dd { margin: 4px 0 30px; color: var(--muted); max-width: 34em; }
+.lines a { color: var(--text); text-underline-offset: 3px; }
+@media (max-width: 1080px) {
+  .acts { gap: 10px; } .acts .btn { padding: 0 15px; font-size: 16px; }
+}
+/* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */
+@media (max-width: 1180px) {
+  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
+  .hero-t { display: contents; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .award { order: 5; margin: 26px 0 0; }
+}
+/* A phone with its browser bars out. */
+@media (max-width: 1180px) and (max-height: 760px) { .hero-t h1 { font-size: min(31px, 8.6vw); padding-top: 0; } .hero .demo { width: min(532px, 100vw - 20px, max(280px, 100svh - 304px)); } .hero .go { margin-top: 8px; } .hero .d-note { margin-top: 8px; line-height: 1.32; } }
+@media (max-width: 820px) {
+  .night { padding: 72px 0; } .home h2, .home .lines h2 { font-size: 43px; } .home .lead { font-size: 18px; margin-top: 16px; } .night .lead { margin-bottom: 30px; }
+  .part { padding-top: 76px; }
+  /* One seal, the whole one, and what its colours stand for; the same words as on a wide screen. */
+  .sum { grid-template-columns: minmax(0, 1fr); margin-top: 28px; } .sum .op, .sum > div:not(:last-child) .ring { display: none; } .sum > div:last-child { display: contents; } .sum .ring { order: -1; width: 82%; margin: 0 auto 20px; }
+  .sum h3 { text-align: left; margin-top: 18px; font-size: 21px; } .sum p { text-align: left; max-width: none; margin: 2px 0 0; } .sum > div:not(:last-child) h3::before { content: ""; display: inline-block; vertical-align: .16em; width: 34px; height: 9px; margin-right: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--k)); } .sum > div:first-child { --k: #1f3fd6, #7429cf, #cc1f73; } .sum > div:nth-of-type(2) { --k: #007f78, #0e8fb3, #1f3fd6; }
+  :root[data-theme="dark"] .sum > div:first-child { --k: #7d95ff, #b184ff, #ff6fb0; } :root[data-theme="dark"] .sum > div:nth-of-type(2) { --k: #2fd0c0, #4cc4ee, #7d95ff; }
+  #note { padding-bottom: 76px; } .att { grid-template-columns: minmax(0, 1fr); gap: 40px; } .att p { font-size: 18px; margin-top: 16px; } .att .att-by { font-size: 16px; } .att-say { grid-template-columns: minmax(0, 1fr); gap: 14px; } .att-go { grid-area: 1 / 1; } .att-room, .att #h-att-name { grid-area: 2 / 1; font-size: 17px; } #h-att-name b, .att-room::before { font-size: 18px; } .att-all { margin-top: 26px; } .att-all ol { columns: 1; }
+  .nt { grid-template-columns: 1fr; margin-bottom: 30px; } .nt-foot { margin-top: 22px; } .nt-foot p { flex-basis: 100%; }
+  .lines { grid-template-columns: 1fr; gap: 28px; margin-top: 76px; padding-top: 56px; } .lines + .lines { margin-top: 26px; } .lines:last-child { margin-bottom: 60px; }
+}
+`;
+
+/** "Built on": each name under its scene, two by two; Claude, which keeps no record of a payment, as a line below them. */
+const RAIL_ROWS_CSS = `
+.rail { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 64px; }
+.rail a { display: block; padding: 0 0 28px; text-decoration: none; color: inherit; }
+.rail b { font-size: 38px; font-stretch: 108%; font-weight: 720 !important; letter-spacing: -.035em; line-height: 1.1; } .rail a:hover b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.rail a > span { display: block; max-width: 29em; margin-top: 10px; color: var(--muted); font-size: 18px; line-height: 1.45; } .rail em { display: block; font-style: normal; font-weight: 640; margin-top: 10px; }
+.rail .plain { grid-column: 1 / -1; border-top: 2px solid var(--text); } .rail .plain a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 64px; align-items: baseline; padding: 30px 0 0; }
+@media (max-width: 820px) { .rail { grid-template-columns: minmax(0, 1fr); margin-top: 20px; gap: 18px; } .rail b { font-size: 30px; } .rail .plain a { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; } }
+`;
+
+/** Home's seals and its note: the example's, then the visitor's own once the demo's payment is signed. */
+const NOTE_JS = `(() => {
+  const N = ${JSON.stringify({ example: HOME_COPY.note.example, yours: HOME_COPY.note.yours })}, EX = ${JSON.stringify(EXAMPLE_NOTE)}, by = (id) => document.getElementById(id);
+  const paper = by("h-paper"), say = by("h-note-say"), acts = by("h-note-acts"), proofBtn = by("h-note-proof"); let own = null, note = null;
+  const late = (el, fn) => { if (typeof IntersectionObserver !== "function") { fn(); return; } const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin: "600px" }); o.observe(el); };
+  const fields = () => (own ? { ...EX, sha: own.sha, signatures: own.signatures, account: own.account, at: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(own.proof && own.proof.made_at || own.at)) } : EX);
+  late(paper, () => { note = PurserSeal.note(paper, fields()); });
+  late(by("signatures"), () => PurserSeal.slots(by("signatures")));
+  addEventListener(${JSON.stringify(DEMO_SIGNED_EVENT)}, (e) => { own = e.detail; say.textContent = own ? N.yours : N.example; acts.hidden = !own; proofBtn.hidden = !(own && own.proof); if (note) note.set(fields()); });
+  const save = (blob, name) => { const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
+  by("h-note-png").addEventListener("click", async () => { if (!note) return; const b = await note.png(); if (b) save(b, "purser-note.png"); });
+  by("h-note-print").addEventListener("click", () => { if (note) note.print(); });
+  proofBtn.addEventListener("click", () => { if (own && own.proof) save(new Blob([JSON.stringify(own.proof, null, 2)], { type: "application/json" }), "purser-proof.json"); });
+  // The attacks: each seal is drawn from the SHA-256 of the attack's name in the list below it.
+  const cv = by("h-att-cv"), rows = [...by("h-att-list").children], names = rows.map((x) => x.textContent), said = by("h-att-name"), arrows = by("h-att-go");
+  if (window.crypto && crypto.subtle) late(by("security"), async () => {
+    const enc = new TextEncoder(), shas = await Promise.all(names.map(async (n) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(n)))].map((b) => b.toString(16).padStart(2, "0")).join("")));
+    const wall = PurserSeal.broken(cv, shas); let i = 0;
+    const go = (n) => { if (n < 0 || n >= names.length) return; i = n; wall.hot(n); const why = ${JSON.stringify(`${HOME_COPY.attacks.stopped}: `)} + rows[n].dataset.why + "."; said.firstChild.textContent = names[n] + "."; said.lastChild.textContent = why; cv.setAttribute("aria-valuenow", n + 1); cv.setAttribute("aria-valuetext", names[n] + ". " + why); };
+    go(cv.getAttribute("aria-valuenow") - 1); arrows.hidden = false;
+    for (const [id, by1] of [["h-att-prev", -1], ["h-att-next", 1]]) by(id).addEventListener("click", () => { said.setAttribute("aria-live", "polite"); go((i + by1 + names.length) % names.length); });
+    // The arrows are heard through the words; the wall itself, a slider, says its own.
+    cv.addEventListener("focus", () => said.setAttribute("aria-live", "off"));
+    const point = (e) => { const b = cv.getBoundingClientRect(), n = wall.at((e.clientX - b.left) * cv.clientWidth / b.width, (e.clientY - b.top) * cv.clientHeight / b.height); if (n >= 0 && n !== i) go(n); };
+    cv.addEventListener("pointermove", point); cv.addEventListener("pointerdown", point);
+    cv.addEventListener("keydown", (e) => { const n = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: Math.min(i + 9, names.length - 1), ArrowUp: Math.max(i - 9, 0), Home: 0, End: names.length - 1 }[e.key]; if (n === undefined) return; e.preventDefault(); go(n); });
+  });
+  const band = by("end-band"); if (band) late(band, () => PurserSeal.detail(band, EX.sha));
+})();`;
+
+/** The hub of every connection Purser has, each labelled, with a quickstart (docs/integrations/README.md); in Home's footer. */
+export const CONNECT_HUB_DOC = "docs/integrations/README.md", CONNECT_HUB_LABEL = "Connect to anything";
 
 export interface ProofRow { partner: "Airwallex" | "Alta" | "Visa"; title: string; text: string; icon: string; id: string; full: string; href: string; external: boolean; /** The record the row is read from. */ rec: string; /** Airwallex's row: the declined charge and the card's limit, as the record holds them. */ charge?: { currency: string; amount: string; limit: string } }
 
@@ -247,36 +300,6 @@ export function proofTiles(rows: ProofRow[] = proofRows(), mf: MoneyFlowFacts | 
   if (v) out.push({ cls: "p-visa", key: "Visa", icon: "credit-card", value: "Reused", text: "a credential used twice: refused before any Airwallex call.", tag: "sandbox", href: v.href, id: v.id, rec: v.rec });
   return out;
 }
-/**
- * How to start (Max, 21 Nov: "'Try a pilot': what a long, boring page… The steps need to be prettier; it's the small
- * details"): three steps, an icon and one line each, one link each (the pilot adds the design-partner link). As Purser
- * Cloud works today (cloud/src/console.ts, docs/cloud.md): /try makes a test company that the sweep deletes after 24 hours
- * (cloud/src/try/sweep.ts); "Try as guest" opens the demo company read only, with no passkey and no e-mail (POST
- * /v1/auth/guest); a pilot company is created by Purser (POST /v1/admin/tenants), which hands over a starter key; its
- * owner makes a passkey at #/start. The deployment runs on test money; no customer is claimed.
- */
-export const PILOT_BUTTON = "Run a pilot";
-/** Purser Cloud's console on its test-money deployment: the demo company as a guest, and a new company's first run. */
-export const CLOUD_GUEST_URL = `${PURSER_CLOUD_URL}#/guest`;
-export const CLOUD_SETUP_URL = `${PURSER_CLOUD_URL}#/start`;
-export interface StartStep { icon: string; title: string; text: string; tag: string; links: { href: string; label: string; external?: boolean }[]; pilot?: boolean }
-export const START_STEPS: readonly StartStep[] = [
-  { icon: "zap", title: "Try it now", text: "Your own test company: an agent proposes, you sign with a passkey.", tag: "2 minutes · deleted after 24 h", links: [{ href: TRY_URL, label: "Open /try" }] },
-  { icon: "layout-dashboard", title: "Explore the console", text: "Purser Cloud with its demo company, as a guest. No sign-up.", tag: "Read only", links: [{ href: CLOUD_GUEST_URL, label: "Open the console", external: true }] },
-  { icon: "rocket", title: PILOT_BUTTON, text: "We set up your company and send a starter key; you add your passkey.", tag: "Test money · no real payments yet", links: [{ href: CLOUD_SETUP_URL, label: "Have a starter key?", external: true }], pilot: true },
-];
-/**
- * The route from Home to /business (Max, 21 Nov: "a clearly visible route from Home to the commercial value
- * proposition", not only More and the footer): one button under the three steps, where the pilot is; outside the hero.
- */
-export const BUSINESS_HREF = "business";
-
-/**
- * "Ask Purser" (the owner, 20 Nov): a chat on Purser Cloud at /ask, built there; Home only links it, no chat code here.
- */
-export const ASK_URL = `${PURSER_CLOUD_URL}ask`;
-export const ASK_LABEL = "Ask Purser";
-
 /** The code, on GitHub (Home's JSON-LD names it). */
 export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents";
 /** Home's structured data: the organisation and the application, each only what is true of it. */
@@ -284,14 +307,14 @@ export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents
 export const HOME_FAQ: readonly (readonly [string, string])[] = [
   ["What is Purser?", "Agentic banking for a company's money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the agent's limit the CFO signs the exact terms with Face ID. Test money only: the Airwallex sandbox and the Alta testnet."],
   ["Can an AI agent move money on its own?", "Only within the limit the CFO sets. Above it, the payment waits for the CFO's passkey signature over the exact terms (terms_sha256); no model, agent, tool or API approves, and one cent changed after the signature is refused."],
-  ["Is Purser post-quantum?", PQ_LINE + " In hybrid mode the ledger's checkpoints are signed with Ed25519 and ML-DSA-65 (FIPS 204)."],
+  ["Is Purser post-quantum?", "In part. An approval carries two signatures over the same exact terms: the passkey's, which is still a classical one, and an ML-DSA-87 signature (FIPS 204) by a key the passkey unlocks. Purser Cloud requires both from a company's first such key on. A device that cannot make one signs with its passkey alone, and Purser says so. Audit checkpoints are signed with Ed25519 and ML-DSA-65."],
   ["Does Purser pay twice after a timeout?", "No. The payout is written as SUBMITTING before the bank is called, its request id comes from the company's key and the bill, and after an ambiguous answer Purser adopts only exactly that payout."],
   ["Which banks and rails does Purser use?", "The Airwallex sandbox and the Alta (formerly Metal) testnet, with test money only and no real settlement."],
 ];
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
-    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_SUB_PHONE, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
     { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
@@ -299,53 +322,45 @@ export function homeJsonLd(): Record<string, unknown>[] {
 }
 
 /**
- * opts.trySign: the bundle also carries /try/sign (TRY_SIGN_ENABLED); the buttons are the same either way.
- * opts.verifyUrl: /verify, once the site serves it ("" points the cent's tile at /proof).
- */
-const dayMonth = (iso: string) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(iso)) : "");
-
-/**
- * Home's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts): the facts and the payment dry run, both in the page, so
- * Home still calls no server (connect-src 'none'). Cloudflare's Agent Readiness check looks for WebMCP on Home.
+ * Home's WebMCP tools (21 Dec 2026, src/redesign/webMcp.ts): the facts and the payment dry run, both in the page: neither
+ * calls a server. Cloudflare's Agent Readiness check looks for WebMCP on Home.
  */
 export const HOME_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"] });
-export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; partnerUrl?: string; verifyUrl?: string } = {}): string {
-  const awx = awxRun(), facts = heroDemoFacts(awx);
-  const story = storyFacts();
-  const partner = opts.partnerUrl ?? HOME_PARTNER_HREF;
-  const body = `<main class="ent">
-<section class="e-hero">${HERO_WAVE_HTML}<div class="wrap">
-  <div class="copy">
-    <p class="eyebrow cloud">${esc(CLOUD_EYEBROW)}</p>
-    ${homeHeadingHtml()}
-    <p class="what">${esc(HOME_SUB_PHONE)}</p>
-    ${heroStatsHtml()}
-    <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
-    <p class="finalist"><a href="${PRESS_PATH}">${esc(FINALIST_LINE)}</a> · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a> · <a href="#real" data-real>${esc(WHATS_REAL)}</a></p>
-    <p class="pqline">${icon("shield-check", 16)}<span>${esc(PQ_LINE)}</span></p>
-  </div>
-</div></section>
-${storyHtml(story)}
-${a2aHomeHtml()}
-<div class="wrap st-end" id="${TOUR_ID}"><div class="st-more"><p>${esc("Questions first?")} <a href="${esc(ASK_URL)}" target="_blank" rel="noopener">${esc(ASK_LABEL)}${icon("external-link", 14)}</a></p>${partner ? designPartnerHtml(partner) : ""}<p><a href="${esc(TOUR_START_HREF)}" data-tour-start>${icon("route", 16)}${esc(TOUR_BUTTON)}</a></p></div></div>
+/** What is real on this page: the demo, first; then what the marks mean. */
+export const HOME_REAL = [
+  "The demo runs on Purser's real engine. Pressing Sign opens a test company for you, with made-up data, deleted after 24 hours. The passkey is your own device's; it works on this site only.",
+  "The money is test money: the Airwallex sandbox when it is on, else a simulated bank. The demo says which one it was.",
+  "Moving the limit pays nothing: the page shows what would happen, by the engine's own rule. The engine's limit for a test company is EUR 500.",
+  "No customer uses Purser with real money yet.",
+];
+
+export function homePage(run: AgentRun = agentRun()): string {
+  const H = HOME_COPY;
+  const body = `<main class="home">
+<section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
+<p class="l">${esc(HOME_LEAD)}</p>
+<div class="acts"><a class="btn" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+<p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
+${demoHtml()}</div></section>
+<section class="night" id="how" aria-labelledby="h-how"><div class="wrap"><h2 id="h-how">${esc(H.how.head)}</h2><p class="lead">${esc(H.how.lead)}</p>
+${windowHtml()}
+<p class="wrong">${esc(H.how.wrong)} <a href="security">${esc(H.how.more)}</a></p></div></section>
+${twoHtml()}
+${noteHtml()}
+${attacksHtml()}
+${globeHtml()}
+${oneInvoiceHtml()}
+${builtHtml()}
+${connectsHtml()}
+${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`, "docs/privacy/data-inventory.md")}
+${whoHtml()}
 </main>`;
-  // The full list behind "What's real?": the story's run and its refusal, the passport's figures, the hero's figures.
-  const real = [
-    "Purser Cloud's public deployment (purser-try.max-31b.workers.dev) runs on test money. As a guest its console shows a demo company made from demo data, read only; a pilot company is created by Purser and set up with the starter key it hands over. No customer uses it yet.",
-    ...(story ? [`The run and the one-cent change (01 and 03): walk ${story.walk.run} of ${WORKFLOW_RECORD} (${story.walk.day}), the public /try on an iPhone profile in ${story.walk.browser}, with the repository's software test passkey (it proves nothing about Face ID); the payout went to the Airwallex sandbox, PAID through the sandbox's own simulation. Each bar is the time the recorder measured for that step. Test money.`] : []),
-    `The passport (02): the /try demo's own limits and amounts, as its code sets them for every test company (cloud/src/try/agentsDemo.ts); the agent and the shop are Purser's demo, on test money.`,
-    ...(awx && facts ? [`Airwallex: the Airwallex-only run (${awx.run}) of ${facts.date}. ${CAVEAT_LINE} ${awx.note}`] : []),
-    `The Alta test: the main run of ${dayMonth(run.events.find((e) => e.k === "money")?.at ?? run.record.snapshot.flows[0]?.at ?? "")}. ${CHAIN_TEST}`,
-    ...MAIN_RUN_REAL,
-  ];
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
-    // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + STORY_CSS + A2A_HOME_CSS + HOME_PREMIUM_CSS, body, js: `${JS}${HERO_WAVE_JS}\n${HOME_WEBMCP_JS}`, stage: false, flow: { invite: HOME_PARTNER_HREF },
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
-    real,
-    source: `Source: ${WORKFLOW_RECORD}, the evidence wall (docs/evidence/evidence-wall.json), ${AWX_RUN_FILE} and ${run.file} (${run.name}).`,
+    real: HOME_REAL,
+    source: `The main recorded run of the site's other pages: ${run.file} (${run.name}).`,
   });
 }

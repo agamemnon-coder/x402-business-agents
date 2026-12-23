@@ -11,11 +11,12 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { CHART, VENDOR_GL } from "../src/config/gl.js";
 import { LICENCE_FEE_EUR_CENTS } from "../src/config/policy.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const text = readFileSync(new URL("../fixtures/stockline-licence-SLL-2026-11.txt", import.meta.url), "utf8");
 
 function ledger(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('b-lic', ?, ?, ?, ?, 'EUR', 'SWIFT')")
     .run(LICENSOR.name, LICENSOR.iban.slice(-4), ibanSha(LICENSOR.iban), LICENSOR.bic);
   return db;
@@ -47,7 +48,7 @@ describe("the monthly licence fee", () => {
   });
 
   it("is paid by the treasury agent end to end: allowlisted, one Face ID, SWIFT to PAID (sandbox stand-in)", async () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const awx = new FakeAirwallex();
     await seedTreasury(db, awx, awx);
     const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

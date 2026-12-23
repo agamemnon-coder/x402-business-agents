@@ -27,7 +27,9 @@ export async function payApInvoices(db: DB, rail: AirwallexRail & PayoutRail, id
   await withBatchPlanning(async () => {
     for (const id of unique) {
       try {
-        const out = await payApInvoice(db, rail, id, now, reader, agents);
+        // A line of a batch is never paid alone (claims review, 22 Dec 2026): it waits for the batch's one signature, so
+        // no line is approved by code before createBatch, and none can be run on its own by a retry.
+        const out = await payApInvoice(db, rail, id, now, reader, { ...agents, neverAlone: true });
         if (out.kind === "proposed") {
           planned.push({ id, proposal_id: out.proposal.proposal_id });
           reserveForBatch(JSON.parse(out.proposal.terms_json) as Parameters<typeof reserveForBatch>[0]);

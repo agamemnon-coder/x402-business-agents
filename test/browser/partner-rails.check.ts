@@ -49,7 +49,7 @@ async function pass(label: string, width: number, height: number, withWallet: bo
   page.on("console", (m) => { if (m.type() === "error" && !/status of 404/.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${ORIGIN}/#/sign-in`);
-  await page.click("#guest");
+  await page.click("details.lost summary"); await page.click("#guest");
   // 22 Nov: on a phone the tabs are a bottom bar, and #tabs is there but hidden.
   await page.waitForSelector(".apptabs", { timeout: 20_000, state: "attached" });
   await page.waitForFunction(() => document.body.classList.contains("signed-in"), null, { timeout: 20_000 });

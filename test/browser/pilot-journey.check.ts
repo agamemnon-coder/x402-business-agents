@@ -4,6 +4,8 @@
 // opens that link in a browser of their own, makes a passkey, and lands signed in with the first five minutes in view;
 // then the sandbox, an invoice, a payment and its approval. Virtual authenticators stand in for Face ID.
 // Run: npx tsx test/browser/pilot-journey.check.ts [screenshot dir]
+import { testKyb } from "../support/pilotKyb.js";
+import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -88,6 +90,25 @@ try {
   await fields.nth(1).fill("Purser Test BV");
   await fields.nth(2).fill("Max");
   ok(await A.page.isChecked("#pf-new-pilot"), "a new company is a pilot company unless the admin unticks it");
+  // A pilot is made only with its completed business identity check (cloud/src/pilotKyb.ts), which the form asks for
+  // (cloud/src/consoleKyb.ts). The screening is what npm run sanctions:screen prints, here a test company's.
+  await seedCommittedSanctionsList(env.sql);
+  const kyb = testKyb("Purser Test BV", new Date());
+  let asked = 0;
+  A.page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/v1/admin/tenants")) asked++; });
+  await A.page.click("text=Make the company");
+  ok(asked === 0 && /Fill in/.test((await A.page.textContent(".pfnew .note-bad")) ?? ""), "without the business identity check nothing is asked of the cloud, and the form says what is missing");
+  await A.page.fill("#pf-kyb-registration-number", kyb.registration_number);
+  await A.page.fill("#pf-kyb-country", kyb.country);
+  await A.page.fill("#pf-kyb-company-domain", kyb.company_domain);
+  await A.page.fill("#pf-kyb-signatory-name", kyb.signatory_name);
+  await A.page.fill("#pf-kyb-signatory-email", kyb.signatory_email);
+  ok((await A.page.textContent("#pf-kyb .ky-cmd .cmd")) === "npm run sanctions:screen -- --company 'Purser Test BV' --signatory 'Test Signatory'", "the form gives the command that screens exactly these two names");
+  await A.page.fill("#pf-kyb-screening", `> purser sanctions:screen\n\n${JSON.stringify(kyb.screening, null, 2)}\n`);
+  await A.page.click("text=Make the company");
+  ok(asked === 0, "the form is not sent until the owner ticks that they checked it");
+  await A.page.check("#pf-kyb-confirmed");
+  await snap(A.page, "03-admin-kyb");
   await A.page.click("text=Make the company");
   await A.page.waitForSelector("#pf-invite-link", { timeout: 20_000 });
   const link = (await A.page.inputValue("#pf-invite-link").catch(async () => (await A.page.textContent("#pf-invite-link")) ?? "")).trim();
@@ -145,7 +166,7 @@ try {
     if (pop) { await full("10m-mail-pop"); ok(/^#\/invoices\/AP-\d+$/.test((await C.page.getAttribute(".mailpop", "href")) ?? ""), "the pop-up opens the invoice"); }
   }
   // --- The pilot desk (18 Dec 2026): the button on every pilot page; report, ask Purser, my reports --------------------
-  await C.page.click("#fbfab");
+  await C.page.click("#helpbtn"); await C.page.click("#fbfab");
   await C.page.waitForSelector("#fbpanel", { timeout: 10_000 });
   await snap(C.page, "10a-desk-report");
   await C.page.fill("#fbx-text", "The pilot page is clear, but I missed a back button.");
@@ -171,13 +192,13 @@ try {
   await C.page.click("#pay .btn");
   const paid = await paying;
   ok(paid.status() === 200, `the invoice the pilot page offers for the first payment is filed for approval (${paid.status()}${paid.status() === 200 ? "" : ` ${(await paid.text()).slice(0, 200)}`})`);
-  await C.page.waitForSelector("#pay details.why-faceid", { timeout: 30_000 });
+  await C.page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
-  await C.page.click("#pay details.why-faceid summary");
+  await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
   ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
   await C.page.click("#pay .btn");
-  await C.page.waitForSelector("text=Approval is set up on this device.", { timeout: 20_000 });
+  await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");
   const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await C.page.click("#pay .btn");
@@ -217,8 +238,8 @@ try {
     ok(blocks.every((b) => b.icon && b.title.length > 1 && b.text === 0), `${lang}: every block is a drawing with a title and no words (${blocks.map((b) => b.title).join(", ")})`);
     ok(await C.page.$$eval(".pp-arch animateMotion", (m) => m.length) === 6, `${lang}: six dots move along the lines`);
     for (const h of more) { await C.page.goto(`${ORIGIN}/${h}`); await C.page.waitForTimeout(1800); ok(!(await C.page.$("text=/This page did not load|Deze pagina laadde niet/")), `${lang}: ${h} opens`); }
-    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { timeout: 15_000 });
-    await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
+    await C.page.goto(`${ORIGIN}/#/pilot`); await C.page.waitForSelector("#fbfab", { state: "attached", timeout: 15_000 });
+    await C.page.click("#helpbtn"); await C.page.click("#fbfab"); await C.page.waitForSelector("#fbpanel");
     for (const k of ["report", "ask", "mine"]) { await C.page.click(`#fbpanel [role=tab][data-k=${k}]`); await C.page.waitForTimeout(500); ok(!!(await C.page.$("#fbpanel .fb-pane")), `${lang}: desk tab ${k} shows`); }
     await snap(C.page, `18-${lang}-desk`);
     await C.page.keyboard.press("Escape");

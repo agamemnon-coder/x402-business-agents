@@ -55,6 +55,7 @@ counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/heal
 | Code | Means | First action | Clears when |
 |---|---|---|---|
 | `emergency_stop` | The CFO pulled the stop | Find out why (the dashboard's red band says who, when, why) | The CFO lifts it: a proposal and Face ID |
+| `person_stop` | A person of the company stopped all payments | Ask who and why (Settings shows the name and time); if nobody did, end their other sessions | A policy change of `person_stop` to `off`, and Face ID |
 | `velocity_stop` | An agent paid too often or too much; it is stopped and its card frozen | Read the agent's recent payments on the dashboard; revoke it if it misbehaves (below) | The CFO lifts the stop: a proposal and Face ID |
 | `reconciliation_difference` | The hourly reconciliation found a payment the ledger does not explain, or the reverse | Open the reconciliation's lines; check the payment at Airwallex or on the chain explorer; treat an unexplained outgoing payment as a compromise (below) | The next reconciliation is clean |
 | `reconciliation_stale` | No reconciliation for three hours | Check the runner is running and the keys still work (`npm run health`) | A reconciliation runs |
@@ -423,10 +424,10 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 
 ## Purser Cloud (added 9 November)
 
-Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company and one R2
-bucket for documents, raw mail and staged exports. Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. The runner's ledger
-stays the source, and the cloud holds a copy the runner pushes. **The cloud is not in production:** Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted
-preview exists but is private (behind an access key), and no customer uses it. No step below is recorded as exercised against
+Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the
+documents, raw mail and staged exports in it too while there is no R2 bucket. Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. The runner's ledger
+stays the source, and the cloud holds a copy the runner pushes. **No real money yet:** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
+No step below is recorded as exercised against
 Cloudflare. Each step says whether it is **tested** (an automated test against the Worker's own handler, on SQLite
 and, with `npm run test:d1`, on local D1 under workerd) or **not yet exercised**.
 
@@ -447,11 +448,16 @@ are recorded with `alarm: "no: …"` and raise none (v1.7.0; they filled purser-
 new test company starting its checkpoints (`first_use`), and its confirmation reaching no alert target (a /try company
 has none).
 
+The platform's alarm rule is the same for every other company. What a **company's own** Security centre says is softer
+for what a new company always has (21 December 2026, `cloud/src/securitySignals.ts`): its first `first_use` and a
+confirmation with no channel set up yet are shown as things to set up, not as an alarm. A later `first_use`, a removed
+channel or a failed delivery is an alarm there too.
+
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
   (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
-  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
-  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+  capped), then the CFO either releases it signed in, with a fresh passkey check (`POST /v1/engine/proposals/{id}/release`), after
+  checking the terms another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
 - **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
   set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
   stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any
@@ -461,6 +467,10 @@ has none).
   opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
   ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
   again.
+- **`sealing_key_mismatch`** (an `integrity.alarm`, once a day while it stands) or `sealed.key_missing` in a company's events:
+  this cloud's `OAUTH_TOKEN_KEY` (or `PURSER_DEK_PQ_KEY`) is not the one its data was sealed with. Nothing is lost: put the old
+  value back, or set it as `OAUTH_TOKEN_KEY_PREVIOUS` where a rotation forgot it. Do not try other values. Only where it is
+  lost for good: [key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone).
 
 New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
 second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
@@ -487,7 +497,7 @@ existing company: its engine would then be a new, empty object.
   3. Mail that arrived while R2 or D1 was down: the Worker's e-mail handler failed for it, and nothing half-stored is
      counted (the quota gives the count back when storing fails; the same message delivered again is queued once).
      Whether Cloudflare Email Routing then bounces the message or the sender's server retries it is **to verify**
-     against Cloudflare's documentation before go-live. Ask the company to check `GET /v1/status` for the mail queue
+     against Cloudflare's documentation before go-live. The same holds for mail refused because no usable sealing key is set. Ask the company to check `GET /v1/status` for the mail queue
      and ask senders to resend what is missing.
 - **If data is lost or wrong:** see "Restore" below.
 
@@ -514,7 +524,9 @@ existing company: its engine would then be a new, empty object.
 - **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
   at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
   open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
-  `sealed_value_unopenable`, and is not used).
+  `sealed_value_unopenable`, and is not used), and since 22 December no company's files. Without a copy of the old value it
+  cannot be rotated: leave it as it is
+  ([key-management.md](security/key-management.md#the-sealing-key-set-and-left-alone)).
   1. Make a new key: `openssl rand -base64 32`.
   2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
      `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
@@ -569,7 +581,7 @@ not read, or an empty or unset `ADMIN_KEYS` adds what it lists and removes nothi
 2b. **Register the admin's passkey** (production requires it for every platform action): on the phone or laptop that
    will hold it, open https://app.purseragent.com/tools/admin-passkey (the cloud's own page,
    `cloud/src/adminPasskeyPage.ts`), paste the admin key, press **Register with Face ID** and confirm twice. The key is
-   used for two calls to that site and not kept; the passkey stays on the device. Once per admin id: a second one is
+   used for two calls to that site and not kept; Purser never gets the passkey's private key. Once per admin id: a second one is
    refused (a new passkey comes with a new admin key). Browser check: `test/browser/admin-passkey.check.ts`.
 3. **Rotate** before the last day: make a new key (step 1), add its entry, then remove the old entry and set
    `ADMIN_KEYS` again, each time with `serial:<n>` raised by one (e.g. `serial:7` on its own line). An expired key
@@ -601,13 +613,18 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
    export a day; a manifest download is recorded as `export.downloaded`.
 2. **No owner can sign in:** owner recovery (next section).
 3. **Stop everything for the company** (last resort, the owners' own decision): `POST /v1/close` ends all access at
-   once and keeps the records for the retention period. It cannot be undone from the API. Not yet exercised outside
+   once and keeps the records for the retention period. Its engine pays nothing more, also not a payment that was signed
+   and waits in its cancel window; a payout already sent is still looked up. It cannot be undone from the API. Not yet exercised outside
    the tests (`test/cloud-retention.test.ts`).
 
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's
 passkey on the runner.
 
 ### Owner recovery: the only owner lost their passkey
+
+**Not usable yet (22 December 2026): it takes two platform admins and there is one.** Until a second person holds a named
+admin key ([owner-actions.md](security/owner-actions.md#a-second-platform-admin-key-for-owner-recoveries-20-november)), an
+only owner without a passkey stays locked out. A second key held by the same person would make the check worthless.
 
 Tested: `test/cloud-recovery.test.ts` (the full flow, reuse, expiry, another company, a non-owner, a racing sign-in) and
 `test/cloud-recovery-two-admins.test.ts` (two different named admin keys, the legacy token refused).
@@ -658,6 +675,11 @@ A company's webhook is used against someone else, or its receiver is down.
 
 ### Deploy (added 20 November)
 
+**The version that encrypts files goes out in its own order, on each of the two deployments**: the sealing key seen to
+work, a bookmark, a quiet hour, and never back. Read
+[the ordered steps](security/owner-actions.md#deploying-the-version-that-encrypts-files) before you deploy `purser-try` or
+`purser-cloud`.
+
 One command, run by the owner on their own computer with their wrangler login (no secret in the script, in CI or in
 its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
@@ -667,14 +689,27 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
    (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
-   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
-   (`npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc`).
+   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. The product's `purser-cloud`
+   (`cloud/wrangler.jsonc`) goes out only when it is named: `npm run deploy -- --only purser-cloud`. For purser-try and
+   purser-cloud the script first prints a bookmark of the D1 database (keep it: the way back if a migration goes wrong)
+   and applies the pending migrations; no bookmark, or a migration that fails, and nothing of that target is
+   deployed ("A migration that fails", below; `test/deploy-migrations.test.ts`).
 3. It reads purser-try's `/v1/health` and kit11's `/health` until each reports that commit in `build.sha` (a minute at
-   most) and checks the baseline security headers. A Worker that fails this check is rolled back at once to its
-   previous version (`wrangler rollback -c <config> -m "post-deploy check failed for <sha>" -y`, P10-021,
-   `test/deploy-rollback.test.ts`) and the deploy exits non-zero; `--no-rollback` leaves it as deployed. By hand, the
-   same command rolls any Worker back; a D1 migration is never rolled back by it (`docs/ops/migrations.md`).
-   **Gradually** (`--canary <1-50>`, purser-try only): the bundle goes up as a new version that serves nothing
+   most) and checks the baseline security headers. The deploy of a Worker that fails this check exits non-zero.
+   - **kit11** (the site and the relay) is put back at once to the version that served before the deploy, by its id, which
+     the script reads and prints first (`wrangler rollback <version id> -c worker/wrangler.jsonc`, P10-021,
+     `test/deploy-rollback.test.ts`). It says "rolled back" only after it saw that version live again. Not known which
+     version served: nothing is rolled back, and it says so. `--no-rollback` leaves it as deployed. By hand: find the id
+     with `wrangler deployments list -c worker/wrangler.jsonc`, and always name it. Without an id wrangler takes the version
+     before the last deployment, and that is the failed one again, since putting `RELAY_TOKEN` deploys a second version.
+     The old version comes back with the `RELAY_TOKEN` it had.
+   - **purser-try and purser-cloud are never rolled back** to a version from before 22 December, by the script or by hand:
+     it hands out an encrypted invoice as if it were the file, stores new files in plain form, and lets a payment go that a
+     person stopped. Go forward: repair it on `main` and deploy again (`test/deploy-safe.test.ts`).
+   - A D1 migration is never rolled back by any of this (`docs/ops/migrations.md`).
+
+   **Gradually** (`--canary <1-50>`): refused for every target now. kit11's secret deploys a version at once, and the other
+   two would serve the version from before file encryption beside the new one. What it does once that no longer holds: the bundle goes up as a new version that serves nothing
    (`wrangler versions upload`), then serves that percentage beside the live version (`wrangler versions deploy
    new@P% old@(100-P)%`). The new version itself is checked through the `Cloudflare-Workers-Version-Overrides` header
    and the mix must answer 200 ten times; then it is promoted to 100%, or the old version is put back alone and the
@@ -701,6 +736,14 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      duplicate (`test/payout-request-id.test.ts` holds the restore cases in full). A company's approver-key log is
      anchored in D1 outside its own store: a store cut back below the anchor is refused as a rollback
      (`test/keylog.test.ts`).
+   **What an older version does not know.** A `purser-try` or `purser-cloud` from before 22 December does not know a
+   person's stop ("Stop all payments"): an approved payment whose waiting time ends is sent all the same. If going back
+   cannot be avoided, first have the CFO of each company with an open row in `payment_stops` sign the emergency stop
+   (`freeze`), which the old version honours. Switching `awx_act` and `awx_act_try` off holds Airwallex payouts only, not
+   those of a company on the stand-in bank. A `kit11` from before 22 December shows pilot requests with an empty name
+   and address once `PILOT_SEAL_KEY` is set and the hourly job has run, and finds none by address. Nothing is lost: do
+   not delete them, go forward again.
+
    After any rollback or restore, re-run the rotation of every other secret rotated since the target version was
    deployed (the session, sealing and checkpoint keys of `docs/security/key-rotation.md`): those are not rows in D1.
 
@@ -720,10 +763,11 @@ script and exits non-zero on any difference from the manifest.
 
 `npm run deploy -- --check-only` runs step 3 alone (which commit is live, and whether it is the one checked out), and
 the live code against the manifest each site serves.
-`npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
+`npm run deploy -- --only purser-try` (or `kit11`, or `purser-cloud`) deploys, checks and records that one target.
 `npm run deploy -- --build-only <dir>` only builds the bundles into `<dir>/<target>/` (no credentials needed), and
 `npm run deploy -- --prebuilt <dir>` deploys bundles built before, as they are (how deploy.yml runs it).
-It deploys the hands-on deployment and the site only; the product cloud (`cloud/wrangler.jsonc`) keeps its own steps (above, Purser Cloud).
+Without `--only` it deploys the hands-on deployment (`purser-try`, with its migrations) and the site (`kit11`), and says
+that it leaves `purser-cloud` out. `--check-only` and `--build-only` take all three.
 Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers, the
 GitHub Deployment records against a stand-in for GitHub's API, `--only`).
 
@@ -737,14 +781,16 @@ environment of that name: it installs without install scripts, downloads the bun
 `npm run deploy -- --only <target> --prebuilt <dir>` with the Cloudflare secrets in that step alone and the job's
 token, which records the deployment (the environments are set `deployment: false`, so GitHub does not add a second
 record of its own). What goes live is byte for byte the attested bundle. Every job blocks outbound traffic to all
-but the hosts it lists (Harden-Runner). D1 migrations are still applied by hand first, as in step 2.
+but the hosts it lists (Harden-Runner). The jobs `purser-try` and `purser-cloud` print the D1 bookmark and apply the
+pending migrations themselves, as in step 2: the bookmark is in the job's log.
 
 The owner's one-time setup for the workflow:
 
 1. Settings, Environments: create `purser-try` and `kit11`. For each: add yourself as a required reviewer, and under
    Deployment branches and tags choose Selected branches with the rule `main`.
 2. In each environment, add the secrets `CLOUDFLARE_API_TOKEN` (an API token made for this workflow, with the
-   permissions the deploy uses today, Workers Scripts: Edit first; not your wrangler login) and `CLOUDFLARE_ACCOUNT_ID`.
+   permissions the deploy uses today, Workers Scripts: Edit first; in `purser-try` also **D1: Edit**, for its migrations;
+   not your wrangler login) and `CLOUDFLARE_ACCOUNT_ID`.
    Environment secrets reach only jobs in that environment, after your approval.
 3. In `kit11`, add `KIT11_RELAY_TOKEN`: the relay token your runner uses (from your `.env`). Without it the job stops
    before deploying: a token derived from the workflow's Cloudflare token would replace the Worker's `RELAY_TOKEN` with
@@ -755,9 +801,60 @@ The owner's one-time setup for the workflow:
 5. Since 16 December the workflow deploys the product's Purser Cloud too (`purser-cloud`, app.purseragent.com), third,
    after kit11 (it binds kit11's AwxGateway service). Create the environment `purser-cloud` as in step 1 (yourself as
    required reviewer, `main` only) with the same two secrets; its `CLOUDFLARE_API_TOKEN` also needs **D1: Edit**,
-   because `npm run deploy` applies its pending D1 migrations before the code (they only add tables and columns; take
-   a D1 bookmark first if one could not be undone, see Restore). Without the environment's token the job stops
+   because `npm run deploy` prints a bookmark and applies its pending D1 migrations before the code (see Restore for the way
+   back). Do [the ordered steps](security/owner-actions.md#deploying-the-version-that-encrypts-files) before you approve the job. Without the environment's token the job stops
    before deploying, rather than run in an environment GitHub made on the fly with no reviewer.
+
+#### The first deploy after `97ed0785`: the exact order (22 December)
+
+Live on all three Workers when this was written: `97ed0785`, with migrations up to `0039`. This deploy adds `0040` and
+later, on both databases, and starts encrypting companies' files. Take a quiet hour, not around 03:17 UTC
+(purser-cloud's daily job), and start just after a purser-try job (17 minutes past each hour).
+
+**Before, from the repository root, logged in to wrangler:**
+
+1. The secrets: `PILOT_OWNER_EMAILS` on kit11 and the check of the sealing key on both Clouds
+   ([owner-actions.md](security/owner-actions.md), "Who may open `/inbox`" and "Deploying the version that encrypts files",
+   step 1). Set no new `OAUTH_TOKEN_KEY`.
+2. The token in the GitHub environment `purser-try` may edit D1 (as `purser-cloud`'s). Without that right the job stops at
+   the migrations and the version that is live stays.
+3. What is pending, on each database; it changes nothing:
+   `worker/node_modules/.bin/wrangler d1 migrations list purser-try --remote -c cloud/wrangler.try.jsonc` and
+   `worker/node_modules/.bin/wrangler d1 migrations list purser-cloud --remote -c cloud/wrangler.jsonc`.
+   Expected: `0040_a2a_tasks.sql` and later, nothing older. **An older one in the list: stop**, that database is not where we
+   think it is; find out why first.
+4. The way back for the data: each job prints its database's bookmark before the migrations. Keep both.
+
+**The deploy:** merge to `main`, then Actions, deploy, Run workflow. No `--canary` this time: with two versions at once, the
+old one would be given files that only the new one can open. Approve one job at a time, and look before the next:
+
+| | Job | What it does, in order | Look before you approve the next |
+|---|---|---|---|
+| 1 | `purser-try` | migrations on `purser-try`, the Worker, the health check | `/v1/health` there says `"ok": true`; start the full demo (`/try/full`) and let it read a sample invoice |
+| 2 | `kit11` | the Worker (no database of this kind), its relay token, the health check | the site opens; `/status` and `/inbox` too |
+| 3 | `purser-cloud` | migrations on `purser-cloud`, the Worker, the health check | app.purseragent.com: sign in, open an older invoice, upload a new one |
+
+kit11 comes after purser-try and purser-cloud after kit11 because each calls the one before it. A job that fails stops the
+ones after it. From your own computer: `npm run deploy` does the first two in the same order, then
+`npm run deploy -- --only purser-cloud` the third.
+
+**After:** `npm run deploy -- --check-only`, then the workflow *uptime-probe* once by hand: every address answers. The next
+day, step 5 of "Deploying the version that encrypts files" in owner-actions.md: no refused files.
+
+**A migration that fails.** The deploy stops and says so; that Worker and the ones after it keep their old version.
+Wrangler undoes the file that failed; the files before it stay applied and are remembered. That is safe: after every
+one of them the version of `97ed0785` still works (`test/deploy-migrations.test.ts` runs them one by one on its database).
+So change nothing by hand and restore nothing. Read the error, repair it in a pull request, run the deploy again: it goes
+on from the file that failed.
+
+**Back to `97ed0785`.** Only kit11, the site: the script puts it back by itself when its check fails (step 3 above).
+purser-try and purser-cloud never go back. The old version cannot open a file the new one encrypted and takes it for the
+invoice itself, stores new files plain, and lets a payment go that a person stopped.
+
+- A Cloud's check fails: the new version stays live and the run ends red. Ask for no uploads and no payments, repair it on
+  `main`, deploy again.
+- **Never put the database back (Time Travel) because of the code**: that throws away invoices and approvals made
+  since. It is only for data that is wrong (Restore, below).
 
 ### Restore
 
@@ -767,11 +864,18 @@ Two layers, different purposes.
   restore of the whole database **in place**, scripted since 5 December (`cloud/scripts/d1TimeTravel.ts`):
   1. `cd` to the repository root, with `CLOUDFLARE_API_TOKEN` set and `npm --prefix worker ci` done.
   2. Find the point: `npm run cloud:time-travel -- info --database purser-cloud --timestamp <ISO time before the mistake>`.
-  3. Restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud`
-     (or `--bookmark <b>`). It refuses a time in the future or outside the window (30 days on Workers Paid; pass
+  3. Stop intake first, until step 4 is done: no uploads, no invoice e-mails, no new companies. What arrives between the copy of
+     the keys and the restore is lost with its key. Then restore: `npm run cloud:time-travel -- restore --database purser-cloud --timestamp <ISO time> --confirm purser-cloud --keys-file <new file outside any repository>`
+     (or `--bookmark <b>`). It copies `tenant_deks`, `sealed_files` and `engine_file_keys` (the only keys to the companies' files,
+     wrapped) to that file first and puts them back after; if that failed it says so and gives the command (after a restore to
+     before migration 0045, apply the migrations first). Do not leave it at that: files stored since do not open without them.
+     A key made after the restore is never deleted: the script keeps it and names it where a person must look. If the payout switches and the keys both
+     fail, the error holds both, with the command and the undo bookmark. **Delete the keys file** once a file stored after the
+     restore point opens. It refuses a time in the future or outside the window (30 days on Workers Paid; pass
      `--window-days 7` on Free) and a production database without `--confirm` repeating its name, and prints the
      bookmark that undoes it before it restores.
-  4. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
+  4. Repeat every closing, purge and personal erasure made after the restore point: the restore brought those rows back. A
+     company that set its own KMS key after that point sets it again. A restore moves every company back in time: tell every company, and have each runner sync again (its ledger is
      ahead; the sync is idempotent). Check `GET /v1/health`, then each company's chains (`npm run drill:backup` shows
      the check; on a real database, `npm run backup:offsite -- d1` refuses a database whose chains break).
   Rehearse it on a scratch database first: `npm run cloud:time-travel -- drill --database purser-drill --record <file>`
@@ -782,7 +886,7 @@ Two layers, different purposes.
   (both chains of every company and every table's rows checked), then load the SQL into a new D1 database
   (`npx wrangler d1 execute <new> --remote --file <the opened SQL>`, from `worker/`'s wrangler).
 - **One company** (its rows are wrong or gone): its export.
-  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into R2 in parts behind 15-minute
+  1. Make or keep a backup: `POST /v1/export/staged` (admin and read) builds it into the document store (D1 today) in parts behind 15-minute
      signed links; download the manifest and each part, and each document from `/v1/documents/{sha256}`. Check each
      part against the SHA-256 in the manifest. (Small companies: `GET /v1/export` in one response.)
   2. Join a staged export back with `joinStagedExport` (`cloud/src/restore.ts`) into the one-object form.
@@ -790,7 +894,7 @@ Two layers, different purposes.
      writing anything. Owners then make new API keys and set the webhook again (secrets are never in an export).
   Tested: `test/cloud-restore.test.ts`, `test/cloud-export-staging.test.ts`, on SQLite and on local D1. **No route or
   command runs a restore in production yet**: it needs a one-off Worker or a script with the D1 binding.
-- **Documents in R2** are written once under their SHA-256 and never changed; the export lists them, so a lost
+- **Documents** (in D1 today) are written once under their SHA-256 and never changed; the export lists them, so a lost
   document is found by its hash in any earlier download.
 
 ### Restore drill
@@ -813,13 +917,18 @@ too), `npm run reconcile`, and a person accepts the restored ledger ("The audit 
 The uptime monitor (`src/ops/uptime.ts`) runs in the kit11 Worker every five minutes (`worker/src/uptimeDesk.ts`) and,
 independently, from GitHub Actions every 15 minutes (`.github/workflows/uptime-probe.yml`). Each alert is sent once, to
 the channels the owner set (`UPTIME_EMAIL_WEBHOOK_URL` and `_TOKEN`, `UPTIME_NTFY_URL` and `_TOKEN`,
-`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
+`UPTIME_SLACK_WEBHOOK_URL`), and its recovery once. An address that stays
+down is told again after 15 minutes and then every half hour, one message for all of them, until it answers or you tap
+*I saw it* on Today in `/inbox` (since 22 December; from the Worker only: when that Worker itself is down, GitHub's one
+message is all there is). State: `https://kit11.max-31b.workers.dev/status/uptime.json`; from
 GitHub, the open issue labelled `uptime-down`.
 
 | Alert | Means | First steps |
 |---|---|---|
 | **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (roll it back, "Deploy"), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
 | **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes and rollbacks only until it recovers; write the cause up as an incident |
+| **Claude refuses every request** (since 22 December) | Three plain 400s in a row about at least two different invoices or requests, with none that worked between them. The reason is not known: the provider gave no code | Owner: check the account's credit, its spend limit and the settings at Anthropic. Invoices are held for a person until then. It clears by itself at the first call that works |
+| **Claude refuses: the bill** or **Claude refuses: the key** (since 22 December) | The AI service answered 402 or a typed spend limit (the bill), or 401 or a typed permission error (the key); read from `ai.refuses` in `GET /v1/health` | Owner: the bill: add credit or raise the limit in the AI provider's console. The key: make a new one there and set the Worker's secret again (`wrangler secret put`, typed at the prompt). Until then invoices are read by code and held for a person. It clears by itself at the next call that works |
 | **SLO at risk (error budget burning)** | Over 6 hours failures ran above 6 times the budget's rate (it would be gone in 5 days) | As for DOWN; look at the hours in `/status/uptime.json` (`slo.conditions`) for a pattern (one address, one time of day) |
 | **SLO missed (latency): `<address>`** | The address's p95 over 24 hours is above its objective (2.5 s for pages, 5 s for APIs) | Workers Logs for the slow route; a slow dependency (D1, the engine, Airwallex's sandbox); the last deploy |
 | **The Worker's monitor down** (from GitHub: `kit11 uptime monitor`) | `/status/uptime.json` does not answer, has not run for 15 minutes, `alerting.ok` is false or `log_shipping.ok` is false | Not deployed with the cron, or a channel or the log sink unset or wrong: the JSON's `alerting.problems` and `log_shipping.problem` say which, by name. Set it with `wrangler secret put` from `worker/` |

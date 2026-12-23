@@ -6,10 +6,11 @@
 import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { METAL_INSPECT_JS } from "../src/redesign/metalMandates.js";
 import { sqlOver } from "../src/relay/local.js";
 import {
   INSPECTOR_DAILY_CEILING, INSPECTOR_TTL_SECONDS, LOCAL_REASON, METAL_INSPECTOR_PATH, MANDATES_SELECTOR, MetalInspector, amountOf, decodeMandateState,
-  MANDATE_REFUSED_TOPIC, decodeRefusal, inspectorOff, localInspector, mandatesCalldata, metalRecordedOf, type InspectorAnswer, type RefusalLog,
+  MANDATE_REFUSED_TOPIC, RESTARTED, decodeRefusal, inspectorOff, localInspector, mandatesCalldata, metalRecordedOf, type InspectorAnswer, type RefusalLog,
 } from "../worker/src/metalInspector.js";
 
 const RECORD = JSON.parse(readFileSync(new URL("../docs/runs/2026-11-12-metal-inspector.json", import.meta.url), "utf8")) as {
@@ -24,7 +25,7 @@ const ACCOUNT = RECORD.account.address;
 const URL_WITH_KEY = "https://rpc.example.invalid/v2/FAKE0path0value0123456789?x=FAKE0query0value987";
 
 /** A stand-in Alta RPC: answers as the chain did on 12 November, counts every call, and can be told to fail. */
-function standIn(mode: "ok" | "throw" | "http500" | "rpcError" | "malformed" = "ok") {
+function standIn(mode: "ok" | "throw" | "http500" | "rpcError" | "malformed" | "restarted" | "emptied" | "gone" = "ok") {
   const calls: { method: string; params: unknown[] }[] = [];
   const answers = new Map(RECORD.read.mandates.map((m) => [m.call.data, m.result_hex]));
   const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
@@ -35,7 +36,10 @@ function standIn(mode: "ok" | "throw" | "http500" | "rpcError" | "malformed" = "
     if (mode === "http500") return new Response(`upstream error at ${URL_WITH_KEY}`, { status: 500 });
     if (mode === "rpcError") return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32000, message: `bad key ${URL_WITH_KEY}` } });
     if (mode === "malformed") return new Response("not json at all", { status: 200 });
-    if (body.method === "eth_blockNumber") return Response.json({ jsonrpc: "2.0", id: body.id, result: RECORD.read.block_hex });
+    if (body.method === "eth_blockNumber") return Response.json({ jsonrpc: "2.0", id: body.id, result: mode === "restarted" ? "0xb63229" : mode === "ok" ? RECORD.read.block_hex : `0x${(RECORD.read.block + 9).toString(16)}` });
+    // The same contract with nothing bound in it: a well-formed answer, every field zero. Or no contract at all: "0x".
+    if (mode === "restarted" || mode === "emptied") return Response.json({ jsonrpc: "2.0", id: body.id, result: `0x${"20".padStart(64, "0")}${"0".repeat(64 * 10)}` });
+    if (mode === "gone") return Response.json({ jsonrpc: "2.0", id: body.id, result: "0x" });
     const data = (body.params[0] as { data: string }).data;
     return Response.json({ jsonrpc: "2.0", id: body.id, result: answers.get(data) ?? "0x" });
   }) as typeof fetch;
@@ -182,6 +186,17 @@ describe("the Alta inspector's limits, with a stand-in RPC", () => {
       await get(d);
       expect(rpc.calls).toHaveLength(1);
     }
+  });
+
+  // 22 Dec 2026: Alta's testnet was restarted (docs/evidence/alta-testnet-2026-12-22.json: block 1 dated 15 December).
+  it("on a restarted network, shows the dated record and says why: never zeros as read live", async () => {
+    for (const [mode, calls] of [["restarted", 1], ["emptied", 2], ["gone", 2]] as const) {
+      const { rpc, d } = desk({ mode, now: clock("2026-12-22T10:00:00.000Z").now }), a = (await (await get(d)).json()) as InspectorAnswer;
+      expect(a, mode).toMatchObject({ source: "recorded", reason: RESTARTED, block: RECORD.read.block, recorded_on: "2026-11-12" });
+      expect(a.says).toBe(`A recorded snapshot from 12 Nov (block ${RECORD.read.block}), not a live read: the network was restarted and no longer holds these mandates.`);
+      expect(a.mandates.map((m) => m.spent)).toEqual(["1.18", "0.15", "0.69"]); expect(rpc.calls).toHaveLength(calls);
+    }
+    expect(METAL_INSPECT_JS).toContain(JSON.stringify(RESTARTED));
   });
 
   it("never labels the record's read as the chain's, and an answer from the chain carries its own block and time", async () => {

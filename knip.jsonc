@@ -52,8 +52,8 @@
   // worker/); not listed in package.json. Listing them is a follow-up. (@noble/curves is listed since FROST uses it.)
   // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.
   "ignoreDependencies": ["esbuild", "wrangler", "solc"],
-  // src/redesign (the site) is another work stream's: its two unused files and unused exports are left to it.
-  "ignoreFiles": ["src/redesign/evidenceMap.ts", "src/redesign/walk.ts"],
+  // src/redesign (the site) is another work stream's: its unused file and unused exports are left to it.
+  "ignoreFiles": ["src/redesign/walk.ts"],
   "ignoreIssues": {
     // The same value under a second name that pages and tests import (README_WHAT = IDEA, FILM_URL = DEMO_URL).
     "src/config/brand.ts": ["duplicates"],

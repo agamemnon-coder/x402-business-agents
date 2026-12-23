@@ -19,4 +19,12 @@ export default tseslint.config(
   },
   // 30 Nov: no `any` in the cloud Worker and the scripts either, said here, not only by the recommended set (0 found).
   { files: ["cloud/**/*.ts", "scripts/**/*.ts"], rules: { "@typescript-eslint/no-explicit-any": "error" } },
+  // 22 Dec 2026: the money path's async asks (the emergency stop at the rail, a closed company's mark) must be awaited:
+  // a promise left floating there would let a create reach the bank before its refusal. Typed lint, on the rail, the
+  // executors and the Cloud's engine only (0 hits when switched on).
+  {
+    files: ["src/airwallex/**/*.ts", "src/executors/**/*.ts", "cloud/src/engine/**/*.ts"],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
+    rules: { "@typescript-eslint/no-floating-promises": "error" },
+  },
 );

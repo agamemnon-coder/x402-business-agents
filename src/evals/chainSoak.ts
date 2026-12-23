@@ -24,6 +24,7 @@ import { executePaymentBatch } from "../executors/paymentBatch.js";
 import { executeSupplierPayment } from "../executors/supplierPayment.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { decide } from "../policy/approvals.js";
+import { permitTypedApprovals } from "../policy/typedApproval.js";
 import { originsCheck } from "../provenance/check.js";
 import { withOrigin } from "../provenance/origin.js";
 import { approvalOrigin } from "../executors/index.js";
@@ -99,7 +100,7 @@ export interface SoakDeps {
 
 export async function runSoakRun(run: string, seed: number, deps: SoakDeps, world: ApWorld = generateApWorld(seed, deps.now.toISOString().slice(0, 10))): Promise<SoakRun> {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "chain-soak-"));
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:")); // the stand-in CFO below; the rail is a stand-in
   try {
     const rail = new FakeAirwallex();
     await setupApWorld(db, rail, world);
@@ -126,7 +127,7 @@ export async function runSoakRun(run: string, seed: number, deps: SoakDeps, worl
       for (const p of out.planned) payments.set(p.id, (payments.get(p.id) ?? 0) + 1);
       notPlanned.push(...out.notPlanned);
       if (out.batch) {
-        // The stand-in CFO: approves the exact terms of the batch (the hash prefix it shows), as a person would with Face ID.
+        // The stand-in CFO: approves the exact terms of the batch by their hash prefix, permitted on this in-memory ledger only; a person needs Face ID.
         decide(db, { proposalId: out.batch.proposal_id, decision: "APPROVED", typedPrefix: out.batch.terms_sha256.slice(0, 8), approver: "stand-in CFO (soak)", method: "cli" }, deps.now);
         const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(out.batch.proposal_id) as { status: string }).status;
         if (status === "APPROVED") {

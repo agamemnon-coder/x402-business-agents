@@ -25,5 +25,8 @@ nothing was approved, and the CFO's own key still approves.
 
 What it does not cover yet: an approval notary or witness cosigning (being built on other branches): the drill names
 it as not on this base and relies on the runner's own checks. Denial of service (the attacker can drop the CFO's
-approvals and the emergency stop on the way): the CFO then approves and stops at the runner itself (`npm run approve`;
-[docs/runbook.md](../../runbook.md#the-emergency-stop)), which does not go through the relay.
+approvals and the emergency stop on the way): payments then wait, since only the passkey approves and it is
+bound to the relay's address; nothing typed on the runner approves one. What works at the runner itself, without the
+relay: stopping it (`npm run stop -- <world>`, after which it pays nothing) and rejecting
+(`npm run approve -- <id> <first 8 hex> --reject`). The emergency stop of [docs/runbook.md](../../runbook.md#the-emergency-stop)
+needs a Face ID, so it comes back with the relay.

@@ -11,6 +11,7 @@
 // src/policy/approvals.ts, src/executors (the payment executors), src/payouts, src/vault and the treasury's seed
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 
+
 export interface EngineEvent {
   seq: number;
   ts: string;
@@ -86,16 +87,24 @@ const fee: Pick = (p) => money(p.fee);
 const EVENTS: Record<string, Pick> = {
   // Payables (src/ap): a document comes in, is read and checked, and its invoice moves from status to status.
   // 18 Dec 2026: where it came from (upload, email, api…), one word, so the console can say "new invoice by mail".
-  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), source: typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
+  // 22 Dec 2026: an unread PDF read again has a second row. The console opens a card for each row that names its source, so
+  // that one says read_again instead: one invoice, one card (the audit row itself keeps the source).
+  "ap.received": (p) => ({ status: p.status, read_by: p.read_by, amount: p.total, currency: p.currency, findings: codes(p.findings), read_again: p.read_again === true ? true : undefined, practice: p.practice === true ? true : undefined,
+    source: p.read_again !== true && typeof p.source === "string" && /^[a-z_]{1,20}$/.test(p.source) ? p.source : undefined }),
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,
+  // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.
+  "ap.corrected": (p) => ({ fields: Array.isArray(p.fields) ? p.fields.map((f) => (f as { field?: unknown } | null)?.field).filter((x): x is string => typeof x === "string" && /^[a-z_]{1,30}$/.test(x)).join(",") : undefined, typed: p.typed === true ? true : undefined }),
+  "ap.read_again_asked": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
   "ap.reading_not_used": copy("model"),
   "ap.reading_escalated": copy("model"),
   "ap.scan_read": copy("model", "pages", "readings"),
   "ap.hidden_text": NONE,
+  "ap.read_again": copy("try", "of"),
+  "ap.check_again": copy("try", "of"),
   "ap.sink_failed": NONE,
   "ap.attachment_refused": NONE,
   "ap.email_attachments_capped": NONE,
@@ -177,6 +186,9 @@ const EVENTS: Record<string, Pick> = {
   "passkey.refused": NONE,
   "passkey.enrol_refused": NONE,
   "passkey.enrol_conflict": NONE,
+  // 21 Dec 2026: the post-quantum key's signature verified and kept beside the passkey's for this proposal
+  // (src/passkey/pqLeg.ts recordPqAssertion): the trial's note says "and a post-quantum key" only from this record.
+  "pq_leg.signed": NONE,
   // Proposals and approvals (src/policy/approvals.ts).
   "proposal.created": copy("kind"),
   "proposal.approved": copy("method"),
@@ -188,7 +200,8 @@ const EVENTS: Record<string, Pick> = {
   "proposal.executed": copy("status"),
   "proposal.failed": NONE,
   "proposal.expired": NONE,
-  "proposal.needs_reapproval": NONE,
+  // 22 Dec 2026: closed after it failed, nothing about it had changed: the line says that instead.
+  "proposal.needs_reapproval": (p) => ({ after_failure: p.from === "FAILED" ? true : undefined }),
   // 30 Nov (layer 4): an approved payment the CFO cancelled before it ran (src/policy/approvals.ts cancelApproved).
   "proposal.cancelled": copy("by", "not_before"),
   "proposal.superseded": NONE,
@@ -196,6 +209,15 @@ const EVENTS: Record<string, Pick> = {
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop
   // (key freeze, src/policy/emergencyStop.ts) pulled and lifted shows here.
   "policy.changed": copy("key", "from", "to"),
+  // A practice copy (src/lib/practiceCopy.ts), and the two ways out of a hold (src/ap/holdClearance.ts): who, never their words.
+  "ap.practice_copy": copy("of"),
+  "ap.do_not_pay": copy("by"),
+  "ap.hold_cleared": copy("by", "clearance_id"),
+  "ap.hold_clearance_ended": copy("clearance_id", "why"),
+  // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
+  "person_stop.set": copy("by"),
+  "person_stop.kept": NONE,
+  "person_stop.lifted": copy("proposal_id"),
   "hub.gate_refused": NONE,
   // The payment on the rails (src/executors, src/payouts, the treasury's seed).
   "treasury.seeded": copy("amount", "currency"),
@@ -231,6 +253,26 @@ const EVENTS: Record<string, Pick> = {
   "transfer.row_conflict": NONE,
   "transfer.follow_failed": NONE,
   "transfer.found_after_close": NONE,
+  // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):
+  // which payment, and the bank's booking day. Never an account, a remittance text or an amount.
+  "bank_file.account_set": NONE,
+  "bank_file.submitting": copy("proposal_id"),
+  "bank_file.filed": copy("proposal_id"),
+  "bank_file.downloaded": copy("proposal_id"),
+  "bank_statement.booked": copy("proposal_id", "booking_date"),
+  "bank_statement.pending": copy("proposal_id", "booking_date"),
+  "bank_statement.returned": copy("proposal_id", "booking_date"),
+  "bank_statement.amount_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.currency_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.unknown_end_to_end_id": copy("proposal_id", "booking_date"),
+  "bank_statement.duplicate_booking": copy("proposal_id", "booking_date"),
+  "bank_statement.iban_mismatch": copy("proposal_id", "booking_date"),
+  "bank_statement.return_reversed": copy("proposal_id", "booking_date"),
+  "bank_statement.booked_before_file": copy("proposal_id", "booking_date"),
+  "bank_statement.conflicting_restatement": copy("proposal_id", "booking_date"),
+  "bank_statement.imported": copy("lines"),
+  "bank_statement.check_cleared": copy("proposal_id", "answer"),
+  "bank_statement.refused": NONE,
   "platform_fee.taken": (p) => money(p.amount),
   "platform_fee.not_taken": NONE,
   "platform_fee.open": NONE,

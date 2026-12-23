@@ -6,7 +6,7 @@
 
 **The rules behind the owner's hand-sent outreach (Telecommunicatiewet Art. 11.7, the GDPR, misleading advertising and LinkedIn's own terms), and a short do and don't list to keep beside the outbox.**
 
-[![B2B e-mail: Art. 11.7 Tw](https://img.shields.io/badge/B2B_e--mail-Art._11.7_Tw-5996f9?style=flat-square&labelColor=1f2937)](#e-mail)&nbsp;[![Eenmanszaak: treat as a person](https://img.shields.io/badge/eenmanszaak-treat_as_a_person-f59e0b?style=flat-square&labelColor=1f2937)](#e-mail)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-0ea5e9?style=flat-square&labelColor=1f2937)](#the-list)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)
+[![B2B e-mail: Art. 11.7 Tw](https://img.shields.io/badge/B2B_e--mail-Art._11.7_Tw-007f78?style=flat-square&labelColor=0b1c2c)](#e-mail)&nbsp;[![Eenmanszaak: treat as a person](https://img.shields.io/badge/eenmanszaak-treat_as_a_person-46596a?style=flat-square&labelColor=0b1c2c)](#e-mail)&nbsp;[![Sent: by hand](https://img.shields.io/badge/sent-by_hand-007f78?style=flat-square&labelColor=0b1c2c)](#the-list)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [The list](#the-list) · [E-mail](#e-mail) · [LinkedIn](#linkedin) · [Calls](#calls) · [Personal data](#personal-data-in-outreach) · [Claims](#what-the-message-may-claim) · [Sources](#sources)
 
@@ -21,6 +21,9 @@
 > [!IMPORTANT]
 > **Test money / sandbox; not legal advice.** Purser's own reading for one person sending messages by hand to
 > businesses. Bulk or automated sending, buying lists or messaging consumers changes the answer: ask counsel first.
+
+Since 21 December 2026 the owner's Growth desk holds these rules as code ([docs/growth/growth-desk.md](../growth/growth-desk.md),
+[`src/growth/rules.ts`](../../src/growth/rules.ts)): it drafts, refuses what breaks one and names it, and never sends.
 
 ## The list
 
@@ -101,8 +104,21 @@ personal addresses as needing consent.
 - **Tell them** at the first message where their details came from and where the privacy notice is (GDPR Art. 14(3)(b)).
 - **Objection to direct marketing is absolute** (GDPR Art. 21(2) and (3)): after "stop", no further message, and keep
   only what is needed to remember not to write.
-- **Keep the outreach sheet small:** name, role, company, source, date, status; delete leads that did not answer after
-  12 months. Not in the repository: no prospect's personal data belongs in Git.
+- **Keep the outreach sheet small:** name, role, company, source, date, status. Not in the repository: no prospect's
+  personal data belongs in Git.
+
+### How long
+
+The desks delete by these days themselves ([src/company/keep.ts](../../src/company/keep.ts) is where the code reads
+them; a test compares that file with this table).
+
+| Who | Kept | Counted from |
+|---|---|---|
+| A company or a person Purser never wrote to | 90 days | the last thing done with it |
+| One Purser wrote to or spoke with | 365 days | the last message, answer or call |
+| One who asked for a pilot | 365 days | the request |
+| One whose pilot or contract runs | as long as it runs, then 365 days | its end |
+| One who said stop | nothing but a sealed fingerprint of the address and the company's domain | |
 
 ## What the message may claim
 

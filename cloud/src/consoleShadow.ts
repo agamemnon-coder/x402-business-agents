@@ -35,21 +35,21 @@ export const SHADOW_WORDS = {
     set_sub: "Replay what Purser would have decided for each invoice beside what your company decided. Reads only.", set_go: "Open Shadow mode",
   },
   nl: {
-    h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat uw bedrijf besloot. Alleen het besluit van een persoon telt: wat u in uw eigen proces deed, of een handtekening, afwijzing of vrijgave in Purser. Op deze pagina wordt niets betaald of goedgekeurd.",
+    h: "Schaduwmodus", lede: "Per factuur die Purser las: wat Purser zou hebben besloten, naast wat je bedrijf besloot. Alleen het besluit van een persoon telt: wat je in je eigen proces deed, of een handtekening, afwijzing of vrijgave in Purser. Op deze pagina wordt niets betaald of goedgekeurd.",
     compared: "Facturen vergeleken", agree: "Eens", differs: "Anders", pending: "Nog geen besluit van een persoon", unverified: "Niet vast te stellen",
     would_h: "Wat Purser zou hebben besloten", payable: "Betaalbaar binnen de limiet", held: "Tegengehouden ter controle", needs_cfo: "Handtekening CFO nodig",
-    all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Uw bedrijf deed", match: "Vergelijking",
-    none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en het uwe hier naast elkaar.",
+    all: "Alle", filter: "Toon", invoice: "Factuur", supplier: "Leverancier", amount: "Bedrag", would: "Purser zou", did: "Je bedrijf deed", match: "Vergelijking",
+    none_h: "Nog geen facturen", none: "Zodra facturen gelezen zijn, staan het besluit van Purser en dat van jou hier naast elkaar.",
     limit: "Vastgelegde limiet om zelf te betalen: {amt} ({src}).", no_limit: "Geen limiet om zelf te betalen vastgelegd: Purser vraagt de CFO elke factuur te tekenen.",
     more: "De nieuwste 200 staan hier.", partial: "Alleen de nieuwste {n} facturen en hun goedkeuringen zijn gelezen: oudere tellen niet mee.", unverified_note: "Niet vast te stellen: betaald zonder vastgelegd besluit, of alleen door de status tegengehouden, dus de gegevens tonen niet wie besliste.", bar: "Eens {a}, anders {d}, nog geen besluit {p}, niet vast te stellen {u}", none_f: "Niets past bij dit filter.",
-    pending_note: "Nog geen besluit van een persoon: Purser hield de factuur zelf tegen, ze wacht nog, of de code van Purser betaalde binnen de limiet van de CFO. Geen daarvan is uw bedrijf dat het met Purser eens is, dus geen telt als eens. Geef hieronder aan wat u deed, of importeer uw betalingsbestand.",
-    mark: "Wat u deed", mark_none: "—", m_paid: "Betaald", m_would_pay: "Had betaald", m_rejected: "Afgewezen", marked: "Vastgelegd.",
-    csv_h: "Wat u in uw eigen proces betaalde", csv_lede: "Uw betalingsbestand als CSV: invoice_no, amount, date (JJJJ-MM-DD). Elke regel wordt op factuurnummer aan een factuur gekoppeld; er wordt niets mee betaald.",
+    pending_note: "Nog geen besluit van een persoon: Purser hield de factuur zelf tegen, ze wacht nog, of de code van Purser betaalde binnen de limiet van de CFO. Geen daarvan is je bedrijf dat het met Purser eens is, dus geen telt als eens. Geef hieronder aan wat je deed, of importeer je betalingsbestand.",
+    mark: "Wat je deed", mark_none: "—", m_paid: "Betaald", m_would_pay: "Had betaald", m_rejected: "Afgewezen", marked: "Vastgelegd.",
+    csv_h: "Wat je in je eigen proces betaalde", csv_lede: "Je betalingsbestand als CSV: invoice_no, amount, date (JJJJ-MM-DD). Elke regel wordt op factuurnummer aan een factuur gekoppeld; er wordt niets mee betaald.",
     csv_go: "Betalingen importeren", csv_done: "{added} betalingen toegevoegd ({already} stonden er al).",
     file: "Betalingsbestand: {rows} betalingen; {matched} bij één factuur; {unmatched} bij geen factuur die Purser las; {ambiguous} bij meerdere.",
-    amount_differs: "het bedrag in uw bestand wijkt af van de factuur",
+    amount_differs: "het bedrag in je bestand wijkt af van de factuur",
     checks_h: "De controles van Purser",
-    set_sub: "Zet per factuur naast elkaar wat Purser zou hebben besloten en wat uw bedrijf besloot. Alleen lezen.", set_go: "Open Schaduwmodus",
+    set_sub: "Zet per factuur naast elkaar wat Purser zou hebben besloten en wat je bedrijf besloot. Alleen lezen.", set_go: "Open Schaduwmodus",
   },
 } as const;
 
@@ -73,19 +73,19 @@ export const FIGURE_WORDS = {
     invoices: "Facturen", held_for_review: "Tegengehouden ter controle", held_for_review_s: "de controles van Purser hielden ze vast voor een persoon",
     stopped: "Tegengehouden als fraude of dubbel", stopped_s: "daarvan: een fraude- of dubbelbevinding, nooit betaald",
     new_supplier: "Wacht op nieuwe leverancier", new_supplier_s: "daarvan: de leverancier is nog niet bekend",
-    other_review: "Door andere controles", yours: "Uw facturen", practice: "Oefenfacturen", all: "Alle",
-    yours_s: "door u geüpload, gemaild of ingetypt", practice_s: "door Purser gemaakt voor de pilot",
+    other_review: "Door andere controles", yours: "Je facturen", practice: "Oefenfacturen", all: "Alle",
+    yours_s: "door jou geüpload, gemaild of ingetypt", practice_s: "door Purser gemaakt voor de pilot",
     period: "Gestart {start} · {day} echte dagen · oefenschema op {pace}: dag {s} van {n}", period_1: "Gestart {start} · 1 echte dag · oefenschema op {pace}: dag {s} van {n}",
     pace_realtime: "echte tijd", pace_10x: "10x", pace_now: "alles tegelijk",
-    released: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur", released_nf: "{r} van {total} oefenfacturen vrijgegeven · {f} ingeboekt als factuur, {nf} niet ingeboekt (hetzelfde document stond er al, of de inbox weigerde het)",
+    released: "{r} van {total} oefenfacturen verstuurd · {f} opgeslagen als factuur", released_nf: "{r} van {total} oefenfacturen verstuurd · {f} opgeslagen als factuur, {nf} niet opgeslagen (hetzelfde document stond er al, of de inbox weigerde het)",
     by_code: "Tegengehouden, per bevinding",
   },
 } as const;
 
 /** The value pages' names in the menu (cloud/src/console.ts paints them in English; a Dutch page renames them here). */
 export const VALUE_TABS = {
-  en: { shadow: "Shadow mode", register: "Approvals register", suppliers: "Suppliers", exit: "Pilot report" },
-  nl: { shadow: "Schaduwmodus", register: "Register goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
+  en: { shadow: "Shadow mode", register: "Approvals", suppliers: "Suppliers", exit: "Pilot report" },
+  nl: { shadow: "Schaduwmodus", register: "Goedkeuringen", suppliers: "Leveranciers", exit: "Pilotrapport" },
 } as const;
 
 export const SHADOW_JS = String.raw`
@@ -104,7 +104,7 @@ function vxBar(parts,label){const NS='http://www.w3.org/2000/svg',tot=parts.redu
   let x=0;for(const [n,tone] of parts){if(!n||!tot)continue;const r=document.createElementNS(NS,'rect'),w=n/tot*1000;r.setAttribute('x',x.toFixed(2));r.setAttribute('y','0');r.setAttribute('width',w.toFixed(2));r.setAttribute('height','6');r.setAttribute('class',tone);s.append(r);x+=w}
   if(!tot){const r=document.createElementNS(NS,'rect');r.setAttribute('width','1000');r.setAttribute('height','6');r.setAttribute('class','none');s.append(r)}
   return s}
-const vxMoney=(c,n)=>n==null?'–':cur(c)+' '+cents(n);
+const vxMoney=(c,n)=>n==null?'–':mc(c,n);
 const vxLink=(id,text)=>{const a=el('a','',text||id);a.href='#/invoices/'+encodeURIComponent(id);return a};
 const vxSeg=(label,opts,on,pick)=>{const g=el('div','vx-seg');g.setAttribute('role','group');g.setAttribute('aria-label',label);
   for(const [v,words] of opts){const b=el('button','',words);b.type='button';b.setAttribute('aria-pressed',String(v===on));b.onclick=()=>{for(const x of g.children)x.setAttribute('aria-pressed','false');b.setAttribute('aria-pressed','true');pick(v)};g.append(b)}return g};
@@ -114,8 +114,8 @@ const vfw=(k,v)=>vxw(VFW,k,v);
 // The checks as one table: rows held for review and its three parts, columns your invoices, practice invoices, all.
 function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
   const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
-  return el('div','scroll',el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',[el('span','',vfw(g)),g!=='all'?el('span','vx-sub',vfw(g+'_s')):null]))])),
-    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]))}
+  return el('div','scroll',[el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',vfw(g)))])),
+    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.')])}
 // The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
 // server's clock), and where the practice schedule stands at its own pace.
 const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';
@@ -123,8 +123,8 @@ const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at)
 const vxReleased=(P)=>{const r=P.practice_released;return r?vfw(r.not_filed?'released_nf':'released',{r:r.released,total:P.total,f:r.filed,nf:r.not_filed}):''};
 // A CSV file picked and sent as text (at most 200 KB): the route reads every cell as text and refuses a file that does not read.
 function vxCsv(label,go,path,done,after){const f=el('input','field');f.type='file';f.accept='.csv,text/csv';const b=btn(go,'','file-check');const said=el('div','');said.setAttribute('role','status');
-  b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
-    b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(after,900)}
+  b.onclick=async()=>{const file=f.files&&f.files[0];said.replaceChildren();if(!file)return;const live=running();if(file.size>200000){said.replaceChildren(note('200 KB','bad'));return}
+    b.disabled=true;try{const r=await api(path,{method:'POST',body:{csv:await file.text()}});said.replaceChildren(note(done(r),'ok'));if(after)setTimeout(()=>{if(live())after()},900)}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};
   return el('div','vx-csv',[el('div','vx-tools',[fld(label,f),b]),said])}
 const vxWriter=(m)=>!!m&&((m.scopes||[]).includes('ap')||(m.scopes||[]).includes('admin'));

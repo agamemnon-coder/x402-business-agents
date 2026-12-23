@@ -3,6 +3,8 @@
 // phone submits, and shows the runner's verdict. It holds no key and approves nothing: the runner verifies every
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
+import type { MergedWork } from "../../src/growth/content.js";
+import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
@@ -22,6 +24,7 @@ import { AI_GENERATED_HEADER } from "../../src/lib/aiMark.js";
 import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { publicHealth, publicStatus, retiredHealth, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
+import { tryRedirect } from "../../src/lib/tryRedirect.js";
 import type { MetalRecorded } from "./metalInspector.js";
 import type { AltaTxTarget } from "./altaTx.js";
 import { AWX_EVENTS_PATH, AwxEventFeed } from "./awxEvents.js";
@@ -94,6 +97,8 @@ export interface Pages {
   business?: string;
   /** /one-pager, the printable sales sheet linked from /business (src/redesign/business.ts): its one script is the print button. */
   onePager?: string;
+  /** /connections (22 Dec 2026, src/redesign/connectionsPage.ts): every connection with how far it is. */
+  connections?: string;
   /** /pilot-scope, the pilot's Annex A drafted in the browser (src/redesign/pilotScope.ts): it can send nothing. */
   pilotScope?: string;
   /** /press, the award and the press contact (src/redesign/press.ts); absent in older bundles. */
@@ -141,6 +146,10 @@ export interface Pages {
   adminKey?: string;
   /** /inbox: the owner's pilot inbox (src/ops/inboxPage.ts); absent in older bundles. */
   inbox?: string;
+  /** The latest merged pull requests by title (CHANGELOG.md), for the Growth desk's outlines; absent in older bundles. */
+  growthWork?: MergedWork[];
+  /** The company's dated list (docs/evidence/company-deadlines.json), for Today; absent in older bundles. */
+  deadlines?: Deadline[];
   /** /verify/samples/<file>: the committed sample proof bundles, byte for byte (docs/proof/), as downloads. */
   proofSamples?: Record<string, string>;
   /** /trace: any payment of the main run, step by step (no script); absent in a bundle built before it. */
@@ -173,7 +182,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -394,7 +403,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/demo") return page(pages.demo, pages.csp.demo);
   if (path === "/live") return page(pages.live, pages.csp.live);
   if (path === "/film") return page(pages.film, pages.csp.film);
-  if (path === "/try") return page(pages.try, pages.csp.try);
+  // The hands-on demo is on Home since 21 Dec 2026; old links and their queries keep working (src/lib/tryRedirect.ts).
+  if (path === "/try" || path === "/try.md") return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: path === "/try" ? tryRedirect(url.search) : "/home.md" } });
   if (path === "/try/sign" && pages.trySign && pages.csp.trySign) return page(pages.trySign, pages.csp.trySign);
   if (path === "/try/verify" && pages.tryVerify && pages.csp.tryVerify) return page(pages.tryVerify, pages.csp.tryVerify);
   if (path === "/lab") return page(pages.lab, pages.csp.lab);
@@ -410,6 +420,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/privacy" && pages.privacy && pages.csp.privacy) return page(pages.privacy, pages.csp.privacy);
   if (path === "/business" && pages.business && pages.csp.business) return page(pages.business, pages.csp.business);
   if (path === "/one-pager" && pages.onePager && pages.csp.onePager) return page(pages.onePager, pages.csp.onePager);
+  if (path === "/connections" && pages.connections && pages.csp.connections) return page(pages.connections, pages.csp.connections);
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);

@@ -14,12 +14,12 @@
 // the stop: it never writes or lifts STOP_KEY, and stopState below reads the CFO's stop alone.
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { STOP_WORDS } from "../lib/stopWords.js";
 import { frozen, halt } from "./rules.js";
 
 /** The CFO policy's key of the emergency stop. */
 export const STOP_KEY = "freeze";
-/** Why nothing is paid while the stop is on, as the executors' holdReason says it. */
-export const STOP_WORDS = "the CFO pulled the emergency stop; nothing is paid until it is lifted";
+export { STOP_WORDS };
 
 export interface StopState {
   on: boolean;
@@ -55,6 +55,15 @@ export function haltWords(db: DB, now = new Date(), stop: string = STOP_WORDS): 
 export function closeHeldRow(db: DB, requestId: string, reason: string, at: Date): void {
   db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = 'held_by_purser', failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")
     .run(`not sent: ${reason}`.slice(0, 300), at.toISOString(), requestId);
+}
+
+/**
+ * What is said when a payout closed before it was sent is tried again: who closed it, by its row's failure type. Held by
+ * Purser or closed as never sent, no bank refused it (joined review of 22 Dec, finding 43).
+ */
+export function closedPayoutWords(requestId: string, failureType: string | null): string {
+  const how = failureType === "held_by_purser" ? "held by Purser before it was sent, and closed" : failureType === "closed_unsent" ? "never sent, and closed" : "refused by Airwallex and closed";
+  return `the payout ${requestId} was ${how}; nothing is sent again under it, a new proposal is needed`;
 }
 
 /** What a create at the bank is: a conversion, a payout, or a batch's lines and its submission. */

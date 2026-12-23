@@ -1,6 +1,6 @@
-// A localhost approval page: the same decision the CLI records, with the exact terms laid out so a person
-// reads what they approve. The page shows what is stored and never computes an amount. The decision goes
-// through decide() (typed 8-hex prefix of the hash) and then the executor, which re-checks the hash itself.
+// A localhost page of what waits for a decision, with the exact terms laid out so a person reads them. It shows what is
+// stored, never computes an amount, and never approves (22 December): a passkey does (src/passkey/process.ts), and the
+// runner then runs it. Rejecting goes through decide() with the typed 8-hex prefix of the hash, as the CLI's does.
 
 import { createHash } from "node:crypto";
 import express from "express";
@@ -10,11 +10,11 @@ import type { DB } from "../db/open.js";
 import { PREFIX_LENGTH, termsHash, type Terms } from "../lib/terms.js";
 import { closeBlocked, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { BLOCKED_STATUS, blockedApprovals, isBlocked, type Blocked } from "../policy/blocked.js";
-import { cooldownRefusal } from "../policy/cooldown.js";
+import { termsFacts } from "../policy/termsFacts.js";
+import { PASSKEY_ONLY } from "../policy/typedApproval.js";
 
 export interface ApprovalsOptions {
   approver: string;
-  execute: (db: DB, id: string) => Promise<void>;
 }
 
 type Row = ProposalRow & { explanation: string | null };
@@ -75,12 +75,22 @@ function table(entries: [string, unknown][]): string {
   return `<table class="terms"><tbody>${rows}</tbody></table>`;
 }
 
+/** Who is paid, how much and on which account, from the terms, right above the form that decides. */
+function renderFacts(terms: unknown): string {
+  const facts = termsFacts(terms);
+  if (!facts.length) return "";
+  const cell = (s: string) => `<td>${s ? linkify(s) : muted("not in the terms")}</td>`;
+  return `<h3>Who is paid, how much, on which account</h3><table class="terms grid"><thead><tr><th scope="col">Payee</th><th scope="col">Amount</th><th scope="col">Account</th></tr></thead><tbody>${facts.map((f) => `<tr>${cell(f.payee)}${cell(f.amount)}${cell(f.account)}</tr>`).join("")}</tbody></table>`;
+}
+
 function renderProposal(p: Row, csrf: string, blocked?: Blocked): string {
   let termsHtml: string;
+  let factsHtml = "";
   let changed: boolean;
   try {
     const terms = JSON.parse(p.terms_json) as Terms;
     termsHtml = renderValue(terms);
+    factsHtml = renderFacts(terms);
     changed = termsHash(terms) !== p.terms_sha256;
   } catch (e) {
     // Terms that cannot be read or hashed cannot be approved on trust; show the raw text and the warning.
@@ -104,7 +114,9 @@ function renderProposal(p: Row, csrf: string, blocked?: Blocked): string {
   <h3>sha256 of the terms</h3>
   <p class="hash"><code><strong>${esc(head)}</strong>${esc(p.terms_sha256.slice(PREFIX_LENGTH))}</code></p>
   ${p.explanation ? `<h3>Advisory review by Claude (not used for any amount)</h3><p class="advisory">${esc(p.explanation)}</p>` : ""}
+  ${pending || blocked ? factsHtml : ""}
   ${pending ? `
+  <p>${esc(PASSKEY_ONLY)} This page only rejects.</p>
   <form method="post" action="/proposals/${encodeURIComponent(p.proposal_id)}/decision" autocomplete="off">
     <input type="hidden" name="csrf" value="${esc(csrf)}">
     <label>First ${PREFIX_LENGTH} hex characters of the sha256 above
@@ -112,7 +124,6 @@ function renderProposal(p: Row, csrf: string, blocked?: Blocked): string {
     <label>Note (optional)
       <input name="note" maxlength="500"></label>
     <div class="buttons">
-      <button type="submit" name="decision" value="approve" class="approve">Approve and run</button>
       <button type="submit" name="decision" value="reject" class="reject">Reject</button>
     </div>
   </form>` : ""}
@@ -163,7 +174,7 @@ input { font: inherit; padding:.45rem .6rem; border:1px solid var(--line); borde
 input[name=prefix] { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing:.1em; max-width: 12rem; }
 .buttons { display:flex; gap:.8rem; flex-wrap:wrap; }
 button { font: inherit; font-weight:700; padding:.55rem 1.1rem; border-radius:.45rem; border:2px solid; cursor:pointer; background:transparent; color:inherit; }
-button.approve { border-color: var(--accent); background: var(--accent); color: #fff; } button.reject { border-color: var(--warn); color: var(--warn); }
+button.reject { border-color: var(--warn); color: var(--warn); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 `;
 
@@ -230,7 +241,6 @@ function renderPage(db: DB, csrf: string, flash?: { kind: "ok" | "err"; text: st
 function statusFor(message: string): number {
   if (/^no proposal /.test(message)) return 404;
   if (/typed prefix/.test(message)) return 400;
-  if (/passkey is enrolled/.test(message)) return 403;
   if (/not waiting for approval|no longer/.test(message)) return 409;
   return 500;
 }
@@ -260,7 +270,7 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
     return ok;
   };
 
-  // The page can approve money movements, so refuse requests whose Host is not loopback (DNS rebinding)
+  // The page shows every proposal and can reject one, so refuse requests whose Host is not loopback (DNS rebinding)
   // and cross-site form posts; the typed hash prefix is a second barrier.
   app.use((req, res, next) => {
     const host = (req.headers.host ?? "").replace(/:\d+$/, "");
@@ -286,7 +296,7 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
     res.type("html").send(renderPage(db, issue(), msg ? { kind: "ok", text: msg } : undefined));
   });
 
-  app.post("/proposals/:id/decision", express.urlencoded({ extended: false, limit: "10kb" }), async (req: Request, res: Response) => {
+  app.post("/proposals/:id/decision", express.urlencoded({ extended: false, limit: "10kb" }), (req: Request, res: Response) => {
     const fail = (code: number, text: string) => res.status(code).type("html").send(renderPage(db, issue(), { kind: "err", text }));
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -299,13 +309,16 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
       fail(400, "malformed form: prefix and note must be single text fields");
       return;
     }
-    if (decision !== "approve" && decision !== "reject") {
-      fail(400, "decision must be approve or reject");
+    if (decision === "approve") {
+      fail(403, `This page only rejects; nothing was decided. ${PASSKEY_ONLY}`);
       return;
     }
-    const wanted = decision === "approve" ? "APPROVED" : "REJECTED";
+    if (decision !== "reject") {
+      fail(400, "decision must be reject");
+      return;
+    }
     // An approved payment blocked at execution is closed, not rejected (it was decided once): it pays nothing.
-    if (wanted === "REJECTED" && isBlocked(db, id)) {
+    if (isBlocked(db, id)) {
       try {
         closeBlocked(db, id, prefix, opts.approver);
       } catch (e) {
@@ -318,32 +331,18 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
     }
     let result;
     try {
-      result = decide(db, { proposalId: id, decision: wanted, typedPrefix: prefix, approver: opts.approver, method: "web", note: note?.trim() || undefined });
+      result = decide(db, { proposalId: id, decision: "REJECTED", typedPrefix: prefix, approver: opts.approver, method: "web", note: note?.trim() || undefined });
     } catch (e) {
       const message = (e as Error).message;
       fail(statusFor(message), message);
       return;
     }
     // decide() answers EXPIRED (and records it) instead of throwing when the proposal ran out.
-    if (result !== wanted) {
+    if (result !== "REJECTED") {
       fail(409, `${id} is ${result}; no decision was recorded`);
       return;
     }
-    // 30 Nov: in the CFO's cancel window it waits (src/policy/cooldown.ts); the runner's loop runs it once the window is over.
-    const waiting = wanted === "APPROVED" ? cooldownRefusal(db, id, new Date()) : null;
-    if (waiting) {
-      res.redirect(303, `/?msg=${encodeURIComponent(waiting)}`);
-      return;
-    }
-    if (wanted === "APPROVED") {
-      try {
-        await opts.execute(db, id);
-      } catch (e) {
-        fail(500, `${id} was approved, but execution failed: ${(e as Error).message}`);
-        return;
-      }
-    }
-    res.redirect(303, `/?msg=${encodeURIComponent(wanted === "APPROVED" ? `${id} approved and executed` : `${id} rejected`)}`);
+    res.redirect(303, `/?msg=${encodeURIComponent(`${id} rejected`)}`);
   });
 
   // Last resort for anything unexpected (e.g. an unreadable ledger); no stack trace on the page.

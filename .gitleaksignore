@@ -711,6 +711,8 @@ fa2d759760cc41fa2483b9f4b85eccf175f24442:test/cloud-passkey-aaguid.test.ts:gener
 a62689896f9b950c27fb72f7d076951216724084:src/compliance/sanctions/list.ts:generic-api-key:25
 a62689896f9b950c27fb72f7d076951216724084:docs/evidence/sanctions/record.json:generic-api-key:13
 a62689896f9b950c27fb72f7d076951216724084:docs/evidence/sanctions/sanctions-list.json:generic-api-key:1
+# The same address in the list renewed on 22 December. Later lists keep it without its query (buildDataset).
+b929f61f243a8a451a30e27d485615ae3e2c4f1e:docs/evidence/sanctions/sanctions-list.json:generic-api-key:1
 # cloud/src/engine/hostWorker.ts in 3487be1 and e2e151a: the environment variable's name passed through
 # (KIT11_ANTHROPIC_API_KEY: env.X ?? process.env.X), no value.
 3487be1d1594d7a5aed260a7c73c4b45378ef118:cloud/src/engine/hostWorker.ts:generic-api-key:379
@@ -720,3 +722,7 @@ df68d51b23d7c772a7fb9ff359b2fca939bfdb4c:test/a2a-card-pq.test.ts:generic-api-ke
 # test/secret-paths.test.ts in 9e56f94: sentinel OAuth client ids ("Ov23liSENTINELID", "1234-sentinel..."), made up so the
 # test can see they never reach a page or a log; no real id or secret.
 9e56f94715128c8e3e56e23cf46a69c93b544770:test/secret-paths.test.ts:generic-api-key:51
+# test/security-standing-findings.test.ts in 4510d79: a fixed test value, base64 of "test-only-keylog-secret-not-secret", no key.
+4510d799014b8e1eb447ab6ce2e99151f50a190a:test/security-standing-findings.test.ts:generic-api-key:27
+# test/support/fakeIdp.ts in 26d90ff: the words around a key the fake sign-in service makes fresh in memory for each test; no key is stored.
+26d90ff6775a8e0326c6b93185fe0453e15ab8c1:test/support/fakeIdp.ts:private-key:26

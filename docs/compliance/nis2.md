@@ -6,7 +6,7 @@
 
 **Why Purser is outside the Dutch Cyberbeveiligingswet today, the size and type triggers that would bring it in, and what its customers who are in scope will still ask of it.**
 
-[![Cbw: in force 15 Aug 2026](https://img.shields.io/badge/Cbw-in_force_15_Aug_2026-0ea5e9?style=flat-square&labelColor=1f2937)](#the-law)&nbsp;[![Purser: out of scope, micro](https://img.shields.io/badge/Purser-out_of_scope%2C_micro-475569?style=flat-square&labelColor=1f2937)](#why-purser-is-out-of-scope-today)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)
+[![Cbw: in force 15 Aug 2026](https://img.shields.io/badge/Cbw-in_force_15_Aug_2026-007f78?style=flat-square&labelColor=0b1c2c)](#the-law)&nbsp;[![Purser: out of scope, micro](https://img.shields.io/badge/Purser-out_of_scope%2C_micro-46596a?style=flat-square&labelColor=0b1c2c)](#why-purser-is-out-of-scope-today)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [The law](#the-law) · [Out of scope](#why-purser-is-out-of-scope-today) · [Triggers](#when-it-would-apply) · [Through customers](#what-reaches-purser-anyway) · [Sources](#sources)
 

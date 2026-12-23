@@ -14,6 +14,7 @@
 // (src/cli/visuals.ts writes a light and a dark file of each); on the site the SVG takes the page's tokens and its
 // class rules go into the page's one stylesheet (VISUAL_CSS), so the pages keep their hash-based CSP.
 
+import { HERO } from "../config/brand.js";
 import { esc } from "../redesign/ui.js";
 import { paletteCss, type Theme } from "./tokens.js";
 import type { RailRefusal } from "./facts.js";
@@ -60,7 +61,7 @@ export const VISUAL_CSS = `.pv { display: block; width: 100%; height: auto; font
 .pv .pv-sunk { fill: var(--sunken); stroke: none; }
 .pv .pv-layer { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
 .pv .pv-trust { fill: var(--accent-soft); stroke: none; }
-.pv .pv-awx { fill: var(--awx-soft); stroke: none; } .pv .pv-metal { fill: var(--metal-soft); stroke: none; } .pv .pv-airi { fill: color-mix(in srgb, var(--a-sourcing) 13%, var(--surface)); stroke: none; }
+.pv .pv-awx { fill: var(--awx-soft); stroke: none; } .pv .pv-metal { fill: var(--metal-soft); stroke: none; } .pv .pv-airi { fill: var(--sunken); }
 .pv .pv-claude { fill: var(--claude-soft); stroke: none; } .pv .pv-ok { fill: var(--ok-soft); stroke: none; } .pv .pv-badbg { fill: var(--bad-soft); stroke: none; }
 .pv text { fill: var(--text); font-family: ${FONT}; }
 .pv .t-eye { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; fill: var(--faint); }
@@ -72,7 +73,7 @@ export const VISUAL_CSS = `.pv { display: block; width: 100%; height: auto; font
 .pv .t-cap { font-size: 15px; font-weight: 650; fill: var(--accent); }
 .pv .t-bad { font-size: 13px; font-weight: 650; fill: var(--bad); }
 .pv .t-code { font-family: ${MONO}; font-size: 15px; font-weight: 700; fill: var(--bad); }
-.pv .t-awx { fill: var(--awx); } .pv .t-metal { fill: var(--metal); } .pv .t-airi { fill: var(--a-sourcing); } .pv .t-acc { fill: var(--accent); } .pv .t-rail { fill: var(--text); } .pv .t-claude { fill: var(--claude); } .pv .t-ok { fill: var(--ok); }
+.pv .t-awx { fill: var(--awx); } .pv .t-metal { fill: var(--metal); } .pv .t-airi { fill: var(--text); } .pv .t-acc { fill: var(--accent); } .pv .t-rail { fill: var(--text); } .pv .t-claude { fill: var(--claude); } .pv .t-ok { fill: var(--ok); }
 .pv .t-link { font-size: 13.5px; font-weight: 650; fill: var(--accent); }
 .pv a:hover .t-link, .pv a:focus .t-link { text-decoration: underline; }
 .pv a:focus-visible .pv-box { stroke: var(--accent); stroke-width: 3; }
@@ -322,13 +323,13 @@ export function refusalsSvg(items: RailRefusal[], href: (path: string) => string
 
 export const SOCIAL_SIZE = { width: 1200, height: 630 } as const;
 export const SOCIAL_SENTENCE = "AI agents spend company money only within limits the CFO signs with Face ID.";
-/** The one line on the link preview (21 Nov, Max: "the banner looks dated"; the new direction's line). */
-export const SOCIAL_LINE = ["Payment operations", "for AI agents."] as const;
+/** The line on the link preview: the site's own (HERO, src/config/brand.ts), one sentence a line, the second over two (22 Dec 2026). */
+export const SOCIAL_LINE = HERO.split(/(?<=\.) /) as [string, string];
 /** Purser's mark (a feather, the favicon's), as 24-unit paths. */
 const MARK_PATHS = ["M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z", "M16 8 2 22", "M17.5 15H9M20.2 10.5h-6.7"];
 
-/** The small line under it: what Purser does, as docs/security.md says it ("nothing above the limits is paid"). */
-export const SOCIAL_SUB = ["Agents pay suppliers within your rules.", "The CFO signs with Face ID."] as const;
+/** The small line under it: why, in Home's own words (HOME_LEAD, src/redesign/home.ts). */
+export const SOCIAL_SUB = ["AI agents can make mistakes. So above your limit,", "nothing is paid until you sign the exact amount."] as const;
 /** The quiet tag, top right: everything Purser runs is test money. */
 export const SOCIAL_TEST = "Test money only";
 /**
@@ -339,91 +340,66 @@ export const SOCIAL_TEST = "Test money only";
  */
 export const SOCIAL_BUILT_ON = { x: 72, y: 526, label: "Built on", logo: "src/ui/logos/airwallex-306x42.png", w: 306, h: 42, height: 28 } as const;
 
-/** A small deterministic random (the wave's particles are the same on every build, so the file is reproducible). */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
 /**
- * The site's purple particle wave (src/ui/wave.ts draws it live on a canvas), as dots: two twisting ribbons of particles
- * rising to the right, brightest where a ribbon turns edge-on, faint behind the words on the left.
+ * The engraving on the right, as on the notes of the site's demo (src/ui/seal.ts): a rosette of fine closed lines, each a
+ * circle whose radius waves, from teal through cobalt to violet. Plain paths, the same on every build.
  */
-function socialWave(W: number): string {
-  const r = rng(1121), dots: string[] = [];
-  const ribbon = (lines: number, base: (x: number) => number, spread: number, twist: number, phase: number, gain: number) => {
-    for (let k = 0; k < lines; k++) {
-      const u = k / (lines - 1) - 0.5;
-      for (let x = -4 + ((k * 3.7) % 9); x <= W + 4; x += 9) {
-        const tw = Math.cos(x * twist + phase);
-        const y = base(x) + u * spread * tw;
-        const edge = 1 - Math.abs(tw); // edge-on: the lines crowd, the ribbon glows
-        const fade = 0.1 + 0.9 * smooth(500, 960, x);
-        const a = Math.min(1, gain * fade * (0.28 + 0.72 * edge) * (0.75 + 0.5 * r()));
-        if (a < 0.05) continue;
-        const rad = (0.7 + 1.3 * edge * r() + 0.35 * fade).toFixed(2);
-        const col = edge > 0.82 && r() > 0.55 ? "#eff5ff" : k % 3 === 0 ? "#b4d0fe" : k % 3 === 1 ? "#89b5fc" : "#5996f9";
-        dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}" fill="${col}" opacity="${a.toFixed(2)}"/>`);
-      }
+function socialRosette(cx: number, cy: number): string {
+  const inks = ["#007f78", "#0e8fb3", "#1f3fd6", "#4a35d3", "#7429cf"], rings: string[] = [];
+  for (let k = 0; k < 46; k++) {
+    const u = k / 45, r = 86 + 208 * u, depth = 8 + 25 * Math.sin(Math.PI * u), petals = u < 0.34 ? 12 : u < 0.68 ? 18 : 24, turn = k * 0.085;
+    const pts: string[] = [];
+    for (let i = 0; i < 288; i++) {
+      const t = (i / 288) * 2 * Math.PI, q = r + depth * Math.sin(petals * t + turn * petals * 0.5);
+      pts.push(`${(cx + q * Math.cos(t)).toFixed(1)} ${(cy + q * Math.sin(t)).toFixed(1)}`);
     }
-  };
-  ribbon(20, (x) => 600 - 0.22 * x + 40 * Math.sin(x * 0.0062 + 0.4), 170, 0.0056, 0.9, 1.25);
-  ribbon(11, (x) => 680 - 0.27 * x + 30 * Math.sin(x * 0.008 + 2.1), 90, 0.0074, 2.6, 0.8);
-  // A few loose particles above the ribbons, as on the site.
-  for (let i = 0; i < 70; i++) {
-    const x = 640 + r() * 560, y = 40 + r() * 420, a = 0.12 + 0.45 * r() * smooth(640, 1100, x);
-    dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.6 + r() * 1.1).toFixed(2)}" fill="#d5e5ff" opacity="${a.toFixed(2)}"/>`);
+    rings.push(`<path d="M${pts.join("L")}Z" stroke="${inks[Math.min(4, Math.floor(u * 5))]}"/>`);
   }
-  return `<g class="s-wave">${dots.join("")}</g>`;
+  return `<g class="s-ros">${rings.join("")}</g>`;
 }
 
 /**
- * The link preview and the repository's social preview (21 Nov, Max: "the preview banner looks dated"; readable at
- * thumbnail size). 1200×630 in the new design: near-black navy with the site's purple particle wave, the mark and the
- * name, the line large in two lines, one small line, the "Built on Airwallex" badge on a white pill and a quiet
- * "Test money only" tag.
+ * The link preview (readable at thumbnail size), 1200×630 in the second design (21 Dec 2026): the site's paper, the
+ * engraving of its notes on the right with the mark in its heart, the site's line large in two lines, one small line,
+ * the "Built on Airwallex" badge and a quiet "Test money only" tag.
  */
 export function socialSvg(_site?: string, logo?: string): string {
   const { width: W, height: H } = SOCIAL_SIZE;
   // The badge: a white pill, "Built on" in words, then the logo file as an <image> (a data: URI of the file's own bytes).
   const builtOn = (href: string) => {
     const b = SOCIAL_BUILT_ON, lw = Math.round((b.height * b.w) / b.h), ph = 58, tx = b.x + 26, lx = tx + 96, pw = lx + lw + 26 - b.x;
-    return `<rect class="s-pill" x="${b.x}" y="${b.y}" width="${pw}" height="${ph}" rx="${ph / 2}"/><text class="s-bw" x="${tx}" y="${b.y + ph / 2 + 7}">${esc(b.label)}</text><image href="${href}" x="${lx}" y="${b.y + (ph - b.height) / 2}" width="${lw}" height="${b.height}" preserveAspectRatio="xMidYMid meet"><title>Airwallex</title></image>`;
+    return `<rect class="s-pill" x="${b.x}" y="${b.y}" width="${pw}" height="${ph}" rx="12"/><text class="s-bw" x="${tx}" y="${b.y + ph / 2 + 7}">${esc(b.label)}</text><image href="${href}" x="${lx}" y="${b.y + (ph - b.height) / 2}" width="${lw}" height="${b.height}" preserveAspectRatio="xMidYMid meet"><title>Airwallex</title></image>`;
   };
-  const tagW = 196, tagX = W - 72 - tagW;
+  const tagW = 196, tagX = 440; // beside the badge
   const out = [
     `<rect class="s-bg" x="0" y="0" width="${W}" height="${H}"/>`,
-    `<rect class="s-glow" x="0" y="0" width="${W}" height="${H}"/>`,
-    `<rect class="s-glow2" x="0" y="0" width="${W}" height="${H}"/>`,
-    socialWave(W),
+    socialRosette(1050, 330),
     `<rect class="s-veil" x="0" y="0" width="${W}" height="${H}"/>`,
+    `<circle class="s-heart" cx="1050" cy="330" r="70"/>`,
+    `<g class="s-pen" transform="translate(1008 288) scale(3.5)">${MARK_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g>`,
     `<rect class="s-mark" x="72" y="64" width="64" height="64" rx="17"/>`,
     `<g class="s-feather" transform="translate(83 75) scale(1.75)">${MARK_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g>`,
     text(156, 111, ["Purser"], "s-name", 0),
-    `<rect class="s-tag" x="${tagX}" y="76" width="${tagW}" height="40" rx="20"/>`,
-    `<circle class="s-tagdot" cx="${tagX + 24}" cy="96" r="5"/>`,
-    text(tagX + 40, 102, [SOCIAL_TEST], "s-tagt", 0),
-    text(72, 282, [SOCIAL_LINE[0]], "s-line", 0),
-    text(72, 370, [SOCIAL_LINE[1]], "s-line s-line2", 0),
-    text(72, 434, [...SOCIAL_SUB], "s-sub", 42),
+    `<rect class="s-tag" x="${tagX}" y="526" width="${tagW}" height="58" rx="12"/>`,
+    text(tagX + 27, 561, [SOCIAL_TEST], "s-tagt", 0),
+    text(72, 228, [SOCIAL_LINE[0]], "s-line", 0),
+    text(72, 304, SOCIAL_LINE[1].split(/ (?=the big)/), "s-line s-line2", 76),
+    text(72, 432, [...SOCIAL_SUB], "s-sub", 38),
     ...(logo ? [builtOn(logo)] : []),
   ];
-  const css = `.pv .s-bg { fill: url(#s-bgg); } .pv .s-glow { fill: url(#s-grad); } .pv .s-glow2 { fill: url(#s-grad2); } .pv .s-veil { fill: url(#s-veil); }
-.pv .s-mark { fill: #ffffff; }
-.pv .s-feather path { fill: none; stroke: #0b0a14; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-.pv .s-name { font-size: 40px; font-weight: 760; letter-spacing: -.025em; fill: #ffffff; }
-.pv .s-line { font-size: 84px; font-weight: 800; letter-spacing: -.042em; fill: #ffffff; } .pv .s-line2 { fill: #a9caff; }
-.pv .s-sub { font-size: 31px; font-weight: 500; letter-spacing: -.012em; fill: #c3c6d8; }
+  const css = `.pv .s-bg { fill: #eef3f4; } .pv .s-veil { fill: url(#s-veil); }
+.pv .s-ros path { fill: none; stroke-width: 1.15; }
+.pv .s-heart { fill: #0b1c2c; } .pv .s-pen path { fill: none; stroke: #ffffff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pv .s-mark { fill: #0b1c2c; }
+.pv .s-feather path { fill: none; stroke: #ffffff; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.pv .s-name { font-size: 40px; font-weight: 720; letter-spacing: -.035em; fill: #0b1c2c; }
+.pv .s-line { font-size: 70px; font-weight: 760; letter-spacing: -.05em; fill: #0b1c2c; } .pv .s-line2 { fill: #007f78; }
+.pv .s-sub { font-size: 27px; font-weight: 500; letter-spacing: -.012em; fill: #46596a; }
 .pv .s-pill { fill: #ffffff; }
-.pv .s-bw { font-size: 21px; font-weight: 650; letter-spacing: -.01em; fill: #12171f; }
-.pv .s-tag { fill: rgba(255, 255, 255, .05); stroke: rgba(255, 255, 255, .2); stroke-width: 1.5; }
-.pv .s-tagdot { fill: #fbbf24; }
-.pv .s-tagt { font-size: 18px; font-weight: 600; letter-spacing: -.005em; fill: #b4b8cc; }`;
-  const grad = `<defs><linearGradient id="s-bgg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b0a1a"/><stop offset=".55" stop-color="#08070f"/><stop offset="1" stop-color="#0a1322"/></linearGradient>`
-    + `<radialGradient id="s-grad" cx="82%" cy="78%" r="62%"><stop offset="0" stop-color="#4a8fff" stop-opacity=".42"/><stop offset=".55" stop-color="#1b4a97" stop-opacity=".16"/><stop offset="1" stop-color="#08070f" stop-opacity="0"/></radialGradient>`
-    + `<radialGradient id="s-grad2" cx="8%" cy="0%" r="55%"><stop offset="0" stop-color="#2d5391" stop-opacity=".35"/><stop offset="1" stop-color="#08070f" stop-opacity="0"/></radialGradient>`
-    + `<linearGradient id="s-veil" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#08070f" stop-opacity=".55"/><stop offset=".5" stop-color="#08070f" stop-opacity=".12"/><stop offset=".72" stop-color="#08070f" stop-opacity="0"/></linearGradient></defs>`;
+.pv .s-bw { font-size: 21px; font-weight: 600; letter-spacing: -.01em; fill: #0b1c2c; }
+.pv .s-tag { fill: none; stroke: #c5d1d6; stroke-width: 1.5; }
+.pv .s-tagt { font-size: 18px; font-weight: 600; letter-spacing: -.005em; fill: #46596a; }`;
+  const grad = `<defs><linearGradient id="s-veil" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eef3f4"/><stop offset=".56" stop-color="#eef3f4" stop-opacity=".94"/><stop offset=".74" stop-color="#eef3f4" stop-opacity="0"/></linearGradient></defs>`;
   return svg({ w: W, h: H, id: "social", title: "Purser", desc: `Purser. ${SOCIAL_LINE.join(" ")} ${SOCIAL_SUB.join(" ")}${logo ? " Built on Airwallex." : ""} ${SOCIAL_TEST}.`, body: `${grad}
 ${out.join("\n")}`, standalone: "dark" }).replace("</style>", `\n${css}</style>`);
 }

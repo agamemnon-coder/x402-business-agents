@@ -49,15 +49,16 @@ tables are also made by their module on first use.
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
 | `tenants` | Company name, address (slug), language, when it closed, its purge day | Company data (personal data when the company is a sole trader) | Contract (b) | Until the purge; a tombstone (`[purged]`) stays so the address is never reused | `purgeExpired` renames it |
+| `pilot_kyb`, `pilot_agreement` | The business identity check of a pilot company (21 Dec; [docs/pilot/kyb.md](../pilot/kyb.md)) and the agreement it signed (22 Dec; [docs/pilot/agreement-gate.md](../pilot/agreement-gate.md)): the version of the text, the day, the name and role of who signed, who recorded it; never the signed file | Personal: identity of the signatory | Contract (b); the sanctions screening: legal obligation (c) | Until 31 December of the seventh year; the agreement also as long as the company is open | Daily job (`pruneKyb`, `pruneAgreements`); both stay past the purge for that period |
 | `users` | Name, e-mail, role, language | Personal: identity, contact | Contract (b) | While the account is active | Erasure (`eraseUser`) or offboarding (`offboardTenant`): name made a pseudonym, e-mail removed at once; row deleted at the purge |
 | `credentials` | Passkey public keys and counters | Personal: authentication | Contract (b) | While the person has access | Deleted on erasure, passkey removal and offboarding |
-| `identity_links` | Google, Microsoft or Apple subject and e-mail | Personal: identity, contact | Contract (b) | While linked | Deleted on unlinking, erasure and offboarding |
+| `identity_links` | Google, Microsoft, GitHub or Apple subject, e-mail and account name (GitHub's @name) | Personal: identity, contact | Contract (b) | While linked | Deleted on unlinking, erasure and offboarding |
 | `sessions` | Sign-in time, expiry, user agent (cut short), network (IP cut to its network) | Personal: online identifiers | Contract (b), security (f) | Until a day after expiry | Daily job `pruneSessions`; the person's rows deleted on erasure (since 30 November, in the erasure's write); deleted at offboarding and the purge |
 | `challenges` | Single-use passkey challenges | Technical | Contract (b) | A day after expiry | Daily job (`purgeExpired`'s housekeeping); deleted at offboarding |
 | `enrolments` | Invites: who, when, a hash of the secret | Personal: account management | Contract (b) | Until used or cancelled; row until the purge | Cancelled at erasure and offboarding; deleted at the purge |
 | `api_keys` | Key name, scopes, hash of the secret, who made it | Personal (who made it) | Contract (b) | Revoked keys stay as a record until the purge | Revoked at erasure and offboarding; deleted at the purge |
 | `recovery_requests` | Owner recovery by two platform admins: the owner's id, the admins' key ids, the check made | Personal (ids), security | Security (f) | Unapproved: a day after expiry. Approved: a year | Daily job `pruneRecoveryRequests`; deleted at offboarding and the purge |
-| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
+| `oauth_states`, `oidc_states`, `oauth_codes`, `oauth_consents` | Short-lived sign-in and connection states (ids, hashes; a sign-in with an account is kept nowhere until it finishes) | Technical | Contract (b) | Minutes | Deleted when used, or when expired on the next use; the company's OAuth and OIDC states also at closing and offboarding |
 | `oauth_connections`, `books_connections` | The company's connected accounts (tokens sealed, encrypted) | Credentials | Contract (b) | While connected | Deleted at disconnection, closing and offboarding |
 
 ### Bookkeeping (statutory)
@@ -86,11 +87,20 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `webhooks` | The company's webhook URL and its signing secret (the secret sealed, see [Secrets at rest](#secrets-at-rest-in-purser-cloud)) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
 | `alert_targets` | Phone numbers, e-mail addresses, Slack or Teams URLs and ntfy topic URLs for approval alerts (sealed) | Personal: contact; a URL is a credential | Contract (b) | Until removed | Removed by an owner; an e-mail target that is an erased person's own address deleted on erasure (since 30 November); deleted at offboarding |
 | `alert_deliveries` | Each alert sent: masked target, status | Personal (masked) | Contract (b) | Until the purge | Mask replaced by `[removed]` at offboarding; deleted at the purge |
+| `evidence_sinks` | The company's own storage bucket for its security events: its address, the access key id, and the secret key and signing secret (both sealed) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
 | `chat_hooks` | Slack and Teams incoming-webhook URLs (sealed) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
+| `headless_push_subs` | The devices of the CFO and the owners that get "a payment waits": the push service's address and its keys (sealed) | Personal: a device; credential | Contract (b) | Until removed | Removed by the person; deleted when the person is erased and when the company closes (since 22 December) |
+| `headless_channel_links`, `headless_email_senders` | The company's Slack workspace or Teams team (its id, who linked it); who may mail it a payment ask (a hash and a masked address) | Contact | Contract (b) | Until removed | Removed by an owner; the links deleted when the company closes, both at offboarding (since 22 December) |
 | `exports` + R2 `exports/<company>/<export>/` | Staged exports: everything the company holds, in parts | Everything above | Contract (b) (data portability, GDPR Article 20) | A day | `sweepExports` (daily, and before each new export) |
 | `export_links_used` | Spent download links (a nonce) | Technical | Security (f) | 15 minutes | `sweepExports` |
 | `security_events` | The company's own security events: who (an id), what, when | Security | Security (f) | Until the purge | `purgeExpired` |
 | `security_log` | The platform's security log: kind, company id, actor id, network (IP cut to its network), route, status | Personal: online identifiers | Security (f) | A year; a database trigger refuses an earlier delete | `pruneSecurityLog` (daily) |
+| `agent_models_seen` | The models each agent was seen running per kind of task: company id, agent, task, model id, since when | Technical | Accountability (f) | Until the purge | `purgeExpired` |
+| `monthly_digests` | The monthly digest kept for the owners: company id, month, the digest (what was paid and who signed, what was held, limit and supplier changes, exports), its SHA-256, whether it was mailed | Business | Accountability (f) | Until the purge | `purgeExpired` |
+| `digest_settings` | Whether the monthly digest's e-mail is on, who changed it and when | Technical | Accountability (f) | Until the purge | `purgeExpired` |
+| `security_findings` | Standing integrity findings: company id, kind, a SHA-256 of the details that name it, when first and last seen, how often | Technical | Security (f) | Until the purge, or a year after it was last found | `purgeExpired`, `pruneSecurityLog` (daily) |
+| `filed_payouts` | The files made for the company's own bank, kept so a restored engine never pays a bill twice: company id, request id, the bill's id, the terms' SHA-256, when written and when made. No account number, no amount | Technical | Contract (b) | Until the purge | `purgeExpired`; in the company's export |
+| `payment_stops` | Each stop of all payments, kept so a restored engine stands stopped: company id, the stop's id, who stopped (an id, no name), when, and when it was lifted | Security | Security (f) | Until the purge | `purgeExpired`; in the company's export |
 | `rate_hits` | Request counters per key, person or network | Online identifiers | Security (f) | A day | `purgeExpired`'s housekeeping |
 | `push_log`, `runner_health` | Pushes from the runner and its health reports | Technical | Contract (b) | Until the purge | `purgeExpired` |
 | `authority_maps` | The runner's authority map as last pushed: per agent what it may pay and what needs the CFO (agent names, limits, payee kinds; an outside agent's display name) | Financial summary | Contract (b) | Until the purge | `purgeExpired` |
@@ -100,12 +110,15 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `supplier_list`, `shadow_marks` | The pilot's own record of the company (12 Dec): its supplier list (names, country, an account's last four and hash, never a full IBAN; who imported it, an id) and what it did with each invoice in its own process (marks, its payments file: invoice numbers, amounts, the day paid; who, an id) | Financial; personal where a supplier is a sole trader | Contract (b) | Until the purge | In the export; restored with the company; deleted at the purge, the demo's reset and the hands-on sweep |
 | `agent_passports`, `agent_spend_nonces`, `agent_spend_days`, `agent_spend_months`, `agent_spend_asks` | An agent's passport (the CFO's spending limits for one agent: the CFO's name and passkey id, public keys, signatures; who issued it, an id) and Purser's spend counter for it (amounts in integer cents, when) (12 Dec) | Financial; personal (the CFO's name) | Contract (b) | Until the purge | In the export; not restored into another company; deleted at the purge |
 | `pilot_program`, `pilot_releases`, `claude_reads`, `sandbox_generated`, `company_claude`, `pilot_window` | The pilot programme (12 Dec): its pace and who started it (an id), whether the company turned Claude off and who did (17 Dec), each practice invoice released (made-up suppliers and amounts), Claude's reads per document hash and their time, the invoices the sandbox tools generated | Technical; an id | Contract (b) | Until the purge | In the export; not restored into another company (a pilot's practice record does not carry over); deleted at the purge, the demo's reset and the hands-on sweep |
+| `pilot_end` | The end of a pilot (21 Dec 2026): the day its notices are about, when its owners were told, when that reached someone and after how many tries, the random receipt they check the deletion with, when it was closed and when everything was gone; no name, address or figure of the company | Technical | Contract (b); showing that the deletion was done | After the purge the row stays, as the proof of it | Not in the export: the receipt's page says the same (`/#/deleted`) |
+| `closing_keys` | A company that closed and whose engine still has to drop its people's approval keys: the company's id and since when | Technical | Contract (b) | Minutes: until the engine answered, or until a legal hold on the company is released | Deleted by the five-minute job once the keys are gone; deleted at the purge |
 | `engine_companies`, `autopilot_runs` | Which companies run the nightly autopilot; its digests | Financial summary | Contract (b) | 90 days; a purged company's at once | `pruneAutopilot` |
 | `sanctions_list`, `sanctions_list_parts` | The official sanctions list (21 Dec): the names, list ids, types and countries the EU (and the UN and OFAC) publish of the persons and entities they list, exactly as committed in the repository; who uploaded it (a platform admin's id). One list for the deployment, no company's data | Public data published by the authorities (personal data of the listed persons) | Legal obligation (c): screening payees against the sanctions in force (Sanctiewet 1977, the EU sanctions regulations) | Until the next upload replaces it | Replaced in full by the next `POST /v1/admin/sanctions` |
 
 ### Hands-on demo (`/try`)
 
-Visitors' test companies hold made-up data only.
+Visitors' test companies hold made-up data only, except in the trial (the pilot in 5 minutes): it keeps the invoices a visitor
+uploads for 7 days.
 
 | Table | What it holds | Retention | How it is deleted |
 |---|---|---|---|
@@ -119,10 +132,29 @@ Visitors' test companies hold made-up data only.
 Each company's engine runs in its own Cloudflare Durable Object, on its own SQLite database with the runner's ledger
 schema (below). It holds the same bookkeeping, plus the approval passkeys (their label is the person's name). Offboarding
 asks the engine to revoke every person's approval passkey first (`forgetPasskey`); the purge wipes the engine whole
-(`wipe`). Its documents live in R2 under `t/<company>/vault/`. Where the object lives (30 November, security review): a
+(`wipe`). Its documents are in the object, encrypted under the company's
+key since 22 December, and its archive in the cloud's store under `t/<company>/vault/`. Where the object lives (30 November, security review): a
 company made since then is recorded in D1 (`engine_placements`, jurisdiction `eu`) and its object created in the EU
 jurisdiction; a company made before has no row and keeps the object it has, outside any jurisdiction, until it is moved
 (an export into a new EU object; not done yet).
+
+Two of its tables hold a person's data beside the books (22 December 2026):
+
+| Table | What | Kept | Erased or deleted by |
+|---|---|---|---|
+| `supplier_contacts` | A supplier's contact person: a phone number or an e-mail address (separate rows), where an owner took it from (`source`, `source_ref`), when | While the company uses Purser; the contact's own rows until they ask | The owner: export `GET /v1/engine/supplier-contacts/{id}/export`, erasure `POST /v1/engine/supplier-contacts/{id}/erase` (refused while a signed call-back names them, and under a legal hold). Two numbers are one person's only when their last nine digits match and neither names another country (`+31 (0)113` is `+31 113`); a number without its country, on file with two countries, is refused with the question which one. What stays after an erasure: the invoices that carry the number (bookkeeping: the document encrypted, the text read from it not), in the audit log a plain SHA-256 of the number's last nine digits (`callback.contact_added`, part of the chain, and short enough to be guessed back), and a verified payee change's own sentence (`payee.change_verified`, also in the signed terms) |
+| `ap_corrections` | What a person corrected in an invoice's reading, or typed for a document nobody could read: every field as it was read and as they made it (the supplier's name, account and amounts), the name of who did it, when | With the books: it is the invoice's own evidence, recorded once and never changed (the database refuses an update or a delete) | The engine's wipe at the purge. An erasure of the person who corrected leaves their name in it, as in the record of who approved a payment (Art. 17(3)(b), the books) |
+| `ap_hold_clearances` | Each hold a person ended with their passkey: which invoice, the reasons, who (an id) and their note, when, and when and why it ended | With the books | The engine's wipe at the purge; an erasure leaves it, for the same reason |
+| `bank_files` | The SEPA file (pain.001) made for the company's own bank: the payee's name and IBAN, the amount, the terms' SHA-256 | With the books | The engine's wipe at the purge. Not encrypted by Purser (Cloudflare encrypts it at rest); a second request gives back the same bytes |
+
+What "Your data" in the portal says (Records, Your data; `cloud/src/yourData.ts`) is made from the same lists the purge
+and the sealing use: who processes it, how long each kind stays (backups included: D1 Time Travel and the engines'
+point-in-time recovery, 30 days), what outlives the purge (`KEPT_PAST_PURGE`, a row each), what an erasure never touches
+(a name stays in the record of who approved: the engine's approvals, `payment.rationale`, `signed_by` in the monthly
+reports, beside the terms' hash the passkey signs, in hash-chained audit rows; only the account becomes a pseudonym), and what is encrypted with the company's own key: `tenant_deks`, `sealed_files` and
+`engine_file_keys`, which the purge deletes before the files themselves, so a copy left anywhere no longer opens once the backups' 30 days
+are over; the nightly off-site copy, once switched on, holds those keys too and has no end date yet. The text read from an invoice (`reading_json`, with the full IBAN) is not encrypted by Purser.
+Encrypted with the company's own key; Purser can open them to do its work; not end to end.
 
 ## Purser Cloud: logs
 
@@ -180,7 +212,7 @@ The secrets the database holds, and how (30 November):
 | The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
 | Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs, ntfy topic URLs | `alert_targets.target` | Sealed |
 | Slack and Teams incoming-webhook URLs | `chat_hooks.url` | Sealed |
-| A sign-in with Google, Microsoft or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
+| A link or an accepted invite with Google, Microsoft, GitHub or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
 | The company's webhook URL | `webhooks.url` | Plain text: shown to the owners (`GET /v1/webhook`). A receiver that puts a token in its own URL has it held in plain text; the signature, under the sealed secret, is what proves an event came from Purser |
 
 A sealed value is AES-256-GCM with a fresh IV under the Worker secret `OAUTH_TOKEN_KEY` (never in the database), bound
@@ -199,6 +231,54 @@ What sealing does not cover: someone who holds both the database and the Worker'
 can open every value; the Worker opens them in memory to send; and Slack, Teams, Resend, Twilio and the company's own
 webhook receiver see what is sent to them.
 
+## A company's data at rest in Purser Cloud: what Purser encrypts
+
+Checked in the code on 22 December 2026. Cloudflare encrypts all of it at rest under its own keys (D1, R2, Durable
+Objects); this table is about what Purser adds, under a key of the company. Neither deployment binds an R2 bucket today
+(`cloud/wrangler.jsonc`, `cloud/wrangler.try.jsonc`), so the files are in D1 (`cloud/src/blobsSql.ts`); with `DOCS` bound
+they would be in R2. Both go through the same wrapper (`cloud/src/sealedFiles.ts`, `cloudBlobs`).
+
+| What | Where | Encrypted by Purser | By what |
+|---|---|---|---|
+| Supplier documents (PDF, XML) of the read model | `t/<company>/docs/<sha256>` in D1 `cloud_blob_parts` (or R2) | Yes, since 22 December | A key per file, wrapped in `sealed_files` under the company's `documents` data key, or its own KMS key |
+| Received e-mail, whole, attachments included | `t/<company>/mail/<sha256>.eml`, same store | Yes, since 22 December | The same |
+| The archive (documents, payment records, each year's index) | `t/<company>/vault/…`, same store | Yes, since 22 December | The same |
+| Staged exports, up to a day | `exports/<company>/…`, same store | Yes, since 22 December | The same |
+| Documents the engine keeps | Durable Object, `do_sealed_docs` (before: `do_doc_chunks`) | Yes, since 22 December | The company's engine file key (`engine_file_keys`, wrapped the same way), a derived key per document |
+| A scan's transcription (the text Claude read from the page) | Durable Object, `ap_scan_readings.transcription` | Yes, since 22 December | The engine file key, a derived key for text |
+| The models' prompts and words beside the audit chain | Durable Object, `audit_blobs` | Yes, a key per record; since 22 December that key (`audit_blob_keys.key`) is itself encrypted under the engine file key. Keys written before stay in clear beside them: the table refuses any update | AES-256-GCM (`src/audit/seal.ts`) |
+| OAuth tokens, webhook secrets, alert targets, chat hooks | D1, see above | Yes | The company's `oauth` and `fields` data keys, or its own KMS key |
+| **The fields read from an invoice** (supplier, invoice number, amounts, IBAN's last four and the account on file, lines) | D1 `invoices`, `vendors`, `payments`, `transactions`, `object_history`, `ledger_*`; Durable Object `ap_invoices` (`reading_json`, `findings_json`, `lines`), `ap_codings`, `beneficiaries`, `proposals` | **No** | Searched, joined and compared on; see the proposal below |
+| The agents' messages to each other | Durable Object `agent_messages.text`, `disputes`, `inbox`, `ai_provenance` | **No** | |
+| The audit chain's rows | Durable Object `audit_log`, D1 `audit_rows.payload_json` | **No** | Hash-chained; free text is sealed beside the chain (above) |
+| The simulated bank and the engine's marks | Durable Object `do_state` | **No** | Test money |
+| File names, object keys (an archive key spells the supplier's name), sizes | D1 `documents.filename`, `cloud_blobs.key`, `sealed_files.blob_key`; `ap_documents` | **No** | |
+| Answers kept for a repeated request (24 hours), changes waiting for an owner, a trial's report | D1 `idempotency_keys.body`, `pending_changes.body`, `pilot_five_reports.body_json` | **No** | |
+| What was sent to the model | Not kept, beyond the prompts beside the audit chain above | | |
+
+This is encryption at rest, not end-to-end encryption: the Worker opens the files to read, check and archive them, and
+whoever holds both the store and the Worker's secrets (the Cloudflare account) can open them. The SHA-256 of a document is
+its fingerprint, always over the plain bytes; it encrypts nothing. How it works, how it fails and how it is rotated:
+[docs/security/key-management.md](../security/key-management.md#the-companys-files).
+
+### Proposal: the searched columns
+
+Not built. Encrypting the supplier, invoice number, IBAN and amounts in `invoices`, `vendors`, `payments`, `transactions`
+and `object_history`, and `reading_json` in the engine, would take:
+
+1. A keyed fingerprint (HMAC-SHA-256 under a subkey of the company's data key) in a column of its own for each value that
+   is looked up exactly: invoice number with supplier (duplicates), IBAN (the account on file, copies across suppliers),
+   supplier key (joins). It shows which rows are equal, and nothing more.
+2. The value itself sealed as the other fields are (`cloud/src/sealedFields.ts`), opened after the query. Searching for a
+   part of a name, sorting by supplier and the register's filters then run in the Worker over the company's own rows, or
+   go: `cloud/src/read.ts` pages and sorts in SQL today.
+3. In the engine, `json_extract` over `reading_json` (`src/fraudintel/ledger.ts`) replaced by columns with fingerprints.
+4. The hashes of the sync batches, the audit rows and the terms still over the plain values, as now.
+5. A migration that writes both, compares, and only then drops the plain columns; a rotation of the HMAC key recomputes
+   every fingerprint.
+
+Amounts and dates would stay plain: the totals, ageing and VAT reports are sums in SQL.
+
 ## Pilot requests (the site's Worker)
 
 Since 30 November the pilot form on [/business](../../src/redesign/business.ts) sends the request to the site's own
@@ -209,26 +289,32 @@ relay's Durable Object ("pilot"). What is kept, why and for how long is in one p
 
 | Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up) | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
-| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the two fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
+| `pilot_requests` | Name and work e-mail address, the time it came in and its reference (`PR-…`); the optional fields are in `pilot_extra` (since 10 December: any field not asked for is refused; the `company` and `message` columns of 30 November stay empty, and requests from before keep theirs until their 12 months are up). Since 22 December, while `PILOT_SEAL_KEY` is set, these columns are empty and the words are in `pilot_who`; older rows follow, a few an hour, each read back from its seal before its plain columns are emptied | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_who` | Since 22 December, who sent a request: the name, the e-mail address and an older request's company and message, sealed as one value (AES-256-GCM, a key per request, [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)), with a keyed fingerprint of the address (HMAC-SHA-256) to find it again; only while `PILOT_SEAL_KEY` is set. Never the sample invoice's file name: that is on the file's own row (`pilot_files`) and goes with it | Personal: identity, contact | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a fingerprint of the two fields: keyed while `PILOT_SEAL_KEY` is set, else a SHA-256), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
 | `pilot_status` | The owner's status for each pilot request (new, replied, done, spam) and when it was set, by its reference; nothing of the person | Technical; about a request | Answering the request (the owner keeps track of which were answered) | As long as its request | Deleted with its request by `prune` |
-| `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
-| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
+| `pilot_extra` | Since 15 December, what a person adds if they like: a phone number, where they are based, a comment; a row only when one is given, by its reference. Since 21 December each value is sealed at rest while the Worker secret `PILOT_SEAL_KEY` is set (AES-256-GCM, a key per request and column by HKDF; [worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); while it is not set the values are stored as they came, and /inbox says so | Personal: contact, and what they choose to write | The same as its request | As long as its request | Deleted with its request by `prune` |
+| `pilot_files` | Since 15 December, a sample invoice the person chose to send: one PDF of at most 2 MB, its file name, size and SHA-256; it may hold a supplier's and the company's details. Attached to the owner's notice e-mail, downloadable by the owner from /inbox, never opened or read by the desk or the AI. Since 21 December sealed at rest like `pilot_extra` while `PILOT_SEAL_KEY` is set, bound to its reference and SHA-256: a changed or moved file is refused, never served; since 22 December its file name is sealed too, as a value of its own on this row | Personal and business: what the invoice shows | Answering the request (b) | 90 days, or as long as its request if shorter | Deleted by `prune` |
 | `pilot_signin` | Since 20 December, which provider (GitHub, Google or Microsoft) a person signed in with to fill in the form, by its reference; only when the e-mail sent is the one the provider gave. No token, id or other detail of the account is kept (`worker/src/pilotSignin.ts`) | Personal: about the request | The same as its request | As long as its request | Deleted with its request by `prune` |
-| `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started; counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
+| `pilot_funnel` | Since 15 December, the pilot form's counter: per UTC day, how many times the form was opened and started, and since 21 December 2026 how many times Home and `/pilot` were opened (the page's name and the day); counts only, no cookie, no id, nothing of a person (the network address only in `hits`, ten minutes, against abuse) | Technical | Legitimate interest (f): seeing whether the pilot form works | 14 days | `prune` |
 | `pilot_pow_used` | Since 15 December, the form's bot check (a proof of work in the browser, no third party): the random part of each challenge used, so one answer sends one request; nothing of a person | Technical | Security (f): keeping scripted requests out | 30 minutes | `prune` |
 | `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
 
 The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
 request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
 
-Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). Cloudflare
+Who reads them: the owner only, at `/inbox` or `GET /api/pilot-requests`, with the inbox key (`PILOT_INBOX_KEY`) or after
+signing in at Cloudflare Access with an address on `PILOT_OWNER_EMAILS`; never public. Only a deployment without an inbox
+key takes the relay's token here, and then opens nothing of the two desks below: a copy or an erasure by e-mail address,
+which reaches those desks too, is refused until the key is set (by reference it reaches the request alone). Cloudflare
 stores them (the Durable Object's region is not pinned). Since 10 December the team is also told of each stored request
-at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice with the
-reference, the name and the work e-mail address goes there, and since 15 December the phone number, the place and the
-comment when given (also to the owner's Telegram, WhatsApp or Discord when set, and by e-mail through Cloudflare's Email
-Sending to the owner's own verified address, `PILOT_EMAIL_TO`, with Reply-To the visitor's address), and nothing else of the visitor; the Worker's log line for
-it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
+at once: when the owner has set the Worker secret `PILOT_NTFY_URL` (an ntfy topic of the owner's), or else the uptime monitor's `UPTIME_NTFY_URL` (the owner's choice, 10 December: the same topic), one notice goes there,
+and to the owner's Telegram, WhatsApp or Discord when set. Since 22 December 2026 it says that there is a new request, its
+reference and the link to /inbox, and nothing of the person (before that it named the person, with the phone number, the
+place and the comment when given; those older notices are deleted by hand). In full it goes only by e-mail, through
+Cloudflare's Email Sending, to the owner's own verified address (`PILOT_EMAIL_TO`), with Reply-To the visitor's address:
+the name, the work e-mail address, the phone number, the place, the comment and the sample invoice when given. The
+Worker's log line for it says only the reference and whether it was delivered. Unset, nothing is sent and the request is stored all the same.
 Since 15 December the person also gets one confirmation e-mail at the address they gave, through Cloudflare's Email
 Sending: fixed words, the reference the only part that varies, nothing they typed, Reply-To `pilot@purseragent.com`
 (worker/src/pilotMail.ts `pilotConfirm`). No model reads a pilot request (an AI guess of its kind, by Cloudflare Workers AI, ran on 15 December and was
@@ -251,6 +337,80 @@ reference, or erases it with every row beside it, through `POST /api/pilot-reque
 the count only. Copies outside the desk (the notices in the owner's channels and mailbox, the confirmation e-mail) are
 deleted by hand; the answer lists them. How a request is answered: [data-subject-requests.md](data-subject-requests.md).
 
+## The Growth desk (the site's Worker)
+
+Since 21 December 2026 the owner's inbox has a second desk ([docs/growth/growth-desk.md](../growth/growth-desk.md),
+[worker/src/growthDesk.ts](../../worker/src/growthDesk.ts)): it helps the owner decide which company to write to and
+drafts the message. Its data lives in the same private store as the pilot requests, behind the same key and Cloudflare
+Access, and nowhere else: never in this repository, never in a log line (a line names the action and whether it worked).
+Everything of a company or a person in it is sealed at rest as the sample invoices are (AES-256-GCM, a key per row,
+[worker/src/pilotSeal.ts](../../worker/src/pilotSeal.ts)); a random id, where the conversation stands and dates stay in
+the clear. Without the Worker secret `PILOT_SEAL_KEY` none of it is stored. A row that no longer opens is never shown or written to, and while one line of the do-not-contact list does not
+open, nothing can be written to anyone.
+The record of processing names it (R18, [docs/compliance/gdpr.md](../compliance/gdpr.md)).
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `growth_leads` | A company the owner checked: its name, website, the facts read on its own page with the passage, the one address the owner typed in, where it was found, the legal form, and where the conversation stands | Business; personal where the address or the company is a person's | Writing to a company about a pilot that may fit it: Art. 6(1)(f) ([the assessment](../compliance/legitimate-interest.md#r18)) | 90 days when nothing was sent; 12 months after the last message | `prune`, hourly and at each look at the desk; at once with *Erase* or *They said stop* |
+| `growth_drafts` | The one message being prepared | The same | The same | As long as its company, or until it is sent | With its company; when marked as sent |
+| `growth_sent` | What the owner says was sent: the words, the address and the day | The same | The same, and showing what was sent | As long as its company | With its company |
+| `growth_blocked` | The do-not-contact list: the SHA-256 of an address and of the company's domain, why and the day; no name, no address. The hash is sealed too, so a copy of the store cannot be tested against a guess | Pseudonymous | Honouring an objection (Art. 21(3)) | As long as Purser writes to companies | Not deleted: it is what remembers the stop |
+| `growth_weeks` | The week's drafts for Purser's own channels: theme and questions | None of a person | Purser's own posts | 180 days | `prune` |
+| `growth_spend` | What the desk's agents cost per UTC day | Technical | The day's budget | 30 days | `prune` |
+
+Where it comes from (Art. 14): the company's own website, its KvK listing, LinkedIn as the owner read it, or the person's
+own invitation; every first message says which, and links [/privacy](../../src/redesign/privacy.ts). What people write
+back is read once, by code, for a request to stop, and is not kept, unless the owner ticks *Keep the whole message* on the
+company's record ([below](#the-company-desk-the-sites-worker)). With the agents switched on (`GROWTH_AGENTS`), the
+words of the one page the owner asked for go to Anthropic with e-mail addresses, phone numbers and account numbers taken
+out, and the company's name; the address, the messages and the answers never do. A person's rights: the export and the
+erasure by e-mail address above cover this desk too.
+
+## The company desk (the site's Worker)
+
+Since 22 December 2026, in the same store and behind the same sign-in: the owner's start page
+([docs/growth/company-desk.md](../growth/company-desk.md), [worker/src/companyDesk.ts](../../worker/src/companyDesk.ts)).
+Today itself holds nothing of a person. *Companies* does: the owner's records of who Purser talks to
+([worker/src/crmDesk.ts](../../worker/src/crmDesk.ts)). A record links the lead and the pilot requests of one company. It
+copies nothing of them until a pilot or a contract starts: then it takes over the company's name and website and each
+person's name and address, because it outlives them. Somebody with a free mailbox and no company gives the record their own
+name.
+Every word that names a company or a person is sealed, and search goes by keyed fingerprints. Without `PILOT_SEAL_KEY`
+none of it is stored. No model reads it, and it goes to no other company. Two ways out, both a file the owner takes: one
+person's copy, and everything at once, only within five minutes of a new sign-in. What a person writes back is read once, for a request to stop and for a question one of Purser's own pages answers, and not kept, unless the owner
+ticks *Keep the whole message*: then it is sealed and goes with the record. Log lines hold the action and whether it worked.
+
+When one person is erased, by *Erase* beside them or by e-mail address:
+
+- **Nobody else is on the record**: the conversation, the files, the next step and the answer about the second person go
+  too, and the whole record when its name was that person's. A company's own name stays.
+- **Others are on it**: their conversation stays, and it may name the person. The answer and the page count what stays
+  (lines, files, kept messages, answers), for the owner to read. A record that had the person's name gets another. The
+  answer always says which name the record still has.
+- **The second person** is the owner's own words. Export and erasure by address reach an answer that holds the address or
+  the person's whole name, and say which other records name somebody there. A first name alone counts only on the
+  person's own record.
+- **One record at a time**: *Erase* beside a person reaches that record. By e-mail address every record is looked at; the
+  page says so.
+- **By reference alone** only the request goes. The answer says when the company's record still holds the person's copy.
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `company_watch` | What the last look read: the health of Purser's own Workers, alarm names, failed scheduled checks, dates of the domain and certificate, names of missing settings (never a value) | Technical | Seeing what is wrong | One row, replaced every hour | By the next look |
+| `company_later` | The id of an item the owner put off, and when it comes back | Technical | *Not now* | Until it comes back, a week at most | `prune` |
+| `crm_companies` | A company: its name and website where no lead or request says them, the next step the owner planned, the four answers from the first talk (the bookkeeping package, the direct debits, a G-account, and who the second person is: a name), where the agreement stands (sent or signed, version, day), and the agreed price with its first day; sealed | Business; personal where the company is a person's, and in the answer about the second person | Keeping up a conversation between businesses (f), a pilot they asked for (b) | [How long](../compliance/marketing-outreach.md#how-long): 90 days never written to, 12 months after the last contact, and while a pilot or contract runs | At each look and hourly; at once with *They said stop* or *Erase* |
+| `crm_people` | A person at that company: name, role, address, where it was found; sealed | Personal: identity, contact | The same | As its company | With it, or alone with *Erase* beside the person |
+| `crm_events` | What happened: the owner's one-line notes of answers and calls, a message only when the owner ticked that, the stage and the pilot's days; sealed | Personal: what was said | The same | As its company | With it, or one line at a time |
+| `crm_files` | A file the owner adds: at most 1.5 MB, its name and bytes sealed | Business, personal: what the file shows | The same | As its company | With it, or alone |
+| `crm_links`, `crm_index` | Which lead and request belong to which record; keyed fingerprints (HMAC-SHA-256) of the words a record is found by | Pseudonymous | Finding a record | As its company | With it |
+| `crm_audit` | What left or was erased: the kind, how many and when; no name | Technical | Showing that a right was honoured (Art. 5(2)) | A year | Hourly |
+| `company_morning` | Whether the owner wants the morning message, and the day of the last one; the message holds counts, no company and no name | Technical | Running the desk (f) | One row, written over | The next morning |
+| `company_cases` | A security report or a request about somebody's data that the owner pasted: which of the two and when; not whose it is or what it said | Technical | Keeping the law's term (c) | A year after it was handled; an open one stays | Hourly |
+| `company_ideas` | A question kept as an idea for an answer page; refused with an address, a number or a name from the records in it; sealed | Technical | Better answers on the site (f) | 180 days | Hourly, or *Remove* |
+
+A person's rights: beside each person the page says why their data is held and until when, gives a copy and erases them;
+the export and the erasure by e-mail address above cover these records too.
+
 ## Page views (Cloudflare Web Analytics, the site's Worker)
 
 Since 20 December 2026 the site's Worker (kit11, [worker/src/webAnalytics.ts](../../worker/src/webAnalytics.ts)) can
@@ -258,8 +418,10 @@ add Cloudflare Web Analytics to the public pages, so the owner can see how many 
 request counts include crawlers). It is off unless the owner sets the Worker variable `WEB_ANALYTICS_TOKEN`
 ([worker/README.md](../../worker/README.md#cloudflare-web-analytics)); then each public page loads Cloudflare's beacon
 (`static.cloudflareinsights.com`), and the visitor's browser reports the page view to `cloudflareinsights.com`.
-Never on the CFO's dashboard, the approval, enrolment and policy pages, `/inbox`, the owner's tools, `/verify` or
-`/pilot-scope` (the last two promise to send nothing), nor on any JSON or file.
+Never on a page where a person signs with a passkey (since 21 December 2026: Home, `/pilot` and the full demo load no
+script of another host; the Worker refuses to add it to any page that asks for a passkey), on the CFO's dashboard, the
+approval, enrolment and policy pages, `/inbox`, the owner's tools, `/verify` or `/pilot-scope` (the last two promise to
+send nothing), nor on any JSON or file. Home and `/pilot` count their own views instead: `pilot_funnel` above.
 
 | What | Category | Purpose and basis | Who keeps it | Retention |
 |---|---|---|---|---|
@@ -280,7 +442,7 @@ is in these tables:
 
 | Tables | What they hold | Category |
 |---|---|---|
-| `ap_invoices`, `ap_documents`, `ap_scan_readings`, `ap_codings`, `invoices`, `receivables`, `receipts` | Invoices received and sent, their readings and codings, money received (payer, reference) | Financial; personal for sole traders |
+| `ap_invoices`, `ap_documents`, `ap_scan_readings`, `ap_corrections`, `ap_hold_clearances`, `ap_codings`, `invoices`, `receivables`, `receipts` | Invoices received and sent, their readings and codings, money received (payer, reference) | Financial; personal for sole traders |
 | `beneficiaries`, `payee_adds`, `payee_changes`, `payee_name_checks` | Suppliers' bank details (name, IBAN, BIC), changes to them and the bank's name check | Financial; personal for sole traders |
 | `ledger_entries`, `ledger_lines`, `ledger_locks`, `stock_items`, `stock_moves` | The general ledger | Financial |
 | `audit_log` | The hash-chained audit log | Financial audit evidence |
@@ -300,8 +462,8 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile, Web Analytics) | Everything Purser Cloud stores and every request; the site's pilot requests; the public pages' views ([above](#page-views-cloudflare-web-analytics-the-sites-worker)) | Always (Turnstile: the hands-on demo only; Web Analytics: only when `WEB_ANALYTICS_TOKEN` is set) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
-| **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts; on the public demo, a visitor's Ask Purser question and any file attached to it (not stored by Purser; the page says so under its input) | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`, on for the public demo). A pilot company's owner or CFO can turn it off for that company (`POST /v1/pilot/program/claude`, since 17 Dec 2026): then none of its invoice text goes to Anthropic, and Purser's parser and checks read every invoice | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
+| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile, Web Analytics) | Everything Purser Cloud stores and every request; the site's pilot requests; the public pages' views ([above](#page-views-cloudflare-web-analytics-the-sites-worker)) | Always (Turnstile: the hands-on demo only; Web Analytics: only when `WEB_ANALYTICS_TOKEN` is set) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 created in the EU jurisdiction, with the documents in it while no R2 bucket is bound (a bucket is to be created there too); Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
+| **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts; on the public demo, a visitor's Ask Purser question and any file attached to it (not stored by Purser; the page says so under its input) | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`, on for the public demo). A pilot company's owner or CFO can turn it off for that company (`POST /v1/pilot/program/claude`, since 17 Dec 2026): then none of its invoice text goes to Anthropic, and Purser's parser and checks read every invoice. Anthropic deletes what goes in and comes out within 30 days, except content its safety systems flag (up to 2 years) or what the law requires, and trains no model on it without permission ([its page](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), read 22 December 2026); no zero data retention agreement is recorded | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; the company's account opening | When a payment runs or an account opens | [src/airwallex/](../../src/airwallex/), [cloud/src/awxPlatform.ts](../../cloud/src/awxPlatform.ts) | Sandbox today |
 | **Visa**, through Airwallex Airi | One agent purchase: merchant, amount, description (Purser never sees a card number) | An agent purchase in Airi | [src/airi/](../../src/airi/), [src/visa/](../../src/visa/) | Through Airwallex's sandbox |
 | **Alta** (formerly Metal) | Agent-to-agent payments: addresses, amounts | Agent payments (x402) | [src/metal/](../../src/metal/) | Public testnet: written for good |
@@ -310,14 +472,14 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Twilio** (WhatsApp) | An approval alert's phone number and message | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Slack**, **Microsoft Teams** | An approval alert's message, to the company's own incoming webhook | Opt-in (chat hook) | [cloud/src/chatHooks.ts](../../cloud/src/chatHooks.ts) | The provider's |
 | **ntfy** | An approval alert's message (amount, payee, why it waits, the link), to the topic the company chose (ntfy.sh or its own server) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | The provider's, or the company's own server |
-| **Google**, **Microsoft**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail | Opt-in (a person links an account) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
+| **Google**, **Microsoft**, **GitHub**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail (GitHub: its id and @name) | Opt-in (a person links an account or accepts an invite with it) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
 | **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
 
 For what Purser itself decides (its own activities, not a company's data; 21 December 2026):
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **ntfy**, **Telegram**, **CallMeBot** (WhatsApp), **Discord** | A pilot request's notice to Purser's owner: the reference, the name and the work e-mail address, and the phone number, place and comment when given (R10) | Only the channels the owner set as Worker secrets | [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts) | The provider's |
+| **ntfy**, **Telegram**, **CallMeBot** (WhatsApp), **Discord** | A pilot request's notice to Purser's owner: that there is one, its reference and the link to /inbox, nothing of the person (R10; since 22 December 2026) | Only the channels the owner set as Worker secrets | [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts) | The provider's |
 | **GitHub**, **Google**, **Microsoft** (pilot form sign-in) | The person's own sign-in at the provider they chose; Purser's Worker exchanges the one-time code and reads back the account's name and verified e-mail address, then drops the token. The provider is the source of that data (Art. 14), not a recipient of the request | Opt-in: the person clicks Continue with … | [worker/src/pilotSignin.ts](../../worker/src/pilotSignin.ts) | The provider's |
 | **GitHub** (security reports) | A private vulnerability report and the reporter's account (R16) | When someone reports one there ([SECURITY.md](../../SECURITY.md)) | outside the product | not documented in this repository |
 | **Cloudflare** (Email Routing), **Microsoft** (Outlook.com) | A message to `privacy@purseragent.com` or `security@purseragent.com`, routed to the owner's mailbox (R13, R16) | When someone writes | outside the product | The provider's |
@@ -331,9 +493,15 @@ processing ([docs/compliance/gdpr.md](../compliance/gdpr.md)), 22 since 21 Decem
 [third-party register](../compliance/third-parties.json) where the page is built, with what each receives and where
 (`test/privacy-page.test.ts` holds the page to the register).
 
-The repository records no data processing agreement or international transfer mechanism (such as the EU Standard
-Contractual Clauses or the EU-US Data Privacy Framework) for any of these. The owner must put them in place, and list the
-subprocessors in each company's agreement, before Purser holds real company data. A template agreement, with the
+The repository records no data processing agreement that Purser signed with any of these. For Anthropic, Cloudflare, Resend
+and Twilio the [register](../compliance/third-parties.md#transfers-gdpr-chapter-v) records the transfer mechanism their own
+terms name, with the day it was read (22 December 2026); for the rest none is recorded. Since that day a company's own
+invoices are refused until its agreement is recorded and those rows are complete
+([agreement-gate.md](../pilot/agreement-gate.md)). **Not covered:** the public trial and the pilot in 5 minutes. Where
+Purser switched them on, they take a visitor's own files with no recorded agreement, and Claude reads them (in the pilot
+in 5 minutes the visitor can choose the reader without AI); the files are erased after 24 hours (the trial) or 7 days (the pilot in 5 minutes), unless a
+legal hold keeps them. The owner must confirm the agreements, and list the subprocessors in
+each company's agreement, before Purser holds real company data. A template agreement, with the
 subprocessors from the register, is [docs/compliance/templates/dpa.md](../compliance/templates/dpa.md); the mechanism
 each transfer would need is in [docs/compliance/transfers.md](../compliance/transfers.md). Everything only the owner can
 do (the legal entity, the agreements, the transfer mechanisms, a zero-data-retention request to Anthropic, the sealing

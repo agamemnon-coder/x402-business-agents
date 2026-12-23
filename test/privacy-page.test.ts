@@ -37,10 +37,10 @@ describe("/privacy", () => {
     const pages = buildPages() as unknown as Pages;
     const res = pageResponse(new Request("https://x.test/privacy"), pages);
     expect(res?.status).toBe(200);
-    // Since 13 Dec 2026 one script, the silk light behind the page (src/ui/siteFlow.ts): one hash, never 'unsafe-inline', and
-    // it may ask nothing of the network (no connect-src: default-src 'none' holds).
-    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
-    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src/);
+    // 21 Dec 2026: no script at all (the silk light is gone), so no script-src: default-src 'none' refuses every one, and the
+    // page asks nothing of the network.
+    expect(res?.headers.get("content-security-policy")).toMatch(/^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'; /);
+    expect(res?.headers.get("content-security-policy")).not.toMatch(/unsafe|connect-src|script-src/);
     expect(moreLinks().find((l) => l.key === "privacy")).toEqual({ key: "privacy", label: "Privacy", href: "privacy", group: "product" });
     expect(html).toMatch(/<footer class="foot">[\s\S]*<a class="flink" href="\/?privacy">Privacy<\/a>/);
   }, 120_000); // building every page of the site takes a few seconds
@@ -102,8 +102,8 @@ describe("/privacy", () => {
     expect(html).not.toMatch(/B\.V\.|Chamber of Commerce registration pending|No company is registered yet/);
     expect(controllerLine({ name: "Purser B.V.", address: "Example 1, Amsterdam", kvk: "12345678" })).toBe("Purser: Purser B.V., Example 1, Amsterdam, KvK 12345678, the Netherlands (EU).");
     expect(controllerLine(null)).toContain("No company is registered yet");
-    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser, and /privacy says so.
-    expect(text).toContain("United States: Claude on for the public demo's Ask Purser; for your company only when switched on");
+    // 22 Dec 2026: Claude reads a pilot's and the trial's invoices unless switched off (test/claims-true.test.ts).
+    expect(text).toContain("United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser");
   });
 
   // 30 Nov, review: +30 for the controller said truthfully (no company registered yet; its details once it is) and the
@@ -112,13 +112,23 @@ describe("/privacy", () => {
   // three fold summaries), the rest folded; the leaving line and lane (item 4); the accessibility statement (448 as built).
   // 13 Dec 2026 (the owner: "upgrade the ... privacy ... page"): +90 for the hero's three buttons, six principles as cards
   // and the table of what is kept, where and how long (in place of the three lanes); the data flow is a drawing (532 as built).
-  it("stays within 540 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(540);
+  // 22 Dec 2026 (findings 2 and 10): +25 for where the demo's and the trial's data is, Claude said apart from the alerts,
+  // and the trial's fold; then +5 for a company's own engine, in the EU when made since 30 November (569 as built).
+  it("stays within 570 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(570);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
     // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
-    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(9);
+    // Nine since 21 Dec 2026: signing in to the pilot form, and the Dutch summary. Ten since 22 Dec 2026: what Claude's maker keeps. Eleven, the same day: when we wrote to you. Twelve: the trial.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(12);
     expect(html).not.toMatch(/<details class="fold" open/);
+  });
+
+  // 22 Dec 2026: Anthropic deletes within 30 days, with exceptions; "never keeps" would not be true.
+  it("says how long Anthropic keeps what it receives, the exceptions with it, and never that it keeps nothing", () => {
+    expect(html).toMatch(/within 30 days/);
+    expect(html).toMatch(/up to two years/);
+    expect(html).toMatch(/no zero data retention agreement/);
+    expect(html).not.toMatch(/(?:Claude|Anthropic) (?:never|does not) (?:saves?|stores?|keeps?)/i);
   });
 });
 
@@ -146,7 +156,7 @@ describe("/privacy as Purser's own notice (Art. 13)", () => {
   it("gives the rights, objection under Art. 21 included, and the Autoriteit Persoonsgegevens", () => {
     for (const s of ["Art. 15", "Art. 16", "Art. 17", "Art. 18", "Objection (Art. 21)", "Autoriteit Persoonsgegevens"]) expect(said, s).toContain(s);
     expect(all).toContain(`href="${AP_URL}"`);
-    expect(said).toContain("no Chapter V safeguard recorded yet");
+    expect(said).toContain("our assessment of that transfer is a draft no lawyer has read yet");
   });
 
   it("says no tracking cookie, names the one cookieless page count, and the site's pages set no cookie", () => {

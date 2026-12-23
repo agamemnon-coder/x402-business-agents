@@ -284,6 +284,28 @@ function fileChecks(raw: unknown): IndependentCheck[] {
   return out;
 }
 
+/**
+ * The approval's second signature (pq_approval), when the file has one: a WebAuthn assertion by another key, ML-DSA-65 or
+ * -87, over the same challenge, for the same site, user present and verified.
+ */
+const PqApproval = z.object({ credential_id: B64Str, authenticatorData: B64Str, clientDataJSON: B64Str, signature: B64Str, public_key: z.looseObject({ cose: B64Str }) }).strict();
+function pqApprovalOk(b: Record<string, unknown>): boolean {
+  const q = PqApproval.safeParse(b.pq_approval);
+  if (!q.success) return false;
+  const own = b.assertion as Record<string, unknown>, ownKey = b.public_key as Record<string, unknown>;
+  if (q.data.credential_id === own.credential_id || q.data.public_key.cose === ownKey.cose) return false;
+  const [ad, cdj, sig, cose] = [q.data.authenticatorData, q.data.clientDataJSON, q.data.signature, q.data.public_key.cose].map(unb64);
+  const text = termsCanonical(b.terms);
+  if (!ad || !cdj || !sig || !cose || text === null) return false;
+  let cd: unknown, key: unknown;
+  try { cd = JSON.parse(new TextDecoder().decode(cdj)); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
+  if (!isPlainObject(cd) || typeof cd.challenge !== "string" || !(key instanceof Map) || key.get(1) !== 7 || ![-49, -50].includes(key.get(3) as number)) return false;
+  const want = sha(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), sha(text)]));
+  return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && cd.crossOrigin !== true
+    && ad.length >= 37 && ad.subarray(0, 32).equals(sha(b.rp_id as string)) && (ad[32]! & 0b101) === 0b101
+    && passkeySignatureOk(cose, sig, Buffer.concat([ad, sha(cdj)]));
+}
+
 const SUITES: Record<string, { lib: typeof ml_dsa65; pubB64: number; sigB64: number }> = {
   "ed25519+ml-dsa-65": { lib: ml_dsa65, pubB64: 2603, sigB64: 4412 },
   "ed25519+ml-dsa-87": { lib: ml_dsa87, pubB64: 3456, sigB64: 6170 },
@@ -324,6 +346,11 @@ export function verifyProofBundleIndependent(bundle: unknown, o: IndependentOpti
   let checks: IndependentCheck[];
   try { checks = fileChecks(bundle); } catch { checks = [{ check: "error", ok: false }]; }
   const formatOk = checks[0]?.check === "format" && checks[0].ok;
+  if (formatOk && (bundle as Record<string, unknown>).pq_approval !== undefined) {
+    let ok: boolean;
+    try { ok = pqApprovalOk(bundle as Record<string, unknown>); } catch { ok = false; }
+    checks.push({ check: "post-quantum signature", ok });
+  }
   const p = formatOk ? purserState(bundle as Record<string, unknown>, o) : { state: "none" as const };
   if (p.check) checks.push(p.check);
   return { ok: checks.length > 0 && checks.every((c) => c.ok), checks, purser: p.state };

@@ -13,7 +13,7 @@ const committed = JSON.parse(readFileSync("docs/assurance-trace.json", "utf8")) 
 describe("assurance trace (P01-015)", () => {
   it("the committed trace holds every row of docs/assurance.md, with its functions, tests, CI jobs and records", () => {
     const rows = traceRows(doc);
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(13);
     expect(committed.schema).toBe("purser.assurance-trace/v1");
     expect(committed.rows.map(({ invariant, enforced, tests, ci_jobs, records }) => ({ invariant, enforced, tests, ci_jobs, records }))).toEqual(rows);
     for (const r of committed.rows) {

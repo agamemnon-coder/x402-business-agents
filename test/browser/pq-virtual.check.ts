@@ -16,7 +16,7 @@ const cloud = await pqCloud();
 const browser = await chromium.launch();
 const ctx = await browser.newContext();
 const page = await ctx.newPage();
-await page.goto(`${cloud.origin}/try?v=1`);
+await page.goto(`${cloud.origin}/try/full?v=1`);
 const cdp = await ctx.newCDPSession(page);
 await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });

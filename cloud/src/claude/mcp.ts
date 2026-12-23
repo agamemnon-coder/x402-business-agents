@@ -21,7 +21,7 @@ import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
 import { BadRequest, insights, listInvoices, listTransactions, oneInvoice, report } from "../read.js";
-import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingApprovals, quarterOf, spendBy } from "./insight.js";
+import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingApprovals, quarterOf, spendBy, withStands } from "./insight.js";
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
 import { listResources, NoResource, readResource, RESOURCE_TEMPLATES } from "./resources.js";
@@ -62,7 +62,7 @@ export interface McpCtx {
 }
 
 /** What an ask tool's call made: the ask (terms, SHA-256, signing link), or why nothing was proposed. */
-export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused"; message: string };
+export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused" | "agreement_missing" | "transfer_record_missing"; message: string };
 
 type Json = Record<string, unknown>;
 /** A resource a result points to (MCP resource_link, 2025-06-18 and later): the client may read it with resources/read. */
@@ -102,6 +102,8 @@ export const ERROR_CODES = {
   needs_propose_token: "The tool files a proposal; this token reads only. A token made to propose files payments, never approves them.",
   needs_submit_token: "The tool submits a test invoice; only a submit-only token of a sandbox company has it. It never approves or pays.",
   sandbox_only: "Test invoices are submitted to a sandbox or pilot company only, with a published test IBAN; nothing was filed.",
+  agreement_missing: "Purser has not recorded this company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser.",
+  transfer_record_missing: "Purser's own record of a service that would handle the invoice is not complete, so none are taken in; nothing was filed. Purser finishes it.",
   invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",
   rate_limited: "Too many submissions with this token in the last minute; wait a minute. Nothing was filed.",
   not_available_over_mcp: "Approving, paying, changing a limit or writing to the books is never possible over MCP, for any token: the CFO approves with a passkey in Purser Cloud.",
@@ -238,6 +240,7 @@ export const READ_TOOLS: Tool[] = [
     readOnly: true,
     run: async (c, a) => {
       const page = await listInvoices(c.db, params({ ...a, limit: a.limit ?? 10 })) as { items: Inv[]; next_cursor: string | null };
+      page.items = await withStands(c.db, page.items);
       return answer(`${plural(page.items.length, "invoice")}${a.status ? ` with status ${String(a.status)}` : ""}${page.next_cursor ? "; more with next_cursor" : ""}.`, page as unknown as Json, page.items.map(invLine), page.items.map((i) => RES.invoice(i.id, `${i.vendor} ${i.invoice_no}`)));
     },
   },
@@ -250,12 +253,12 @@ export const READ_TOOLS: Tool[] = [
     args: z.object({ id: ID }).strict(),
     readOnly: true,
     run: async (c, a) => {
-      const inv = await oneInvoice(c.db, a.id as string) as Inv | null;
+      const found = await oneInvoice(c.db, a.id as string) as Inv | null, inv = found ? (await withStands(c.db, [found]))[0]! : null;
       if (!inv) return refuse("not_found", `There is no invoice ${String(a.id)} in ${c.company}'s books.`, { next_tool: "list_invoices" });
       const lines = [
         `${inv.vendor} · invoice ${inv.invoice_no}${inv.issue_date ? ` of ${dayWords(inv.issue_date)}` : ""} · due ${dayWords(inv.due_date)}.`,
         `Total ${eur(inv.total, inv.currency)}${inv.tax ? ` (net ${eur(inv.subtotal ?? "0", inv.currency)}, VAT ${eur(inv.tax, inv.currency)})` : ""}${inv.gl_account ? ` · booked to ${inv.gl_account}` : ""}.`,
-        `Status: ${inv.status_words ?? inv.status}${inv.paid_at ? `, paid ${dayWords(inv.paid_at)}` : ""}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
+        `Status: ${inv.status_words ?? inv.status}${!inv.paid_at ? "" : inv.status === "paid" ? `, paid ${dayWords(inv.paid_at)}` : `. An earlier payment of ${dayWords(inv.paid_at)} came back, so it is not paid`}${inv.proposal_id ? ` · proposal ${inv.proposal_id}` : ""}.`,
         inv.findings?.length ? `Checks found: ${inv.findings.map((f) => f.message).join("; ")}` : "Checks: nothing found.",
       ];
       return answer(`${inv.id}: ${inv.vendor}, ${eur(inv.total, inv.currency)}, ${inv.status_words ?? inv.status}.`, { invoice: inv as unknown as Json }, lines, [RES.invoice(inv.id, `${inv.vendor} ${inv.invoice_no}`)]);
@@ -349,16 +352,18 @@ export const READ_TOOLS: Tool[] = [
   {
     name: "pending_approvals",
     title: "What waits for the CFO's approval",
-    description: "Read only: the invoices filed for the CFO's Face ID and every other proposal with no decision yet (a new supplier, a card limit, a policy change), each with a link to approve it in Purser Cloud. You cannot approve: only the CFO can, with Face ID, in Purser Cloud. Takes no arguments.",
+    description: "Read only: the invoices filed for the CFO's Face ID and every other proposal with no decision yet (a new supplier, a card limit, a policy change), each with a link to approve it in Purser Cloud; and apart, as held, the payments that were decided on but do not go out until a person acts, each with the reason. You cannot approve: only the CFO can, with Face ID, in Purser Cloud. Takes no arguments.",
     inputSchema: obj({}),
     outputSchema: shape({ invoices: arr(shape({ id: S, vendor: S, currency: S, total: S, due_date: S, approve_in: S })), proposals: arr(shape({ id: S, kind: S, filed_at: S, approve_in: S })), how_to_approve: S }),
     args: z.object({}).strict(),
     readOnly: true,
     run: async (c) => {
-      const p = await pendingApprovals(c.db, c.origin ?? "") as { invoices: { id: string; vendor: string; currency: string; total: string; due_date: string; approve_in: string }[]; proposals: { id: string; kind: string; filed_by: string; approve_in: string }[] };
-      const n = p.invoices.length + p.proposals.length;
-      return answer(`${plural(n, "item")} waiting for the CFO's Face ID${c.demo ? " (demo data)" : ""}. Approve each in Purser Cloud; no AI can approve.`, p as unknown as Json, [
+      const p = await pendingApprovals(c.db, c.origin ?? "") as { invoices: { id: string; vendor: string; currency: string; total: string; due_date: string; approve_in: string }[]; held: { id: string; vendor: string; currency: string; total: string; reason: string; open_in: string }[]; proposals: { id: string; kind: string; filed_by: string; approve_in: string }[] };
+      // The held ones are said in the answer's words: this tool's output schema stays still within a major version.
+      const { held, ...data } = p, n = p.invoices.length + p.proposals.length;
+      return answer(`${plural(n, "item")} waiting for the CFO's Face ID${c.demo ? " (demo data)" : ""}.${held.length ? ` ${plural(held.length, "payment")} held after the decision.` : ""} Approve each in Purser Cloud; no AI can approve.`, data as unknown as Json, [
         ...p.invoices.map((i) => `- ${i.id} · ${i.vendor} · ${eur(i.total, i.currency)} · due ${dayWords(i.due_date)} · approve in ${i.approve_in}`),
+        ...held.map((i) => `- held: ${i.id} · ${i.vendor} · ${eur(i.total, i.currency)} · ${i.reason} · open in ${i.open_in}`),
         ...p.proposals.map((x) => `- ${x.id} · ${x.kind.replace(/_/g, " ")} · filed by ${x.filed_by} · approve in ${x.approve_in}`),
       ], [RES.approvals, ...p.invoices.map((i) => RES.invoice(i.id, `${i.vendor}, waiting for the CFO`))]);
     },
@@ -465,10 +470,10 @@ export const READ_TOOLS: Tool[] = [
 
 interface MoneyAsk { kind?: (typeof MONEY_KINDS)[number]; invoice_id?: string; payee?: string; amount?: string; currency?: string }
 /** Where one invoice stands for a payment: filed for the CFO, waiting, a new supplier, held, paid or rejected. */
-export type MoneyRoute = "propose" | "waiting_cfo" | "new_supplier" | "held" | "paid" | "rejected";
-const ROUTE_OF: Record<string, MoneyRoute> = { ready: "propose", waiting_cfo: "waiting_cfo", needs_vendor: "new_supplier", needs_review: "held", blocked: "held", paid: "paid", rejected: "rejected" };
+export type MoneyRoute = "propose" | "waiting_cfo" | "new_supplier" | "held" | "bank_file" | "paid" | "rejected";
+const ROUTE_OF: Record<string, MoneyRoute> = { ready: "propose", waiting_cfo: "waiting_cfo", needs_vendor: "new_supplier", needs_review: "held", blocked: "held", paid: "paid", rejected: "rejected", bank_file: "bank_file" };
 /** What Purser holds a payment to, in one sentence (src/ap/pay.ts, src/policy): the same for every route that pays. */
-export const MONEY_OUT_APPROVAL = "Purser plans the payment under the CFO's policy (the payee and account on file, the reserve floors, a quote for only the currency it is short of within the FX markup limit, no second payment of one invoice), then the CFO approves its exact terms (payee, account, amount, currency) with a passkey (Face ID) in Purser Cloud; only within a limit to pay alone that the CFO signed into the policy may Purser's code approve it instead. Then Purser pays it and books it: explain_payment and payment_audit_trail show the proof.";
+export const MONEY_OUT_APPROVAL = "Purser plans the payment under the CFO's policy (the payee and account on file, the reserve floors, a quote for only the currency it is short of within the FX markup limit, no second payment of one invoice), then the CFO approves its exact terms (payee, account, amount, currency) with a passkey (Face ID) in Purser Cloud; only within a limit to pay alone that the CFO signed into the policy may Purser's code approve it instead, and never for a payment an AI or an API key files. Then Purser pays it and books it: explain_payment and payment_audit_trail show the proof.";
 export const MONEY_OUT_NEVER = "No MCP tool moves money, converts currency or approves, for any token: Purser files a proposal, and the CFO signs its exact terms.";
 /** "Bergtex GmbH" and "BERGTEX gmbh." match; a name is compared by its letters and digits only. */
 const nameKey = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
@@ -509,6 +514,7 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
     waiting_cfo: one && `${what(one)} is already filed and waits for the CFO's Face ID in Purser Cloud; do not file it again.`,
     new_supplier: one && `${what(one)} is from a new supplier: Purser checks the payee's bank details and the CFO approves the supplier with Face ID in Purser Cloud before it can be paid. Nothing can be filed yet.`,
     held: one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
+    bank_file: one && `${what(one)} is signed and its file for the company's own bank is made: do not file it again. A file is not a payment: only the bank's statement says it was booked.`,
     paid: one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
     rejected: one && `${what(one)} was rejected; nothing will be paid for it.`,
     choose: `${plural(matches.length, "invoice")} fit${matches.length === 1 ? "s" : ""}${asked ? ` ${asked}` : ""}: ask your user which, then call route_money_out again with its invoice_id.`,
@@ -627,7 +633,7 @@ function submitInputSchema(): Json {
 
 /** What submit_invoice answers: the invoice as Purser's checks left it, and that nothing was approved or paid. */
 export type SubmitOutcome = { ok: true; invoice: { id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; findings: { code: string; message: string }[] } | null; kind: string }
-  | { ok: false; code: "sandbox_only" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
+  | { ok: false; code: "sandbox_only" | "agreement_missing" | "transfer_record_missing" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
 
 const SUBMIT_TOOLS: Tool[] = [
   {

@@ -10,6 +10,7 @@ import { codeFindings, statusOf } from "../src/ap/checkerCore.js";
 import { blockedPayees, evaluate, invoiceCase } from "../src/ap/checks.js";
 import { clearPossibleDuplicate, ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { rejectApInvoice } from "../src/ap/pay.js";
+import { apInvoice } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { requestPayeeAddForInvoice } from "../src/ap/vendors.js";
@@ -97,7 +98,7 @@ describe("the case the checks run on, built from the ledger", () => {
     const first = await add(EN);
     const c = invoiceCase(db, parseApFallback(EN), EN, ctx);
     expect(c.history).toEqual([{
-      id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", receivedAt: first.received_at,
+      id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", ownIssueDate: "2026-11-02", receivedAt: first.received_at,
       state: "ready", accountKey: BERGTEX_IBAN, blockedAsDuplicate: false, rejectedWhy: null,
       // 19 Nov: the months it printed that it bills for (src/ap/period.ts); this one prints none.
       period: null,
@@ -117,14 +118,20 @@ describe("the case the checks run on, built from the ledger", () => {
     await rejectApInvoice(db, "AP-0001", "ordered twice", deps, now);
     const c = invoiceCase(db, parseApFallback(EN), EN, ctx);
     expect(c.history[0]).toMatchObject({ id: "AP-0001", state: "rejected", rejectedWhy: "rejected on the payables page: ordered twice" });
-    expect(codeFindings(c).find((f) => f.code === "rejected_before")!.detail).toContain("(rejected on the payables page: ordered twice)");
+    // The copy it blocked is checked again and waits for a person with that reason (22 Dec, finding 49); a third copy is that one's.
+    expect(c.history[1]).toMatchObject({ id: "AP-0002", state: "needs_review", blockedAsDuplicate: false });
+    expect(apInvoice(db, "AP-0002")!.findings.find((f) => f.code === "rejected_before")).toMatchObject({ of: "AP-0001", detail: expect.stringContaining("(rejected on the payables page: ordered twice)") });
+    expect(codeFindings(c)).toMatchObject([{ code: "duplicate", level: "block", of: "AP-0002" }]);
+    // Rejected too, a third copy cites a person's rejection as before.
+    await rejectApInvoice(db, "AP-0002", "ordered twice", deps, now);
+    expect(codeFindings(invoiceCase(db, parseApFallback(EN), EN, ctx)).find((f) => f.code === "rejected_before")!.detail).toContain("(rejected on the payables page: ordered twice)");
   });
 
   it("holds a person's clearance of a possible duplicate, for the invoice it was given to", async () => {
     await add(bergtex("BTX-2026-17"));
     const twin = await add(bergtex("BTX-2026-18"));
     expect(twin.findings.map((f) => f.code)).toEqual(["possible_duplicate"]);
-    await clearPossibleDuplicate(db, deps, "AP-0002", { by: "Max", note: "monthly order for November", actor: "human" });
+    await clearPossibleDuplicate(db, deps, "AP-0002", { by: "Max", note: "monthly order for November", actor: "human", twins: ["AP-0001"] });
     const c = invoiceCase(db, twin.reading, bergtex("BTX-2026-18"), { ...ctx, selfId: "AP-0002" });
     expect(c.clearedTwins).toEqual(["AP-0001"]);
     expect(codeFindings(c)).toEqual([]);

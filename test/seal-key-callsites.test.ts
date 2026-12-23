@@ -9,8 +9,6 @@ import { describe, expect, it } from "vitest";
 
 /** Commands that need not load it, and why. */
 const EXEMPT: Record<string, string> = {
-  "approve.ts": "approves by a typed hash only, which decide() refuses once any passkey is enrolled: no passkey decides there",
-  "approvals-page.ts": "the local page approves by a typed hash only (method web), refused once any passkey is enrolled",
   "airiVic1.ts": "a recorded drill on its own ledger with a labelled stand-in decision, never a runner's ledger",
   "awxDepth.ts": "a recorded Airwallex sandbox drill on its own ledger",
   "awxSwitchOn.ts": "a recorded Airwallex sandbox drill on its own ledger",

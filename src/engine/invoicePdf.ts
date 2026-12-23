@@ -29,7 +29,11 @@ export function vatSplit(grossCents: number): { net: number; vat: number } {
   return { net, vat: grossCents - net };
 }
 
-export interface InvoiceDoc { fields: InvoiceFields; supplierKey: string; billTo: string }
+export interface InvoiceDoc {
+  fields: InvoiceFields; supplierKey: string; billTo: string;
+  /** A practice copy of a company's own invoice (src/lib/practiceCopy.ts): said above the title and in the footer. */
+  practice?: boolean;
+}
 
 /** The invoice as a PDF, laid out like an enterprise invoice; deterministic (its dates come from the invoice). */
 export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
@@ -40,6 +44,8 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
   const L = 50, R = 545, W = R - L;
+
+  if (d.practice) doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text("Practice copy, test money", L, 24, { width: W, lineBreak: false });
 
   // The seller's block, left; the document's title, right.
   doc.font("Helvetica-Bold").fontSize(15).fillColor(INK).text(f.supplier.name, L, 50, { width: 300 });
@@ -104,7 +110,7 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   }
 
   // The footer: what this document is.
-  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text("Demo · test money. A test invoice made by Purser's hands-on demo; no real supplier, no real money.", L, 780, { width: W, align: "center", lineBreak: false });
+  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(d.practice ? "Practice copy, test money. Made by Purser from an invoice you uploaded; it is not the real bill." : "Demo · test money. A test invoice made by Purser's hands-on demo; no real supplier, no real money.", L, 780, { width: W, align: "center", lineBreak: false });
   doc.end();
   return done;
 }

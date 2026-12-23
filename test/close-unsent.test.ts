@@ -11,6 +11,7 @@ import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { CLOSE_UNSENT_MIN_AGE_MINUTES, closeUnsent, strictTransferLookup } from "../src/finance/closeUnsent.js";
 import { reconcile } from "../src/finance/reconcile.js";
@@ -43,7 +44,7 @@ const minutes = (n: number) => n * 60_000;
 
 /** The coordinator's case 1: a crash after the row was written and before the first create; the re-run, a resend, is refused. */
 async function stuckRow() {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const awx = new FeeUnknownAirwallex();
   await seedTreasury(db, awx, awx);
   const out = await proposeInvoicePayment(db, awx, parseInvoiceFallback(text), text);

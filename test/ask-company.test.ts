@@ -27,6 +27,7 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { askCompanyLive } from "../cloud/src/ask/limits.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -224,6 +225,28 @@ describe("X-PLAN-113: Ask safety for a company", () => {
     expect((await askCo("What waits for the CFO?", { key: B.session })).status).toBe(200);
   });
 
+  // 22 Dec 2026 (money-path review): the company turned Claude off (company_claude, cloud/src/pilotProgram.ts setClaude): no
+  // invoice text goes out. Code answers from the same records (cloud/src/ask/own.ts), and a live answer stops between two rounds.
+  it("a company that turned Claude off is answered by code and nothing is sent to any model, also when it is turned off between two rounds", async () => {
+    const claude = (to: string) => c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, ?, 'u', '2026-11-08') ON CONFLICT(tenant_id) DO UPDATE SET claude = excluded.claude", [A.id, to]);
+    try {
+      await claude("off");
+      const r = await askCo("What waits for the CFO?");
+      expect(r.status).toBe(200);
+      expect(r.done).toMatchObject({ mode: "records", ai_generated: false });
+      expect(asked).toHaveLength(0);
+      expect((await askCo("What waits for the CFO?", { key: B.session })).status).toBe(200);
+      asked.length = 0;
+      await claude("on");
+      rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+      const two = script;
+      script = (req, n) => { if (n === 1) void claude("off"); return two(req, n); };
+      const mid = await askCo("Which invoices do we have?");
+      expect(asked).toHaveLength(1);
+      expect(mid.text).not.toContain("Bergtex");
+    } finally { await c.env.sql.run("DELETE FROM company_claude"); }
+  });
+
   it("an owner switches Ask off for the company, with a fresh passkey; a non-owner or an admin key cannot; the platform switch holds too", async () => {
     expect((await c.req("GET", "/v1/ask/settings", { key: A.session })).json).toMatchObject({ live: true });
     expect((await c.req("POST", "/v1/ask/settings", { key: viewer.session, body: { live: false } })).status).toBe(403);
@@ -247,9 +270,12 @@ describe("X-PLAN-113: Ask safety for a company", () => {
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: true }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
     expect(await events(A.id, "ask.switched_on")).toHaveLength(1);
     await set("ask", "off");
+    // Off for the platform, no model is asked: code answers what it can read of this company itself (test/ask-own.test.ts).
+    const before = asked.length;
     const p = await askCo("What waits for the CFO?");
-    expect(p.status).toBe(503);
-    expect(p.json).toMatchObject({ code: "ask_off", by: "platform" });
+    expect(p.status).toBe(200);
+    expect(p.done).toMatchObject({ mode: "records", ai_generated: false });
+    expect(asked).toHaveLength(before);
     // A body that is not exactly { live } is refused.
     expect((await c.req("POST", "/v1/ask/settings", { key: A.session, body: { live: "no" }, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(400);
   });
@@ -428,3 +454,53 @@ describe("P09-025: a streamed answer is bounded and ends when the session is rev
   });
 });
 
+describe("the agreement check: a company whose signed agreement is not recorded (docs/pilot/agreement-gate.md)", () => {
+  const agreement = () => c.env.sql.first<Record<string, string>>("SELECT * FROM pilot_agreement WHERE tenant_id = ?", [A.id]);
+
+  it("no model is asked and nothing of its books is sent; code answers from its own records; another company is still answered", async () => {
+    expect(await agreement()).not.toBeNull();
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [A.id]);
+    try {
+      rounds([[{ name: "list_invoices", input: {} }]], ["Bergtex Textil GmbH sent one invoice [1]."]);
+      const q = "Which invoices wait for the CFO's Face ID?";
+      const a = await askCo(q);
+      expect(asked).toEqual([]);
+      expect(a.status).toBe(200);
+      expect(a.done).toMatchObject({ ai_generated: false });
+      expect(a.done!.mode).not.toBe("live");
+      // Code answers from the company's own records: no model sees them.
+      expect(["records", "docs"]).toContain(a.done!.mode);
+      expect((await c.req("GET", "/v1/ask/settings", { key: A.session })).json).toMatchObject({ claude: false });
+      expect(JSON.parse((await events(A.id, "ask.answer")).at(-1)!.detail_json)).toMatchObject({ mode: a.done!.mode, question_sha256: sha(q) });
+      // Per company: B's agreement is recorded, so B's own question goes to the model as before.
+      script = () => ({ say: ["Nothing waits."] });
+      expect((await askCo("What waits?", { key: B.session })).done).toMatchObject({ mode: "live" });
+      expect(asked).toHaveLength(1);
+    } finally { await recordTestAgreement(c.env.sql, A.id, NOW); }
+    asked.length = 0;
+    expect((await askCo("What waits?")).done).toMatchObject({ mode: "live" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("the record goes while an answer runs: no second request leaves", async () => {
+    let gone = false;
+    script = (_req, n) => {
+      if (n === 1) { void c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [A.id]).then(() => { gone = true; }); return { say: [], tools: [{ name: "agents", input: {} }] }; }
+      return { say: ["This must not be asked."] };
+    };
+    try {
+      const a = await askCo("What are my agents doing?");
+      expect(gone).toBe(true);
+      expect(asked).toHaveLength(1);
+      expect(a.text).not.toContain("must not be asked");
+    } finally { await recordTestAgreement(c.env.sql, A.id, NOW); }
+  });
+
+  it("a record that cannot be read: no model is asked either", async () => {
+    await c.env.sql.run("ALTER TABLE pilot_agreement RENAME COLUMN version TO version_away");
+    try {
+      expect((await askCo("What waits?")).done?.mode).not.toBe("live");
+      expect(asked).toEqual([]);
+    } finally { await c.env.sql.run("ALTER TABLE pilot_agreement RENAME COLUMN version_away TO version"); }
+  });
+});

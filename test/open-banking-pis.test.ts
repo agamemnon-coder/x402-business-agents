@@ -6,12 +6,14 @@
 // payment found under the request id with other terms is adopted, if the request id stops being derived (or depends on
 // the amount), or if the runner's executor starts running this kind before an aggregator is connected.
 import { beforeEach, describe, expect, it } from "vitest";
+import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { createProposal, nextProposalId } from "../src/policy/approvals.js";
+import { setPayeeFreeze } from "../src/policy/guardHold.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { execute } from "../src/executors/index.js";
 import { followPisPayment, initiatePisPayment, PIS_KIND, pisRequestId } from "../src/openBanking/pis.js";
@@ -162,5 +164,19 @@ describe("open banking payment initiation on the stand-in (planned, not connecte
     const noHub = { fetch: () => Promise.reject(new Error("no network in tests")), log: () => {}, env: {} };
     await expect(execute(db, id, undefined, noHub)).rejects.toThrow(/no executor for open_banking_payment/);
     expect(bank.calls).toBe(0);
+  });
+});
+
+describe("a payee Sentinel Guard froze (22 Dec)", () => {
+  it("by the creditor's name or its account on file, whatever the vendor line says: nothing is initiated", async () => {
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('b-1', 'Bergtex Textil GmbH', '3000', ?, 'X', 'EUR', 'SWIFT')").run(ibanSha(IBAN));
+    expect(setPayeeFreeze(db, { payee: "bergtex-textil-gmbh", on: true, by: "purser-guard" }, NOW)).toBe(true);
+    const overs: Record<string, string>[] = [{ vendor: "Nova Handel B.V.", creditor_iban: "DE75512108001245126199" }, { vendor: "Nova Handel B.V.", creditor_name: "Nova Handel B.V." }];
+    for (const [i, over] of overs.entries()) {
+      const id = await approved(db, phone, { ...over, invoice_no: `BTX-2026-4${i}` });
+      await expect(initiatePisPayment(db, id, bank, NOW)).rejects.toThrow(/payee frozen by Sentinel Guard/);
+      expect(status(id)).toBe("APPROVED");
+    }
+    expect(rows()).toEqual([]);
   });
 });

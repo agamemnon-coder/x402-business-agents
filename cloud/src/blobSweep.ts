@@ -12,16 +12,20 @@
 //   ./privacy.ts), and an export past its day
 //   or with no row (./exports.ts sweepExports runs first on the same cron), is a finding: it should have been deleted.
 //
+// - An encrypted file that does not open (./sealedFiles.ts) is a finding too.
+//
 // The report names the place, the company id and a short hash of the object's key (a vault key spells a supplier's
 // name), and the kinds; never a value, so it can go to the Worker's log. A store with more objects than one day reads
 // is read in a window that moves each day, so every object is read within ceil(objects / perDay) days.
 
 import { createHash } from "node:crypto";
 import { sweepText, type Kind } from "../../src/security/sweepText.js";
+import { SealError } from "./sealed.js";
 import type { Blobs, Sql } from "./store.js";
+import { isKeyAway } from "./sealedFiles.js";
 
 export type Place = "docs" | "mail" | "vault" | "exports" | "other";
-export type BlobProblem = Kind | "unexpected_place" | "company_gone" | "export_expired";
+export type BlobProblem = Kind | "unexpected_place" | "company_gone" | "export_expired" | "unopenable";
 export interface BlobFinding { place: Place; tenant: string | null; object: string; problems: BlobProblem[] }
 export interface BlobSweep {
   objects: number;
@@ -59,9 +63,10 @@ function windowOf(keys: string[], perDay: number, now: Date): { from: number; pi
 }
 
 export async function sweepCloudBlobs(sql: Sql, blobs: Blobs, now: Date, o: { perDay?: number; maxBytes?: number } = {}): Promise<BlobSweep> {
-  const perDay = Math.max(1, o.perDay ?? 500);
+  const perDay = Math.max(1, o.perDay ?? 200);
   const maxBytes = Math.max(1, o.maxBytes ?? 256 * 1024);
-  const keys = [...new Set(await blobs.list(""))].sort();
+  // The encrypted copy the daily job is putting in a file's place (./sealedFiles.ts) is that file, not one of its own.
+  const keys = [...new Set(await blobs.list(""))].filter((k) => !/^t\/[^/]+\/resealing\//.test(k)).sort();
   // A purged company keeps its row (its inbox address stays taken, ./privacy.ts purgeExpired) under the name
   // '[purged]': it is gone, and anything of it still in the store is a leftover.
   const tenants = new Set((await sql.all<{ id: string }>("SELECT id FROM tenants WHERE name <> '[purged]'")).map((r) => r.id));
@@ -85,7 +90,14 @@ export async function sweepCloudBlobs(sql: Sql, blobs: Blobs, now: Date, o: { pe
     if (at.place === "other") problems.push("unexpected_place");
     if (at.tenant !== null && !tenants.has(at.tenant)) problems.push("company_gone");
     else if (at.exportId && !(await exportLive(at.tenant!, at.exportId))) problems.push("export_expired");
-    const bytes = await blobs.get(key);
+    // An encrypted file that does not open (./sealedFiles.ts) is a finding, and its company's security event; the others
+    // are read all the same. A key that is away (a company's own KMS key
+    // refusing Purser is that company's choice; this cloud's own has an alarm of its own) is not a finding about a file.
+    let bytes: Uint8Array | null = null;
+    try { bytes = await blobs.get(key); } catch (e) {
+      if (!(e instanceof SealError)) throw e;
+      if (!isKeyAway(e) && !problems.includes("company_gone")) problems.push("unopenable");
+    }
     if (bytes) {
       read++;
       if (bytes.byteLength > maxBytes) partial++;

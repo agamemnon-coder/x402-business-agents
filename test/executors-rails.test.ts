@@ -13,6 +13,7 @@ import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { execute, type Rails } from "../src/executors/index.js";
 import type { HubDeps } from "../src/hub/client.js";
 import { decide } from "../src/policy/approvals.js";
@@ -35,7 +36,7 @@ beforeEach(async () => {
   vi.stubEnv("AIRWALLEX_CLIENT_ID", "");
   vi.stubEnv("AIRWALLEX_API_KEY", "");
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "exec-rails-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   deps = { dir, reader: parserOnly, now: () => now };

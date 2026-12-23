@@ -1,0 +1,157 @@
+# The signed agreement comes before a company's own invoices
+
+Since 22 December 2026 Purser Cloud takes in no invoice of a company's own until a person of the platform has recorded
+the pilot agreement that company signed. One record per company, one check
+([cloud/src/pilotAgreement.ts](../../cloud/src/pilotAgreement.ts) `requireOwnInvoicesOpen`), asked before a file is
+stored or shown to a model.
+
+The check says what is **recorded**. It does not say that an agreement or a transfer is lawful: a person and a lawyer do.
+
+## Recording it
+
+On the platform page, under the company: **Record the agreement**. Only a person signed in with their own admin passkey
+can, and the passkey is asked for again. An admin key alone is refused.
+
+**This holds once every admin has a passkey.** An admin registers their first passkey with their admin key. Until they
+have, whoever holds that key can register one in software, sign in with it and record an agreement; a script can too. So
+register the passkey as soon as the key is made. The admin key must have every scope; one with only `tenants` can make a
+company and gets 403 here.
+
+| Field | What |
+|---|---|
+| `version` | The version printed on the signed text ([template](../compliance/templates/pilot-agreement.md)), e.g. `1.0` |
+| `signed_on` | The day it was signed; not a day still to come |
+| `signatory_name`, `signatory_role` | Who signed for the company, and their role |
+| `confirmed: true` | Your checkbox: you have the signed agreement |
+
+The signed file itself is not stored in Purser Cloud. A new record replaces the old one; there is no action
+yet that withdraws one, so this check does not close again when an agreement ends. The company's owners are told
+the version and the day, and it is in the company's security events (`pilot.agreement_recorded`).
+
+## What is refused until then
+
+| Way in | Answer |
+|---|---|
+| Upload (`POST /v1/engine/documents`) | 403 `agreement_missing` |
+| An invoice typed in (`POST /v1/sandbox/invoices`) | the same |
+| The company's own AI (`POST /v1/ai/invoices`, `submit_invoice` over MCP) | the same |
+| A supplier's agent (`POST /v1/a2a`) | "not taken"; the supplier is not told why. The invoice itself is not stored; the task's row stays, with the invoice number, the document's hash and the reason, for the company only. A task whose first try ended halfway stays "submitted" |
+| E-mail to the company's address | Bounced, nothing kept; the supplier is not told why. Gmail's forwarding code is still shown to the owner; that message is not stored, a code already shown is not noted twice, and each counts against the company's daily mail quota |
+| E-mail to the ask address (`company+asks@`) | Bounced, as above. The ask mailbox itself (`receiveAskMail`) is not connected to any address yet; its code asks the same check, sets the mail aside with the reason and does not read the attachment |
+| E-mail that was already waiting | Not filed yet: it stays waiting, and the daily job hands it in once the agreement is recorded |
+| An ask with an invoice's own terms, from an AI or an integration (`POST /v1/headless/asks` with `extracted`, `propose_payment` with `extracted` on `/mcp/headless`) | 403 `agreement_missing`; over MCP a refusal with the same code. No ask is stored |
+| An ask for a new supplier with its bank account (`POST /v1/headless/asks` kind `supplier`, `add_supplier` on `/mcp/headless`) | the same |
+| A merchant's checkout as an ask (`POST /v1/headless/acp/checkout-sessions`) | the same |
+| The company's own runner (`POST /v1/sync` with a new invoice or file, or with another supplier, number, currency, amount or file for an invoice already here; `GET /v1/mail`) | 403 `agreement_missing`; nothing of that push is stored |
+| Its own files: past payments, supplier list, back-test | the same |
+| A bank statement (`POST /v1/engine/bank-statements`) | the same, unless Purser already made a bank file for the company: see below |
+| Connecting its own Airwallex or bookkeeping (`/v1/connect/{provider}/start` and `/finish`) | the same |
+
+## What stays open
+
+Making the company, its keys and its people; practice invoices (`POST /v1/sandbox/generate`) and the made-up mailbox;
+the pilot programme's practice invoices; reading and exporting everything already there; paying, rejecting and
+cancelling what is already in. An ask that names an invoice already here, or that brings none (a limit, a rule, the
+emergency stop), is taken too.
+
+**A bank statement for a payment that was already filed.** A payment from the company's own bank is a file, and only the
+bank's statement says what became of it. So a company for which Purser made such a file can bring its statement in, also
+to hear later that the bank sent the money back. The statement's other lines are recorded with it, as always.
+
+The company reads it before its first refusal: beside its mail address (the first page after making the passkey, the
+pilot page, Settings), on Invoices and on the start card, with the reason. `GET /v1/me` says it as `own_invoices`: `open`,
+`agreement_missing` or `transfer_record_missing`.
+
+## A company from before this check
+
+It is treated the same: its own **new** invoices are refused until its agreement is recorded. Nothing it has is deleted,
+or hidden, and its connections stay. Refusing only new companies would leave open exactly those that already
+send real invoices.
+
+**A connection that ends does not come back by itself.** When the provider ends it (the access expired or was refused),
+connecting again needs `start` and `finish`, and both wait for the agreement. Where payments go through the company's own
+Airwallex connection, paying what is already in then waits too.
+
+**One thing does stop with it: the runner's copy.** The company's own runner sends new files first and then all its
+invoices together with the payments, the books and the audit log ([src/cloudsync/client.ts](../../src/cloudsync/client.ts)
+`batchesFor`). So from the first new invoice on that computer, every push is refused, and Purser Cloud's copy of the payment
+statuses, the books and the audit log stands still until the agreement is recorded. The next push then brings it all.
+While the runner holds nothing new, its pushes go through.
+
+**Its payments there go on.** After such a refusal the push still does two things, and then ends with the refusal as an
+error: it sends the runner's health report (alert codes, no words), and it fetches a fresh account binding where the
+company pays from an Airwallex account through Purser. That binding holds for an hour, and without a fresh one the runner
+pays nothing. So what was signed can be paid as long as the runner keeps pushing. Nothing is lost on the company's own
+computer. A runner from before 22 December 2026 stops at the refusal and needs this version.
+
+A push that goes through is not looked at further. While the check is closed, these are still stored from the company's
+own runner (its `sync` key, nobody else's):
+
+- for an invoice already here with the same supplier, number, currency, total and file: another due date, and another
+  body (its lines, the last digits of its account, Purser's findings);
+- new or changed suppliers, payments, transactions, ledger entries and audit rows, also when they name a supplier not seen
+  before;
+- the three summaries that ride along: cash, forecast, currencies and what customers owe (`money_loop`), who may pay what
+  (`authority_map`) and the compliance evidence in short (`compliance`).
+
+They are left open because the same push carries the status of what was already paid.
+
+## What goes to a model later
+
+**Ask Purser over the company's own books** (`POST /v1/ask/company`) asks the same check. While it is closed no model is
+asked and none of the company's records is sent: code answers from the company's own records, without a model. This also holds
+for practice invoices, because a question can reach every record. The company's own pages show everything as before.
+
+These are not asked, and can send an invoice that is **already in** to Claude, unless the company turned Claude off:
+
+- paying it: the Payer agent looks at the payment before it goes to the CFO;
+- a reading that was cut short: the engine reads that document again by itself, a few times at most;
+- a supplier's agent asking after its own invoice (`tasks/get`, `invoice_status`, the same message again over A2A), when
+  the document was filed and the reading never finished;
+- a person ending a hold on it (a possible copy, a possible duplicate, a reason they cleared): Claude may write the short
+  note beside the invoice.
+
+Reading a document again when a person asks for it (`POST /v1/engine/invoices/{id}/read-again`) does ask the check;
+typing what the document says does not, because nothing is sent.
+
+## The services that would touch the invoice
+
+The same check asks the [third-party register](../compliance/third-parties.md#transfers-gdpr-chapter-v) whether the
+transfer is recorded for each service that would touch the invoice: the company's name, country, legal basis, a link to
+its own page and the day it was checked.
+
+| Service | Asked |
+|---|---|
+| Cloudflare | Always |
+| Anthropic | Unless the company turned Claude off |
+| Amazon Bedrock | Only where this deployment uses it as Claude's second route, and Claude is on |
+| Resend | When the company has an alert by e-mail |
+| Twilio | When the company has an alert by WhatsApp |
+
+A row that is not complete refuses with 403 `transfer_record_missing`, and the log names the missing parts. So does a row
+that contradicts itself: "not listed" on the EU-US Data Privacy Framework, with that framework as its only legal basis. A
+check older than a year is only a warning in the log.
+
+## Not asked here
+
+- **The public trial (`/try`) and the pilot in 5 minutes.** This is an exception, not a second agreement. The pilot in 5
+  minutes, when its switch `pilot_five` is on, takes a visitor's own PDFs, and Claude reads them unless the visitor chose
+  the reader without AI. The trial takes a visitor's own file only while its switch `own_upload` is on. No agreement is
+  recorded for either. Terms are asked for only while the site has `PURSER_LEGAL_ENTITY`; without it the visitor
+  accepts none, and `/terms` answers 404. The files are erased after 24 hours (the trial) or 7 days (the pilot in 5
+  minutes), or sooner when the visitor asks; a legal hold keeps them. Whether real invoices may go in there is the owner's
+  decision.
+- **An agent's own purchase** (`agent_spend_check` over A2A): the amount and the shop an agent with a passport asks to pay.
+  It is a purchase to approve, not a supplier's invoice.
+- **Ask Purser's public box** (`POST /v1/ask`): a file attached to a question is read for that answer and not kept; it
+  belongs to no company.
+- **Airwallex, Slack, Teams, ntfy.** The sandbox receives a payee's name once a payment is sent; Airwallex's transfer row
+  is still open in the register. Slack, Teams and ntfy get an alert only at an address the company chose itself.
+
+## How long it is kept
+
+Until 31 December of the seventh year after it was recorded, and as long as the company is open; then the daily job
+deletes it (`pruneAgreements`; [retention](../privacy/retention.md)). It is in the company's export.
+
+Tests: [test/pilot-agreement.test.ts](../../test/pilot-agreement.test.ts), [test/ask-company.test.ts](../../test/ask-company.test.ts) and
+[test/cloud-bank-statements.test.ts](../../test/cloud-bank-statements.test.ts).

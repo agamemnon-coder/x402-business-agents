@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -74,7 +75,7 @@ describe("the pure rule", () => {
 // ── On the ledger: approveWithinLimit ──
 
 function world(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   testCompanyDefaults(db); // the first-payment, new-payee and company-wide caps off: the structuring check speaks alone
   setSystemDefaultAloneLimit(db, LIMIT.amount, T0);
   return db;
@@ -110,6 +111,17 @@ describe("approveWithinLimit: structuring across one payee", () => {
     expect(alone(db, "ben_a", "300.00", at(24))).toMatchObject({ ok: false, code: "structuring", reason: expect.stringMatching(/structuring: 1 payment each within the limit to the same payee in the last 72 hours \(EUR 300\.00\), with this one EUR 600\.00, above the EUR 500\.00/) });
     expect(held(db)).toEqual([expect.objectContaining({ scope: "same_payee" })]);
     expect(db.prepare("SELECT status FROM proposals WHERE proposal_id = 'P-0002'").get()).toEqual({ status: "PENDING_APPROVAL" });
+  });
+
+  it("a file for the company's own bank to the same payee counts as well (22 Dec 2026)", () => {
+    const db = world();
+    payee(db, "ben_a", "NL91ABNA0417164300");
+    const id = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "bank_file_payment", proposal_id: id, expires_at: "2027-01-30T11:00:00Z", amount: "300.00", currency: "EUR", vendor: "Supplier by another name", creditor: { beneficiary_id: "ben_a", name: "Supplier ben_a" }, invoice_no: "INV-FILE" } as unknown as Terms, createdBy: "payer" }, at(0));
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, at(0));
+    expect(alone(db, "ben_a", "300.00", at(24))).toMatchObject({ ok: false, code: "structuring" });
+    expect(held(db)).toEqual([expect.objectContaining({ scope: "same_payee" })]);
   });
 
   it("within the limit together, or past the window, it is paid alone as before", () => {

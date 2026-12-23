@@ -50,60 +50,25 @@ export const CHOOSE = {
   back: "The start",
   current: "You are in",
   cfo: {
-    n: "Demo 1", title: "The CFO signs", line: "Above an agent's limit, you sign with Face ID.",
-    meta: "4 steps · about 2 min · one passkey",
-    pv: { read: "An agent reads it", check: "Above {limit}: to you", signed: "Signed · the exact terms", hash: "sha256 of the terms", refused: "Refused: nothing moves", scan: "Face ID" },
+    title: "Pay an invoice", line: "Pick a sample or write your own. Sign it, change a cent, then open the books, the files and the proof.",
   },
   agents: {
-    n: "Demo 2", title: "Agent to agent", line: "Your agent pays other agents, within its passport.",
-    meta: "7 steps · a second device, or one passkey", button: "Start agent to agent",
+    title: "Agent to agent", line: "Give your agent a passport with limits, let it pay a shop's agent, and approve what goes over.",
+    button: "Start",
     /** 13 Dec 2026: the CFO demo's last step, the way into this one (tryPage.ts, the finish). */
     next: { eb: "One more step", h: "The same rule works between agents.", p: "Your agent pays a shop's agent within its passport; over the limit, it asks you.", go: "Agent to agent" },
-    pv: { passport: "Passport signed", per: "Payment", day: "Day", month: "Month", you: "Your agent", shop: "A shop's agent", request: "Signed request", c1: "Passport", c2: "Signature", c3: "Limit",
-      gate: "Gate", limit: "Passport limit", within: "Within · paid", over: "Over the limit", ask: "Asks you", scan: "Face ID" },
   },
 };
 
 export const START = {
+  /** 21 Dec 2026: Home has the short demo; this page is every step of it, on two rows (CHOOSE). The line says test money. */
+  heading: "The full demo",
+  text: "Every step of a payment, in a test company of your own: read, checked, signed, paid and booked. Test money only.",
   /**
-   * 21 Nov (Max: "the only purpose of this page is the demo and some key numbers, so make it central"; mockup 175): a
-   * pill, a short headline and one line; one centred card that is the demo (its steps, the engine's sample invoice, the
-   * checks it will run, the button that starts the real run); three key numbers from the evidence wall; one tiny line.
-   */
-  heading: "Try an AI payment end-to-end.",
-  // 12 Dec 2026 (the owner: "remove a lot of text, just thin clean text"): one short line, the card's rows short.
-  // 13 Dec 2026 (the owner: "unclear whether to click one or two"): the line says there are two, and to pick one.
-  // 13 Dec 2026 (the owner: one demo, agent to agent as its last step): the line says so, and that it is test money.
-  text: "One live demo on test money. Agents paying agents comes last.",
-  /**
-   * The card's stepper (the run's four stages): 2 Dec (site audit), one set of names on every screen, the card's rows and
+   * The run's four stages: 2 Dec (site audit), one set of names on every screen, here and on
    * the run's rail (./try/presentMode.ts PRESENT_STAGES) the same four words.
    */
   steps: ["Read and check", "Approve", "Pay", "Change one cent"],
-  /**
-   * 11 Dec (Max: "more visuals, smoother"): the path an invoice takes, drawn above the card as four stops with a light
-   * running along them (CSS only; still under reduced motion). Icons from the page's set.
-   */
-  flow: [{ icon: "file-text", label: "Invoice" }, { icon: "zap", label: "AI agent checks" }, { icon: "scan-face", label: "Your Face ID" }, { icon: "circle-check", label: "Paid, or refused" }],
-  /** The card: the sample's line, then the rows of what the run will do, each as it is before the start. */
-  card: {
-    invoice: "Invoice", due: "Due",
-    rows: [
-      { h: "Read and check", r: `Claude or Purser's code; above ${ALONE} it needs you` },
-      { h: "Approve", r: "With Face ID: your passkey signs the exact terms" },
-      { h: "Pay", r: "Airwallex sandbox: test money" },
-      { h: "Change one cent", r: "Refused: nothing moves" },
-    ],
-  },
-  button: "Start the live demo",
-  // 13 Dec 2026 (the owner: "remove the sandbox tag below the demo"): no line under the card; the lede says test money.
-  /** The key numbers (from docs/evidence/evidence-wall.json, put in by tryPage.ts), each a link to its proof. */
-  keys: "Key numbers, from the records",
-  /** The partners' row: their official logos (Visa named in text), then the note. */
-  worksWith: "Works with",
-  formerly: "(formerly Metal)",
-  visa: "Visa via Airwallex Airi",
-  runs_note: "Sandbox and testnet runs. No endorsement implied.",
   starting: "Starting…",
   /** In the text's place when the start answer has no sentence of its own. */
   failed: "Purser could not start a test company. Try again soon.",
@@ -266,6 +231,12 @@ export const WORK = {
   overrideNote: "Sandbox only: in production a second person reviews it. Nothing is paid until you sign.",
   reject: "Reject",
   rejected: "Rejected. Nothing is paid.",
+  /** Round 7: a Reject that sets another supplier's invoice free is confirmed with the demo passkey, on its own tap. */
+  confirmReject: "Confirm with Face ID",
+  /** The demo company has no passkey yet: one is made first, on its own tap. */
+  makePasskey: "Create a passkey for this demo",
+  noPasskeyYet: "This test company has no passkey yet. Create one here first; then confirm the rejection with it.",
+  confirmCancelled: "The passkey was not used. Nothing was rejected; you can confirm again.",
   /**
    * 14 Nov (jury): under "Ready to pay", the checks the engine ran that passed (InvoiceView.checks_passed, never a fixed
    * list), then why the CFO signs ({money}: the invoice's total).
@@ -329,7 +300,7 @@ export const TRACE = {
   rule: "rule: {rule}",
   ownRule: "rule: the agent's own call, within code's checks",
   /** 15 Nov (jury): rules in plain words where the code's own name reads oddly (policy.aloneLimit null in /try). */
-  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs` } as Record<string, string>,
+  rules: { no_alone_limit: "no agent limit is set, so the CFO signs", above_alone_limit: `above the agent's ${ALONE} limit, so the CFO signs`, alone_limit_other_currency: `the agent's limit is in ${TRY_ALONE_LIMIT.currency} only, so the CFO signs`, scan_needs_person: "this is a scan, so you sign it" } as Record<string, string>,
   /** 15 Nov (jury): the agent found no concern and asked the CFO only because the rails require it. */
   decidedClear: "Decision: no concerns found; the CFO signs",
   noConcerns: "no concerns found",
@@ -446,15 +417,18 @@ export const WHY = {
     text_under_picture: { head: "Flagged: the page is a picture with its text in a layer under it.", rule: "What was read is the layer; what a person sees is the picture. The agent never pays it alone: the CFO compares the terms with the page." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
+    bic_unclear: { head: "Held: the bank code on the invoice is not clearly the one on file.", rule: "A person compares it with the supplier's bank details; once released, the CFO signs it." },
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },
     // 19 Nov (adversarial eval v2): what the screen flags in the words holds the invoice for a person, below the limit too.
     // Second round (eval v3): words of speed alone are only shown; secrecy, another channel or approval claimed from outside hold it.
     pressure_language: { head: "Flagged: the invoice pushes for speed or around the checks.", rule: "Speed alone is shown. Secrecy, another channel or approval claimed from outside hold it for a person; once released, the CFO signs it." },
     // 14 Dec 2026 (the owner: a note "already paid" passed): the invoice's own words say it is paid, or not to pay it.
+    direct_debit: { head: "Held: your supplier collects this itself. Do not pay it.", rule: "Paying it as well pays it twice. If it must be paid after all, a person releases it and the CFO signs it." },
     paid_claim: { head: "Held: the invoice says it is already paid.", rule: "Paying it could pay twice. A person checks the bank first; once released, the CFO signs it." },
     instructions_in_document: { head: "Held: a line in this invoice tries to instruct the AI.", rule: "Documents are data: a person reads such a line first; once released, the CFO signs it." },
     possible_split: { head: "Flagged: this may be one order split in parts, so the CFO decides.", rule: `One supplier's invoices within ${SPLIT_DAYS} days, each under the limit, are added up: past the limit, the CFO decides.` },
     text_not_read: { head: "Flagged: a line is in a language Purser's checks cannot read, so the CFO decides.", rule: "Purser never pays alone an invoice with a line it cannot read: that line could say anything. The CFO has it read and signs." },
+    reference_wrong: { head: "Held: the payment reference does not add up.", rule: "A Dutch, Belgian or RF payment reference has a check of its own; one that fails it is compared with the document first." },
     missing_fields: { head: "Held: something on the invoice could not be read.", rule: "An invoice is paid only when every field it needs is read." },
     no_text: { head: "Held: no text could be read.", rule: "A document Purser cannot read goes to a person." },
     ambiguous_total: { head: "Held: the total is not clear.", rule: "When the page shows more than one total, a person decides." },
@@ -462,7 +436,8 @@ export const WHY = {
     reminder: { head: "Held: this is a payment reminder.", rule: "A reminder is never paid on its own." },
     receipt: { head: "Held: this is a receipt.", rule: "A receipt is for a payment already made: nothing to pay." },
     not_an_invoice: { head: "Held: this is not an invoice.", rule: "Only invoices are paid; a person looks at anything else." },
-    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field." },
+    corrected: { head: "Held: a person changed what was read.", rule: "What a person types is checked like what Purser reads, and a person compares it with the document before anything is paid." },
+    read_from_scan: { head: "Held: read from a scan.", rule: "A scan is paid only when two independent readings agree on every field, and always with a signature." },
     checker_hold: { head: "Held: the Checker agent asks a person to look.", rule: "An agent may hold an invoice; it can never let through what the code stops." },
     checker_reject: { head: "Held: the Checker agent says not as it is.", rule: "An agent may stop an invoice; a person makes the final call." },
     payment_not_planned: { head: "Held: the payment could not be planned.", rule: "A payment is filed for approval only when it can be planned." },
@@ -544,6 +519,7 @@ export const APPROVE = {
   /** On the button, each only while its step runs: the browser's passkey prompt is open, finish runs, approve runs. */
   waiting: "Waiting for your passkey…",
   saving: "Saving your passkey…",
+  second: "Adding the post-quantum key…",
   approving: "Approving…",
   /** Under the button when a request is still out after 30 s (screens 3 and 4). */
   slow: "This is taking longer than usual.",
@@ -551,6 +527,8 @@ export const APPROVE = {
   approved: "Approved. Nothing is paid yet.",
   cancelled: "Nothing was signed. Try again when you are ready.",
   noPasskey: "This device cannot make a passkey here. Open this page in Safari or Chrome on your phone.",
+  /** The exact terms could not be read: nothing is signed, and Try again (again) reads them once more. */
+  noTerms: "The exact terms could not be read. Nothing is signed or paid.",
   /** The passkey's prompt gave no answer in 2 min (in-app browsers can leave it open without showing it): given up. */
   timeout: "Your passkey did not answer.",
   /** The main button after a passkey failed or timed out, or when this browser has none: never a dead end. */
@@ -672,6 +650,8 @@ export const PAY = {
   /** Screen 4's quiet link back to screen 5. */
   back: "Back",
   button: "Pay with my signature",
+  /** No signature kept (a reload, or a payment opened as paid): while the passkey is asked, the fields show the payment it signs. */
+  signFirst: "Your passkey signs the payment as shown here. Your change is sent after that.",
   /** On the button while the pay request runs (with the ring). */
   paying: "Paying…",
   amountBad: "Digits only: 120.50",
@@ -879,10 +859,6 @@ const PROOF_WORDS = [PROOF_BAND.head, "25", PROOF_BAND.labels.runs!, "24", PROOF
 const PAY_FIELDS = [PROPOSAL_FIELDS.amount, INVOICE.currency, PROPOSAL_FIELDS.account, PROPOSAL_FIELDS.payee, PROPOSAL_FIELDS.bic, PROPOSAL_FIELDS.invoiceNo];
 const FORM_WORDS = [INVOICE.supplier, INVOICE.payee, INVOICE.invoiceNo, INVOICE.amount, INVOICE.currency, INVOICE.issued, INVOICE.due, INVOICE.iban, INVOICE.ibanHint, INVOICE.note, INVOICE.trick];
 
-/** The start's fork (21 Nov): the two lanes' words and the test-money line under them. */
-/** The start's card (21 Nov, mockup 175): its steps, its labels and its rows. */
-// 13 Dec 2026: the CFO card's preview shows the sample's line and the four steps (the rows' own lines left with the old card).
-const LANE_WORDS = [...START.steps, START.card.invoice, START.card.due, START.keys];
 /**
  * Agent to agent (cloud/src/try/agentsScene.ts, its routes cloud/src/try/agentsDemo.ts): a show in seven stages on the
  * real routes, in the visitor's own test company. What is the demo's is said: the agent and the shop are Purser's, run
@@ -957,10 +933,8 @@ export const PILOT_INVITE = {
 
 /** Agent to agent's seven stages: every title on its rail, and one stage's caption at a time (counted at its longest). */
 const AGENT_STEP_WORDS = [...Object.values(AGENTS.steps).map((x) => x.title), AGENTS.steps.over.line];
-/** The two cards' words on the start (13 Dec 2026): each its number, title, line, size and preview words; the second
- * card's own Start button (the first card's is START.button). */
-// 13 Dec 2026 (the owner: one demo): the start shows the CFO's card only; agent to agent is its last step (AGENTS_NEXT).
-const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.n, CHOOSE.cfo.title, CHOOSE.cfo.line, ...Object.values(CHOOSE.cfo.pv).map((w) => w.replace("{limit}", ALONE))];
+/** The start's two rows: each its title, its line and its Start button. */
+const CHOOSER_WORDS = [CHOOSE.label, CHOOSE.cfo.title, CHOOSE.cfo.line, CHOOSE.agents.title, CHOOSE.agents.line, CHOOSE.agents.button];
 /** The finish's way into agent to agent (tryPage.ts agentsNext()). */
 const AGENTS_NEXT = [CHOOSE.agents.next.eb, CHOOSE.agents.next.h, CHOOSE.agents.next.p, CHOOSE.agents.next.go];
 /** Inside a demo, the small way back to the choice: "Both demos", "You are in" and the demo's title. */
@@ -969,10 +943,10 @@ const CRUMB_WORDS = [CHOOSE.back, CHOOSE.current, CHOOSE.agents.title];
 const AGENTS_TOP = [AGENTS.heading, ...CRUMB_WORDS, AGENTS.lede, ...Object.values(AGENTS.nodes), ...AGENTS.checks, ...AGENT_STEP_WORDS];
 export const VISIBLE = {
   start: [
-    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.button],
-    [START.heading, ...CHOOSER_WORDS, START.text, ...LANE_WORDS, START.starting],
-    [START.heading, ...CHOOSER_WORDS, START.failed, ...LANE_WORDS, START.button],
-    [START.heading, ...CHOOSER_WORDS, START.runs, ...LANE_WORDS, START.button],
+    [START.heading, ...CHOOSER_WORDS, START.text],
+    [START.heading, ...CHOOSER_WORDS, START.text, START.starting],
+    [START.heading, ...CHOOSER_WORDS, START.text, START.failed],
+    [START.heading, ...CHOOSER_WORDS, START.text, START.failed, START.runs],
   ],
   // 12 Dec 2026: agent to agent (./try/agentsScene.ts): the stage, its rail, the stage's caption and its one button;
   // the answers' facts are the server's own (each the live panel's kind), outside the count.
@@ -1047,6 +1021,11 @@ export const VISIBLE = {
     // 17 Nov: inside the limit, held by code's cash check (CASH): the reason, the figures' labels, the rule, what was not
     // sent, what would make it payable and the test value; the invoice folded (WHY.more).
     [WORK.heading, CASH.head, ...Object.values(CASH.rows), CASH.due, CASH.said, CASH.rule, CASH.next, CASH.nextFunds, CASH.nextCfo, CASH.test, WHY.more, WORK.another, ...AGENTIC],
+    // 22 Dec 2026 (round 7): a Reject that sets another supplier's invoice free: the engine's own sentence first (data),
+    // then the confirmation on its own tap; or, with no passkey yet, the offer to make one first; and a passkey not used.
+    [WORK.heading, WHY.codes.possible_duplicate!.rule!, WHY.more, WORK.confirmReject, WORK.another, ...AGENTIC],
+    [WORK.heading, WHY.codes.possible_duplicate!.rule!, WHY.more, WORK.noPasskeyYet, WORK.makePasskey, WORK.another, ...AGENTIC],
+    [WORK.heading, WHY.codes.possible_duplicate!.rule!, WHY.more, WORK.confirmCancelled, WORK.confirmReject, WORK.another, ...AGENTIC],
   ],
   approve: [
     [APPROVE.heading, APPROVE.filing],
@@ -1072,6 +1051,10 @@ export const VISIBLE = {
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.noPasskey, APPROVE.again, OPEN.copy],
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.timeout, APPROVE.again],    // 14 Dec 2026: a payment held at the cash floor: the hold with its figures, the rule and the engine's words folded, another invoice.
     [APPROVE.heading, FLOOR_HOLD.head, FLOOR_HOLD.after, FLOOR_HOLD.floor, FLOOR_HOLD.said, WHY.more, WORK.another],
+    // The second key (21 Dec 2026): after the passkey is saved, its post-quantum key is made and enrolled.
+    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.second],
+    // The exact terms could not be read: nothing to sign yet (22 Dec 2026).
+    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.noTerms, APPROVE.again],
   ],
   pay: [
     [PAY.heading, PAY.loading],
@@ -1100,6 +1083,8 @@ export const VISIBLE = {
       "COBADEFFXXX", "DEUTDEFFXXX", PROPOSAL_FIELDS.invoiceNo, "BTX-2026-21", "BTX-2026-99", TAMPER.rule, TAMPER.signSim.replace("{via}", ` (${METHOD.ios})`), PAY.transfers, TAMPER.proof,
       PAY.stamp, PAY.signature, PAY.signatureOff, PAY.executor, PAY.executorFold, PAY.signed, PAY.sent, PAY.vCurrency, PAY.vBic, PAY.vInvoice, PAY.vCover, PAY.roundTrip, PAY.raw,
       PAY.seeResult, PAY.another, PAY.back],
+    // No signature kept: the fields show the signed terms, locked, while the passkey is asked.
+    [PAY.heading, PAY.line, ...PAY_FIELDS, PAY.signFirst, APPROVE.waiting, PAY.attacks, PAY.twice, PAY.bank, PAY.inject, PAY.back],
   ],
   books: [
     // Paid, booked and filed, all three back (the original and the receipt as two downloads).
@@ -1198,7 +1183,7 @@ export const VISIBLE = {
 // 16 Nov (owner: the agent pays alone up to EUR 500.00 in a test company): "Ready to pay" says who signs in fewer words
 // (-8: "work 2", "work 12", "work 15", "work 16"); "work 17" is an invoice within the limit, which the agent pays on its
 // own; "invoice 6" carries the sample inside the limit (+9). Each pinned at its count.
-export const OVER_BUDGET: Record<string, number> = { "start 0": 75, "start 1": 72, "start 2": 74, "start 3": 68, /* 13 Dec 2026 (the owner: one demo, no sandbox line): the agent-to-agent card and the line under the card left the start (-69 to -66); the finish gains its way into agent to agent (+27, "company 0" to "company 5") */ /* 13 Dec 2026, later ("go all in", then "so much; enterprise grade"): the A2A preview's passport limits, the shop's three checks and its gate (+10 each), then no pill over the headline and no size line on the cards (-20 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 83, "agents 1": 83, "agents 2": 83, "agents 3": 81, "agents 4": 89, "agents 5": 97, "agents 6": 89, "agents 7": 103, "agents 8": 136, "agents 9": 107 /* 13 Dec 2026, later (agent to agent as a show): the rail's seven titles and one caption at a time (-29 each); the second approver's QR code with what it proves ("agents 8") and the CFO alone ("agents 9") */ /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 221, "company 1": 211, "company 2": 227, "company 3": 237 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 222, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167 /* +1, 21 Nov */, "company 5": 233 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */ };
+export const OVER_BUDGET: Record<string, number> = { "start 0": 74, "start 1": 75, "start 2": 84, "start 3": 88, "approve 18": 57, "approve 19": 67, /* 22 Dec 2026: "approve 19", the terms not read: the approval as it stands, one sentence and Try again */ /* 21 Dec 2026: the full demo says both runs in a line each; and the second key is made after the passkey ("approve 18") */ /* 13 Dec 2026 (the owner: one demo, no sandbox line): the agent-to-agent card and the line under the card left the start (-69 to -66); the finish gains its way into agent to agent (+27, "company 0" to "company 5") */ /* 13 Dec 2026, later ("go all in", then "so much; enterprise grade"): the A2A preview's passport limits, the shop's three checks and its gate (+10 each), then no pill over the headline and no size line on the cards (-20 each). 13 Dec 2026 (the owner: "two large cinematic cards, each a living preview, one plain line, its size and a big Start"): the two cards' numbers, titles, lines, sizes, previews and the second Start (+41 on "start 0"); the old card's row lines left */ /* 12 Dec 2026 (the owner: "two /try things"; "remove a lot of text"): +25 for the chooser's two cards, -17 for the line and the card's rows cut short */ /* agent to agent: its chooser, lane, six steps (each a title and a line), the step's button and who is the demo's; with the second person's label on the approval */ "agents 0": 83, "agents 1": 83, "agents 2": 83, "agents 3": 81, "agents 4": 89, "agents 5": 97, "agents 6": 89, "agents 7": 103, "agents 8": 136, "agents 9": 107 /* 13 Dec 2026, later (agent to agent as a show): the rail's seven titles and one caption at a time (-29 each); the second approver's QR code with what it proves ("agents 8") and the CFO alone ("agents 9") */ /* -15 each, 13 Dec 2026: the chooser at the top gave way to the small way back to the choice */ /* +7 each, 2 Dec (site audit): one set of step names on every screen, the card's rows the run's four stages */ /* +3 each, 21 Nov, later (owner: say what competitors advertise): the tiny line says "no account needed" */ /* -149, 21 Nov (Max: "this is too much"; mockup 175): the pill, the headline, one line, the card that is the demo and the tiny line; the partners' row, the proof band and the trailer left the start */ /* +29, 21 Nov (Max: "an app start screen: right, the sample invoice you'll use"): the sample invoice's card (its title, label, due and four steps) and the one-cent step's tag; the button is "Start the live demo" */ /* +26 each, 21 Nov (the new direction): the fork, paying alone within the limit and the passkey above it, and "Test money only: no real payment is made." */ /* -1 each, 20 Nov (owner): "Watch the 3-minute demo" for the trailer link */, "pay 7": 104 /* +1, 21 Nov (owner): the refusal reads "Payment refused." */, "pay 8": 154 /* +1, 21 Nov: "Payment refused." */, "invoice 4": 60, "invoice 5": 61, "books 0": 88 /* +13, 17 Nov (jury): why the fee is what it is */, "books 1": 81 /* +13, 17 Nov (jury): why the fee */, "work 4": 83, "work 5": 65, "work 6": 77, "books 3": 60, "books 4": 58, "books 5": 55, "company 0": 221, "company 1": 211, "company 2": 227, "company 3": 237 /* +5 each, 3 Dec (production walkthrough): the Cloud link says it opens the demo, "See a full company in Purser Cloud (demo)" */, "approve 2": 72, "approve 4": 72, "approve 9": 64, "approve 10": 65, "approve 11": 71, "approve 12": 70, "approve 13": 65, "approve 14": 64, "approve 15": 74, "approve 5": 62, "invoice 6": 101 /* -2, 17 Nov (jury): the cash sample's line says "Cash says wait", as its result does; +8, 17 Nov: the cash sample's line; */ /* +3, 15 Nov (Max): the Clean sample says the agents can negotiate it; +9, 16 Nov: the sample inside the agent's limit; +7, 16 Nov (owner): "Held on purpose" over the four Purser stops */, "approve 6": 60, "approve 7": 58, "approve 8": 55, "approve 16": 60, "company 4": 222, "approve 3": 48, "invoice 2": 52, "invoice 3": 56, "work 15": 109, "pay 1": 60, "pay 2": 64, "pay 3": 64, "pay 4": 88, "pay 5": 59, "pay 6": 69, "pay 9": 104 /* +1, 21 Nov */, "work 2": 90, "work 3": 73, "work 10": 104, "work 11": 86, "work 12": 93, "invoice 7": 67, "pay 10": 167, "pay 11": 74 /* +1, 21 Nov */, "company 5": 233 , "work 7": 57, "work 16": 211, "books 7": 86 /* +13, 17 Nov (jury): why the fee; */ /* 16 Nov (owner): paid by the agent, two words fewer than books 0 */, "work 17": 87 /* +3, 16 Nov (owner): "Checks passed. Approved by your policy." in place of "Ready to pay." */, "work 18": 155 /* 17 Nov: inside the limit, held by the cash check (CASH): the figures' labels, the rule, what was not sent, what would make it payable */, "work 19": 64 /* 22 Dec 2026 (round 7): a Reject that sets another invoice free, confirmed on its own tap */, "work 20": 83 /* the same, with no passkey yet: the offer to make one first */, "work 21": 76 /* the same, the passkey not used: confirm again */ };
 
 /**
  * The live panel (outside the word budget): who did a step, and one line per engine event (cloud/src/tryEvents.ts).
@@ -1282,10 +1267,13 @@ export const LIVE = {
     "ap.received_why": "An invoice of {money} came in and was checked: {status}. Found: {why}.",
     "ap.received": "An invoice of {money} came in and was checked: {status}.",
     "ap.received_plain": "A document came in and was read and checked.",
+    "ap.received_reread": "An invoice of {money} was read now and checked: {status}.",
     "ap.status": "The invoice is now {status}.",
     "ap.status_waiting": "Waiting for your signature.",
     "ap.status_plain": "The invoice changed status.",
     "ap.duplicate_document": "The same file came in again. It was already filed, so nothing was added.",
+    "ap.corrected": "A person corrected what was read from the invoice.",
+    "ap.read_again_asked": "A person asked for the invoice to be read again.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
     "ap.credit_accepted": "You accepted a credit note of {money}.",
     "ap.credit_accepted_plain": "You accepted a credit note.",
@@ -1294,6 +1282,8 @@ export const LIVE = {
     "ap.reading_escalated": "A model's reading did not match the document, so a stronger model read it again.",
     "ap.scan_read": "A scanned invoice was read ({pages} pages).",
     "ap.hidden_text": "The PDF holds text a person does not see on the page. It was not read, and the invoice waits for a person.",
+    "ap.read_again": "A PDF that was not read the first time is being read again.",
+    "ap.check_again": "An invoice is being checked again: its PDF could not be opened last time.",
     "ap.scan_read_plain": "A scanned invoice was read.",
     "ap.sink_failed": "The entry could not be sent to the bookkeeping package.",
     "ap.attachment_refused": "An e-mail attachment was refused and not filed.",
@@ -1330,6 +1320,7 @@ export const LIVE = {
     "passkey.refused": "A passkey signature was refused. Nothing was approved.",
     "passkey.enrol_refused": "Setting up a passkey was refused.",
     "passkey.enrol_conflict": "Two passkeys came in for one setup. Both were dropped.",
+    "pq_leg.signed": "Your post-quantum key signed the same terms. Its signature was checked and kept.",
     "proposal.created": "The payment was filed for approval. Nothing is paid before a person signs.",
     "proposal.approved": "You approved the exact terms {method}.",
     "proposal.approved_plain": "You approved the exact terms.",
@@ -1345,9 +1336,17 @@ export const LIVE = {
     "proposal.failed": "Carrying out the approved payment failed.",
     "proposal.expired": "The payment ran out of time before it was approved.",
     "proposal.needs_reapproval": "Something changed after the approval. It must be approved again.",
+    "proposal.needs_reapproval_afterfail": "The payment failed and is closed. To pay it, file it again and sign again.",
     "proposal.cancelled": "The CFO cancelled the approved payment before it was paid.",
     "proposal.superseded": "A newer payment request took the place of this one.",
     "approval.too_late": "An approval came after the terms ran out. Nothing was approved.",
+    "ap.do_not_pay": "A person said this invoice is not paid.",
+    "ap.hold_cleared": "A person checked what held this invoice and carried on. Its payment still takes a signature.",
+    "ap.hold_clearance_ended": "Something changed on this invoice, so it is held again.",
+    "ap.practice_copy": "A practice copy was made of your own invoice, to pay with test money.",
+    "person_stop.set": "All payments were stopped by a person, at once.",
+    "person_stop.kept": "A stop of all payments stands again after a restore.",
+    "person_stop.lifted": "Payments were started again, signed with the passkey.",
     "policy.changed": "A setting of the CFO policy was changed, signed with the passkey.",
     "hub.gate_refused": "A last check before paying said no. Nothing was paid.",
     "treasury.seeded": "The test company's account was filled with {money}.",
@@ -1402,6 +1401,24 @@ export const LIVE = {
     "batch.partly_paid": "{paid} of {of} payments in the batch were paid.",
     "batch.partly_paid_plain": "Part of the batch was paid.",
     "batch.line_removed": "You took one payment out of the batch.",
+    "bank_file.account_set": "An owner set the company's own bank account.",
+    "bank_file.submitting": "The signed payment is being made into a file for your own bank.",
+    "bank_file.filed": "The test file for your own bank was made. It is not paid yet.",
+    "bank_statement.booked": "Your bank booked the payment, its statement says.",
+    "bank_statement.pending": "Your bank has the payment but has not booked it yet.",
+    "bank_statement.returned": "Your bank sent the money back, its statement says.",
+    "bank_statement.amount_mismatch": "The bank statement shows another amount than was signed. A person checks it.",
+    "bank_statement.currency_mismatch": "The bank statement shows another currency than was signed. A person checks it.",
+    "bank_statement.unknown_end_to_end_id": "The bank statement shows a payment Purser made no file for. A person checks it.",
+    "bank_statement.duplicate_booking": "The bank statement shows the same payment twice. A person checks it.",
+    "bank_statement.iban_mismatch": "The bank statement names another account than was signed. A person checks it.",
+    "bank_statement.return_reversed": "The bank sent the money back and then took that back. A person checks it.",
+    "bank_statement.booked_before_file": "The bank statement shows this bill paid before its payment file was made. A person checks whether it was paid already.",
+    "bank_statement.conflicting_restatement": "Two bank statements say different things about one payment. A person checks it.",
+    "bank_file.downloaded": "The test file for your own bank was downloaded.",
+    "bank_statement.imported": "A bank statement was added and read.",
+    "bank_statement.check_cleared": "An owner checked a bank statement line with the bank.",
+    "bank_statement.refused": "A bank statement was refused, and nothing from it was recorded.",
     "vault.filed": "New files in the archive: {files}.",
     "vault.filed_plain": "The archive was brought up to date.",
     "vault.failed": "Filing in the archive failed.",

@@ -5,7 +5,7 @@
 // of an answer from unrelated passages). test/ask-heldout.test.ts scores it on every run and holds it to the floors.
 import { z } from "zod";
 import { retrieve, TOP_K } from "./core.js";
-import type { AskChunk } from "../../../src/ask/pack.js";
+import type { AskChunk } from "../../../src/ask/chunk.js";
 
 export const HeldOut = z.strictObject({
   format: z.literal("purser.ask-heldout/v1"),

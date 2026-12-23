@@ -14,6 +14,7 @@ import { parseInvoiceFallback } from "../src/agents/invoice.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import type { NewTransfer, Transfer } from "../src/airwallex/port.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { replaceFailedPayout, replacementRequestId } from "../src/executors/replaceFailed.js";
 import { gatewayCheck } from "../src/airwallex/gatewayRules.js";
@@ -39,7 +40,7 @@ class LiveLikeAirwallex extends FakeAirwallex {
   }
 }
 
-async function company(awx: FakeAirwallex, db: DB = openDb(":memory:")) {
+async function company(awx: FakeAirwallex, db: DB = permitTypedApprovals(openDb(":memory:"))) {
   await seedTreasury(db, awx, awx);
   return db;
 }
@@ -50,7 +51,7 @@ async function plan(db: DB, awx: FakeAirwallex, doc = text) {
 }
 const approve = (db: DB, p: Awaited<ReturnType<typeof plan>>) =>
   decide(db, { proposalId: p.proposal.proposal_id, decision: "APPROVED", typedPrefix: p.proposal.terms_sha256.slice(0, 8), approver: "max", method: "cli" });
-const restore = (backup: Buffer) => new Database(backup) as unknown as DB;
+const restore = (backup: Buffer) => permitTypedApprovals(new Database(backup) as unknown as DB);
 const events = (db: DB, e: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(e) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
 
 describe("the company's key", () => {
@@ -68,7 +69,7 @@ describe("the company's key", () => {
   });
 
   it("differs between two companies' ledgers", () => {
-    expect(companyKey(openDb(":memory:"))).not.toBe(companyKey(openDb(":memory:")));
+    expect(companyKey(permitTypedApprovals(openDb(":memory:")))).not.toBe(companyKey(permitTypedApprovals(openDb(":memory:"))));
   });
 });
 
@@ -92,7 +93,7 @@ describe("a supplier payout's request id", () => {
   });
 
   it("is the same however the invoice number and the supplier's name are written, and differs for another invoice or another supplier", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const id = (invoice_no: string, vendor: string) => payoutRequestId(db, { invoice_no, vendor });
     const base = id("SLL-2026-11", "Stockline Data GmbH");
     expect(id("sll/2026/011", "STOCKLINE  data gmbh")).toBe(base);
@@ -102,7 +103,7 @@ describe("a supplier payout's request id", () => {
   });
 
   it("is the bill's as issued for a negotiated invoice of it: one bill, one request id", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const issued = payoutRequestId(db, { invoice_no: "SLL-2026-11", vendor: "Stockline Data GmbH" });
     expect(payoutRequestId(db, { invoice_no: "SLL-2026-11-0a1b2c3d", vendor: "Stockline Data GmbH", negotiation: { original_invoice_no: "SLL-2026-11" } })).toBe(issued);
   });
@@ -157,7 +158,7 @@ describe("two plans of one attempt share the request id", () => {
   });
 
   it("a hold under the shared key is the proposal's that holds it now", () => {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     holdPayout(db, "P-0001", "rid-shared-0001", "EUR", 100);
     releasePayout(db, "rid-shared-0001");
     holdPayout(db, "P-0002", "rid-shared-0001", "EUR", 200);

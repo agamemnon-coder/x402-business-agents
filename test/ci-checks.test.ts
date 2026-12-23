@@ -1,6 +1,5 @@
 // "Checked on every change" (15 Nov, Max: "add the CI"): one line per CI job on /proof and /security, each job one that
 // the workflows really run, the test count from the last full run's summary, text links only.
-import { withoutAccent } from "../src/ui/siteFlow.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CI_NOTE, CI_RUNS_URL, CI_TITLE, CODEQL_URL, DOCS_SKIP, ciChecksHtml, ciJobs, otherChecks } from "../src/redesign/ciChecks.js";
@@ -15,14 +14,14 @@ describe("Checked on every change", () => {
   // Outside audit, 22 November: the list said 8 jobs and named two that do not run on every change (interop, CodeQL)
   // while leaving out formal, formal-dafny and reuse. It is now every job of ci.yml, in its order, read from ci.yml here.
   it("lists every job of ci.yml, in its order, and the checks outside it apart, each saying when it runs", () => {
-    // 30 Nov: the test job runs in parts side by side (static, four shards, test-extra) and the job named test merges
+    // 30 Nov: the test job runs in parts side by side (static, four shards, test-extra, test-d1) and the job named test merges
     // them; changes decides whether a pull request is documentation only. Those helper jobs report under the test
     // check (or decide), so the page lists the checks a person reads: every other job, in ci.yml's order.
     // 2 Dec: judge's browser checks run in parts too (judge-browser, a matrix just before it), and the job named judge
     // fails unless every part passed: judge-browser reports under the judge check.
-    const HELPERS = ["changes", "static", "test-shard", "test-extra", "judge-browser"];
+    const HELPERS = ["changes", "static", "test-shard", "test-extra", "test-d1", "judge-browser"];
     const all = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]!);
-    expect(all.slice(0, 4)).toEqual(HELPERS.slice(0, 4));
+    expect(all.slice(0, 5)).toEqual(HELPERS.slice(0, 5));
     expect(all.indexOf("judge-browser")).toBe(all.indexOf("judge") - 1);
     const top = all.filter((j) => !HELPERS.includes(j));
     expect(top.length).toBe(10);
@@ -74,10 +73,10 @@ describe("Checked on every change", () => {
   });
 
   it("is on /proof (under the fold, above the utility links) and on /security", () => {
-    const proof = withoutAccent(proofPage()); // the accent words are the site's (src/ui/siteFlow.ts)
+    const proof = proofPage();
     expect(proof).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
     expect(proof.indexOf('class="cichk"')).toBeGreaterThan(proof.indexOf('id="details"'));
     expect(proof.indexOf('class="cichk"')).toBeLessThan(proof.indexOf('<nav class="util"'));
-    expect(withoutAccent(securityPage())).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
+    expect(securityPage()).toContain(`<h2 id="cichk-h">${CI_TITLE}</h2>`);
   });
 });

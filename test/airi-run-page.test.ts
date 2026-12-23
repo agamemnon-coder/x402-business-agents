@@ -9,6 +9,7 @@ import { VISA_TAP_STATUS } from "../src/config/brand.js";
 // for the cardholder or the CFO, and nothing at all without a live record with test money and the test card.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { AWARDS } from "../src/redesign/awards.js";
 import { buildPages } from "../src/relay/assets.js";
 import { VISA_ENTRY_LINE } from "../src/redesign/partners.js";
 import { AIRI_A_SENTENCE, AIRI_BADGES, AIRI_CHECKS_URL, AIRI_CREDENTIAL, AIRI_RUN_FILE, AIRI_RUN_LABEL, AIRI_RUN_LOG, AIRI_SUMMARY, airiHeading, airiSummaryLine, airiRun, airiRunBlock, airiRunHtml, airiRunSummary, type AiriRunRecord } from "../src/redesign/airiRun.js";
@@ -135,13 +136,15 @@ describe("the Airi run on the site", () => {
       expect(b).not.toMatch(/\b[0-9a-f]{64}\b/);
       expect(text(b)).not.toMatch(/vic-1|emulat|\bMax\b|\b(he|him|his|she|her|hers)\b|Visa Award|code decides/i);
     }
-    // Home names no award since it became one story (home-story, 12 Nov: no Kit line, no awards strip; it had said both
-    // "entered for the Visa Award" and "not an award entry"). /visa names the entry, below.
-    expect(text(pages.home!)).not.toMatch(/Visa Award|Metal Award/);
+    // Home names each award once, beside the partner it came from (21 Dec 2026, the owner; /press has the source), and
+    // never says it entered for one. /visa names the entry, below.
+    expect(text(pages.home!)).not.toMatch(/entered for|Metal Award/);
+    expect(text(pages.home!).match(/Visa Award/g)).toHaveLength(1);
     // Since 10 Nov (Max: we compete for the Visa Award, keep it visible) /visa opens with one plain sentence naming the
     // entry, the Kit line's words, then the run; nowhere else on these pages.
     expect(text(pages.visa!)).toContain(VISA_ENTRY_LINE);
-    for (const name of PAGES) expect({ name, award: /Visa Award/.test(text(pages[name]!).split(VISA_ENTRY_LINE).join(" ")) }).toEqual({ name, award: false });
+    // 22 Dec 2026: and, on its first screen, the award it won, read from the record of the announcement (src/redesign/awards.ts).
+    for (const name of PAGES) expect({ name, award: /Visa Award/.test(text(pages[name]!).split(VISA_ENTRY_LINE).join(" ").replace(name === "visa" ? `Visa Award ${AWARDS.event}` : "\u0000", " ")) }).toEqual({ name, award: false });
     // The record and the run log too: ids, hashes and codes only.
     for (const [name, body] of [["record", RAW], ["run log", LOG]] as const) {
       for (const re of PRIVATE) expect({ name, re: String(re), found: re.exec(body)?.[0] ?? null }).toEqual({ name, re: String(re), found: null });

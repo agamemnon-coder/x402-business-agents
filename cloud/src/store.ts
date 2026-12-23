@@ -1,6 +1,8 @@
 // Purser Cloud's storage, behind two small interfaces: Sql (D1 in the Worker, better-sqlite3 in tests and local runs)
 // and Blobs (R2 in the Worker, a directory in tests). Nothing above this file knows which one it talks to.
 
+import { sha256Hex } from "./crypto.js";
+
 export type SqlValue = string | number | null;
 
 export interface Sql {
@@ -20,14 +22,21 @@ export interface Blobs {
   list(prefix: string): Promise<string[]>;
   /** Whether bytes are stored under the key (without reading them). */
   has?(key: string): Promise<boolean>;
+  /**
+   * The object at `from` copied over the one at `to`, only if `to` still holds the bytes with this SHA-256 (null: only if
+   * nothing is there), checked and written as one step: false, and nothing changed, where it was written meanwhile.
+   * `from` stays. The daily job's replacement of a plain file by its encrypted copy (./sealedFiles.ts).
+   */
+  swap?(from: string, to: string, was: string | null): Promise<boolean>;
 }
 
 // The parts of Cloudflare's D1 and R2 bindings used here, typed locally so the repo needs no Workers type package.
 interface D1Stmt { bind(...v: SqlValue[]): D1Stmt; all<T>(): Promise<{ results: T[] }>; first<T>(): Promise<T | null>; run(): Promise<{ meta: { changes: number } }> }
 export interface D1Like { prepare(sql: string): D1Stmt; batch(s: D1Stmt[]): Promise<unknown>; exec(sql: string): Promise<unknown> }
 export interface R2Like {
-  put(key: string, value: Uint8Array, opts?: { customMetadata?: Record<string, string> }): Promise<unknown>;
-  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  /** With onlyIf, null when the object there is another one: nothing was written. */
+  put(key: string, value: Uint8Array, opts?: { customMetadata?: Record<string, string>; onlyIf?: { etagMatches: string } }): Promise<unknown>;
+  get(key: string): Promise<{ etag?: string; arrayBuffer(): Promise<ArrayBuffer> } | null>;
   head(key: string): Promise<unknown>;
   delete(key: string): Promise<void>;
   list(opts: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
@@ -94,6 +103,16 @@ export function r2Blobs(bucket: R2Like): Blobs {
     get: async (key) => { const o = await bucket.get(key); return o ? new Uint8Array(await o.arrayBuffer()) : null; },
     delete: (key) => bucket.delete(key),
     has: async (key) => (await bucket.head(key)) !== null,
+    // The write asks R2 for the object that was read here (its etag): one written meanwhile stays.
+    swap: async (from, to, was) => {
+      const there = await bucket.get(to);
+      if (!there || was === null) { if (there || was !== null) return false; }
+      else if ((await sha256Hex(new Uint8Array(await there.arrayBuffer()))) !== was) return false;
+      if (there && !there.etag) throw new Error("the store names no version of its objects, so none is replaced");
+      const copy = await bucket.get(from);
+      if (!copy) return false;
+      return (await bucket.put(to, new Uint8Array(await copy.arrayBuffer()), there ? { onlyIf: { etagMatches: there.etag! } } : undefined)) !== null;
+    },
     list: async (prefix) => {
       const out: string[] = [];
       let cursor: string | undefined;

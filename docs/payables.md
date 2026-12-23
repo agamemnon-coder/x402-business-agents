@@ -6,7 +6,7 @@
 
 **Supplier invoices in as PDFs: read, checked in code, paid after the CFO's Face ID and booked, every step in the audit log.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Models: Claude Haiku labels, Sonnet reads, Opus writes the note](https://img.shields.io/badge/models-Haiku_%C2%B7_Sonnet_%C2%B7_Opus-5996f9?style=flat-square&labelColor=1f2937)](#what-happens-to-an-invoice)&nbsp;[![21 currencies paid](https://img.shields.io/badge/currencies-21_paid-0ea5e9?style=flat-square&labelColor=1f2937)](#paying-suppliers-abroad)&nbsp;[![Up to 50 invoices per Face ID](https://img.shields.io/badge/batch-up_to_50_per_Face_ID-10b981?style=flat-square&labelColor=1f2937)](#one-face-id-for-many-invoices-batch)&nbsp;[![Money: test only, the Airwallex sandbox](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-is-real-what-is-not-in-v1)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Models: Claude Haiku labels, Sonnet reads, Opus writes the note](https://img.shields.io/badge/models-Haiku_%C2%B7_Sonnet_%C2%B7_Opus-007f78?style=flat-square&labelColor=0b1c2c)](#what-happens-to-an-invoice)&nbsp;[![21 currencies paid](https://img.shields.io/badge/currencies-21_paid-007f78?style=flat-square&labelColor=0b1c2c)](#paying-suppliers-abroad)&nbsp;[![Up to 50 invoices per Face ID](https://img.shields.io/badge/batch-up_to_50_per_Face_ID-007f78?style=flat-square&labelColor=0b1c2c)](#one-face-id-for-many-invoices-batch)&nbsp;[![Money: test only, the Airwallex sandbox](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-real-what-is-not-in-v1)
 
 [Run it](#run-it) · [An invoice's steps](#what-happens-to-an-invoice) · [Abroad](#paying-suppliers-abroad) · [Needs a person](#what-still-needs-a-person) · [Batch](#one-face-id-for-many-invoices-batch) · [Real or not](#what-is-real-what-is-not-in-v1)
 
@@ -85,6 +85,8 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
      nothing, may it become ready, with the note "read from a scan" (and the phone shows "read from a scan" beside the
      amount instead of a total line). Anything else goes to a person, with the reading prefilled and each field shown
      next to the piece of the page it was read from.
+   - A scan is never paid without a signature, whatever its amount (22 December: `scan_needs_person`, "This is a scan, so
+     you sign it."): its amount and its number come from models alone.
    - Limits: scans of up to 3 pages and 10 MB, 200 scanned documents a day, two calls each; photos up to 8000 pixels a
      side and 25 megapixels (checked from the header, before decoding); in an e-mail only photos attached as files of
      at least 8 KB (not logos). Without a model key, past a limit or when no reading comes back, the scan waits for a
@@ -242,6 +244,28 @@ Points the documentation leaves open; each is a setting or a single line, not a 
   duplicate for a person; the same supplier and total dated close together is too (see round 2). Only earlier invoices count, so a
   resent copy never blocks its original. A reminder is never paid on its own: it is blocked as the copy of an invoice on
   file, or goes to a person.
+- **A person corrects what was read** (since 22 December, `src/ap/correct.ts`): supplier, number, dates, currency,
+  amounts, IBAN, BIC, payment reference, or that it is a credit note. What was read stays beside what the person made of
+  it, with who and when, in `ap_corrections` and the audit log (`ap.corrected`); the file is never changed. Every check
+  then runs again on the new values, and the invoice is held for a person: a correction never clears a hold. An
+  owner compares the fields with the document and carries on with their passkey over exactly those fields; another
+  correction ends that, and the payment then always takes the CFO's signature, never the agent's alone
+  ([fraud-defense.md, section 8](security/fraud-defense.md)). Another
+  account counts as changed bank details, so it is held for a call to the supplier. An account that was wrong for the
+  supplier first read stays held under another supplier's name too; only a mistaken name may end, since its account is
+  then compared with the file under the right one. A typed account that was blocked stays blocked while it is the one to
+  be paid. A person's word that the invoice is no copy ends with a correction, and
+  a new supplier asked for on the old values is closed (`payee.add_closed`) and asked for again. It is refused once the
+  payment waits for a signature or is under way, and while a new supplier from this invoice is before the CFO, approved
+  or failed; one past its expiry no longer counts. The hold itself lists each field as "read X, now Y" (an account by its
+  last four characters), in Dutch too. The CFO's approval shows every corrected field as it was read and as it is now, from the signed terms
+  (`document_corrected`). A scan nobody could read is kept and typed, or read again when a model is available.
+- **Payment references** are read whole, also without a colon, and no further than the reference (`src/ap/paymentRef.ts`).
+  The Dutch 16-digit betalingskenmerk, the Belgian +++ message and RF (ISO 11649) have a check of their own; when it
+  fails the invoice is held: "The payment reference does not add up.", with what is wrong; a person who compared it types it
+  again or says it is right. Anything else is plain text and is not checked.
+- **A credit note's own number**: it keeps the number it prints and names the invoice it credits (`credits_no`); the
+  pages count it as a minus, and it is never paid.
 - **Credit notes** written as a negative or bracketed total are never paid; storno and correction keywords mark one.
   A credit note is set against the same supplier's open invoices in its currency (`src/ap/credits.ts`): the insight
   panel shows the credit as its own line and what is open after it, the month report lists the month's credit notes
@@ -286,7 +310,10 @@ person; nothing is guessed.
 - **Monthly invoices** (rent, a subscription) with the same total and a new number therefore wait once: a person clears
   the pair, with who and why, in `ap_duplicate_clearances` and the audit log (`ap.duplicate_cleared`). On the page this
   needs the code shown in the terminal that runs it; in the CLI (`not-duplicate <id> --by ... --note ...`) the person
-  types the invoice's total back. A match on the invoice number itself is never cleared this way.
+  types the invoice's total back. A match on the invoice number itself is never cleared this way. One clearing answers for
+  every earlier invoice that was shown with it (an undated monthly invoice meets each month), pair by pair, and never for
+  one that was not shown. An invoice held this way hides nothing: it is itself compared with the next copy, and once
+  cleared or checked again it is also compared with later invoices that are ready, wait for the CFO or are paid.
 - **Credit notes and reminders** are flagged when either the keyword rules or the model say so: a model that calls a
   "Gutschrift" or a reminder an invoice cannot make it payable. A minus after the amount (`1,850.00-`), `CR`, and every
   Unicode dash before it mark a credit; so do avoir, nota di credito, abono, refund and rimborso.
@@ -365,6 +392,7 @@ own total line); the CFO signs the batch hash once.
   superseded (its invoice is ready again) and a new batch of the rest is filed, with a new hash.
 - **Execution** (`src/executors/paymentBatch.ts`): each line runs through its own executor with every check of a
   single payment and its own request id. A line that fails leaves the others as they are; the batch is then FAILED and
-  running it again runs only the lines not paid yet.
+  running it again runs only the lines neither paid nor closed. A line that failed before anything was sent is closed
+  when the payments are next followed: its invoice is ready again, to be filed and signed again.
 - **Proof**: `batchInclusion` / `verifyBatchInclusion` show offline, from the two canonical texts, that a payment was in
   the signed batch.

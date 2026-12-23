@@ -4,6 +4,7 @@
 // does, if anything happens with the autonomy off, or if one decline or one deposit wakes it twice.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { ingestCardTransaction } from "../src/policy/cards.js";
 import { meetNewDeclines } from "../src/agents/declineTrigger.js";
 import { matchReceipt, openReceivable } from "../src/agents/receivables.js";
@@ -11,7 +12,7 @@ import type { CardTransaction } from "../src/airwallex/issuing.js";
 
 const NOW = new Date("2026-11-05T10:00:00Z");
 function world(): DB {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   const ins = db.prepare("INSERT INTO cards (card_id, agent, cardholder_id, last4, nickname, currency, per_tx_cents, monthly_cents, status, synced_at, created_at, allowed_mccs, allowed_currencies) VALUES (?, ?, 'ch', ?, ?, 'EUR', ?, ?, 'ACTIVE', ?, ?, '5734', 'EUR')");
   ins.run("c-src", "sourcing", "1111", "sourcing", 3000, 10000, NOW.toISOString(), NOW.toISOString());
   ins.run("c-task", "task:P-0009", "2222", "task", 1500, 1500, NOW.toISOString(), NOW.toISOString());
@@ -140,7 +141,7 @@ describe("the issued card reaches the agent that asked for it (D22)", async () =
   const { FakeIssuing } = await import("../src/redteam/issuing.js");
   it("after the CFO approves and Airwallex issues it, the Sourcing agent hears card.issued; a CFO's own card tells no agent", async () => {
     autonomy();
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     const task = { kind: "data" as const, label: "Data purchase", mccs: ["5734"], amountCents: 1500, validUntil: "2026-11-12T10:00:00.000Z", purpose: "Ridgeline Data, one-off regional demand report" };
     const p = proposeTaskCard(db, task, "the report shows where demand moves", NOW, "sourcing", "agent:sourcing");
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, NOW);

@@ -6,7 +6,7 @@
 
 **Purser keeps its own books and can send them to a company's ERP, and read back what the ERP holds; no CSV needed.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Moneybird: run live once, in a sandbox administration, 12 November](https://img.shields.io/badge/Moneybird-run_live_once_%C2%B7_sandbox_%C2%B7_12_Nov-10b981?style=flat-square&labelColor=1f2937)](moneybird.md)&nbsp;[![Exact Online, Business Central and Odoo: not tested against a live system yet](https://img.shields.io/badge/Exact_%C2%B7_Business_Central_%C2%B7_Odoo-not_tested_live_yet-f59e0b?style=flat-square&labelColor=1f2937)](#what-is-needed-to-go-live)&nbsp;[![Each object sent once, never posted twice](https://img.shields.io/badge/sent-once_%C2%B7_never_posted_twice-5996f9?style=flat-square&labelColor=1f2937)](#how-a-sync-behaves)&nbsp;[![No CSV needed](https://img.shields.io/badge/CSV-not_needed-0ea5e9?style=flat-square&labelColor=1f2937)](#erp-connectors)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Moneybird: run live once, in a sandbox administration, 12 November](https://img.shields.io/badge/Moneybird-run_live_once_%C2%B7_sandbox_%C2%B7_12_Nov-007f78?style=flat-square&labelColor=0b1c2c)](moneybird.md)&nbsp;[![Exact Online, Business Central and Odoo: not tested against a live system yet](https://img.shields.io/badge/Exact_%C2%B7_Business_Central_%C2%B7_Odoo-not_tested_live_yet-46596a?style=flat-square&labelColor=0b1c2c)](#what-is-needed-to-go-live)&nbsp;[![Each object sent once, never posted twice](https://img.shields.io/badge/sent-once_%C2%B7_never_posted_twice-007f78?style=flat-square&labelColor=0b1c2c)](#how-a-sync-behaves)&nbsp;[![No CSV needed](https://img.shields.io/badge/CSV-not_needed-007f78?style=flat-square&labelColor=0b1c2c)](#erp-connectors)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [What it does](#what-it-does) · [ERP is the master](#erp-is-the-master) · [How a sync behaves](#how-a-sync-behaves) · [A go and a call budget](#a-go-and-a-call-budget) · [Commands](#commands) · [Going live](#what-is-needed-to-go-live) · [What the ledger sends](#what-the-ledger-sends-today) · [Next](#next) · [Moneybird](moneybird.md)
 
@@ -148,6 +148,12 @@ and the file is written to a temporary file and renamed, so a crash leaves the o
 that cannot be read says so and asks to authorise Exact Online again.
 
 ### Exact Online
+
+**Connected in Purser Cloud** (built, not yet run against a live Exact administration): once the platform has registered
+Purser Cloud's Exact app, each company's owner connects its own administration (Connections, **Connect Exact Online**;
+`/v1/connect/exact/start`). The tokens are sealed per company. The company's runner sets `ERP_EXACT_OAUTH=on` and posts
+purchase invoices and journals through Exact's REST API with that company's token. Without it, with your own app:
+
 1. Register an app in the Exact App Center (a client id, a client secret, a redirect URI).
 2. A person with access to the administration authorises it once; the code from the redirect is exchanged for a
    refresh token (`ERP_EXACT_REFRESH_TOKEN`). Exact rotates it on every refresh and it expires after 30 days unused.

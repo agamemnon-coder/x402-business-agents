@@ -92,6 +92,9 @@ describe("the Cloud's guard: the kill switch and the daily caps", () => {
   const cloudSql = async () => {
     const sql = sqliteSql(":memory:");
     await sql.exec("CREATE TABLE try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
+    // The companies the guard acts for (since 22 Dec 2026 it reads each one's closed mark before anything is sent).
+    await sql.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, closed_at TEXT)");
+    for (const id of ["t_a", "t_b"]) await sql.run("INSERT INTO tenants (id) VALUES (?)", [id]);
     const set = (k: string, v: string) => sql.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value", [k, checkSwitch(k, v)]);
     return { sql, set };
   };
@@ -111,6 +114,26 @@ describe("the Cloud's guard: the kill switch and the daily caps", () => {
     expect(() => checkSwitch("awx_act_company_cents_day", "2000001")).toThrow(/at most 2000000/);
     expect(() => checkSwitch("awx_act_global_cents_day", "20000001")).toThrow(/at most 20000000/);
     expect(checkSwitch("awx_act_company_cents_day", "2000000")).toBe("2000000");
+  });
+
+  it("one failed read right before a create is asked again, so it does not end a signed payment; one that stays unreadable sends nothing (joined review of 22 Dec, finding 43)", async () => {
+    const { sql, set } = await cloudSql();
+    await set("awx_act", "on"); await set("awx_act_company_cents_day", "60000"); await set("awx_act_global_cents_day", "80000");
+    // Every table the guard reads before it speaks for a payment, each failing `fails` times.
+    for (const [table, words] of [["try_switches", /could not be read/], ["company_modes", /could not be read/], ["tenants", /could not be read/]] as const) {
+      let left = 0;
+      const flaky = new Proxy(sql, { get: (t, k) => {
+        const f = Reflect.get(t, k) as unknown;
+        if (k !== "first" && k !== "all") return typeof f === "function" ? (f as (...x: unknown[]) => unknown).bind(t) : f;
+        return async (q: string, ...rest: unknown[]) => { if (new RegExp(`FROM ${table}`).test(q) && left > 0) { left--; throw new Error("D1_ERROR: network connection lost"); } return (f as (...x: unknown[]) => unknown).call(t, q, ...rest); };
+      } }) as typeof sql;
+      left = 1;
+      expect(await cloudGuard({ sql: flaky, tenantId: "t_a", gateway: true, cacheMs: 0 }).spend({ key: `once-${table}`, kind: "transfer", currency: "EUR", cents: 100 }), table).toBe(true);
+      expect(left).toBe(0);
+      left = 1000;
+      await expect(cloudGuard({ sql: flaky, tenantId: "t_a", gateway: true, cacheMs: 0 }).spend({ key: `never-${table}`, kind: "transfer", currency: "EUR", cents: 100 }), table).rejects.toThrow(words);
+      expect(await sql.first("SELECT 1 FROM awx_act_spend WHERE key LIKE ?", [`%never-${table}`]) ?? null).toBeNull();
+    }
   });
 
   it("counts a request_id once, refuses past the company's and the global cap, and frees a refusal", async () => {
@@ -149,7 +172,7 @@ function memoryGuard() {
   const spent = new Map<string, number>();
   const g = {
     off: null as string | null, cap: 1_000_000, spent,
-    blocked: async () => g.off,
+    blocked: async () => g.off, sendable: async () => undefined,
     spend: async (a: { key: string; cents: number }) => {
       if (spent.has(a.key)) return;
       const used = [...spent.values()].reduce((x, y) => x + y, 0);

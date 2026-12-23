@@ -2,6 +2,8 @@
 // local dashboard serves, under the same CSP), the phone's approval and enrolment pages, their stylesheet, the
 // phone script with its TypeScript types stripped, and the Inter font. npm run relay:deploy writes them to worker/src/pages.gen.ts.
 
+import { mergedWork } from "../growth/content.js";
+import type { Deadline } from "../company/api.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -12,7 +14,7 @@ import { loadRecord } from "../redesign/run.js";
 import { proofData, RECEIPT_SAMPLE_FILE } from "../redesign/agentData.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import ts from "typescript";
-import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, homeWithTrySign, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
+import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, MOVED, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP as DASHBOARD_CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE as DASHBOARD_PAGE, TRY_CSP, TRY_PAGE, TRY_SIGN_CSP, TRY_SIGN_PAGE, TRY_VERIFY_CSP, TRY_VERIFY_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, ADMIN_KEY_CSP, ADMIN_KEY_PAGE, INBOX_CSP, INBOX_PAGE, PROOF_SAMPLE_TEXT, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, NL_CSP, NL_PAGE, CONNECTIONS_CSP, CONNECTIONS_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, STATUS_CSP, STATUS_PAGE, ALTA_TX_TARGETS, LEGAL_PAGES, ANSWER_PAGES, LEGAL_TERMS } from "../servers/dashboard.js";
 import { legalRouteFor } from "../lib/legalEntity.js";
 import { agentCard, llmsFull, pilotOffer } from "../redesign/forAgents.js";
 import { mcpCard, serverCard } from "../redesign/agentDiscovery.js";
@@ -36,8 +38,6 @@ import { inlinePhonePage } from "../approve/integrity.js";
 import { readIndexNowKey } from "../lib/indexNow.js";
 import { htmlToMarkdown } from "../lib/htmlMarkdown.js";
 import { INDEXABLE_PATHS, canonicalUrl } from "../lib/siteIndex.js";
-import { SITE_URL } from "../ui/siteUrl.js";
-import { tryPage as cloudTryPage } from "../../cloud/src/tryPage.js";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 /** The Agent Skills discovery index and the SKILL.md files it names (src/redesign/agentSkills.ts), from the repository. */
@@ -114,13 +114,11 @@ export const METAL_RECORDED = (() => { try { return metalRecordedOf(JSON.parse(r
 
 /**
  * The site's one way through (Home, try it yourself, see the proof; the replay at /watch left the menu on 12 Nov). The
- * header's "Try" tab is the hands-on demo at /try in either bundle (owner, 12 Nov: "The demo must live on the main site
- * under the Try tab"; src/redesign/ui.ts TRY_URL); it no longer leads to /try/sign. Without /try/sign in the bundle, a
- * link to /try/sign leads to /try, so no page links to a 404.
+ * live demo is on Home in either bundle (src/redesign/ui.ts TRY_URL). Without /try/sign in the bundle, a link to
+ * /try/sign leads to /try, which leads to that demo, so no page links to a 404.
  */
 export function flowLinks(html: string, trySign: boolean): string {
-  if (!trySign) return html.replace(/href="(\/?)try\/sign"/g, 'href="$1try"');
-  return html.replace(/href="try" data-next="try"/g, 'href="try/sign" data-next="try"');
+  return trySign ? html : html.replace(/href="(\/?)try\/sign"/g, 'href="$1try"');
 }
 
 /** The phone's script as the relay serves it: TypeScript types stripped, its words (src/ui/i18n.ts, ph.*) in front. */
@@ -152,7 +150,6 @@ export function phonePages(client = phoneScript(), css = read("../approve/style.
 export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
   const trySign = trySignOn(env);
   const flow = (html: string) => flowLinks(html, trySign);
-  const home = trySign ? homeWithTrySign() : { page: HOME_PAGE, csp: HOME_CSP };
   const client = phoneScript();
   const css = read("../approve/style.css");
   const phone = phonePages(client, css);
@@ -197,6 +194,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     business: flow(BUSINESS_PAGE),
     onePager: flow(ONE_PAGER_PAGE),
     pilotScope: flow(PILOT_SCOPE_PAGE),
+    connections: flow(CONNECTIONS_PAGE),
     // /press (15 Dec 2026, src/redesign/press.ts): the award and the press contact.
     press: flow(PRESS_PAGE),
     // /trust (16 Dec 2026, src/redesign/trust.ts): a buyer's privacy and security questions, each routed to its record.
@@ -211,7 +209,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     legalTerms: LEGAL_TERMS,
     status: flow(STATUS_PAGE),
     books: flow(BOOKS_PAGE),
-    home: flow(home.page),
+    home: flow(HOME_PAGE),
     watch: flow(FILM_WATCH_PAGE),
     replay: flow(WATCH_PAGE),
     proof: flow(PROOF_PAGE),
@@ -220,6 +218,8 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     adminKey: flow(ADMIN_KEY_PAGE),
     // /inbox: the owner's pilot inbox (src/ops/inboxPage.ts).
     inbox: INBOX_PAGE,
+    growthWork: mergedWork(read("../../CHANGELOG.md")),
+    deadlines: (JSON.parse(read("../../docs/evidence/company-deadlines.json")) as { deadlines: Deadline[] }).deadlines,
     proofSamples: PROOF_SAMPLE_TEXT,
     trace: flow(TRACE_PAGE),
     runs: flow(RUNS_PAGE),
@@ -243,7 +243,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
     images,
     versions: assetVersions(FONT, images),
     app: appFiles(css, images),
-    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: home.csp, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
+    csp: { dashboard: DASHBOARD_CSP, month: MONTH_CSP, demo: DEMO_CSP, live: LIVE_CSP, film: FILM_CSP, try: TRY_CSP, lab: LAB_CSP, metal: METAL_CSP, metalReport: METAL_REPORT_CSP, visa: VISA_CSP, airwallex: AIRWALLEX_CSP, awxCalls: AWX_CALLS_CSP, partnersAirwallex: PARTNERS_AWX_CSP, claude: CLAUDE_CSP, security: SECURITY_CSP, docs: DOCS_CSP, privacy: PRIVACY_CSP, business: BUSINESS_CSP, onePager: ONE_PAGER_CSP, pilotScope: PILOT_SCOPE_CSP, connections: CONNECTIONS_CSP, press: PRESS_CSP, trust: TRUST_CSP, nl: NL_CSP, status: STATUS_CSP, books: BOOKS_CSP, home: HOME_CSP, watch: FILM_WATCH_CSP, replay: WATCH_CSP, proof: PROOF_CSP, verify: VERIFY_BUNDLE_CSP, adminKey: ADMIN_KEY_CSP, inbox: INBOX_CSP, trace: TRACE_CSP, runs: RUNS_CSP, notFound: NOT_FOUND_CSP, ...(trySign ? { trySign: TRY_SIGN_CSP, tryVerify: TRY_VERIFY_CSP } : {}), approve: phone.approve.csp, enrol: phone.enrol.csp, policy: phone.policy.csp },
   };
   // 21 Dec 2026 (Markdown for agents): each public page as Markdown, from the page the site serves (src/lib/htmlMarkdown.ts).
   pages.markdown = publicMarkdown(pages);
@@ -254,14 +254,13 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
 const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
   "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
   "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
-  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope",
+  "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope", "/connections": "connections",
   "/press": "press", "/trust": "trust", "/nl": "nl",
 };
 
 /**
  * Each public page as Markdown, by canonical path (Markdown for agents; worker/src/core.ts markdownResponse): from the
- * HTML the site serves for it. /try is Purser Cloud's page in production (the site passes it on), so its Markdown is
- * read from that page (its no-script content: what the demo is and its sample invoice), not the site's old copy.
+ * HTML the site serves for it.
  */
 export function publicMarkdown(p: Pages): Record<string, string> {
   const out: Record<string, string> = {};
@@ -273,7 +272,6 @@ export function publicMarkdown(p: Pages): Record<string, string> {
     const answerKey = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]+)$/.exec(path)?.[1];
     const html = legalKey ? p.legal?.[legalKey]?.page
       : answerKey ? p.answers?.[answerKey]?.page
-      : path === "/try" ? cloudTryPage("markdown", { origin: SITE_URL, rpId: new URL(SITE_URL).hostname })
       : path === "/for-agents" ? p.agentGuide?.page
       : agent ? p.agents?.[agent]?.page
       : (p[PUBLIC_KEYS[path]!] as string | undefined);

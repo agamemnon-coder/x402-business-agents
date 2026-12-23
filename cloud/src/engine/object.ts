@@ -25,13 +25,28 @@
 // those payouts once an hour (src/payouts/reconcileOpen.ts, reads only, inside the engine's action queue): one never
 // answered is adopted once by request_id, a late return is asked for so the follow-up records it. Nothing open at
 // Airwallex (a company on the simulated bank, /try's stand-in, an idle one): no row, no alarm, no call.
+// A closed company (./closedCompany.ts, 22 Dec 2026): asked on every call and in the alarm, since an engine already loaded
+// is not opened again. Only the approval keys are dropped, the engine is wiped, and payouts already at Airwallex are looked
+// up by the reconciliation; no window is paid, nothing is resumed, and no other action runs.
+// An invoice whose PDF this isolate did not get to (no place among the PDFs being read, or its time ran out: 22 Dec 2026)
+// is read again on the alarm, at the times the engine says (src/engine/host.ts readAgain): three times at most, after the
+// payments' work, never while the platform freeze stands. None waiting: no row, no alarm.
 import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
 import type { ResumeReport } from "../../../src/engine/host.js";
+// Every line goes through the cloud's redaction (../log.ts).
+import { logEvent } from "../log.js";
+import { freezeState } from "../platformFreeze.js";
+import { companyState, refuseWhenClosed, type CompanyState } from "./closedCompany.js";
+import { d1Sql } from "../store.js";
+
+/** While the platform freeze stands, how soon the engine's alarm asks again. */
+export const FROZEN_RECHECK_MS = 5 * 60_000;
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
-export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
+/** code file_unopenable: a document kept encrypted does not open, or none can be kept now (./fileKey.ts). */
+export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number; code?: "file_unopenable" };
 
 /** The engine as ./hostWorker.ts opens it: its actions, and a restart's resume with what it would find (open item A). */
 export interface EngineHandle {
@@ -41,6 +56,9 @@ export interface EngineHandle {
   /** Items D and E: the reconciliation of the payouts open at Airwallex (adopted: how many it adopted), and how many there are now (read only). */
   reconcile?: () => Promise<{ adopted: number }>;
   reconcilable?: () => number;
+  /** The invoices whose PDF was not got to: reads those that are due, and when the next one is (ms since the epoch; null: none). */
+  readAgain?: () => Promise<void>;
+  readAgainAt?: () => number | null;
 }
 
 const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
@@ -59,6 +77,15 @@ export const RESUME_BACKOFF_MAX_MS = 3_600_000;
 export const RECONCILE_MS = 3_600_000;
 /** do_state: when the reconciliation is due (ms since the epoch); absent while nothing is open at Airwallex. */
 const RECONCILE_KEY = "reconcile_at";
+const WIPING = "this company's engine is being wiped: nothing more is taken in";
+/** do_state: when an invoice's PDF is read again (ms since the epoch); absent while none waits for it. */
+const READ_AGAIN_KEY = "read_again_at";
+/** Set before the alarm reads, so an object that dies during it, or a read that throws, is looked at again then and no sooner. */
+const READ_AGAIN_PAUSE_MS = 10 * 60_000;
+/** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
+const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "agreed", "negotiated"]);
+/** Those after which an invoice may be checked again (a rejection, a release, a supplier added, a payment followed): one whose PDF was not got to then is checked by the alarm too. */
+const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "approve", "retry", "sync", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -66,6 +93,12 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   private pinned: string | null = null;
   /** The calls that have not answered yet: a wipe waits for them. */
   private readonly running = new Set<Promise<unknown>>();
+  /**
+   * From the moment a wipe starts until it has finished: every other call is refused, also one that arrives while the
+   * wipe waits for the calls under way (money-path re-review M3). After it, the company's own state decides whether its
+   * engine opens again (./openable.ts).
+   */
+  private wiping = false;
   /** The watch rows of this object's own actions under way: not an interruption while they run. */
   private readonly watching = new Set<string>();
   /** When the reads of the events admitted in the last second came, oldest first (in memory: a restart forgets them). */
@@ -88,10 +121,18 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         await this.wipe();
         return { ok: true, value: undefined };
       }
+      // A closed company's engine does nothing but drop its keys and wipe, also one that was loaded before the close.
+      if (this.env?.DB) await refuseWhenClosed(d1Sql(this.env.DB), tenantId, method);
+      // Asked last, with no wait between it and the call being counted as running: a wipe that starts meanwhile is seen.
+      if (this.wiping) throw new Error(WIPING);
       const run = this.open(tenantId).then(async (h) => {
         // Open item A: an action that may pay is watched; if the object dies before it answers, the alarm resumes it.
         const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
-        if (!watch) return (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+        if (!watch) {
+          const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+          if (FILING_METHODS.has(method) || CHECKING_METHODS.has(method)) await this.readAgainLater(h);
+          return out;
+        }
         try {
           // Not armed, not run: the action fails as a whole and nothing was paid.
           await this.watch(watch);
@@ -100,6 +141,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
           this.watching.delete(watch);
           // Answered: its watch's alarm is not needed any more (another one under way, a window or the reconciliation keeps theirs).
           await this.nextAlarm();
+          await this.readAgainLater(h);
           return out;
         } finally {
           // A row left by an action that threw stays: the alarm's resume looks (a resume with nothing to do does nothing).
@@ -114,18 +156,24 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       // 30 Nov (layer 4): an approval in the CFO's cancel window is paid when the window ends, by the object's alarm; so is
       // a payment held for its confirmation once a person released it (security review item 2).
       const windowed = method === "approve" || method === "releaseHold" || method === "guardHold";
-      const until = windowed ? (value as { cooldown_until?: unknown } | null)?.cooldown_until : undefined;
-      const id = windowed ? (args[0] as { proposal_id?: unknown } | null)?.proposal_id : undefined;
+      // And one a retry may not run yet (a channel still being told, a pilot past its last day): asked again then.
+      const until = windowed ? (value as { cooldown_until?: unknown } | null)?.cooldown_until : method === "retry" ? (value as { again_at?: unknown } | null)?.again_at : undefined;
+      const id = windowed ? (args[0] as { proposal_id?: unknown } | null)?.proposal_id : args[0];
       if (typeof until === "string" && typeof id === "string" && Number.isFinite(Date.parse(until))) await this.keepWindow(id, until);
       return { ok: true, value };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      // By its name (src/db/ledgerSeal.ts DocUnopenable, ../sealedFiles.ts): this file never loads the engine itself.
+      const unopenable = e instanceof Error && /^(?:DocUnopenable|FileUnopenable|FileDowngrade)$/.test(e.name);
+      return { ok: false, error: e instanceof Error ? e.message : String(e), ...(unopenable ? { code: "file_unopenable" as const } : {}) };
     }
   }
 
   /**
    * The object's alarm (30 Nov, layer 4): every approved payment whose cancel window has ended is handed to the engine's
    * retry, once, which checks the window and everything else again (one the CFO cancelled answers nothing_to_retry).
+   * One the engine did not take in (the company's row could not be read, the engine did not open), or could not begin
+   * (the bank's balance could not be read), keeps its row and is asked again later (joined review of 22 Dec, finding
+   * 14): a signed payment is never dropped without a word.
    * What is not due yet waits for the next alarm. Then, when a row for it is due, the engine's resume (open item A).
    */
   async alarm(): Promise<void> {
@@ -134,14 +182,84 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     const tenant = sql.exec("SELECT value FROM do_state WHERE key = 'tenant'").toArray()[0]?.value;
     if (typeof tenant !== "string") return;
     const now = Date.now();
+    // The platform freeze (../platformFreeze.ts, review 1.1): no due payment is retried and no action resumed while it
+    // stands (or cannot be read); the windows stay, and the alarm asks again in five minutes. The reconciliation, which
+    // only looks payouts up and adopts exactly them, goes on.
+    // A company whose row cannot be read is not known to be open: the same.
+    const state = await this.company(tenant);
+    if (state === "unreadable" || (this.env.DB && (await freezeState(d1Sql(this.env.DB))).on)) {
+      await this.reconcileIfDue(tenant);
+      await this.ctx.storage.setAlarm(now + FROZEN_RECHECK_MS);
+      return;
+    }
+    // A closed company: what was sent is looked up, and that is all. Its windows and rows stay as they are, for the purge.
+    // An object that died inside a create has no row for that look-up yet (it is written after the answer, or when the
+    // engine opens), and no resume will open the engine now: so it is opened here, and the look-up set when something is open.
+    if (state === "closed") {
+      // Counted as running, so a wipe that arrives meanwhile waits for it. An open that fails keeps the look-up for later
+      // (the reconciliation's row, due in RECONCILE_MS): never no alarm while a payout may stand SUBMITTING, as under a
+      // legal hold the purge waits and nothing else would look it up.
+      const run = this.open(tenant).then((h) => this.reconcileLater(h));
+      this.running.add(run);
+      try { await run; } catch (e) {
+        logEvent("error", "engine_closed_open_failed", { error: e });
+        sql.exec(STATE_TABLE);
+        sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
+      } finally { this.running.delete(run); }
+      await this.reconcileIfDue(tenant);
+      await this.nextAlarm({ closed: true });
+      return;
+    }
     const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
     for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
-      sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
-      await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      // Moved on before it is handed over, so an object that dies during it asks again then and no sooner; the engine
+      // pays a payment that began once, whoever asks. The row goes only when the engine answered.
+      const tries = Number(sql.exec("SELECT value FROM do_state WHERE key = ?", `tries:${r.key}`).toArray()[0]?.value ?? 0) + 1;
+      const next = new Date(now + backoff(tries)).toISOString();
+      sql.exec("UPDATE do_state SET value = ? WHERE key = ?", next, r.key);
+      sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", `tries:${r.key}`, String(tries));
+      const out = await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+      const settled = out.ok ? (out.value as { not_begun?: unknown; settled?: { error?: unknown } | null } | null) : null;
+      if (!out.ok || settled?.not_begun === true) { logEvent("error", "engine_window_not_handed_over", { error: out.ok ? settled?.settled?.error : out.error, tries, next }); continue; }
+      // A new window kept for it meanwhile stands: only the row as it was moved on goes.
+      sql.exec("DELETE FROM do_state WHERE key = ? AND value = ?", r.key, next);
+      sql.exec("DELETE FROM do_state WHERE key = ?", `tries:${r.key}`);
     }
     await this.reconcileIfDue(tenant);
     await this.resumeIfDue(tenant);
+    await this.readAgainIfDue(tenant);
     await this.nextAlarm();
+  }
+
+  /** The PDFs that were not got to, when one is due (see the top of this file). */
+  private async readAgainIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage;
+    const at = sql.exec("SELECT value FROM do_state WHERE key = ?", READ_AGAIN_KEY).toArray()[0]?.value;
+    if (at === undefined || Number(at) > Date.now()) return;
+    // Asked again, as before a resume: a company closed meanwhile has nothing more read.
+    if ((await this.company(tenant)) !== "open") return;
+    sql.exec("UPDATE do_state SET value = ? WHERE key = ?", String(Date.now() + READ_AGAIN_PAUSE_MS), READ_AGAIN_KEY);
+    await this.nextAlarm();
+    const run = this.open(tenant).then(async (h) => { await h.readAgain?.(); return h; });
+    this.running.add(run);
+    try { await this.readAgainLater(await run); } catch (e) { logEvent("error", "engine_read_again_failed", { error: e }); } finally { this.running.delete(run); }
+  }
+
+  /** Keeps when the engine wants a PDF read again, and the alarm for it. */
+  private async readAgainLater(h: EngineHandle): Promise<void> {
+    if (!h.readAgainAt) return;
+    try {
+      const { sql } = this.ctx.storage;
+      sql.exec(STATE_TABLE);
+      const at = h.readAgainAt();
+      const was = sql.exec("SELECT value FROM do_state WHERE key = ?", READ_AGAIN_KEY).toArray().length > 0;
+      if (at === null && !was) return;
+      if (at === null) sql.exec("DELETE FROM do_state WHERE key = ?", READ_AGAIN_KEY);
+      else sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", READ_AGAIN_KEY, String(at));
+      await this.nextAlarm();
+    } catch (e) {
+      logEvent("error", "engine_read_again_arm_failed", { error: e });
+    }
   }
 
   /**
@@ -162,7 +280,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       done = await run;
     } catch (e) {
       // Tried again in an hour, as any reconciliation.
-      console.error(`the engine's reconciliation failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_failed", { error: e });
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       return;
     } finally { this.running.delete(run); }
@@ -171,6 +289,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_resume (key, due) VALUES ('reconciled', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", Date.now());
     }
     await this.reconcileLater(done.h);
+    await this.readAgainLater(done.h);
   }
 
   /** Items D and E: the reconciliation due in RECONCILE_MS when the engine has a payout open at Airwallex (a row already there keeps its time). */
@@ -184,7 +303,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?)", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
       await this.nextAlarm();
     } catch (e) {
-      console.error(`the engine's reconciliation could not be armed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_reconcile_arm_failed", { error: e });
     }
   }
 
@@ -195,6 +314,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
    * stuck, is tried again then and no sooner; a resume that leaves nothing stuck clears it and starts the count over.
    */
   private async resumeIfDue(tenant: string): Promise<void> {
+    // Asked again: the retries and the reconciliation before this took their time.
+    if ((await this.company(tenant)) !== "open") return;
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
     const now = Date.now();
@@ -216,7 +337,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       report = await run;
     } catch (e) {
       // The row "again" stays: the next try is at the backoff's time.
-      console.error(`the engine's resume failed: ${e instanceof Error ? e.message : String(e)}`);
+      logEvent("error", "engine_resume_failed", { error: e });
       return;
     } finally { this.running.delete(run); }
     if (!report) {
@@ -229,7 +350,15 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = 'resume_tries'");
     }
     // Items D and E: a payment the resume made at Airwallex is reconciled within the hour.
-    await this.reconcileLater(await this.open(tenant));
+    const h = await this.open(tenant);
+    await this.reconcileLater(h);
+    // A supplier it added has invoices checked again: one whose PDF was not got to is due again.
+    await this.readAgainLater(h);
+  }
+
+  /** Whether the company is open, in the cloud's database (a test's object without one: open). */
+  private async company(tenantId: string): Promise<CompanyState> {
+    return this.env?.DB ? companyState(d1Sql(this.env.DB), tenantId) : "open";
   }
 
   /** Open item A: a watch row for an action that may pay, and the alarm armed for it, before the action runs. */
@@ -247,6 +376,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
    * when the engine finds something stuck, its resume is due START_RESUME_MS later. A row already there keeps its time.
    */
   private async started(h: EngineHandle): Promise<void> {
+    await this.readAgainLater(h);
     if (!h.pending) return;
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
@@ -272,14 +402,17 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     await this.nextAlarm();
   }
 
-  /** The alarm at the earliest of the cancel windows, the resume's rows (open item A) and the reconciliation (items D and E). */
-  private async nextAlarm(): Promise<void> {
+  /**
+   * The alarm at the earliest of the cancel windows, the resume's rows (open item A), the reconciliation (items D and E)
+   * and a PDF to read again; of a closed company, the reconciliation alone.
+   */
+  private async nextAlarm(o: { closed?: boolean } = {}): Promise<void> {
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
-    const rows = sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
-    const resume = sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
-    const reconcile = sql.exec("SELECT value FROM do_state WHERE key = ?", RECONCILE_KEY).toArray() as { value: string }[];
-    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)), ...reconcile.map((r) => Number(r.value)).filter((t) => Number.isFinite(t)));
+    const rows = o.closed ? [] : sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
+    const resume = o.closed ? [] : sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
+    const timed = sql.exec("SELECT value FROM do_state WHERE key IN (?, ?)", RECONCILE_KEY, o.closed ? RECONCILE_KEY : READ_AGAIN_KEY).toArray() as { value: string }[];
+    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)), ...timed.map((r) => Number(r.value)).filter((t) => Number.isFinite(t)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
     // Nothing left to wait for: an alarm set earlier (the watch of an action that answered, a resume's next try) is taken
     // back, so a healthy engine has none. (A storage without alarms, as the object's unit tests give it, has none to take back.)
@@ -288,13 +421,16 @@ export class CompanyEngine extends DurableObject<HostEnv> {
 
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */
   async wipe(): Promise<void> {
-    await Promise.allSettled([...this.running]);
-    // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
-    // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
-    if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
-    this.host = null;
-    this.pinned = null;
-    await this.ctx.storage.deleteAll();
+    this.wiping = true;
+    try {
+      await Promise.allSettled([...this.running]);
+      // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
+      // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
+      if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
+      this.host = null;
+      this.pinned = null;
+      await this.ctx.storage.deleteAll();
+    } finally { this.wiping = false; }
   }
 
   /** Nothing to forget where checkpoints were never switched on (no table). Plain SQL: the engine is not loaded for it. */
@@ -321,10 +457,12 @@ export class CompanyEngine extends DurableObject<HostEnv> {
 
   /** The engine, loaded and opened on first use; a start that failed is not kept, so the next call tries again. */
   private open(tenantId: string): Promise<EngineHandle> {
+    // Also for the alarm, which does not come through call(): a wipe forgets the engine before its storage is gone.
+    if (this.wiping) return Promise.reject(new Error(WIPING));
     if (!this.host) {
       const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
         // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
-        try { await this.started(h); } catch (e) { console.error(`the engine's resume could not be armed: ${e instanceof Error ? e.message : String(e)}`); }
+        try { await this.started(h); } catch (e) { logEvent("error", "engine_resume_arm_failed", { error: e }); }
         return h;
       });
       this.host = host;

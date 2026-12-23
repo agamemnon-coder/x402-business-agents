@@ -68,7 +68,9 @@ describe("Kit 11's agent names, word for word", () => {
   it("describes Northwind in one sentence everywhere a juror meets it", () => {
     const pages = buildPages();
     const flat = (t: string) => t.replace(/\s+/g, " ");
-    for (const [where, text] of [["home", pages.home!], ["metal", pages.metal], ["README", readmeFull()], ["form text", read("docs/submission/README.md")], ["deck", deckHtml(packFacts(), {} as never, "")]] as const) {
+    // 21 Dec 2026: Home names no example company of ours; the demo's company is the visitor's own.
+    expect(pages.home!).not.toContain("Northwind");
+    for (const [where, text] of [["metal", pages.metal], ["README", readmeFull()], ["form text", read("docs/submission/README.md")], ["deck", deckHtml(packFacts(), {} as never, "")]] as const) {
       expect({ where, has: flat(text as string).includes(NORTHWIND_LINE) }).toEqual({ where, has: true });
     }
   });

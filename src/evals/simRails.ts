@@ -70,7 +70,10 @@ const RATE = 416.92 / 370;
 export function simAirwallex(balances: { eurCents: number; usdCents: number }): AirwallexRail {
   const bal = (c: number): Balance => ({ availableCents: c, pendingCents: 0, reservedCents: 0 });
   const rate = (buyAmountCents: number): MarketRate => ({ rate: RATE.toFixed(6), sellAmountCents: Math.ceil(buyAmountCents * RATE), at: new Date().toISOString() });
-  const port: Partial<AirwallexRail> = {
+  // `outside` is said to be absent, as on a runner (src/payouts/outside.ts): the proxy below would throw on it, which reads
+  // as "could not check", and then nothing is planned.
+  const port: Partial<AirwallexRail> & { outside: null } = {
+    outside: null,
     balances: async () => ({ EUR: bal(balances.eurCents), USD: bal(balances.usdCents) }),
     currentRate: async (a) => rate(a.buyAmountCents),
     createQuote: async (a): Promise<Quote> => {

@@ -116,5 +116,7 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // The alarm pause (src/policy/alarmPause.ts ALARM_PAUSE_KEY): set only by code on a critical alarm; any change through a
   // policy change is its lift, a loosening the owner signs with the passkey.
   if (c.key === "alarm_pause") return true;
+  // A person's stop (src/policy/personStop.ts): a policy change only ever lifts it.
+  if (c.key === "person_stop") return true;
   return true;
 }

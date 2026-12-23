@@ -6,7 +6,7 @@
 
 **A short agreement for a company that pilots Purser on test money: 30 days and up to 100 invoices, free, no warranty, a liability cap, confidentiality, the data processing agreement attached, AI output as advice, the company's CFO authorising every payment, and the payment provider's own terms for execution.**
 
-[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](#3-test-money-only)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-pilotovereenkomst-5996f9?style=flat-square&labelColor=1f2937)](pilotovereenkomst.md)
+[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#3-test-money-only)&nbsp;[![Nederlands](https://img.shields.io/badge/Nederlands-pilotovereenkomst-007f78?style=flat-square&labelColor=0b1c2c)](pilotovereenkomst.md)
 
 </div>
 
@@ -37,9 +37,12 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
 1. Purser gives the company access to Purser Cloud (and, where agreed, the runner software) to evaluate AI agents that
    read supplier invoices, check them and propose payments, which the company's approvers approve or reject.
 2. The pilot runs **30 days** from the day it starts in Purser Cloud, for up to **100 of the company's own invoices**.
-   After the 30 days, or once the 100 invoices are used, the company stays readable (invoices, payments, the books, the
-   audit trail and the report) but takes in no new invoice and files or sends no payment, until Purser reopens it at
-   the company's request.
+   Once the 100 invoices are used, no new invoice of the company's own is taken in; practice invoices and payments go on
+   until the 30 days end. After the 30 days the company takes in no new invoice and files or sends no payment; it stays readable (invoices, payments, the books, the audit trail and the report). Purser may extend the
+   pilot at the company's request. The company's owners are told five days before the 30 days end and at their end.
+   If the pilot is not extended, Purser closes the company **14 days** after the 30 days end (later if the notice of
+   the end has not yet reached an owner): sign-ins, passkeys, keys and message targets end then, and the company's
+   data is deleted **30 days** after the closing. Nothing is closed or deleted while a legal hold applies.
 3. The pilot's scope, the people who take part and what success looks like are in **[Annex A, filled in together]**.
 4. Either party may end the pilot at any time by e-mail; clause 7.3 then applies.
 
@@ -80,7 +83,9 @@ agreement prevails. *Counsel: open. Purser is an eenmanszaak: the owner signs pe
 2. The company uploads no real personal data and no real invoices beyond what the pilot needs, and none at all to the
    public demo or Ask Purser.
 3. After the pilot the company takes its export; Purser deletes the company's data 30 days after it offboards, unless
-   the company instructs Purser in writing to archive its books (the DPA, clause 9).
+   the company instructs Purser in writing to archive its books (the DPA, clause 9). When Purser closes a pilot that
+   ended and was not extended (clause 2.2), it makes no archive: the data is deleted 30 days after the closing; a
+   company that wants its books archived offboards itself first, with that instruction.
 
 ## 8. Confidentiality
 

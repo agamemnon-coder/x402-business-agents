@@ -10,13 +10,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeRefundBatch } from "../src/executors/refundBatch.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
-import { createProposal, decide } from "../src/policy/approvals.js";
+import { createProposal } from "../src/policy/approvals.js";
 import { recoverHolds, reserveSpend, settleHold } from "../src/policy/holds.js";
 import { revokePrincipal } from "../src/policy/principals.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
 import { setSetting } from "../src/world/settings.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const PAYER = "0x00000000000000000000000000000000000000c1";
 const stops = {
@@ -38,8 +40,8 @@ describe("a refund batch resumed after a crash, with the stop applied while the 
           return { sale_id: String(s), payment_id: `refund-${s}`, to: PAYER, amount: "0.05" };
         });
         const terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: "2099-01-01T00:00:00Z", dispute_id: "D-1", customer: "Summit Outfitters", refunds, total: "0.10", reason: "r", evidence: [] };
-        const p = createProposal(db, { terms: terms as never, createdBy: "support" });
-        decide(db, { proposalId: "P-0001", decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "max", method: "cli" });
+        createProposal(db, { terms: terms as never, createdBy: "support" });
+        approveSigned(db, "P-0001", new Date(), "max");
         const pulls: string[] = [];
         const pull = async (a: { paymentId: string }) => { pulls.push(a.paymentId); return { outcome: "PAID" as const, tx: `0x${"ab".repeat(32)}`, reason: null, already: false }; };
 
@@ -73,7 +75,7 @@ describe("reserveSpend with a ref it already holds", () => {
   const now = new Date("2026-10-30T12:00:00Z");
   const later = (h: number) => new Date(now.getTime() + h * 3_600_000);
   function world() {
-    const db = openDb(":memory:");
+    const db = permitTypedApprovals(openDb(":memory:"));
     audit(db, "treasury", "mandate.bound", "treasury", { cap: "4.00", budget: "12.00" }, now);
     expect(reserveSpend(db, { agent: "treasury", rail: "metal", cents: 100, ref: "sweep-1", now })).toBeNull();
     expect(reserveSpend(db, { agent: "treasury", rail: "metal", cents: 100, ref: "sweep-2", now: later(1) })).toBeNull();

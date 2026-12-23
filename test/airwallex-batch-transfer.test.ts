@@ -12,8 +12,9 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { batchTransferOn, FakeBatchTransfers, toBatch, toItem, itemBody } from "../src/airwallex/batchTransfers.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { batchRequestId, compareReadBack, executeAsOneAirwallexBatch, followAirwallexBatch, lineShapeRefusal } from "../src/executors/airwallexBatch.js";
-import { decide } from "../src/policy/approvals.js";
+import { cancelApproved, decide } from "../src/policy/approvals.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executePaymentBatch } from "../src/executors/paymentBatch.js";
 import { setSetting } from "../src/world/settings.js";
@@ -34,7 +35,7 @@ let awx: FakeAirwallex;
 let batches: FakeBatchTransfers;
 beforeEach(async () => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "awxbatch-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   awx = new FakeAirwallex();
   batches = new FakeBatchTransfers();
   await seedTreasury(db, awx, awx);
@@ -124,7 +125,7 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
     expect(r.outcome).toBe("REFUSED");
     expect(r.differences.join("\n")).toMatch(/not a line the CFO signed/);
-    const b2 = await (async () => { db = openDb(":memory:"); awx = new FakeAirwallex(); batches = new FakeBatchTransfers(); await seedTreasury(db, awx, awx); setSetting(db, "treasury", "eur_floor", "1000.00"); setSetting(db, "treasury", "eur_obligations", "0.00"); return signed(); })();
+    const b2 = await (async () => { db = permitTypedApprovals(openDb(":memory:")); awx = new FakeAirwallex(); batches = new FakeBatchTransfers(); await seedTreasury(db, awx, awx); setSetting(db, "treasury", "eur_floor", "1000.00"); setSetting(db, "treasury", "eur_obligations", "0.00"); return signed(); })();
     batches.tamper = (items) => { items.pop(); };
     const r2 = await executeAsOneAirwallexBatch(db, { batches, rail: awx }, b2.proposal_id, { env: ON });
     expect(r2.outcome).toBe("REFUSED");
@@ -161,6 +162,26 @@ describe("one signed batch as ONE Airwallex batch transfer", () => {
     expect(batches.batches.size).toBe(1);
     expect([...batches.batches.values()][0]!.items).toHaveLength(2);
     expect(batches.calls.filter((c) => c === "createBatch")).toHaveLength(1);
+  });
+
+  it("a FAILED batch with one line cancelled since, run again by either executor: nothing is sent for that line", async () => {
+    const batch = await signed(), [gone, stays] = lines(batch.proposal_id).map((l) => l.proposal_id) as [string, string];
+    // The first run began no line (its executor failed before each), so both are still approved and the batch is FAILED.
+    await executePaymentBatch(db, batch.proposal_id, async () => { throw new Error("the runner died"); }, now);
+    expect(row(batch.proposal_id).status).toBe("FAILED");
+    expect(cancelApproved(db, gone, { by: "cfo", how: "test" }, now)).toEqual({ ok: true, cancelled: [gone] });
+    // As ONE Airwallex batch transfer: the whole batch is refused before Airwallex is called.
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(gone);
+    expect(batches.calls).not.toContain("createBatch"); expect(transfers()).toEqual([]);
+    // Line by line: the other line is paid, and the cancelled one is not even offered to its executor.
+    const ran: string[] = [];
+    const r = await executePaymentBatch(db, batch.proposal_id, async (id) => { ran.push(id); await executeInvoicePayment(db, awx, awx, id); }, now);
+    expect(ran).toEqual([stays]);
+    expect(r.lines.map((l) => [l.proposal_id, l.outcome, l.status])).toEqual([[gone, "not paid", "NEEDS_REAPPROVAL"], [stays, "paid", "EXECUTED"]]);
+    expect(awx.transfers).toHaveLength(1); expect(transfers()).toHaveLength(1);
+    // Its own executor refuses it as well, whoever asks.
+    await expect(executeInvoicePayment(db, awx, awx, gone)).rejects.toThrow();
+    expect(awx.transfers).toHaveLength(1);
   });
 
   it("is on by default; does nothing with its emergency stop set, and nothing at Airwallex when Purser's own checks refuse", async () => {

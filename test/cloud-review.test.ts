@@ -16,11 +16,11 @@ describe("Purser Cloud after the review of 13 Nov", () => {
     expect(html).not.toContain("whenSeen(n,()=>n.classList.add('in'))");
   });
 
-  it("(2) marks no item of the site's menu on the console: it is not one of the site's pages", () => {
-    const head = /<header class="top">[\s\S]*?<\/header>/.exec(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" }))![0];
-    expect(head).not.toMatch(/<summary class="on">|aria-current="page"|class="on"/);
-    // Purser Cloud leads to this console: in "More" until 21 Nov, the menu's "Cloud" tab since (Max: "simple and tight").
-    expect(head).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
+  // 21 Dec 2026 (the owner's design): the console has its own frame; the site's menu is not on it at all.
+  it("(2) carries no menu of the site: the brand leads Home, the site is one link away before the sign-in", () => {
+    const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" });
+    expect(html).not.toContain('<header class="top">');
+    expect(html).toContain("home.href=CFG.site");
   });
 
   it("(5) #/archive asks the engine first: without one it says why, and never asks /v1/engine/vault", () => {

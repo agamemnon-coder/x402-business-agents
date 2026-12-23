@@ -11,13 +11,15 @@ describe("page kit", () => {
     expect(svgRules(ok.replace("</svg>", '<image href="https://x.test/a.png"/></svg>'))).toContain("loads something from outside");
     expect(svgRules(ok.replace('<rect class="rail"', '<rect fill="red" fill="blue" class="rail"')).some((b) => b.startsWith("duplicate attribute"))).toBe(true);
     expect(svgRules(ok.replace("prefers-reduced-motion: reduce", "x"))).toContain("no prefers-reduced-motion");
+    // A picture that does not move needs no such rule.
+    expect(svgRules('<svg role="img" aria-label="A picture that stands still"></svg>')).toEqual([]);
   });
   it("builds the header and the picture with paths relative to the page", () => {
     const h = pageHeader("docs/evidence/x.md", "Title", "One sentence.", [badge("money", "test only", "d97706", "Money: test only", "#a")], [["A", "#a"]]);
     expect(h).toContain('<a href="../../README.md">');
     expect(h).toContain('srcset="../assets/brand/purser-mark-dark.svg"');
     expect(h).toContain("\n# Title\n");
-    expect(h).toContain("https://img.shields.io/badge/money-test_only-d97706");
+    expect(h).toContain("https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c");
     expect(pagePicture("x", "sdk/typescript", "alt text")).toContain('srcset="../../docs/assets/pages/x-dark.svg"');
   });
   it("strips nested and split tags until none is left", () => {

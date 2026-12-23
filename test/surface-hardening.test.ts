@@ -21,6 +21,10 @@ import { OPENAPI_PATH, X402_DISCOVERY_PATH } from "../worker/src/agentCommerce.j
 import { AGENT_CARDS_PATH } from "../worker/src/agentCardsLive.js";
 import { X402Desk } from "../worker/src/x402.js";
 import { FLOW_COOKIE } from "../worker/src/pilotSignin.js";
+import { isTryEngineRequest } from "../worker/src/tryEngine.js";
+import { CHECK_TARGETS, STATUS_PAGES } from "../src/ops/syntheticChecks.js";
+import { UPTIME_TARGETS } from "../src/ops/uptime.js";
+import { SITE_CHECK_ORIGIN, SITE_CHECK_PAGES } from "../scripts/site-check.js";
 import { sqlOver } from "./support/trySign.js";
 
 vi.mock("cloudflare:workers", () => ({
@@ -82,7 +86,7 @@ function routes(): Route[] {
   const file = (path: string, status = 200) => r.push({ path, kind: "file", status });
   const redirect = (path: string, status: number) => r.push({ path, kind: "redirect", status });
   for (const p of INDEXABLE_PATHS) page(p);
-  for (const p of ["/?dashboard", "/month", "/film", "/try", "/lab", "/alta", "/metal/report", "/visa", "/replay", "/watch", "/books", "/status",
+  for (const p of ["/?dashboard", "/month", "/film", "/lab", "/alta", "/metal/report", "/visa", "/replay", "/watch", "/books", "/status",
     "/approve/P-0001", "/enrol", "/policy", "/inbox", "/tools/admin-key", "/offline", "/app"]) page(p);
   for (const p of Object.keys(CF_ERROR_PAGES)) page(`/cf-errors/${p}`);
   for (const p of ["/.well-known/security.txt", "/robots.txt", "/sitemap.xml", API_CATALOG_PATH, AUTH_MD_PATH, "/.well-known/agent-card.json", "/.well-known/agent.json",
@@ -105,6 +109,8 @@ function routes(): Route[] {
   for (const p of Object.keys(pages.moved as object)) redirect(p, 301);
   redirect("/mcp", 302);
   redirect("/home.", 302);
+  redirect("/try", 302);
+  redirect("/try.md", 302);
   r.push({ path: "/no/such/page", kind: "not-found", status: 404 });
   // The binding legal pages answer only while PURSER_LEGAL_ENTITY parses (unset here): the 404 page.
   for (const p of ["/terms", "/dpa"]) r.push({ path: p, kind: "not-found", status: 404 });
@@ -179,6 +185,27 @@ describe("every public route: the baseline headers", () => {
     }
     expect(faults).toEqual([]);
   }, 60_000);
+});
+
+describe("the checks that ask the site's pages from outside", () => {
+  // 22 Dec 2026: the hourly check and npm run site:check asked /try, which had become a redirect to Home, and would have
+  // called it down for ever; the site check asked the workers.dev address, where every public page is a redirect.
+  it("ask only addresses that answer 200 themselves: the hourly checks, the five-minute probe and the site check", async () => {
+    const asked = [
+      ...[...CHECK_TARGETS, ...UPTIME_TARGETS].map((t) => t.url).filter((u) => u.startsWith(`${STATUS_PAGES}/`)),
+      ...SITE_CHECK_PAGES.map((p) => `${SITE_CHECK_ORIGIN}${p.path}`),
+    ];
+    expect(asked.length).toBeGreaterThan(15);
+    const wrong: string[] = [];
+    for (const u of new Set(asked)) {
+      // The full demo is served by purser-try through the binding; test/relay-try-engine.test.ts has that road.
+      if (isTryEngineRequest("GET", new URL(u).pathname)) continue;
+      const r = await get(u);
+      if (r.status !== 200) wrong.push(`${u}: ${r.status} ${r.headers.get("location") ?? ""}`);
+    }
+    // /health is the relay's own state (its Durable Object, stood in for here): 404 from the stand-in.
+    expect(wrong.filter((w) => !/\/health: /.test(w))).toEqual([]);
+  });
 });
 
 describe("the Markdown twin: its own keys only, a bounded Accept parse, Vary for caches", () => {

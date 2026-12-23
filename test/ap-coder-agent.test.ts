@@ -16,6 +16,7 @@ import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { syncLedger } from "../src/ledger/feed.js";
 import { decide } from "../src/policy/approvals.js";
@@ -45,7 +46,7 @@ let db: DB;
 let deps: InboxDeps;
 beforeEach(() => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ap-coder-agent-"));
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   onFile(db, "ben_bergtex", "Bergtex Textil GmbH", "DE89370400440532013000", "COBADEFFXXX");
   onFile(db, "ben_zeeland", "Zeeland Verpakkingen B.V.", "NL91ABNA0417164300", "ABNANL2A");
   deps = { dir, reader: parserOnly, now: () => now, sink: new CsvFileSink(join(dir, "journal.csv")) };
@@ -309,7 +310,7 @@ describe("a payment whose accrual the sink never got", () => {
   it("is coded before the accrual is pushed, then the payment follows", async () => {
     const awx = new FakeAirwallex();
     const live = new Date();
-    const world = openDb(":memory:");
+    const world = permitTypedApprovals(openDb(":memory:"));
     await seedTreasury(world, awx, awx);
     // Filed with the flag off and no sink: nothing was booked anywhere yet.
     vi.stubEnv("KIT11_AP_AGENTS", "");

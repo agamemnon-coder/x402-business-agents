@@ -142,8 +142,8 @@ describe("the console's view", () => {
     class Expired extends Error {}
     const calls: string[] = [];
     const api = async (path: string) => { calls.push(path); return P; };
-    const fns = new Function("el", "ic", "btn", "cur", "day", "stamp", "ext", "NL", "api", "Expired", "location", `${PARTNER_VIEW_JS}\nreturn { partnerTokenBlock, partnerBooks };`)(
-      el, (i: string) => el("i", `ic-${i}`), (label: string, cls: string, icon: string) => el("button", `btn ${cls} ${icon}`, label), (c: string) => c, (s: string) => String(s).slice(0, 10), (s: string) => String(s).slice(0, 16),
+    const fns = new Function("el", "ic", "btn", "cur", "gap", "day", "stamp", "ext", "NL", "api", "Expired", "location", `${PARTNER_VIEW_JS}\nreturn { partnerTokenBlock, partnerBooks };`)(
+      el, (i: string) => el("i", `ic-${i}`), (label: string, cls: string, icon: string) => el("button", `btn ${cls} ${icon}`, label), (c: string) => c, () => " ", (s: string) => String(s).slice(0, 10), (s: string) => String(s).slice(0, 16),
       (href: string, label: string) => el("a", "ext", label), nl, api, Expired, { href: "" },
     ) as { partnerTokenBlock(P: unknown, agentId: string): Node | null; partnerBooks(host: Node): Promise<void> };
     return { ...fns, calls };

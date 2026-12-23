@@ -47,7 +47,7 @@ export function agentActions(site = SITE_URL): AgentAction[] {
       send: "their name and work e-mail address, nothing else (the form asks for no more)", url: form,
       next: `${reply}; the company's approver then sets up a passkey. A person decides at every step.` },
     { id: "book_demo", name: "Book a demo", icon: "calendar-range", contactType: "demo request",
-      description: "For a walkthrough with a person, the same form; to see it now, the recorded demo (/watch) or the hands-on demo (/try).",
+      description: "For a walkthrough with a person, the same form; to see it now, the recorded demo (/watch) or the live demo at the top of /home, which needs a person with a passkey.",
       send: "their name and work e-mail address on the form; say \"demo\" when Purser replies", url: form,
       next: `${reply} to find a time. There is no booking calendar: a person agrees the time.` },
     { id: "partnership_inquiry", name: "Partnership inquiry", icon: "users", contactType: "partnerships",
@@ -55,8 +55,8 @@ export function agentActions(site = SITE_URL): AgentAction[] {
       send: "their name and work e-mail address on the form", url: form,
       next: `${reply}. A person decides whether and how to work together.` },
     { id: "try_demo", name: "Try the demo", icon: "play", contactType: "product demo",
-      description: `The hands-on demo, no sign-up: a made-up company, test money. Or connect an MCP client to ${PURSER_CLOUD_MCP} with the demo company's read-only token ${DEMO_CONNECTOR_TOKEN}.`,
-      send: "nothing: open it", url: `${site}/try`,
+      description: `The live demo, at the top of the home page: no sign-up, a made-up company, test money. It needs a person with a passkey (Face ID, a fingerprint or a security key); an agent cannot sign in their place. Or connect an MCP client to ${PURSER_CLOUD_MCP} with the demo company's read-only token ${DEMO_CONNECTOR_TOKEN}.`,
+      send: "nothing: the person opens it and presses Sign", url: `${site}/home`,
       next: "the demo reads and proposes; above the limit only a passkey approves, and only test money moves." },
   ];
 }

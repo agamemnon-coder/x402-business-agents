@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="pv pv-rails-tall" viewBox="0 0 400 874" width="400" height="874" role="img" aria-labelledby="pv-rails-tall-t pv-rails-tall-d">
 <title id="pv-rails-tall-t">Held by the rail itself</title><desc id="pv-rails-tall-d">Airwallex: IN_APPROVAL. A labelled virtual test passkey signed the terms in Purser; Purser created transfer 4074d684… for EUR 240.00 on 10 Nov. Airwallex held it IN_APPROVAL until a person approved it at Airwallex, 12 Nov; then PAID (simulated settlement). Alta: mandate_cap_exceeded. As a test, Purser's own check was switched off for one purchase. Alta refused #24 (0.04 test USD, over the 0.03 cap) and recorded the refusal on chain; nothing settled. Visa Intelligent Commerce via Airi: Airi's passkey step. In a failed attempt, a purchase waited for the cardholder to confirm it with a passkey in Airi. The confirmation did not come within 5 minutes: no card credential, nothing charged. Purser's own timeout (PURSER_NO_TAP) then cancelled the mandate. Airi has not refused a purchase outright in a live run.</desc>
-<style>.pv{--bg:#020814;--surface:#071226;--sunken:#0b1a33;--border:#172a4a;--text:#edf3ff;--muted:#a8b7d4;--faint:#8494b8;--accent:#7cc4ff;--accent-soft:#0f2647;--ok:#6ea0ff;--ok-soft:#0f2647;--bad:#ff6b70;--bad-soft:#331a22;--metal:#a8c6ff;--metal-soft:#0f2647;--awx:#ff8a4c;--awx-soft:#33200f;--claude:#ef9a76;--claude-soft:#33221b;--a-sourcing:#60a5fa}
+<style>.pv{--bg:#07121d;--surface:#0b1826;--sunken:#132536;--border:#24394d;--text:#eef4f6;--muted:#a5b8c5;--faint:#a5b8c5;--accent:#3fd0bf;--accent-soft:#132536;--ok:#3fd0bf;--ok-soft:#132536;--bad:#ff7a52;--bad-soft:#132536;--metal:#eef4f6;--metal-soft:#132536;--awx:#eef4f6;--awx-soft:#132536;--claude:#eef4f6;--claude-soft:#132536}
 .pv { display: block; width: 100%; height: auto; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
 .pv .pv-bg { fill: var(--bg); }
 .pv .pv-box { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
 .pv .pv-sunk { fill: var(--sunken); stroke: none; }
 .pv .pv-layer { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 5; }
 .pv .pv-trust { fill: var(--accent-soft); stroke: none; }
-.pv .pv-awx { fill: var(--awx-soft); stroke: none; } .pv .pv-metal { fill: var(--metal-soft); stroke: none; } .pv .pv-airi { fill: color-mix(in srgb, var(--a-sourcing) 13%, var(--surface)); stroke: none; }
+.pv .pv-awx { fill: var(--awx-soft); stroke: none; } .pv .pv-metal { fill: var(--metal-soft); stroke: none; } .pv .pv-airi { fill: var(--sunken); }
 .pv .pv-claude { fill: var(--claude-soft); stroke: none; } .pv .pv-ok { fill: var(--ok-soft); stroke: none; } .pv .pv-badbg { fill: var(--bad-soft); stroke: none; }
 .pv text { fill: var(--text); font-family: Inter, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
 .pv .t-eye { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; fill: var(--faint); }
@@ -19,7 +19,7 @@
 .pv .t-cap { font-size: 15px; font-weight: 650; fill: var(--accent); }
 .pv .t-bad { font-size: 13px; font-weight: 650; fill: var(--bad); }
 .pv .t-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; font-weight: 700; fill: var(--bad); }
-.pv .t-awx { fill: var(--awx); } .pv .t-metal { fill: var(--metal); } .pv .t-airi { fill: var(--a-sourcing); } .pv .t-acc { fill: var(--accent); } .pv .t-rail { fill: var(--text); } .pv .t-claude { fill: var(--claude); } .pv .t-ok { fill: var(--ok); }
+.pv .t-awx { fill: var(--awx); } .pv .t-metal { fill: var(--metal); } .pv .t-airi { fill: var(--text); } .pv .t-acc { fill: var(--accent); } .pv .t-rail { fill: var(--text); } .pv .t-claude { fill: var(--claude); } .pv .t-ok { fill: var(--ok); }
 .pv .t-link { font-size: 13.5px; font-weight: 650; fill: var(--accent); }
 .pv a:hover .t-link, .pv a:focus .t-link { text-decoration: underline; }
 .pv a:focus-visible .pv-box { stroke: var(--accent); stroke-width: 3; }

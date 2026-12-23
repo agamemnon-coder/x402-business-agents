@@ -9,7 +9,7 @@
 
 | The data is | Controller | Who answers the person |
 |---|---|---|
-| A pilot request, a privacy or security message, the website's logs, the demo, Ask Purser, the platform's security log (R6, R8, R10 to R16 of [gdpr.md](../compliance/gdpr.md)) | Purser (the eenmanszaak, KvK 99470160; its owner in person) | Purser, at `privacy@purseragent.com` |
+| A pilot request, a privacy or security message, the website's logs, the demo, Ask Purser, the platform's security log (R6, R8, R10 to R18 of [gdpr.md](../compliance/gdpr.md)) | Purser (the eenmanszaak, KvK 99470160; its owner in person) | Purser, at `privacy@purseragent.com` |
 | A company's own records in Purser Cloud: its people, its suppliers, its books (R1 to R5, R7, R9) | The company that uses Purser | The company. Purser is its processor: it passes the request on and helps (the [DPA template](../compliance/templates/dpa.md), Art. 28(3)(e)) |
 
 A request that reaches Purser about a company's data is forwarded to that company within **3 working days**, with
@@ -40,10 +40,10 @@ signed). Purser does not answer it for the company.
 |---|---|---|
 | **Access** (Art. 15) | `POST /api/pilot-requests/subject` with `{ "action": "export", "email": "…" }` (or `"reference"`), behind the inbox key: every request for that address, its optional fields, status, sign-in provider, sample invoice's name and hash (the file itself from `/api/pilot-requests/invoice?ref=`), and when it will be deleted ([worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts)) | The person: `GET /v1/me/data`, their account, access, linked sign-in accounts, passkeys (ids and dates), sessions and their own security events, as a JSON download. The company's books: an owner's export (`GET /v1/export`, `POST /v1/export/staged`) ([cloud/src/privacy.ts](../../cloud/src/privacy.ts)) |
 | **Rectification** (Art. 16) | The person sends a new request; the owner erases the old one on request | The person corrects their name (`POST /v1/me/name`) and language (`POST /v1/me/language`); an owner corrects a name or e-mail address (`POST /v1/users/{id}/profile`: a signed-in owner, passkey checked in the last five minutes, never a key, and every owner is told, because security notices go to that address). A supplier's bank details only through the payee-change procedure, so a "correction" cannot be a fraud ([src/policy/payeeChange.ts](../../src/policy/payeeChange.ts)) |
-| **Erasure** (Art. 17) | The same route with `"action": "erase"`: the request and every row beside it (status, optional fields, sign-in provider, sample invoice, duplicate key), at once. Otherwise deleted after 12 months, a sample invoice after 90 days | `POST /v1/users/{id}/erase`: the name becomes a pseudonym; e-mail, passkeys, sessions, linked accounts, keys and the person's own e-mail alert targets go at once. The books stay: bookkeeping law keeps them seven years (Art. 17(3)(b); [retention.md](retention.md)). A company leaves by `POST /v1/offboarding` |
+| **Erasure** (Art. 17) | The same route with `"action": "erase"`: the request and every row beside it (status, optional fields, sign-in provider, sample invoice, duplicate key), at once. By address also the person's lead and their part of the company's record; the answer says what stays there and may name them (`records_stay`, `second_person_look`), for the owner to read ([data-inventory.md](data-inventory.md#the-company-desk-the-sites-worker)). That takes the inbox key itself, never the relay token. By reference only the request goes. Otherwise deleted after 12 months, a sample invoice and its file name after 90 days. Cloudflare can restore the store to a moment in the past 30 days: [what that means](retention.md#what-is-not-minimised-and-why) | `POST /v1/users/{id}/erase`: the name becomes a pseudonym; e-mail, passkeys, sessions, linked accounts, keys and the person's own e-mail alert targets go at once. The books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive (Art. 17(3)(b); [retention.md](retention.md)). A company leaves by `POST /v1/offboarding` |
 | **Restriction** (Art. 18) | The owner marks the request `done` and does not use it while the question is checked; erasure on request | An owner deactivates the person (`POST /v1/users/{id}/deactivate`): no sign-in, nothing deleted; a legal hold keeps records unchanged (`legal_holds`) |
 | **Portability** (Art. 20) | The export above is JSON | `GET /v1/me/data` (JSON); the company's export (JSON and CSV) |
-| **Objection** (Art. 21) | Not on Art. 6(1)(f): a pilot request rests on (b). The person can withdraw it: erasure | For Purser's own activities on (f) (R6, R8, R11, R12, R14, R16), Purser stops unless its grounds override or it needs the data for a legal claim; for the company's data, the company decides |
+| **Objection** (Art. 21) | Not on Art. 6(1)(f): a pilot request rests on (b). The person can withdraw it: erasure | For Purser's own activities on (f) (R6, R8, R11, R12, R14, R16), Purser stops unless its grounds override or it needs the data for a legal claim; for a message from Purser (R18) always, at once: *They said stop* on the Growth desk or the company's record ([data-inventory.md](data-inventory.md#the-growth-desk-the-sites-worker)); for the company's data, the company decides |
 | **No automated decision** (Art. 22) | No model reads a pilot request | No decision about a person is made by a model ([ai-policy.md](../compliance/ai-policy.md)) |
 
 Every one of these reads and writes one company's or one pilot request's rows only; the tests hold the refusal as well
@@ -51,12 +51,38 @@ as the success: another company's people are never read or changed, another pers
 (`test/cloud-subject-rights.test.ts`, `test/pilot-subject-rights.test.ts`), and erasure under a legal hold is refused
 (`test/cloud-legal-hold.test.ts`).
 
+### A supplier's contact person (22 December 2026)
+
+A number or address an owner keeps for a supplier's call-back (`supplier_contacts` in the company's engine) belongs to
+the company's data; the company answers. In the portal, Records, Your data: **Their data** downloads every row with that
+number or address at any supplier, where each came from (`source_ref`), the call-backs naming them, and the invoices whose
+text as Purser read it carries them (`found_in`, encrypted texts opened to look; `found_stopped` when it stopped at 200, `not_opened` for those that did
+not open); **Erase** (an owner, fresh passkey)
+blanks those rows in place. A phone number and an e-mail address are separate rows, each erased on its own; two numbers
+with the same last nine digits but another country are two people (`+31 (0)113` is `+31 113`); a number without its
+country, on file with two countries, is refused with the question which one. Refused, with the reason, while a signed call-back
+names them (its outcome covers the number's hash and is checked again before every payment to that account) and while a
+legal hold is set, or cannot be read. What stays, said in the confirmation and in the answer: the invoices that carry the
+number (bookkeeping, kept as long as the books: the document encrypted with the company's key, the text read from it
+not), a plain SHA-256 of the number's last
+nine digits in the audit chain (`callback.contact_added`; that short a number can be guessed back from its hash), and a
+verified payee change's own sentence (`payee.change_verified`, also in the terms an owner signed). Tests:
+`test/governance-contact-person.test.ts`.
+
 ## What is not erased, and why
 
 - **The books** of a company (suppliers' names and bank details, invoices, payments, approvals that name a person):
-  kept seven years under Article 2:10 BW and Article 52 AWR, then deleted whole (Art. 17(3)(b)).
+  kept while the company uses Purser, then 30 days after it leaves,
+  or seven years only if it asks for an archive (Article 2:10 BW, Article 52 AWR); then deleted whole (Art. 17(3)(b)).
 - **The audit chain**: never edited; a person's words sealed beside it are crypto-shredded instead
   ([crypto-shredding.md](crypto-shredding.md)).
+- **A name where it signed**: the engine's approvals, a payment's reasons (`payment.rationale`) and `signed_by` in the
+  monthly reports keep the approver's name: it is part of the record of who approved, kept beside the terms' hash the
+  passkey signs, in hash-chained audit rows. Only the person's account becomes a pseudonym.
+- **Backups**: D1 Time Travel and the engines' point-in-time recovery keep copies up to 30 days, used only to restore
+  after an outage; what was erased is gone from them after that. Once the nightly job is switched on there is also a sealed
+  off-site copy. Purser's code never deletes it, and it has no fixed end yet
+  ([retention.md](retention.md#rules-per-category)): tell the person so.
 - **The security log**: kept a year, the network address cut short, for the security of the service (Art. 17(1)(c)
   and (3)(e)). **Counsel: open**: whether the year holds against an erasure request in every case.
 - **Logs already at Cloudflare**: Workers Logs keep a line at most 7 days and hold no visitor's address or location;
@@ -64,7 +90,7 @@ as the success: another company's people are never read or changed, another pers
 
 ## Register of requests
 
-The owner keeps this register here or in a private copy with the same columns. Test data only: none has arrived.
+The owner keeps this register here or in a private copy with the same columns. None has arrived.
 
 | Received | Channel | Right | Controller | Identity check | Answered | What was done |
 |---|---|---|---|---|---|---|

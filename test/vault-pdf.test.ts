@@ -68,7 +68,7 @@ describe("generated PDFs", () => {
     const y = yearData(w.db, Number(w.month.slice(0, 4)));
     const yt = (await pdfText(await yearReportPdf("Northwind Outdoor", y))).text;
     expect(yt).toContain("Jaarrapport");
-    expect(yt).toContain("Proefbalans");
+    expect(yt).toContain("Proef- en saldibalans");
     for (const a of amountsOn(yt)) expect(amountsIn(y)).toContain(a);
     const st = (await pdfText(await suppliersPdf("Northwind Outdoor", suppliersData(w.db), "2026-11-08"))).text;
     expect(st).toContain("Bergtex Textil GmbH");

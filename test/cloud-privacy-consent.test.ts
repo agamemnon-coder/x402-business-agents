@@ -38,7 +38,10 @@ describe("the privacy notice, accepted before a passkey is enrolled", () => {
     const src = readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8");
     expect(src).toMatch(/box\.type='checkbox'/);
     expect(src).toMatch(/b\.disabled=true;box\.onchange=\(\)=>\{b\.disabled=!box\.checked\|\|was\}/);
+    const signIn = readFileSync(new URL("../cloud/src/consoleSignIn.ts", import.meta.url), "utf8");
     expect(src).toContain("privacy_notice:CFG.privacyNotice");
-    expect(src.match(/consentBox\(b\)/g)).toHaveLength(3); // the helper and its two callers: the first run and the invite
+    // The helper, and its two callers: the first run and the invite, where the box also holds back the providers' buttons.
+    expect((src + signIn).match(/consentBox\(/g)).toHaveLength(3);
+    expect(signIn).toContain("for(const x of all)x.disabled=v");
   });
 });

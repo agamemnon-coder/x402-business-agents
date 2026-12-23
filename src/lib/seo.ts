@@ -32,7 +32,7 @@ export const BRAND_DISAMBIGUATION = "Purser (purseragent.com) is software for co
 /** The category phrases people and assistants search for, in English and in Dutch. */
 export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: readonly string[] } = {
   en: ["agentic banking", "AI agents that pay supplier invoices", "AI accounts payable with CFO approval", "AI agent payments with passkey approval", "accounts payable automation with AI agents", "spending limits for AI agents"],
-  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "AI-boekhouding met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
+  nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
 /** The Dutch landing page and Home: each the other's language alternate (hreflang). */
@@ -47,12 +47,11 @@ export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_P
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
 export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
-  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeStory.ts`],
+  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
-  "/try": { title: "Try AI accounts payable agents with test money · Purser", name: "Try it", sources: ["cloud/src/tryPage.ts", "src/servers/dashboard.ts"] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
@@ -72,6 +71,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/privacy": { title: "Privacy and GDPR for AI agent payments, built in the EU · Purser", name: "Privacy", sources: [`${R}privacy.ts`] },
   "/for-agents": { title: "Guide for AI assistants and buying agents · Purser AI", name: "For agents", sources: [`${R}forAgents.ts`] },
   "/partners/airwallex": { title: "Airwallex partnership: agent payments built on Airwallex · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
+  "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },

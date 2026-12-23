@@ -1,3 +1,4 @@
+import { ensureSchema } from "../cloud/src/app.js";
 import { createHash } from "node:crypto";
 // Purser Cloud's console (cloud/src/console.ts): one page under a strict, per-response nonce policy, its script parses
 // and only ever writes values as text, the font it serves is the repo's, and the API it talks to refuses a state change
@@ -9,14 +10,14 @@ import { Script } from "node:vm";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp, consolePage } from "../cloud/src/console.js";
+import { SIGNIN_JS, SIGNIN_WORDS } from "../cloud/src/consoleSignIn.js";
+import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { t0CloseLine } from "../cloud/src/t0Close.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { INTER_WOFF2_SHA256 } from "../cloud/src/font.gen.js";
 import { EVENT_LINE_JS } from "../src/ui/engineEvents.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { svg } from "../src/ui/payablesKit.js";
-import { icon } from "../src/redesign/ui.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
 import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -30,6 +31,34 @@ const script = (html: string) => {
   expect(blocks).toHaveLength(1);
   return scriptBody(blocks[0]!);
 };
+
+describe("no answer from the server", () => {
+  it("is said in the page's words, and stays a TypeError so a lost approval is still read again", () => {
+    const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" });
+    expect(html).toContain(".catch(()=>{throw new TypeError(t('cs.no_answer'))})");
+    expect(MESSAGES.en["cs.load_failed"] + MESSAGES.nl["cs.load_failed"]).not.toMatch(/fetch/i);
+  });
+});
+
+describe("the way in says only what is open", () => {
+  it("offers the trial only while its switch is on, else the pilot's form; and a Dutch page is one tap away, with the invite kept", async () => {
+    const c = testCloud({ engine: true, tryIt: {} });
+    const page = async () => (await c.fetch(`${ORIGIN}/`)).text();
+    const cfg = (html: string) => JSON.parse(/<meta name="purser-cloud" content="([^"]*)"/.exec(html)![1]!.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as { trial: boolean };
+    try {
+      expect(cfg(await page()).trial, "switches that can't be read are off").toBe(false);
+      await ensureSchema(c.env.sql);
+      expect(cfg(await page()).trial, "a missing switch is off").toBe(false);
+      await c.env.sql.run("INSERT OR REPLACE INTO try_switches (key, value, updated_at) VALUES ('pilot_five', 'on', ?)", [new Date().toISOString()]);
+      expect(cfg(await page()).trial).toBe(true);
+    } finally { c.close(); }
+    expect(SIGNIN_JS).toContain("siLink(si(CFG.trial?'new_a':'new_ask'),TRY_OWN)");
+    expect(SIGNIN_JS).toContain("/business#pilot");
+    expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");
+    expect(SIGNIN_WORDS.nl.lang).toBe("English");
+    expect(SIGNIN_JS).toContain("if(siKeep)history.replaceState(null,'',siKeep);useLanguage(");
+  });
+});
 
 describe("the console page", () => {
   it("is served at / with a fresh nonce on its one script and its one stylesheet, and a strict policy", async () => {
@@ -69,10 +98,12 @@ describe("the console page", () => {
     // Parsing the whole console script takes seconds on a shared runner (3.7 s here): the limit is for that, not a bound.
   }, 30_000);
 
-  it("writes every value from the API as text: innerHTML only ever receives the page's own icons", () => {
+  it("writes every value from the API as text: innerHTML only ever receives the page's own icons and the four providers' marks", () => {
     const js = script(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" }));
     const uses = [...js.matchAll(/\.innerHTML\s*=\s*([^;]+);/g)].map((m) => m[1]!.trim());
-    expect(uses).toEqual(["IC[name]||''"]);
+    expect(uses).toEqual(["IC[name]||''", "SI_MARK[p]"]);
+    // The marks are drawings in the page (cloud/src/consoleSignIn.ts), one per provider this code knows.
+    expect(Object.keys(JSON.parse(/const SI_MARK=(\{[^\n]*\});/.exec(js)![1]!) as object).sort()).toEqual(["apple", "github", "google", "microsoft"]);
     expect(js).not.toMatch(/insertAdjacentHTML|outerHTML\s*=|document\.write|eval\(|new Function/);
   });
 
@@ -88,6 +119,9 @@ describe("the console page", () => {
     expect(f.headers.get("content-type")).toBe("font/woff2");
     expect(Buffer.from(await f.arrayBuffer()).equals(readFileSync("src/ui/inter.woff2"))).toBe(true);
     expect(INTER_WOFF2_SHA256).toBe(createHash("sha256").update(readFileSync("src/ui/inter.woff2")).digest("hex"));
+    // 21 Dec 2026: the full demo's typeface too (the site's own), so /try/full looks the same on this address.
+    const m = await c.fetch(`${ORIGIN}/assets/mona-sans.woff2`);
+    expect(Buffer.from(await m.arrayBuffer()).equals(readFileSync("src/ui/mona-sans.woff2"))).toBe(true);
     expect((await c.fetch(`${ORIGIN}/admin`)).status).toBe(404);
     expect((await c.fetch(`${ORIGIN}/.env`)).status).toBe(404);
     expect((await c.fetch(`${ORIGIN}/`, { method: "POST" })).status).toBe(405);
@@ -114,11 +148,13 @@ describe("the console of a cloud with an engine", () => {
   it("is told so by the page's config, and a cloud with no engine is told it has none", async () => {
     // The script asks /v1/engine only when its config says engine true (test/browser/console.check.ts holds that no
     // such request leaves a page whose config says false).
-    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` });
+    // 21 Dec 2026: which providers sign in, the demo, whether e-mail and push are set up: names and yes or no, never a value.
+    const said = { idps: [], guest: true, trial: false, tells: { email: false, push: false }, site: SITE_ORIGIN };
+    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
     const withEngine = testCloud({ engine: true });
     try {
       const page = await withEngine.fetch(`${ORIGIN}/`);
-      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}` });
+      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, ...said });
       const csp = page.headers.get("content-security-policy")!;
       expect(csp).toBe(consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!));
     } finally { withEngine.close(); }
@@ -153,7 +189,8 @@ describe("the console of a cloud with an engine", () => {
       expect(MESSAGES[lang]["cs.eng.chip"]).toMatch(lang === "en" ? /^Engine: test money$/ : /^Engine: testgeld$/);
       expect(MESSAGES[lang]["cs.eng.chip_title"]).toMatch(lang === "en" ? /stand-in bank.*no real money.*nothing is sent to Airwallex/ : /nagebootste bank.*geen echt geld.*niets naar Airwallex/);
       // The footer on every page says the same once the engine is on (the plain one speaks of the Airwallex sandbox).
-      expect(MESSAGES[lang]["cs.eng.foot"]).toMatch(lang === "en" ? /test money.*stand-in bank.*Nothing is sent to Airwallex/ : /testgeld.*nagebootste bank.*niets naar Airwallex/);
+      // 22 Dec 2026 (the owner): the footer says "Purser's own test bank".
+      expect(MESSAGES[lang]["cs.eng.foot"]).toMatch(lang === "en" ? /test money.*Purser's own test bank.*Nothing is sent to Airwallex/ : /testgeld.*Pursers eigen testbank.*niets naar Airwallex/);
       expect(MESSAGES[lang]["cs.eng.foot"]).not.toMatch(/sandbox/);
     }
     expect(script(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true }))).toContain("t('cs.eng.foot')");
@@ -183,7 +220,7 @@ describe("the console of a cloud with an engine", () => {
   it("carries the proof's words in both languages (paid, booked, archived) and the archive page's, with the stand-in label on the paid block", () => {
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     const js = script(html);
-    const keys = ["cs.eng.proof_h", "cs.eng.paid_h", "cs.eng.paid_line", "cs.eng.test_bank", "cs.eng.paid_fold", "cs.eng.fee", "cs.eng.method", "cs.eng.transfer_ref", "cs.eng.payment_id", "cs.eng.paid_wait",
+    const keys = ["cs.eng.proof_h", "cs.eng.paid_h", "cs.eng.paid_fold", "cs.eng.fee", "cs.eng.method", "cs.eng.transfer_ref", "cs.eng.payment_id", "cs.eng.paid_wait",
       "cs.eng.booked_h", "cs.eng.booked_line", "cs.eng.booked_uneven", "cs.eng.booked_fold", "cs.eng.account", "cs.eng.chain_head", "cs.eng.booked_wait",
       "cs.eng.archived_h", "cs.eng.archived_line", "cs.eng.archived_fold", "cs.eng.archived_wait", "cs.eng.open_archive",
       "cs.eng.archive", "cs.eng.archive_lede", "cs.eng.archive_empty", "cs.eng.archive_pick", "cs.eng.kb"] as const;
@@ -193,8 +230,9 @@ describe("the console of a cloud with an engine", () => {
       expect(js, k).toContain(`t('${k}'`);
     }
     // Wherever money moved: the stand-in bank and test money, on the block itself.
-    expect(MESSAGES.en["cs.eng.test_bank"]).toMatch(/^Stand-in bank, test money$/);
-    expect(MESSAGES.nl["cs.eng.test_bank"]).toMatch(/^Nagebootste bank, testgeld$/);
+    expect(PAYMENT_WORDS.en.pf_bank).toBe("on the stand-in bank, test money");
+    expect(PAYMENT_WORDS.nl.pf_bank).toBe("bij de nagebootste bank, testgeld");
+    expect(PAYMENT_WORDS.en.pf_awx).toMatch(/sandbox, test money$/);
     // The archive's files open in the same sandboxed frame, with bytes the page fetched from the vault route.
     expect(js).toContain("'/v1/engine/vault/file?path='+encodeURIComponent(");
     expect(js).toContain("f.setAttribute('sandbox','allow-scripts')");
@@ -211,7 +249,8 @@ describe("the console of a cloud with an engine", () => {
     // 12 Dec, later (fewer groups, cloud/src/consoleShell.ts NAV_GROUPS): Passports & asks and the Security centre joined
     // the menu, and the pilot report moved into the pilot's own group.
     // 13 Dec 2026 (Max: "Shadow mode nobody will use"): Shadow mode left the menu (Settings links to it).
-    expect(html.match(/data-tab="/g)).toHaveLength(21);
+    // 22 Dec 2026 (governance): Records, the one page for the accountant or auditor (cloud/src/consoleRecords.ts).
+    expect(html.match(/data-tab="/g)).toHaveLength(22);
     // A pilot company's menu is cut to seven pages in the pilot's order (cloud/src/console.ts PILOT_TABS); the others stay
     // in the menu's search (test/cloud-pilot-logic.test.ts).
     expect(html).toContain('<a href="#/exit" data-tab="exit" data-t="cs.nav.exit" hidden>Pilot report</a>');
@@ -283,12 +322,11 @@ describe("the console's language, mark and first run", () => {
   const markup = withoutBlocks(html, ["script", "style"]);
 
   it("paints in English first: the page's language and the menu's words", () => {
-    // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does.
-    expect(html).toContain('<html lang="en" data-theme="dark">'); // dark always since 11 Dec 2026 (the owner)
+    expect(html).toContain('<html lang="en"><head>');
     // 12 Nov: the console's own pages moved to a bar under the site's header (cloud/src/siteHeader.ts): nav.apptabs.
     const nav = /<nav class="apptabs"[^]*?<\/nav>/.exec(markup)![0];
-    // 14 Nov: "Invoices & books" became two tabs, Invoices and Books.
-    for (const w of ["Overview", "Agents", "Invoices", "Books", "Transactions", "Tokenisation", "Settings"]) expect(nav).toContain(`>${w}<`);
+    // 14 Nov: "Invoices & books" became two tabs, Invoices and Books. 21 Dec 2026: Home, Your agents, Payments.
+    for (const w of ["Home", "Your agents", "Invoices", "Books", "Payments", "Tokenisation", "Settings"]) expect(nav).toContain(`>${w}<`);
     expect(nav).not.toMatch(/Overzicht|Facturen|Boekhouding|Instellingen/);
     expect(markup).toContain(MESSAGES.en["cs.foot"]);
   });
@@ -313,20 +351,13 @@ describe("the console's language, mark and first run", () => {
     expect(js).not.toMatch(/ME\.language/);
   });
 
-  it("carries Purser's own mark in the header: the feather, the word Purser and a quieter Cloud, no letter P", () => {
-    const brand = /<a class="brand"[^]*?<\/a>/.exec(markup)![0];
-    expect(brand).not.toMatch(/<span class="mk">P<\/span>/);
-    expect(brand).toMatch(/<span class="mk"><svg [^>]*aria-hidden="true">/);
-    // 12 Nov (owner): the site's own brand (src/redesign/ui.ts header), not a lockup of the console's: its feather, its
-    // word Purser. Since the review of 13 Nov the console marks no menu item ("More" was marked on every page): "Purser
-    // Cloud" under the site's "More" leads here, unmarked.
-    expect(brand).toContain(icon("feather", 17));
-    expect(brand).toMatch(/<span class="nm">Purser<\/span><\/a>/);
-    // 21 Nov (owner: "simple and tight"): Purser Cloud is the menu's "Cloud" tab, here its own address; the console
-    // still marks no item (cloud-review, 13 Nov).
-    expect(markup).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
-    expect(markup).not.toContain('<summary class="on">More</summary>');
-    expect(svg("feather", 17)).toContain("<path");
+  // 21 Dec 2026 (the owner's design): the portal has its own frame; the site's header is not in it.
+  it("carries Purser Cloud's own mark above the menu, no letter P, and leads back to Home", () => {
+    const brand = /<a class="abrand"[^]*?<\/a>/.exec(markup)![0];
+    expect(brand).toContain('href="#/overview" aria-label="Purser Cloud"');
+    expect(brand).toMatch(/<span class="mk"><svg /);
+    expect(brand).not.toMatch(/>P</);
+    expect(markup).not.toContain('<header class="top">');
     // Inline, through the page's own icons: the policy stays what it was.
     expect(consoleCsp("N")).toBe("default-src 'none'; script-src 'nonce-N' 'self'; style-src 'nonce-N'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default");
   });
@@ -352,9 +383,9 @@ describe("the console's language, mark and first run", () => {
       expect(MESSAGES[lang][k].split(/\s+/).length, `${lang} ${k}`).toBeLessThanOrEqual(12);
       expect(MESSAGES[lang][k].match(/[.!?](\s|$)/g) ?? [], `${lang} ${k}`).toHaveLength(1);
     }
-    // Test money only; the cloud pays nothing on its own; the CFO approves.
-    expect(MESSAGES.en["cs.setup_lede"]).toMatch(/Test money only.*pays nothing.*CFO approves/);
-    expect(MESSAGES.nl["cs.setup_lede"]).toMatch(/Alleen testgeld.*betaalt niets.*CFO keurt/);
+    // Test money only; nothing is paid without the person's own signature (a small firm has no CFO, 22 Dec 2026).
+    expect(MESSAGES.en["cs.setup_lede"]).toMatch(/Test money only.*nothing is paid without your signature/);
+    expect(MESSAGES.nl["cs.setup_lede"]).toMatch(/Alleen testgeld.*niets wordt betaald zonder jouw handtekening/);
     expect(MESSAGES.en["cs.connect_runner"]).toMatch(/only after the CFO's Face ID/);
     expect(MESSAGES.nl["cs.connect_runner"]).toMatch(/pas na de Face ID van de CFO/);
   });

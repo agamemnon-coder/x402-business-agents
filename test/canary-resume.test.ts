@@ -15,6 +15,7 @@ import { execute } from "../src/executors/index.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { CANARY_TRIPPED, documentOf, tripCanary } from "../src/policy/canary.js";
 import { chaos, resumeInterrupted } from "../src/policy/saga.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -192,7 +193,7 @@ describe("a supplier payment on a resume (src/executors/supplierPayment.ts)", ()
     let image: DB | null = null;
     w.awx.createPayoutTransfer = async (t) => {
       if (when === "after") await create(t);
-      image = imageOf(w.db);
+      image = permitTypedApprovals(imageOf(w.db)); // as the world's own in-memory ledger (test/support/supplierWorld.ts)
       throw new Error("killed");
     };
     await expect(executeSupplierPayment(w.db, w.awx, null, proposalId)).rejects.toThrow(/killed/);

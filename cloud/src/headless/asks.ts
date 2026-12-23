@@ -13,6 +13,7 @@ import { ASK_KINDS, ASK_SOURCES, askTermsSha256, parseTerms, type AskKind, type 
 import { withinRate, type Caller } from "../auth.js";
 import type { EngineApi } from "../engine/api.js";
 import type { Sql } from "../store.js";
+import { requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { TenantDb } from "../tenant.js";
 
 /** How long an ask waits for the CFO before it lapses (nothing happens when it does). */
@@ -50,8 +51,15 @@ export function askView(r: AskRow, origin: string, now: Date) {
 export const proposerOf = (caller: Caller | null, channel?: string): string => (caller ? `${caller.kind}:${caller.principal}` : `channel:${channel ?? "unknown"}`).slice(0, 120);
 
 /**
+ * Whether an ask brings in what an invoice of the company's own says: its extracted terms, a merchant's checkout, or a
+ * new supplier with its bank account. A payment by the id of an invoice already here, a limit, a rule and the stop do not.
+ */
+export const bringsOwnInvoice = (kind: AskKind, terms: Record<string, unknown>): boolean => kind === "supplier" || (kind === "payment" && typeof terms.invoice_id !== "string");
+
+/**
  * A new ask: its terms parsed for its kind, hashed, stored waiting with its expiry; nothing else. Rate-limited per
- * proposer and per company (429, nothing written). The answer carries the signing link and says nothing executed.
+ * proposer and per company (429, nothing written). Terms from the company's own invoice are a way in like an upload: 403
+ * (PilotRefused) until its agreement is recorded (../pilotAgreement.ts). The answer carries the signing link and says nothing executed.
  */
 export async function createAsk(sql: Sql, a: { tenantId: string; kind: AskKind; terms: unknown; source: AskSource; by: string; now: Date; origin: string }) {
   if (!(ASK_KINDS as readonly string[]).includes(a.kind)) throw new HeadlessRefused(400, "bad_kind", `an ask is one of ${ASK_KINDS.join(", ")}`);
@@ -60,6 +68,7 @@ export async function createAsk(sql: Sql, a: { tenantId: string; kind: AskKind; 
   try { terms = parseTerms(a.kind, a.terms); } catch (e) { throw new HeadlessRefused(400, "invalid_terms", e instanceof Error ? e.message : "the terms do not fit"); }
   if (!(await withinRate(sql, `headless:${a.tenantId}:${a.by}`, a.now, { windowSec: 60, max: ASKS_PER_MINUTE }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_MINUTE} asks a minute from one key or channel; nothing was proposed`);
   if (!(await withinRate(sql, `headless-co:${a.tenantId}`, a.now, { windowSec: 3600, max: ASKS_PER_HOUR_PER_COMPANY }))) throw new HeadlessRefused(429, "rate_limited", `at most ${ASKS_PER_HOUR_PER_COMPANY} asks an hour for one company; nothing was proposed`);
+  if (bringsOwnInvoice(a.kind, terms)) await requireOwnInvoicesOpen(sql, a.tenantId, a.now);
   const db = new TenantDb(sql, a.tenantId);
   const row: AskRow = {
     id: `hk_${randomBytes(16).toString("hex")}`, kind: a.kind, source: a.source, terms_json: JSON.stringify(terms), terms_sha256: askTermsSha256(a.kind, terms), status: "waiting",
@@ -120,15 +129,11 @@ export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: 
     const inv = await e.invoice(terms.invoice_id as string);
     if (!inv) no("no_invoice", "no such invoice in this company's engine");
     await f.beforePay([inv!.total]);
-    const out = await e.propose(terms.invoice_id as string);
+    // An AI's ask is outside (claims review, 22 Dec 2026): filed for the CFO's Face ID, never paid alone, whatever the
+    // limit; the ask's id is recorded as who asked.
+    const out = await e.propose(terms.invoice_id as string, { channel: "ask", key_id: id });
     if (!out.ok) no("engine_refused", `the engine did not file it: ${out.reason}`);
     proposal = out.ok ? out.proposal : null;
-    // Within a limit the CFO signed earlier with the passkey (ap.alone_eur), the engine pays alone, as the console's Pay
-    // does; that is the CFO's own signed policy, never the ask's. Recorded as filed and said so.
-    if (out.ok && out.alone) {
-      await db.change(db.update("headless_asks", { id, status: "waiting" }, { status: "filed", filed_by: who.user, filed_at: now.toISOString(), engine_proposal_id: out.proposal.id }));
-      return { ask: askView({ ...r, status: "filed", filed_by: who.user, filed_at: now.toISOString(), engine_proposal_id: out.proposal.id }, origin, now), proposal: { id: out.proposal.id, status: out.proposal.status, terms_sha256: out.proposal.terms_sha256 }, alone: out.alone, note: "within the limit to pay alone the CFO signed earlier with the passkey; test money only" };
-    }
   } else if (r.kind === "pause_agent") {
     if (terms.agent !== "all") no("one_agent", "the cloud engine stops all agents at once (the emergency stop); one agent's pause is set in the console's agent settings");
     const out = await e.emergencyStop(true, f.displayName, who.user);

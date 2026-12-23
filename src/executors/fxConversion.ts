@@ -24,6 +24,7 @@ import { stopped } from "../policy/velocity.js";
 import { freeCents } from "../payouts/plan.js";
 import type { FxConversionTerms } from "../treasury/advisor.js";
 import { slippageProblem } from "../treasury/fxCore.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { exponentProblem } from "../lib/currencyExponent.js";
 
 type Rail = Pick<PayoutRail, "balancesAll" | "createQuoteAny" | "createConversionAny" | "findConversionByRequestId">;
@@ -60,7 +61,7 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
     if (!conv) {
       const max = toCents(t.sell_max);
       // Judged and held under the payout lock: what other executing payments hold counts, and this one's maximum is held.
-      const floorWhy = await exclusive(async (): Promise<string | null> => {
+      const floorWhy = await exclusive(db, async (): Promise<string | null> => {
         const fresh = await rail.balancesAll();
         const free = freeCents(db, fresh, t.sell_currency, undefined, proposalId);
         if (free - max < 0) return `${t.sell_currency} ${fromCents(Math.max(0, fresh[t.sell_currency]?.availableCents ?? 0))} available, ${fromCents(Math.max(0, free))} free above its floor, commitments and payments under way: selling up to ${t.sell_max} would take it under its floor; a new proposal is needed`;
@@ -74,7 +75,7 @@ export async function executeFxConversion(db: DB, rail: Rail, proposalId: string
       db.prepare("INSERT OR IGNORE INTO fx_quotes (quote_id, pair, buy_amount, sell_amount, client_rate, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(q.quoteId, `${t.sell_currency}/${t.buy_currency}`, fromCents(q.buyAmountCents), fromCents(q.sellAmountCents), q.clientRate, q.validFrom, q.validTo);
       // Nothing converted yet: a hold set since the execution began (the stop, a pause, a revocation) stops the create.
-      const held = fxHoldReason(db, t, now());
+      const held = fxHoldReason(db, t, now()) ?? signerStopped(db, proposalId);
       if (held) {
         audit(db, "awx-executor", "fx.held_before_create", t.conversion_request_id, { proposal_id: proposalId, reason: held, quote_id: q.quoteId, approval_sha256: sha, test_money: true }, now());
         throw new Error(held);

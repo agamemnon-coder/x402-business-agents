@@ -11,7 +11,7 @@
 //   GET  /v1/engine/export.pdf      the same records as an A4 PDF a person reads (14 Nov, owner)
 // Only the engine's interface is imported (types): nothing of the engine reaches the Worker's bundle through this file.
 import { z } from "zod";
-import { AuthError, bump } from "../auth.js";
+import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import type { Sql } from "../store.js";
 import { BadRequest } from "../read.js";
@@ -22,6 +22,7 @@ import { noteReader } from "./metrics.js";
 import { stageFiled, stagePay } from "./stage.js";
 import { normaliseAmount } from "./amount.js";
 import { isTryTenant, TryRefused } from "./start.js";
+import { notePilotPay } from "./pilotFive.js";
 
 /** What these routes need of the request's context beyond the engine's: the cloud's database and the request's time. */
 export interface TryEngineCtx extends EngineCtx { env: EngineCtx["env"] & { sql: Sql }; now: Date }
@@ -78,6 +79,9 @@ const field = (max: number) => z.string().max(max);
 const Compose = z.object({ supplier_key: field(40), invoice_no: field(64), amount: field(32), issue_date: field(32), due_date: field(32), iban: field(64),
   payee_name: z.string().max(120).optional(), currency: z.string().max(8).optional(), note: z.string().max(400).optional() }).strict();
 
+/** The invoices the page showed beside the held one: only these pairs are cleared (src/ap/inbox.ts clearPossibleDuplicate). */
+const Clear = z.object({ twins: z.array(field(40)).min(1).max(500) }).strict();
+
 /** This block's routes, by method and path (the engine's own block is cloud/src/engine/routes.ts). */
 export const TRY_ENGINE_ROUTES = ["GET /v1/engine/samples", "POST /v1/engine/samples/{key}", "GET /v1/engine/suppliers", "POST /v1/engine/compose",
   "GET /v1/engine/proposals/{id}/terms", "POST /v1/engine/proposals/{id}/pay", "POST /v1/engine/proposals/{id}/payout/simulate", "GET /v1/engine/export", "GET /v1/engine/export.pdf",
@@ -85,7 +89,7 @@ export const TRY_ENGINE_ROUTES = ["GET /v1/engine/samples", "POST /v1/engine/sam
 
 const Pay = z.object({ terms: z.record(z.string(), z.unknown()), credential: z.record(z.string(), z.unknown()), pq: z.record(z.string(), z.unknown()).optional() }).strict();
 
-export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
+export function tryEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, "legalHold">): EngineRoute<C>[] {
   const { json, err } = kit;
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
@@ -98,16 +102,24 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       await counted(c, out);
       return out ? json(200, out) : err(404, "no such sample");
     }) },
-    { method: "POST", path: "/v1/engine/invoices/{id}/clear", summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path (kept per pair and in the audit log), then checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 409 with the engine's reason for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/invoices/{id}/clear", summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path: { twins } names the invoices the page showed beside it (each finding's twin_of), one clearing answers for all of them, kept per pair and in the audit log, and a pair not named stays held; then it is checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 400 without { twins }; 409 with the engine's reason when it does not wait on one of them, or for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected).", need: "admin", run: on(async (c, e) => {
       if (!c.caller!.tenantId.startsWith("t_try_")) return err(404, "only a test company of the hands-on demo");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
-      const out = await e.clearHold(c.params[0]!);
+      const b = await kit.body(c, Clear, 32_000);
+      const out = await e.clearHold(c.params[0]!, b.twins);
       return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/reject", summary: "Reject a held invoice (a test company of the hands-on demo only): the inbox's own rejection, its reason kept; nothing is paid. Answers { invoice }; 409 with the engine's reason when it cannot be rejected (paid, or waiting for the passkey).", need: "approve", run: on(async (c, e) => {
       if (!c.caller!.tenantId.startsWith("t_try_")) return err(404, "only a test company of the hands-on demo");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
-      const out = await e.rejectHold(c.params[0]!);
+      // Optional: { credential }, the demo passkey over the challenge a first press answered with (code passkey_needed),
+      // when another supplier's invoice names this one as a possible copy (round 7).
+      const raw = (await c.req.text()).slice(0, 16_001);
+      if (raw.length > 16_000) return err(413, "the body is too large");
+      let credential: unknown;
+      try { credential = raw.trim() ? (JSON.parse(raw) as { credential?: unknown }).credential : undefined; } catch { return err(400, "the body is not JSON"); }
+      const out = await e.rejectHold(c.params[0]!, credential);
+      if (!out.ok && out.code === "passkey_needed") return json(409, { error: out.reason, code: out.code, challenge: out.challenge });
       return out.ok ? json(200, { invoice: out.invoice }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/suppliers", summary: "The suppliers the company has on file, as the engine's seed recorded them: { items: [{ key, name, iban, bic }] }. Their IBANs are published test IBANs, not anyone's account.", need: "read", run: on(async (_c, e) => json(200, { items: await e.suppliers() })) },
@@ -122,8 +134,9 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       if ("refused" in out) return json(400, { error: out.refused.message, code: `invalid_${out.refused.field}`, message: out.refused.message, field: out.refused.field });
       return json(200, out);
     }) },
-    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold.", need: "read", run: on(async (c, e) => {
+    { method: "GET", path: "/v1/engine/proposals/{id}/terms", summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number.", need: "read", run: on(async (c, e) => {
       const t = await e.terms(c.params[0]!);
+      if (t) ownAccountGate(c.caller!, String(t.terms.kind));
       return t ? json(200, t) : err(404, "no proposal");
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/pay", summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit.", need: "approve", run: on(async (c, e) => {
@@ -137,6 +150,8 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       const out = await e.paySigned(c.params[0]!, b.terms, b.credential, b.pq);
       await tallyPay(c.env.sql, out, c.now);
       await stagePay(c.env.sql, c.caller!.tenantId, b.terms, out, c.now);
+      // The trial's report (./pilotFive.ts): its test copy's first refused change, and its signed payment.
+      await notePilotPay(c.env.sql, c.caller!.tenantId, c.params[0]!, out, c.now, b.pq !== undefined, async () => ({ signed: (await e.terms(c.params[0]!))?.terms.amount, sent: b.terms.amount }));
       if (!out) return err(404, "no proposal");
       if ("bad" in out) return json(400, { error: out.bad, code: "bad_terms", message: out.bad });
       return json(200, { ...out, sandbox_calls: await sandboxCalls(c.env.sql, c.caller!.tenantId, c.params[0]!, since), request_id: `req_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}` });

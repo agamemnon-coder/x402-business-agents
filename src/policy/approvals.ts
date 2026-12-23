@@ -11,6 +11,7 @@ import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
 import { loosens } from "./loosens.js";
 import type { DB } from "../db/open.js";
+import { correctedStop } from "../lib/correctionFields.js";
 import { prefixMatches, rejectionSha256, termsHash, type Terms } from "../lib/terms.js";
 import { fourEyes } from "./fourEyes.js";
 import { proposerOf, sodChanges, sodThreshold } from "./policySod.js";
@@ -28,14 +29,15 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
-import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
-import { notaryRefusal } from "../notary/guard.js";
+import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
+import { typedApprovalRefusal } from "./typedApproval.js";
+import { notaryRefusalDetail } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { accountOf, sameSigner } from "./samePeople.js";
-import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
+import { atOnceToRecord, CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
@@ -45,7 +47,10 @@ import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine
 import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
 import { coolingRefusal } from "./payeeCooling.js";
 import { callbackRefusal } from "./callbackVerify.js";
-import { VOP_HELD, vopHold } from "./vop.js";
+import { VOP_HELD, vopHold, vopRefusal } from "./vop.js";
+import { cloneHoldRefusal } from "./cloneHold.js";
+import { CLONE_LOOKUP_ONLY, invoiceRefusal } from "./letGo.js";
+import { directDebitRefusal, everCollected } from "./debitHold.js";
 import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
@@ -164,8 +169,13 @@ export function createProposal(
   }).immediate();
 }
 
+/** Whether its time ran out at `now`: compared as instants, not strings ("…00Z" and "…00.000Z" are the same moment). */
+const timeIsUp = (p: Pick<ProposalRow, "expires_at">, now: Date): boolean => !(Date.parse(p.expires_at) > now.getTime());
+/** The same rule for a reader that only asks (src/ap/correct.ts): expireDue marks it the next time it runs. Never earlier than the verified floor. */
+export const pastExpiry = (db: DB, p: Pick<ProposalRow, "expires_at">, local: Date): boolean => timeIsUp(p, secureTimes(db, local).expiry);
+
 function expireIfDue(db: DB, p: ProposalRow, now: Date): boolean {
-  if (Date.parse(p.expires_at) > now.getTime()) return false;
+  if (!timeIsUp(p, now)) return false;
   if (p.status === "PENDING_APPROVAL" || p.status === "APPROVED" || p.status === "FAILED") {
     transition(db, p.proposal_id, p.status, "EXPIRED");
     audit(db, "system", "proposal.expired", p.proposal_id, { expires_at: p.expires_at }, now);
@@ -208,19 +218,24 @@ export interface DecideArgs {
 }
 
 /**
- * The approver types the first 8 hex characters of the hash they saw, or (method passkey) their passkey signed
- * the full hash (or, to reject, the rejection hash derived from it). A wrong prefix or a signature over other
- * terms records nothing.
+ * A person's decision. To approve, their passkey signed the full hash of the exact terms (method passkey), and nothing
+ * else approves: no typed hash prefix, with a passkey enrolled or without one (./typedApproval.ts). To reject, a passkey
+ * signs the rejection hash derived from it, or the person types the first 8 hex characters of the hash they saw. A wrong
+ * prefix or a signature over other terms records nothing. What Purser's code pays alone within the CFO's signed limit is
+ * another decision (approveWithinLimit).
  */
 export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStatus {
   if (args.method === "passkey") {
     if (!args.signedSha256) throw new Error("a passkey decision needs the signed hash");
     if (!args.passkey) throw new Error("a passkey decision needs the signing credential");
   }
-  // Once a passkey is enrolled it is the only way to approve: a typed hash prefix is not a secret (the relay shows
-  // every pending hash), so the CLI and the local page may still reject, never approve (security review H1).
-  if (args.decision === "APPROVED" && args.method !== "passkey" && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE'").get()) {
-    throw new Error("a passkey is enrolled: approve with it (Face ID on the phone); a typed hash prefix can only reject");
+  // A passkey is the only way to approve: a typed hash prefix is not a secret (the relay shows every pending hash), so the
+  // CLI and the local page may still reject, never approve (security review H1; since 22 December also while no passkey is
+  // enrolled, so a ledger without one, or with its passkey rows deleted, approves nothing).
+  if (args.decision === "APPROVED" && args.method !== "passkey") {
+    if (db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE'").get()) throw new Error("a passkey is enrolled: approve with it (Face ID on the phone); a typed hash prefix can only reject");
+    const typed = typedApprovalRefusal(db);
+    if (typed) throw new Error(typed);
   }
   const passkey = args.passkey && { credential_id: args.passkey.credentialId, assertion_sha256: args.passkey.assertionSha256 };
   return db.transaction((): ProposalStatus => {
@@ -254,6 +269,8 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const alternative = args.decision === "APPROVED" ? approvedAlternative(db, p) : null;
     if (alternative) throw new Error(`another option, ${alternative}, was already approved`);
     let approver = args.approver;
+    // Whose signature a first of two is: the passkey's, also when the person's security key signed last.
+    let signer = passkey;
     const factor = args.passkey?.factor ?? "passkey";
     // A high-risk payment (src/policy/secondKey.ts, off until the CFO switches a trigger on): the same person signs its
     // exact terms with two different keys, their passkey and a security key. With one of them it keeps waiting. A
@@ -261,13 +278,15 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const highRisk = args.decision === "APPROVED" ? secondKeyReasons(db, p, now) : [];
     if (highRisk.length) {
       if (args.method !== "passkey" || !passkey) throw new Error(`${p.proposal_id} is high-risk (${highRisk.join("; ")}): it needs your Face ID and your security key`);
-      const person = personName(args.approver);
-      const both = recordFactor(db, { proposalId: p.proposal_id, termsSha256: p.terms_sha256, person, credentialId: passkey.credential_id, factor, assertionSha256: passkey.assertion_sha256 }, now);
+      const who = personName(args.approver);
+      const both = recordFactor(db, { proposalId: p.proposal_id, termsSha256: p.terms_sha256, person: who, credentialId: passkey.credential_id, factor, assertionSha256: passkey.assertion_sha256 }, now);
       if (!both) {
-        audit(db, "human", "proposal.factor_signed", p.proposal_id, { terms_sha256: p.terms_sha256, approver: args.approver, person, factor, high_risk: highRisk, of: "1 of 2 keys", passkey }, now);
+        audit(db, "human", "proposal.factor_signed", p.proposal_id, { terms_sha256: p.terms_sha256, approver: args.approver, person: who, factor, high_risk: highRisk, of: "1 of 2 keys", passkey }, now);
         return "PENDING_APPROVAL";
       }
-      approver = `${person} (passkey and security key)`;
+      signer = both;
+      const label = (db.prepare("SELECT label FROM passkeys WHERE credential_id = ?").get(both.credential_id) as { label: string }).label;
+      approver = `${personName(label)} (passkey and security key)`;
     } else if (args.decision === "APPROVED" && factor === "security_key") {
       throw new Error(`${p.proposal_id} is not high-risk: a security key alone never approves; approve with your passkey (Face ID)`);
     }
@@ -291,18 +310,18 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     if (args.decision === "APPROVED" && fourEyes(db, p, undefined, now)) {
       // E1, four eyes: two different people, each with their own passkey, and never the one who proposed it. The
       // first signature is kept and the proposal waits; the second approves. One person's rejection stops it.
-      if (args.method !== "passkey" || !passkey) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
+      if (args.method !== "passkey" || !passkey || !signer) throw new Error(`${p.proposal_id} needs the passkeys of two different people (${rule})`);
       const person = personName(approver);
       if (samePerson(person, p.created_by)) throw new Error(`${person} proposed ${p.proposal_id}, so ${person} cannot approve it (${rule})`);
       const signed = db.prepare("SELECT credential_id, person, approver FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string; person: string; approver: string }[]; // only a first signature over these exact terms counts: one made before the stored terms changed signed other terms (zero-trust matrix, 12 November)
       // Different people on both signals (./samePeople.ts): the same account (Purser Cloud's engine_passkey_people) OR
       // the same name is one person. One person's second key, however it is labelled, is the same person; two accounts
       // under one name are one person too, as the execution guard counts them.
-      const me = { name: person, account: accountOf(db, passkey.credential_id) };
+      const me = { name: person, account: accountOf(db, signer.credential_id) };
       const same = signed.find((x) => sameSigner({ name: x.person, account: accountOf(db, x.credential_id) }, me));
       if (same) throw new Error(`${samePerson(same.person, person) ? person : `${person} (the same account as ${same.person})`} already approved ${p.proposal_id}; a second person must approve it with their own passkey${sodWhy ? ` (${rule})` : ""}`);
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(p.proposal_id, passkey.credential_id, person, approver, p.terms_sha256, passkey.assertion_sha256, now.toISOString());
+        .run(p.proposal_id, signer.credential_id, person, approver, p.terms_sha256, signer.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
         audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
         return "PENDING_APPROVAL";
@@ -319,8 +338,11 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // 30 Nov (layer 4): the CFO's cancel window, when set, is recorded in the approval's own audit row (hash-chained), so
     // the execution guard reads it from there and a policy or approval row changed afterwards does not shorten it.
     const window = args.decision === "APPROVED" ? windowToRecord(db, p.kind, args.method, now) : null;
+    // 22 Dec: a practice payment of an invoice Purser made, on the simulated bank, does not wait that window
+    // (./practiceNow.ts): recorded beside it, and asked again from the rows each time the window is read.
+    const atOnce = atOnceToRecord(db, p.proposal_id, args.method, window, now);
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();
@@ -341,9 +363,9 @@ export { POLICY_METHOD, WITHIN_LIMIT };
  * (src/ap/pay.ts payAlone); this is the last check, on the terms that will run. The approval is recorded as the policy's
  * (method "policy", approver "Purser's code"), the executor runs it like any approved payment, and every money step
  * records code's rule as its origin (src/executors/index.ts approvalOrigin). Governance (26 Nov): a task mandate or task
- * token (src/policy/aloneGate.ts; `invoice.issueDate` is the inbox's own reading) and the anomaly hold can refuse too.
+ * token (src/policy/aloneGate.ts; `invoice.issueDate` is the date Purser's own parser read, `alsoRead` what a model read) and the anomaly hold can refuse too.
  */
-export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
+export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { currency: string; amount: string }; rule: string; agent: string; invoice?: { issueDate?: string | null; alsoRead?: readonly (string | null)[] }; taskToken?: string }, now = new Date()): { ok: true } | WithinLimitRefusal {
   return db.transaction((): { ok: true } | WithinLimitRefusal => {
     const no = (reason: string, code?: WithinLimitRefusal["code"]): WithinLimitRefusal => ({ ok: false as const, reason, ...(code ? { code } : {}) });
     const p = get(db, args.proposalId);
@@ -354,11 +376,22 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     let same: boolean;
     try { same = terms.kind === p.kind && termsHash(terms as Terms) === p.terms_sha256; } catch { same = false; }
     if (!same) return no(`${p.proposal_id}'s stored terms are not the ones filed`);
+    // 22 Dec 2026: an invoice a person corrected, from the terms themselves: whoever asks, the CFO signs it.
+    const corrected = correctedStop(terms);
+    if (corrected) return no(`${p.proposal_id}: ${corrected}`);
     // The canary tripwire (src/policy/canary.ts), again on the stored terms and on their document (a trip recorded after
     // the proposal was filed holds it too): never approved alone, recorded with the refusal.
     const canary = canaryHold(db, terms);
     if (canary) return no(`${p.proposal_id}: ${canary.hit ? recordCanaryTrip(db, { agent: args.agent, where: "approve_alone", documentSha256: canary.doc, hit: canary.hit, subject: p.proposal_id }, now) : canary.words}`, "canary");
     if (BATCHABLE.has(p.kind) && openBatchOf(db, p.proposal_id)) return no(`${p.proposal_id} is in a batch: the CFO signs the batch`);
+    // Round 7: an invoice held as a possible clone of another supplier's is never approved by code (src/policy/cloneHold.ts).
+    const clone = cloneHoldRefusal(db, p.proposal_id);
+    if (clone) return no(`${p.proposal_id}: ${clone}`, "clone");
+    // 22 Dec 2026: a bill the supplier collects itself is never approved by code (src/policy/debitHold.ts).
+    const debit = directDebitRefusal(db, p.proposal_id);
+    if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
+    // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
+    if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's
@@ -379,7 +412,7 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const highRisk = secondKeyReasons(db, p, now);
     if (highRisk.length) return no(`${p.proposal_id} is high-risk (${highRisk.join("; ")}): the CFO signs it with two keys`);
     // The task token (agent and task from the token) and the agent's task mandates; each refusal is recorded there.
-    const scope = aloneGate().check(db, p, terms, { agent: args.agent, issueDate: args.invoice?.issueDate ?? null, ...(args.taskToken !== undefined ? { taskToken: args.taskToken } : {}) }, now);
+    const scope = aloneGate().check(db, p, terms, { agent: args.agent, issueDate: args.invoice?.issueDate ?? null, alsoRead: args.invoice?.alsoRead ?? [], ...(args.taskToken !== undefined ? { taskToken: args.taskToken } : {}) }, now);
     if (!scope.ok) return no(`${p.proposal_id}: ${scope.reason}`, scope.code);
     // 27 Nov (red team, runner finding 1): one bill cut into parts under the limit is no payment within it. This payment
     // and every one approved alone to the same payee within the split window, on Purser's own clock (when code approved
@@ -422,6 +455,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
       return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
     }
+    // Sentinel Guard (src/policy/guardHold.ts): a held payment, or one to a payee it froze, is never approved by code.
+    const guarded = guardHoldRefusal(db, p.proposal_id, terms);
+    if (guarded) return no(`${p.proposal_id}: ${guarded}`, "guard");
     // Sanctions screening (src/compliance/sanctions/gate.ts): a payee close to a listed name, or a stale list where the
     // CFO policy holds every payment then (sanctions.stale_hold "all"), is never paid alone: a person decides.
     const sanctioned = sanctionsWithinLimitHold(db, p, now);
@@ -487,7 +523,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "sanctions" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" | "guard" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -679,7 +715,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
   // so the CFO sees it blocked and /health raises approved_blocked, instead of it waiting silently until it expires.
   // Nothing is recorded for a failed run's retry or a restart's resume (not APPROVED), nor for the hub gate (a wait).
-  let run: { terms: T } | { unsigned: string };
+  let run: { terms: T } | { unsigned: string; check: string };
   try {
     run = guard();
   } catch (e) {
@@ -689,13 +725,13 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     throw e;
   }
   if ("unsigned" in run) {
-    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now);
+    recordBlocked(db, proposalId, unsignedRefusal(run.unsigned), now, run.check);
     throw new Error(unsignedRefusal(run.unsigned));
   }
   return run.terms;
 
-  function guard(): { terms: T } | { unsigned: string } {
-    return db.transaction((): { terms: T } | { unsigned: string } => {
+  function guard(): { terms: T } | { unsigned: string; check: string } {
+    return db.transaction((): { terms: T } | { unsigned: string; check: string } => {
       const p = get(db, proposalId);
       // A restart resumes an action a crash left EXECUTING: same hash checks and preconditions, no new transition.
       const resume = p.status === "EXECUTING" && resuming.has(db, proposalId);
@@ -706,6 +742,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
       const recomputed = termsHash(terms);
       if (!approval || approval.decision !== "APPROVED") throw new Error(`${proposalId} has no approval`);
       if (recomputed !== p.terms_sha256 || recomputed !== approval.approved_sha256) throw new Error(`${proposalId}: terms do not match the approved hash ${approval.approved_sha256}`);
+      if (resume) {
+        const why = resumeRefusal(db, proposalId);
+        if (why) throw new Error(unsignedRefusal(why));
+      }
       if (!resume) {
         // 20 Nov (security review, finding 1): the approval row is not enough, since it lives in the same database as the
         // terms. The stored passkey signatures behind it must verify, here, over these exact terms (or, for a payment code
@@ -713,10 +753,14 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // refusal is recorded and committed, as a ledger-tamper refusal is, and nothing moves to EXECUTING.
         // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
         // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
-        const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
+        const sig = approvalSignatureRefusal(db, proposalId);
+        const notary = sig ? null : notaryRefusalDetail(db, proposalId, now);
+        const unsigned = sig ?? notary?.reason ?? null;
         if (unsigned) {
-          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed }, now);
-          return { unsigned };
+          // Its check code says which (src/policy/blocked.ts): a missing or bad approval signature, or notaries that did not
+          // co-sign (an outage looks the same), so Sentinel Guard does not read a notary outage as tampering.
+          audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed, check: sig ? "unsigned" : notary!.check }, now);
+          return { unsigned, check: sig ? "unsigned" : notary!.check };
         }
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
@@ -749,6 +793,21 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // denial on its known contact stands.
         const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
         if (callback) throw new Error(`${proposalId}: ${callback}`);
+        // Round 7 (docs/security/fraud-defense.md): with payee.vop on, an account whose latest Verification of Payee
+        // answer is a no match is paid nothing, signed or not (src/policy/vop.ts vopRefusal); a newer match lifts it.
+        const vop = vopRefusal(db, terms as unknown as Record<string, unknown>);
+        if (vop) throw new Error(`${proposalId}: ${vop}`);
+        // Round 7 (second review B3): an invoice this pays that another supplier's invoice copies (the same number and
+        // total) is paid nothing, signed or not, until a person decides (src/policy/cloneHold.ts); nor is one that was
+        // rejected or given back since it was signed, or that its supplier collects itself (src/policy/letGo.ts, 22 Dec). A FAILED re-run that may have reached
+        // the bank is let through to look up and adopt only, as for sanctions above: the executors ask the same again
+        // right before every create and send nothing. A batch has no such ask of its own here, so it stays refused.
+        const held = invoiceRefusal(db, proposalId);
+        if (held) {
+          const lookup = p.status === "FAILED" && CANARY_CHECKED_AT_CREATE.has(String(terms.kind)) && typeof (terms as { transfer_request_id?: unknown }).transfer_request_id === "string" && outsideRecord(db, proposalId);
+          if (!lookup) throw new Error(`${proposalId}: ${held}`);
+          audit(db, "system", CLONE_LOOKUP_ONLY, proposalId, { where: "before execution", reason: `a re-run after an ambiguous answer: lookup and adoption only, no new send (${held})`.slice(0, 300) }, now);
+        }
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
@@ -810,7 +869,7 @@ function secureTimeExempt(db: DB, p: ProposalRow): boolean {
   return a?.method === "passkey";
 }
 
-function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
+export function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
   let inTerms: unknown;
   try { inTerms = (JSON.parse(p.terms_json) as { expires_at?: unknown }).expires_at; } catch { return p.expires_at; }
   return typeof inTerms === "string" && Date.parse(inTerms) < Date.parse(p.expires_at) ? inTerms : p.expires_at;
@@ -867,7 +926,8 @@ export function closeBlocked(db: DB, proposalId: string, typedPrefix: string, pe
 /**
  * The CFO cancels an approved payment before it runs (30 Nov, layer 4: in its cancel window, src/policy/cooldown.ts,
  * after the confirmation on another channel showed terms they did not mean). Only a payment still APPROVED (not begun);
- * a batch with its approved lines, and a line of a signed batch only with its batch. Closed for good (NEEDS_REAPPROVAL:
+ * a batch with its approved lines, and a line of a signed batch only with its batch, or alone once that batch ran and
+ * left it unpaid (FAILED: nothing runs the line by itself any more). Closed for good (NEEDS_REAPPROVAL:
  * a new proposal and a new signature are needed), and audited as proposal.cancelled with who and how. The caller has
  * authenticated the CFO (a passkey session in Purser Cloud, or the person at the runner); `how` says which. Once only:
  * the same cancel again refuses, as the proposal is no longer approved.
@@ -881,7 +941,7 @@ export function cancelApproved(db: DB, proposalId: string, who: { by: string; ho
     try { kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind ?? p.kind); } catch { /* the column's kind */ }
     if (!COOLDOWN_KINDS.has(kind)) return { ok: false, reason: `${proposalId} is a ${kind}: only a payment is cancelled this way; nothing changed` };
     const batch = signedBatchOf(db, proposalId);
-    if (batch) return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
+    if (batch && get(db, batch).status !== "FAILED") return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
     const w = cancelWindowOf(db, proposalId);
     const lines = kind === BATCH_KIND
       ? (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals p ON p.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND p.status = 'APPROVED' ORDER BY bl.position").all(proposalId) as { proposal_id: string }[]).map((r) => r.proposal_id)
@@ -922,8 +982,7 @@ export function signedTerms<T extends Terms>(db: DB, proposalId: string): { ok: 
 export function expireDue(db: DB, local = new Date()): string[] {
   // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
   const now = secureTimes(db, local).expiry;
-  // Timestamps are compared as instants, not strings: "…00Z" and "…00.000Z" are the same moment.
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
-    .filter((p) => Date.parse(p.expires_at) <= now.getTime());
+    .filter((p) => timeIsUp(p, now));
   return db.transaction(() => due.filter((p) => expireIfDue(db, p, now)).map((p) => p.proposal_id)).immediate();
 }

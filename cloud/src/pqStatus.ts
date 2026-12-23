@@ -45,7 +45,7 @@ async function signIn(db: TenantDb): Promise<PqRow> {
   const links = (await db.select<{ provider: string }>("identity_links")).length;
   return {
     id: "sign_in", state: creds + links ? "classical" : "off", count: creds + links, from: "credentials, identity_links",
-    now: creds + links ? `${creds} passkey${creds === 1 ? "" : "s"} (WebAuthn ES256, ECDSA P-256)${links ? ` and ${links} linked Google, Microsoft or Apple sign-in${links === 1 ? "" : "s"} (RS256 or ES256)` : ""}. No platform ships a post-quantum passkey yet. A sign-in moves no money: a payment above the limit needs the approval below.` : "No one has a passkey here yet.",
+    now: creds + links ? `${creds} passkey${creds === 1 ? "" : "s"} (WebAuthn ES256, ECDSA P-256)${links ? ` and ${links} linked Google, Microsoft, GitHub or Apple sign-in${links === 1 ? "" : "s"} (RS256 or ES256)` : ""}. No platform ships a post-quantum passkey yet. A sign-in moves no money: a payment above the limit needs the approval below.` : "No one has a passkey here yet.",
   };
 }
 
@@ -57,9 +57,12 @@ async function approvals(engine: EngineApi | null): Promise<PqRow> {
     const keys = st.passkeys?.length ?? (st.passkey ? 1 : 0);
     const pq = area.groups.flatMap((g) => g.settings).find((s) => s.key === PQ_REQUIRED_KEY)?.value;
     const on = pq === "on";
+    // Switched on is not yet in force: a company's approvals need the second leg from its first post-quantum key.
+    const enforced = on && st.require_hybrid?.enforced === true;
     return {
-      id: "approvals", state: !keys ? "off" : on ? "hybrid" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
+      id: "approvals", state: !keys ? "off" : enforced ? "hybrid" : "classical", count: keys, from: `the engine's approval keys and its policy (${PQ_REQUIRED_KEY})`,
       now: !keys ? `No approval passkey is enrolled yet; the post-quantum leg is ${on ? "required" : "off"} in Security settings (${PQ_REQUIRED_KEY}).`
+        : on && !enforced ? `Approvals are signed with the passkey's ES256 alone for now: the post-quantum leg is on, in force from the company's first post-quantum key; none is bound yet. ${keys} approval key${keys === 1 ? "" : "s"}.`
         : on ? `Every approval above the limit needs the CFO's passkey (ES256) and a post-quantum ML-DSA-87 leg over the same terms_sha256; ${keys} approval key${keys === 1 ? "" : "s"}.`
           : `Approvals are signed with the passkey's ES256 alone: the post-quantum leg is off in Security settings (${PQ_REQUIRED_KEY}); ${keys} approval key${keys === 1 ? "" : "s"}.`,
     };

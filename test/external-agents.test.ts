@@ -3,6 +3,7 @@
 // is a proposal, and the emergency stop freezes its card with all the others.
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange } from "../src/executors/policyChange.js";
 import { decide } from "../src/policy/approvals.js";
 import { cardRows, syncCardsAfterPolicy } from "../src/policy/cards.js";
@@ -22,7 +23,7 @@ describe("outside agents (P1)", () => {
   let db: DB;
   let awx: FakeIssuing;
   beforeEach(() => {
-    db = openDb(":memory:");
+    db = permitTypedApprovals(openDb(":memory:"));
     awx = new FakeIssuing();
     awx.clock = () => now.getTime();
   });

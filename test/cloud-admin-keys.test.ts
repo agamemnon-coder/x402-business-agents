@@ -47,6 +47,17 @@ describe("the platform routes with ADMIN_KEYS", () => {
     return made.map((m) => m.key);
   }
 
+  it("the operator picks the new company's language; without one it is Dutch, as before, and nothing else is taken", async () => {
+    const [k] = await withKeys({ id: "max", scopes: ["tenants", "read"] }), make = (slug: string, more: object) => c.req("POST", "/v1/admin/tenants", { key: k!, body: { slug, name: "Acme", owner: { display_name: "O" }, ...more } });
+    for (const [slug, more, is] of [["en-co", { language: "en" }, "en"], ["nl-co", { language: "nl" }, "nl"], ["no-co", {}, "nl"]] as const) {
+      const r = await make(slug, more);
+      expect(r.status, JSON.stringify(r.json)).toBe(201); expect(r.json.tenant).toMatchObject({ language: is });
+      expect(await c.env.sql.first("SELECT language FROM tenants WHERE slug = ?", [slug])).toEqual({ language: is });
+    }
+    expect((await make("xx-co", { language: "de" })).status).toBe(400);
+    expect(await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = 'xx-co'")).toBeNull();
+  });
+
   it("a key with the scope works, and its use is logged under its id", async () => {
     const [k] = await withKeys({ id: "max", scopes: ["tenants", "read"] });
     expect((await newCompany(k!)).status).toBe(201);

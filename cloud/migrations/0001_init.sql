@@ -569,11 +569,12 @@ CREATE TABLE IF NOT EXISTS books_pushes (
 -- person), never a token. A link signs in to read only; settings and approving still take the passkey.
 CREATE TABLE IF NOT EXISTS identity_links (
   tenant_id TEXT NOT NULL,
-  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple')),
+  provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft', 'apple', 'github')),
   issuer TEXT NOT NULL,
   subject TEXT NOT NULL,
   user_id TEXT NOT NULL,
   email TEXT,
+  account TEXT,
   linked_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, provider, issuer, subject)
 );
@@ -584,13 +585,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS identity_links_one_per_person ON identity_link
 -- only in the browser that started it).
 CREATE TABLE IF NOT EXISTS oidc_states (
   state_sha256 TEXT PRIMARY KEY,
-  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in')),
+  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'sign-in', 'invite')),
   tenant_id TEXT NOT NULL,
   user_id TEXT,
+  enrolment_id TEXT,
   provider TEXT NOT NULL,
   nonce TEXT NOT NULL,
   verifier TEXT,
   browser_sha256 TEXT NOT NULL,
+  -- An invite only: the person confirmed that the new account replaces the one they had linked.
+  replaces INTEGER NOT NULL DEFAULT 0,
+  -- A keyed hash of the network it came from, for the limit per network.
+  from_sha256 TEXT,
   expires_at INTEGER NOT NULL
 );
 
@@ -708,13 +714,14 @@ CREATE TABLE IF NOT EXISTS ask_settings (tenant_id TEXT NOT NULL, id TEXT NOT NU
 -- Each company's own data encryption keys (10 Dec 2026; cloud/migrations/0024_tenant_deks.sql, cloud/src/tenantDek.ts).
 --
 -- tenant_deks: one data encryption key per company and purpose ('oauth': its OAuth tokens; 'fields': its webhook
--- secret, alert targets, chat hooks and evidence sink credential), 32 random bytes kept only wrapped (AES-256-GCM)
+-- secret, alert targets, chat hooks and evidence sink credential; 'documents': the keys of its files, since 22 Dec
+-- 2026, 0045_sealed_files.sql), 32 random bytes kept only wrapped (AES-256-GCM)
 -- under a subkey of the Worker secret OAUTH_TOKEN_KEY, the key encryption key, bound to the company, the purpose, the
 -- key's id and version. id: 8 random characters, named in each value sealed under it (v4.<id>.<iv>.<ciphertext>);
 -- kek_id: which Worker secret wrapped it (an id derived from it, telling nothing of it). One active key per company
 -- and purpose; a rotation retires it and makes the next version, and a retired key still opens what it sealed until
 -- the daily job has sealed it all again, then it is deleted. Never exported, never restored; purged with the company.
-CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, purpose, version));
+CREATE TABLE IF NOT EXISTS tenant_deks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, purpose TEXT NOT NULL CHECK (purpose IN ('oauth', 'fields', 'documents')), version INTEGER NOT NULL CHECK (version >= 1), wrapped TEXT NOT NULL, kek_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('active', 'retired')), created_at TEXT NOT NULL, retired_at TEXT, lost_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_deks_one_active ON tenant_deks (tenant_id, purpose) WHERE state = 'active';
 
 -- A pilot user's feedback (11 Dec 2026, X-591-074; POST /v1/feedback, read by the platform operator with GET
@@ -736,8 +743,17 @@ CREATE TABLE IF NOT EXISTS pilot_program (tenant_id TEXT NOT NULL, id TEXT NOT N
 CREATE TABLE IF NOT EXISTS company_claude (tenant_id TEXT NOT NULL PRIMARY KEY, claude TEXT NOT NULL CHECK (claude IN ('on', 'off')), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 -- The pilot's window (18 Dec 2026, 0038_pilot_window.sql): 30 days and 100 own invoices, then read only until extended.
 CREATE TABLE IF NOT EXISTS pilot_window (tenant_id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ends_at TEXT NOT NULL, invoice_limit INTEGER NOT NULL CHECK (invoice_limit >= 0), extended_at TEXT, extended_by TEXT);
+-- The end of a pilot (21 Dec 2026, 0042_pilot_end.sql; cloud/src/pilotEnd.ts): its notices, its close, and the receipt
+-- its owners check the deletion with. Nothing of the company's: the row stays after the purge.
+CREATE TABLE IF NOT EXISTS pilot_end (tenant_id TEXT NOT NULL PRIMARY KEY, ends_at TEXT NOT NULL, told_ending_at TEXT, told_ended_at TEXT, ended_reached_at TEXT, ended_tries INTEGER NOT NULL DEFAULT 0, receipt TEXT NOT NULL UNIQUE, closed_at TEXT, delete_after TEXT, deleted_at TEXT);
+-- The approval keys of a company that closed, still in its engine (21 Dec 2026, 0044_company_closing.sql;
+-- cloud/src/closing.ts): written with the close itself, gone once the engine dropped them.
+CREATE TABLE IF NOT EXISTS closing_keys (tenant_id TEXT NOT NULL PRIMARY KEY, since TEXT NOT NULL);
+-- A passkey or a linked account that names no company is looked up across them (cloud/src/auth.ts, cloud/src/oidc.ts).
+CREATE INDEX IF NOT EXISTS credentials_by_credential ON credentials (credential_id);
+CREATE INDEX IF NOT EXISTS identity_links_by_account ON identity_links (provider, issuer, subject);
 CREATE TABLE IF NOT EXISTS pilot_releases (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, released_at TEXT NOT NULL, scenario TEXT NOT NULL, fraud INTEGER NOT NULL CHECK (fraud IN (0, 1)), filed TEXT NOT NULL, invoice_id TEXT, status TEXT, payable INTEGER, findings TEXT NOT NULL DEFAULT '', doc TEXT, ms INTEGER, PRIMARY KEY (tenant_id, seq));
-CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, PRIMARY KEY (tenant_id, doc));
+CREATE TABLE IF NOT EXISTS claude_reads (tenant_id TEXT NOT NULL, doc TEXT NOT NULL, reader TEXT NOT NULL CHECK (reader IN ('claude', 'parser')), reason TEXT, started_at TEXT NOT NULL, ms INTEGER, practice INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, doc));
 CREATE INDEX IF NOT EXISTS claude_reads_by_reader ON claude_reads (tenant_id, reader);
 -- The models of authenticator a company enrols approval keys from (one row, id 'main'; P08-006, cloud/src/passkeyAaguid.ts):
 -- aaguids a JSON list of AAGUIDs, [] or no row for none. When set, a new approval passkey or security key whose stated
@@ -793,3 +809,24 @@ CREATE TABLE IF NOT EXISTS headless_delegations (tenant_id TEXT NOT NULL, id TEX
 CREATE TABLE IF NOT EXISTS headless_auditor_links (tenant_id TEXT NOT NULL, id TEXT NOT NULL, label TEXT NOT NULL, created_by TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS headless_push_subs (tenant_id TEXT NOT NULL, id TEXT NOT NULL, user_id TEXT NOT NULL, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TEXT NOT NULL, removed_at TEXT, PRIMARY KEY (tenant_id, id));
 CREATE TABLE IF NOT EXISTS headless_kyb (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'kyb'), company_json TEXT NOT NULL, ubos_json TEXT NOT NULL, status TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- A2A tasks of a company's counterparties (21 Dec 2026, 0040_a2a_tasks.sql; cloud/src/a2aCounterparty.ts).
+CREATE TABLE IF NOT EXISTS a2a_tasks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, key_id TEXT NOT NULL, message_id TEXT NOT NULL, request_sha256 TEXT NOT NULL, skill TEXT NOT NULL CHECK (skill IN ('invoice_submit')), state TEXT NOT NULL CHECK (state IN ('filing', 'filed', 'failed')), invoice_id TEXT, invoice_no TEXT NOT NULL, doc_sha256 TEXT NOT NULL CHECK (length(doc_sha256) = 64), filed_kind TEXT, failure TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id), UNIQUE (tenant_id, counterparty, message_id));
+-- The pilot in 5 minutes (21 Dec 2026, 0043_pilot_five.sql; cloud/src/try/pilotFive.ts): a signed-in visitor's sandbox company, its stand-ins, its one-cent change and its shared report.
+CREATE TABLE IF NOT EXISTS pilot_five (tenant_id TEXT NOT NULL PRIMARY KEY, identity_sha256 TEXT NOT NULL, company TEXT NOT NULL, limit_cents INTEGER NOT NULL CHECK (limit_cents > 0), created_at TEXT NOT NULL, expires_at TEXT NOT NULL, terms_version TEXT, terms_sha256 TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS pilot_five_one_per_account ON pilot_five (identity_sha256);
+CREATE TABLE IF NOT EXISTS pilot_five_standins (tenant_id TEXT NOT NULL, original_id TEXT NOT NULL, standin_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, original_id));
+CREATE TABLE IF NOT EXISTS pilot_five_events (tenant_id TEXT NOT NULL, proposal_id TEXT NOT NULL, kind TEXT NOT NULL, outcome TEXT NOT NULL, signed_sha256 TEXT, sent_sha256 TEXT, changed TEXT NOT NULL, pq INTEGER NOT NULL DEFAULT 0 CHECK (pq IN (0, 1)), at TEXT NOT NULL, PRIMARY KEY (tenant_id, proposal_id, kind));
+CREATE TABLE IF NOT EXISTS pilot_five_reports (id TEXT NOT NULL PRIMARY KEY, tenant_id TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, body_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS pilot_five_reports_by_tenant ON pilot_five_reports (tenant_id);
+-- A company's files encrypted at rest (22 Dec 2026, 0045_sealed_files.sql; cloud/src/sealedFiles.ts,
+-- cloud/src/engine/fileKey.ts). sealed_files: one row per encrypted object of the document store, with the file's own key
+-- wrapped under the company's 'documents' data key (or its own KMS key): without the row the object does not open; live 0
+-- until the object is written. file_seal_state: since when a plain file is refused for the company, since when every file
+-- key is under its own KMS key, and what the last check counted; job_lease: the daily job at work on it. engine_file_keys: the one key, wrapped the same way, of
+-- the documents and texts its engine keeps. Never exported, never restored; purged first when the company is purged.
+CREATE TABLE IF NOT EXISTS sealed_files (tenant_id TEXT NOT NULL, blob_key TEXT NOT NULL, fid TEXT NOT NULL, wrapped TEXT NOT NULL, bytes INTEGER NOT NULL CHECK (bytes >= 0), live INTEGER NOT NULL DEFAULT 0 CHECK (live IN (0, 1)), sealed_at TEXT NOT NULL, PRIMARY KEY (tenant_id, blob_key, fid));
+CREATE TABLE IF NOT EXISTS file_seal_state (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), plain_refused_at TEXT, customer_key_at TEXT, plain_left INTEGER, unopenable INTEGER, checked_at TEXT, engine_encrypted INTEGER, engine_plain_left INTEGER, engine_unopenable INTEGER, engine_key_wrong INTEGER, engine_checked_at TEXT, job_lease TEXT, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS engine_file_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), wrapped TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The signed pilot agreement of a company (22 Dec 2026, 0051_pilot_agreement.sql; cloud/src/pilotAgreement.ts): the
+-- version of the text, the day, who signed. Without a row no invoice of the company's own is taken in.
+CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, signed_on TEXT NOT NULL, signatory_name TEXT NOT NULL, signatory_role TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, keep_until TEXT NOT NULL);

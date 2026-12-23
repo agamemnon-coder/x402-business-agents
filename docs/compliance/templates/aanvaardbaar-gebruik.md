@@ -6,7 +6,7 @@
 
 **Wat u wel en niet mag met de website van Purser, Purser Cloud, de demo, de API, de MCP-server en de agent-endpoints: alleen testgeld, niets onrechtmatigs, geen aanvallen, en geautomatiseerde toegang binnen robots.txt.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-16a34a?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-acceptable_use-5996f9?style=flat-square&labelColor=1f2937)](acceptable-use.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-acceptable_use-007f78?style=flat-square&labelColor=0b1c2c)](acceptable-use.md)
 
 </div>
 
@@ -28,8 +28,8 @@ handelt.
 
 ## 2. Alleen testgeld
 
-1. Purser werkt alleen met testgeld. Koppel of voer nergens in Purser een echte bank- of betaalrekening, een echte
-   API-sleutel, een echt kaartnummer of een echt betaalmiddel in.
+1. Purser werkt alleen met testgeld. Koppel nergens in Purser een echte bank- of betaalrekening en voer die ook
+   niet in. Hetzelfde geldt voor een echte API-sleutel, een echt kaartnummer en ieder ander echt betaalmiddel.
 2. Upload geen echte persoonsgegevens en geen echte facturen naar de openbare demo of Ask Purser. Upload in een pilot
    alleen wat de pilot nodig heeft, zoals de pilotovereenkomst bepaalt.
 
@@ -55,18 +55,18 @@ U mag niet:
    ondertekening te wijzigen;
 3. een limiet op het aantal verzoeken, de botcontrole, een passkeycontrole, de scheiding tussen ondernemingen of een
    andere beveiligingsmaatregel omzeilen;
-4. malware versturen, of een denial-of-serviceaanval, belastingtest of grootschalige scan op Purser uitvoeren;
+4. malware versturen, of een denial-of-serviceaanval, stresstest of grootschalige scan op Purser uitvoeren;
 5. Purser tekst voeren die is geschreven om de agents tegen de limieten of instructies van uw onderneming in te laten
    handelen (prompt injection), behalve als beveiligingsonderzoek volgens het
    [beleid voor het melden van kwetsbaarheden](kwetsbaarheid-melden.md), en dan stoppen bij het bewijs.
 
-Beveiligingsonderzoek dat dat beleid volgt, is welkom en valt onder de vrijwaring daarin.
+Beveiligingsonderzoek dat dat beleid volgt, is welkom. Wij nemen er dan geen juridische stappen tegen, zoals dat beleid belooft.
 
 ## 5. Geautomatiseerde toegang en AI-agents
 
 1. Crawlers en AI-agents zijn welkom op de openbare pagina's, zoals `/robots.txt` en de Content Signals daarin zeggen.
    Haal de paden die `/robots.txt` uitsluit niet op, en scrape of download niet in bulk buiten wat het toestaat.
-2. Houd uw tempo laag (niet sneller dan een mens die bladert, tenzij de documentatie van een API meer toestaat) en
+2. Verstuur niet te veel verzoeken achter elkaar (niet sneller dan een mens die door de site bladert, tenzij de documentatie van een API meer toestaat) en
    noem uw software in de User-Agent.
 3. Verstuur het pilotformulier of een ander formulier niet geautomatiseerd, en maak geen accounts of testondernemingen
    in bulk aan.

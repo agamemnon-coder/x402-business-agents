@@ -13,5 +13,8 @@ export const AI_GENERATED_FIELD = "ai_generated";
 /** The HTML attribute on the element that holds AI-generated text on a page. */
 export const AI_GENERATED_ATTR = "data-ai-generated";
 
+/** Whether an invoice's details were read by a model: its reader is "claude:<model>" or "claude-scan:<model>" (src/ap/read.ts, src/ap/inbox.ts), not Purser's parser or a structured e-invoice. */
+export const readIsAi = (readBy: unknown): boolean => typeof readBy === "string" && /^claude(?:-scan)?(?::|$)/.test(readBy);
+
 /** Whether a review note was written by a model: its author is a model's name, not Purser's code (src/ap/review.ts). */
 export const reviewIsAi = (reviewBy: unknown): boolean => typeof reviewBy === "string" && reviewBy !== "" && reviewBy !== "code";

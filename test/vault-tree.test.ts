@@ -1,7 +1,7 @@
 // The vault's folder tree image (master list 512) is computed from src/vault/layout.ts: the committed SVGs are what the
 // code draws now, and their folder names are layout.ts's own (Company/Year/Quarter/Inkoopfacturen|Betalingen|Rapporten).
 import { readFileSync } from "node:fs";
-import { TOKENS } from "../src/redesign/ui.js";
+import { PREMIUM_TOKENS } from "../src/ui/premium.js";
 import { describe, expect, it } from "vitest";
 import { invoicePath, monthReportPath, paymentPath } from "../src/vault/layout.js";
 import { VAULT_TREE_FILES, treeCompany, treeInvoices, treePaths, vaultTreeSvg } from "../src/vault/treeSvg.js";
@@ -37,7 +37,9 @@ describe("the vault tree image", () => {
 
   it("uses the site's design tokens for its colours", () => {
     // 21 Nov, redesign: the tokens are composed in TOKENS from src/redesign/ui.ts and src/ui/premium.ts; read the result.
-    const ui = TOKENS;
+    // 21 Dec 2026: the drawing keeps its own colours when the site changes its look: Purser Cloud's tokens (src/ui/premium.ts).
+    const ui = PREMIUM_TOKENS;
+    for (const f of Object.values(VAULT_TREE_FILES)) expect(committed(f)).not.toContain("var("); // a file on its own knows no var()
     for (const hex of committed(VAULT_TREE_FILES.dark).match(/#[0-9a-f]{6}\b/gi) ?? []) expect(ui).toContain(hex);
   });
 });

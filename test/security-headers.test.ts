@@ -15,7 +15,7 @@ import { buildPages } from "../src/relay/assets.js";
 import { viewKey } from "../src/relay/config.js";
 import { buildRelayState, stateHash } from "../src/relay/state.js";
 import { approvalsApp } from "../src/servers/approvals.js";
-import { CSP, DEMO_CSP, FILM_CSP, LAB_CSP, LIVE_CSP, METAL_CSP, METAL_REPORT_CSP, MONTH_CSP, TRY_CSP, VISA_CSP, dashboardApp } from "../src/servers/dashboard.js";
+import { CSP, DEMO_CSP, FILM_CSP, LAB_CSP, LIVE_CSP, METAL_CSP, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, dashboardApp } from "../src/servers/dashboard.js";
 import { SYSTEM_HEALTH_CSP } from "../src/dashboard/health.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { notFoundResponse, pageResponse, Relay, viewKeyForWeek, type Sql } from "../worker/src/core.js";
@@ -57,7 +57,7 @@ describe("relay Worker: security headers on every answer", () => {
   const page = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages)!;
 
   it("every page: its own strict CSP, HSTS, nosniff, no-referrer, same-origin opener, passkeys for this site only", () => {
-    for (const path of ["/", "/home", "/watch", "/proof", "/month", "/film", "/try", "/lab", "/alta", "/visa", "/airwallex", "/claude", "/metal/report", "/tools/admin-key", "/approve/P-0001", "/enrol", "/policy"]) {
+    for (const path of ["/", "/home", "/watch", "/proof", "/month", "/film", "/lab", "/alta", "/visa", "/airwallex", "/claude", "/metal/report", "/tools/admin-key", "/approve/P-0001", "/enrol", "/policy"]) {
       const res = page(path);
       expect(res, path).not.toBeNull();
       expectCommon(res, path);
@@ -191,13 +191,13 @@ function get(port: number, path: string, host = `127.0.0.1:${port}`): Promise<{ 
 }
 
 describe("the runner's local pages: security headers", () => {
-  it("dashboard server: every route nosniff, no-referrer, no-store; each page its own strict CSP; other Hosts refused", async () => {
+  it("dashboard server: every route nosniff, no-referrer, no-store; each page its own strict CSP; other Hosts refused", { timeout: 30_000 }, async () => {
     const db = openDb(":memory:");
     const server = dashboardApp(db, { approvalsUrl: "http://127.0.0.1:4200/", now: () => t0 }).listen(0, "127.0.0.1");
     await new Promise<void>((r) => server.once("listening", () => r()));
     const port = (server.address() as { port: number }).port;
     try {
-      const csp: Record<string, string> = { "/": CSP, "/month": MONTH_CSP, "/demo": DEMO_CSP, "/live": LIVE_CSP, "/film": FILM_CSP, "/try": TRY_CSP, "/alta": METAL_CSP, "/visa": VISA_CSP, "/metal/report": METAL_REPORT_CSP, "/system-health": SYSTEM_HEALTH_CSP };
+      const csp: Record<string, string> = { "/": CSP, "/month": MONTH_CSP, "/demo": DEMO_CSP, "/live": LIVE_CSP, "/film": FILM_CSP, "/alta": METAL_CSP, "/visa": VISA_CSP, "/metal/report": METAL_REPORT_CSP, "/system-health": SYSTEM_HEALTH_CSP };
       for (const [path, want] of Object.entries(csp)) {
         const res = await get(port, path);
         expect(res.status, path).toBe(200);
@@ -221,7 +221,7 @@ describe("the runner's local pages: security headers", () => {
 
   it("approvals page: no framing, posts only to itself, nosniff, no-store, no-referrer; other Hosts refused", async () => {
     const db = openDb(":memory:");
-    const server = approvalsApp(db, { approver: "test", execute: async () => {} }).listen(0, "127.0.0.1");
+    const server = approvalsApp(db, { approver: "test" }).listen(0, "127.0.0.1");
     await new Promise<void>((r) => server.once("listening", () => r()));
     const port = (server.address() as { port: number }).port;
     try {

@@ -6,7 +6,7 @@
 
 **Purser's key exchange is post-quantum; the certificates that authenticate its hosts are not, measured, and what Merkle Tree Certificates would change.**
 
-[![TLS key exchange: X25519MLKEM768](https://img.shields.io/badge/key_exchange-X25519MLKEM768-2563eb?style=flat-square&labelColor=1f2937)](post-quantum.md#tls-key-exchange)&nbsp;[![Server authentication: classical, measured](https://img.shields.io/badge/server_authentication-classical_(measured)-f43f5e?style=flat-square&labelColor=1f2937)](#measured-4-december-2026)&nbsp;[![Merkle Tree Certificates: Internet-Draft 09](https://img.shields.io/badge/MTC-draft--09-0ea5e9?style=flat-square&labelColor=1f2937)](#what-merkle-tree-certificates-change)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![TLS key exchange: X25519MLKEM768](https://img.shields.io/badge/key_exchange-X25519MLKEM768-007f78?style=flat-square&labelColor=0b1c2c)](post-quantum.md#tls-key-exchange)&nbsp;[![Server authentication: classical, measured](https://img.shields.io/badge/server_authentication-classical_(measured)-46596a?style=flat-square&labelColor=0b1c2c)](#measured-4-december-2026)&nbsp;[![Merkle Tree Certificates: Internet-Draft 09](https://img.shields.io/badge/MTC-draft--09-007f78?style=flat-square&labelColor=0b1c2c)](#what-merkle-tree-certificates-change)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Measured](#measured-4-december-2026) · [What MTC changes](#what-merkle-tree-certificates-change) · [Chrome and Cloudflare](#what-chrome-and-cloudflare-support) · [What Purser would do](#what-purser-would-need-to-do) · [Sources](#sources-opened-on-4-december-2026)
 
@@ -16,7 +16,7 @@
 
 A TLS 1.3 connection does two things a quantum computer would attack differently. The **key exchange** keeps the
 traffic secret: recorded today, it could be opened later (harvest now, decrypt later), so it had to move first, and it
-has: both public hosts and every partner the runner calls negotiate X25519MLKEM768
+has: both workers.dev hosts and every partner the runner calls negotiate X25519MLKEM768
 ([post-quantum.md](post-quantum.md#tls-key-exchange)). The **server authentication** proves the host is who it says:
 the server's certificate (a CA's signature over the server's key) and the server's own signature over the handshake
 (TLS CertificateVerify). Forging those needs a quantum computer **at the moment of the connection**, not later; nothing

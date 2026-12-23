@@ -96,7 +96,7 @@ describe("the A2A Agent Card", () => {
 
   it("Purser Cloud's own card names the same endpoint in A2A 1.0's field, signed or not", () => {
     const card = cloudAgentCard("https://cloud.example.test") as Record<string, unknown>;
-    expect(card.supportedInterfaces).toEqual([{ url: "https://cloud.example.test/v1/agents/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
+    expect(card.supportedInterfaces).toEqual([{ url: "https://cloud.example.test/v1/agents/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }, { url: "https://cloud.example.test/v1/a2a", protocolBinding: "JSONRPC", protocolVersion: "0.3" }]);
   });
 });
 

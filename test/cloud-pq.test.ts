@@ -178,7 +178,7 @@ describe("each company's data keys, wrapped hybrid (X25519 + ML-KEM-768 inside A
     await target(b, "at_1");
     await hybridWrapDeks(sql, await sealKeyring(KEK), c.clock.now);
     expect(seen.length).toBeGreaterThan(5);
-    const platform = [/^SELECT tenant_id, id, purpose/, /^SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE \?$/, /^SELECT COUNT\(\*\) AS n FROM tenant_deks WHERE wrapped LIKE \?$/, /^CREATE TABLE IF NOT EXISTS tenant_pq_policy/, /^INSERT INTO (tenant_deks|tenant_pq_policy) \(tenant_id,/];
+    const platform = [/^SELECT tenant_id, id, purpose/, /^SELECT DISTINCT kek_id, CASE WHEN wrapped LIKE 'w2\.%' THEN substr\(wrapped, 4, 8\) END AS pq_kid FROM tenant_deks$/, /^SELECT DISTINCT tenant_id FROM tenant_deks WHERE wrapped LIKE \?$/, /^SELECT COUNT\(\*\) AS n FROM tenant_deks WHERE wrapped LIKE \?$/, /^CREATE TABLE IF NOT EXISTS tenant_pq_policy/, /^INSERT INTO (tenant_deks|tenant_pq_policy) \(tenant_id,/];
     expect(seen.filter((q) => !/tenant_id = \?/.test(q) && !platform.some((r) => r.test(q.trim())))).toEqual([]);
   });
 });
@@ -467,12 +467,12 @@ describe("GET /v1/pq and the console's Post-quantum page", { timeout: 30_000 }, 
   it("is one entry under Security in the console's menu, its script on board and no inline style", async () => {
     const { consolePage } = await import("../cloud/src/console.js");
     const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
-    expect(page).toContain('<a href="#/pq" data-tab="pq" data-t="cs.nav.pq">Post-quantum</a>');
+    expect(page).toContain('<a href="#/pq" data-tab="pq" data-t="cs.nav.pq">Face ID and keys</a>');
     expect(page).toContain("async function pqView()");
     expect(page).toContain("'/pq':pqView");
     const { PQ_JS } = await import("../cloud/src/consolePq.js");
     expect(PQ_JS).not.toMatch(/\.style\b|style=|setAttribute\('style'/);
     const { NAV_GROUPS } = await import("../cloud/src/consoleShell.js");
-    expect(NAV_GROUPS.find((g) => g[0] === "security")![1]).toEqual(["security", "register", "pq", "settings"]);
+    expect(NAV_GROUPS.find((g) => g[0] === "security")![1]).toEqual(["security", "register", "pq", "records"]);
   });
 });

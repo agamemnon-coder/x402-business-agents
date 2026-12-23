@@ -7,6 +7,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
+import { unmatchedWarning } from "../src/payouts/unmatchedLines.js";
 import { ClaudeReader } from "../src/claude/reader.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, budgetedClient, type ClaudeAccess, type CappedReason } from "../src/engine/budget.js";
@@ -17,6 +18,9 @@ import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { eventLine } from "../cloud/src/tryEvents.js";
 import { TRY_ALONE_LIMIT } from "../src/config/policy.js";
+import { ensureSchema } from "../cloud/src/app.js";
+import { sqliteSql } from "../cloud/src/node.js";
+import { claudeReadsUsed, withPilotAllowance } from "../cloud/src/pilotReads.js";
 import { ALONE_SAMPLE, SAMPLE_SOURCES, samplePdf } from "../src/engine/tryWorld.js";
 
 type Block = { type: "tool_use"; id: string; name: string; input: unknown } | { type: "text"; text: string };
@@ -161,6 +165,22 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     }
   });
 
+  // 22 Dec 2026: the freeze reached no payment the agents pay alone (cloud/src/guard.ts freezePayee).
+  it("a payee Sentinel Guard froze is never paid alone: the payment waits, unsigned by code, and nothing reaches the bank", async () => {
+    const s = standInClaude();
+    const { db, host: h } = host(access({ client: s.client }).access, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+    await h.seed();
+    const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+    const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+    expect(await h.guardFreeze({ payee: "bergtex-textil-gmbh", on: true, by: "purser-guard" })).toEqual({ ok: true });
+    expect(await h.guardFreeze({ payee: "Bergtex Textil GmbH", on: true, by: "purser-guard" })).toEqual({ ok: false, reason: "not a payee's key" });
+    const p = await h.propose(up.invoice!.id) as { ok: true; proposal: { id: string; status: string; payee_frozen?: true }; alone?: unknown };
+    expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL", payee_frozen: true }, alone_declined: { by: "guard", why: expect.stringMatching(/payee frozen by Sentinel Guard/) } });
+    expect(p).not.toHaveProperty("alone");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ?").get(p.proposal.id)).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM transfers").get()).toEqual({ n: 0 });
+  });
+
   // Owner, 16 Nov: with a limit to pay alone (a /try test company's, EUR 500.00), the agents pay a small invoice on their
   // own: the Checker decides pay, the Payer proposes it, code approves the exact terms within the limit and the payment
   // runs on the simulated bank and is booked; no passkey. Above the limit, the CFO still signs.
@@ -202,6 +222,37 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     expect(decided(db, "ap.payer_proposed").at(-1)!.fields).toMatchObject({ outcome: "ask_cfo", overridden_by: "above_alone_limit" });
     expect(h.invoice(big.invoice!.id)!.status).toBe("waiting_cfo");
   });
+
+  // 22 Dec 2026: the bank's statement shows a payment without Purser's reference to this supplier for this amount: the bill
+  // may be paid already, so code does not pay it alone (src/payouts/unmatchedLines.ts). Another amount or account changes nothing.
+  for (const [what, cents, own, alone] of [["this supplier and amount", 12_000, true, false], ["another amount", 12_001, true, true], ["another account", 12_000, false, true]] as const) {
+    it(`within the limit, a bank line without a reference for ${what}: ${alone ? "still paid alone" : "a person signs, and the terms say why"}`, async () => {
+      const s = standInClaude();
+      const { access: a } = access({ client: s.client });
+      const { db, host: h } = host(a, { aloneLimit: { ...TRY_ALONE_LIMIT } });
+      await h.seed();
+      const small = SAMPLE_SOURCES.find((x) => x.key === ALONE_SAMPLE)!;
+      const up = await h.upload({ bytes: await samplePdf(small), filename: small.filename });
+      const sha = own ? (db.prepare("SELECT iban_sha256 AS s FROM beneficiaries WHERE name = ?").get(up.invoice!.vendor) as { s: string }).s : "0".repeat(64);
+      db.exec("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES ('s', 'm', 'v', '4300', 1, 'cli', 't')");
+      db.prepare("INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, remittance, detail, content_sha256, recorded_at, iban_sha256) VALUES ('k', 's', 'st', 'unknown_end_to_end_id', 'BOOK', 'DBIT', 0, ?, 'EUR', '', '', 'c', 't', ?)").run(cents, sha);
+      const p = await h.propose(up.invoice!.id);
+      if (alone) { expect(p).toMatchObject({ ok: true, alone: { by: "agents" }, proposal: { status: "EXECUTED" } }); return; }
+      expect(p).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: expect.stringMatching(/without Purser's reference, so a person checks it first/) as string } });
+      const id = (p as { proposal: { id: string } }).proposal.id, seen = h.proposal(id)!, line = { amount: "120.00", currency: "EUR", on: null };
+      expect(seen.warnings.join(" ")).toMatch(/^A line we could not match: EUR 120\.00\. Your bank statement shows/);
+      // A reader of the other language is told the same, in that language, and not in this one.
+      expect(seen.other_language).toMatchObject({ lang: "nl" });
+      expect(seen.other_language!.warnings).toContain(unmatchedWarning(line, "nl"));
+      expect(seen.other_language!.warnings).not.toContain(unmatchedWarning(line, "en"));
+      // Also where the terms read the same in both languages, and only that warning differs.
+      db.prepare("UPDATE proposals SET terms_json = '{}' WHERE proposal_id = ?").run(id);
+      expect(h.proposal(id)).toMatchObject({ facts: [], warnings: [unmatchedWarning(line, "en")], other_language: { lang: "nl", facts: [], warnings: [unmatchedWarning(line, "nl")] } });
+      expect(h.invoice(up.invoice!.id)).toMatchObject({ status: "waiting_cfo", unmatched_lines: [{ amount: "120.00", currency: "EUR", on: null }] });
+      db.exec("DELETE FROM bank_statement_entries");
+      expect(h.proposal(id)!.other_language).toBeUndefined();
+    });
+  }
 
   // 21 Nov: walk 2 of docs/runs/2026-11-21-phone-try had its EUR 120.00 invoice, within the limit, sent to the CFO while
   // code's checks said pay, and neither the pay answer nor the record could say which agent had not. Now the answer and
@@ -265,6 +316,43 @@ describe("the payables agents in the cloud engine (task A6)", () => {
     await budgetedClient(s.client, roomy).beta.messages.create({ model: "claude-haiku-5-5", max_tokens: 16_000, messages: [{ role: "user", content: "x" }] });
     expect(s.seen[0]!.max_tokens).toBe(2_000);
     expect(roomy.left()).toBeLessThan(100_000);
+  });
+});
+
+describe("AI first in the pilot in 5 minutes (22 Dec 2026)", () => {
+  it("a test copy, after the last allowed read: the model checks, codes and proposes; code refuses a wrong VAT code and holds a changed account whatever the model says", async () => {
+    const sql = sqliteSql();
+    await ensureSchema(sql);
+    const T = "t_try_00000000000000ab", s = standInClaude({ checker: "pay" });
+    const held = withPilotAllowance(access({ client: s.client }).access, sql, T, undefined, async () => ({ limit: 1, usedWords: "used" }));
+    const { db, host: h } = host(held);
+    await h.seed();
+    // The one read allowed is used by the visitor's own invoice.
+    await sql.run("INSERT INTO claude_reads (tenant_id, doc, reader, reason, started_at, ms, practice) VALUES (?, ?, 'claude', NULL, '2026-12-22T10:00:00.000Z', 5, 0)", [T, "0".repeat(16)]);
+    const sup = h.suppliers()[0]!, day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const write = async (invoice_no: string, iban: string) => {
+      const r = await h.compose({ supplier_key: sup.key, invoice_no, amount: "1850.00", issue_date: day(0), due_date: day(14), iban } as never);
+      if ("refused" in r) throw new Error(JSON.stringify(r));
+      return r.invoice!;
+    };
+    const copy = await write("T-INV-8807", sup.iban);
+    expect(decided(db, "claude.capped")).toEqual([]);
+    expect(decided(db, "ap.checker_decided")[0]!.fields).toMatchObject({ source: "claude", action: "pay" });
+    // The Coder's model answered first (21% VAT on an invoice that charges 19%); code refused that coding and says why.
+    const coded = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.coded'").get() as { payload_json: string }).payload_json) as { agent_coding: unknown };
+    expect(coded).toMatchObject({ source: "fallback", overridden_by: "vat_mismatch", run: { status: "done" } });
+    expect(coded.agent_coding).toMatchObject({ lines: [{ vat_code: "P21" }] });
+    expect(await h.propose(copy.id)).toMatchObject({ ok: true });
+    expect(decided(db, "ap.payer_proposed")[0]!.fields).toMatchObject({ source: "claude" });
+    expect(await claudeReadsUsed(sql, T)).toBe(1);
+
+    // The model says pay to an account that is not the supplier's: code holds it, and nothing can be proposed.
+    const forged = await write("T-INV-8808", "DE44 5001 0517 5407 3249 31");
+    const check = decided(db, "ap.checker_decided").at(-1)!;
+    expect(check.fields).toMatchObject({ source: "claude", action: "pay" });
+    expect(check.fields.outcome).not.toBe("pay");
+    expect(forged.payable).toBe(false);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE terms_json LIKE '%T-INV-8808%'").get() as { n: number }).n).toBe(0);
   });
 });
 

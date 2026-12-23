@@ -30,16 +30,27 @@ const SOURCE: Record<SignalId, string> = {
   decoy_hits: "not per company: decoys answer sign-ins for companies that do not exist (cloud/src/auth.ts decoyChallenge), so no company has any",
 };
 
-/** Which signal a security-log row is, or null. Only `what` is read from its detail. */
-function signalOf(kind: string, detail: string): SignalId | null {
+const NEW_COMPANY_MS = 24 * 3_600_000;
+const detailOf = (json: string): Record<string, unknown> => { try { const v = JSON.parse(json) as unknown; return v && typeof v === "object" ? v as Record<string, unknown> : {}; } catch { return {}; } };
+
+/**
+ * What every new company does once and no protection failed at: its audit checkpoints start (first_use, in its first day),
+ * and a payment is signed before it chose who hears about it (./alerts.ts noChannelYet). Both stay in the security log and
+ * every owner is told of them; they are no integrity alarm of the company. The same events later, or after a channel was
+ * removed, count.
+ */
+const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: string | null): boolean =>
+  (d.what === "confirmation_undelivered" && d.no_channel_yet === "yes")
+  || (d.what === "audit_checkpoint_reset" && d.reason === "first_use" && Number(d.stored) === 0 && createdAt !== null && Date.parse(at) - Date.parse(createdAt) < NEW_COMPANY_MS);
+
+/** Which signal a security-log row is, or null. */
+function signalOf(kind: string, detail: string, at: string, createdAt: string | null): SignalId | null {
   if (kind === "passkey.failure") return "failed_passkey_attempts";
   if (kind === "webhook.signature_failure") return "webhook_hmac_failures";
   if (kind === "rate.limited") return "rate_limit_hits";
-  if (kind === "integrity.alarm") return "integrity_alarms";
+  if (kind === "integrity.alarm") return startsAfresh(detailOf(detail), at, createdAt) ? null : "integrity_alarms";
   if (kind === "tamper.alarm") {
-    let what: unknown;
-    try { what = (JSON.parse(detail) as { what?: unknown }).what; } catch { what = null; }
-    return what === "canary_tripped" ? "canary_trips" : "integrity_alarms";
+    return detailOf(detail).what === "canary_tripped" ? "canary_trips" : "integrity_alarms";
   }
   return null;
 }
@@ -54,7 +65,8 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
     `SELECT at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN (${LOG_KINDS.map(() => "?").join(", ")}) ORDER BY seq DESC LIMIT ?`,
     [tenantId, from, ...LOG_KINDS, SIGNAL_ROWS_MAX]);
   const events: { at: string; signal: SignalId }[] = [];
-  for (const r of rows) { const s = signalOf(r.kind, r.detail_json); if (s) events.push({ at: r.at, signal: s }); }
+  const createdAt = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]))?.created_at ?? null;
+  for (const r of rows) { const s = signalOf(r.kind, r.detail_json, r.at, createdAt); if (s) events.push({ at: r.at, signal: s }); }
   let held: { ts: string }[] = [];
   let structuringRead = true;
   try { held = await tdb.select<{ ts: string }>("audit_rows", { event: STRUCTURING_EVENT, ts: { op: ">=", v: from } }, { order: ["ts"], desc: true, limit: SIGNAL_ROWS_MAX }); } catch { structuringRead = false; }
@@ -76,4 +88,12 @@ export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, 
     schema: SIGNALS_SCHEMA, tenant: tenantId, generated_at: now.toISOString(), window: { from, to: now.toISOString(), hours: h },
     signals, recent: events.slice(0, 20).map((e) => ({ at: new Date(e.at).toISOString(), signal: e.signal })),
   });
+}
+
+/** What the company's integrity alarms in the window were, each kind once, newest first: the names its Security centre says in words. */
+export async function integrityWhats(sql: Sql, tenantId: string, now: Date, hours = SIGNAL_HOURS_DEFAULT): Promise<string[]> {
+  const from = new Date(now.getTime() - Math.min(SIGNAL_HOURS_MAX, Math.max(1, Math.floor(hours))) * 3_600_000).toISOString();
+  const createdAt = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [tenantId]))?.created_at ?? null;
+  const rows = await sql.all<{ at: string; kind: string; detail_json: string }>("SELECT at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN ('integrity.alarm', 'tamper.alarm') ORDER BY seq DESC LIMIT ?", [tenantId, from, SIGNAL_ROWS_MAX]);
+  return [...new Set(rows.filter((r) => signalOf(r.kind, r.detail_json, r.at, createdAt) === "integrity_alarms").map((r) => String(detailOf(r.detail_json).what ?? "")).filter((w) => /^[a-z_]{1,60}$/.test(w)))].slice(0, 5);
 }

@@ -146,7 +146,8 @@ describe("the Peppol BIS 3.0 reader", () => {
     const two = changed(pm, `${pm}\n  ${pm.replace("DE89370400440532013000", "DE02120300000000202051")}`);
     expect(receivePeppol(two).findings.map((f) => f.code)).toEqual(["peppol_several_accounts"]);
     const debit = changed('<cbc:PaymentMeansCode name="SEPA credit transfer">58</cbc:PaymentMeansCode>', "<cbc:PaymentMeansCode>59</cbc:PaymentMeansCode>");
-    expect(receivePeppol(debit).findings.map((f) => f.code)).toEqual(["peppol_direct_debit"]);
+    // The inbox's own finding (direct_debit), so a person can release it: test/direct-debit-hold.test.ts.
+    expect(receivePeppol(debit)).toMatchObject({ findings: [], collects: expect.stringContaining("code 59") as unknown });
   });
 
   it("reads a credit note as one: kind credit_note, every rule checked holds", () => {
@@ -207,7 +208,7 @@ describe("the payables inbox takes a Peppol invoice in", () => {
     expect(doc).toMatchObject({ mime: "application/xml", path: join(dir, "docs", `${doc.sha256}.xml`) });
     expect(readFileSync(doc.path, "utf8")).toBe(INVOICE);
     expect(JSON.parse(doc.meta_json)).toMatchObject({ format: "peppol-ubl" });
-    expect(totalLine((await documentText(readFileSync(doc.path))).text)).toBe("Total due EUR 797.30");
+    expect(totalLine((await documentText(readFileSync(doc.path), {})).text)).toBe("Total due EUR 797.30");
   });
 
   it("holds an invoice whose totals break a rule for a person, with the rule named, and keeps it held when checked again", async () => {

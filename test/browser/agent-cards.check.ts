@@ -81,8 +81,9 @@ const shot = async (name: string) => { if (shots) await page.screenshot({ path: 
 const text = () => page.evaluate(() => document.body.innerText);
 
 await page.goto(`${ORIGIN}/#/sign-in`);
+await page.click("details.lost summary");
 await page.fill("#slug", "northwind");
-await page.click("text=Sign in with your passkey");
+await page.click("#passkey");
 await page.waitForSelector("#tabs", { state: "visible", timeout: 20_000 });
 await page.goto(`${ORIGIN}/#/agents`);
 // 23 Nov: each agent's record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts). 13 Dec 2026
@@ -107,8 +108,8 @@ sourcing = await drawer("sourcing");
 ok((await sourcing.innerText()).includes("1902") && (await sourcing.innerText()).includes("Limits match the CFO policy"), "the new card shows its last four and the policy's limits");
 
 // One cent over: the limit, then the limit and EUR 0.01, at the sandbox, with Face ID.
-await sourcing.locator("button", { hasText: "Test: EUR 30.00, then EUR 30.01" }).click();
-await page.waitForSelector("text=Airwallex itself: EUR 30.00 approved, EUR 30.01 declined (LIMIT_EXCEEDED)", { timeout: 20_000 });
+await sourcing.locator("button", { hasText: /Test: (EUR |€)30\.00, then (EUR |€)30\.01/ }).click();
+await page.waitForSelector("text=/Airwallex itself: (EUR |€)30\\.00 approved, (EUR |€)30\\.01 declined \\(LIMIT_EXCEEDED\\)/", { timeout: 20_000 });
 ok((await (await fetch(`${ORIGIN}/v1/cards/edge/latest`)).json() as { attempts: { approved: boolean }[] }).attempts.map((a) => a.approved).join() === "true,false", "the run record says what Airwallex said: approved, then declined");
 await settle();
 sourcing = await drawer("sourcing");

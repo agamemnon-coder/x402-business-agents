@@ -4,7 +4,7 @@
 // from the code), the commands are package.json's, each variable name is checked against the file that reads it, and
 // every link goes to a file of the repository. Names only, never a value. Sandbox and testnet only. No script.
 
-import { LOGO_BAND_CSS, LOGO_BAND_JS, logoBandHtml } from "./integrations.js";
+import { LOGO_BAND_CSS, logoBandHtml } from "./integrations.js";
 import type { ClaudeReader } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { agentApiServer } from "../platform/mcpServer.js";
@@ -12,7 +12,7 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, codeHtml, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { COPY_JS } from "./runs.js";
 import { TRY_URL, esc, icon } from "./ui.js";
-import { DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
+import { CLOUD_PREVIEW_LINE, DEMO_CONNECTOR_TOKEN, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 
 // The agent API.
 
@@ -73,8 +73,8 @@ export const CLOUD_DEMO_URL: string | null = null;
 /** The OpenAPI document's route (cloud/src/app.ts builds it from its route table). */
 export const CLOUD_OPENAPI_PATH = "/v1/openapi.json";
 const CLOUD_DOC = "docs/cloud.md", CLOUD_ROUTES = "cloud/src/app.ts";
-/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov): docs/cloud.md, this page, the form. */
-export const CLOUD_PREVIEW_LINE = "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.";
+/** One statement wherever Purser Cloud's status is said (jury check, 12 Nov; src/ui/more.ts). */
+export { CLOUD_PREVIEW_LINE };
 
 /** The demo's OpenAPI address; only an https address is ever linked. */
 function demoOpenApi(url: string): string {
@@ -130,12 +130,12 @@ export const TOOL_PURPOSE: Readonly<Record<string, string>> = {
 /** The owner, 21 Nov: Purser as the control layer where AI already works (Home's "Works where your AI already works"), in one line. */
 export const DOCS_AI_LINE = "Airwallex now reaches agents in ChatGPT. Purser adds the controls a company needs: limits in code, your passkey above them.";
 export const DOCS_CSS = `${LOGO_BAND_CSS}
-.dband .dai { margin: 4px auto 12px; max-width: 44em; text-align: center; font-size: 15px; color: var(--muted); }
+.dband .dai { margin: 4px auto 12px; max-width: 44em; text-align: center; font-size: 16px; color: var(--muted); }
 .dband { min-width: 0; max-width: 100%; margin: 8px 0 28px; padding: 24px 0 8px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.pc .promise { font-size: 17px; font-weight: 600; line-height: 1.45; }
+.pc .promise { font-size: 16px; font-weight: 600; line-height: 1.45; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .cchip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; padding: 0 0 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); }
-.cchip .k { font-size: 14px; font-weight: 650; color: var(--muted); white-space: nowrap; }
+.cchip .k { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 /* Jury scan, 14 Nov: the demo token's longer label wraps on a phone instead of widening the page. */
 @media (max-width: 640px) { .cchip { flex-wrap: wrap; padding-top: 6px; } .cchip .k { white-space: normal; flex-basis: 100%; } }
 .cchip code { min-width: 0; overflow-wrap: anywhere; }
@@ -146,7 +146,7 @@ export const DOCS_CSS = `${LOGO_BAND_CSS}
 .ww li.l { padding: 0; border: 0; background: none; color: var(--muted); font-weight: 600; }
 ul.tools { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 600px) { ul.tools { grid-template-columns: minmax(0, 1fr); } }
-ul.tools li { display: grid; gap: 1px; font-size: 14.5px; line-height: 1.35; color: var(--muted); padding: 8px 10px; border-radius: 10px; background: var(--sunken); min-width: 0; }
+ul.tools li { display: grid; gap: 1px; font-size: 14px; line-height: 1.35; color: var(--muted); padding: 8px 10px; border-radius: 10px; background: var(--sunken); min-width: 0; }
 ul.tools li code { color: var(--text); font-size: 14px; }`;
 
 // The site kit (13 Dec 2026, the owner: "upgrade the docs ... no visuals, architecture"): a hero, the architecture as a
@@ -201,7 +201,7 @@ export function architectureLayouts(): { wide: Layout; narrow: Layout } {
 }
 function architectureHtml(): string {
   const { wide, narrow } = architectureLayouts();
-  return `<section class="sk-sec" id="architecture" aria-labelledby="architecture-h">${headHtml("Architecture", "How a payment moves", "", "architecture-h")}
+  return `<section class="sk-sec" id="architecture" aria-labelledby="architecture-h">${headHtml("How a payment moves", "", "architecture-h")}
 ${diagramHtml({ id: "arch", label: ARCH_LABEL, wide, narrow, caption: "No model, agent, tool or API approves: above the limit only the CFO's passkey does." })}</section>`;
 }
 
@@ -210,7 +210,7 @@ const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents";
 function quickStartHtml(): string {
   if (!repoText(README).includes("npm run judge")) throw new Error("README.md no longer runs npm run judge");
   if (!repoText("sdk/typescript/README.md").includes("npm install purser-client")) throw new Error("sdk/typescript/README.md no longer installs purser-client");
-  return `<section class="sk-sec" id="quick-start" aria-labelledby="quick-start-h">${headHtml("Quick start", "Three ways in", "", "quick-start-h")}
+  return `<section class="sk-sec" id="quick-start" aria-labelledby="quick-start-h">${headHtml("Three ways in", "", "quick-start-h")}
 <div class="sk-qs">
 ${codeHtml("Connect Claude Code to the demo company", `$ claude mcp add --transport http purser ${PURSER_CLOUD_MCP} --header "Authorization: Bearer ${DEMO_TOKEN}"`)}
 ${codeHtml("Run the whole site offline, no keys", `$ git clone ${REPO_URL}\n$ cd x402-business-agents\n$ npm ci\n$ ${JUDGE_COMMAND}`)}
@@ -229,16 +229,16 @@ export const BUILD_CARDS: readonly { id: string; icon: string; title: string; li
   { id: "b-sdk", icon: "package", title: "SDK", line: "TypeScript and Python clients: list invoices, propose a payment, read its status. No method approves.", links: [["sdk/typescript/README.md", "", "TypeScript"], ["sdk/python/README.md", "", "Python"]] },
 ];
 function buildCardsHtml(): string {
-  return `<section class="sk-sec" id="build" aria-labelledby="build-h">${headHtml("Build on Purser", "The building blocks", "", "build-h")}
+  return `<section class="sk-sec" id="build" aria-labelledby="build-h">${headHtml("The building blocks", "", "build-h")}
 <div class="sk-grid">${BUILD_CARDS.map((c) => `<div class="sk-card lift" id="${esc(c.id)}"><div class="sk-top"><span class="sk-ic">${icon(c.icon, 21)}</span><h3>${esc(c.title)}</h3></div><p>${esc(c.line)}</p><div class="sk-links">${c.links.map(([f, a, l]) => outLink(repoHref(f, a), l)).join("")}</div></div>`).join("")}</div></section>`;
 }
 export const DOCS_KIT_CSS = `.sk-qs { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sk-qs > :first-child { grid-column: 1 / -1; }
 @media (max-width: 860px) { .sk-qs { grid-template-columns: minmax(0, 1fr); } }
 #quick-start .sk-code pre { white-space: pre; }
-main.sk .dband { border-color: var(--sk-line); }
+main.sk .dband { border-color: var(--line); }
 main.sk .pc.card { border-radius: 20px; }
-main.sk .pc h2 { font-size: 20px; }
-main.sk .cchip { background: rgba(2, 8, 20, .5); border-color: var(--sk-line); }`;
+main.sk .pc h2 { font-size: 18px; }
+main.sk .cchip { background: var(--raise); border-color: var(--line); }`;
 
 export function docsPage(o: { cloudDemoUrl?: string | null } = {}): string {
   const tools = agentTools(), env = envNames();
@@ -257,7 +257,7 @@ export function docsPage(o: { cloudDemoUrl?: string | null } = {}): string {
   const body = `${architectureHtml()}
 ${quickStartHtml()}
 ${buildCardsHtml()}
-<section class="sk-sec" id="reference" aria-labelledby="reference-h">${headHtml("Reference", "Connect and run", "", "reference-h")}
+<section class="sk-sec" id="reference" aria-labelledby="reference-h">${headHtml("Connect and run", "", "reference-h")}
 <div class="dband">${logoBandHtml({ label: "Connects to" })}<p class="dai">${esc(DOCS_AI_LINE)}</p></div>
 <div class="cols c2">
   <article class="pc card wide" id="connect-ai">${head("link-2", "Connect your AI")}
@@ -274,9 +274,8 @@ ${buildCardsHtml()}
       outLink(repoHref(MCP_DOC), "The MCP reference: every tool, its annotations, the error codes, the safety model"),
     ])}
     ${foldHtml("Other connections", [
-      `Live: the MCP server, the read API and its OpenAPI (${code("/v1/openapi.read.json")}), signed webhooks for ${code("payment.paid")}, ${code("approval.needed")} and ${code("books.closed")}.`,
-      "Format exports, not live integrations: Xero, QuickBooks Online and Exact Online CSV, Slack and Teams messages, an ISO payment message.",
-      `From the runner: Moneybird's API (run once in a sandbox) and Exact Online's API (built, not tested live). ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
+      `<a href="connections">Every connection, and how far each one is</a>: books, your own bank, your own AI, mail and chat.`,
+      `The read API's OpenAPI is at ${code("/v1/openapi.read.json")}. Signed webhooks: ${code("payment.paid")}, ${code("approval.needed")} and ${code("books.closed")}. ${outLink(repoHref(CONNECTIONS_DOC), "The webhooks and exports in detail")}`,
       outLink(repoHref("docs/integrations/README.md"), "Connect Purser to anything: every connection, labelled, with a quickstart"),
     ])}</article>
   <article class="pc card fd wide" id="agent-api">${head("agent", "Outside-agent card API (local)")}
@@ -285,11 +284,11 @@ ${buildCardsHtml()}
     <div class="chips">${chip("Run", MCP_COMMAND)}</div>
     ${foldHtml("What each tool does", [esc(`${NO_TOOL.replace(/^n/, "N")}.`), ...tools.map((t) => `${code(t.name)}, ${esc(t.title)}: ${esc(t.description)}`), outLink(repoHref(AGENT_API_DOC, "#outside-agents-the-agent-api-mcp"), "The agent API guide")])}
     ${foldHtml("Variables it reads", env.map((e) => `${code(e.name)}: ${esc(e.what)}`))}</article>
-  <article class="pc card" id="cloud-api">${head("database", "Purser Cloud REST API", demo ? "" : "Test preview")}
+  <article class="pc card" id="cloud-api">${head("database", "Purser Cloud REST API", demo ? "" : "For pilots")}
     <p class="promise">One JSON API for invoices, suppliers, payments and the ledger.</p>
     <div class="chips">${chip("OpenAPI", CLOUD_OPENAPI_PATH)}</div>
     <div class="links">${outLink(repoHref(CLOUD_DOC, "#the-api"), "The API reference")}${demo ? outLink(demoOpenApi(demo), "OpenAPI on the demo (test money)") : ""}</div>
-    ${foldHtml("Where it runs", [`${demo ? "" : "It runs publicly as a test preview: test companies, test money on a simulated bank. "}The OpenAPI document is built from ${outLink(repoHref(CLOUD_ROUTES), "the route table")}.`, ...(demo ? [] : [outLink(TRY_URL, "The test preview")])])}</article>
+    ${foldHtml("Where it runs", [`${demo ? "" : "It runs at app.purseragent.com for pilot companies: test money on a simulated bank. "}The OpenAPI document is built from ${outLink(repoHref(CLOUD_ROUTES), "the route table")}.`, ...(demo ? [] : [outLink(TRY_URL, "The test preview")])])}</article>
   <article class="pc card" id="payments">${head("arrow-left-right", "Payments and webhooks")}
     <ul class="pl"><li>x402 payments between agents, on Alta's testnet. ${outLink(repoHref(X402_DOC, X402_ANCHOR), "x402 on Alta")}</li><li>Airwallex's sandbox webhooks, each signature checked. ${outLink(repoHref(WEBHOOKS_DOC, WEBHOOKS_ANCHOR), "Airwallex webhooks")}</li></ul></article>
   <article class="pc card wide" id="offline">${head("play", "Run it yourself, offline")}
@@ -300,16 +299,15 @@ ${buildCardsHtml()}
   return productPage({
     key: "docs", title: "Docs and API", h1: "Docs and API", label: "Sandbox and testnet only",
     lead: "For developers and integrators.",
-    hero: heroHtml({ eyebrow: "For developers and integrators", pill: labelPill("Sandbox and testnet only"), h1: "Docs and API", lead: DOCS_LEAD,
+    hero: heroHtml({ pill: labelPill("Sandbox and testnet only"), h1: "Docs and API", lead: DOCS_LEAD,
       actions: [{ href: "#quick-start", label: "Quick start", primary: true, icon: "play" }, { href: "#architecture", label: "Architecture", icon: "route" }, { href: "#connect-ai", label: "Connect your AI", icon: "link-2" }] }),
-    flow: { invite: "business#pilot" },
     description: "Purser for developers: the agent API's tools (an MCP server), the Purser Cloud REST API and its OpenAPI document, x402 payments between agents, Airwallex webhooks, and how to run it offline. Sandbox and testnet only.",
-    body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS + LOGO_BAND_JS,
+    body, css: `${DOCS_CSS}\n${KIT_CSS}\n${DOCS_KIT_CSS}`, js: COPY_JS,
     source: `Source: src/platform/mcpServer.ts (the tools), package.json (the commands), ${CLOUD_ROUTES} and the docs each link names.`,
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
       "The tools are read from the agent API's own code where this page is built.",
-      "Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key); no customer uses it.",
+      CLOUD_PREVIEW_LINE,
     ],
   });
 }

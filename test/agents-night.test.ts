@@ -207,7 +207,7 @@ describe("the README's static badge of the night", () => {
     const standIn = badgeWords({ mode: "stand-in", status: "ok", totals: { decisions: 23, wrong_payments: 0 } });
     const live = badgeWords({ mode: "live", status: "wrong_payments", totals: { decisions: 41, wrong_payments: 1 } });
     const page = `x [![AI agents](${staticBadgeUrl(standIn)})](docs/runs/agents-nightly.md) y`;
-    expect(staticBadgeUrl(standIn)).toBe("https://img.shields.io/badge/AI_agents%2C_last_night_%28stand--in%2C_no_model%29-23_decisions_%C2%B7_0_wrong_payments-475569?style=flat-square&labelColor=1f2937");
+    expect(staticBadgeUrl(standIn)).toBe("https://img.shields.io/badge/AI_agents%2C_last_night_%28stand--in%2C_no_model%29-23_decisions_%C2%B7_0_wrong_payments-46596a?style=flat-square&labelColor=0b1c2c");
     const next = refreshStaticBadge(page, live);
     expect(next).toBe(`x [![AI agents](${staticBadgeUrl(live)})](docs/runs/agents-nightly.md) y`);
     expect(staticBadgeUrl(live)).toContain("-41_decisions_%C2%B7_1_wrong_payments-b91c1c?");

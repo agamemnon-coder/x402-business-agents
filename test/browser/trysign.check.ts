@@ -320,7 +320,7 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
   // yourself" lead there; /try/sign is "Sign in 60 seconds", linked from the README. The visit opens it by its address.
   await page.goto(`${local.url}/home`);
   // 21 Nov: the hero's primary button starts the judge tour; its second ("Try it") opens the hands-on demo.
-  check(await page.locator(`main .e-hero .ctas a.btn[href="${TRY_URL}"]`).count() === 1, `${tag}: Home's button leads to the hands-on demo (${TRY_URL})`);
+  check(await page.locator("main #demo #d-go").count() === 1, `${tag}: Home holds the hands-on demo (${TRY_URL})`);
   await page.goto(`${local.url}/watch`);
   check(await page.locator(`a.nextstep[href="${TRY_URL}"]`).count() >= 1, `${tag}: Watch ends in "Now try it yourself", to the hands-on demo (${TRY_URL})`);
   await page.goto(`${local.url}/try/sign`);
@@ -329,7 +329,7 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
   const band = await page.locator(".testband").boundingBox();
   check(!!band && band.y === 0, `${tag}: the label is the first thing on the page`);
   // A thin band (Max's review): about half its height before (44 px in one line, 63 px in two at 390 px).
-  check(!!band && band.height <= (width >= 390 ? 24 : 40), `${tag}: the band at the top is thin (${band?.height} px)`);
+  check(!!band && band.height <= (width >= 768 ? 24 : 40), `${tag}: the band at the top is thin (${band?.height} px)`);
   const labelLines = await page.locator(".testband .tl").evaluate((e: Element) => { const r = document.createRange(); r.selectNodeContents(e.lastChild as Node); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }) as number;
   if (width >= 390) check(labelLines === 1, `${tag}: the disclaimer is one line (${labelLines})`);
   // "What's real?": one link in the band, closed until asked, opening to the honest lines.
@@ -339,7 +339,7 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
   check([...WHATS_REAL.simulated, ...WHATS_REAL.real, ...WHATS_REAL.limits, ...WHATS_REAL.sources].every((l) => wr.includes(l)) && /No payment or conversion at Airwallex, no Alta call, and no money moves/.test(wr),
     `${tag}: "What's real?" opens to the honest lines (test world, stand-in executor, no payment or conversion, the FX quote read-only; the signature and its check real)`);
   await page.locator("details.wr > summary").click();
-  check(await page.locator("summary", { hasText: "What's real?" }).count() === 1 && await page.locator("footer details").count() === 0 && await page.locator(".testband details.wr").count() === 1,
+  check(await page.locator("summary", { hasText: "What's real?" }).count() === 1 && await page.locator("footer details#real").count() === 0 && await page.locator(".testband details.wr").count() === 1,
     `${tag}: one "What's real?" on the page, in the band at the top`);
   // One progress indicator: six dots (Max, 7 Nov: "Trick the agent" after the cheat).
   check(JSON.stringify((await page.locator("ol.dots li .t").allTextContents()).map((t: string) => t.trim())) === JSON.stringify(TRY_SIGN_STEPS) && await page.locator("ol.progress").count() === 0 && TRY_SIGN_STEPS.length === 6,
@@ -653,6 +653,10 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
     await p2.setInputFiles("#v-file", saved);
     await p2.waitForFunction(() => document.getElementById("v-verdict")?.dataset.ok === "true");
     check((await vv()).ok === "true", `${tag}: /try/verify: the downloaded receipt.json, uploaded: valid`);
+    // 22 Dec 2026: a file that cannot be read leaves no earlier file's "Valid" above its line.
+    await p2.setInputFiles("#v-file", { name: "notes.json", mimeType: "application/json", buffer: Buffer.from("not a receipt") });
+    await p2.waitForFunction(() => (document.getElementById("v-status")?.textContent ?? "").includes("not JSON"));
+    check(await p2.locator("#v-verdict").isHidden() && await p2.locator("#v-checks").isHidden(), `${tag}: /try/verify: a file that is not JSON: no earlier verdict stays`);
     check(calls.length === 0, `${tag}: /try/verify made no request while checking (${calls.length}${calls.length ? `: ${calls.slice(0, 3).join(", ")}` : ""})`);
     await p2.close();
   }

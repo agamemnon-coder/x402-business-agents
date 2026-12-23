@@ -65,7 +65,7 @@ const browser = await chromium.launch();
 const iphone = devices["iPhone 13"]!;
 
 async function toApprove(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /Start the live demo|Start with a test company/ }).click();
+  await page.getByRole("button", { name: /Start: Pay an invoice/ }).click();
   await page.getByRole("heading", { name: /An invoice comes in/ }).waitFor();
   await page.locator(".samples .btn:not(.skel)").first().waitFor();
   await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
@@ -90,7 +90,7 @@ for (const [kind, script] of Object.entries(FAIL) as [keyof typeof FAIL, string]
   // waiting them out (2 Dec: this one wait was 121 of the check's 146 s in CI).
   if (kind === "hangs") await page.clock.install();
 
-  await page.goto(`${ORIGIN}/try?v=1`);
+  await page.goto(`${ORIGIN}/try/full?v=1`);
   ok(!(await page.locator("main").innerText()).includes("WhatsApp"), `${kind}: the start screen names no messaging app`);
   ok((await copyRow.count()) === 0, `${kind}: and shows no "open elsewhere" advice before anything failed`);
   await toApprove(page);
@@ -122,7 +122,7 @@ for (const [kind, script] of Object.entries(FAIL) as [keyof typeof FAIL, string]
     await copyRow.getByRole("button", { name: OPEN.copy }).click();
     await copyRow.locator(".hint").filter({ hasText: /\S/ }).waitFor({ timeout: 5_000 }).catch(() => undefined);
     const after = await copyRow.locator(".hint").innerText();
-    ok(after === OPEN.copied || after === `${ORIGIN}/try?v=1`, `${kind}: "${OPEN.copy}" says "${OPEN.copied}" or shows the address (${after})`);
+    ok(after === OPEN.copied || after === `${ORIGIN}/try/full?v=1`, `${kind}: "${OPEN.copy}" says "${OPEN.copied}" or shows the address (${after})`);
   }
   await shot("2-after");
   await ctx.close();

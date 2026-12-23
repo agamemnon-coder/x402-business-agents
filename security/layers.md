@@ -80,7 +80,7 @@ measured on synthetic payments only, which the layer says.
 
 Only an enrolled, unrevoked passkey signs in or approves; a session cannot change settings without stepping up; a
 sign-in challenge can never be replayed as an approval (its own domain, "purser/signin/v1"); four eyes means two people;
-a platform admin steps up with a passkey, and two admins approve a recovery.
+a platform admin steps up with a passkey, and a recovery needs two of them (there is one today, so none can be made yet).
 
 - Enforced by: [`adminPasskeyGate`](../cloud/src/adminPasskeys.ts), [`adminStepUp`](../cloud/src/adminPasskeys.ts),
   [`decide`](../src/policy/approvals.ts), [`cancelRecovery`](../cloud/src/recovery.ts).

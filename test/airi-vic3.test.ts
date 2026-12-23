@@ -11,7 +11,9 @@ import type { CheckoutAnswer } from "../src/airi/client.js";
 import { BUDGETS, DRY_LABEL, NOT_REFUSED_FINDING, STAND_IN_MODEL, plantChange, runVic3, standInClaude, removeOnSignal, vic3LiveRefusals, vic3Markdown, vic3RunnerProblems, type Vic3Deps, type Vic3Record } from "../src/airi/vic3.js";
 import { assertNoSecrets } from "../src/airi/vic1.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { decide, resuming } from "../src/policy/approvals.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
+import { resuming } from "../src/policy/approvals.js";
+import { approveSigned } from "./support/signedApproval.js";
 
 const ON = { KIT11_AIRI_RAIL: "on" };
 const T0 = new Date("2026-11-13T10:00:00Z");
@@ -42,7 +44,7 @@ class Hooked extends StandInCheckout {
 }
 
 function world(o: Partial<Vic3Deps> & { airiScript?: ConstructorParameters<typeof StandInAiriClient>[0] } = {}) {
-  const db: DB = openDb(":memory:");
+  const db: DB = permitTypedApprovals(openDb(":memory:"));
   const airi = new StandInAiriClient(o.airiScript ?? {});
   const checkout = (o.checkout as StandInCheckout | undefined) ?? new StandInCheckout();
   const tmpRoot = mkdtempSync(join(tmpdir(), "vic3-test-"));
@@ -55,8 +57,7 @@ function world(o: Partial<Vic3Deps> & { airiScript?: ConstructorParameters<typeo
     log: (l) => { assertNoSecrets(l); lines.push(l); },
     now: () => new Date(T0.getTime() + (tick++) * 1000),
     awaitCfo: async (id) => {
-      const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
-      decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not Max)", method: "cli" }, T0);
+      approveSigned(db, id, T0, "dry-run stand-in (not Max)");
       return "APPROVED";
     },
     ...o,
@@ -142,7 +143,7 @@ describe("vic-3 on the stand-ins (the dry run)", () => {
   it("the credential directories are deleted when the run throws midway too", async () => {
     const w = world();
     let n = 0;
-    w.deps.awaitCfo = async (id) => { if (++n === 2) throw new Error("relay gone"); const p = w.db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string }; decide(w.db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "dry-run stand-in (not Max)", method: "cli" }, T0); return "APPROVED"; };
+    w.deps.awaitCfo = async (id) => { if (++n === 2) throw new Error("relay gone"); approveSigned(w.db, id, T0, "dry-run stand-in (not Max)"); return "APPROVED"; };
     await expect(runVic3(w.deps)).rejects.toThrow("relay gone");
     expect(leftovers(w.tmpRoot)).toEqual([]);
   });

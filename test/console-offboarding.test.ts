@@ -68,7 +68,7 @@ describe("who sees the offboarding screen", () => {
       { ...OWNER, role: "viewer", scopes: ["read"] },
       // An admin key: the route refuses every key.
       { ...OWNER, kind: "key", role: null, signed_in_with: undefined },
-      // An owner signed in with Google, Microsoft or Apple: read only, no passkey check.
+      // An owner signed in with Google, Microsoft, GitHub or Apple: read only, no passkey check.
       { ...OWNER, signed_in_with: "oidc", scopes: ["read"] },
       // The demo company's guest.
       { ...OWNER, demo: { as_of: "2026-10-31" } },
@@ -99,7 +99,7 @@ describe("what it says", () => {
   it("the steps in the API's order, the company's address to type, in English and in Dutch", () => {
     const heads = (lang: "en" | "nl") => find(render(OWNER, lang)!, (n) => n.tag === "h2").map(text);
     expect(heads("en")).toEqual(["Close and offboard the company", "1. Download the export", "2. Type the company's address", "3. Check with your passkey", "4. Offboard"]);
-    expect(heads("nl")).toEqual(["Het bedrijf sluiten en vertrekken", "1. Download de export", "2. Typ het adres van het bedrijf", "3. Controleer met je passkey", "4. Vertrekken"]);
+    expect(heads("nl")).toEqual(["Purser-account sluiten", "1. Download de export", "2. Typ de bedrijfscode", "3. Controleer met je passkey", "4. Account sluiten"]);
     const card = render(OWNER)!;
     expect(text(card)).toContain("To confirm, type northwind");
     expect(text(card)).toContain("always asks for your passkey again");

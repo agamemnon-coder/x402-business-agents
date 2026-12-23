@@ -19,13 +19,14 @@ import { CALM_CSS, runsTimelineHtml } from "./partnerKit.js";
 import { AWX_KIT_CSS, payoutPathHtml } from "./awxKit.js";
 import { altaFacts, altaFactsHtml, altaTilesHtml, ALTA_FACTS_CSS, ALTA_FACTS_ID, ALTA_TILES_CSS, NO_ENDORSEMENT_ALTA } from "./altaFacts.js";
 import { ALTA_SCENE_CSS, altaArchHtml, altaScene, altaSceneHtml } from "./altaScene.js";
-import { ALTA_FIRST, quotedNote } from "../ui/formerly.js";
+import { quotedNote } from "../ui/formerly.js";
 import { WATCH_IN_MENU } from "../config/film.js";
 import { existsSync, readFileSync } from "node:fs";
 import { AIRI_CREDENTIAL, SANDBOX_SETTLED, VISA_CLAIM, VISA_ICC_LINE, VISA_TAP_STATUS } from "../config/brand.js";
 import { airwallexData } from "../partners/data.js";
 import { agentRun, longRun, callBadge, cardRaiseOf, decisionsOf, faceIdDecisions, family, fxOf, ownTap, payments, split, tapRun, timings, type AgentRun, type Ev } from "./run.js";
 import { PROOF_FIRST_CSS, proofFirstHtml, visaFirstFacts, visaLimitsLine } from "./proofFirst.js";
+import { OPENING_CSS, openingScripts, PARTNER_H1, withOpening } from "./partnerOpening.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
 import { ENDORSE_NOTE, LOGO, earlierLine, fold, partnerProof } from "./proof.js";
 import { EXPLORER, REPO_BLOB, metalStory } from "./metalStory.js";
@@ -35,7 +36,7 @@ import { AIRI_CSS, AIRI_RUN_FILE, AIRI_RUN_LOG, AIRI_RUN_ID, airiAsker, airiRun,
 import { awxRunBlock } from "./awxRun.js";
 import { VISA_HERO_CSS, visaFlowHtml, visaHashHtml, visaOutcomesHtml } from "./visaHero.js";
 import { VIC3_RUN_FILE, VIC3_RUN_LOG, VIC_LATER_FILES, vic3Lead, vic3Run, vic3RunHtml, vic3Summary } from "./vic3Run.js";
-import { COUNT_JS, STATS_CSS } from "./stats.js";
+import { STATS_CSS } from "./stats.js";
 import { PLATFORM_RUN_FILE, PRODUCTS_CSS, airwallexBody, airwallexDescription, productTiles, tilesCountWords, wallFeatures } from "./airwallexProducts.js";
 import { CARD_DATA_CSS, cardDataHtml } from "./cardData.js";
 import { ICC_RUN_ID, iccBlock, iccRecordIn } from "./iccBlock.js";
@@ -60,20 +61,21 @@ import { T0_CSS, T0_JOURNAL_RECORD, T0_READBACK_RECORD, t0Data, t0SectionHtml } 
 import { RAILS_FILE, railsHtml } from "./booksLedger.js";
 import { OPEN_TARGET_JS, esc, icon, page, pageTitle, setBuiltOn, TRY_URL, withRec } from "./ui.js";
 import { EVIDENCE_WALL_CSS, evidenceLeadHtml, evidenceStripHtml, notLiveLine } from "./evidenceWall.js";
+import { PILOT_PATH } from "../ui/more.js";
 
 const CSS = `.pp { padding: 26px 0 24px; }
 .pp .wrap { max-width: 1040px; display: grid; gap: 18px; }
 .phd { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.phd .noend { font-size: 13px; color: var(--muted); }
-.phd h1 { font-size: clamp(30px, 4vw, 48px); font-weight: 780; letter-spacing: -.03em; flex: 1 1 100%; }
+.phd .noend { font-size: 14px; color: var(--muted); }
+.phd h1 {  font-weight: 600; letter-spacing: -.03em; flex: 1 1 100%; }
 .logo { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 10px; background: #fff; border: 1px solid var(--border); flex: none; }
 .logo.dark { background: #191919; border-color: #191919; } .logo img { display: block; height: 15px; width: auto; }
-.logo.tname { font-weight: 700; font-size: 15px; color: #111827; }
-.logo.txt { background: var(--surface); color: var(--text); font-weight: 750; font-size: 14px; white-space: nowrap; }
+.logo.tname { font-weight: 600; font-size: 16px; color: #111827; }
+.logo.txt { background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; white-space: nowrap; }
 .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; padding: 18px; }
 .node { flex: 1 1 150px; display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: 16px; background: var(--sunken); min-width: 0; }
-.node .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--accent); }
-.node b { font-size: 16px; line-height: 1.3; } .node span { font-size: 15px; color: var(--muted); line-height: 1.35; }
+.node .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--text); }
+.node b { font-size: 16px; line-height: 1.3; } .node span { font-size: 16px; color: var(--muted); line-height: 1.35; }
 .node.ok .ic { color: var(--ok); } .node.bad .ic { color: var(--bad); } .node.metal .ic { color: var(--metal); } .node.awx .ic { color: var(--awx); } .node.claude .ic { color: var(--claude); }
 .arrow { display: grid; place-items: center; color: var(--faint); flex: none; }
 @media (max-width: 700px) { .flow { flex-direction: column; padding: 12px; gap: 4px; } .arrow { transform: rotate(90deg); height: 22px; }
@@ -81,30 +83,30 @@ const CSS = `.pp { padding: 26px 0 24px; }
 .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 800px) { .nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .num { padding: 16px 18px; display: grid; gap: 2px; }
-.num .v { font-size: clamp(28px, 3vw, 38px); font-weight: 780; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
-.num .l { font-size: 15px; font-weight: 650; color: var(--muted); line-height: 1.3; }
-.line { margin: 0; font-size: clamp(18px, 1.8vw, 21px); font-weight: 600; max-width: 44em; }
-.claim { margin: 0; font-size: 16px; line-height: 1.5; border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; max-width: 52em; }
+.num .v { font-size: 28px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.num .l { font-size: 16px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.line { margin: 0; font-size: 24px; font-weight: 600; max-width: 44em; }
+.claim { margin: 0; font-size: 16px; line-height: 1.5; border-left: 1px solid var(--track); padding: 4px 0 4px 12px; max-width: 52em; }
 .folds { padding: 6px 20px 12px; }
-.vintro { margin: 0; font-size: clamp(17px, 1.7vw, 19px); font-weight: 620; line-height: 1.45; max-width: 46em; }
-.vbasis { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 52em; }
+.vintro { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.45; max-width: 46em; }
+.vbasis { margin: 0; font-size: 16px; line-height: 1.5; color: var(--muted); max-width: 52em; }
 details.fold { border-top: 1px solid var(--border); padding-top: 6px; } details.fold:first-child { border-top: 0; }
-details.fold > summary { cursor: pointer; font-weight: 650; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
+details.fold > summary { cursor: pointer; font-weight: 600; font-size: 16px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }
 details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::after { content: "▾"; font-size: 14px; } details.fold[open] > summary::after { content: "▴"; }
 ul.pl { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 8px; }
-ul.pl li { font-size: 15.5px; line-height: 1.45; border-left: 3px solid var(--border); padding-left: 11px; overflow-wrap: anywhere; }
-ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--accent); }
+ul.pl li { font-size: 16px; line-height: 1.45; border-left: 1px solid var(--line); padding-left: 11px; overflow-wrap: anywhere; }
+ul.pl li.no { border-left-color: var(--bad); } ul.pl li.ok { border-left-color: var(--ok); } ul.pl li.face { border-left-color: var(--track); }
 ul.pl small { display: block; color: var(--faint); font-size: 14px; }
-ul.pl code { font: 600 14.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+ul.pl code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 ul.pl .call { margin-top: 4px; }
 abbr[title] { text-decoration: underline dotted; text-underline-offset: 3px; }
-a.pf { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 15px; }
-.open { font-size: 16px; font-weight: 650; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-h2.vsec { font-size: clamp(22px, 2.2vw, 28px); font-weight: 750; margin: 18px 0 0; scroll-margin-top: 80px; }
+a.pf { color: var(--text); font-weight: 600; text-decoration: none; font-size: 16px; }
+.open { font-size: 16px; font-weight: 600; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+h2.vsec { font-size: 24px; font-weight: 600; margin: 18px 0 0; scroll-margin-top: 80px; }
 details.fold > .flow.card, details.fold > .claim, details.fold > .vo-run, details.fold > .phd { margin: 0 0 12px; }
 details.fold > p.src { color: var(--faint); font-size: 14px; overflow-wrap: anywhere; }
-.nf { padding: 64px 0; } .nf .wrap { display: grid; gap: 16px; justify-items: start; } .nf h1 { font-size: clamp(34px, 5vw, 56px); font-weight: 800; }
+.nf { padding: 64px 0; } .nf .wrap { display: grid; gap: 16px; justify-items: start; } .nf h1 {  font-weight: 600; }
 .nf .tabs2 { display: flex; flex-wrap: wrap; gap: 10px; }
 ${READBACK_CSS}
 ${AIRI_CSS}
@@ -190,8 +192,8 @@ export function metalPage(run: AgentRun = agentRun(), tokenize: TokenizeRun | nu
     + (strip ? `<details class="fold" id="alta-live"><summary>${esc("Live on Alta: six tiles from the evidence wall")}</summary>${strip}</details>` : "")
     + `<details class="fold" id="alta-onchain"><summary>${esc("Separate runs on Alta, each with its record")}</summary>${faceIdOnChainSection()}${tokenize ? `\n  ${tokenizeRunBlock(tokenize)}` : ""}</details>`;
   const body = metalBody(run.record, { logo: LOGO.metal, logoNote: NO_ENDORSEMENT_ALTA, intro: altaTilesHtml(facts), label: run.label, folds, proofHash: "metal",
-    scene, lead: `Each agent's limit is a mandate on ${ALTA_FIRST}. Over the cap, the chain refuses the payment.`, arch: altaArchHtml(), more });
-  return page({ title: "Alta", description: "How Purser uses Alta: each agent's limit is a mandate on chain; when a supplier raised its price over the cap, Alta refused the payment on chain.", tab: "metal", css: `${CSS}\n${EVIDENCE_WALL_CSS}\n${METAL_CSS}\n${METAL_ONCHAIN_CSS}\n${STATS_CSS}\n${ALTA_FACTS_CSS}\n${ALTA_TILES_CSS}\n${ALTA_SCENE_CSS}\n.mlead { margin: -6px 0 0; font-size: clamp(17px, 1.7vw, 19px); font-weight: 600; max-width: 44em; }`, body, source: SOURCE(run), js: METAL_INSPECT_JS + COUNT_JS + OPEN_TARGET_JS, stage: false, builtOn: builtOnHtml(run) });
+    scene, lead: `Each agent's limit is a mandate on Alta. Over the cap, the chain refuses the payment.`, arch: altaArchHtml(), more });
+  return page({ title: "Alta", description: "How Purser uses Alta: each agent's limit is a mandate on chain; when a supplier raised its price over the cap, Alta refused the payment on chain.", tab: "metal", css: `${CSS}\n${EVIDENCE_WALL_CSS}\n${METAL_CSS}\n${METAL_ONCHAIN_CSS}\n${STATS_CSS}\n${ALTA_FACTS_CSS}\n${ALTA_TILES_CSS}\n${ALTA_SCENE_CSS}\n${OPENING_CSS}\n.mlead { margin: -6px 0 0; font-size: 18px; font-weight: 600; max-width: 44em; }`, body: withOpening("Alta", body), scripts: openingScripts(), source: SOURCE(run), js: METAL_INSPECT_JS + OPEN_TARGET_JS, stage: false, builtOn: builtOnHtml(run) });
 }
 
 export function airwallexPage(run: AgentRun = agentRun()): string {
@@ -232,7 +234,7 @@ export function airwallexPage(run: AgentRun = agentRun()): string {
   // light, and the payout path drawn, each step's file linked, before the product cards (./awxKit.ts).
   const onAt = led.indexOf('id="awg-on"'), cut = onAt < 0 ? -1 : led.lastIndexOf("<", onAt);
   const kit = (cut < 0 ? led : `${led.slice(0, cut)}${payoutPathHtml()}\n  ${led.slice(cut)}`).replace(/<main class="pp/, '<main class="sk pp');
-  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}`, body: kit, flow: { invite: "business#pilot", accent: false }, source: SOURCE(run), js: OPEN_TARGET_JS + COUNT_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
+  return page({ title: "Airwallex", description: airwallexDescription(run), tab: "airwallex", css: `${CSS}\n${PRODUCTS_CSS}\n${EVIDENCE_WALL_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${AWX_KIT_CSS}\n${OPENING_CSS}`, body: withOpening("Airwallex", kit), scripts: openingScripts(), invite: PILOT_PATH, source: SOURCE(run), js: OPEN_TARGET_JS + LIVE_CARDS_JS, stage: false, builtOn: builtOnHtml(run) });
 }
 
 /**
@@ -253,8 +255,9 @@ export function visaLabels(run: AgentRun, tap: NonNullable<ReturnType<typeof tap
 /** /visa's title and its large heading (jury panel, 12 Nov): the Airi run by its name. */
 /** Partner scan, 14 Nov: the full name of what Purser used, and that it is the sandbox. */
 export const VISA_TITLE = "Visa Intelligent Commerce via Airwallex Airi (sandbox)";
-/** Review, 21 Nov: the heading leads with the track and what ran (agent card payments via Airi, sandbox, test card). */
-export const VISA_H1 = "Visa track: agent card payments via Airwallex Airi (sandbox, test card)";
+/** 22 Dec: the heading says what it does for the reader; what ran (Airi, sandbox, test card) heads the first section. */
+export const VISA_RAN = "Agent card payments via Airwallex Airi (sandbox, test card)";
+export const VISA_H1 = PARTNER_H1.Visa;
 /**
  * Why VIC via Airi is the Visa track's tooling, from the hackathon brief as docs/requirements-matrix.md quotes it (row V2:
  * "Visa --> Trusted Access Protocol (TAP), Visa Intelligence Commerce (VIC) + Slack support"), and Visa's answer of
@@ -407,7 +410,7 @@ export function visaPage(run: AgentRun = agentRun()): string {
   ${evidenceStripHtml("visa", { note: "Visa is named in text only; no endorsement." })}` : `<p class="vintro">${esc(VISA_LEAD)}</p>`;
   const scene = withRec(visaCardSceneHtml(), [VIC3_RUN_FILE, AIRI_RUN_FILE, GUARD_FILE, GUARD_TEST]);
   const body = `<main class="pp"><div class="wrap">
-  <div class="phd">${LOGO.visa}<span class="pill run" data-rec="${esc([AIRI_RUN_FILE, ...(vic3 ? [VIC3_RUN_FILE] : [])].join(" "))}">${icon("database", 14)}${esc(vic3 ? visaLatestLabel(rec, vic3.started_at) : visaRunLabel(rec))}</span><h1>${esc(VISA_H1)}</h1></div>
+  <div class="phd">${LOGO.visa}<span class="pill run" data-rec="${esc([AIRI_RUN_FILE, ...(vic3 ? [VIC3_RUN_FILE] : [])].join(" "))}">${icon("database", 14)}${esc(vic3 ? visaLatestLabel(rec, vic3.started_at) : visaRunLabel(rec))}</span><h1>${esc(VISA_RAN)}</h1></div>
   ${hero ? `${hero}
   ${visaArchHtml()}
   <p class="vbasis">${esc(VISA_BRIEF_LINE)} <a class="pf" href="${esc(`${REPO_BLOB}${VISA_BRIEF.doc}${VISA_BRIEF.anchor}`)}" target="_blank" rel="noopener">${esc("The brief, quoted")} ↗</a><br>${esc(VISA_ENTRY_LINE)}${iccLine ? `<br>${iccLine}` : ""}</p>${icc}
@@ -446,14 +449,14 @@ export function visaPage(run: AgentRun = agentRun()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light, and the Visa runs on record as a timeline under the card flow, each with its record.
   const runsTl = runsTimelineHtml("Visa", { label: "The Visa card runs on record, oldest first, each with its record", brief: true });
-  const kitBody = body.replace('<main class="pp">', '<main class="pp sk">').replace(/(<p class="vbasis">)/, () => `${runsTl ? `<section class="sk-sec vruns" aria-labelledby="vruns-h">${headHtml("On record", "The card runs", "", "vruns-h")}${runsTl}</section>\n` : ""}<p class="vbasis">`);
+  const kitBody = withOpening("Visa", body).replace('<main class="pp">', '<main class="pp sk">').replace(/(<p class="vbasis">)/, () => `${runsTl ? `<section class="sk-sec vruns" aria-labelledby="vruns-h">${headHtml("The card runs", "", "vruns-h")}${runsTl}</section>\n` : ""}<p class="vbasis">`);
   // The card scene's buttons run Purser's credential check in the browser on the recorded purchase (its data block).
   const sceneData = cardSceneData();
   const html = page({
     ...(sceneData ? { data: sceneData } : {}),
     // /visa says the ICC status once, in its body; its footer leaves that item out (assertVicFirst).
     builtOn: builtOnHtml(run, false),
-    title: VISA_TITLE, tab: "visa", flow: { invite: false, accent: false }, css: `${KIT_CSS}\n${CSS}\n${EVIDENCE_WALL_CSS}\n${PROOF_FIRST_CSS}\n.pp .vlimits { margin: 6px 0 0; font-size: 14.5px; color: var(--muted); }\n${STATS_CSS}\n${VISA_HERO_CSS}\n${VISA_STORY_CSS}\n${ARCH_CSS}\n${VISA_CARD_HERO_CSS}\n.vfolds { padding: 6px 20px 12px; } .vfolds ol.pfirst p, .vfolds ol.pfirst a { overflow-wrap: anywhere; }\n.vfolds details.sumd { border-top: 1px solid var(--border); padding-top: 6px; } .vfolds details.sumd > summary { cursor: pointer; font-weight: 650; font-size: 16px; color: var(--accent); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }\n.vfolds details.sumd > summary::-webkit-details-marker { display: none; } .vfolds details.sumd > summary::after { content: "▾"; font-size: 14px; } .vfolds details.sumd[open] > summary::after { content: "▴"; }\n.airi-finding { margin: 12px 0 0; font-size: 14.5px; color: var(--muted); }\n.pp .vlead { margin: 8px 0 0; font-size: 18px; font-weight: 650; }\n${CALM_CSS}`, body: kitBody, js: `${COUNT_JS}\n${OPEN_TARGET_JS}${sceneData ? `\n${VISA_CARD_SCENE_JS}` : ""}`, stage: false,
+    title: VISA_TITLE, tab: "visa", scripts: openingScripts(), css: `${KIT_CSS}\n${CSS}\n${OPENING_CSS}\n${EVIDENCE_WALL_CSS}\n${PROOF_FIRST_CSS}\n.pp .vlimits { margin: 6px 0 0; font-size: 14.5px; color: var(--muted); }\n${STATS_CSS}\n${VISA_HERO_CSS}\n${VISA_STORY_CSS}\n${ARCH_CSS}\n${VISA_CARD_HERO_CSS}\n.vfolds { padding: 6px 20px 12px; } .vfolds ol.pfirst p, .vfolds ol.pfirst a { overflow-wrap: anywhere; }\n.vfolds details.sumd { border-top: 1px solid var(--border); padding-top: 6px; } .vfolds details.sumd > summary { cursor: pointer; font-weight: 650; font-size: 16px; color: var(--text); list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; }\n.vfolds details.sumd > summary::-webkit-details-marker { display: none; } .vfolds details.sumd > summary::after { content: "▾"; font-size: 14px; } .vfolds details.sumd[open] > summary::after { content: "▴"; }\n.airi-finding { margin: 12px 0 0; font-size: 14.5px; color: var(--muted); }\n.pp .vlead { margin: 8px 0 0; font-size: 18px; font-weight: 650; }\n${CALM_CSS}`, body: kitBody, js: `${OPEN_TARGET_JS}${sceneData ? `\n${VISA_CARD_SCENE_JS}` : ""}`, stage: false,
     // Who asked, in the description and "What's real?", from the same function as the run's summary line (airiAsker).
     description: `Visa Intelligent Commerce via Airwallex's Airi, run live in the Airwallex sandbox with a test card: above the limit, an ${AIRI_CREDENTIAL} for one purchase is asked for only after the CFO's Face ID. ${asker.sentence}.`,
     // "What's real?": the Airi run's own line (its label and merchant, from the record) and nothing of the main run.
@@ -517,7 +520,7 @@ export function claudePage(run: AgentRun = agentRun()): string {
   // 13 Dec 2026 (the owner: the partner pages at the level of the new Home): the site kit's thin type and blues, the silk
   // light, and where Claude works, what it can and cannot do and its guardrails drawn, above the folds (./claudeKit.ts).
   const kit = body.replace('<main class="pp">', '<main class="pp sk">').replace('<div class="folds card">', () => `${claudeKitHtml()}\n<div class="folds card">`);
-  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), flow: { invite: "business#pilot", accent: false } });
+  return page({ title: "Claude", description: "How Purser uses Claude: three agents decide the exceptions, each decision a recorded Claude call; routine payments per query are code.", tab: "claude", css: `${CSS}\n${EVIDENCE_CSS}\n${CLAUDE_CSS}\n${HELD_OUT_CSS}\n${IN_PRODUCT_CSS}\n${KIT_CSS}\n${CALM_CSS}\n${CLAUDE_KIT_CSS}`, body: kit, source: SOURCE(run), builtOn: builtOnHtml(run), invite: PILOT_PATH });
 }
 
 /**
@@ -589,7 +592,7 @@ export function booksPage(run: AgentRun = agentRun()): string {
   const body = booksBody(booksData(), { rails: railsHtml(), t0: t0SectionHtml(t0Data(), { endorse: ENDORSE_NOTE }) });
   return page({ title: "Books", description: "A test company's books, sorted by Claude into a balance sheet and P&L, with the PDF; every payment booked in T:0 at payment time and reconciled against its rail; a demo of one changed cent.", tab: "books", css: `${CSS}\n${BOOKS_CSS}\n${T0_CSS}`, body,
     // The close check's button (src/redesign/t0CloseTile.ts): Purser's books as recorded, and the script that fetches the read-back.
-    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, flow: { invite: "business#pilot", accent: false },
+    data: t0RunData(), js: `${BOOKS_JS}\n${T0_CLOSE_JS}`, stage: false, invite: PILOT_PATH,
     source: `Source: ${RUN_FILE} (npm run books:month), ${RAILS_FILE}, ${T0_READBACK_RECORD}, ${T0_JOURNAL_RECORD}, ${PLATFORM_RUN_FILE} and ${MONEYBIRD_RECORD}.`, real: BOOKS_REAL, builtOn: builtOnHtml(run) });
 }
 

@@ -36,7 +36,7 @@ describe("opening an older ledger", () => {
     const db = openDb(":memory:");
     const gone: [string, string][] = [
       ["proposals", "policy_version"], ["stock_moves", "ref"], ["ledger_entries", "rail_ref"], ["sales", "requirements_json"], ["transfers", "fee_actual"],
-      ["beneficiaries", "status"], ["ap_invoices", "period"], ["ap_invoices", "lines"], ["ap_invoices", "credit_accepted_by"], ["sales", "clearing_json"],
+      ["beneficiaries", "status"], ["ap_invoices", "period"], ["ap_invoices", "lines"], ["ap_invoices", "own_issue_date"], ["ap_invoices", "credit_accepted_by"], ["sales", "clearing_json"],
       ["passkey_enrolments", "label"], ["passkey_enrolments", "adds"], ["cards", "active_to"], ["cards", "allowed_currencies"], ["cards", "allowed_mccs"],
       ["dispute_decisions", "carrier"], ["dispute_decisions", "sent_json"],
     ];

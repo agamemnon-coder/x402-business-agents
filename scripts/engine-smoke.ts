@@ -3,43 +3,46 @@
 //
 // It makes a company as the platform does (POST /v1/admin/tenants, with the platform admin token from the environment
 // variable PURSER_ADMIN_TOKEN: read here, never printed), enrols the owner's sign-in passkey and signs in (a software
-// passkey, as the cloud's tests do), then runs the engine: the English test invoice uploaded, its payment filed, the
+// passkey, as the cloud's tests do), then runs the engine: a practice invoice filed, its payment filed, the
 // approval passkey set up (a software passkey on the deployment's own relying party), a signature over other terms
 // (refused), the right one (paid on the stand-in bank), and the invoice, the ledger and the archive read back.
 //
-// Test money only: the engine pays on its stand-in bank. The company it makes is a test company named as such.
+// Test money only: the engine pays on its stand-in bank. The company it makes is a sandbox company named as such.
 //
 // Flags (after the base URL):
 //   --plain              the cloud alone: health, a company, a sign-in, its invoices (the engine is not asked)
 //   --parallel N         N companies at once, each running the chain
 //   --poll <ms>          with --parallel: each company polls GET /v1/engine/events?after= every <ms> (default 1000)
-//                        while its upload and its payment are in flight, as the page does
+//                        while its invoice and its payment are in flight, as the page does
 // A parallel run reports p50 and p95 per step and per poll, every answer that was not 2xx word for word, and the 429s
 // and 5xx by route; it exits non-zero when a company fails or any answer was not 2xx.
 import { randomBytes } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { pdfOf } from "../src/e2e/documents.js";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { REFUSED_OTHER_TERMS } from "../src/engine/host.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor, signInChallengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN } from "../test/fakes/apInvoices.js";
 
 export const CHANGED_TERMS = REFUSED_OTHER_TERMS;
 /** The variable that holds the platform admin token (the token whose SHA-256 is the Worker's ADMIN_TOKEN_SHA256). */
 export const TOKEN_VAR = "PURSER_ADMIN_TOKEN";
 
 export const SMOKE_STEPS = [
-  "make a company", "enrol the owner's sign-in passkey", "sign in", "upload the invoice", "file the payment",
+  "make a company", "enrol the owner's sign-in passkey", "sign in", "file a practice invoice", "file the payment",
   "set up the approval passkey", "approve other terms (refused)", "approve", "read the invoice back", "read the ledger back", "read the archive back",
 ] as const;
 /** --plain: the cloud alone, before anything of the engine (the first deploy of the cloud Worker with the engine). */
 export const PLAIN_STEPS = ["check health", "make a company", "enrol the owner's sign-in passkey", "sign in", "list the invoices"] as const;
 type Step = (typeof SMOKE_STEPS)[number] | (typeof PLAIN_STEPS)[number];
 /** The steps a parallel run polls the engine's events during: the ones that may take the engine a while. */
-const POLLED: readonly Step[] = ["upload the invoice", "approve"];
+const POLLED: readonly Step[] = ["file a practice invoice", "approve"];
+
+/** The practice pack's seed: the same ordinary invoice, of a supplier on file, on every run. */
+const PRACTICE_SEED = "smoke-1";
+/** What that invoice leaves in the ledger once it is paid: the bill and its VAT, then the payment. */
+const PRACTICE_ENTRIES = 5;
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export interface SmokeResult { steps: { step: Step; ms: number }[]; failed: { step: Step; reason: string } | null }
@@ -77,7 +80,6 @@ export async function runSmoke(o: {
   const signIn = softPasskey();
   const signInId = b64u(randomBytes(16));
   const phone = new FakeAuthenticator();
-  const bytes = await pdfOf(EN);
 
   const run: Record<Step, () => Promise<void>> = {
     "check health": async () => {
@@ -89,7 +91,7 @@ export async function runSmoke(o: {
       expectThat(r.status === 200 && Array.isArray(r.json.items), "the company's invoices are listed (200)", { status: r.status, error: r.json.error });
     },
     "make a company": async () => {
-      const r = await req("POST", "/v1/admin/tenants", { key: o.adminToken, body: { slug: s.slug, name: `Smoke test company ${s.slug}`, owner: { display_name: "Smoke Owner" } } });
+      const r = await req("POST", "/v1/admin/tenants", { key: o.adminToken, body: { slug: s.slug, name: `Smoke test company ${s.slug}`, sandbox: true, owner: { display_name: "Smoke Owner" } } });
       expectThat(r.status === 201, "the platform makes the company (201)", { status: r.status, error: r.json.error });
       s.tenant = (r.json.tenant as { id: string }).id;
       s.owner = (r.json.owner as { id: string }).id;
@@ -113,14 +115,15 @@ export async function runSmoke(o: {
         assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
       expectThat(r.status === 200 && typeof r.json.session === "string", "the owner signs in (200, a session)", { status: r.status, error: r.json.error });
       s.session = r.json.session as string;
-      // The test invoice is in English; the engine speaks the company's language.
       const lang = await req("POST", "/v1/company", { key: s.session, body: { language: "en" } });
       expectThat(lang.status === 200, "the company's language is set to English", { status: lang.status, error: lang.json.error });
     },
-    "upload the invoice": async () => {
-      const r = await req("POST", "/v1/engine/documents", { key: s.session, body: { filename: "bergtex-BTX-2026-21.pdf", mime: "application/pdf", base64: bytes.toString("base64") } });
-      const inv = r.json.invoice as { id: string; status: string; total: string } | null;
-      expectThat(r.status === 200 && r.json.kind === "invoice" && inv?.status === "ready" && inv.total === "1850.00", "the invoice is read and ready to pay (EUR 1850.00)", { status: r.status, kind: r.json.kind, invoice: inv, error: r.json.error });
+    "file a practice invoice": async () => {
+      // A practice invoice, made by the sandbox itself: an upload of its own is refused until a person of the platform has
+      // recorded the company's signed agreement (docs/pilot/agreement-gate.md), and this run holds only a key.
+      const r = await req("POST", "/v1/sandbox/generate", { key: s.session, body: { pack: "mixed", n: 1, seed: PRACTICE_SEED } });
+      const inv = (r.json.filed as { filed: string; invoice: { id: string; status: string } | null }[] | undefined)?.[0]?.invoice;
+      expectThat(r.status === 201 && inv?.status === "ready", "the practice invoice is read and ready to pay", { status: r.status, filed: r.json.filed, error: r.json.error });
       s.invoice = inv!.id;
     },
     "file the payment": async () => {
@@ -142,8 +145,8 @@ export async function runSmoke(o: {
     "approve": async () => {
       const r = await req("POST", `/v1/engine/proposals/${s.proposal.id}/approve`, { key: s.session, body: { terms_sha256: s.proposal.terms_sha256, credential: phone.sign({ challenge: s.proposal.challenge, origin: rp.origin, rpId: rp.rpId, counter: 2 }) } });
       const st = r.json.settled as { invoice_status: string; transfer_status: string; ledger_entries: number; error: string | null } | null;
-      expectThat(r.status === 200 && r.json.status === "approved" && st?.invoice_status === "paid" && st.transfer_status === "PAID" && st.ledger_entries === 7 && st.error === null,
-        "the right signature pays on the stand-in bank: paid, PAID, 7 entries, no error", r.json);
+      expectThat(r.status === 200 && r.json.status === "approved" && st?.invoice_status === "paid" && st.transfer_status === "PAID" && st.ledger_entries === PRACTICE_ENTRIES && st.error === null,
+        `the right signature pays on the stand-in bank: paid, PAID, ${PRACTICE_ENTRIES} entries, no error`, r.json);
     },
     "read the invoice back": async () => {
       const r = await req("GET", "/v1/invoices", { key: s.session });
@@ -153,7 +156,7 @@ export async function runSmoke(o: {
     "read the ledger back": async () => {
       const r = await req("GET", "/v1/ledger/entries", { key: s.session });
       const n = (r.json.items as unknown[] | undefined)?.length;
-      expectThat(r.status === 200 && n === 7, "the read model holds the ledger's 7 entries", { status: r.status, entries: n });
+      expectThat(r.status === 200 && n === PRACTICE_ENTRIES, `the read model holds the ledger's ${PRACTICE_ENTRIES} entries`, { status: r.status, entries: n });
     },
     "read the archive back": async () => {
       const r = await req("GET", "/v1/engine/vault", { key: s.session });

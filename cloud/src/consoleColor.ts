@@ -8,8 +8,8 @@
 // to k9 costs). Coloured text on its own tint is the hue mixed 82% with the text colour: at least 5.2:1 in both themes
 // (light: 700 to 800 shades; dark: 300 to 400). Motion only without prefers-reduced-motion; nothing here moves.
 
-const DARK = "--sky:#38bdf8;--ind:#818cf8;--g0:#818cf8;--g1:#2dd4bf;--g2:#60a5fa;--g3:#fbbf24;--g4:#f472b6;--g5:#94a3b8;"
-  + "--m0:#aacbff;--m1:#7dd3fc;--m2:#6ee7b7;--m3:#fcd34d;--m4:#fda4af;--m5:#a5b4fc;--m6:#5eead4;--m7:#f0abfc";
+const DARK = "--sky:#38bdf8;--ind:#3fd0bf;--g0:#3fd0bf;--g1:#2dd4bf;--g2:#a5b8c5;--g3:#fbbf24;--g4:#f472b6;--g5:#94a3b8;"
+  + "--m0:#3fd0bf;--m1:#7dd3fc;--m2:#6ee7b7;--m3:#fcd34d;--m4:#fda4af;--m5:#a5b8c5;--m6:#5eead4;--m7:#f0abfc";
 
 // The icons a state carries in every pill (lucide's, as CSS masks in the text's own colour: no image of their own).
 const mask = (paths: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'>${paths}</svg>`)}")`;
@@ -106,15 +106,6 @@ svg.chart .b.fin{fill:var(--sky)}.klegend i.fin,.chtip .sw.fin{background:var(--
 .isb{height:8px}
 .signed-in .chip[aria-pressed="true"]{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 24%,var(--surface)),color-mix(in srgb,var(--accent) 10%,var(--surface)));border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 /* The sidebar: the page in a blue pill, each section's icons in its colour, the integrations' state as a dot. */
-.signed-in .appbar nav.apptabs a[aria-current="page"]{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent) 9%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent),0 8px 20px -14px var(--accent);font-weight:650}
-.signed-in .appbar nav.apptabs a[aria-current="page"]::before{content:"";position:absolute;left:-12px;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
-.signed-in .appbar nav.apptabs a .ic{color:color-mix(in srgb,var(--nc,var(--faint)) 80%,var(--muted))}
-.signed-in .appbar nav.apptabs a[aria-current="page"] .ic{color:var(--nc,var(--accent))}
-#tabs a[data-tab=overview]{--nc:var(--accent)}#tabs a[data-tab=invoices],#tabs a[data-tab=receivables],#tabs a[data-tab=cash],#tabs a[data-tab=transactions],#tabs a[data-tab=books]{--nc:var(--sky)}#tabs a[data-tab=agents],#tabs a[data-tab=tokenisation]{--nc:var(--ind)}#tabs a[data-tab=airwallex]{--nc:var(--awx)}#tabs a[data-tab=claude]{--nc:var(--claude)}#tabs a[data-tab=connections]{--nc:var(--ok)}
-.signed-in .apptabs .ng:not(.sep)::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:2px;vertical-align:1px;background:var(--gc,var(--faint))}
-.apptabs .ng[data-sg=money]{--gc:var(--sky)}.apptabs .ng[data-sg=agents]{--gc:var(--ind)}.apptabs .ng[data-sg=rails]{--gc:var(--ok)}
-#tabs a[data-tab=airwallex]::after{content:"";margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 20%,transparent)}
-#tabs a[data-n]::after{background:var(--accent);color:var(--bg)}
 /* Agents: each card's own colour under it, its limit as a ring, the figures above in colour. */
 .dk-item:has(.dk-meta[class*=" g"]){--agc:var(--ag)}
 .dk-meta[class*=" g"]{padding:10px 12px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ag) 28%,var(--border));background:linear-gradient(150deg,color-mix(in srgb,var(--ag) 14%,var(--surface)),color-mix(in srgb,var(--ag) 3%,var(--surface)) 70%);box-shadow:inset 0 2px 0 var(--ag)}
@@ -158,7 +149,7 @@ table.table.jt thead th,table.table.vat thead th,table.table.ctab thead th{color
 .dk-item:has(.dk-meta.g0){--agc:var(--g0)}.dk-item:has(.dk-meta.g1){--agc:var(--g1)}.dk-item:has(.dk-meta.g2){--agc:var(--g2)}.dk-item:has(.dk-meta.g3){--agc:var(--g3)}.dk-item:has(.dk-meta.g4){--agc:var(--g4)}.dk-item:has(.dk-meta.g5){--agc:var(--g5)}
 .dk-item:has(.dk-meta[class*=" g"]) button.dk-face{box-shadow:0 26px 46px -30px var(--agc),0 0 0 1px color-mix(in srgb,var(--agc) 30%,transparent)}
 /* The sign-up ("Set it up") and a passkey's enrolment: the steps in blue, done in green, test money in amber. */
-.auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;padding:5px 12px 5px 9px;border-radius:999px;background:var(--warn-soft);color:var(--warn);font:650 11.5px/1.2 var(--mono,ui-monospace,monospace);letter-spacing:.05em;text-transform:uppercase;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 30%,transparent)}
+.auth p.tm-chip{display:inline-flex;align-items:center;gap:7px;margin:2px 0 4px;font-size:14px;color:var(--muted)}
 .auth p.tm-chip .ic,.auth p.tm-chip svg{width:13px;height:13px;display:inline-flex}
 .auth.start ol.stepper{margin-top:14px;gap:4px}
 ol.stepper li .sl{flex:0 1 auto}
@@ -168,7 +159,7 @@ ol.stepper li.now::after{background:linear-gradient(90deg,var(--accent),var(--bo
 @media (max-width:640px){ol.stepper li:not(:last-child)::after{display:none}}
 ol.stepper li.now .n{background:var(--btn-bg,var(--accent));color:var(--btn-ink,#fff);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent),0 8px 20px -8px var(--accent)}
 ol.stepper li.now .sl{color:color-mix(in srgb,var(--accent) 55%,var(--text))}
-ol.stepper li.done{color:color-mix(in srgb,var(--ok) 65%,var(--text))}ol.stepper li.done .n{background:linear-gradient(140deg,color-mix(in srgb,var(--ok) 75%,#fff),var(--ok));color:var(--bg);box-shadow:0 6px 16px -8px var(--ok)}
+ol.stepper li.done{color:color-mix(in srgb,var(--ok) 65%,var(--text))}ol.stepper li.done .n{background:linear-gradient(140deg,color-mix(in srgb,var(--ok) 75%,#fff),var(--ok));color:#fff;box-shadow:none}
 ol.stepper li:not(.now):not(.done) .n{background:transparent;box-shadow:inset 0 0 0 1.5px var(--border)}
 .auth p.stepsub{border-top-color:color-mix(in srgb,var(--accent) 22%,var(--border));color:color-mix(in srgb,var(--accent) 30%,var(--muted))}
 .signed-out .auth .addr:focus-within,.signed-out .auth input.field:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 18%,transparent);outline:none}
@@ -182,7 +173,7 @@ ol.stepper li:not(.now):not(.done) .n{background:transparent;box-shadow:inset 0 
 `;
 
 export const COLOR_CSS = `
-:root{--sky:#0369a1;--ind:#356fcd;--g0:#4382e8;--g1:#0f766e;--g2:#1d4ed8;--g3:#b45309;--g4:#be185d;--g5:#475569;--m0:#246bdd;--m1:#0369a1;--m2:#047857;--m3:#92400e;--m4:#be123c;--m5:#356fcd;--m6:#0f766e;--m7:#a21caf}
+:root{--sky:#0369a1;--ind:#007f78;--g0:#007f78;--g1:#0f766e;--g2:#46596a;--g3:#b45309;--g4:#be185d;--g5:#475569;--m0:#007f78;--m1:#0369a1;--m2:#047857;--m3:#92400e;--m4:#be123c;--m5:#46596a;--m6:#0f766e;--m7:#a21caf}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}
 :root[data-theme="dark"]{${DARK}}
 ${hues("m", "h", 8)}${hues("g", "ag", 6)}.gi{--ag:var(--accent)}

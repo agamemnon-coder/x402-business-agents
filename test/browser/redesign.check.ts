@@ -1,6 +1,5 @@
-// The tabs as a juror opens them (Home, Try, Proof; Watch once the film is set) and the replay at /replay (out of the
-// menu since 12 Nov), at 390 and 1440 px, light and dark, against the judge server on a port the system picks. The menu
-// on them is the tabs and "More" with its pages (12 Nov). Fails on a console or page error (a CSP violation is one), "null", "undefined" or
+// Home, the task demo, Proof and the replay at /replay, at 390 and 1440 px, light and dark, against the judge server on a
+// port the system picks, with the header on them. Fails on a console or page error (a CSP violation is one), "null", "undefined" or
 // "NaN" on screen, a page wider than the screen, not exactly one h1, a nameless control, an image with no alt text,
 // text under 14 px in the stage, the timeline or a card, or an internal link that does not end in a 200 (old addresses
 // redirect). External links (the testnet explorer, the partners' docs) are not fetched.
@@ -10,10 +9,9 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { startJudge } from "../../src/cli/judge.js";
 import { agentRun } from "../../src/redesign/run.js";
-import { checkHome } from "./homeStory.js";
+import { checkHome } from "./homePage.js";
 import { CHROME, checkTaps } from "./tapTargets.js";
-import { MORE_LABEL, moreLinks } from "../../src/ui/more.js";
-import { WATCH_IN_MENU } from "../../src/config/film.js";
+import { LOGIN_LABEL, moreLinks, PILOT_LABEL, tabLinks } from "../../src/ui/more.js";
 
 const shots = process.argv[2] ?? "test-results/redesign";
 mkdirSync(shots, { recursive: true });
@@ -23,16 +21,14 @@ const TOOLS = [...new Set(agentRun().events.flatMap((e) => (e.k === "say" ? e.to
 const failures: string[] = [];
 const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}`); };
 
-/** The menu: exactly the four tabs, then "More" (closed) with exactly the pages under it, in order (src/ui/more.ts). */
-// Watch is a tab only once the film is on /watch (src/config/film.ts WATCH_IN_MENU), as the menu itself decides.
-// 13 Nov (owner): "Judge" is out of the menu again.
-const MENU = JSON.stringify({ items: ["Home", ...(WATCH_IN_MENU ? ["Watch"] : []), "Try", "Proof", MORE_LABEL], more: moreLinks().map((l) => l.label), open: false });
+/** The header: the row's four, the one button, and the phone's menu (closed) with every page, in order (src/ui/more.ts). */
+const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], pilot: PILOT_LABEL, more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL], open: false });
 async function menu(page: Page, name: string): Promise<void> {
   const seen = await page.evaluate(`(() => {
-    const n = document.querySelector('nav[aria-label="Main"]'), d = n && n.querySelector(":scope > details.pmore");
-    return n ? { items: [...n.querySelectorAll(":scope > a, :scope > details > summary")].map((e) => e.textContent.trim()), more: d ? [...d.querySelectorAll(".pmenu a")].map((a) => a.textContent.trim()) : null, open: d ? d.open : null } : null;
+    const n = document.querySelector('nav[aria-label="Main"]'), h = n && n.closest("header"), d = h && h.querySelector("details.pmore"), t = (e) => e.textContent.trim();
+    return n ? { items: [...n.querySelectorAll(":scope > a")].map(t), pilot: t(h.querySelector("a.hdr-pilot, a.pnav-pilot")), more: d ? [...d.querySelectorAll(".pmenu a")].map(t) : null, open: d ? d.open : null } : null;
   })()`);
-  if (JSON.stringify(seen) !== MENU) fail(`${name}: the menu is not the four tabs and More with its pages (${JSON.stringify(seen)})`);
+  if (JSON.stringify(seen) !== MENU) fail(`${name}: the header is not the row, the button and the menu with its pages (${JSON.stringify(seen)})`);
 }
 
 async function look(page: Page, name: string, width: number): Promise<void> {
@@ -89,24 +85,16 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     page.on("pageerror", (e) => fail(`${tag} ${page.url()}: page error: ${e.message}`));
     page.on("requestfailed", (r) => { if (!/testnet\.metalntwx\.com/.test(r.url())) fail(`${tag} ${page.url()}: request failed: ${r.url()}`); });
 
-    // "/" is Home itself for a guest (no redirect). Home is one story (home-story, 12 Nov): two buttons, the hero whose
-    // fourth step is the visitor's own check, three proof rows (test/browser/homeStory.ts; pages.check.ts runs it in
-    // full, with the play-through). The replay stage and its four-eyes frame left Home: Watch plays the run.
+    // "/" is Home itself for a guest (no redirect); what stands on it: test/browser/homePage.ts (pages.check.ts runs it in full).
     await page.goto(`${base}/`, { waitUntil: "load" });
     if (new URL(page.url()).pathname !== "/") fail(`/ ${tag}: a guest is sent away from / (${page.url()})`);
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, `home-first-${tag}.png`) });
     await look(page, `/home ${tag}`, w);
-    // The hero's one primary button (Try); since the enterprise pass the stat row ends in "See the proof" as a second one.
-    if ((await page.locator("main .e-hero a.btn.primary").count()) !== 1) fail(`/home ${tag}: not one primary button in the hero`);
-    if (await page.locator("main figure.hf").evaluate((e) => e.getBoundingClientRect().right > window.innerWidth + 1)) fail(`/home ${tag}: the hero runs off the page`);
-    // The menu: Home, Try, Proof first, no Watch, at most five items (a link, or a fold's header): More after them.
-    const tabs = (await page.locator("nav.tabs > a, nav.tabs summary").allInnerTexts()).map((t) => t.trim());
-    if (tabs.slice(0, 3).join() !== "Home,Try,Proof" || tabs.length > 5 || (!WATCH_IN_MENU && (tabs.some((t) => /watch/i.test(t)) || (await page.locator('nav.tabs a[href*="watch"]').count()) > 0))) fail(`/home ${tag}: the menu is not Home, Try, Proof (at most five, no Watch): ${tabs.join(", ")}`);
-      await menu(page, `/home ${tag}`);
+    await menu(page, `/home ${tag}`);
     if (w < 500) await checkTaps(page, { name: `/home ${tag}, header and footer`, scopes: CHROME, fail });
-    await checkHome(page, { url: `${base}/`, name: `/home ${tag}`, width: w, height: h, touch: w < 500, tryHref: "/try", fail, quick: true });
-    await look(page, `/home ${tag}, after the hero's check`, w);
+    await checkHome(page, { url: `${base}/`, name: `/home ${tag}`, width: w, height: h, touch: w < 500, fail, quick: true });
+    await look(page, `/home ${tag}, after its check`, w);
     await page.goto(`${base}/home`, { waitUntil: "load" });
     await page.screenshot({ path: join(shots, `home-${tag}.png`) });
     await page.screenshot({ path: join(shots, `home-full-${tag}.png`), fullPage: true });
@@ -117,7 +105,7 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     await look(page, `/replay ${tag}`, w);
     if ((await page.locator("h1").innerText()).trim() !== "Replay of the main run, 3 November") fail(`/replay ${tag}: the heading does not say it is a replay of the main run of 3 November`);
     if (!/^\d\d:\d\d–\d\d:\d\d UTC · test money · real Claude decisions$/.test((await page.locator(".pill.run").innerText()).trim())) fail(`/replay ${tag}: no run label beside the heading`);
-    if ((await page.locator('nav.tabs a[aria-current="page"]').allInnerTexts()).join() !== "Proof") fail(`/replay ${tag}: the Proof tab is not the current one`);
+    if ((await page.locator('header .pmenu a[aria-current="page"]').allTextContents()).join() !== "Proof") fail(`/replay ${tag}: the menu does not mark Proof as where the reader is`);
     if (w < 500) await checkTaps(page, { name: `/replay ${tag}, header and footer`, scopes: CHROME, fail });
     if (!/^Highlights$/.test(await page.locator('#mode button[aria-pressed="true"]').innerText())) fail(`/replay ${tag}: not on the highlights by default`);
     if (!/^Full run \(\d+ steps\)$/.test(await page.locator('#mode button[data-mode="full"]').innerText())) fail(`/replay ${tag}: no full-run button with its steps`);
@@ -160,7 +148,6 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     // The earlier task demo, at /tasks on the judge since 16 Nov (/try is the hands-on demo there, src/cli/judgeTry.ts).
     await page.goto(`${base}/tasks`, { waitUntil: "load" });
     await page.waitForTimeout(600);
-    if ((await page.locator("nav > a, nav summary").allInnerTexts()).map((t) => t.trim()).slice(0, 3).join() !== "Home,Try,Proof" || (await page.locator("nav > a, nav summary").count()) > 5 || (await page.locator('nav a[href*="watch"]').count())) fail(`/try ${tag}: the menu is not Home, Try, Proof (at most five, no Watch)`);
     if (w < 500) await checkTaps(page, { name: `/try ${tag}, header and footer`, scopes: CHROME, fail });
     await menu(page, `/try ${tag}`);
     if (!(await page.isVisible("#q-price")) || (await page.locator("text=Open a dispute").count())) fail(`/try ${tag}: "Raise the supplier price" missing, or a live dispute offered`);
@@ -175,23 +162,21 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     // Airwallex, Alta, Claude (Visa TAP is on /visa; its footer link left Proof on 12 Nov).
     // 12 Nov (wire-in, owner): five partner cards, Airwallex, Visa, Alta, T:0, Claude.
     if ((await page.locator(".pcard").count()) !== 5) fail(`/proof ${tag}: not five partner cards`);
-    // 21 Nov (the owner: "/proof is loose numbers; organise it, visuals and an animated architecture"): the heading, the
-    // lead and the architecture on the first screen, every part of it a link to a section on the page; then the five
-    // questions in order, the first with the seven guarantees in sight; every closed line closed on load; the utility
-    // links last. (Before: the four-step proof chain and the guarantees above one details fold, 13 Nov.)
+    // The questions in order, the first with the seven guarantees in sight; the architecture drawn above them (13 Dec 2026:
+    // after the flow, the latest runs and the risks); every closed line closed on load; the utility links last.
     const sum = (await page.evaluate(`(() => {
-      const h1 = document.querySelector("main h1"), lead = h1 && h1.nextElementSibling, arch = document.getElementById("architecture");
+      const arch = document.getElementById("architecture");
       const svg = arch ? [...arch.querySelectorAll("svg")].find((s) => s.getBoundingClientRect().height > 0) : null;
       const parts = svg ? [...svg.querySelectorAll("a")].map((a) => a.getAttribute("href") || "") : [];
       const qs = [...document.querySelectorAll("main section.pq")].map((s) => s.id);
       const g = document.getElementById("guarantees"), q1 = document.getElementById("q-limits");
-      return { first: !!lead && lead.matches("p.plead") && lead.nextElementSibling === arch, top: arch ? Math.round(arch.getBoundingClientRect().top + scrollY) : -1,
+      return { q1: q1 ? Math.round(q1.getBoundingClientRect().top + scrollY) : -1, top: arch ? Math.round(arch.getBoundingClientRect().top + scrollY) : -1,
         parts: parts.length, land: parts.every((h) => h.startsWith("#") && !!document.getElementById(h.slice(1))), qs: qs.join(","),
         promises: g ? g.querySelectorAll("li .by").length : 0, inQ1: !!g && !!q1 && q1.contains(g) && !g.closest("details"),
         rows: (document.getElementById("live-runs") || document).querySelectorAll("li[id^=run-]").length,
         closed: [...document.querySelectorAll("main details")].every((d) => !d.open) };
-    })()`)) as { first: boolean; top: number; parts: number; land: boolean; qs: string; promises: number; inQ1: boolean; rows: number; closed: boolean };
-    if (!sum.first || sum.top < 0 || sum.top >= h || sum.parts < 10 || !sum.land) fail(`/proof ${tag}: not the lead and the architecture under the heading on the first screen, each part a link that lands (${JSON.stringify(sum)})`);
+    })()`)) as { q1: number; top: number; parts: number; land: boolean; qs: string; promises: number; inQ1: boolean; rows: number; closed: boolean };
+    if (sum.top < 0 || sum.top >= sum.q1 || !sum.land) fail(`/proof ${tag}: the architecture does not stand above the questions, or a part's link does not land (${JSON.stringify(sum)})`);
     if (sum.qs !== "q-live,q-approvals,q-limits,q-books,q-ai,q-security,q-built,q-verify" || sum.rows < 10 || !sum.closed) fail(`/proof ${tag}: not the five questions in order, the live runs listed and every fold closed on load (${JSON.stringify(sum)})`);
     if (!sum.inQ1 || sum.promises !== 7) fail(`/proof ${tag}: the seven guarantees are not in sight in the first question's section (${sum.promises} promises)`);
     await page.locator("main details#details > summary").click();
@@ -203,10 +188,10 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
         closed: [...document.querySelectorAll("main details.deep")].filter((d) => !d.open).length, last: !!u && !u.nextElementSibling && u.querySelectorAll("a").length,
       };
     })()`)) as { claims: number; tiles: number; closed: number; last: number | false };
-    if (order.claims !== 5 || order.tiles !== 4 || order.closed !== 6 || order.last !== 4) fail(`/proof ${tag}: with the partners open, not five claims in sight (one per partner card), the main run's four tiles, six closed lines and four utility links last (${JSON.stringify(order)})`);
+    if (order.claims !== 5 || order.tiles !== 4 || order.closed !== 7 || order.last !== 4) fail(`/proof ${tag}: with the partners open, not five claims in sight (one per partner card), the main run's four tiles, seven closed lines and four utility links last (${JSON.stringify(order)})`);
     await page.screenshot({ path: join(shots, `proof-${tag}.png`) });
     // Every fold of the page; "More" in the menu stays closed, as a reader leaves it.
-    await page.evaluate(() => document.querySelectorAll("details:not(.pmore)").forEach((d) => { (d as HTMLDetailsElement).open = true; }));
+    await page.evaluate(() => document.querySelectorAll("main details, footer details").forEach((d) => { (d as HTMLDetailsElement).open = true; }));
     await look(page, `/proof open ${tag}`, w);
     await page.screenshot({ path: join(shots, `proof-full-${tag}.png`), fullPage: true });
     await context.close();

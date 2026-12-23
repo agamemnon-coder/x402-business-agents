@@ -41,6 +41,7 @@ jobs:
             nodejs.org:443
             registry.npmjs.org:443
             purseragent.com:443
+            app.purseragent.com:443
             kit11.max-31b.workers.dev:443
             purser-try.max-31b.workers.dev:443
             ntfy.sh:443

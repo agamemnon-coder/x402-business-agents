@@ -9,8 +9,8 @@ import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
-import { approvalSignatureRefusal } from "./signedApproval.js";
-import { notaryRefusal } from "../notary/guard.js";
+import { approvalSignatureRefusal, resumeRefusal } from "./signedApproval.js";
+import { notaryRefusalDetail } from "../notary/guard.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -68,9 +68,14 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
     }
   }
   // 20 Nov (security review, finding 1): and the stored signatures behind the approval verify over these exact terms,
-  // so an approval row nobody signed never reaches Airwallex or the chain either. A restart's resume was checked when it
-  // began. The refusal is recorded, as the execution guard records it.
-  if (p.status === "EXECUTING") return;
+  // so an approval row nobody signed never reaches Airwallex or the chain either. The refusal is recorded, as the
+  // execution guard records it. A restart's resume whose payout may be out goes on, to look it up (resumeRefusal).
+  if (p.status === "EXECUTING") {
+    const why = resumeRefusal(db, proposalId);
+    if (!why) return;
+    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: why.slice(0, 400), at: "on a restart, before any outside call", check: "unsigned" }); }).immediate();
+    throw new Error(unsignedRefusal(why));
+  }
   // 30 Nov (layer 4): a payment in the CFO's cancel window reaches nothing outside Purser either; a wait, not recorded.
   const waiting = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
   if (waiting) throw new Error(waiting);
@@ -83,10 +88,12 @@ export function hashFirst(db: DB, proposalId: string, now = new Date(), o: { not
     throw new Error(`${proposalId}: ${payee}`);
   }
   // 4 Dec: and, above the first tier of the company's notary policy, enough approval notaries' co-signatures (src/notary/guard.ts).
-  const unsigned = approvalSignatureRefusal(db, proposalId) ?? (o.notaries === false ? null : notaryRefusal(db, proposalId, now));
+  const sig = approvalSignatureRefusal(db, proposalId);
+  const notary = sig || o.notaries === false ? null : notaryRefusalDetail(db, proposalId, now);
+  const unsigned = sig ?? notary?.reason ?? null;
   if (unsigned) {
-    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();
-    recordBlocked(db, proposalId, unsignedRefusal(unsigned));
+    db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call", check: sig ? "unsigned" : notary!.check }); }).immediate();
+    recordBlocked(db, proposalId, unsignedRefusal(unsigned), new Date(), sig ? "unsigned" : notary!.check);
     throw new Error(unsignedRefusal(unsigned));
   }
 }

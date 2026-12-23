@@ -3,7 +3,7 @@
 // film, the hands-on demo, Purser Cloud as a guest, then the site's own pages for Alta, Visa, T:0 and the proof.
 //
 // How it moves: "Start the judge tour" (Home's first button) opens Home with ?tour=1. While a tour runs, the stop's number
-// is kept in sessionStorage (this tab only), and a small bar sits at the foot of every page of the tour: "Judge tour ·
+// is kept in sessionStorage (this tab only), and a small bar sits at the foot of every page of the tour: "Guided tour ·
 // 3 of 7", the stop's name, one sentence on what to look at, Back and Next, and a close button that ends it. A stop on
 // the site (Alta, Visa, T:0, Proof) is its page; a stop elsewhere (the film on YouTube, /try, which Purser Cloud serves,
 // and the console) opens in a new tab from Home's tour map, so this tab keeps the bar. Without a tour nothing shows and
@@ -14,8 +14,8 @@ import { FILM_URL } from "../config/brand.js";
 import { PURSER_CLOUD_URL, type PageKey } from "../ui/more.js";
 import { ICONS, type Icon } from "../ui/icons.js";
 
-/** The hands-on demo at the site's own /try (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
-const TRY_URL = "/try";
+/** The live demo on Home (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
+const TRY_URL = "/home#demo";
 /** Lucide icons (src/ui/icons.ts), and three more in the same style, drawn as ui.ts icon() draws them. */
 const MORE_ICONS: Record<string, Icon> = {
   route: [["circle", { cx: "6", cy: "19", r: "3" }], ["path", { d: "M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" }], ["circle", { cx: "18", cy: "5", r: "3" }]],
@@ -46,7 +46,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
   { title: "Books on T:0", sub: "T:0's shared sandbox ledger", look: "The balance sheet, T:0 booking each payment, and the one-cent demo.", icon: "database", href: "books", at: "t0", key: "books" },
   { title: "Proof", sub: "Every run, with its record", look: "Every figure on the site, each one tap from the run record it is read from.", icon: "file-check", href: "proof", key: "proof" },
 ];
-export const TOUR_LABEL = "Judge tour";
+export const TOUR_LABEL = "Guided tour";
 export const TOUR_ID = "tour";
 /** The pages that carry the bar: Home (the map) and each stop on the site. */
 export const TOUR_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(["home", ...TOUR_STOPS.flatMap((s) => (s.key ? [s.key] : []))]);
@@ -58,21 +58,21 @@ export const TOUR_START_HREF = `home?${TOUR_ID}=1#${TOUR_ID}`;
 /** The bar's style: on every page of the tour, shown only while a tour runs (html.touring). */
 export const TOUR_CSS = `
 /* The judge tour's bar (src/redesign/tour.ts): fixed at the foot, only while a tour runs. */
-aside.tbar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 18px; padding: 14px 14px 14px 18px; border-radius: 18px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 2px 4px rgba(16, 24, 40, .06), 0 24px 48px -16px rgba(16, 24, 40, .35); font: 400 15px/1.4 Inter, system-ui, sans-serif; }
+aside.tbar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 18px; padding: 14px 14px 14px 18px; border-radius: 18px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font: 400 16px/1.4 var(--font); }
 aside.tbar[hidden] { display: none; }
 html.touring body { padding-bottom: 132px; }
 aside.tbar .tb-prog { position: absolute; left: 18px; right: 18px; top: 0; height: 3px; display: grid; grid-auto-flow: column; gap: 4px; transform: translateY(-1px); }
 aside.tbar .tb-prog i { border-radius: 3px; background: var(--border); }
-aside.tbar .tb-prog i.on { background: var(--accent); }
-aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+aside.tbar .tb-prog i.on { background: var(--muted); }
+aside.tbar .tb-k { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); }
 aside.tbar .tb-k .i { flex: none; }
-aside.tbar .tb-k span { color: var(--faint); letter-spacing: .02em; }
-aside.tbar .tb-t { margin: 4px 0 0; font-size: 17px; font-weight: 740; letter-spacing: -.01em; }
-aside.tbar .tb-l { margin: 2px 0 0; color: var(--muted); font-size: 14.5px; }
+aside.tbar .tb-k span { color: var(--faint); }
+aside.tbar .tb-t { margin: 4px 0 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+aside.tbar .tb-l { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 aside.tbar .tb-b { display: flex; align-items: center; gap: 8px; }
-aside.tbar .tb-b a, aside.tbar .tb-b button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 650 15px/1 Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }
+aside.tbar .tb-b a, aside.tbar .tb-b button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 600 16px/1 var(--font); text-decoration: none; cursor: pointer; white-space: nowrap; }
 aside.tbar .tb-b .tb-next { background: var(--text); color: var(--bg); border-color: var(--text); }
-aside.tbar .tb-b .tb-open { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+aside.tbar .tb-b .tb-open { background: var(--muted); border-color: var(--track); color: var(--surface); }
 aside.tbar .tb-b .tb-x { padding: 0; border-color: transparent; color: var(--faint); }
 aside.tbar .tb-b a:hover, aside.tbar .tb-b button:hover { border-color: var(--text); }
 aside.tbar .tb-b .tb-x:hover { color: var(--text); border-color: transparent; }
@@ -85,7 +85,7 @@ aside.tbar :focus-visible { outline: 3px solid var(--accent); outline-offset: 2p
   aside.tbar .tb-txt { padding-right: 36px; }
   html.touring body { padding-bottom: 196px; }
 }
-@media (prefers-reduced-motion: no-preference) { aside.tbar:not([hidden]) { animation: tb-in .45s cubic-bezier(.2, .7, .2, 1) both; } }
+@media (prefers-reduced-motion: no-preference) { aside.tbar:not([hidden]) { animation: tb-in var(--dur-2) var(--ease) both; } }
 @keyframes tb-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 `;
 

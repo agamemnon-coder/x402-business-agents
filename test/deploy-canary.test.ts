@@ -20,7 +20,7 @@ describe("canary deploy (P10-021)", () => {
   });
 
   it("refuses kit11, whose secret put would deploy a version at once", () => {
-    expect(canaryRefusal(TRY)).toBeNull();
+    expect(canaryRefusal({ ...TRY, forwardOnly: undefined })).toBeNull(); // while it only goes forward it is refused: test/deploy-safe.test.ts
     expect(canaryRefusal(KIT)).toMatch(/RELAY_TOKEN/);
   });
 

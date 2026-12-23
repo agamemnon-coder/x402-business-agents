@@ -80,71 +80,65 @@ export const NEG_COPY = {
   },
 } as const;
 
-const DARK = "--n-ok:#6ea0ff;--n-wait:#fbbf24;--n-bad:#fb7185;--n-p:#a5b4fc;--n-s:#a8c6ff";
+const DARK = "--n-ok:#3fd0bf;--n-wait:#fbbf24;--n-bad:#fb7185;--n-p:#3fd0bf;--n-s:#a5b8c5";
 // Each hue's tint (12% on the surface) and its ink (82% into the text colour: at least 5.2:1 in both themes, as the console's).
 const MIX = ["ok", "wait", "bad"].map((h) => `--t-${h}:color-mix(in srgb,var(--n-${h}) 12%,var(--surface));--i-${h}:color-mix(in srgb,var(--n-${h}) 82%,var(--text))`).join(";");
 
 /** The view's style: every selector under .neg, .negagreed or .negcard, or a class only the view uses; after the page's own. */
 export const NEG_CSS = `
-:root{--n-ok:#1f5fcf;--n-wait:#b45309;--n-bad:#be123c;--n-p:#356fcd;--n-s:#2a5fb0}
+:root{--n-ok: #007f78;--n-wait: #b45309;--n-bad: #be123c;--n-p: #007f78;--n-s: #46596a;}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK}}}:root[data-theme="dark"]{${DARK}}
 .neg,.negagreed,.neg-err{${MIX}}
-.neg{container-type:inline-size;display:grid;gap:12px}.ngrid,.nside{display:grid;gap:12px;align-content:start;min-width:0}.nchat{min-width:0}
-.neg .av{flex:0 0 30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--bg);background:var(--c)}
-.neg .turns{list-style:none;margin:0;padding:0;display:grid;gap:14px}
-.neg .turn{--c:var(--n-p);display:flex;gap:10px;align-items:flex-start;min-width:0}.neg .turn.supplier{--c:var(--n-s)}
-.neg .bubble{min-width:0;flex:1;border:1px solid color-mix(in srgb,var(--c) 32%,var(--border));border-radius:5px 18px 18px;background:color-mix(in srgb,var(--c) 7%,var(--surface));padding:12px 14px}
-.neg .supplier .bubble{border-style:dashed}.neg .refused .bubble{border:1px solid var(--n-bad);background:var(--t-bad)}.neg .out .bubble{border:1px solid var(--n-wait)}
-.neg .who{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:var(--muted);margin:0 0 6px}.neg .who b{color:var(--text)}
-.neg .pill{padding:0 8px;border-radius:99px;border:1px dashed var(--border);font-size:11.5px;line-height:20px}.neg .pill.rec{border-color:var(--n-wait);color:var(--i-wait)}.neg .pill.sim{border-color:var(--n-s)}
-.neg .stamp{display:inline-block;margin:0 0 8px;padding:2px 10px;border:2px solid var(--n-bad);border-radius:6px;color:var(--i-bad);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;transform:rotate(-3deg)}
-.neg .msg{margin:0 0 10px;overflow-wrap:anywhere}
-.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px;margin:0 0 10px;padding:0;list-style:none}
-.chips li{padding:5px 9px;border-radius:10px;background:var(--sunken);font-weight:650;overflow-wrap:anywhere}.chips small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
-.chips .x{background:var(--t-bad);color:var(--i-bad)}.chips .acc{background:var(--t-ok);color:var(--i-ok)}
-.neg .verdict{font-size:14px;margin:0;padding:6px 10px;border-radius:10px;background:var(--t-ok)}.neg .verdict.no{background:var(--t-bad);border:1px solid var(--n-bad)}.neg .verdict.out{background:var(--t-wait);border:1px solid var(--n-wait)}.neg .rule{display:block;font-weight:600}
-.neg .sig{display:flex;flex-wrap:wrap;gap:2px 8px;margin:8px 0 0;font-size:11.5px;color:var(--muted)}
-.neg .mono,.negagreed .mono{font-family:var(--mono,monospace);font-size:12px;overflow-wrap:anywhere}
-.neg .nnote{font-size:13.5px;color:var(--muted);margin:8px 0 0}
-.neg .rec-label{border:1px dashed var(--n-wait);background:var(--t-wait);border-radius:12px;padding:10px 12px;margin:0;font-size:14px;color:var(--muted)}
-.neg .typing .bubble,.neg .thinking .bubble{flex:0 1 auto;display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
-.neg .dots{display:inline-flex;gap:4px}.neg .dots i{width:7px;height:7px;border-radius:50%;background:var(--c);opacity:.5}
-.meter{border:1px solid var(--border);border-radius:16px;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 11%,var(--surface)),var(--surface) 70%);padding:12px 14px}
-.mt{margin:0 0 8px;font-size:11.5px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.mrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12.5px;color:var(--muted)}.mrow b{display:block;color:var(--text);font-size:14px}
-.neg .track{position:relative;height:12px;margin:20px 0 30px;border-radius:99px;background:var(--sunken)}.neg .track i{position:absolute;border-radius:99px}
-.neg .band{top:0;bottom:0;background:color-mix(in srgb,var(--accent) 34%,transparent)}.neg .fill{top:3px;bottom:3px;left:0;background:var(--n-ok)}.neg .mk{top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--text)}
-.od{top:-13px;width:9px;height:9px;margin-left:-4.5px;background:var(--n-ok);box-shadow:0 0 0 2px var(--surface)}.od.s{top:auto;bottom:-13px}.od.no{background:var(--n-bad)}.od.out{background:var(--n-wait)}
-.tk{position:absolute;top:27px;font-size:10.5px;color:var(--faint);transform:translateX(-50%)}
-.disc{margin:0;font-size:14px}.disc b{color:var(--i-ok)}.bandnote{margin:6px 0 0;font-size:12px;color:var(--muted)}
-.railchips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}.railchips li{font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid var(--border)}
-.railchips .ok{border-color:var(--n-ok);background:var(--t-ok)}.railchips .no{border-color:var(--n-bad);background:var(--t-bad);font-weight:650}
-@container (min-width:600px){.neg .turn{width:68%}.neg .turn.supplier{margin-left:auto;flex-direction:row-reverse}.neg .supplier .bubble{border-radius:18px 5px 18px 18px}}
-@container (min-width:900px){.ngrid{grid-template-columns:minmax(0,1fr) 290px}.nside{grid-area:1/2;position:sticky;top:84px}.nchat{grid-area:1/1}}
-.negagreed{border:1px solid var(--accent);border-radius:22px;background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--accent) 17%,transparent),transparent 62%),var(--surface);padding:18px;margin:16px 0 0;box-shadow:0 30px 70px -40px var(--glow)}
-.negagreed.esc{border-color:var(--n-wait)}.negagreed h3{margin:0 0 6px;font-size:20px}
-.negagreed .cmp{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;margin:12px 0}
-.negagreed .col{border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--sunken)}.negagreed .now{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
-.negagreed .col p{margin:0;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}.negagreed .col b{display:block;font-size:24px;margin:4px 0}
-.negagreed .arr{align-self:center;color:var(--accent);font-size:20px}
-.negagreed .save{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--t-ok);border:1px solid var(--n-ok)}
-.negagreed .save p{margin:0}.negagreed .save b{color:var(--i-ok);font-size:20px}.negagreed .save .nnote{flex-basis:100%;margin:0}
-.negagreed .tag{padding:1px 9px;border-radius:99px;font-size:12px;font-weight:650;background:var(--t-wait);color:var(--i-wait)}
-.negagreed dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:12px 0}.negagreed dt,.negagreed .nnote{color:var(--muted)}.negagreed dd{margin:0;overflow-wrap:anywhere}
-.negagreed pre{white-space:pre-wrap;background:var(--sunken);padding:10px;border-radius:10px}.negagreed summary{cursor:pointer}
-.negagreed .shal{margin:14px 0 0}.negagreed .sha.typing-out::after{content:"▍"}.negagreed .nnote{font-size:14px;margin:6px 0}.negacts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.negagreed .negacts{margin:14px 0 0}
-.negspin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;vertical-align:-2px}
-.payrow .btn[hidden]{display:none!important}
-.negcard{border:1px solid var(--accent);border-radius:16px;background:var(--surface);padding:16px;margin:14px 0}.negcard>h3{margin:0 0 6px;font-size:18px}.negcard>.nnote{font-size:14px;color:var(--muted);margin:0 0 12px}.negcard .negbox:not(:empty){margin-top:14px}
-.neg-err{border:1px solid var(--n-bad);background:var(--t-bad);border-radius:12px;padding:10px 12px;margin:10px 0}
-@media (max-width:560px){.neg .bubble{padding:10px 12px}.negagreed{padding:14px}.negagreed .cmp,.negagreed dl{grid-template-columns:1fr}.negagreed .arr{justify-self:center;transform:rotate(90deg)}.negagreed dd{margin-bottom:6px}}
-@media (prefers-reduced-motion:no-preference){
-.negspin{animation:negspin .8s linear infinite}@keyframes negspin{to{transform:rotate(360deg)}}
-.neg .turn{animation:negrise .35s ease-out both}@keyframes negrise{from{opacity:0;transform:translateY(8px)}}
-.neg .dots i{animation:negblink 1.1s infinite}.neg .dots i:nth-child(2){animation-delay:.18s}.neg .dots i:nth-child(3){animation-delay:.36s}@keyframes negblink{40%{opacity:1}}
-.neg .fill,.neg .mk{transition:width .6s,left .6s}.railchips .flash{animation:negflash .9s ease-out}@keyframes negflash{0%{box-shadow:0 0 0 4px currentColor}}
-.neg .stamp{animation:negstamp .45s cubic-bezier(.2,1.6,.4,1) both}@keyframes negstamp{from{opacity:0;transform:rotate(-3deg) scale(1.8)}}
-.negshake{animation:negshake .45s}@keyframes negshake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}}
+.neg{container-type: inline-size;display: grid;gap: 12px;}.ngrid,.nside{display: grid;gap: 12px;align-content: start;min-width: 0;}.nchat{min-width: 0;}
+.neg .av{flex: 0 0 30px;height: 30px;border-radius: 10px;display: grid;place-items: center;font-weight: 600;font-size: 14px;color: var(--bg);background: var(--c);}
+.neg .turns{list-style: none;margin: 0;padding: 0;display: grid;gap: 14px;}
+.neg .turn{--c: var(--n-p);display: flex;gap: 10px;align-items: flex-start;min-width: 0;}.neg .turn.supplier{--c: var(--n-s);}
+.neg .bubble{min-width: 0;flex: 1;border: 1px solid color-mix(in srgb,var(--c) 32%,var(--border));border-radius: 5px 18px 18px;background: color-mix(in srgb,var(--c) 7%,var(--surface));padding: 12px 14px;}
+.neg .supplier .bubble{border-style: dashed;}.neg .refused .bubble{border: 1px solid var(--n-bad);background: var(--t-bad);}.neg .out .bubble{border: 1px solid var(--n-wait);}
+.neg .who{display: flex;flex-wrap: wrap;gap: 4px 8px;align-items: center;font-size: 14px;color: var(--muted);margin: 0 0 6px;}.neg .who b{color: var(--text);}
+.neg .pill{padding: 0 8px;border-radius: 99px;border: 1px dashed var(--border);font-size: 14px;line-height: 20px;}.neg .pill.rec{border-color: var(--n-wait);color: var(--i-wait);}.neg .pill.sim{border-color: var(--n-s);}
+.neg .stamp{display: inline-block;margin: 0 0 8px;padding: 2px 10px;border: 2px solid var(--n-bad);border-radius: 6px;color: var(--i-bad);font-weight: 600;font-size: 14px;transform: rotate(-3deg);}
+.neg .msg{margin: 0 0 10px;overflow-wrap: anywhere;}
+.chips{display: grid;grid-template-columns: repeat(auto-fit,minmax(128px,1fr));gap: 6px;margin: 0 0 10px;padding: 0;list-style: none;}
+.chips li{padding: 5px 9px;border-radius: 10px;background: var(--sunken);font-weight: 600;overflow-wrap: anywhere;}.chips small{display: block;font-weight: 400;font-size: 14px;color: var(--muted);}
+.chips .x{background: var(--t-bad);color: var(--i-bad);}.chips .acc{background: var(--t-ok);color: var(--i-ok);}
+.neg .verdict{font-size: 14px;margin: 0;padding: 6px 10px;border-radius: 10px;background: var(--t-ok);}.neg .verdict.no{background: var(--t-bad);border: 1px solid var(--n-bad);}.neg .verdict.out{background: var(--t-wait);border: 1px solid var(--n-wait);}.neg .rule{display: block;font-weight: 600;}
+.neg .sig{display: flex;flex-wrap: wrap;gap: 2px 8px;margin: 8px 0 0;font-size: 14px;color: var(--muted);}
+.neg .mono,.negagreed .mono{font-family: var(--mono,monospace);font-size: 14px;overflow-wrap: anywhere;}
+.neg .nnote{font-size: 14px;color: var(--muted);margin: 8px 0 0;}
+.neg .rec-label{border: 1px dashed var(--n-wait);background: var(--t-wait);border-radius: 12px;padding: 10px 12px;margin: 0;font-size: 14px;color: var(--muted);}
+.neg .typing .bubble,.neg .thinking .bubble{flex: 0 1 auto;display: flex;gap: 8px;align-items: center;color: var(--muted);font-size: 14px;}
+.neg .dots{display: inline-flex;gap: 4px;}.neg .dots i{width: 7px;height: 7px;border-radius: 50%;background: var(--c);opacity: .5;}
+.meter{border: 1px solid var(--border);border-radius: 16px;background: var(--card);padding: 12px 14px;}
+.mt{margin: 0 0 8px;font-size: 14px;font-weight: 600;color: var(--muted);}
+.mrow{display: flex;flex-wrap: wrap;justify-content: space-between;gap: 4px 12px;font-size: 14px;color: var(--muted);}.mrow b{display: block;color: var(--text);font-size: 14px;}
+.neg .track{position: relative;height: 12px;margin: 20px 0 30px;border-radius: 99px;background: var(--sunken);}.neg .track i{position: absolute;border-radius: 99px;}
+.neg .band{top: 0;bottom: 0;background: color-mix(in srgb,var(--accent) 34%,transparent);}.neg .fill{top: 3px;bottom: 3px;left: 0;background: var(--n-ok);}.neg .mk{top: -4px;bottom: -4px;width: 3px;margin-left: -1px;background: var(--text);}
+.od{top: -13px;width: 9px;height: 9px;margin-left: -4.5px;background: var(--n-ok);}.od.s{top: auto;bottom: -13px;}.od.no{background: var(--n-bad);}.od.out{background: var(--n-wait);}
+.tk{position: absolute;top: 27px;font-size: 14px;color: var(--faint);transform: translateX(-50%);}
+.disc{margin: 0;font-size: 14px;}.disc b{color: var(--i-ok);}.bandnote{margin: 6px 0 0;font-size: 14px;color: var(--muted);}
+.railchips{list-style: none;margin: 0;padding: 0;display: flex;flex-wrap: wrap;gap: 6px;}.railchips li{font-size: 14px;padding: 3px 10px;border-radius: 99px;border: 1px solid var(--border);}
+.railchips .ok{border-color: var(--n-ok);background: var(--t-ok);}.railchips .no{border-color: var(--n-bad);background: var(--t-bad);font-weight: 600;}
+@container (min-width:600px){.neg .turn{width: 68%;}.neg .turn.supplier{margin-left: auto;flex-direction: row-reverse;}.neg .supplier .bubble{border-radius: 18px 5px 18px 18px;}}
+@container (min-width:900px){.ngrid{grid-template-columns: minmax(0,1fr) 290px;}.nside{grid-area: 1/2;position: sticky;top: 84px;}.nchat{grid-area: 1/1;}}
+.negagreed{border: 1px solid var(--track);border-radius: 22px;background: var(--card);padding: 18px;margin: 16px 0 0;}
+.negagreed.esc{border-color: var(--n-wait);}.negagreed h3{margin: 0 0 6px;font-size: 18px;}
+.negagreed .cmp{display: grid;grid-template-columns: 1fr auto 1fr;gap: 10px;margin: 12px 0;}
+.negagreed .col{border: 1px solid var(--border);border-radius: 14px;padding: 12px;background: var(--sunken);}.negagreed .now{border-color: var(--track);background: color-mix(in srgb,var(--accent) 10%,var(--surface));}
+.negagreed .col p{margin: 0;font-size: 14px;color: var(--muted);}.negagreed .col b{display: block;font-size: 24px;margin: 4px 0;}
+.negagreed .arr{align-self: center;color: var(--text);font-size: 18px;}
+.negagreed .save{display: flex;flex-wrap: wrap;gap: 4px 14px;align-items: center;padding: 12px 14px;border-radius: 14px;background: var(--t-ok);border: 1px solid var(--n-ok);}
+.negagreed .save p{margin: 0;}.negagreed .save b{color: var(--i-ok);font-size: 18px;}.negagreed .save .nnote{flex-basis: 100%;margin: 0;}
+.negagreed .tag{padding: 1px 9px;border-radius: 99px;font-size: 14px;font-weight: 600;background: var(--t-wait);color: var(--i-wait);}
+.negagreed dl{display: grid;grid-template-columns: max-content 1fr;gap: 5px 14px;margin: 12px 0;}.negagreed dt,.negagreed .nnote{color: var(--muted);}.negagreed dd{margin: 0;overflow-wrap: anywhere;}
+.negagreed pre{white-space: pre-wrap;background: var(--sunken);padding: 10px;border-radius: 10px;}.negagreed summary{cursor: pointer;}
+.negagreed .shal{margin: 14px 0 0;}.negagreed .sha.typing-out::after{content: "▍";}.negagreed .nnote{font-size: 14px;margin: 6px 0;}.negacts{display: flex;flex-wrap: wrap;gap: 10px;align-items: center;}.negagreed .negacts{margin: 14px 0 0;}
+.negspin{display: inline-block;width: 14px;height: 14px;border-radius: 50%;border: 2px solid currentColor;border-right-color: transparent;vertical-align: -2px;}
+.payrow .btn[hidden]{display: none!important;}
+.negcard{border: 1px solid var(--track);border-radius: 16px;background: var(--surface);padding: 16px;margin: 14px 0;}.negcard>h3{margin: 0 0 6px;font-size: 18px;}.negcard>.nnote{font-size: 14px;color: var(--muted);margin: 0 0 12px;}.negcard .negbox:not(:empty){margin-top: 14px;}
+.neg-err{border: 1px solid var(--n-bad);background: var(--t-bad);border-radius: 12px;padding: 10px 12px;margin: 10px 0;}
+@media (max-width:560px){.neg .bubble{padding: 10px 12px;}.negagreed{padding: 14px;}.negagreed .cmp,.negagreed dl{grid-template-columns: 1fr;}.negagreed .arr{justify-self: center;transform: rotate(90deg);}.negagreed dd{margin-bottom: 6px;}}
+
 `;
 
 /** The view's script: defines NEG. Plain script inside a page's module; no backticks and no "${" in it. */

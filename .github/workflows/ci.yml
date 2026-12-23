@@ -64,6 +64,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           EVENT: ${{ github.event_name }}
         run: |
+          set -o pipefail # a check piped into tee must still fail the step
           if [ "$EVENT" != pull_request ] || [ ! -f scripts/ci-changes.ts ]; then echo "docs-only=false" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
           gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
           node scripts/ci-changes.ts < "$RUNNER_TEMP/files.txt" | tee -a "$GITHUB_OUTPUT"
@@ -97,7 +98,8 @@ jobs:
       - run: npx tsx scripts/audit-check.ts
       # The published API (openapi/purser.yaml) against the latest release tag's (30 November): oasdiff's breaking-change
       # check fails on any error-level change (a path, a parameter, a response field removed or narrowed) unless
-      # package.json's major version is past the tag's, when the changes are listed and allowed. oasdiff is the official
+      # package.json's major version is past the tag's, when the changes are listed and allowed, or it is one of the few
+      # lines of openapi/accepted-breaking.txt (a payment check made stricter, each with its reason). oasdiff is the official
       # release, pinned by version and by the SHA-256 in that release's checksums.txt. The MCP tools' schemas are held
       # the same way by test/mcp-tools-snapshot.test.ts.
       - name: API compatibility (oasdiff breaking, against the latest release tag)
@@ -105,6 +107,7 @@ jobs:
           OASDIFF_VERSION: 1.41.0
           OASDIFF_SHA256: 96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7
         run: |
+          set -o pipefail # a check piped into tee must still fail the step
           tag="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
           test -n "$tag"
           git fetch --quiet --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
@@ -126,7 +129,7 @@ jobs:
           if [ "$now" -gt "$was" ]; then
             "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --err-ignore openapi/accepted-breaking.txt --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
           fi
   # The vitest suite (including the adversarial suite in test/adversarial.test.ts) in four shards, side by side; each
   # writes a blob report that the test job merges. With coverage on every run (pull requests too since 2 December: about
@@ -223,17 +226,43 @@ jobs:
       - name: Hostile-model eval of the payables agents (the line /claude shows)
         run: npm run -s ap-hostile-eval
       - run: npm run relay:pages
+  # The cloud's tests on local D1, in three parts side by side (22 December: one runner no longer finished them in its
+  # 30 minutes; the tests are the same, none left out).
+  test-d1:
+    name: test-d1 (${{ matrix.shard }}/3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run relay:pages
       - run: npm ci
         working-directory: worker
       # The cloud's tests again, on local D1 (workerd's D1, through the wrangler pinned in worker/) instead of
       # better-sqlite3: the concurrency guards rely on D1's batch semantics (test/support/d1.ts).
-      - name: Cloud tests on local D1
-        run: npm run test:d1
+      - name: Cloud tests on local D1, part ${{ matrix.shard }} of 3
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: npm run test:d1 -- --shard="$SHARD/3"
   # The required check: the shards' reports merged into one (the run's summary, and the coverage per area with its
-  # floors), and a failure unless static, every shard and test-extra passed. It runs whatever they did (unless
+  # floors), and a failure unless static, every shard, test-extra and test-d1 passed. It runs whatever they did (unless
   # the run was cancelled), so a failed part always shows here as a failed test.
   test:
-    needs: [static, test-shard, test-extra]
+    needs: [static, test-shard, test-extra, test-d1]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -560,7 +589,7 @@ jobs:
   # cached on that checksum, never committed. About 4 minutes. Record: docs/evidence/formal-model.md.
   formal:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30 # 9 to 12 minutes as a rule; on 22 December a slow runner needed 12 for the first model alone and was cut off at 15
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -655,6 +684,7 @@ jobs:
       - run: npm ci
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
+          set -o pipefail # a check piped into tee must still fail the step
           npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json
           node -e 'const d=require("./sbom.cdx.json"); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' | tee -a "$GITHUB_STEP_SUMMARY"
       # v1.7.0: the committed SBOM is the lockfile's. Only serialNumber and the timestamp, which npm randomises, are set

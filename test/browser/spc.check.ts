@@ -9,6 +9,7 @@
 // then approves through PaymentRequest; the runner verifies that the browser showed exactly the signed payee and amount.
 // Then the same page in a browser without SPC: the page says the company requires it and signs nothing.
 //
+// Playwright's own headless shell has no SPC at all: the check runs the full Chromium (channel "chromium"), headless.
 // Headless Chrome on Linux does not offer SPC by default (PaymentRequest.securePaymentConfirmationAvailability() answers
 // "unavailable-feature-not-enabled"); Chrome ships it on Windows, macOS and Android. The check switches it on with
 // --enable-blink-features=SecurePaymentConfirmation --enable-features=SecurePaymentConfirmationBrowser,
@@ -64,7 +65,7 @@ const check = (ok: boolean, what: string) => { console.log(`${ok ? "ok  " : "FAI
 /** A phone with the CFO's passkey: Chrome's virtual authenticator, and SPC's dialog accepted as a person would. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function phone(args: string[]): Promise<{ browser: any; page: any; errors: string[] }> {
-  const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args });
+  const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chromium" }), args });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);

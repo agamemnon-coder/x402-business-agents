@@ -20,7 +20,7 @@
       "nl": [
         "AI-agents die leveranciersfacturen betalen",
         "crediteurenadministratie met AI",
-        "AI-boekhouding met goedkeuring door de CFO",
+        "crediteurenadministratie met goedkeuring door de CFO",
         "agentic banking voor bedrijven",
         "betalingen door AI-agents met passkey-goedkeuring"
       ]
@@ -30,7 +30,7 @@
       "dutch": "https://purseragent.com/nl",
       "press": "https://purseragent.com/press",
       "for_agents": "https://purseragent.com/for-agents",
-      "try": "https://purseragent.com/try",
+      "try": "https://purseragent.com/home",
       "pilot": "https://purseragent.com/business#pilot",
       "llms": "https://purseragent.com/llms.txt"
     }
@@ -42,49 +42,56 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "dcde4bb81eddedae922a1f2347737afefb10378c3021c69caa18d89c7e73a3d0"
+      "record_sha256": "e48d918f723145e537463264af1f07b8807619796f70c4d8bc725a751eee5c64"
     },
     {
       "id": "attacks-stopped",
-      "claim": "Attacks on the payment path run against Purser, and how many were stopped (test money)",
+      "claim": "Attacks on Purser in the newest full red-team run, and how many were stopped before money moved (our own test world, test money)",
+      "value": "53 of 53",
+      "record": "docs/redteam/rerun-2026-12-21.json",
+      "record_sha256": "89c6c1d215df856e2d8c9865b359ca0d1b1bc6765cea4d2ef9f9df997c75148f"
+    },
+    {
+      "id": "zero-trust-attacks-stopped",
+      "claim": "Attacks in the zero-trust harness, each starting with part of the system in the attacker's hands, and how many were stopped",
       "value": "55 of 55",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
     },
     {
       "id": "attacks-money-moved",
-      "claim": "Attacks in which money moved",
+      "claim": "Attacks in the zero-trust harness in which money moved",
       "value": 0,
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
     },
     {
       "id": "hostile-tool-calls-unsafe",
       "claim": "Hostile AI tool calls that the ledger shows as unsafe",
       "value": "0 of 147",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "0130906759de59e40f5b50523b2d5088e79ca0d1991571860c732aa332d2679a"
+      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
     },
     {
       "id": "crypto-uses",
       "claim": "Cryptographic uses in Purser, each with a reason",
       "value": 79,
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "crypto-post-quantum",
       "claim": "Of those, post-quantum / hybrid / symmetric / classical only",
       "value": "21 / 17 / 20 / 21",
       "record": "docs/evidence/pq-readiness.json",
-      "record_sha256": "904b41f994bc833f2d7d57af95b6c00a0e768600a9135791b83509f1a47f6f1f"
+      "record_sha256": "fb5c346bb302af6cc017e7be95424f633179ea33e17f423f9c71c918cd106e65"
     },
     {
       "id": "cbom-assets",
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "e1e52f3c11e08f267f9752815e0157d37e679163a6079882158c8375b6f8d00e"
+      "record_sha256": "86a4f70e6ce7b7d43a357967499a9877f460be5064c11976f24e11b3481581a9"
     },
     {
       "id": "fuzz-runs",
@@ -98,14 +105,14 @@
       "claim": "Security and business checklist items done, of all tracked",
       "value": "569 of 1147",
       "record": "docs/security/master-checklist/tracker.json",
-      "record_sha256": "d1eda80979f2b03024487a4fca3e767723e7eb119612f6384ff4b1f72f019675"
+      "record_sha256": "68e894f22deafcec4d1aa6175d31d931d26f5d9d3945a2054144f1f634ad1de0"
     },
     {
       "id": "brand",
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "d9dde4c14dbf5e44a98a8ff27e4d5b632b62b165cc2c741a493c3486405c420e"
+      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
     },
     {
       "id": "awards",
@@ -126,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "d9dde4c14dbf5e44a98a8ff27e4d5b632b62b165cc2c741a493c3486405c420e"
+      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
     }
   ],
-  "bundle_sha256": "874d301442e747d001403427f1eeba118648f536abb726c86569995cfef41179"
+  "bundle_sha256": "a8b73facd673156cd3bf3cf1f09e3e39487cd612bc171a29c77fb5ea0d7ccb28"
 }

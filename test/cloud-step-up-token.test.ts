@@ -1,5 +1,5 @@
 // The step-up token and the "fresh passkey" check on their own (cloud/src/stepUp.ts), for the cases a request through the
-// app does not reach: a session signed in with Google, Microsoft or Apple was no passkey check; a key has no fresh
+// app does not reach: a session signed in with Google, Microsoft, GitHub or Apple was no passkey check; a key has no fresh
 // passkey; a step-up token is refused when it is not one, too long, signed with another secret, expired, valid for
 // longer than five minutes, or made for another company, person or session. test/cloud-step-up.test.ts runs the gate
 // through the app's routes.
@@ -32,7 +32,7 @@ describe("when a session was signed in", () => {
   it("a passkey sign-in is dated by its expiry less the session's life; anything else has no date", async () => {
     const s = await sessionToken(SECRET, { tenantId: owner.tenantId, userId: "u_max", role: "owner", gen: 1 }, now);
     expect(await sessionIssuedAt(SECRET, s)).toBe(now.getTime());
-    // Signed in with Google, Microsoft or Apple: no passkey check, so no date to be fresh from.
+    // Signed in with Google, Microsoft, GitHub or Apple: no passkey check, so no date to be fresh from.
     const oidc = await sessionToken(SECRET, { tenantId: owner.tenantId, userId: "u_max", role: "owner", gen: 1, via: "oidc" }, now);
     expect(await sessionIssuedAt(SECRET, oidc)).toBeNull();
     expect(await sessionIssuedAt("another-secret", s)).toBeNull();

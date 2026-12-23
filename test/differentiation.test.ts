@@ -4,8 +4,8 @@
 // surface drops a sentence, changes a word, puts something before it, or when the record no longer holds the 24.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, README_WHAT, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
-import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, homePage } from "../src/redesign/home.js";
+import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, HERO, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
+import { HOME_LEAD, HOME_REAL, homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesign/run.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -70,10 +70,11 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // (scripts/readme-visuals.ts), its alt text the title and what Purser is (README_WHAT); then the badges, then the
     // three buttons, Try it live first.
     expect(lines.slice(0, 8)).toContain(heroLine());
-    expect(HERO_ALT).toBe(`Purser · AI agents spend. You sign off. ${README_WHAT}`);
+    // 22 Dec 2026: the hero says Home's headline and the line under it; the buttons come before the badges.
+    expect(HERO_ALT.startsWith(`Purser. ${HERO} ${HOME_LEAD}`)).toBe(true);
     expect(readme.indexOf(heroLine())).toBeLessThan(readme.indexOf("[![CI]"));
-    expect(readme.indexOf("[![CI]")).toBeLessThan(readme.indexOf('<a href="https://purseragent.com/try"><picture>'));
-    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/ minutes\.$/, "")} min · `));
+    expect(readme.indexOf("[![CI]")).toBeGreaterThan(readme.indexOf('<a href="https://purseragent.com/try"><picture>'));
+    expect(readme).toMatch(new RegExp(`alt="Try it live: ${TRY_IT.replace(/^Try it in /, "").replace(/\.$/, "")}, `));
     // The sentence every juror repeated opens How it works; the other two stay in the form and the deck.
     expect(readme.slice(readme.indexOf("\n## How it works\n")).split("\n").find((l) => l.trim() && !l.startsWith("## "))).toBe(DIFFERENTIATORS[0]);
     for (const d of DIFFERENTIATORS.slice(1)) expect(readme).not.toContain(d);
@@ -89,45 +90,19 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     }
   });
 
-  it("open Home under its heading: what Purser is, the one button with its reassurance line, then the first sentence, word for word, leading into the hero (home-story, 12 Nov)", () => {
-    const html = PAGES.home!;
-    const hero = /<section class="e-hero">[\s\S]*?<\/section>/.exec(html)![0];
-    const t = words(hero);
-    // The one button right under what Purser is; then the sentence every juror repeated. The other two sentences stay
-    // in the README and the form.
-    // The enterprise pass (owner, 12 Nov): the headline, one sentence, two buttons (Try it live, See the proof; the tour
-    // was first for part of 13 Nov, then removed), the reassurance line; the first
-    // sentence is told by the product card and the features ("Change one cent and it fails"), not word for word.
-    // 15 Nov (clarity): the idea, its proof line, Try it in 2 minutes and the film, then the reassurance line.
-    // Site audit, 20 Nov (6.3): "test money" moved into the sandbox line under the buttons.
-    // 20 Nov (the owner): Purser Cloud named first, over the heading; the hero's third button is the pilot.
-    // 21 Nov (Max: "it's for companies in general"; "a judge tour on the homepage"): Purser Cloud for companies, the
-    // heading, the idea, the judge tour and Try, the sandbox line.
-    // 21 Nov, redesign (Max): the eyebrow, the heading, the idea, three figures from the evidence wall and the three buttons
-    // (Try it first); the sandbox disclosure moved into the Workflow card's label ("Sandbox · no account needed" since 21 Nov, later).
-    // 30 Nov (the owner): the phone's line under the idea (hidden on a wide screen), the red team's figure labelled with
-    // its scope, and the finalist line under the buttons.
-    // 2 Dec (site audit): the phone's sentence on every screen; the three stats in the evidence wall's own words, the
-    // attacks the zero-trust harness's (one set of headline numbers); "What is not finished" beside the finalist line.
-    // 4 Dec: the zero-trust record was re-run on 4 Dec by the security rounds, so its date reads 4 Dec.
-    // 10 Dec: re-run with the canonical-DER refusal (#488), so it reads 10 Dec.
-    expect(t.startsWith(`${CLOUD_EYEBROW} AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 132 Airwallex sandbox transfers PAID from the public /try 55 attacks on the payment path stopped, money moved in 0 Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
+  // 21 Dec 2026 (the owner's second design): Home opens with the live demo (test/first-screen.test.ts). Its fold keeps what
+  // the caveat says, in the demo's words; the caveat itself, word for word, stays in the README's full text and the form; /proof's fold says what is simulated.
+  it("Home says in its \"What's real?\" fold what is real: the engine, a test company, test money, no customer yet; no kit number", () => {
+    const html = PAGES.home!, real = words([...html.matchAll(/<details class="real"[\s\S]*?<\/details>/g)].map((m) => m[0]).join(" "));
+    for (const line of HOME_REAL) expect(real).toContain(words(line));
+    for (const x of ["real engine", "test company", "test money", "simulated bank", "No customer uses Purser"]) expect({ x, has: real.includes(x) }).toEqual({ x, has: true });
+    expect(words(PAGES.proof!)).toMatch(/Simulated: the customer and its agent, the supplier, .*the settlement .* and the second approver\./);
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
-    expect(t).not.toContain(DIFFERENTIATORS[1]);
-    expect(t).not.toContain(DIFFERENTIATORS[2]);
-    expect(t).not.toContain("Watch the agents");
-    // The caveat, word for word, once, in the one provenance line; its link opens the footer's "What's real?", which
-    // lists what the line names.
-    // The caveat, word for word, in the footer's "What's real?"; the hero's one note line links to it.
-    expect(words(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0])).toContain(CAVEAT_LINE);
-    expect(hero).toContain('<a href="#real" data-real>What\'s real?</a>');
-    expect(html).toContain('<details class="real" id="real">');
-    const real = words(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0]);
-    for (const x of ["customer", "supplier", "settlement", "second approver", "Test money"]) expect({ x, has: real.includes(x) }).toEqual({ x, has: true });
-    // No Kit 11 chip and no awards strip on Home (jury panel, 12 Nov: jargon); /visa and /metal name the entries.
+    for (const d of DIFFERENTIATORS) expect(words(html)).not.toContain(d);
+    // No Kit 11 chip on Home (jury panel, 12 Nov: jargon); /visa and /alta name the entries.
     expect(html).not.toContain(KIT_LINE.split(" · entered")[0]!);
-    expect(html).not.toMatch(/Kit 11|Metal Award|Visa Award/);
-    // Without /try/sign in the bundle the button leads to /try, never to a dead link.
+    expect(html).not.toMatch(/Kit 11|Metal Award/); // 21 Dec 2026: the Visa Award is won and named (test/press-page.test.ts)
+    // Never a dead link where the bundle has no /try/sign.
     expect(homePage()).not.toContain('href="try/sign"');
   });
 
@@ -194,17 +169,19 @@ describe("the let-through, framed as the test it was (jury review, 6 Nov, #8)", 
   });
 });
 
-describe("Visa TAP is on /visa only, in its one closed fold (jury panel, 12 Nov; a footer link on Home and Proof from 6 to 12 Nov); Home says nothing about Visa (home-story, 12 Nov)", () => {
-  it("is not in Home's main part or Proof's cards, and neither carries the old footer link \"Extra, not an award entry\"; Home names no Visa at all", () => {
+describe("Visa TAP is on /visa only, in its one closed fold (jury panel, 12 Nov; a footer link on Home and Proof from 6 to 12 Nov); Home says nothing about TAP", () => {
+  it("is not in Home's main part or Proof's cards, and neither carries the old footer link \"Extra, not an award entry\"; Home names no TAP", () => {
     for (const [name, html] of [["home", PAGES.home!], ["proof", PAGES.proof!]] as const) {
-      const main = /<main[\s\S]*<\/main>/.exec(html)![0];
+      const main = /<main[\s\S]*<\/main>/.exec(html)![0].replace(/<details[\s\S]*?<\/details>/g, " "); // 21 Dec 2026: Home's folded list of attacks is the red team record's own titles, some on TAP
       // "Visa" alone is the card brand Airwallex issues (a virtual Visa card); TAP is what moved to the footer.
       // Since 13 Nov /proof ends its live-runs list with one link, "Visa TAP run → /visa" (the run itself stays on /visa).
       expect({ name, tap: /Visa TAP(?! run)|Trusted Agent|\bTAP\b(?! run)/.test(words(main).replace("Visa TAP run → /visa", "")) }).toEqual({ name, tap: false });
+      // 21 Dec 2026: every page's footer lists every page (the owner), /visa too; the old label stays gone.
       // Home said both "entered for the Visa Award" and "not an award entry" (jury panel, 12 Nov): now it says neither.
-      expect({ name, link: /<a class="flink" href="visa">|Extra, not an award entry/.test(html) }).toEqual({ name, link: false });
+      expect({ name, link: /Extra, not an award entry/.test(html) }).toEqual({ name, link: false });
       // Since the jury check of 12 Nov Home has a Visa Intelligent Commerce proof card (vic-3, to /visa) and the logos; still no TAP and no award wording.
-      if (name === "home") expect(html.replace(/<header class="top">[\s\S]*?<\/header>/, "")).not.toMatch(/Visa TAP|Visa Award|\bTAP\b/);
+      // 21 Dec 2026: the awards are won (test/press-page.test.ts holds them to Airwallex's announcement), so Home names them; never an entry.
+      if (name === "home") expect(words(main)).not.toMatch(/Visa TAP|\bTAP\b|entered for/);
     }
   });
 

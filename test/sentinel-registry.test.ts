@@ -271,7 +271,7 @@ describe("the record", () => {
 describe("the visuals and Sentinel can never disagree", () => {
   const visual: VisualLayer[] = [
     { id: "cfo", items: [{ text: "Hybrid PQ passkey: chip + ML-DSA-65 on a TPM key host, trusted display", status: "live" }, { text: "Something not in the registry", status: "planned" }] },
-    { id: "rails", items: [{ text: "X25519MLKEM768 into Purser's public hosts, measured nightly", status: "live" }] },
+    { id: "rails", items: [{ text: "X25519MLKEM768 into Purser's workers.dev hosts, measured nightly", status: "live" }] },
   ];
   const sentinel = new Map(repoPosture().layers.map((l) => [l.id, l.status]));
 

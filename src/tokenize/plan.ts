@@ -6,6 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
+import { oneNameOnly } from "../db/fileId.js";
 import { centsToBaseUnits } from "../lib/money.js";
 import { discountedPrice } from "./flow.js";
 import { ROLES, type Role } from "./keys.js";
@@ -43,6 +44,7 @@ export interface RunPlan {
 /** Everything the mint will check, checked now with no network: refused (MintRefused) exactly when the mint would be. */
 export function planRun(i: RunInputs): RunPlan {
   let src: Database.Database;
+  try { oneNameOnly(i.sourceDb); } catch (e) { throw new MintRefused((e as Error).message); }
   try { src = new Database(i.sourceDb, { readonly: true, fileMustExist: true }); } catch { throw new MintRefused(`cannot open the source ledger (TOKENIZE_SOURCE_DB) read-only`); }
   let invoice: ApprovedInvoice, approval: ApprovalPasskey;
   try {

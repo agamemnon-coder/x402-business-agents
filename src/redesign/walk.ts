@@ -41,9 +41,9 @@ const on = (i: number) => {
 export const WALK_CSS = `
 .walk { margin: 0; display: grid; justify-items: center; gap: 14px; }
 .walk-caps { list-style: none; margin: 0; padding: 0; display: grid; place-items: center; min-height: 34px; }
-.walk-caps li { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; color: var(--text); opacity: 0; }
-.walk-caps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 13px; }
-.walk-phone { width: min(300px, 62vw); padding: 10px; border-radius: 38px; background: #0b0d12; box-shadow: 0 24px 60px rgba(15, 23, 42, .22), inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.walk-caps li { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; color: var(--text); opacity: 0; }
+.walk-caps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--muted); color: var(--text); font-size: 14px; }
+.walk-phone { width: min(300px, 62vw); padding: 10px; border-radius: 38px; background: #0b0d12; }
 .walk-screen { position: relative; border-radius: 29px; overflow: hidden; aspect-ratio: 480 / 880; background: var(--surface); }
 .walk-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; opacity: 0; }
 .walk .w0 { opacity: 1; }

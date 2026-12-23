@@ -2,6 +2,10 @@
 // sandbox through the kit11 gateway (src/airwallex/gateway.ts), behind one routed rail (src/airwallex/routedRail.ts) and
 // the Cloud's guard (./awxGuard.ts). Used by the Durable Object (./hostWorker.ts) and its Node twin (./node.ts).
 // This file loads the engine's Airwallex adapters: only the engine's own modules import it.
+import { audit } from "../../../src/audit/log.js";
+import type { DB } from "../../../src/db/open.js";
+import { railStop, type CreateKind } from "../../../src/policy/emergencyStop.js";
+import { practiceRequest } from "../../../src/policy/practiceNow.js";
 import { AirwallexRest } from "../../../src/airwallex/adapter.js";
 import { AirwallexBatchRest } from "../../../src/airwallex/batchTransfers.js";
 import type { Airwallex } from "../../../src/airwallex/client.js";
@@ -10,23 +14,50 @@ import { AirwallexPayeeNameRest, type PayeeNameVerifier } from "../../../src/air
 import { RoutedRail, type ActGuard, type Rails3 } from "../../../src/airwallex/routedRail.js";
 import { ActVerifier, type ActStore } from "../../../src/engine/awxActions.js";
 import type { Rails } from "../../../src/executors/index.js";
+import type { FiledRegister } from "./filedPayouts.js";
 import type { FakeAirwallex } from "../../../src/redteam/airwallex.js";
+
+/** Why a practice payment is not sent to Airwallex. */
+export const PRACTICE_NOT_THERE = "a practice payment is paid by the made-up bank inside Purser only; nothing was sent to Airwallex";
 
 /** A port for a deployment without the gateway: every call refused (the guard stops them before they get here). */
 const noGateway: GatewayPort = { call: async () => ({ ok: false, status: 503, code: "no_gateway", trace_id: null, refused: "this deployment has no Airwallex gateway" }) };
 
 /**
+ * What the rail asks last, right before a create at either bank: whether the company is still open (`closed`, its words
+ * from ./closedCompany.ts, written to the audit log as the emergency stop's are), then the CFO's emergency stop. A
+ * practice payment signed to go out at once (src/policy/practiceNow.ts) never reaches Airwallex, whatever planned it.
+ */
+export function companyStop(db: DB, closed: () => Promise<string | null>, now: () => Date = () => new Date()): (what: CreateKind, ref: string, bank?: "simulated" | "airwallex") => Promise<string | null> {
+  const stop = railStop(db, now);
+  return async (what, ref, bank) => {
+    const words = await closed() ?? (bank === "airwallex" && practiceRequest(db, ref) ? PRACTICE_NOT_THERE : null);
+    if (!words) return stop(what, ref);
+    audit(db, "awx-executor", "transfer.held_before_create", ref || null, { before: what, reason: words, request_id: ref, checked: "rail" }, now());
+    return words;
+  };
+}
+
+/**
  * `standIn`: local checks only (test/browser/awx-act.check.ts): an in-memory stand-in in Airwallex's place, so the
  * console can be walked on this machine with no network. Never set by the Worker.
  * `stop`: asked immediately before every create that moves money, at either bank (the company's emergency stop,
- * src/policy/emergencyStop.ts railStop); a reason stops it, nothing sent.
+ * src/policy/emergencyStop.ts railStop, and whether the company is still open: companyStop below); a reason stops it, nothing sent.
+ * `filed`: the files made for the company's own bank, kept outside its engine (./filedPayouts.ts); both routes ask it.
+ * Its `over`: why no new file is made any more (a pilot past its last day), asked before each one.
  */
-export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: "conversion" | "transfer" | "batch", ref: string) => string | null }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
+export function wireAirwallex(o: { bank: FakeAirwallex; store: ActStore; guard: ActGuard; port: GatewayPort | null; now?: () => Date; standIn?: { rail: Rails3; payees: PayeeNameVerifier }; stop?: (what: CreateKind, ref: string, bank: "simulated" | "airwallex") => string | null | Promise<string | null>; filed: FiledRegister }): { routed: RoutedRail; rails: Rails; verifier: () => PayeeNameVerifier } {
   const now = o.now ?? (() => new Date());
   const api = gatewayApi(o.port ?? noGateway) as unknown as Airwallex;
   const rest = o.standIn?.rail ?? new AirwallexRest(api);
   const routed = new RoutedRail(rest, o.bank as unknown as ConstructorParameters<typeof RoutedRail>[1], o.store, o.guard, new AirwallexBatchRest(api),
     (what, why) => o.store.note({ at: now().toISOString(), ref: "", what, bank: "simulated", label: `${what} on the simulated bank: ${why}` }), o.stop);
+  routed.outside = {
+    ...o.filed,
+    payeeAtAirwallex: (id) => routed.bankOfId("ben", id) === "airwallex",
+    atAirwallex: (fn) => routed.within("airwallex", fn),
+    findAtAirwallex: (id) => routed.findAtAirwallex(id),
+  };
   const rails = { rail: routed, sim: routed, get batches() { return routed.batches; } } as Rails;
   const awxVerifier = o.standIn?.payees ?? (o.port ? new AirwallexPayeeNameRest(api) : null);
   const verifier = () => new ActVerifier(awxVerifier, o.guard, (why) => o.store.note({ at: now().toISOString(), ref: "", what: "bank check", bank: "simulated", label: `the payee's bank was not asked through Airwallex (${why}); the stand-in answered, labelled` }));

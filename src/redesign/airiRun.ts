@@ -237,15 +237,15 @@ ${checksLink(s)}
 }
 
 /** The block's own styles, for the pages that show it (with READBACK_CSS). */
-export const AIRI_CSS = `.airi .airi-label { color: var(--muted); font-size: 14.5px; font-weight: 600; }
-.airi .airi-sum { font-size: 16.5px; font-weight: 600; line-height: 1.45; }
+export const AIRI_CSS = `.airi .airi-label { color: var(--muted); font-size: 14px; font-weight: 600; }
+.airi .airi-sum { font-size: 16px; font-weight: 600; line-height: 1.45; }
 ul.airi-out { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-ul.airi-out li { font-size: 15.5px; line-height: 1.45; overflow-wrap: anywhere; }
+ul.airi-out li { font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 ul.airi-out .awm { font-size: 14px; padding: 2px 10px; margin-right: 4px; white-space: nowrap; }
 @media (max-width: 640px) { ul.airi-out .awm { display: table; margin: 0 0 4px; white-space: normal; } }
 .airi a.awm { text-decoration: none; }
 .airi details.fold > ul.awc { margin-bottom: 12px; }
-.airi h2.airi-h { font-size: 20px; margin: 0; display: flex; align-items: center; gap: 8px; }`;
+.airi h2.airi-h { font-size: 18px; margin: 0; display: flex; align-items: center; gap: 8px; }`;
 
 /** The block as /airwallex and /visa show it (full) and /proof (short), from the committed record (empty without a live record). */
 export function airiRunBlock(rec: AiriRunRecord | null = airiRun(), o: { short?: boolean; h?: "h2" | "h3" } = {}): string {

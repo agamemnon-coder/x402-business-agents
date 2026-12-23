@@ -5,23 +5,26 @@
 // a real object runs in test/cloud-engine-workerd.test.ts (npm run test:d1).
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENGINE_METHODS, SlowDown, type EngineApi } from "../cloud/src/engine/api.js";
 import { engineStubs, type EngineNamespace } from "../cloud/src/engine/client.js";
 import { docChunks } from "../cloud/src/engine/docChunks.js";
 import type { EngineAnswer } from "../cloud/src/engine/object.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
+import { setFreeze } from "../cloud/src/platformFreeze.js";
+import { d1Sql } from "../cloud/src/store.js";
 
 // The Workers runtime's base class: it keeps what it is constructed with.
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, openGate: null as Promise<void> | null, gate: null as Promise<void> | null, again: {} as Record<string, string>, windows: {} as Record<string, string>, retried: [] as string[], notBegun: false, more: {} as Record<string, unknown> }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
     openHost: async (_ctx: unknown, _env: unknown, tenantId: string) => {
       if (host.failNextOpen) { host.failNextOpen = false; throw new Error("the engine did not start"); }
+      await host.openGate;
       host.opened.push(tenantId);
       return { api: {
         status: async () => ({ mode: "test_money", for: tenantId }),
@@ -33,11 +36,11 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
         sync: async () => { await host.gate; return { fed: true }; },
         // 30 Nov: an approval in the CFO's cancel window answers when it ends; retry pays it once it has.
         approve: async (a: { proposal_id: string }) => ({ status: "approved", message: "ok", settled: null, ...(host.windows[a.proposal_id] ? { cooldown_until: host.windows[a.proposal_id] } : {}) }),
-        retry: async (id: string) => { host.retried.push(id); return { status: "retried", message: id, settled: null }; },
+        retry: async (id: string) => { host.retried.push(id); return host.again[id] ? { status: "nothing_to_retry", message: "not yet", settled: null, again_at: host.again[id] } : { status: "retried", message: id, settled: null, ...(host.notBegun ? { not_begun: true } : {}) }; },
         // 30 Nov (security review item 2): a payment held for its confirmation, released by a person.
         releaseHold: async (a: { proposal_id: string }) => ({ ok: true, cooldown_until: host.windows[a.proposal_id] ?? null }),
         events: async (after: number) => ({ items: [], next: after }),
-      } };
+      }, ...host.more };
     },
   };
 });
@@ -66,8 +69,13 @@ function d1(db: Database.Database) {
   const stmt = (sql: string, params: unknown[] = []) => ({
     bind: (...v: unknown[]) => stmt(sql, v),
     run: async () => ({ meta: { changes: db.prepare(sql).run(...params).changes } }),
+    // Reads, for the platform freeze the alarm asks (cloud/src/platformFreeze.ts).
+    first: async () => (db.prepare(sql).get(...params) as unknown) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...params) as unknown[] }),
   });
-  return { prepare: (sql: string) => stmt(sql) };
+  // A batch in one transaction, as D1's (the freeze's set-up runs through one: cloud/src/oncePerDb.ts).
+  const batch = async (stmts: { run(): Promise<unknown> }[]) => { db.exec("BEGIN"); try { const out = []; for (const x of stmts) out.push(await x.run()); db.exec("COMMIT"); return out; } catch (e) { db.exec("ROLLBACK"); throw e; } };
+  return { prepare: (sql: string) => stmt(sql), batch };
 }
 
 const A = "t_alphaalpha01", B = "t_bravobravo02";
@@ -125,6 +133,61 @@ describe("a company's engine object", () => {
     expect(await o.call(A, "status", [])).toEqual({ ok: false, error: "the engine did not start" });
     expect(await o.call(A, "status", [])).toEqual({ ok: true, value: { mode: "test_money", for: A } });
     expect(host.opened).toEqual([A]);
+  });
+
+  it("refuses every call that arrives once a wipe has started, also while the wipe waits for the calls under way (re-review M3)", async () => {
+    const { storage: s } = storage();
+    const o = await object(s);
+    let release = () => {};
+    host.gate = new Promise<void>((r) => { release = r; });
+    const syncing = o.call(A, "sync", []);
+    const wiping = o.call(A, "wipe", []);
+    await new Promise((r) => setTimeout(r, 10));
+    // The wipe waits for the sync; an upload that arrives now is refused, never run after the wipe.
+    expect(await o.call(A, "upload", [{ bytes: new Uint8Array([1]), filename: "late.pdf" }])).toEqual({ ok: false, error: "this company's engine is being wiped: nothing more is taken in" });
+    release();
+    await syncing;
+    expect(await wiping).toEqual({ ok: true, value: undefined });
+    host.gate = null;
+  });
+
+  it("an alarm that comes while a wipe is under way opens no engine: nothing is made again of what the wipe takes away", async () => {
+    const { storage: s, db } = storage();
+    Object.assign(s, { setAlarm: async () => {} });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> };
+    expect((await o.call(A, "status", [])).ok).toBe(true);
+    // The hourly reconciliation is due, and the storage's deletion is slow: the engine is forgotten, its rows still there.
+    db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', '1')").run();
+    db.exec("CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL) WITHOUT ROWID");
+    db.prepare("INSERT INTO do_resume (key, due) VALUES ('start', 1)").run();
+    const drop = s.deleteAll;
+    let deleting = () => {}, go = () => {};
+    const reached = new Promise<void>((r) => { deleting = r; }), slow = new Promise<void>((r) => { go = r; });
+    s.deleteAll = async () => { deleting(); await slow; await drop(); };
+    host.opened = [];
+    const wiping = o.call(A, "wipe", []);
+    await reached;
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+    go();
+    expect(await wiping).toEqual({ ok: true, value: undefined });
+    // The alarm after it finds nothing of the company.
+    await o.alarm();
+    expect(host.opened).toEqual([]);
+  });
+
+  it("keeps a payment that may not run yet (a channel still being told, a pilot past its last day) and asks again then", async () => {
+    const { storage: s, db } = storage(); const alarms: number[] = [];
+    Object.assign(s, { setAlarm: async (at: number) => { alarms.push(at); } });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> }, row = () => db.prepare("SELECT value FROM do_state WHERE key = 'window:P-0009'").get() as { value: string } | undefined;
+    host.windows = { "P-0009": new Date(Date.now() - 1000).toISOString() }; host.retried = [];
+    const later = new Date(Date.now() + 3_600_000).toISOString(); host.again = { "P-0009": later };
+    try {
+      expect((await o.call(A, "approve", [{ proposal_id: "P-0009" }])).ok).toBe(true);
+      await o.alarm(); expect(host.retried).toEqual(["P-0009"]); expect(row()?.value).toBe(later); expect(alarms.at(-1)).toBe(Date.parse(later));
+      db.prepare("UPDATE do_state SET value = ? WHERE key = 'window:P-0009'").run(new Date(0).toISOString()); host.again = {};
+      await o.alarm(); expect(host.retried).toEqual(["P-0009", "P-0009"]); expect(row(), "run: not asked for again").toBeUndefined();
+    } finally { host.windows = {}; host.again = {}; host.retried = []; }
   });
 
   it("wipes after the calls that are still running, forgets the engine and whose it was, and starts anew", async () => {
@@ -194,6 +257,65 @@ describe("a company's engine object", () => {
   });
 });
 
+describe("a closed company's alarm opens its engine to look up what was sent", () => {
+  it("that open counts as running: a wipe that arrives meanwhile waits for it", async () => {
+    const { storage: s } = storage();
+    Object.assign(s, { setAlarm: async () => undefined, deleteAlarm: async () => undefined });
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const DB = d1(cloud);
+    expect((await (await object(s, { DB })).call(A, "status", [])).ok).toBe(true);
+    cloud.prepare("UPDATE tenants SET closed_at = '2026-12-22T00:00:00Z' WHERE id = ?").run(A);
+    // A new object (the engine not loaded): its alarm opens the engine, and that open is slow.
+    const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
+    let release = () => {};
+    host.openGate = new Promise<void>((r) => { release = r; });
+    try {
+      const alarm = o.alarm();
+      await new Promise((r) => setTimeout(r, 10));
+      const wiping = o.call(A, "wipe", []);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(s.wiped, "the wipe waits for the open").toBe(0);
+      release();
+      expect(await wiping).toEqual({ ok: true, value: undefined });
+      await alarm;
+      expect(s.wiped).toBe(1);
+    } finally { release(); host.openGate = null; }
+  });
+});
+
+describe("the platform freeze at the object's alarm (review 1.1)", () => {
+  it("while the freeze stands, or cannot be read, the alarm retries nothing due and keeps its windows; lifted, it pays what is due", async () => {
+    const { storage: s, db } = storage();
+    const alarms: number[] = [];
+    Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); } });
+    const cloud = new Database(":memory:");
+    // The company's row, which the object asks before every action: open (cloud/src/engine/closedCompany.ts).
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const DB = d1(cloud);
+    const o = await object(s, { DB }) as TestObject & { alarm(): Promise<void> };
+    const past = new Date(Date.now() - 1_000).toISOString();
+    host.windows = { "P-0002": past };
+    host.retried = [];
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0002" }])).ok).toBe(true);
+    await setFreeze(d1Sql(DB as never), { on: true, by: "test", reason: "drill", now: new Date() });
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(db.prepare("SELECT key FROM do_state WHERE key LIKE 'window:%'").all()).toEqual([{ key: "window:P-0002" }]);
+    expect(alarms.at(-1)! - Date.now()).toBeGreaterThan(4 * 60_000); // asked again in five minutes
+    // A freeze table that cannot be read: the same.
+    cloud.exec("ALTER TABLE platform_freeze RENAME TO platform_freeze_gone");
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    cloud.exec("ALTER TABLE platform_freeze_gone RENAME TO platform_freeze");
+    await setFreeze(d1Sql(DB as never), { on: false, by: "test", reason: "over", now: new Date() });
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+  });
+});
+
 describe("the object's limit on reading the events", () => {
   it("answers at most 2 event reads a second per company; past that a refusal that says when to come back", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-13T10:00:00Z") });
@@ -235,7 +357,7 @@ describe("the Worker's stub of a company's engine", () => {
   it("has every action of the interface, each one call across the stub with the company's id", async () => {
     const engine = engineStubs(ns)(A);
     expect(Object.keys(engine).sort()).toEqual([...ENGINE_METHODS].sort());
-    expect(ENGINE_METHODS).toHaveLength(78); // 12 Dec (X-591-053): notaryDeviceView, the remote attestation view.// 12 Dec (X-PLAN-103): moneySlo, the company's money SLIs from its own ledger. 12 Dec (P07-020): notaryReenrolRequest, notaryReenrolConfirm, notaryReenrolCancel, a lost laptop's TPM re-enrolled by two people (src/notary/deviceFeed.ts). 10 Dec: evidence and evidenceReveal, a payment's dispute evidence pack (src/evidence/disputePack.ts). 10 Dec (X-PLAN-098, X-PLAN-099): securitySettings and changeSecurity, the Security settings area (src/policy/securitySettings.ts). 10 Dec: fileSandbox and sandboxReset, the pilot sandbox (src/engine/sandboxDocs.ts). 10 Dec: alarmPause, the alarm pause a critical alarm arms for at most an hour (src/policy/alarmPause.ts). 10 Dec (X-PLAN-062): callbacks, callbackContactAdd, callbackOpen, callbackStatement, callbackRecord, the call-back of a new or changed payee account. 4 Dec: notaryDevice, notaryAttestNonce, notaryAttest, the attestation feed (src/notary/deviceFeed.ts). 4 Dec: notaryRevoke, the notary keys a lost-laptop report revoked (cloud/src/deviceLost.ts). 4 Dec: pqLegRecoveryRequest, pqLegRecoveryConfirm, pqLegRecoveryCancel, a lost leg's recovery (src/passkey/pqLegRecovery.ts). 4 Dec: guardHold, Sentinel Guard's hold on a payment inside the engine (cloud/src/guard.ts). 4 Dec: keyLog, the approver-key log (key transparency). 4 Dec: pqLegWraps, the hybrid default worker leg's wrapped seeds; pqLegStart, pqLegFinish, pqLegRevoke, the post-quantum leg beside the passkey (src/passkey/pqLeg.ts). camt.053: importBankStatement, a bank statement reconciled against the bank files (records and flags only). v1.7.0: bankFile, the bank file rail's read (src/payouts/bankFile.ts); dossier and dossierPdf, a payment's authorisation dossier, and shadow, the back-test (all read only). 2 Dec: revokeKey, an approval key stopped (approver continuity). 30 Nov (security review item 2): confirmation and releaseHold, the confirmation's hold. 30 Nov: proposeCooldown and cancel, the CFO's cancel window (layer 4). 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
+    expect(ENGINE_METHODS).toHaveLength(102); // 22 Dec 2026: releaseDebit, a bill its supplier collects, released by an owner; callbackPhoneFound, a phone number a person found themselves for a changed account; 22 Dec 2026: guardFreeze, a payee Sentinel Guard froze, and guardFrozen, which payees those are; correctInvoice and readInvoiceAgain, a person corrects what was read or has it read again; doNotPay and clearInvoiceHold, the two ways out of a held invoice; practiceCopy, a practice copy of a sandbox company's own invoice; paymentStop and paymentStart, a person's stop of all payments. 22 Dec 2026: callbackContactExport and callbackContactErase, a supplier's contact person's own data (governance); ownBankFlags and clearOwnBankCheck, a flagged bank statement line an owner checked; ownAccount and setOwnAccount, the company's own account for bank files; payees, the payees on file with what their bank last said; rejectionFrees, the invoices a rejection sets free (bound to its confirmation); readFiled, a filed document read by its SHA-256 (cloud/src/a2aCounterparty.ts). 21 Dec 2026: rejectInvoice, releaseCopyMatch, askPayeeBank (round 7: a person ends a possible invoice clone's hold, or asks the payee's bank again). 21 Dec 2026: sandboxDocument, an A2A task's document as the engine holds it (cloud/src/a2aCounterparty.ts). 12 Dec (X-591-053): notaryDeviceView, the remote attestation view.// 12 Dec (X-PLAN-103): moneySlo, the company's money SLIs from its own ledger. 12 Dec (P07-020): notaryReenrolRequest, notaryReenrolConfirm, notaryReenrolCancel, a lost laptop's TPM re-enrolled by two people (src/notary/deviceFeed.ts). 10 Dec: evidence and evidenceReveal, a payment's dispute evidence pack (src/evidence/disputePack.ts). 10 Dec (X-PLAN-098, X-PLAN-099): securitySettings and changeSecurity, the Security settings area (src/policy/securitySettings.ts). 10 Dec: fileSandbox and sandboxReset, the pilot sandbox (src/engine/sandboxDocs.ts). 10 Dec: alarmPause, the alarm pause a critical alarm arms for at most an hour (src/policy/alarmPause.ts). 10 Dec (X-PLAN-062): callbacks, callbackContactAdd, callbackOpen, callbackStatement, callbackRecord, the call-back of a new or changed payee account. 4 Dec: notaryDevice, notaryAttestNonce, notaryAttest, the attestation feed (src/notary/deviceFeed.ts). 4 Dec: notaryRevoke, the notary keys a lost-laptop report revoked (cloud/src/deviceLost.ts). 4 Dec: pqLegRecoveryRequest, pqLegRecoveryConfirm, pqLegRecoveryCancel, a lost leg's recovery (src/passkey/pqLegRecovery.ts). 4 Dec: guardHold, Sentinel Guard's hold on a payment inside the engine (cloud/src/guard.ts). 4 Dec: keyLog, the approver-key log (key transparency). 4 Dec: pqLegWraps, the hybrid default worker leg's wrapped seeds; pqLegStart, pqLegFinish, pqLegRevoke, the post-quantum leg beside the passkey (src/passkey/pqLeg.ts). camt.053: importBankStatement, a bank statement reconciled against the bank files (records and flags only). v1.7.0: bankFile, the bank file rail's read (src/payouts/bankFile.ts); dossier and dossierPdf, a payment's authorisation dossier, and shadow, the back-test (all read only). 2 Dec: revokeKey, an approval key stopped (approver continuity). 30 Nov (security review item 2): confirmation and releaseHold, the confirmation's hold. 30 Nov: proposeCooldown and cancel, the CFO's cancel window (layer 4). 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
     expect(ENGINE_METHODS).toContain("retry");
     answer = { ok: true, value: { items: [], next: 7 } };
     expect(await engine.events(7, 50)).toEqual({ items: [], next: 7 });
@@ -296,5 +418,129 @@ describe("a company's documents in its object's SQLite", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM do_doc_chunks").get()).toEqual({ n: 3 });
     expect(() => docs.get(`do:${"0".repeat(64)}`)).toThrow(/^no document at do:0{64}$/);
     expect(() => docs.get(`/payables/docs/${sha(view)}.pdf`)).toThrow(/no document at/);
+  });
+});
+
+describe("a payment whose cancel window ended, and an alarm that could not hand it over (joined review, finding 14)", () => {
+  type WithAlarm = TestObject & { alarm(): Promise<void> };
+  /** An object with one signed payment whose window is over, its alarms, and a cloud database whose company row can fail. */
+  async function dueWindow() {
+    const { storage: s, db } = storage();
+    const alarms: (number | null)[] = [];
+    Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); }, deleteAlarm: async () => { alarms.push(null); } });
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE tenants (id TEXT PRIMARY KEY, name TEXT NOT NULL, closed_at TEXT)");
+    cloud.prepare("INSERT INTO tenants (id, name) VALUES (?, 'Alpha')").run(A);
+    const real = d1(cloud);
+    const row = { good: Infinity };
+    // The company's row answers `good` more times, then every read of it fails until told otherwise.
+    const DB = { ...real, prepare: (sql: string) => { if (/FROM tenants/.test(sql) && row.good-- <= 0) throw new Error("D1_ERROR: network connection lost"); return real.prepare(sql); } };
+    const o = await object(s, { DB }) as WithAlarm;
+    host.windows = { "P-0002": new Date(Date.now() - 1_000).toISOString() };
+    host.retried = [];
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0002" }])).ok).toBe(true);
+    const windows = () => (db.prepare("SELECT value FROM do_state WHERE key LIKE 'window:%'").all() as { value: string }[]).map((r) => Date.parse(r.value));
+    return { s, db, DB, o, alarms, row, windows };
+  }
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("the company's row cannot be read for that payment: its window stays, a minute on; the next alarm pays it, once", async () => {
+    const w = await dueWindow();
+    w.row.good = 1; // the alarm's own first question is answered, the payment's is not
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toEqual([Date.now() + 60_000]);
+    expect(w.alarms.at(-1)).toBe(Date.now() + 60_000);
+    // Not before that minute, and later each time it fails again.
+    w.row.good = Infinity;
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    vi.setSystemTime(Date.now() + 60_000);
+    w.row.good = 1;
+    await w.o.alarm();
+    expect(w.windows()).toEqual([Date.now() + 120_000]);
+    w.row.good = Infinity;
+    vi.setSystemTime(Date.now() + 120_000);
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+    expect(w.windows()).toEqual([]);
+    expect(w.db.prepare("SELECT key FROM do_state WHERE key <> 'tenant'").all()).toEqual([]);
+    expect(w.alarms.at(-1)).toBeNull();
+  });
+
+  it("the engine does not open for it: the same", async () => {
+    const w = await dueWindow();
+    const o = await object(w.s, { DB: w.DB }) as WithAlarm; // a new object: the engine is not loaded
+    host.failNextOpen = true;
+    await o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toEqual([Date.now() + 60_000]);
+    vi.setSystemTime(Date.now() + 60_000);
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+    expect(w.windows()).toEqual([]);
+  });
+
+  it("the engine could not begin it (the bank's balance could not be read): the same, until it begins or is over", async () => {
+    const w = await dueWindow();
+    host.notBegun = true;
+    try {
+      await w.o.alarm();
+      expect(host.retried).toEqual(["P-0002"]);
+      expect(w.windows()).toEqual([Date.now() + 60_000]);
+      await w.o.alarm();
+      expect(host.retried, "not before that minute").toEqual(["P-0002"]);
+    } finally { host.notBegun = false; }
+    vi.setSystemTime(Date.now() + 60_000);
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual(["P-0002", "P-0002"]);
+    expect(w.windows()).toEqual([]);
+  });
+
+  it("refused: a company that closed in between is paid nothing, and its window stays for the purge", async () => {
+    const w = await dueWindow();
+    const first = w.DB.prepare;
+    let asked = 0;
+    // It closes right after the alarm found it open.
+    w.DB.prepare = (sql: string) => { if (/FROM tenants/.test(sql) && ++asked === 2) first("UPDATE tenants SET closed_at = '2026-12-22T00:00:00Z'").run().catch(() => undefined); return first(sql); };
+    await w.o.alarm();
+    await w.o.alarm();
+    expect(host.retried).toEqual([]);
+    expect(w.windows()).toHaveLength(1);
+  });
+});
+
+describe("a resume or a reconciliation that checked a held invoice again without its PDF (joined review, next to finding 28)", () => {
+  type WithAlarm = TestObject & { alarm(): Promise<void> };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
+  afterEach(() => { host.more = {}; vi.useRealTimers(); });
+
+  it("the alarm is set for when it is due, and reads it then: it does not wait for the next filing or a restart", async () => {
+    for (const by of ["resume", "reconcile"] as const) {
+      const { storage: s, db } = storage();
+      const alarms: (number | null)[] = [];
+      Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); }, deleteAlarm: async () => { alarms.push(null); } });
+      const due: { at: number | null; read: number } = { at: null, read: 0 };
+      const found = () => { due.at = Date.now() + 120_000; };
+      host.more = {
+        pending: () => ({ stuck: [], waiting: [] }), reconcilable: () => false,
+        resume: async () => { if (by === "resume") found(); return { stuck: [], waiting: [] }; },
+        reconcile: async () => { if (by === "reconcile") found(); return { adopted: 0 }; },
+        readAgainAt: () => due.at, readAgain: async () => { due.read++; due.at = null; },
+      };
+      const o = await object(s) as WithAlarm;
+      expect((await o.call(A, "status", [])).ok).toBe(true);
+      if (by === "resume") db.exec(`CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL); INSERT INTO do_resume (key, due) VALUES ('call:x', ${Date.now() - 1})`);
+      else db.prepare("INSERT INTO do_state (key, value) VALUES ('reconcile_at', ?)").run(String(Date.now() - 1));
+      await o.alarm();
+      expect(due.at, by).not.toBeNull();
+      expect(alarms.at(-1), by).toBe(due.at);
+      vi.setSystemTime(Date.now() + 120_000);
+      await o.alarm();
+      expect(due.read, by).toBe(1);
+    }
   });
 });

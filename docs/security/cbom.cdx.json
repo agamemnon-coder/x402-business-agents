@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d43a00e2-72e7-59f5-96c0-89f337276d70",
+  "serialNumber": "urn:uuid:a35bec01-190b-502a-aece-5371610f7087",
   "version": 1,
   "metadata": {
     "component": {
@@ -78,9 +78,6 @@
             "location": "src/agentpass/passportCore.ts"
           },
           {
-            "location": "src/agents/invoice.ts"
-          },
-          {
             "location": "src/airi/cli.ts"
           },
           {
@@ -103,6 +100,9 @@
           },
           {
             "location": "src/ap/fileQuarantine.ts"
+          },
+          {
+            "location": "src/ap/holdClearance.ts"
           },
           {
             "location": "src/ap/inbox.ts"
@@ -160,6 +160,9 @@
           },
           {
             "location": "src/bankkey/format.ts"
+          },
+          {
+            "location": "src/business/pilotTicket.ts"
           },
           {
             "location": "src/cli/frost.ts"
@@ -282,6 +285,9 @@
             "location": "src/engine/callbacks.ts"
           },
           {
+            "location": "src/engine/host.ts"
+          },
+          {
             "location": "src/erp/businessCentral.ts"
           },
           {
@@ -360,7 +366,13 @@
             "location": "src/ledger/page.ts"
           },
           {
+            "location": "src/lib/aiChain.ts"
+          },
+          {
             "location": "src/lib/challengeDomain.ts"
+          },
+          {
+            "location": "src/lib/ibanSha.ts"
           },
           {
             "location": "src/lib/oauth.ts"
@@ -471,6 +483,9 @@
             "location": "src/policy/callbackVerify.ts"
           },
           {
+            "location": "src/policy/debitHold.ts"
+          },
+          {
             "location": "src/policy/payeeCooling.ts"
           },
           {
@@ -528,10 +543,22 @@
             "location": "src/redesign/agentSkills.ts"
           },
           {
+            "location": "src/redesign/attackWords.ts"
+          },
+          {
             "location": "src/redesign/business.ts"
           },
           {
+            "location": "src/redesign/home.ts"
+          },
+          {
+            "location": "src/redesign/homeDemo.ts"
+          },
+          {
             "location": "src/redesign/legal.ts"
+          },
+          {
+            "location": "src/redesign/pilotPass.ts"
           },
           {
             "location": "src/redesign/verifyTerms.ts"
@@ -624,6 +651,15 @@
             "location": "src/try/verify.ts"
           },
           {
+            "location": "src/ui/plate.ts"
+          },
+          {
+            "location": "src/ui/railScenes.ts"
+          },
+          {
+            "location": "src/ui/sealMotion.ts"
+          },
+          {
             "location": "src/vault/data.ts"
           },
           {
@@ -669,6 +705,9 @@
             "location": "cloud/src/agentPassRoutes.ts"
           },
           {
+            "location": "cloud/src/aiOutage.ts"
+          },
+          {
             "location": "cloud/src/approveView.ts"
           },
           {
@@ -690,13 +729,22 @@
             "location": "cloud/src/console.ts"
           },
           {
+            "location": "cloud/src/consoleHolds.ts"
+          },
+          {
             "location": "cloud/src/consolePassports.ts"
+          },
+          {
+            "location": "cloud/src/consoleRecords.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/engine/vaultR2.ts"
@@ -720,10 +768,16 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
             "location": "cloud/src/monitor.ts"
+          },
+          {
+            "location": "cloud/src/node.ts"
           },
           {
             "location": "cloud/src/oidc.ts"
@@ -741,6 +795,9 @@
             "location": "cloud/src/securityCheckpoints.ts"
           },
           {
+            "location": "cloud/src/securityLog.ts"
+          },
+          {
             "location": "cloud/src/tenantDek.ts"
           },
           {
@@ -748,6 +805,9 @@
           },
           {
             "location": "cloud/src/try/botCheck.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
           },
           {
             "location": "cloud/src/vaultView.ts"
@@ -765,6 +825,9 @@
             "location": "worker/src/edgeLimit.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/inboxSession.ts"
           },
           {
@@ -772,6 +835,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
@@ -1270,6 +1336,9 @@
             "location": "src/awx/standIn.ts"
           },
           {
+            "location": "src/business/pilotTicket.ts"
+          },
+          {
             "location": "src/chaos/money.ts"
           },
           {
@@ -1333,6 +1402,9 @@
             "location": "cloud/src/monitor.ts"
           },
           {
+            "location": "cloud/src/try/pilotFive.ts"
+          },
+          {
             "location": "worker/src/core.ts"
           },
           {
@@ -1343,6 +1415,9 @@
           },
           {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"
@@ -1443,6 +1518,9 @@
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/engine/fileKey.ts"
+          },
+          {
             "location": "cloud/src/headless/push.ts"
           },
           {
@@ -1456,6 +1534,9 @@
           },
           {
             "location": "cloud/src/try/agentsDemo.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/webPush.ts"
@@ -1563,13 +1644,25 @@
             "location": "src/passkey/pqClient.ts"
           },
           {
+            "location": "cloud/src/engine/fileKey.ts"
+          },
+          {
             "location": "cloud/src/envelope.ts"
+          },
+          {
+            "location": "cloud/src/oidc.ts"
           },
           {
             "location": "cloud/src/sealed.ts"
           },
           {
+            "location": "cloud/src/sealedFiles.ts"
+          },
+          {
             "location": "cloud/src/tenantDek.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
@@ -1589,7 +1682,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys; each company's files and its engine's documents, under the company's data key), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
         },
         {
           "name": "purser:implementation",
@@ -2009,6 +2102,9 @@
             "location": "src/passkey/pqShared.ts"
           },
           {
+            "location": "src/passkey/pqWorker.ts"
+          },
+          {
             "location": "src/passkey/purserKeyPair.ts"
           },
           {
@@ -2233,6 +2329,9 @@
           },
           {
             "location": "src/passkey/pqShared.ts"
+          },
+          {
+            "location": "src/passkey/pqWorker.ts"
           },
           {
             "location": "src/passkey/purserKeyPair.ts"
@@ -3841,6 +3940,9 @@
             "location": "src/ap/fileQuarantine.ts"
           },
           {
+            "location": "src/ap/inbox.ts"
+          },
+          {
             "location": "src/ap/pdfTextPurserOs.ts"
           },
           {
@@ -3869,6 +3971,9 @@
           },
           {
             "location": "src/business/pilotRequest.ts"
+          },
+          {
+            "location": "src/business/pilotTicket.ts"
           },
           {
             "location": "src/chaos/money.ts"
@@ -3944,6 +4049,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/engine/host.ts"
           },
           {
             "location": "src/erp/auth.ts"
@@ -4135,6 +4243,9 @@
             "location": "src/witness/ots.ts"
           },
           {
+            "location": "cloud/src/a2aCounterparty.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -4162,6 +4273,9 @@
             "location": "cloud/src/awxPlatform.ts"
           },
           {
+            "location": "cloud/src/blobsSql.ts"
+          },
+          {
             "location": "cloud/src/console.ts"
           },
           {
@@ -4172,6 +4286,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/fileKey.ts"
           },
           {
             "location": "cloud/src/engine/object.ts"
@@ -4204,6 +4321,9 @@
             "location": "cloud/src/headless/routes.ts"
           },
           {
+            "location": "cloud/src/holdActions.ts"
+          },
+          {
             "location": "cloud/src/oidc.ts"
           },
           {
@@ -4211,6 +4331,9 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/sealedFiles.ts"
           },
           {
             "location": "cloud/src/tenant.ts"
@@ -4229,6 +4352,12 @@
           },
           {
             "location": "cloud/src/try/negotiatePage.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFive.ts"
+          },
+          {
+            "location": "cloud/src/try/pilotFivePage.ts"
           },
           {
             "location": "cloud/src/try/stage.ts"
@@ -4252,7 +4381,13 @@
             "location": "worker/src/core.ts"
           },
           {
+            "location": "worker/src/growthDesk.ts"
+          },
+          {
             "location": "worker/src/pilotPow.ts"
+          },
+          {
+            "location": "worker/src/pilotSeal.ts"
           },
           {
             "location": "worker/src/pilotSignin.ts"

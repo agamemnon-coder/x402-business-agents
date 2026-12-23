@@ -23,43 +23,41 @@ const EMBED = "https://www.youtube-nocookie.com";
 export const WATCH_VIDEO = { id: /youtu\.be\/([A-Za-z0-9_-]{11})/.exec(DEMO_URL)![1]!, url: DEMO_URL, length: "3:15" } as const;
 
 const CSS = `.film { padding: 0 0 48px; }
-.film .wrap { max-width: 1160px; }
+.film .wrap { max-width: 1320px; }
 /* The hero is dark in both themes: a cinema, not a card. */
-.hero { background: radial-gradient(90% 70% at 70% 0%, #1a263a 0%, #0a0c11 60%); color: #eef1f6; padding: 34px 0 30px; border-bottom: 1px solid #1d2230; }
-.hero .eyebrow { color: #a0c4ff; margin: 0 0 8px; }
-.hero h1 { font-size: clamp(30px, 4vw, 52px); font-weight: 780; letter-spacing: -.035em; margin: 0 0 20px; max-width: 18em; }
-.player { position: relative; aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #0a0c11; box-shadow: 0 30px 80px -30px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.07); isolation: isolate; }
+.hero { background: var(--night); color: var(--on-night); padding: 64px 0 72px; }
+.hero h1 { margin: 0 0 34px; max-width: 18em; }
+.player { position: relative; aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #0a0c11; isolation: isolate; }
 .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .poster { position: absolute; inset: 0; display: block; padding: 0; border: 0; margin: 0; width: 100%; color: #eef1f6; text-decoration: none; background: #0a0c11; cursor: default; text-align: left; font: inherit; }
 button.poster, a.poster { cursor: pointer; }
-.poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; transform-origin: 60% 40%; animation: drift 26s ease-in-out infinite alternate; }
-.poster::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,12,17,.15) 0%, rgba(10,12,17,.35) 45%, rgba(10,12,17,.92) 100%); }
-@keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.09) translate(-1.5%, -1%); } }
+.poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; transform-origin: 60% 40%; }
+.poster::after { content: ""; position: absolute; inset: 0; background: none; }
+
 .poster .over { position: absolute; z-index: 1; right: clamp(12px, 3vw, 36px); bottom: clamp(12px, 3vw, 32px); }
-.pb { position: absolute; z-index: 1; left: 50%; top: 50%; width: clamp(64px, 9vw, 104px); height: clamp(64px, 9vw, 104px); transform: translate(-50%, -50%); border-radius: 50%; background: #eef1f6; color: #0a0c11; display: grid; place-items: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); transition: transform .25s ease; }
+.pb { position: absolute; z-index: 1; left: 50%; top: 50%; width: clamp(64px, 9vw, 104px); height: clamp(64px, 9vw, 104px); transform: translate(-50%, -50%); border-radius: 50%; background: #eef1f6; color: #0a0c11; display: grid; place-items: center; transition: transform var(--dur) var(--ease); }
 .pb .i { width: 40%; height: 40%; margin-left: 6%; }
-.pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); animation: ping 2.4s cubic-bezier(.2,.6,.3,1) infinite; }
-@keyframes ping { from { transform: scale(1); opacity: .9; } to { transform: scale(1.65); opacity: 0; } }
-button.poster:hover .pb, button.poster:focus-visible .pb { transform: translate(-50%, -50%) scale(1.06); }
-.len { font: 650 15px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
-ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
-ul.labels li { font: 600 13.5px/1 Inter, system-ui, sans-serif; color: #c3c9d6; padding: 8px 12px; border-radius: 999px; border: 1px solid #2c3242; background: rgba(18,21,29,.7); }
+.pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); }
+
+.len { font: 600 16px/1 var(--font); font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
+ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 16px 0 0; padding: 0; }
+ul.labels li { font: 600 14px/1 var(--font); color: var(--night-soft); }
 /* The runs behind it, each with its record. */
 ul.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
-ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .2s ease, transform .2s ease; }
-ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
-ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 700 14px/1 Inter, system-ui, sans-serif; }
+ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--track); }
+ul.runs .rl { display: flex; align-items: center; gap: 8px; font: 600 14px/1 var(--font); }
 ul.runs .rl .i { color: var(--ok); }
-ul.runs .rl time { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 13.5px; }
-ul.runs span.tx { font-size: 15px; color: var(--muted); line-height: 1.45; }
-ul.runs span.go { font: 650 13.5px/1 Inter, system-ui, sans-serif; color: var(--accent); margin-top: auto; padding-top: 4px; }
-.sec { margin-top: 30px; }
-.sec h2 { font-size: 15px; font-weight: 750; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; margin: 0 0 12px; }
-.hero .about { color: #c3c9d6; font-size: 16px; line-height: 1.5; margin: 14px 0 0; max-width: 60em; }
-.hero .about a { color: #a0c4ff; }
+ul.runs .rl time { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 14px; }
+ul.runs span.tx { font-size: 16px; color: var(--muted); line-height: 1.45; }
+ul.runs span.go { font: 600 14px/1 var(--font); color: var(--text); margin-top: auto; padding-top: 4px; }
+.sec { margin-top: 72px; }
+.sec h2 { margin: 0 0 26px; }
+.hero .about { color: var(--night-soft); font-size: 17px; line-height: 1.5; margin: 18px 0 0; max-width: 60em; }
+.hero .about a { color: inherit; }
 .fnext { margin: 26px 0 0; }
 @media (max-width: 640px) {
-  .hero { padding: 24px 0 22px; } .len { font-size: 13.5px; padding: 8px 11px; }
+  .hero { padding: 24px 0 22px; } .len { font-size: 14px; padding: 8px 11px; }
   /* On a phone the labels and the runs are rails too: one row each, swiped, so the page stays short. Each is its own
      scroller and the containing block of what it holds (position: relative), so the cards' visually hidden "(opens in
      a new tab)", absolutely positioned, is clipped with them and never widens the page (site audit, 2 Dec). */
@@ -110,7 +108,6 @@ export function filmWatchPage(o: { id?: string | null; runs?: RunShown[] } = {})
     : `<a class="poster" href="${esc(WATCH_VIDEO.url)}" target="_blank" rel="noopener" aria-label="Watch the demo on YouTube (${len}, opens in a new tab)">${img}${over(`<span class="len">Watch on YouTube ↗</span>`)}</a>`;
   const body = `<main class="film">
 <section class="hero"><div class="wrap">
-  <p class="eyebrow">The demo · ${len}</p>
   <h1>Purser, the demo in ${len}</h1>
   <div class="player" id="player"${id ? ` data-id="${id}"` : ""}>${poster}</div>
   <ul class="labels" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>

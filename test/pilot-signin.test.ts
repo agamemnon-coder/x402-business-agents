@@ -297,9 +297,11 @@ describe("finishing a sign-in", () => {
       const res = await signIn(w, p);
       const me = (await w.ask(PILOT_SIGNIN_PATH, `${IDENTITY_COOKIE}=${cookieOf(res, IDENTITY_COOKIE)}`))!;
       const meBody = await me.text();
-      // The identity cookie's own contents: the provider, the name, the e-mail and its time; nothing more.
+      // The identity cookie's own contents: the provider, the name, the e-mail, the account's fixed id at the provider (the
+      // trial's only notion of who someone is, since 21 Dec 2026) and its time; nothing more, and never a token.
       const id = JSON.parse(Buffer.from(cookieOf(res, IDENTITY_COOKIE)!.split(".")[0]!, "base64url").toString()) as Record<string, unknown>;
-      expect(Object.keys(id).sort()).toEqual(["email", "exp", "k", "name", "p"]);
+      expect(Object.keys(id).filter((k) => k !== "sid").sort()).toEqual(["email", "exp", "k", "name", "p"]);
+      if ("sid" in id) expect(id.sid).toMatch(/^[A-Za-z0-9:_.-]{1,200}$/);
       const everything = [JSON.stringify(w.logs), ...res.headers.getSetCookie(), res.headers.get("location") ?? "", meBody, ...me.headers.getSetCookie(), Buffer.from(cookieOf(res, IDENTITY_COOKIE)!.split(".")[0]!, "base64url").toString()].join("\n");
       for (const secret of [ACCESS, REFRESH, "the-code/1", ENV[PROVIDERS[p].env.key]!, "c2lnbmF0dXJl", SECRET]) expect({ p, secret, found: everything.includes(secret) }).toEqual({ p, secret, found: false });
     }
@@ -311,7 +313,7 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     const db = new Database(":memory:");
     const logs: Record<string, unknown>[] = [];
     const told: string[] = [];
-    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (n) => { told.push(n.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
+    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (_n, mail) => { told.push(mail!.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
     let ip = 0;
     const post = (body: Record<string, unknown>) => d.fetch(new Request(`${ORIGIN}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": `198.51.100.${++ip}` }, body: JSON.stringify(body) }));
     const list = async () => ((await (await d.fetch(new Request(`${ORIGIN}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: `Bearer ${SECRET}`, "cf-connecting-ip": "192.0.2.1" } }))).json()) as { requests: Record<string, unknown>[] });
@@ -367,13 +369,14 @@ describe("the form's sign-in buttons (src/redesign/business.ts)", () => {
   const pop = /<div class="bzr" id="pilot" popover>[\s\S]*?<form/.exec(BUSINESS_PAGE)![0];
 
   it("has a title, one line, and a hidden button per provider, then 'or'; nothing shows until the Worker names a provider", () => {
-    expect(pop).toContain(`<h2 id="bzf-h">${PILOT_TITLE.replace(/ (\w+)$/, ' <em class="sf-acc">$1</em>')}</h2><p class="pr-lead">${PILOT_LEAD}</p>`);
+    expect(pop).toContain(`<h2 id="bzf-h">${PILOT_TITLE}</h2><p class="pr-lead">${PILOT_LEAD}</p>`);
     expect(PILOT_LEAD).toBe("Free 30-day pilot. Test money only.");
     expect(pop).toContain('<div class="pr-sso" id="pilot-sso" hidden>');
     for (const [p, label] of [["github", "GitHub"], ["google", "Google"], ["microsoft", "Microsoft"]] as const) {
       expect(pop).toMatch(new RegExp(`<a id="pilot-${p}" href="${signinStartPath(p)}" hidden><svg[^>]*aria-hidden="true">[\\s\\S]*?</svg>Continue with ${label}</a>`));
     }
-    expect(pop).toContain('<p class="pr-or">or</p></div>');
+    // 22 Dec 2026 (the pilot pass): "Continue with e-mail", which opens the name and e-mail fields (src/redesign/pilotPass.ts).
+    expect(pop).toMatch(/<button class="pr-or" type="button" id="pilot-mail" aria-expanded="false" aria-controls="pilot-form"><svg[\s\S]*?<\/svg>Continue with e-mail<\/button>/);
   });
 
   /** The page's script over stand-in elements: what it shows for the Worker's answer to the sign-in path. */

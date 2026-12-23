@@ -12,6 +12,7 @@ import { rawPublicKey, keyIdOf } from "../src/audit/checkpoint.js";
 import { audit } from "../src/audit/log.js";
 import { buildAuditPack, deriveRules, hybridManifestFields, signManifestPq, verifyAuditPack, type AuditPack, type PackResult } from "../src/audit/pack.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
 import { createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -33,7 +34,7 @@ function invoice(db: DB, amount: string, now: Date) {
  *  payment is approved and one rejected, a refund is refused, a sweep held, the books reconciled with a difference.
  *  December: one more reconciliation, outside the period. */
 function seededWorld(): { db: DB; ids: Record<string, string> } {
-  const db = openDb(":memory:");
+  const db = permitTypedApprovals(openDb(":memory:"));
   testPasskey(db, "max", OCT);
   testPasskey(db, "anna", OCT);
   const oct = invoice(db, "400.00", OCT);

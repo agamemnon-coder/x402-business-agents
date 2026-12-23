@@ -21,7 +21,10 @@ import { foldHtml, labelPill, outLink, productPage, repoHref, repoText } from ".
 import { KIT_CSS, column, diagramHtml, headHtml, heroHtml, type DNode, type Layout } from "./siteKit.js";
 import { esc, icon } from "./ui.js";
 import { legalRegion } from "../lib/legalEntity.js";
+import { CLOUD_RUNS_LINE } from "../ui/more.js";
 
+/** What Anthropic itself says about how long it keeps what the API receives (read 22 Dec 2026). */
+export const ANTHROPIC_KEPT_URL = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
 export const RETENTION_DOC = "docs/privacy/retention.md";
 /** The accessibility statement (30 Nov, compliance review item 12), linked beside the contact. */
@@ -91,12 +94,17 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.session", "purser.awl.ov"], store: "sessionStorage", what: "your Purser Cloud sign-in, for this tab only (15 minutes)" },
   { keys: ["purser.cloud.return"], store: "sessionStorage", what: "the Purser Cloud page you were on when your sign-in ended, to open it again after you sign in (this tab only, same company, 30 minutes; removed when you sign out)" },
   { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
-  { keys: ["purser.cloud.wg.*"], store: "localStorage", what: "your Overview's layout, on this device only" },
+  { keys: ["purser.oidc"], store: "sessionStorage", what: "a sign-in or a link with Google, Microsoft or GitHub that is under way (this tab only, ten minutes at most, removed when you come back)" },
+  { keys: ["purser.cloud.wg.*", "purser.cloud.rest"], store: "localStorage", what: "how your Home page is laid out, on this device only" },
+  { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
   // 21 Dec 2026 (surface review): the pilot form's sign-in sends the request only when this tab started it.
   { keys: ["purser.pilot-signin"], store: "sessionStorage", what: "which sign-in button you pressed on the pilot form, and when, so the form sends your request only for a sign-in this tab started (this tab only, read once, ten minutes)" },
+  // 21 Dec 2026: the trial (/pilot, cloud/src/try/pilotFivePage.ts): its session and visitor token, its one-time ticket,
+  // and the name and e-mail the sign-in gave, handed once to the pilot form on /business.
+  { keys: ["purser.trial", "purser.trial-profile", "purser.pilot-prefill"], store: "sessionStorage", what: "your trial's session, your sign-in's one-time ticket, and your name and e-mail for the pilot form if you go on to book a pilot (this tab only)" },
 ];
 /** The approval relay's sign-in cookie (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
 export const RELAY_COOKIE = "__Host-kit11_session";
@@ -124,7 +132,7 @@ export const NO_TRACKING_LINE = "No tracking cookies, no cross-site tracking: br
  * Cloudflare Web Analytics (20 Dec 2026, the owner; worker/src/webAnalytics.ts): on only when the site's Worker has
  * WEB_ANALYTICS_TOKEN, and then on the public pages only. What its beacon sends, as read from it on 20 Dec 2026.
  */
-export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on the CFO's dashboard, the approval pages, /verify or /pilot-scope.";
+export const WEB_ANALYTICS_LINE = "Counting visitors: when switched on, Cloudflare Web Analytics counts views of this site's public pages. Your browser sends Cloudflare the page's address and the referring page without their query or fragment, the browser it is and how fast the page loaded. Cloudflare sees the network address the request comes from, as it does for every page it serves. No cookie, nothing kept in your browser, and Cloudflare says it does not fingerprint visitors. Purser keeps none of it: the owner sees counts in Cloudflare's dashboard (by page, referring site, country and browser). Never on a page where you sign with a passkey (Home and its live demo, /pilot, the approval pages), nor on the CFO's dashboard, /verify or /pilot-scope. On Home and /pilot we count views ourselves instead: the page's name and the day, nothing else.";
 
 /** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
 const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
@@ -139,16 +147,24 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
   // same database; a bucket, when one is bound again, must be in the EU jurisdiction too.
   must(cloud.includes("--jurisdiction eu"), "cloud/wrangler.jsonc no longer creates its D1 database in the EU jurisdiction (--jurisdiction eu)");
   must(!/"r2_buckets"/.test(cloud) || /"jurisdiction":\s*"eu"/.test(cloud), "cloud/wrangler.jsonc binds a documents bucket outside the EU jurisdiction");
+  // cloud/src/engine/placement.ts: a new company's engine is made in the EU jurisdiction unless this var says otherwise.
+  must(!/"ENGINE_JURISDICTION"/.test(cloud), "cloud/wrangler.jsonc sets where a new company's engine is made: read it before saying the EU");
   must(demo.includes("--location weur"), "the demo's D1 database is no longer created in western Europe (--location weur)");
+  // 22 Dec 2026: a location hint is no promise. A demo database made in the EU jurisdiction would make the page's caution untrue.
+  must(!demo.includes("--jurisdiction eu"), "the demo's database is in the EU jurisdiction now: say so on the page");
   must(/"region":\s*"aws:eu-central-1"/.test(demo), "cloud/wrangler.try.jsonc no longer places the demo's Worker in eu-central-1");
   return [
-    { id: "db", icon: "database", what: "Database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
-    { id: "docs", icon: "folder", what: "Documents", where: "In the database (EU)", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "db", icon: "database", what: "A company's database", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "docs", icon: "folder", what: "Its documents", where: "In the same database", zone: "eu", src: "cloud/wrangler.jsonc" },
+    { id: "engine_eu", icon: "settings-2", what: "Its engine, since 30 November", where: "EU jurisdiction", zone: "eu", src: "cloud/src/engine/placement.ts" },
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
-    { id: "engine", icon: "settings-2", what: "Each company's engine, logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
-    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser (cloud/wrangler.try.jsonc ENGINE_CLAUDE);
-    // for a company's own data, Claude and the alerts only when switched on.
-    { id: "ai", icon: "sparkles", what: "Claude, e-mail and WhatsApp alerts", where: "United States: Claude on for the public demo's Ask Purser; for your company only when switched on", zone: "out", src: INVENTORY_DOC },
+    // 22 Dec 2026: the demo and the trial share a database made with a location hint only (cloud/wrangler.try.jsonc).
+    { id: "try", icon: "play", what: "The demo and the trial", where: "Western Europe asked for, not guaranteed", zone: "open", src: "cloud/wrangler.try.jsonc" },
+    { id: "engine", icon: "settings-2", what: "Older engines, and logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
+    // 22 Dec 2026: Claude is on for a pilot and preselected in the trial, until the company says no (cloud/src/pilotReads.ts
+    // companyClaudeOff); the page had it opt-in. The alerts are opt-in.
+    { id: "ai", icon: "sparkles", what: "Claude", where: "United States: reads the invoices of a pilot and the trial, unless switched off; answers Ask Purser", zone: "out", src: INVENTORY_DOC },
+    { id: "alerts", icon: "mail", what: "E-mail and WhatsApp alerts", where: "United States: only when switched on", zone: "out", src: INVENTORY_DOC },
   ];
 }
 
@@ -161,54 +177,53 @@ export const RIGHTS: readonly { id: string; icon: string; right: string; art: st
 ];
 
 export const PRIVACY_CSS = `.pv-trust { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.pv-trust li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); font-size: 15px; line-height: 1.35; }
-.pv-trust li b { display: block; font-size: 15.5px; } .pv-trust li span.t { color: var(--muted); font-size: 14px; }
-.pv-trust .ic, .pv-sec .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.pv-trust li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); font-size: 16px; line-height: 1.35; }
+.pv-trust li b { display: block; font-size: 16px; } .pv-trust li span.t { color: var(--muted); font-size: 14px; }
+.pv-trust .ic, .pv-sec .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); flex: none; }
 .pv-sec { padding: 20px; display: grid; gap: 14px; min-width: 0; }
-.pv-sec h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.01em; }
-.pv-sec .sub { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.pv-sec h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; letter-spacing: -.01em; }
+.pv-sec .sub { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.45; }
 /* Where data lives: three zones. */
 .pv-map { display: grid; gap: 10px; grid-template-columns: 1.6fr 1fr 1fr; }
 .pv-zone { border-radius: 16px; padding: 14px; display: grid; gap: 8px; align-content: start; border: 1.5px dashed var(--border); }
-.pv-zone.eu { border-style: solid; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-.pv-zone h3 { margin: 0; font-size: 13px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.pv-zone.eu h3 { color: var(--accent); }
+.pv-zone.eu { border-style: solid; border-color: var(--track); background: var(--raise); }
+.pv-zone h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.pv-zone.eu h3 { color: var(--text); }
 .pv-zone ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.pv-zone li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 14.5px; line-height: 1.3; }
-.pv-zone li .i { flex: none; color: var(--accent); } .pv-zone.open li .i, .pv-zone.out li .i { color: var(--muted); }
-.pv-zone li small { display: block; color: var(--muted); font-size: 13.5px; }
+.pv-zone li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 14px; line-height: 1.3; }
+.pv-zone li .i { flex: none; color: var(--text); } .pv-zone.open li .i, .pv-zone.out li .i { color: var(--muted); }
+.pv-zone li small { display: block; color: var(--muted); font-size: 14px; }
 @media (max-width: 800px) { .pv-map { grid-template-columns: minmax(0, 1fr); } }
 /* Rights. */
 .pv-rights { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pv-rights article { display: grid; gap: 8px; align-content: start; padding: 16px; border-radius: 16px; background: var(--sunken); }
-.pv-rights h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16.5px; }
-.pv-rights h3 .i { color: var(--accent); }
-.pv-rights small.art { color: var(--muted); font-size: 13px; font-weight: 650; letter-spacing: .02em; margin-top: -4px; }
-.pv-rights p { margin: 0; font-size: 15px; line-height: 1.45; }
-.pv-rights code { justify-self: start; font: 600 13px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.pv-rights h3 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.pv-rights h3 .i { color: var(--text); }
+.pv-rights small.art { color: var(--muted); font-size: 14px; font-weight: 600; margin-top: -4px; }
+.pv-rights p { margin: 0; font-size: 16px; line-height: 1.45; }
+.pv-rights code { justify-self: start; font: 600 14px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); overflow-wrap: anywhere; }
 @media (max-width: 800px) { .pv-rights { grid-template-columns: minmax(0, 1fr); } }
 /* Retention: three lanes on one time axis. */
 .pv-time { display: grid; gap: 10px; }
-.pv-lane { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14.5px; }
-.pv-lane b { display: block; font-size: 15px; } .pv-lane small { color: var(--muted); font-size: 13.5px; }
+.pv-lane { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 14px; }
+.pv-lane b { display: block; font-size: 16px; } .pv-lane small { color: var(--muted); font-size: 14px; }
 .pv-bar { position: relative; height: 14px; border-radius: 7px; background: var(--sunken); overflow: hidden; }
-.pv-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--accent); transform-origin: left; }
-.pv-bar i.now { width: 3%; background: var(--ok); } .pv-bar i.short { width: 8%; background: color-mix(in srgb, var(--accent) 55%, var(--surface)); } .pv-bar i.seven { width: 100%; }
-@media (prefers-reduced-motion: no-preference) { .pv-bar i { animation: pv-grow 1.1s .2s cubic-bezier(.2,.7,.2,1) both; } }
-@keyframes pv-grow { from { transform: scaleX(0); } to { transform: none; } }
-.pv-axis { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; font-size: 13px; color: var(--muted); }
+.pv-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--muted); transform-origin: left; }
+.pv-bar i.now { width: 3%; background: var(--ok); } .pv-bar i.short { width: 8%; background: var(--raise); } .pv-bar i.seven { width: 100%; }
+
+.pv-axis { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 12px; font-size: 14px; color: var(--muted); }
 .pv-axis span:last-child { display: flex; justify-content: space-between; }
 @media (max-width: 560px) { .pv-lane, .pv-axis { grid-template-columns: minmax(0, 1fr); gap: 4px; } .pv-axis span:first-child { display: none; } }
 /* Services. */
-table.pv-sp { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+table.pv-sp { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.pv-sp th, table.pv-sp td { text-align: left; padding: 9px 10px 9px 0; border-top: 1px solid var(--border); vertical-align: top; }
-table.pv-sp thead th { font-size: 13px; color: var(--muted); font-weight: 600; border-top: 0; }
+table.pv-sp thead th { font-size: 14px; color: var(--muted); font-weight: 600; border-top: 0; }
 table.pv-sp td.w { color: var(--muted); }
-.pv-names { margin: 0; font-size: 15px; line-height: 1.6; } .pv-names span { color: var(--muted); }
+.pv-names { margin: 0; font-size: 16px; line-height: 1.6; } .pv-names span { color: var(--muted); }
 .pv-sec details.fold { min-width: 0; overflow-x: auto; }
 @media (max-width: 640px) { table.pv-sp thead { display: none; } table.pv-sp tr { display: grid; padding: 8px 0; border-top: 1px solid var(--border); } table.pv-sp th, table.pv-sp td { border: 0; padding: 2px 0; } }
 .pv-contact { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
-.pv-contact p { margin: 0; font-size: 15.5px; }`;
+.pv-contact p { margin: 0; font-size: 16px; }`;
 
 /**
  * What this site itself collects (30 Nov, the owner): a pilot request from /business, its fields, purpose, basis,
@@ -229,8 +244,29 @@ export const PILOT_SIGNIN_LINES: readonly string[] = [
   "No AI model reads your request: a person does. An automatic guess at a request's kind ran for one day (15 December 2026) and was removed with everything it had stored.",
   `A copy of your request, or its erasure before the ${PILOT_RETENTION_WORDS}: write to the privacy address under Contact; we answer ${ANSWER_WITHIN}, to the e-mail address on the request.`,
 ];
+/** When Purser wrote to you (22 Dec 2026; worker/src/growthDesk.ts and crmDesk.ts, docs/compliance/marketing-outreach.md "How long"). */
+export const WRITTEN_TO_LINES: readonly string[] = [
+  "We may write to your company once about a pilot, and follow up twice at most. The message says where we found the address and how to stop.",
+  "Before we write, Claude may read a public page of your company's website, without the e-mail addresses and phone numbers on it, to see whether Purser fits.",
+  "What you answer is searched once, by code and not by AI, for a request to stop and for questions, and not kept; if we do keep a message, it is sealed and deleted with the rest.",
+  "Kept 90 days if we never wrote, else 12 months after the last contact. Say stop, and we erase what we hold. What stays is a sealed fingerprint of the address and of your company's website, so that we never write again. A pilot request you sent yourself stays for its own term, unless you ask us to erase it.",
+];
 /** What Purser's servers log (21 Dec 2026, worker/src/requestLine.ts; every Worker's invocation logs off). */
 export const LOGS_LINE = "Our servers log one line per request: the method, the page's path without its query, the status and the time taken; no network address, no browser, no location. Kept at most 7 days at Cloudflare. Attacks are logged with the network address cut short, a year (security).";
+/**
+ * The trial (/pilot, cloud/src/try/pilotFive.ts; 22 Dec 2026): its days and its most invoices, held equal to the code by
+ * test/claims-true.test.ts, and what the notice says of the invoices a visitor uploads there.
+ */
+export const TRIAL_DAYS = 7, TRIAL_INVOICES = 10;
+/** Whose data Purser holds today, in one sentence (/privacy and the legal pages; the DPIA and the interests' assessments repeat it). */
+export const HELD_LINE = `No customer's books are held yet. The trial keeps the invoices a visitor uploads for ${TRIAL_DAYS} days.`;
+export const TRIAL_PRIVACY_LINES: readonly string[] = [
+  `What we keep: at most ${TRIAL_INVOICES} invoices (PDF) you add, what Purser reads in them, the company name you type, your limit and your signatures. Of your sign-in only a sealed fingerprint of the account's number, never your e-mail address.`,
+  `How long: ${TRIAL_DAYS} days, or until you press Delete now. A legal hold can keep it longer. Cloudflare's own backups of the database last up to 30 days more.`,
+  "Who reads them: Claude (Anthropic, United States), unless you choose Read without AI; then no invoice text goes to Anthropic.",
+  "Where: in the demo's database (western Europe is asked for, not guaranteed) and in the trial's own engine, a separate store made in the EU.",
+  "Once the nightly off-site copy is switched on, a sealed copy is kept at a second place too. Purser's code never deletes that copy, and how long it stays is not fixed yet.",
+];
 /**
  * The Dutch summary (21 Dec 2026, the owner's request: a Dutch section). Plain words, the same facts as the page; the
  * English page and the record (docs/compliance/gdpr.md) are the full text.
@@ -238,11 +274,14 @@ export const LOGS_LINE = "Our servers log one line per request: the method, the 
 export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
+  "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
+  `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
+  "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
-  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aan staat, cookieloos met Cloudflare Web Analytics.",
-  "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen locatie; hooguit 7 dagen.",
-  "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; daarvoor is nog geen doorgiftemechanisme vastgelegd. Zet er geen echte persoonsgegevens in.",
-  "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, aan het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
+  "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
+  "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",
+  "Ask Purser in de demo stuurt je vraag naar Anthropic (Claude) in de Verenigde Staten; voor die doorgifte noemen de voorwaarden van Anthropic de modelcontractbepalingen van de EU, en onze eigen beoordeling daarvan is nog een concept. Zet er geen echte persoonsgegevens in.",
+  "Je rechten: inzage, correctie, verwijdering, beperking, bezwaar en overdraagbaarheid. Mail privacy@purseragent.com; we antwoorden binnen een maand, op het e-mailadres dat we al van je hebben. In Purser Cloud download je je eigen gegevens zelf (GET /v1/me/data) en pas je je naam zelf aan.",
   "Klacht? Bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).",
 ];
 
@@ -255,15 +294,15 @@ const sec = (id: string, ic: string, title: string, inner: string) => `<section 
 // the rest of the page: the third-party register (what each service receives, where), the retention rules and the code.
 
 /** What goes where, as the register and the inventory say it; the drawing's own label repeats it for a screen reader. */
-const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps the books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads invoice text and Ask Purser's questions: on for the public demo, for your company only when switched on. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser never sees a card number.";
+const FLOW_LABEL = "What data goes where: your browser keeps your sign-in and settings, no tracking cookie, and talks to Purser Cloud. Purser Cloud keeps a company's books and documents in its database in the EU jurisdiction. Claude (Anthropic, United States) reads the invoice text of a pilot and the trial, unless the company switches it off, and Ask Purser's questions. The Airwallex sandbox receives payees, amounts and the hash of the terms the CFO signed. The Alta testnet receives agents' addresses and amounts, public for good. Never sent in the clear: keys and secrets, held as hashes or sealed and never in an export. Purser asks for no card number; a supplier's document is read as it was sent.";
 const FLOW: Record<string, Omit<DNode, "x" | "y" | "w" | "h">> = {
   browser: { id: "browser", icon: "globe", title: "Your browser", sub: ["Sign-in, settings;", "no tracking cookie"] },
-  cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["Books, documents:", "EU jurisdiction"], tone: "key" },
-  claude: { id: "claude", icon: "sparkles", title: "Claude, United States", sub: ["Invoice text, Ask Purser;", "yours only if switched on"], tone: "quiet" },
+  cloud: { id: "cloud", icon: "database", title: "Purser Cloud", sub: ["A company's books:", "EU jurisdiction"], tone: "key" },
+  claude: { id: "claude", icon: "sparkles", title: "Claude, United States", sub: ["Invoice text, Ask Purser;", "you can switch it off"], tone: "quiet" },
   awx: { id: "awx", icon: "landmark", title: "Airwallex sandbox", sub: ["Payees, amounts,", "the signed terms' hash"], tone: "rail" },
   alta: { id: "alta", icon: "link-2", title: "Alta testnet", sub: ["Addresses, amounts:", "public, for good"], tone: "rail" },
   keys: { id: "keys", icon: "lock", title: "Keys and secrets", sub: ["Hashes or sealed;", "never in an export"], tone: "never" },
-  card: { id: "card", icon: "credit-card", title: "Card numbers", sub: "Purser never sees one", tone: "never" },
+  card: { id: "card", icon: "credit-card", title: "Card numbers", sub: "None asked; invoices read as sent", tone: "never" },
 };
 const fat = (id: string, x: number, y: number, w = 250, h = 74): DNode => ({ ...FLOW[id]!, x, y, w, h });
 export function dataFlowLayouts(): { wide: Layout; narrow: Layout } {
@@ -288,11 +327,11 @@ export function dataFlowLayouts(): { wide: Layout; narrow: Layout } {
 /** The principles, each a card: a fact the page states further down, from its source. */
 export const PRINCIPLES: readonly { icon: string; title: string; line: string }[] = [
   { icon: "globe", title: "Built in the Netherlands (EU)", line: "" },
-  { icon: "database", title: "Data placed in the EU", line: "Database and documents" },
+  { icon: "database", title: "Data placed in the EU", line: "A company's database and documents" },
   { icon: "shield-check", title: "GDPR rights in the product", line: "Access, export and erasure, each a route" },
   { icon: "ban", title: "No tracking", line: "No tracking cookies, cookieless counting" },
   { icon: "lock", title: "Secrets never in the clear", line: "Hashes or sealed; never in an export" },
-  { icon: "credit-card", title: "No card numbers", line: "Purser never sees one" },
+  { icon: "credit-card", title: "No card numbers", line: "None asked; documents read as sent" },
 ];
 
 /** What is kept, where and for how long: the retention rules in one table. */
@@ -309,14 +348,14 @@ export function keptRows(): { icon: string; what: string; where: string; how: st
 }
 export const PRIVACY_KIT_CSS = `.pv-pr { list-style: none; margin: 0; padding: 0; }
 .pv-pr .sk-card { gap: 6px; }
-.pv-pr .sk-card h3 { font-size: 17px; }
+.pv-pr .sk-card h3 { font-size: 16px; }
 main.sk .pv-sec { border-radius: 22px; padding: clamp(18px, 2.4vw, 28px); }
-main.sk .pv-sec h2 { font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -.02em; }
-main.sk .pv-sec .ic, main.sk .pv-trust .ic { background: radial-gradient(120% 120% at 30% 20%, rgba(110, 160, 255, .28), rgba(30, 58, 110, .35)); color: var(--sk-pale); }
-main.sk .pv-zone.eu { border-color: rgba(110, 160, 255, .45); background: rgba(30, 58, 110, .22); }
-main.sk .pv-zone li, main.sk .pv-rights article { background: rgba(2, 8, 20, .45); border-color: var(--sk-line); }
-main.sk .pv-zone h3, main.sk .pv-zone.eu h3 { color: var(--sk-pale); }
-.pv-kept .sk-ic { color: var(--sk-pale); }`;
+main.sk .pv-sec h2 { font-size: 24px; letter-spacing: -.02em; }
+main.sk .pv-sec .ic, main.sk .pv-trust .ic { background: var(--card); color: var(--muted); }
+main.sk .pv-zone.eu { border-color: var(--line); background: var(--raise); }
+main.sk .pv-zone li, main.sk .pv-rights article { background: var(--raise); border-color: var(--line); }
+main.sk .pv-zone h3, main.sk .pv-zone.eu h3 { color: var(--muted); }
+.pv-kept .sk-ic { color: var(--muted); }`;
 
 export function privacyPage(): string {
   const inventory = repoText(INVENTORY_DOC), retention = repoText(RETENTION_DOC), app = repoText("cloud/src/app.ts");
@@ -337,12 +376,12 @@ export function privacyPage(): string {
   // PURSER_LEGAL_ENTITY names that one entity here as on /terms, /dpa and the footer's imprint, never two different ones.
   const principles = PRINCIPLES.map((p, i) => ({ ...p, line: i === 0 ? company : p.line }));
   // 21 Dec 2026: the controller's line and card are regions the site's Worker fills from PURSER_LEGAL_ENTITY (src/lib/legalEntity.ts).
-  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("Principles", "What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
-<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("Data flow", "What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
+  const trust = `<section class="sk-sec" id="principles" aria-labelledby="principles-h">${headHtml("What holds, by design", "", "principles-h")}<ul class="sk-grid pv-pr">${principles.map((p, i) => `<li class="sk-card"><div class="sk-top"><span class="sk-ic">${icon(p.icon, 20)}</span><h3>${esc(p.title)}</h3></div><p>${i === 0 ? legalRegion("company", esc(p.line)) : esc(p.line)}</p></li>`).join("")}</ul></section>
+<section class="sk-sec" id="flow" aria-labelledby="flow-h">${headHtml("What goes where", "", "flow-h")}${(() => { const { wide, narrow } = dataFlowLayouts(); return diagramHtml({ id: "data-flow", label: FLOW_LABEL, wide, narrow }); })()}</section>`;
   const zones = residency();
   const zone = (z: Residency["zone"], title: string) => `<div class="pv-zone ${z}"><h3>${esc(title)}</h3><ul>${zones.filter((x) => x.zone === z).map((x) => `<li>${icon(x.icon, 18)}<span>${esc(x.what)}<small>${esc(x.where)}</small></span></li>`).join("")}</ul></div>`;
-  const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU, opt-in")}</div>
-    ${foldHtml("Where this is set", [`${esc("Database and documents:")} ${outLink(repoHref("cloud/wrangler.jsonc"), "cloud/wrangler.jsonc")}`, `${esc("The demo's placement:")} ${outLink(repoHref("cloud/wrangler.try.jsonc"), "cloud/wrangler.try.jsonc")}`, `${esc("Every service and its location:")} ${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "the data inventory")}`])}`);
+  const where = sec("where", "globe", "Where the data lives", `<div class="pv-map">${zone("eu", "European Union")}${zone("open", "Not pinned yet")}${zone("out", "Outside the EU")}</div>
+    ${foldHtml("Where this is set", [`${esc("Database and documents:")} ${outLink(repoHref("cloud/wrangler.jsonc"), "cloud/wrangler.jsonc")}`, `${esc("The demo's placement, where the demo and the trial are asked to be in western Europe, which is no guarantee:")} ${outLink(repoHref("cloud/wrangler.try.jsonc"), "cloud/wrangler.try.jsonc")}`, `${esc("Every service and its location:")} ${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "the data inventory")}`])}`);
   const rights = sec("rights", "users", "Your rights, built in", `<div class="pv-rights">${RIGHTS.map((r) => `<article id="r-${r.id}"><h3>${icon(r.icon, 20)}${esc(r.right)}</h3><small class="art">${esc(r.art)}</small><p>${esc(r.line)}</p><code>${esc(r.route)}</code></article>`).join("")}</div>
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
@@ -352,10 +391,18 @@ export function privacyPage(): string {
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
   const services = sec("processors", "building-2", "Who processes it", `${group(false, "Critical or important to Purser:")}${group(true, "Optional, switched on per company:")}
+    ${foldHtml("What Claude's maker keeps", [
+      esc("Purser reads invoices with Claude, through Anthropic's API in the United States. Anthropic deletes what goes in and what comes out within 30 days, and does not train its models on it without permission."),
+      esc("Exceptions: content its safety systems flag is kept for up to two years, its safety scores for up to seven, and the law can require longer. Purser has no zero data retention agreement with Anthropic today."),
+      esc("Switch Claude off, and Purser's own code reads your invoices: no invoice text goes to Anthropic."),
+      outLink(ANTHROPIC_KEPT_URL, "Anthropic: how long it keeps data"),
+    ])}
     ${table}
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     ${foldHtml("Signing in to the pilot form", PILOT_SIGNIN_LINES.map((l) => esc(l)))}
+    ${foldHtml("The trial", TRIAL_PRIVACY_LINES.map((l) => esc(l)))}
+    ${foldHtml("When we wrote to you", WRITTEN_TO_LINES.map((l) => esc(l)))}
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
   // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
   // (src/compliance/gdpr.ts CONTROLLER_ACTIVITIES): per activity its purpose, basis, the interests on (f), how long and
@@ -374,7 +421,7 @@ export function privacyPage(): string {
       esc("In Purser Cloud you do it yourself: download your own data (GET /v1/me/data) and correct your name (POST /v1/me/name); an owner of your company corrects your e-mail address or erases you. For your company's books, your company decides: Purser processes them for it."),
       esc(`A vulnerability: ${SECURITY_CONTACT} (security.txt).`),
       `${esc("A complaint: to the Dutch supervisory authority, the Autoriteit Persoonsgegevens.")} ${outLink(AP_URL, "autoriteitpersoonsgegevens.nl")}`,
-      esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, with no Chapter V safeguard recorded yet; where a service's country is not recorded, the table says so."),
+      esc("Outside the EEA: Ask Purser's questions, and the invoices Claude reads for a pilot or the trial, go to Anthropic in the United States, on the standard contractual clauses in Anthropic's own terms; our assessment of that transfer is a draft no lawyer has read yet. Where a service's country is not recorded, the table says so."),
       `${outLink(repoHref("docs/compliance/gdpr.md", "#purser-as-controller-art-301-and-art-13"), "The record")} ${outLink(repoHref("docs/compliance/legitimate-interest.md"), "How each interest was weighed")}`,
     ])}
     ${foldHtml("Cookies, browser storage and logs", [
@@ -390,16 +437,15 @@ export function privacyPage(): string {
   const lead = `Built for GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only", lead,
-    hero: heroHtml({ eyebrow: "Privacy and GDPR", pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
-    flow: { invite: false },
+    hero: heroHtml({ pill: labelPill("Test money only"), h1: "Privacy", lead, actions: [{ href: "#flow", label: "What goes where", primary: true, icon: "route" }, { href: "#how-long", label: "How long", icon: "clock" }, { href: "#contact", label: "Contact", icon: "mail" }] }),
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
     css: `${PRIVACY_CSS}\n${KIT_CSS}\n${PRIVACY_KIT_CSS}`,
     body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${dutch}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
-      "Test money only: no real company's data is held yet.",
+      `Test money only. ${HELD_LINE}`,
       `${NOT_LEGAL_ADVICE}: the retention periods are to be confirmed with an adviser, and no data processing agreement with the services above is recorded yet.`,
-      "Purser Cloud's production deployment is configured, not live; the hands-on demo runs on its own deployment with test data.",
+      CLOUD_RUNS_LINE,
     ],
   });
 }

@@ -75,10 +75,10 @@ describe("the cloud on the site's address (the request's URL host is kit11)", ()
     expect((await at(new URL(ORIGIN).host, "POST", "/v1/engine/sync", { key: A.session, origin: `https://${KIT11}` })).status).toBe(403);
   });
 
-  it("serves /try with the site's relying party on the site's address, and its own on its own", async () => {
+  it("serves the full demo (/try/full) with the site's relying party on the site's address, and its own on its own", async () => {
     const cfg = (text: string) => JSON.parse(/<meta name="purser-try" content="([^"]*)"/.exec(text)![1]!.replace(/&quot;/g, '"')) as { rpId: string; origin: string };
-    expect(cfg((await at(KIT11, "GET", "/try")).text)).toMatchObject({ rpId: KIT11, origin: `https://${KIT11}` });
-    expect(cfg((await at(new URL(ORIGIN).host, "GET", "/try")).text)).toMatchObject({ rpId: RP, origin: ORIGIN });
+    expect(cfg((await at(KIT11, "GET", "/try/full")).text)).toMatchObject({ rpId: KIT11, origin: `https://${KIT11}` });
+    expect(cfg((await at(new URL(ORIGIN).host, "GET", "/try/full")).text)).toMatchObject({ rpId: RP, origin: ORIGIN });
   });
 
   it("makes the passkey on the site's relying party and signs the approval there: paid", async () => {

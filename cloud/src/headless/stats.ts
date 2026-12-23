@@ -25,7 +25,8 @@ export async function statsOf(db: TenantDb, engine: EngineApi | null, now: Date)
     paid_today: { count: paidToday.length, by_currency: byCur(paidToday) },
     waiting, refused: { asks: asksRefused, invoices: refusedInv },
     emergency_stop: st.emergency_stop?.on ?? false,
-    // The alarm pause holds every payment too (src/policy/alarmPause.ts): shown beside the stop, never instead of it.
+    // A person's stop (src/policy/personStop.ts) and the alarm pause hold every payment too (src/policy/alarmPause.ts): shown beside the stop, never instead of it.
+    person_stop: st.person_stop ? { since: st.person_stop.at } : null,
     alarm_pause: st.alarm_pause ? { until: st.alarm_pause.until, trigger: st.alarm_pause.trigger } : null,
   };
 }
@@ -35,6 +36,7 @@ export async function briefOf(db: TenantDb, engine: EngineApi | null, now: Date)
   const s = await statsOf(db, engine, now);
   const lines: string[] = [`${now.toISOString().slice(0, 10)}. Test money only.`];
   if (s.emergency_stop) lines.push("The emergency stop is ON: nothing is paid until you lift it with Face ID.");
+  if ("person_stop" in s && s.person_stop) lines.push(`All payments were stopped by a person on ${s.person_stop.since}: nothing is paid until they are started again with Face ID.`);
   if ("alarm_pause" in s && s.alarm_pause) lines.push(`A critical alarm (${s.alarm_pause.trigger}) pauses every payment until ${s.alarm_pause.until}.`);
   lines.push(s.waiting.total ? `${s.waiting.total} waiting for your Face ID (${s.waiting.proposals} payment${s.waiting.proposals === 1 ? "" : "s"}, ${s.waiting.asks} ask${s.waiting.asks === 1 ? "" : "s"}).` : "Nothing waits for your Face ID.");
   if (s.paid_today) lines.push(s.paid_today.count ? `Paid today: ${s.paid_today.count} (${s.paid_today.by_currency.map((x) => fmt(x.cents, x.currency)).join(", ")}).` : "Nothing paid today.");

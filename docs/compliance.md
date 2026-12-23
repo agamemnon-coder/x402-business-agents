@@ -44,8 +44,9 @@ Who is who:
   cardholders the business creates; in the sandbox they carry placeholder personal details.
 - **Alta** provides the chain, *USDZ and the contracts that enforce mandates, clearing and receive policy.
 - **The business** (in the demo, Northwind Outdoor) owns the money, sets the CFO policy and approves.
-- **Purser** is software the business runs. It holds no customer money, never sees a card number, and cannot approve
-  anything on the CFO's behalf.
+- **Purser** is software the business runs. It holds no customer money, asks for no card number (it shows only the last four digits
+  of its agents' cards; a supplier's document is stored and read as it was sent), and cannot approve anything on the
+  CFO's behalf.
 
 ## 1. Roles and money
 
@@ -73,7 +74,7 @@ Who is who:
 
 | What the rule asks | Who | How Purser supports it | Proof |
 |---|---|---|---|
-| Keep only the personal data you need | The business, Purser | Agents are cardholders, not people. No card number or CVV ever reaches Purser or a model. The CFO's passkey stores a public key, not biometrics: Face ID stays on the phone. | `docs/cards-and-clearing.md`, `docs/security.md` |
+| Keep only the personal data you need | The business, Purser | Agents are cardholders, not people. Purser never asks for a card number or CVV, and none of its cards' numbers reaches Purser or a model (what a supplier printed in its own document is stored and read as sent). The CFO's passkey stores a public key, not biometrics: Face ID stays on the phone. | `docs/cards-and-clearing.md`, `docs/security.md` |
 | No personal data in logs or AI context without need | Purser | For model reads the audit log stores a hash of the document, not its text (chat messages and quoted planted lines are stored as text). Secrets are redacted from every text that leaves the runner. No key or credential ever reaches a model (tested). | `src/claude/reader.ts`, `src/lib/redact.ts`, `test/adversarial.test.ts` |
 | Retention | The business | Defaults per kind of record on the runner's ledger (the books seven years, to 31 December; short-lived records a day), and `npm run retention -- --check`, which reports what is past its period and deletes nothing; the log is append-only, so expired records leave whole, by a procedure the business runs (not built). Purser Cloud deletes on its own schedule. | [compliance/retention.md](compliance/retention.md), `src/compliance/retention.ts`, [privacy/retention.md](privacy/retention.md) |
 

@@ -122,7 +122,7 @@ nl:{
   inv_h:'Facturen als token'}};
 function tw(k,v){const W=TL_W[NL?'nl':'en'];let s=k.split('.').reduce((o,p)=>o&&o[p],W);if(s===undefined)s=k.split('.').reduce((o,p)=>o&&o[p],TL_W.en);s=String(s);for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const TL_IC={issue:'scan-face',bind:'lock',use:'circle-check',reuse:'ban'};
-const tlMoney=(c,a)=>cur(c)+' '+a;
+const tlMoney=(c,a)=>cur(c)+gap(c)+a;
 // The lifecycle: four stops on a track, a token travelling along it, lit in turn once the panel is in view.
 function tlTrack(V){
   const amt=tlMoney(V.purchase.currency,V.purchase.amount);
@@ -225,7 +225,7 @@ export const TOKEN_LIFE_CSS = `
 .tl-cr .c0 .ic { color: var(--bad, #b42318); } .tl-cr .c1 .ic { color: var(--muted); } .tl-cr .c2 .ic { color: var(--ok, #067647); } .tl-ch .c2 { color: var(--ok, #067647); }
 .tl-tks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
 .tl-tk { display: grid; gap: 4px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--sunken); min-width: 0; }
-.tl-tk.vic { background: linear-gradient(135deg, #0b1020, #1e3a8a); color: #fff; border-color: transparent; } .tl-tk.vic .tl-tkd { color: rgba(255,255,255,.8); }
+.tl-tk.vic { background: linear-gradient(135deg, #0b1020, #132536); color: #fff; border-color: transparent; } .tl-tk.vic .tl-tkd { color: rgba(255,255,255,.8); }
 .tl-tkk { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
 .tl-tk code { font-size: 12.5px; overflow-wrap: anywhere; } .tl-tkd { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .tl-tkb { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; } .tl-tk .obadge { justify-self: start; }

@@ -21,11 +21,14 @@ import { otherPayoutForBill } from "../agents/euroBill.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
+import { guardHoldRefusal } from "../policy/guardHold.js";
+import { invoiceRefusal } from "../policy/letGo.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
 import { corridorRefusalOf, counterpartyAllowed, paused } from "../policy/rules.js";
-import { closeHeldRow, haltWords } from "../policy/emergencyStop.js";
+import { closedPayoutWords, closeHeldRow, haltWords } from "../policy/emergencyStop.js";
 import { HeldBeforeCreate } from "../airwallex/routedRail.js";
 import { exclusive, holdPayout, releasePayout } from "../policy/payoutLock.js";
 import { closedIfRefusedBeforeAnyStep, step } from "../policy/saga.js";
@@ -42,12 +45,12 @@ import { withRationale } from "../payouts/rationale.js";
 const hold = holdPayout;
 const release = releasePayout;
 
-type Row = { transfer_id: string | null; status: string };
-const transferRow = (db: DB, t: SupplierPaymentTerms) => db.prepare("SELECT transfer_id, status FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as Row | undefined;
+type Row = { transfer_id: string | null; status: string; failure_type: string | null };
+const transferRow = (db: DB, t: SupplierPaymentTerms) => db.prepare("SELECT transfer_id, status, failure_type FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as Row | undefined;
 const converted = (db: DB, requestId: string) => db.prepare("SELECT conversion_id, buy_amount, sell_amount, status FROM fx_conversions WHERE request_id = ?").get(requestId) as
   { conversion_id: string; buy_amount: string; sell_amount: string; status: string } | undefined;
 const payoutCents = (t: SupplierPaymentTerms) => toCents(t.amount) + toCents(t.fee_reserve) + toCents((t as PlatformFields).platform_fee?.amount ?? "0.00");
-const closedError = (t: SupplierPaymentTerms) => new Error(`the payout ${t.transfer_request_id} was refused by Airwallex and closed; nothing is sent again under it, a new proposal is needed`);
+const closedError = (t: SupplierPaymentTerms, row: Row) => new Error(closedPayoutWords(t.transfer_request_id, row.failure_type));
 const floorError = (t: SupplierPaymentTerms) => new Error(`${t.currency} would now drop under its floor, commitments and payouts under way; a new proposal is needed`);
 
 /**
@@ -65,7 +68,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
   const begun = (name: string) => !!db.prepare("SELECT 1 FROM money_steps WHERE action_id = ? AND step = ?").get(proposalId, name);
 
   // The balances are read and judged, and what this payment speaks for is held, before any other payment can read them.
-  const terms = await exclusive(async () => {
+  const terms = await exclusive(db, async () => {
     const pre = await rail.balancesAll();
     return closedIfRefusedBeforeAnyStep(db, proposalId, () => beginExecution<SupplierPaymentTerms>(db, proposalId, (t) => {
       if (t.kind !== "supplier_payment") throw new Error(`${proposalId} is not a supplier payment`);
@@ -84,7 +87,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       const other = otherPayoutForBill(db, t, sha);
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       const row = transferRow(db, t);
-      if (row?.status === "CANCELLED") throw closedError(t);
+      if (row?.status === "CANCELLED") throw closedError(t, row);
       // Written: the transfer step resolves it at Airwallex first; anything it sends again is checked on fresh balances.
       if (row) return;
       const c = t.conversion;
@@ -121,7 +124,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         if (found) return { conversionId: found.conversionId, buyAmountCents: found.buyAmountCents, sellAmountCents: found.sellAmountCents, status: found.status, adopted: true };
         if (retry) {
           // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-          await exclusive(async () => {
+          await exclusive(db, async () => {
             const fresh = await rail.balancesAll();
             if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
             hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
@@ -142,7 +145,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         }
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
-      await exclusive(() => db.transaction(() => {
+      await exclusive(db, () => db.transaction(() => {
         const added = db.prepare("INSERT OR IGNORE INTO fx_conversions (conversion_id, quote_id, request_id, buy_amount, sell_amount, status, approval_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .run(conv.conversionId, c.quote_id, c.request_id, fromCents(conv.buyAmountCents), fromCents(conv.sellAmountCents), conv.status, sha);
         if (added.changes === 1) {
@@ -209,7 +212,14 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
   // Sanctions screening too (src/compliance/sanctions/gate.ts): a FAILED re-run after an ambiguous answer was let through the
   // execution guard to look up and adopt; if it must send anew, a hit, a close match approved by code or a stale list stops it here.
-  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at);
+  // And the invoice it pays (src/policy/letGo.ts, 22 Dec): held as a possible copy, or let go, since the payment began.
+  // The submit seal first (src/policy/submitSeal.ts, 21 Dec): the terms about to be sent, the ledger's proposal and
+  // approval, and the signed payee on file, checked again independently of the execution guard.
+  // The approval itself last (signerStopped): a restart that was let through to look up a payout converts and sends
+  // nothing new on an approval that does not stand.
+  const sealed = submitSealRefusal(db, t, sha);
+  // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -217,7 +227,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
         .run(`not sent: ${held}`.slice(0, 300), at.toISOString(), t.transfer_request_id);
     }
     const ref = before === "transfer" ? t.transfer_request_id : t.conversion?.request_id ?? t.transfer_request_id;
-    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `${t.currency} ${t.amount}`, approval_sha256: sha }, at);
+    audit(db, "awx-executor", "transfer.held_before_create", ref, { before, reason: held, proposal_id: t.proposal_id, request_id: ref, amount: `${t.currency} ${t.amount}`, approval_sha256: sha, ...(sealed ? { code: SUBMIT_SEAL } : {}) }, at);
   })();
   throw new Error(held);
 }
@@ -238,7 +248,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   const at = () => new Date().toISOString();
   const existing = transferRow(db, t);
   if (existing?.transfer_id) return rail.getTransfer(existing.transfer_id);
-  if (existing?.status === "CANCELLED") throw closedError(t);
+  if (existing?.status === "CANCELLED") throw closedError(t, existing);
   const notThis = (found: Transfer, cause?: unknown) => new Error(`Airwallex holds transfer ${found.id} under this request_id, but not for this payout; nothing is sent, a person checks it (npm run reconcile)`, cause ? { cause } : undefined);
   const adopt = async (found: Transfer) => {
     // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote this transfer first is not adopted again.
@@ -255,7 +265,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     if (keyStopped) throw new Error(`the approval key that signed ${proposalId} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
   }
   // Nothing at Airwallex under this request_id: the floor on fresh balances, and the row written, as one step.
-  await exclusive(async () => {
+  await exclusive(db, async () => {
     const fresh = await rail.balancesAll();
     // After the fresh balance read: a hold set since the execution began (the emergency stop, a pause, a revocation, a
     // blocked payee) stops it before anything is written (outside audit, 22 November).
@@ -298,10 +308,15 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     }
     if (!(e instanceof AirwallexAmbiguous) && !DUPLICATE.has(codeOf(e))) throw e; // the row stays SUBMITTING: a re-run looks it up first
     // A lost answer, or Airwallex saying it has this request_id already: the transfer it holds is resolved, never a second.
-    const found = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
+    const leftOpen = (reason: string) => audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, reason });
+    let found: Transfer | undefined;
+    try { found = await rail.findTransferByRequestIdStrict(t.transfer_request_id); } catch (unread) {
+      leftOpen(`${DUPLICATE.has(codeOf(e)) ? "Airwallex answered that this request_id was used" : "Airwallex's answer was lost"}, and what it holds could not be read; nothing is sent again, a re-run looks it up first`);
+      throw unread;
+    }
     if (found && !isThis(found, t)) throw notThis(found, e);
     if (!found || (!(e instanceof AirwallexAmbiguous) && (found.status === "FAILED" || found.status === "CANCELLED"))) {
-      audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, reason: found ? `Airwallex holds it as ${found.status}` : "no transfer is found under the request_id yet; a re-run looks it up first" });
+      leftOpen(found ? `Airwallex holds it as ${found.status}` : "no transfer is found under the request_id yet; a re-run looks it up first");
       throw e;
     }
     return adopt(found);
@@ -320,7 +335,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
  * adoption, recorded it first).
  */
 function record(db: DB, t: SupplierPaymentTerms, tr: Transfer, sha: string): Promise<boolean> {
-  return exclusive(() => {
+  return exclusive(db, () => {
     const r = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
       .run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
     if (r.changes === 1) return true;

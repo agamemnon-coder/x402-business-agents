@@ -63,7 +63,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
     // pending_changes (5 Dec): a person, key, invite or erasure an API key proposed, until an owner confirms or refuses it.
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
@@ -83,7 +84,9 @@ export const ACTIVITIES: readonly Activity[] = [
     // 12 Dec (the pilot for a real company's records): the company's own supplier list (names, country, an account's last
     // four and hash, never the full IBAN; the importing person's internal id) and what it did with each invoice in its own
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
-    rows: ["invoices", "pilot_program", "documents", "ap_invoices", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks"],
+    // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
+    // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -94,17 +97,19 @@ export const ACTIVITIES: readonly Activity[] = [
     // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
     // 12 Dec: agent passports (the CFO's limits for an agent, the CFO's name and passkey id), Purser's spend counter for
     // them and the asks over a passport (the payee as the agent wrote it, amounts, who decided).
-    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations"],
+    rows: ["headless_asks", "proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "bank_statement_clears", "pis_payments", "mcp_firewall_calls", "mcp_firewall_reviews", "ap2_issuer_keys", "bank_key_manifests", "agent_passports", "agent_spend_nonces", "agent_spend_asks", "agent_delegations"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
     id: "R5", controller: "customer", name: "Disputes and the agents' work", purpose: "Handle customer disputes and keep what the agents said and did",
     basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", interests: "The company's interest in resolving a disputed payment and in being able to show what its agents did and why", subjects: "Customers in a dispute, suppliers quoted in a message",
-    data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
+    data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies, the owners' monthly report",
     // 30 Nov (the merge): the company's own evidence sink, where the record of what its agents did is copied.
     // 2 Dec: an agent's own words and a person's message from new audit rows, sealed beside the chain, erasable.
     // 4 Dec: the record of each AI step on an invoice (ai_provenance).
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    // 22 Dec: the monthly report kept for the owners (payees, amounts, who signed; cloud/src/monthlyDigest.ts). Its e-mail
+    // carries counts and totals only, no name.
+    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "monthly_digests", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md)); the words in audit rows, sealed beside the chain, until erased ([crypto-shredding](../privacy/crypto-shredding.md))",
   },
   {
@@ -123,8 +128,8 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R8", controller: "purser", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
     basis: "Art. 6(1)(f) running and protecting a public demo", interests: "Letting anyone try Purser without an account, while keeping one visitor from exhausting the demo or abusing it", subjects: "Visitors of the demo",
-    data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters), a one-time second-approver invite's hashes (10 minutes)",
-    rows: ["try_companies", "try_second_invites"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
+    data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters), a one-time second-approver invite's hashes (10 minutes); for the trial (the pilot in 5 minutes, since 21 Dec 2026) also the invoices the visitor uploads and what Purser read of them, a keyed hash of the signed-in account's id at its provider (never the e-mail), the company name typed and the terms version accepted, read by Claude unless the visitor chose the reader without AI",
+    rows: ["try_companies", "try_second_invites", "pilot_five"], recipients: ["cloudflare", "anthropic"], retention: "the demo companies 24 hours; a trial 7 days, its report link with it, or at once on delete (a rate counter a day, D1 Time Travel up to 30 days, and a sealed off-site copy once that job is switched on, which no code of Purser deletes); the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R9", controller: "customer", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",
@@ -142,7 +147,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 21 Dec 2026 (GDPR review): the sample invoice (15 Dec) and the sign-in's profile (20 Dec) named; the owner's
     // notice channels (worker/src/pilotDesk.ts pilotMessengers) are recipients when set. No model reads a request: the
     // Workers AI guess of 15 Dec was removed the same day with its table (test/pilot-no-ai.test.ts).
-    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request and its reference sent once to each of the owner's own channels that is set (ntfy, Telegram, WhatsApp through CallMeBot, Discord, or e-mail to the owner's own address through Cloudflare) and a confirmation e-mail to the person; no AI model reads a request",
+    data: "Name and work e-mail address, the time it came in, and a phone number, where the person is based, a comment and a sample invoice (one PDF, up to 2 MB, which may show a supplier's and the company's details) when given; when the person signs in to fill in the form, the name of the provider (GitHub, Google or Microsoft), never a token, and the account's name and verified e-mail address the provider sends, which fill in the form and send the request at once; for ten minutes a key per request against duplicates and the network address against abuse (R6); the request sent once by e-mail to the owner's own address through Cloudflare, and only its reference and a link to each other channel the owner set (ntfy, Telegram, WhatsApp through CallMeBot, Discord); a confirmation e-mail to the person; no AI model reads a request",
     rows: ["pilot_requests"], recipients: ["cloudflare", "ntfy", "telegram", "callmebot", "discord"],
     sources: "The person, through the form; or, when they choose to sign in to fill it in, GitHub, Google or Microsoft (the provider they pick), which sends the account's name and verified e-mail address (GitHub: the primary verified address); nothing else of the account is read",
     retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job; a sample invoice ${PILOT_INVOICE_KEEP_DAYS} days at most; erased sooner on request ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
@@ -155,7 +160,7 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(f) running a public demo a visitor asks", interests: "Answering the question the visitor chose to ask about Purser, with a model that can read the docs and the demo records", subjects: "Visitors of the public demo who ask a question",
     data: "The question's text and any file the visitor attaches (a PDF, CSV, text or picture, up to 5 MB); the visitor is told not to upload real personal data or real invoices",
     rows: [], recipients: ["cloudflare", "anthropic"],
-    retention: "not stored by Purser (the file only in the request that asks); Anthropic keeps API inputs as its terms say",
+    retention: "not stored by Purser (the file only in the request that asks); Anthropic deletes API inputs and outputs within 30 days, except content its safety systems flag (up to 2 years) or what the law requires",
   },
   {
     // 30 Nov (compliance review item 1): the public site itself; the pages set no cookie (test/privacy-page.test.ts). 20 Dec 2026 (the owner): when
@@ -210,12 +215,23 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     // 21 Dec 2026 (pilot KYB-lite, docs/pilot/kyb.md): the platform owner's business identity check of a company before
     // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
-    id: "R17", controller: "purser", name: "Pilot customer checks", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot",
-    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for (the identity check); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
+    id: "R17", controller: "purser", name: "Pilot customer checks and agreements", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot; and record which agreement it signed, before its own invoices are taken in",
+    basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for, and that agreement (the identity check, the record of who signed); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
     subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
-    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher",
-    rows: ["pilot_kyb"], recipients: ["cloudflare"],
-    retention: "Until 31 December of the seventh year after the check, with the pilot agreement, then deleted by the daily job ([retention](../privacy/retention.md))",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file)",
+    rows: ["pilot_kyb", "pilot_agreement"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job ([retention](../privacy/retention.md))",
+  },
+  {
+    // 21 Dec 2026 (the owner: agents for lead generation): the Growth desk behind /inbox (worker/src/growthDesk.ts), under
+    // the outreach rules of docs/compliance/marketing-outreach.md. It drafts; the owner sends by hand.
+    id: "R18", controller: "purser", name: "Writing to companies", purpose: "Find out whether a pilot may fit a company, write to it about that by hand, and remember who asked not to be written to",
+    basis: "Art. 6(1)(f) offering a business product to companies it may fit", interests: "Telling a company that is likely to have the problem Purser solves that a free test exists, with one personal message and at most two follow-ups",
+    subjects: "People reached at a company's published contact address, and people who invited contact",
+    data: "The company's name and website, facts read on its own page with their passage, the one address the owner typed in and where it was found, the legal form, the messages sent and their dates; with the desk's agents switched on, the words of that page (e-mail addresses, phone numbers and account numbers taken out) and the company's name are read by Claude; an answer is read once by code for a request to stop and not kept, unless the owner chooses to keep that message, sealed; in the owner's record of a company its people (name, role, address and where it was found), one-line notes of calls and answers, files and the next step; after a stop only the SHA-256 of the address and of the company's domain, and the day",
+    rows: ["growth_leads", "crm_companies", "crm_links"], recipients: ["cloudflare", "anthropic"],
+    sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
+    retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
   },
 ];
 
@@ -227,8 +243,8 @@ export const CONTROLLER_ACTIVITIES = ACTIVITIES.filter((a) => a.controller === "
  * Where each recipient is, from the register (30 Nov, compliance review item 5): a third country is a recipient outside
  * the EEA in a country without an adequacy decision (./thirdParties.ts chapterV), no longer "anything in the United States".
  */
-export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; chapter_v: ChapterV; third_country: boolean }[] {
-  return r.providers.map((p) => { const c = chapterV(p); return { id: p.id, name: p.name, location: p.location, chapter_v: c, third_country: c === "third-country" }; });
+export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; chapter_v: ChapterV; third_country: boolean; mechanism: string }[] {
+  return r.providers.map((p) => { const c = chapterV(p); return { id: p.id, name: p.name, location: p.location, chapter_v: c, third_country: c === "third-country", mechanism: p.transfer?.mechanism ?? "none recorded" }; });
 }
 
 /** An activity's transfers in words, from its recipients' Chapter V class and the register's mechanism. */
@@ -236,8 +252,11 @@ export function activityTransfers(a: Activity, r: Register = loadRegister()): st
   const out = a.recipients.map((id) => r.providers.find((p) => p.id === id)).filter((p): p is Provider => !!p);
   const third = out.filter((p) => chapterV(p) === "third-country");
   const unknown = out.filter((p) => chapterV(p) === "not-recorded");
+  // Outside the EEA under an adequacy decision (for the United States: listed under the Data Privacy Framework on that day).
+  const adequate = out.filter((p) => chapterV(p) === "adequate");
   const parts: string[] = [];
   if (third.length) parts.push(`${third.map((p) => `${p.name.split(" (")[0]} (${p.transfer?.data_country ?? "?"})`).join(", ")}: outside the EEA without adequacy; safeguard: ${third.every((p) => p.transfer?.mechanism === "none recorded") ? "none recorded yet (gap, Art. 46)" : third.map((p) => p.transfer?.mechanism).join(", ")}`);
+  if (adequate.length) parts.push(`${adequate.map((p) => `${p.name.split(" (")[0]} (${p.transfer!.data_country})`).join(", ")}: outside the EEA with an adequacy decision; recorded: ${[...new Set(adequate.map((p) => p.transfer!.mechanism))].join(", ")}`);
   if (unknown.length) parts.push(`${unknown.map((p) => p.name.split(" (")[0]).join(", ")}: country not recorded yet`);
   return parts.length ? parts.join("; ") : "none: kept in the EEA";
 }
@@ -261,7 +280,7 @@ export function ropaMarkdown(r: Register = loadRegister()): string {
   const used = new Set(ACTIVITIES.flatMap((a) => a.recipients));
   const OUT: Record<ChapterV, string> = { "third-country": "**yes**", "not-recorded": "not known: a country is not recorded", "public-chain": "public chain: everywhere its nodes run", adequate: "no: adequate", eea: "no: in the EEA" };
   for (const t of transfers(r).filter((x) => used.has(x.id))) {
-    L.push(`| ${t.name} | ${cell(t.location)} | ${OUT[t.chapter_v]} | ${t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
+    L.push(`| ${t.name} | ${cell(t.location)} | ${OUT[t.chapter_v]} | ${t.mechanism !== "none recorded" ? cell(t.mechanism) : t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
   }
   L.push("", "<!-- ropa:end -->");
   return L.join("\n");

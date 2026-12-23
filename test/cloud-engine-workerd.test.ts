@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { sessionToken } from "../cloud/src/auth.js";
+import { workerdPeople } from "./support/workerdPeople.js";
 import type { EngineNamespace } from "../cloud/src/engine/client.js";
 import type { D1Like, R2Like } from "../cloud/src/store.js";
 import { sha256Hex } from "../src/lib/terms.js";
@@ -73,8 +73,8 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   let proposal: Proposal;
   const phone = new FakeAuthenticator();
 
-  const req = async (method: string, path: string, o: { key?: string; body?: unknown } = {}): Promise<Answer> => {
-    const headers: Record<string, string> = {};
+  const req = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Answer> => {
+    const headers: Record<string, string> = { ...(o.headers ?? {}) };
     if (o.key) headers.authorization = `Bearer ${o.key}`;
     if (o.body !== undefined) headers["content-type"] = "application/json";
     const res = await workerd!.fetch(`${ORIGIN}${path}`, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) });
@@ -83,12 +83,14 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* a document */ }
     return { status: res.status, json, res };
   };
+  const people = workerdPeople(req);
   /** A company made by the cloud's own admin route, and its owner's session, signed with this Worker's test secret. */
   const company = async (slug: string): Promise<Company> => {
     const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
     if (r.status !== 201) throw new Error(`company ${slug}: ${r.status} ${JSON.stringify(r.json)}`);
     const id = (r.json.tenant as { id: string }).id, owner = (r.json.owner as { id: string }).id;
-    return { id, owner, session: await sessionToken(SESSION_SECRET, { tenantId: id, userId: owner, role: "owner", gen: 0 }, new Date()) };
+    await people.agreement(id);
+    return { id, owner, session: await people.owner(slug, owner, r.json.api_key as string) };
   };
 
   beforeAll(async () => {
@@ -108,7 +110,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", SESSION_SECRET, ADMIN_TOKEN_SHA256, ADMIN_KEYS: await people.adminKeys, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
@@ -183,7 +185,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   it("sets up the approval passkey of the signed-in person", async () => {
     const start = await req("POST", "/v1/engine/passkey/start", { key: A.session });
     expect(start.status, JSON.stringify(start.json)).toBe(200);
-    expect(start.json).toMatchObject({ rp: { id: RP, name: "Purser" }, user: { id: A.owner, name: "Owner", displayName: "Owner" }, exclude: [] });
+    expect(start.json).toMatchObject({ rp: { id: RP, name: "Purser" }, user: { id: expect.stringMatching(/^[\w-]{22}$/) as string, name: "Owner", displayName: "Owner" }, exclude: [] });
     const done = await req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
     expect(done.status, JSON.stringify(done.json)).toBe(200);
     // The company's first approval key: nothing more is asked, and it does not cool off (review finding 2).
@@ -348,10 +350,13 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     it("turns the engine routes on only with the ENGINE binding and ENGINE_MODE test_money", async () => {
       const { default: worker } = await import("../cloud/src/worker.js");
       const base = { DB: globalThis.__cloudD1!.next() as D1Like, DOCS: globalThis.__cloudR2 as R2Like, SESSION_SECRET, ADMIN_TOKEN_SHA256, RP_ID: RP, ORIGIN };
-      const made = await worker.fetch(new Request(`${ORIGIN}/v1/admin/tenants`, { method: "POST", headers: { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ slug: "switch", name: "Switch test company", owner: { display_name: "Owner" } }) }), base);
+      const ask = async (method: string, path: string, o: { key?: string; body?: unknown } = {}) => {
+        const r = await worker.fetch(new Request(`${ORIGIN}${path}`, { method, headers: { ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), "content-type": "application/json" }, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), base);
+        return { status: r.status, json: (await r.json()) as Record<string, unknown> };
+      };
+      const made = await ask("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug: "switch", name: "Switch test company", owner: { display_name: "Owner" } } });
       expect(made.status).toBe(201);
-      const t = (await made.json()) as { tenant: { id: string }; owner: { id: string } };
-      const session = await sessionToken(SESSION_SECRET, { tenantId: t.tenant.id, userId: t.owner.id, role: "owner", gen: 0 }, new Date());
+      const session = await workerdPeople(ask).owner("switch", (made.json.owner as { id: string }).id, made.json.api_key as string);
       const engine = (b: Record<string, unknown>) => worker.fetch(new Request(`${ORIGIN}/v1/engine`, { headers: { authorization: `Bearer ${session}` } }), { ...base, ...b });
       expect((await engine({})).status).toBe(404);
       expect((await engine({ ENGINE })).status).toBe(404);
@@ -361,7 +366,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
       const on = await engine({ ENGINE, ENGINE_MODE: "test_money" });
       expect(on.status).toBe(200);
       expect(await on.json()).toMatchObject({ mode: "test_money" });
-      expect(asked).toEqual([`${t.tenant.id} ${t.tenant.id} status`]);
+      expect(asked).toEqual([`${(made.json.tenant as { id: string }).id} ${(made.json.tenant as { id: string }).id} status`]);
     });
   });
 });

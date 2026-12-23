@@ -39,7 +39,7 @@ describe("N1: public /try starts count per IPv6 /64 and per /48, an IPv4 address
       expect(rows.length).toBeGreaterThan(0);
       for (const r of rows) expect(r.bucket).toMatch(/^trystart-48:[0-9a-f]{64}$/);
     } finally { t.close(); }
-  });
+  }, 30_000); // six real starts of a practice company: about 4 s alone, more on a busy runner
 
   it("has a default of 20 and a ceiling of 200", async () => {
     const { NUMBERS } = await import("../cloud/src/try/switches.js");

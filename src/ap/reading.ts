@@ -5,12 +5,15 @@
 // missing. A model's reading is used only when its invoice number, total and IBAN are in the document itself and agree
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
+import { bicIn } from "./bic.js";
+import { referenceIn } from "./paymentRef.js";
 import { z } from "zod";
 import { namesACompany, skeleton } from "../policy/fraudCore.js";
 import { asksToPay, isInformation } from "../policy/multilingual.js";
 import { plainDigits, plainNumerals } from "../policy/numerals.js";
 import { oneEncoding } from "../policy/scripts.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { creditNumbers } from "./creditNo.js";
 
 export interface ApReading {
   vendor: string;
@@ -89,6 +92,12 @@ function ymd(y: number, m: number, d: number): string {
   if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2999)) return "";
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCMonth() === m - 1 ? `${y}-${pad(m)}-${pad(d)}` : "";
+}
+
+/** Whether a date is a real calendar date written YYYY-MM-DD ("2026-02-30", "2 November 2026" and "" are not). */
+export function realDate(s: string | null | undefined): s is string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s ?? "");
+  return !!m && ymd(Number(m[1]), Number(m[2]), Number(m[3])) === s;
 }
 
 /** A written date as YYYY-MM-DD, or "": ISO, day-month-year with - . or /, or with the month in words. */
@@ -469,6 +478,7 @@ function ibanIn(text: string): string {
 }
 
 export { IBAN_LENGTHS, ibanValid };
+export { creditedInvoiceNo } from "./creditNo.js";
 
 /** An account without an IBAN (US, China, UK), its routing code, and the bank's country. */
 function accountOf(text: string, iban: string, bic: string): Pick<ApReading, "account_number" | "routing_type" | "routing_value" | "bank_country"> {
@@ -507,7 +517,9 @@ export function parseApFallback(text: string): ApReading {
   // A number is read only when it ends where the word ends: "ВTX-2026-21" (a Cyrillic В) or "BTX-2026-2１" is not read
   // as part of itself; such a number is left empty for a person (red team round 2). 20 Nov (after the held-out eval v12:
   // "TŁ-2026-0151" was not read): Latin letters with marks (Ł, Ș, Ç) are a number's letters too, other alphabets' are not.
-  const invoiceNo =
+  // 22 Dec 2026 (the pilot walk): a credit note's own number, never the one of the invoice it credits (creditNo.ts).
+  const credit = creditNumbers(text);
+  const invoiceNo = credit ? credit.own :
     firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuurnummer|factuurnr\.?|rechnungsnummer|rechnungs-?nr\.?|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
@@ -516,12 +528,12 @@ export function parseApFallback(text: string): ApReading {
   const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
-  const reference = firstMatch(text, /^\s*(?:payment\s+reference|zahlungsreferenz|betalingskenmerk|verwendungszweck)\b\s*:\s*(\S+)/im) ||
-    firstMatch(text, /^\s*(?:reference|ref|kenmerk)\b\.?\s*:\s*(\S+)/im);
+  // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).
+  const reference = referenceIn(text);
   // 19 Nov (after eval v7): the bank's lines as a bank reads them, in any script's digits, without invisible characters.
   const bankText = plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
   const iban = ibanIn(bankText);
-  const bic = firstMatch(bankText, /\b(?:BIC|SWIFT(?:\/BIC)?(?:\s+code)?)\s*:?\s*([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/).toUpperCase();
+  const bic = bicIn(bankText);
   return {
     vendor: cleanText(vendorLine(ls)),
     vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:-nummer|\s*nr\.?|-id)?|USt-?IdNr\.?|UID)\s*:?\s*([A-Z]{2}[A-Z0-9]{8,12})\b/).toUpperCase(),
@@ -628,9 +640,12 @@ const toCentsPlain = (amount: string) => Number(amount.replace(".", ""));
 
 /**
  * Why a model's reading is not used, or null. Its invoice number, total and IBAN must be written in the document, and
- * where the document's own lines give one, the same.
+ * where the document's own lines give one, the same. A date it gives is a real calendar date (22 Dec 2026, money-path
+ * review: "2 November 2026" as a date put every duplicate window out of reach); it is not held to the parser's date here,
+ * the windows are measured from both (src/ap/checkerCore.ts codeFindings).
  */
 export function readingCheck(r: ApReading, text: string): string | null {
+  for (const k of ["issue_date", "due_date"] as const) if (r[k] && !realDate(r[k])) return `the ${k.replace("_", " ")} ${JSON.stringify(cleanText(r[k], 40))} is not a calendar date written YYYY-MM-DD`;
   if (!MONEY.test(r.total)) return `the total ${JSON.stringify(r.total)} is not a plain amount with two decimals`;
   // The supplier's name too: one the document does not carry is never taken from a model (red team round 3).
   if (!nameInDocument(r.vendor, text)) return `the supplier's name ${JSON.stringify(cleanText(r.vendor, 60))} is not in the document`;

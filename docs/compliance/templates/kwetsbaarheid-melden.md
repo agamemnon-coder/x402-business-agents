@@ -6,7 +6,7 @@
 
 **Hoe u een kwetsbaarheid in Purser meldt, de regels die u volgt, wat wij beloven (antwoord binnen 3 werkdagen, geen juridische stappen als u de regels volgt, vermelding), volgens de leidraad Coordinated Vulnerability Disclosure van het NCSC.**
 
-[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-475569?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-16a34a?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-responsible_disclosure-5996f9?style=flat-square&labelColor=1f2937)](responsible-disclosure.md)
+[![Sjabloon, geen juridisch advies](https://img.shields.io/badge/sjabloon-geen_juridisch_advies-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Reviewed by counsel: no](https://img.shields.io/badge/reviewed_by_counsel-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Gepubliceerd: altijd](https://img.shields.io/badge/gepubliceerd-altijd-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![English](https://img.shields.io/badge/English-responsible_disclosure-007f78?style=flat-square&labelColor=0b1c2c)](responsible-disclosure.md)
 
 </div>
 
@@ -44,7 +44,7 @@ alleen met testgeld: er staat geen echt geld op het spel, maar de beveiliging mo
 - De code in de openbare repository en de pakketten die daaruit worden gepubliceerd.
 
 Valt er niet onder: de systemen van onze partners en aanbieders (Airwallex, Alta, Anthropic, Cloudflare, GitHub en de
-anderen op onze pagina [subprocessors](https://purseragent.com/subprocessors)): meld daar. Ook niet: bevindingen
+anderen op onze pagina met [subverwerkers](https://purseragent.com/subprocessors)): meld daar. Ook niet: bevindingen
 waarvoor het apparaat, account of de passkey van een ander nodig is.
 
 ## 4. De regels
@@ -56,10 +56,10 @@ Bij uw onderzoek:
    verkregen gegevens zodra u heeft gemeld;
 3. gebruikt u alleen uw eigen accounts en testondernemingen, en nooit een echt betaalmiddel, een echte bankrekening of
    een echte sleutel;
-4. voert u geen denial-of-serviceaanvallen, belastingtests, brute-forceaanvallen of geautomatiseerde scans uit die
+4. voert u geen denial-of-serviceaanvallen, stresstests, brute-forceaanvallen of geautomatiseerde scans uit die
    sneller gaan dan een mens die bladert;
 5. gebruikt u geen social engineering, phishing of fysieke aanvallen, en installeert u geen malware of achterdeur;
-6. deelt u de zwakke plek niet met anderen totdat zij is opgelost en wij de openbaarmaking hebben afgesproken.
+6. deelt u de zwakke plek niet met anderen totdat zij is opgelost en u met ons heeft afgesproken wanneer zij openbaar wordt.
 
 ## 5. Wat wij beloven
 
@@ -75,11 +75,11 @@ Bij uw onderzoek:
    in de advisory, tenzij u liever niet genoemd wordt.
 6. Wij bieden geen beloning: dit is een meldregeling, geen bug bounty.
 
-## 6. Wat dit niet kan beloven
+## 6. Wat wij niet kunnen beloven
 
 Wij kunnen anderen niet binden. Onze belofte geldt niet voor de systemen van onze partners of aanbieders, en het
-Openbaar Ministerie beslist zelfstandig over vervolging; het volgen van dit beleid en de regels daarin is waar het naar
-kijkt.
+Openbaar Ministerie beslist zelfstandig over vervolging; het kijkt daarbij of u dit beleid en de regels daarin heeft
+gevolgd.
 
 ## See also
 

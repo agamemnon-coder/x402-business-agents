@@ -96,7 +96,7 @@ Each one fails safe: nothing is paid twice. What is still open is named in its i
   - **Purser Cloud's console.** When no answer arrives, or a gateway answers 5xx, it says "The answer to your approval did not arrive." It then reads the proposal again up to four times (1, 2 and 4 s apart) and says where the payment stands: still waiting (approving again is safe), approved, being paid, paid, stopped at the bank, expired or rejected. It never shows the browser's "Failed to fetch".
   - **A second tap.** Its `already` answer shows as a calm status with the same check, not a red refusal (`cloud/src/approvalAnswer.ts`, `cloud/src/console.ts` approve()).
   - **The phone pages.** They no longer say "Nothing was approved" on a network error. They read what the runner last synced (`/api/approvals`, `/api/snapshot`) up to five times and say the same (`src/approve/client.ts` afterNoTicket). The phone cannot see the relay's queue, so "still waiting" says that a queued signature is handled at the runner's next sync.
-  - **Integrity record.** Both pages are pinned by `docs/evidence/approval-page.json`, regenerated with `npm run approval-page-record`. The live pages match it from the next deploy.
+  - **Integrity record.** Both pages are pinned by `docs/evidence/approval-page.json`, regenerated with `npm run approval-page-record`. `npm run verify-approval-page -- <url>` compares a page someone fetches with it. For Purser Cloud's console and approval screen it takes out the values a deployment sets in the config tag (address, RP id, mail domain, trial, sign-in providers, demo company, alerts) and prints each under "set by this deployment, not compared". A key it does not know, or a value of the wrong shape, fails the page. No run against the live pages is recorded here.
   - **Proof.** `test/approval-lost-answer.test.ts` runs the real cloud and engine: the answer lost after payment, a second tap, the request never arriving, and Purser unreachable. `test/approve-client-pages.test.ts` covers the phone pages.
 - **D. Closed on the runner (2 December).** A `payout.transfer.*` webhook is matched on `request_id` as well. When it
   names a `SUBMITTING` row, it records a look-up (`transfer.adopt_requested`); the runner then reads Airwallex by that
@@ -112,6 +112,22 @@ Each one fails safe: nothing is paid twice. What is still open is named in its i
   (`src/finance/reconcile.ts`); the next follow-up records the return without a person. Nothing is sent again. Purser
   Cloud's engine runs the same comparison hourly for payouts at Airwallex `PAID` within 7 days, on its object's alarm, and
   writes the row once (`src/payouts/reconcileOpen.ts`). Proof: `test/approval-resilience-webhook-reconcile.test.ts` "E. …"; `test/cloud-engine-reconcile.test.ts` "E: …".
+- **F. Closed in Purser Cloud (22 December): the company closes while a signed payment waits.** The cancel window's alarm
+  would have paid it after the close when the approval keys were not dropped yet (the engine was away, or a legal hold
+  came right after). Whether the company is open is now asked in the cloud's database on every call of its engine, in
+  the object's alarm (before a window is paid and before anything is resumed) and at the rail right before each create
+  (`cloud/src/engine/closedCompany.ts`). A closed company's engine only drops the approval keys, wipes, and looks up
+  payouts already at Airwallex; a company whose row cannot be read is not open. Proof: `test/cloud-engine-reconcile.test.ts`
+  "a closed company's Durable Object" and `test/company-closed-engine.test.ts`.
+- **G. Closed in Purser Cloud (22 December): one failed read could end a signed payment without a word.** The alarm
+  dropped a payment whose cancel window was over before the engine had taken it in. The row now stays until the engine
+  answers and could begin (the bank's balance was read): moved on by a minute, doubling, at most hourly, until the terms
+  expire, and each failure is logged (`engine_window_not_handed_over`). One a check refused is not asked again: it is
+  shown as blocked, for a person.
+  And a read of the company's row that fails is asked again at once, up to twice, before the payment is refused at the
+  rail (`askedAgain` in `cloud/src/engine/closedCompany.ts`). Still not readable: nothing is sent, and what is said later
+  is that Purser held it, not that Airwallex refused it. Proof: `test/cloud-engine-object.test.ts` "a payment whose
+  cancel window ended …" and `test/company-closed-engine.test.ts` "one read of the company's row that fails …".
 
 ## Run it
 

@@ -65,8 +65,8 @@
       "records": [
         {
           "path": "docs/zero-trust/report.json",
-          "date": "2026-12-10",
-          "age_days": 3,
+          "date": "2026-12-22",
+          "age_days": 0,
           "fresh_days": 30,
           "stale": false
         }

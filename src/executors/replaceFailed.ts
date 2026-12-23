@@ -16,9 +16,12 @@
 // The execution guard's own checks run first, as for any execution (27 Nov, red team, runner finding 5: a replacement
 // was sent on a ledger whose audit log had been rewritten): the audit chain, the signed checkpoint, the signatures
 // behind the approval, the hub gate, the paying account and the Airwallex batch (hashFirst, beginExecution). Then every
-// hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee) and
+// hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee, a
+// canary found since, the payee on the sanctions list since) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
+import { guardHoldRefusal } from "../policy/guardHold.js";
+import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -32,11 +35,18 @@ import { recordRationale } from "../payouts/rationale.js";
 import { signedTerms, unsignedRefusal } from "../policy/approvals.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
-import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { approvalSignatureRefusal, signerStopped } from "../policy/signedApproval.js";
 import { notaryRefusal } from "../notary/guard.js";
 import { hubGateRefusal } from "../hub/gate.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
+import { invoiceRefusal } from "../policy/letGo.js";
+import { coolingRefusal } from "../policy/payeeCooling.js";
+import { canaryHoldWords } from "../policy/canary.js";
+import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
+import { secureTimes } from "../time/secureClock.js";
+import { callbackRefusal } from "../policy/callbackVerify.js";
+import { vopRefusal } from "../policy/vop.js";
 import { exclusive } from "../policy/payoutLock.js";
 import { originJson, withOrigin } from "../provenance/origin.js";
 import { floorReasonNow, holdReason as invoiceHold, payeeReason, REFUSED_AT_CREATE } from "./invoicePayment.js";
@@ -77,9 +87,18 @@ function failedSince(db: DB, row: Row): string | null {
  * Why the execution guard would not let this payment run now, or null: the same checks hashFirst and beginExecution
  * (src/policy/hashFirst.ts, src/policy/approvals.ts) make before any money moves, for a replacement too.
  */
+/** Why the payee's account takes no new money now, or null: the same three the execution guard asks (src/policy/approvals.ts). */
+function payeeRefusal(db: DB, t: Terms, now: Date): string | null {
+  const terms = t as unknown as Record<string, unknown>;
+  return coolingRefusal(db, terms, secureTimes(db, now).waiting) ?? callbackRefusal(db, terms) ?? vopRefusal(db, terms);
+}
+
 function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: Date): string | null {
   const tampered = auditChainRefusal(db);
   if (tampered) return tampered;
+  // Sentinel Guard holds this payment or froze its payee: a replacement sends money as the first send did (22 Dec).
+  const guarded = guardHoldRefusal(db, proposalId, t);
+  if (guarded) return guarded;
   const unanchored = checkpointRefusal(db, "payment", now);
   if (unanchored) return unanchored;
   // 4 Dec: each notary co-signs one payout per terms; above the first notary tier a replacement is a person's decision.
@@ -88,6 +107,10 @@ function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: 
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, created_by, status FROM proposals WHERE proposal_id = ?").get(proposalId) as Parameters<typeof hubGateRefusal>[1];
   const hub = hubGateRefusal(db, p, now);
   if (hub) return hub;
+  // 22 Dec: what the guard asks about the payee's account, asked again: a supplier's denial, a call-back that is missing
+  // or was an e-mail, the bank's no match and the cooling-off may all have come since the first send.
+  const payee = payeeRefusal(db, t, now);
+  if (payee) return payee;
   try {
     checkPayingAccount(db, t, rail as { payingAccount?: string | null }, now);
     refuseIfInAwxBatch(db, proposalId);
@@ -185,12 +208,12 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   const guard = guardRefusal(db, rail, proposalId, t, now());
   if (guard) return stop("guard", guard);
 
-  // Every hold the executor checks, then the floor on fresh balances, before anything is written.
-  const holdNow = () => (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms));
+  // The approval itself (signerStopped: a new send needs a key that still stands), the invoice it pays (rejected, or copied by another supplier's since: src/policy/letGo.ts), every hold the executor checks, then the floor on fresh balances, before anything is written.
+  const holdNow = () => invoiceRefusal(db, proposalId, { replacement: true }) ?? (kind === "supplier_payment" ? supplierHold(db, t as SupplierPaymentTerms, now()) : invoiceHold(db, t as InvoicePaymentTerms, now()) ?? payeeReason(db, t as InvoicePaymentTerms)) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now()) ?? signerStopped(db, proposalId);
   const held = holdNow();
   if (held) return stop("held", held);
   const fee = kind === "supplier_payment" ? (t as SupplierPaymentTerms).fee_reserve : (t as InvoicePaymentTerms).fee_max;
-  const written = await exclusive(async (): Promise<string | null> => {
+  const written = await exclusive(db, async (): Promise<string | null> => {
     if (kind === "invoice_payment") {
       const why = await floorReasonNow(db, rail as unknown as AirwallexRail, t as InvoicePaymentTerms);
       if (why) return why;
@@ -211,12 +234,14 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
 
   // Review of 26 Nov: the holds again right before the create, so one set during the floor's round-trip (the emergency
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.
-  const heldAtCreate = holdNow();
+  // And the submit seal (src/policy/submitSeal.ts): the signed terms, their approval and the signed payee, and the guard's
+  // hold or freeze set since (the balance reads above take time), right before the send.
+  const heldAtCreate = submitSealRefusal(db, t, sha, { statuses: ["EXECUTED", "FAILED", "EXECUTING"] }) ?? guardHoldRefusal(db, proposalId, t) ?? payeeRefusal(db, t, now()) ?? holdNow();
   if (heldAtCreate) {
     db.transaction(() => {
       db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, failure_reason = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status = 'SUBMITTING'")
         .run(HELD, `not sent: ${heldAtCreate}`.slice(0, 300), now().toISOString(), newId);
-      audit(db, "awx-executor", "transfer.held_before_create", newId, { before: "transfer", reason: heldAtCreate.slice(0, 300), proposal_id: proposalId, request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, approval_sha256: sha }, now());
+      audit(db, "awx-executor", "transfer.held_before_create", newId, { before: "transfer", reason: heldAtCreate.slice(0, 300), proposal_id: proposalId, request_id: newId, replaces: original, amount: `${t.currency} ${t.amount}`, approval_sha256: sha, ...(heldAtCreate.startsWith(`${SUBMIT_SEAL}:`) ? { code: SUBMIT_SEAL } : {}) }, now());
     })();
     return stop("held", heldAtCreate);
   }

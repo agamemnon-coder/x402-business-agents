@@ -8,11 +8,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { openDb } from "../../../src/db/open.js";
 import { decide } from "../../../src/policy/approvals.js";
+import { permitTypedApprovals } from "../../../src/policy/typedApproval.js";
 import { agentApiServer } from "../../../src/platform/mcpServer.js";
 import { agentId, executeAgentOnboard } from "../../../src/platform/externalAgents.js";
 import { FakeIssuing } from "../../../src/redteam/issuing.js";
 
-const db = openDb(":memory:");
+const db = permitTypedApprovals(openDb(":memory:")); // the approval below is given in code, as the record says
 const awx = new FakeIssuing();
 const id = agentId("acme-research");
 const server = agentApiServer(db, id, awx);

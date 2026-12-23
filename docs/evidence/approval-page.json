@@ -1,36 +1,43 @@
 {
-  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console: nonces and the deployment's origin, RP id and mail domain set to placeholders first. Check a live page: npm run verify-approval-page -- <url>.",
+  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
   "pages": [
     {
       "name": "approve",
       "path": "/approve/*",
       "served_by": "relay",
-      "sha256": "307f5c4cc1527104fa1d8cf51c1aa73c1916083d32f9bd7f93df901ec0ca05d4",
-      "csp": "default-src 'none'; script-src 'sha256-U4viRQ+4oQNIolz/yEXYDBpE4bI1YisK0yt+9DUrrFM='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "FA7A-AEDD-3916"
+      "sha256": "681b7519180426d94961b0a509d517650bf28bc14c870a21dd79a4a716f3990d",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "A5C3-E656-F503"
     },
     {
       "name": "enrol",
       "path": "/enrol",
       "served_by": "relay",
-      "sha256": "e5dc1da53bc97a62ca5f8dcdd71434f5ac6d24c241183f85fc87bdb0a43d49a5",
-      "csp": "default-src 'none'; script-src 'sha256-U4viRQ+4oQNIolz/yEXYDBpE4bI1YisK0yt+9DUrrFM='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "FEDE-EED5-F30E"
+      "sha256": "b086ea50d584f75d0c98a68e2c336c0c4892e56793006ac82adf9cc237a001e9",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "67D6-291F-7356"
     },
     {
       "name": "policy",
       "path": "/policy",
       "served_by": "relay",
-      "sha256": "6b297aa2a3bf4372a906c22578b4d61991c8ada469b42b6af078d798e46bc519",
-      "csp": "default-src 'none'; script-src 'sha256-U4viRQ+4oQNIolz/yEXYDBpE4bI1YisK0yt+9DUrrFM='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
-      "build": "2EEF-1241-8179"
+      "sha256": "4485f38065b84064f70401a5be0f552dbf22c9453526011efac93117e9a5adab",
+      "csp": "default-src 'none'; script-src 'sha256-HRnwqmzDFkVXkYnFw4g6D8WT3uvBqznmBmrV44Fi+Jo='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default",
+      "build": "C57E-C085-EDE6"
     },
     {
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "f0a3d365639d449c524435a3bcfb23e4d5742f6269d7320dded2e645c6b5f4b3",
+      "sha256": "a619da043581e0c2fb7e20c7ea20a9d0c14383026552ebf4f3a0b1589e2ba597",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
+    },
+    {
+      "name": "cloud-approve",
+      "path": "/approve/*",
+      "served_by": "cloud",
+      "sha256": "9361859d36c36e982d56ece64db40730a583e4171c73ed4dddbac16685a45b16",
+      "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]
 }

@@ -27,6 +27,6 @@ describe("the live site check's rules", () => {
   it("covers the home page, the demo in both forms, the proof pages, the partners' pages, /security, /health and the logo", () => {
     const paths = SITE_CHECK_PAGES.map((p) => p.path);
     // /security since 4 Dec 2026 (owner: the security page on the site, the Purser logo turning into a shield).
-    for (const p of ["/", "/try", "/try?present=1&phone=0", "/proof", "/verify", "/airwallex", "/alta", "/visa", "/books", "/claude", "/security", "/health", "/assets/logo-airwallex.png"]) expect(paths).toContain(p);
+    for (const p of ["/", "/try/full", "/try/full?present=1&phone=0", "/proof", "/verify", "/airwallex", "/alta", "/visa", "/books", "/claude", "/security", "/health", "/assets/logo-airwallex.png"]) expect(paths).toContain(p);
   });
 });

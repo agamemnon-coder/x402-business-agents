@@ -28,6 +28,8 @@ import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
+/** Why a confirmation reached nobody when the company had set no channel at the time (./app.ts confirmationVerdict); the held payment keeps it as its reason. */
+export const NO_ALERT_TARGET = "the company has no alert target";
 export const ALERT_CHANNELS = ["whatsapp", "email", "slack", "teams", "ntfy", "webhook"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 /** Channels with a target a person enters (the webhook is the company's one signed webhook, set under Webhooks). */
@@ -208,6 +210,14 @@ export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof Ne
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_added", actor: by, detail_json: JSON.stringify({ target: id, channel: t.channel, to: maskTarget(t.channel, target), active_from: activeFrom }) })]);
   logEvent("info", "alert.target_added", { tenant: tenantId, channel: t.channel, to: maskTarget(t.channel, target) });
   return { id, channel: t.channel, target: maskTarget(t.channel, target), active_from: activeFrom };
+}
+
+/**
+ * Whether a company never chose who hears about its payments: no target of its own was ever removed. A new company starts
+ * this way, which is not a protection that failed (its Security centre asks for a channel); after a removal it is one.
+ */
+export async function noChannelYet(sql: Sql, tenantId: string): Promise<boolean> {
+  return !(await new TenantDb(sql, tenantId).select("security_events", { kind: "alert.target_removed" }, { limit: 1 })).length;
 }
 
 /** Removes a target; answers it opened (null when it does not open) for the caller to tell it it was removed. */

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CliResult } from "../src/metal/agentCli.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 type Cred = { agent: string; path: string; hash: string; reference: string; principal: string };
 type State = { boundBlock: bigint; revoked: boolean; spent: bigint };
@@ -117,7 +118,7 @@ beforeEach(() => {
   h.chain = new Map();
   h.cli = [];
   h.failReplaceOf = null;
-  db = openDb(":memory:");
+  db = permitTypedApprovals(openDb(":memory:"));
   T0 = cred("treasury", "v0", { boundBlock: 10n, spent: units(100) });
   T1 = cred("treasury", "v1");
   S0 = cred("sourcing", "v0", { boundBlock: 10n, spent: units(300) });

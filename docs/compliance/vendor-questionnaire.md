@@ -6,7 +6,7 @@
 
 **Answers in the shape of a CAIQ-Lite style questionnaire, each built only from a document in this repository and linked to it, with the gaps said plainly: no SOC 2 report, no ISO 27001 certificate, no penetration test.**
 
-[![Self-assessed](https://img.shields.io/badge/answers-self--assessed-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![SOC 2: none](https://img.shields.io/badge/SOC_2-none-f43f5e?style=flat-square&labelColor=1f2937)](#governance-and-assurance)&nbsp;[![Pentest: none](https://img.shields.io/badge/pentest-none-f43f5e?style=flat-square&labelColor=1f2937)](#governance-and-assurance)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+[![Self-assessed](https://img.shields.io/badge/answers-self--assessed-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![SOC 2: none](https://img.shields.io/badge/SOC_2-none-46596a?style=flat-square&labelColor=0b1c2c)](#governance-and-assurance)&nbsp;[![Pentest: none](https://img.shields.io/badge/pentest-none-46596a?style=flat-square&labelColor=0b1c2c)](#governance-and-assurance)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](../go-live.md)
 
 [Company](#the-company) · [Assurance](#governance-and-assurance) · [Data](#data-protection-and-privacy) · [Access](#identity-and-access) · [Crypto](#cryptography-and-keys) · [Operations](#operations-and-resilience) · [Development](#secure-development) · [Suppliers](#suppliers) · [AI](#ai)
 
@@ -29,7 +29,7 @@
 | Question | Answer | Evidence |
 |---|---|---|
 | Who provides the service? | Purser's maintainer, a private person in the Netherlands. **No company is registered yet** | [/privacy](../../src/redesign/privacy.ts), [instructions-for-use.md](instructions-for-use.md#1-the-provider) |
-| Is the service in production? | **No.** A public test preview with made-up companies; a private console preview; test money only, no customer | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
+| Is the service in production? | **No.** Purser Cloud runs at app.purseragent.com for pilots, on test money, with no real-money rail; a public demo at `/try` with made-up companies. No customer uses it yet | [go-live.md](../go-live.md), [cloud.md](../cloud.md) |
 | Staff with access to customer data | One person, the maintainer; no deputy | [incident-response.md](incident-response.md#roles), [templates/dpa.md](templates/dpa.md#4-confidentiality) |
 
 ## Governance and assurance
@@ -47,8 +47,8 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Where is customer data stored? | D1 placed in western Europe; documents in R2 in the EU jurisdiction; each company's engine in the EU since 30 November; Durable Objects made before, and logs, not pinned | [where-data-is-processed.md](../privacy/where-data-is-processed.md) |
-| Transfers outside the EEA? | Yes: Anthropic, Resend and Twilio process in the United States. **No safeguard recorded yet** (no DPF check, no SCCs) | [transfers.md](transfers.md), [templates/tia.md](templates/tia.md) |
+| Where is customer data stored? | In a D1 database created in the EU jurisdiction, the documents too (there is no R2 bucket yet); each company's engine in the EU since 30 November; Durable Objects made before, and logs, not pinned | [where-data-is-processed.md](../privacy/where-data-is-processed.md) |
+| Transfers outside the EEA? | Yes: Anthropic, Resend and Twilio process in the United States. What their own terms name is recorded, read on 22 December 2026 (Anthropic: SCCs; Resend and Twilio: listed under the DPF). **Not confirmed for Purser's accounts, and no lawyer has read it** | [transfers.md](transfers.md), [templates/tia-anthropic.md](templates/tia-anthropic.md) |
 | Data processing agreement? | A template exists; **signed with nobody** | [templates/dpa.md](templates/dpa.md) |
 | Subprocessor list | Yes, generated from the register, with contracting entity and country where recorded | [third-parties.md](third-parties.md) |
 | Record of processing, DPIA | Yes, drafts | [gdpr.md](gdpr.md), [dpia-purser-cloud.md](dpia-purser-cloud.md) |
@@ -61,17 +61,17 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Customer sign-in | Passkeys (no passwords); optional Google, Microsoft, Apple sign-in | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
+| Customer sign-in | Passkeys (no passwords); optional sign-in with Google, Microsoft, GitHub or Apple, to read only | [cloud.md](../cloud.md), [roles.md](../security/roles.md) |
 | MFA for payment approval | A passkey signature over the hash of the exact terms (possession, unlocked by biometrics or PIN on the device) | [psd2-sca.md](psd2-sca.md), [phone-approval.md](../phone-approval.md) |
 | Role-based access | Owner, CFO, accountant, viewer; scoped API keys; step-up for sensitive changes | [roles.md](../security/roles.md) |
-| Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins | [cloud.md](../cloud.md) |
+| Operator (admin) access | One platform admin token (stored as its SHA-256); owner recovery needs two platform admins, and there is one today, so no recovery can be made yet | [cloud.md](../cloud.md) |
 
 ## Cryptography and keys
 
 | Question | Answer | Evidence |
 |---|---|---|
 | Encryption in transit | TLS (Cloudflare) | [docs/security.md](../security.md#security-headers-and-rate-limits-checked-2-november) |
-| Encryption at rest | At the storage layer, what Cloudflare provides (not documented or verified in this repository); in addition, OAuth tokens, the webhook secret, alert targets and chat hooks sealed with AES-256-GCM under a Worker secret | [data-inventory.md](../privacy/data-inventory.md#secrets-at-rest-in-purser-cloud) |
+| Encryption at rest | At the storage layer, what Cloudflare provides (not documented or verified in this repository); in addition, with AES-256-GCM under a data key per company (wrapped by a Worker secret, or the company's own KMS key): OAuth tokens, the webhook secret, alert targets and chat hooks, and since 22 December the invoice files, received mail, the archive and exports. Not the searched bookkeeping columns. Not end-to-end: the service opens the files to do its work | [data-inventory.md](../privacy/data-inventory.md#a-companys-data-at-rest-in-purser-cloud-what-purser-encrypts) |
 | Key management | Documented: generation, storage, rotation, compromise, destruction | [key-management.md](../security/key-management.md) |
 | Customer-managed keys | **No** | — |
 
@@ -79,7 +79,7 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); **R2 documents are not backed up**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
+| Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); the documents are in the same D1 database, with **no second copy elsewhere**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
 | RTO / RPO | Targets only: 4 hours / 1 hour; not measured | [ops/backup-and-restore.md](../ops/backup-and-restore.md#targets) |
 | Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`); no monitor set up yet | [ops/slo.md](../ops/slo.md) |
 | Incident response | Documented classes, runbook, communication plan, breach register; never exercised on a real incident | [incident-response.md](incident-response.md), [docs/runbook.md](../runbook.md) |

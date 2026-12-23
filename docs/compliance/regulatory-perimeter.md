@@ -6,7 +6,7 @@
 
 **Every rule that could reach Purser as it stands on 21 December 2026, whether it applies now and why, what Purser does today with the file or test that shows it, the gap, the owner's action with its deadline, and the questions only a lawyer can answer.**
 
-[![Applies now: 6 rules](https://img.shields.io/badge/applies_now-6_rules-f43f5e?style=flat-square&labelColor=1f2937)](#the-perimeter)&nbsp;[![Counsel points: 14](https://img.shields.io/badge/counsel_points-14-f59e0b?style=flat-square&labelColor=1f2937)](#counsel-points)&nbsp;[![Licence: none held](https://img.shields.io/badge/licence-none_held-475569?style=flat-square&labelColor=1f2937)](#who-purser-is)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-0ea5e9?style=flat-square&labelColor=1f2937)](#who-purser-is)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)
+[![Applies now: 6 rules](https://img.shields.io/badge/applies_now-6_rules-46596a?style=flat-square&labelColor=0b1c2c)](#the-perimeter)&nbsp;[![Counsel points: 14](https://img.shields.io/badge/counsel_points-14-46596a?style=flat-square&labelColor=0b1c2c)](#counsel-points)&nbsp;[![Licence: none held](https://img.shields.io/badge/licence-none_held-46596a?style=flat-square&labelColor=0b1c2c)](#who-purser-is)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#who-purser-is)&nbsp;[![Review by 2027-03-21](https://img.shields.io/badge/review_by-2027--03--21-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Who Purser is](#who-purser-is) · [The perimeter](#the-perimeter) · [Applies now](#what-applies-now) · [Owner actions](#owner-actions-with-deadlines) · [Counsel points](#counsel-points) · [eIDAS, invoices, retention](#eidas-e-invoicing-and-retention) · [Accessibility](#european-accessibility-act-and-the-wcag-check) · [Entity and insurance](#entity-and-insurance) · [Sources](#sources)
 
@@ -85,6 +85,16 @@ company, a balance customers can spend, stablecoins off testnet, a financial-ent
 | **10 July 2027** | Check again whether anything Purser does by then makes it an obliged entity under the AMLR | 4 |
 | **11 December 2027** | CRA product rules: conformity assessment, technical documentation and CE marking for anything placed on the market from then | 10 |
 | **Before 1 July 2030** | E-invoicing in EN 16931 for Purser's own invoices and for what Purser Cloud sends | 15 |
+
+### Tasks without a date
+
+Nobody but the owner can do these, and other work waits for them. No date is set because no rule sets one. Today in the
+company desk names each until its day is written in *Done on*.
+
+| Task | What waits for it | Start here | Done on |
+|---|---|---|---|
+| Texts to the lawyer | No real invoice may go into a pilot before the agreement and the data agreement are read | [pilot-agreement.md](templates/pilot-agreement.md), [pilotovereenkomst.md](templates/pilotovereenkomst.md), [dpa.md](templates/dpa.md); ask for one sentence more: that the EU rules on switching cloud services do not apply to this test version | *none yet* |
+| Free question to DNB and AFM | Which way of paying can start first with real money | [innovationhub.md](innovationhub.md), a page to read and send | *none yet* |
 
 ## Counsel points
 

@@ -38,6 +38,8 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { scriptedCoder } from "./fakes/coderClient.js";
 import { US } from "./fakes/fxInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
+import { approveHere } from "./support/signedApproval.js";
+import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
@@ -119,7 +121,7 @@ async function world(o: { gate?: AloneGate; coder?: boolean; file?: boolean; now
   const root = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "autopilot-"));
   roots.push(root);
   const dbPath = join(root, "ledger.sqlite");
-  const db = openDb(o.file ? dbPath : ":memory:");
+  const db = o.file ? openDb(dbPath) : permitTypedApprovals(openDb(":memory:"));
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");
@@ -142,10 +144,10 @@ function personChecksSuppliers(db: DB, only?: string[]): void {
   for (const a of open.filter((x) => !only || only.includes(x.vendor))) recordPayeeAddVerification(db, a.add_id, { by: "the CFO", how: HOW, actor: "human", address: ADDRESS });
 }
 
-/** The CFO approves every proposal waiting (in the runner a passkey; here the typed prefix, as the payables tests do). */
+/** The CFO approves every proposal waiting (with a passkey on a ledger file; by the typed prefix where this test permitted it, in memory). */
 function cfoApproves(db: DB): string[] {
   const waiting = db.prepare("SELECT proposal_id, terms_sha256 FROM proposals WHERE status = 'PENDING_APPROVAL' ORDER BY proposal_id").all() as { proposal_id: string; terms_sha256: string }[];
-  for (const p of waiting) decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" });
+  for (const p of waiting) approveHere(db, p.proposal_id, new Date());
   return waiting.map((p) => p.proposal_id);
 }
 
@@ -520,7 +522,8 @@ describe("after the review: stops, failures and the runner's own work", () => {
     expect(creates.length).toBeLessThanOrEqual(1);
     expect(w.awx.transfers).toEqual([]);
     const props = w.db.prepare("SELECT status FROM proposals WHERE kind IN ('invoice_payment', 'supplier_payment') ORDER BY created_at, proposal_id").all() as { status: string }[];
-    expect(props.map((p) => p.status)).toEqual(["FAILED", "PENDING_APPROVAL"]);
+    // The failed one is closed when its invoice is given back (22 Dec, finding 18): its signature runs nothing any more.
+    expect(props.map((p) => p.status)).toEqual(["NEEDS_REAPPROVAL", "PENDING_APPROVAL"]);
     expect(apInvoices(w.db)[0]!.status).toBe("waiting_cfo");
     // A second drain changes nothing: it waits for the CFO.
     expect((await drain(w.db, w.deps)).moved).toBe(0);

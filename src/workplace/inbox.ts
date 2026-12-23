@@ -9,6 +9,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ingestDocument, MAX_DOCUMENT_BYTES, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { isPdf } from "../ap/pdfText.js";
+import { attachedDebit } from "../policy/directDebit.js";
 import { clean } from "./http.js";
 import { looksLikeUbl, MAX_UBL_BYTES, readUbl } from "./ubl.js";
 
@@ -24,6 +25,8 @@ export interface FetchedFile {
   bytes: Uint8Array;
   /** Sender, subject, folder: kept with the document as the inbox keeps an e-mail's. */
   meta: Record<string, string>;
+  /** What the message itself says, as text: read for the words that say the supplier collects the bill and the numbers it prints, and not kept itself. */
+  said?: string;
 }
 
 /** A file an integration saw and did not fetch (too large, not an invoice type), with the reason. */
@@ -49,9 +52,14 @@ const isImage = (b: Uint8Array) => (b[0] === 0xff && b[1] === 0xd8) || (b[0] ===
 /** Each file into the inbox, one at a time; one refusal never stops the others. */
 export async function deliverToInbox(db: DB, deps: InboxDeps, files: FetchedFile[]): Promise<Delivery[]> {
   const out: Delivery[] = [];
+  // An e-invoice that came beside the PDF in the same message, by its message: UBL or CII.
+  const beside = (f: FetchedFile) => (f.provider === "gmail" || f.provider === "outlook" ? attachedDebit(files.filter((x) => x.provider === f.provider && x.ref === f.ref)) : null);
   for (const f of files) {
     const filename = clean(f.filename, 200) || "document";
     const meta: Record<string, string> = { ...Object.fromEntries(Object.entries(f.meta).map(([k, v]) => [k, clean(v, 200)])), via: f.provider, ref: clean(f.ref, 200) };
+    // The message's own words, and its e-invoice's code: a bill the supplier collects itself is held (src/ap/inbox.ts).
+    const code = beside(f);
+    const mail = [f.meta.from, f.meta.subject, f.said].filter(Boolean).join("\n\n");
     const refuse = (reason: string) => {
       audit(db, "system", "workplace.file_refused", null, { via: f.provider, ref: meta.ref!, filename, reason: reason.slice(0, 300) });
       out.push({ ref: f.ref, filename, outcome: "refused", reason });
@@ -61,13 +69,13 @@ export async function deliverToInbox(db: DB, deps: InboxDeps, files: FetchedFile
         if (f.bytes.length > MAX_DOCUMENT_BYTES) { refuse(`${filename} is larger than ${MAX_DOCUMENT_BYTES} bytes; nothing was filed`); continue; }
         // Never named as an e-mail: the inbox opens a name ending .eml as one, and this is a PDF or a photo.
         const name = filename.replace(/\.eml$/i, ".bin");
-        const result = await ingestDocument(db, deps, { bytes: Buffer.from(f.bytes), filename: name, mime: isPdf(f.bytes) ? "application/pdf" : isImage(f.bytes) && f.bytes[0] === 0xff ? "image/jpeg" : "image/png", source: sourceOf(f.provider), meta });
+        const result = await ingestDocument(db, deps, { bytes: Buffer.from(f.bytes), filename: name, mime: isPdf(f.bytes) ? "application/pdf" : isImage(f.bytes) && f.bytes[0] === 0xff ? "image/jpeg" : "image/png", source: sourceOf(f.provider), meta, mail, message: `${f.provider}:${f.ref}`, ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}) });
         out.push({ ref: f.ref, filename, outcome: "filed", result });
       } else if (looksLikeUbl(f.bytes)) {
         const ubl = readUbl(f.bytes);
         if (!ubl.pdf) { refuse(`${filename} is a UBL ${ubl.kind} with no PDF embedded; Purser reads invoices from their PDF, so a person files it`); continue; }
         const ublMeta = { ...meta, ubl_file: filename, ubl_kind: ubl.kind, ubl_id: ubl.id, ubl_supplier: ubl.supplier, ubl_payable: `${ubl.currency} ${ubl.payable}`.trim(), ubl_note: "as the UBL states it; the PDF is what is read and checked" };
-        const result = await ingestDocument(db, deps, { bytes: Buffer.from(ubl.pdf.bytes), filename: ubl.pdf.filename, mime: "application/pdf", source: sourceOf(f.provider), meta: ublMeta });
+        const result = await ingestDocument(db, deps, { bytes: Buffer.from(ubl.pdf.bytes), filename: ubl.pdf.filename, mime: "application/pdf", source: sourceOf(f.provider), meta: ublMeta, mail, message: `${f.provider}:${f.ref}`, ...(ubl.collects ? { collects: { from: "einvoice" as const, says: ubl.collects } } : {}) });
         out.push({ ref: f.ref, filename, outcome: "filed", result });
       } else {
         refuse(`${filename} is not a PDF, a UBL invoice or a photo of an invoice; nothing was filed`);

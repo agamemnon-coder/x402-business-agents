@@ -1,8 +1,7 @@
-// The site's footer navigation (21 Dec 2026, the owner: "a much richer footer, full with everything"): one multi-column
-// list of every public page, the same on each page built by src/redesign/ui.ts `footer`. Only addresses the site serves
-// (test/footer-nav.test.ts asks the Worker's router for each one and wants a 200), absolute so they work at any depth.
-// Purser Cloud and the repository are the only links off the site. Not /watch: the replay stays out of every
-// navigation (src/config/film.ts WATCH_IN_MENU, test/watch-out-of-menu.test.ts); the hands-on demo is "Try it". The binding legal pages (/terms, /dpa,
+// The site's footer navigation: one quiet multi-column list of every public page, the same on each page built by
+// src/redesign/ui.ts `footer`. Only addresses the site serves (test/footer-nav.test.ts asks the Worker's router for each
+// one and wants a 200), absolute so they work at any depth. Not /watch: the replay stays out of every navigation
+// (src/config/film.ts WATCH_IN_MENU). The binding legal pages (/terms, /dpa,
 // /pilot-agreement, /service-levels, /nl/voorwaarden) are not listed here: they are served only once the Worker has
 // PURSER_LEGAL_ENTITY, and then the Worker fills them into the Legal column's region (src/lib/legalEntity.ts
 // "footlegal"). The public policies (acceptable use, responsible disclosure, cookies) are listed always (21 Dec 2026).
@@ -16,33 +15,59 @@ export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents
 export interface FooterColumn { id: string; title: string; links: readonly [href: string, label: string][] }
 
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
-  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], ["/try", "Try it"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
-  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
-  { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/partners/airwallex", "For Airwallex"]] },
-  { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
+  { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
+  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
+  { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
+  { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
   { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
-  { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Contact"]] },
+  { id: "company", title: "Company", links: [["/press", "Press"], ["/pilot", "Try your invoices"], ["/pilot-scope", "Pilot scope"], ["/business#pilot", "Book a pilot"]] },
 ];
+
+/**
+ * The same list in Dutch, for a page with a Dutch version (22 Dec 2026, /pilot): the titles by column, the labels by
+ * address. A name stays a name and is not listed; test/footer-nav.test.ts wants every other label here.
+ */
+const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
+export const FOOTER_NL: Readonly<Record<string, string>> = {
+  "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
+  "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
+  "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
+  "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",
+};
+export type FooterLang = "en" | "nl";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The columns as one <nav>; the Legal column ends with the region the Worker fills with /terms and /dpa once they are live. */
-export function footerNavHtml(): string {
-  const a = ([href, label]: readonly [string, string]) => {
+export function footerNavHtml(lang: FooterLang = "en"): string {
+  const nl = lang === "nl";
+  const a = ([href, english]: readonly [string, string]) => {
+    const label = (nl && FOOTER_NL[href]) || english;
     const out = /^https?:/.test(href);
     return `<li><a class="flink" href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
   };
-  return `<nav class="fnav" aria-label="Footer">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc(c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
+  return `<nav class="fnav" aria-label="${nl ? "Voettekst" : "Footer"}">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc((nl && NL_TITLES[c.id]) || c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
 }
 
-/** The footer navigation's style: columns that wrap to two on a phone (360 px), the page's own colour tokens in both themes. */
-export const FOOTER_NAV_CSS = `footer.foot .fnav { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 20px 24px; padding: 22px 0 10px; margin: 8px 0 4px; border-top: 1px solid var(--border); }
+/** The footer's style: one quiet row, the full list of pages and "What's real?" folded, the page's own tokens in both themes. */
+export const FOOTER_NAV_CSS = `footer.foot { padding: 34px 0 46px; color: var(--muted); font-size: 15px; }
+footer.foot .wrap { display: grid; gap: 4px; }
+footer.foot a { color: inherit; text-decoration: none; }
+footer.foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.tnote { margin-top: 40px; margin-bottom: 40px; color: var(--muted); font-size: 14px; }
+footer.foot .frow, footer.foot .fbottom { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; }
+footer.foot .frow > :first-child { margin-right: auto; }
+footer.foot .frow > *, footer.foot .fbottom > * { display: inline-flex; align-items: center; min-height: 44px; }
+footer.foot .fnav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 28px 24px; padding: 12px 0 24px; }
 footer.foot .fcol { min-width: 0; }
-footer.foot .fh { margin: 0 0 6px; font-size: 13px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+:root footer.foot .fh { margin: 0 0 4px; font-size: 15px; line-height: 1.5; letter-spacing: 0; font-stretch: 100%; color: var(--text); }
 footer.foot .fnav ul { list-style: none; margin: 0; padding: 0; display: grid; }
-footer.foot .fnav a.flink { min-height: 36px; overflow-wrap: anywhere; }
-footer.foot .fnav a.flink:hover { color: var(--text); }
-footer.foot .fbottom { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; padding-top: 6px; border-top: 1px solid var(--border); }
-footer.foot .fbottom > span { display: inline-flex; align-items: center; min-height: 40px; }
-@media (max-width: 400px) { footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; } }
-@media (max-width: 430px) { footer.foot .fnav a.flink { min-height: 44px; } }`;
+footer.foot .fnav a.flink { display: inline-flex; align-items: center; min-height: 34px; overflow-wrap: anywhere; }
+footer.foot code { font-size: 14px; margin-left: .35em; }
+details.real > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; list-style: none; color: var(--text); }
+details.real > summary::-webkit-details-marker { display: none; }
+details.real > summary::after { content: ""; width: 7px; height: 7px; margin-left: 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+details.real[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+details.real .pop { margin: 4px 0 16px; max-width: 72ch; }
+details.real .pop ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+@media (max-width: 820px) { footer.foot .frow > :first-child { flex-basis: 100%; } footer.foot .fnav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } footer.foot .fnav a.flink { min-height: 44px; } }`;

@@ -49,15 +49,15 @@ describe("/partners/airwallex", () => {
     expect(main).not.toMatch(/<img|logo/i);
   });
 
-  // 13 Dec 2026 (the owner: "upgrade the ... partners page"): one script, the silk light behind the page (src/ui/siteFlow.ts),
-  // under its hash only: no 'unsafe-inline', and nothing it may ask of the network (no connect-src).
-  it("is served by the site Worker and the local dashboard, its one script under a hash-based CSP", async () => {
+  // One style under its hash only: no script, no 'unsafe-inline', and nothing it may ask of the network (no connect-src).
+  it("is served by the site Worker and the local dashboard, no script, its style under a hash-based CSP", async () => {
     expect(PARTNERS_AWX_PAGE).toBe(withSeo(html, "/partners/airwallex")); // 21 Dec 2026: the served page carries its search head (src/redesign/seoHead.ts)
     expect(PARTNERS_AWX_CSP).toContain("default-src 'none'");
-    expect(PARTNERS_AWX_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+';/);
+    expect(PARTNERS_AWX_CSP).toMatch(/default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+';/); // 21 Dec 2026: no script here, so none is allowed
+    expect(PARTNERS_AWX_CSP).not.toContain("script-src");
     expect(PARTNERS_AWX_CSP).not.toMatch(/unsafe|connect-src/);
     // Code only: a JSON-LD data block is never run.
-    expect((html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>/gi) ?? []).length).toBe(1);
+    expect((html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>/gi) ?? []).length).toBe(0);
     const pages = buildPages();
     const res = pageResponse(new Request(`https://kit11.example${PARTNERS_AWX_PATH}`), pages)!;
     expect(res.status).toBe(200);
