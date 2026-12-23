@@ -460,8 +460,8 @@ export const HOME_PAGE = withSeo(homePage(), "/home");
 export const WATCH_PAGE = watchPage();
 export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 /** Home's hero checks a signature in the browser and Home calls no server: its CSP allows no connection at all. */
-// 21 Dec 2026: the live demo is on Home (src/redesign/homeDemo.ts), so Home may call this site (connect-src 'self'),
-// and nothing else; no request leaves the page before the visitor presses Sign.
+// 21 Dec 2026: Home may call this site (connect-src 'self') and nothing else. Since 23 Dec its demo is an example that asks
+// nobody (src/redesign/homeDemo.ts); the globe and the note load their own files.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
 const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PLATE_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };

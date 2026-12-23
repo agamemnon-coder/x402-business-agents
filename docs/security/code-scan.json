@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 238,
+  "network": 237,
   "process": 144,
   "file-write": 476,
   "dynamic-code": 15,
@@ -908,9 +908,6 @@
   },
   "src/redesign/claudeEvidence.ts": {
    "dynamic-code": 1
-  },
-  "src/redesign/homeDemo.ts": {
-   "network": 1
   },
   "src/redesign/metalMandates.ts": {
    "network": 1

@@ -165,23 +165,17 @@ async function product(browser: import("playwright").Browser, from: string | nul
   };
   const judge = await startJudge(0);
   for (const theme of ["light", "dark"] as const) {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme, locale: "en-GB", reducedMotion: "reduce" });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme, locale: "en-GB", reducedMotion: "no-preference" });
     const page = await ctx.newPage();
-    const cdp = await ctx.newCDPSession(page);
-    await cdp.send("WebAuthn.enable");
-    await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await page.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
-    const at = (...states: string[]) => page.waitForFunction((x) => x.includes(document.querySelector<HTMLElement>("#demo")!.dataset.state!), states, { timeout: 60_000 });
+    const at = (...states: string[]) => page.waitForFunction((x) => x.includes(document.querySelector<HTMLElement>("#demo")!.dataset.show!), states, { timeout: 60_000 });
     const shot = async (base: string) => { await page.waitForTimeout(2600); await page.evaluate(() => scrollTo(0, 0)); const png = join(tmp, `${base}-${theme}.png`); await page.screenshot({ path: png }); await save(png, base, theme); };
-    await page.click("#d-go");
-    await at("make", "nokey");
-    await page.click("#d-go");
-    await at("sign");
-    await page.click("#d-go");
-    await at("paid");
+    await at("pay");
+    await page.click("#d-pause");
     await shot("home-signed");
-    await page.click("#d-go");
-    await at("refused");
+    await page.click("#d-pause");
+    await at("refuse");
+    await page.click("#d-pause");
     await shot("home-refused");
     await ctx.close();
   }

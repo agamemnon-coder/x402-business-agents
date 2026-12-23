@@ -73,11 +73,10 @@ export const countWords = (s: string, lower = false): string => { const m = /^(\
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /**
- * The hands-on demo (21 Dec 2026): the first screen of Home (src/redesign/homeDemo.ts). /try answers with a redirect to
- * it. Everything else /try offered (the other sample invoices, an invoice of your own, the books and files, the second
- * approver, agent to agent) is the full demo, at TRY_FULL_URL.
+ * The hands-on demo: the full demo (cloud/src/tryPage.ts), where a visitor signs with a passkey (23 Dec 2026). Home's
+ * first screen only plays an example of it (src/redesign/homeDemo.ts). /try answers with a redirect to it.
  */
-export const TRY_URL = "/home#demo";
+export const TRY_URL = TRY_FULL_PATH;
 export const TRY_FULL_URL = TRY_FULL_PATH;
 
 /** The design tokens, light and dark: the same on every page. */

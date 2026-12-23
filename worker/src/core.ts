@@ -403,7 +403,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/demo") return page(pages.demo, pages.csp.demo);
   if (path === "/live") return page(pages.live, pages.csp.live);
   if (path === "/film") return page(pages.film, pages.csp.film);
-  // The hands-on demo is on Home since 21 Dec 2026; old links and their queries keep working (src/lib/tryRedirect.ts).
+  // The hands-on demo is the full demo, /try/full (23 Dec 2026); old links and their queries keep working (src/lib/tryRedirect.ts).
   if (path === "/try" || path === "/try.md") return new Response(null, { status: 302, headers: { ...COMMON_HEADERS, location: path === "/try" ? tryRedirect(url.search) : "/home.md" } });
   if (path === "/try/sign" && pages.trySign && pages.csp.trySign) return page(pages.trySign, pages.csp.trySign);
   if (path === "/try/verify" && pages.tryVerify && pages.csp.tryVerify) return page(pages.tryVerify, pages.csp.tryVerify);

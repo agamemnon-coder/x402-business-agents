@@ -1,5 +1,5 @@
 // Home (21 Dec 2026, the owner's banknote design; the mock he approved). The page, in order:
-//   1. The headline, one button, and the live demo: one real payment inside its seal (./homeDemo.ts).
+//   1. The headline, one button, and an example that plays by itself: one payment inside its seal (./homeDemo.ts). The button in it opens the full demo.
 //   2. The night band: the limit, and what Purser does with four invoices.
 //   3. Two signatures, one payment: what the seal is made of.
 //   4. The note every approval leaves; after the demo, the visitor's own.
@@ -12,6 +12,7 @@
 //  10. The way on: the visitor's own invoices.
 // Each statement on the page is one the code or docs/privacy backs today (test/home-story.test.ts reads the sources).
 
+import { WORKS_WITH_CSS, worksWithHtml } from "./integrations.js";
 import { AWARDS, PRESS_PATH } from "./awards.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
 import { CORE_SENTENCE, BUSINESS_CASE_LINK, BUSINESS_DOCS, CLOSING, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
@@ -26,7 +27,7 @@ import { PILOT_LABEL, PILOT_PATH } from "../ui/more.js";
 import { PILOT_REPLY_WORKING_DAYS, pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID } from "./tour.js";
-import { DEMO_CSS, DEMO_JS, DEMO_SIGNED_EVENT, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
+import { DEMO_CSS, DEMO_JS, SAMPLE_SHA256, SIGNED, WINDOW_JS, demoHtml, euros, windowHtml } from "./homeDemo.js";
 import { SEAL_CSS, SEAL_JS } from "../ui/seal.js";
 import { MOVING_CSS, motionTag } from "../ui/sealMotion.js";
 import { plateTag } from "../ui/plate.js";
@@ -99,8 +100,8 @@ export const HOME_COPY = {
       { sig: "passkey,pq", title: "Sealed", text: "Change a cent and neither signature fits any more." },
     ] },
   note: { head: "Every approval leaves a note.", lead: "Who gets paid, how much, and that you signed it. Send it to your accountant, print it, or check it yourself. Nobody has to take our word for it.", check: "Check a note",
-    example: "An example, for the demo's invoice. Sign it at the top of this page and this note becomes yours.", yours: "This one is yours, drawn from the payment you just signed in the demo.",
-    /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment", save: "Save as a picture", print: "Print it", proof: "Save its proof file" },
+    example: "An example, for the demo's invoice. Sign it in the full demo and you get your own.",
+    /** On the example note itself, where a signed one has its time. */ unsigned: "An example, not a signed payment" },
   data: { head: "Your invoices stay yours.", rows: [
     { title: "Claude reads them, to find the supplier, amount and account", text: "At Anthropic, in the US: deleted within 30 days, with few exceptions. Switch it off, and Purser reads alone." },
     { title: "A trial is deleted after seven days", text: "Or the moment you press delete." },
@@ -111,6 +112,27 @@ export const HOME_COPY = {
   // 21 Dec (the owner): the company's legal form and number stand on /privacy only; no name takes their place here.
   who: { head: "A person answers.", person: "Ask us", personText: `Ask for a pilot or a call and you get an answer within ${PILOT_REPLY_WORKING_DAYS} working days.`, open: "Nothing hidden", openText: "Whether it runs today, how your money is protected, and what still has to be built." },
 } as const;
+
+/** The questions a visitor still has at the end, each answered in two sentences; closed until asked (23 Dec 2026, the owner). */
+export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [string, string] }[] = [
+  { q: "Is this real money?", a: "No. Everything runs on test money for now, and no customer pays real suppliers with Purser yet." },
+  { q: "Can the AI pay without me?", a: "Only up to the limit you set. Above it, nothing is paid until you sign the exact amount with Face ID." },
+  { q: "What if the amount changes after I sign?", a: "Then nothing is paid. Your signature fits one amount, one account and one date, and nothing else." },
+  { q: "Which AI can I use with it?", a: "Every AI that speaks MCP, the open way for AI apps to use tools: Claude, ChatGPT, Gemini, Cursor and others. It reads your books and answers your questions. It can't approve a payment: only you can.", link: ["connections", "See which ones ran live"] },
+  { q: "Do I have to install anything?", a: "No. Purser Cloud runs its agents on its own servers, not on your computer. You need a browser, and a phone or laptop with a passkey." },
+  { q: "Does it fit my bookkeeping?", a: "Purser makes files for Xero, QuickBooks and Exact, and has written to Moneybird in a test. Each connection says how far it is.", link: ["connections", "See every connection"] },
+  { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off.", link: ["privacy", "What is kept, and for how long"] },
+];
+const questionsHtml = () => `<section class="part" id="faq" aria-labelledby="h-questions"><div class="wrap"><h2 id="h-questions">Frequently asked questions</h2>
+<div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div></div></section>`;
+const QUESTIONS_CSS = `
+#h-questions { max-width: none; }
+.qs { max-width: 820px; margin-top: 28px; border-top: 1px solid var(--line); }
+.qs details { border-bottom: 1px solid var(--line); } .qs summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 64px; font-size: 20px; font-weight: 600; cursor: pointer; list-style: none; }
+.qs summary::-webkit-details-marker { display: none; } .qs summary::after { content: ""; flex: none; width: 14px; height: 14px; background: linear-gradient(currentColor, currentColor) center / 14px 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 14px no-repeat; }
+.qs details[open] summary::after { background: linear-gradient(currentColor, currentColor) center / 14px 2px no-repeat; } .qs summary:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 12px; }
+.qs p { margin: 0; padding: 0 40px 24px 0; font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 40em; } .qs a { color: var(--text); }
+`;
 
 /** The three seals of "Two signatures": the same payment, drawn with one signature, the other, and both. */
 const twoHtml = () => {
@@ -124,7 +146,7 @@ const noteHtml = () => {
   const N = HOME_COPY.note;
   return `<section class="part" id="note" aria-labelledby="h-note"><div class="wrap"><div class="nt"><h2 id="h-note">${esc(N.head)}</h2><div><p class="lead">${esc(N.lead)}</p><a class="btn" href="/verify">${esc(N.check)}</a></div></div>
 <div class="purser-note" id="h-paper"></div>
-<div class="nt-foot"><p id="h-note-say" role="status">${esc(N.example)}</p><button type="button" class="nt-stop" id="h-note-stop" data-pause="${esc(GLOBE_COPY.pause)}" data-play="${esc(GLOBE_COPY.play)}" hidden>${esc(GLOBE_COPY.pause)}</button><div class="nt-acts" id="h-note-acts" hidden><button type="button" id="h-note-png">${esc(N.save)}</button><button type="button" id="h-note-print">${esc(N.print)}</button><button type="button" id="h-note-proof" hidden>${esc(N.proof)}</button></div></div></div></section>`;
+<div class="nt-foot"><p id="h-note-say">${esc(N.example)}</p><button type="button" class="nt-stop" id="h-note-stop" data-pause="${esc(GLOBE_COPY.pause)}" data-play="${esc(GLOBE_COPY.play)}" hidden>${esc(GLOBE_COPY.pause)}</button></div></div></section>`;
 };
 const linesHtml = (id: string, head: string, rows: readonly { title: string; html: string }[], after = "", rec = "") => `<section class="lines wrap" id="${id}" aria-labelledby="h-${id}"${rec ? ` data-rec="${rec}"` : ""}><h2 id="h-${id}">${esc(head)}</h2><div><dl>${rows.map((x) => `<dt>${esc(x.title)}</dt><dd>${x.html}</dd>`).join("")}</dl>${after}</div></section>`;
 const mail = (to: string) => `<a href="mailto:${to}">${to}</a>`;
@@ -151,6 +173,8 @@ export const builtHtml = (rows = builtOnRows()): string => `<section class="part
 
 export const HOME_CSS = `
 .hero { position: relative; overflow-x: clip; }
+/* The seal's drawing paints a little past its square (src/ui/plate.ts): whatever stands under it stands in front. */
+.hero ~ section { position: relative; z-index: 2; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; }
 .hero-t { position: relative; z-index: 3; padding-top: 84px; }
 .hero-t h1 { font-size: min(72px, 5vw); line-height: .98; text-wrap: balance; }
@@ -174,9 +198,9 @@ export const HOME_CSS = `
 .nt .lead { margin: 0 0 20px; font-size: 20px; }
 .part .purser-note { box-shadow: 0 1px 0 var(--line), 0 34px 60px -34px rgba(11, 28, 44, .45); }
 .nt-foot { display: flex; align-items: baseline; gap: 6px 26px; flex-wrap: wrap; margin-top: 34px; font-size: 16px; color: var(--muted); } .nt-foot p { margin: 0 auto 0 0; }
-.nt-acts { display: contents; } .nt-acts[hidden] { display: none; }
-.nt-stop, .nt-acts button { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.nt-stop[hidden], .nt-acts button[hidden] { display: none; }
+
+.nt-stop { min-height: 44px; padding: 0; border: 0; background: none; font: 560 16px/1.4 var(--font); color: var(--text); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.nt-stop[hidden] { display: none; }
 #note { padding-bottom: 136px; }
 .att { display: grid; grid-template-columns: 5fr 7fr; gap: 64px; align-items: center; }
 .att p { color: var(--night-soft); font-size: 20px; line-height: 1.45; margin: 24px 0 0; max-width: 24em; } .att .att-by { font-size: 17px; }
@@ -200,7 +224,7 @@ export const HOME_CSS = `
 /* A narrow window: the payment, its amount and the button come right under the headline, in the first view. */
 @media (max-width: 1180px) {
   .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 28px; }
-  .hero-t { display: contents; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .award { order: 5; margin: 26px 0 0; }
+  .hero-t { display: contents; } .hero-t > * { position: relative; z-index: 3; } .hero-t h1 { position: relative; z-index: 3; order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); max-width: 9.6em; } .hero .demo { order: 2; justify-self: center; width: min(532px, 100vw - 20px); margin: 2px calc(10px - var(--gut)) 0; } .hero-t .l { order: 3; font-size: 18px; margin: 26px 0 22px; } .hero .acts { order: 4; } .hero .ww { order: 5; } .hero .award { order: 6; margin: 26px 0 0; }
 }
 /* A phone with its browser bars out. */
 @media (max-width: 1180px) and (max-height: 760px) { .hero-t h1 { font-size: min(31px, 8.6vw); padding-top: 0; } .hero .demo { width: min(532px, 100vw - 20px, max(280px, 100svh - 304px)); } .hero .go { margin-top: 8px; } .hero .d-note { margin-top: 8px; line-height: 1.32; } }
@@ -227,19 +251,13 @@ const RAIL_ROWS_CSS = `
 @media (max-width: 820px) { .rail { grid-template-columns: minmax(0, 1fr); margin-top: 20px; gap: 18px; } .rail b { font-size: 30px; } .rail .plain a { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 24px; } }
 `;
 
-/** Home's seals and its note: the example's, then the visitor's own once the demo's payment is signed. */
+/** Home's seals and its note, both an example's. */
 const NOTE_JS = `(() => {
-  const N = ${JSON.stringify({ example: HOME_COPY.note.example, yours: HOME_COPY.note.yours })}, EX = ${JSON.stringify(EXAMPLE_NOTE)}, by = (id) => document.getElementById(id);
-  const paper = by("h-paper"), say = by("h-note-say"), acts = by("h-note-acts"), proofBtn = by("h-note-proof"); let own = null, note = null;
+  const EX = ${JSON.stringify(EXAMPLE_NOTE)}, by = (id) => document.getElementById(id);
+  const paper = by("h-paper");
   const late = (el, fn) => { if (typeof IntersectionObserver !== "function") { fn(); return; } const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); fn(); } }, { rootMargin: "600px" }); o.observe(el); };
-  const fields = () => (own ? { ...EX, sha: own.sha, signatures: own.signatures, account: own.account, at: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(own.proof && own.proof.made_at || own.at)) } : EX);
-  late(paper, () => { note = PurserSeal.note(paper, fields()); });
+  late(paper, () => PurserSeal.note(paper, EX));
   late(by("signatures"), () => PurserSeal.slots(by("signatures")));
-  addEventListener(${JSON.stringify(DEMO_SIGNED_EVENT)}, (e) => { own = e.detail; say.textContent = own ? N.yours : N.example; acts.hidden = !own; proofBtn.hidden = !(own && own.proof); if (note) note.set(fields()); });
-  const save = (blob, name) => { const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
-  by("h-note-png").addEventListener("click", async () => { if (!note) return; const b = await note.png(); if (b) save(b, "purser-note.png"); });
-  by("h-note-print").addEventListener("click", () => { if (note) note.print(); });
-  proofBtn.addEventListener("click", () => { if (own && own.proof) save(new Blob([JSON.stringify(own.proof, null, 2)], { type: "application/json" }), "purser-proof.json"); });
   // The attacks: each seal is drawn from the SHA-256 of the attack's name in the list below it.
   const cv = by("h-att-cv"), rows = [...by("h-att-list").children], names = rows.map((x) => x.textContent), said = by("h-att-name"), arrows = by("h-att-go");
   if (window.crypto && crypto.subtle) late(by("security"), async () => {
@@ -328,7 +346,7 @@ export function homeJsonLd(): Record<string, unknown>[] {
 export const HOME_WEBMCP_JS = webMcpJs({ tools: ["get_facts", "simulate_policy"] });
 /** What is real on this page: the demo, first; then what the marks mean. */
 export const HOME_REAL = [
-  "The demo runs on Purser's real engine. Pressing Sign opens a test company for you, with made-up data, deleted after 24 hours. The passkey is your own device's; it works on this site only.",
+  "The full demo runs on Purser's real engine. What plays by itself on this page is an example: it signs and pays nothing. The full demo, behind its button, opens a test company for you, with made-up data, deleted after 24 hours. There a person with a passkey signs, on their own device; it works on this site only.",
   "The money is test money: the Airwallex sandbox when it is on, else a simulated bank. The demo says which one it was.",
   "Moving the limit pays nothing: the page shows what would happen, by the engine's own rule. The engine's limit for a test company is EUR 500.",
   "No customer uses Purser with real money yet.",
@@ -340,6 +358,7 @@ export function homePage(run: AgentRun = agentRun()): string {
 <section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
 <p class="l">${esc(HOME_LEAD)}</p>
 <div class="acts"><a class="btn" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+${worksWithHtml("connections")}
 <p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
 ${demoHtml()}</div></section>
 <section class="night" id="how" aria-labelledby="h-how"><div class="wrap"><h2 id="h-how">${esc(H.how.head)}</h2><p class="lead">${esc(H.how.lead)}</p>
@@ -353,11 +372,12 @@ ${oneInvoiceHtml()}
 ${builtHtml()}
 ${connectsHtml()}
 ${linesHtml("data", H.data.head, H.data.rows.map((r) => ({ title: r.title, html: esc(r.text) })), `<p><a href="privacy">${esc(H.data.more)}</a></p>`, "docs/privacy/data-inventory.md")}
+${questionsHtml()}
 ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}${WORKS_WITH_CSS}${QUESTIONS_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

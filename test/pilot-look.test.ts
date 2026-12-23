@@ -13,7 +13,7 @@ const report = reportPage("n", { expires_at: "2026-12-29T10:00:00.000Z", body: {
   invoices: [{ label: "Invoice 1", why: "Above your limit", total: "2904.00", currency: "EUR", verdict: "needs_you" }],
   signed: { of: "Invoice 1", terms_sha256: SHA, total: "2904.00", currency: "EUR", signatures: "passkey", signed_at: "2026-12-22T10:01:00.000Z", account_ending: "3000", one_cent_refused: true, paid_sandbox: true },
 } } as unknown as Parameters<typeof reportPage>[1]);
-const pages = { pilot: pilotPage("n", { rpId: "localhost" }), report };
+const pages = { pilot: pilotPage("n", { rpId: "localhost", open: true }), report };
 
 describe("the trial looks like the rest of the site", () => {
   it("takes its colours from the shared layer and names none of its own", () => {

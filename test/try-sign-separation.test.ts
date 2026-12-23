@@ -170,7 +170,7 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     // under More, and since 21 Dec 2026 the full site footer links the project's public repository (REPO_URL), that one
     // address exactly. Navigations, not resources.
     expect(html).not.toMatch(/src="https?:/);
-    expect(TRY_URL).toBe("/home#demo"); // 21 Dec 2026: the live demo is Home's first screen
+    expect(TRY_URL).toBe("/try/full"); // 23 Dec 2026: Home only plays an example; the hands-on demo is the full demo
     expect(html).toContain(`href="${TRY_URL.replace(/#.*$/, "")}"`);
     const abs = [...html.matchAll(/href="(https?:[^"]*)"/g)].map((m) => m[1]!);
     expect(abs.filter((u) => new URL(u).origin !== "https://purser-try.max-31b.workers.dev" && u !== REPO_URL && u !== LOGIN_URL)).toEqual([]); // LOGIN_URL: the header's "Log in"
@@ -182,9 +182,9 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     expect(html).not.toMatch(/(?:src|href)="(?!\/|#|https?:|mailto:)/);
     // The font's address carries its content version since the site audit of 19 Nov (src/ui/assetVersions.ts).
     expect(html).toMatch(/url\(\/assets\/mona-sans\.woff2\?v=[0-9a-f]{12}\)/);
-    // 21 Dec 2026: Home's first screen is the hands-on demo itself; its button starts it there.
+    // 23 Dec 2026: Home's first screen plays an example; its button is a link to the full demo.
     expect(on.home).toContain('id="demo"');
-    expect(on.home).toMatch(/<button[^>]* id="d-go"/);
+    expect(on.home).toContain('id="d-go" href="/try/full"');
   });
 
   it("the local relay: off, /try/sign answers 301 to /try and its API is 404; on, the whole visit works", async () => {

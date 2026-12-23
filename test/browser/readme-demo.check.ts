@@ -1,11 +1,11 @@
 // The README's small demo (docs/assets/readme/demo-*.svg, drawn by scripts/readme-demo-svg.ts) in Chromium, as GitHub
 // shows it: an <img> in the README's column, about 830 px on a desktop and 326 px on a 390 px phone (where the README
-// picks the narrow drawing). Opened on its own at that width: every line of text sits inside its card (with the system
-// font the picture names), none renders under 8.5 px, the progress rail animates, and under prefers-reduced-motion
-// nothing moves and the last frame shows. Screenshots of each, mid-animation and still. Replaces the evidence map's
-// check (21 Nov 2026, Max: "the second architecture animation can go").
+// picks the narrow drawing). Since 22 Dec 2026 the drawing stands still (only the README's hero moves) and its words are
+// outlines: opened on its own at that width, with and without reduced motion, no animation is in it, two pictures a
+// moment apart are the same, and everything drawn lies inside the picture. Replaces the evidence map's check (21 Nov
+// 2026, Max: "the second architecture animation can go"). Its words and figures: test/readme-demo.test.ts.
 //   npx tsx test/browser/readme-demo.check.ts [screenshot dir]
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEMO_FILES } from "../../scripts/readme-demo-svg.js";
@@ -26,25 +26,20 @@ for (const [key, file] of Object.entries(DEMO_FILES)) {
     await page.goto(pathToFileURL(resolve(file)).href);
     await page.evaluate(`(() => { const s = document.documentElement; s.setAttribute("width", "${width}"); s.removeAttribute("height"); })()`);
     const r = (await page.evaluate(`(() => {
-      const svg = document.documentElement, vb = svg.viewBox.baseVal, k = svg.getBoundingClientRect().width / vb.width;
-      const out = [], small = [];
-      for (const t of svg.querySelectorAll("text")) {
-        if (!t.textContent.trim()) continue;
-        const b = t.getBBox(), box = t.parentNode.querySelector(":scope > rect");
-        const right = box && box.width.baseVal.value > 100 ? box.x.baseVal.value + box.width.baseVal.value : vb.width;
-        if (b.x + b.width > right - 2 || b.x < 0) out.push(t.textContent);
-        const px = parseFloat(getComputedStyle(t).fontSize) * k;
-        if (px < 8.5) small.push(t.textContent.slice(0, 30) + " " + px.toFixed(1));
-      }
-      const fill = svg.querySelector(".fill");
-      return { out, small, anim: fill ? getComputedStyle(fill).animationName : null };
-    })()`)) as { out: string[]; small: string[]; anim: string | null };
-    if (r.out.length) fail(`${file} at ${width} px: text outside its card: ${r.out.join(" | ")}`);
-    if (r.small.length) fail(`${file} at ${width} px: text under 8.5 px: ${r.small.slice(0, 4).join(" | ")}`);
-    if (motion === "no-preference" ? !/^grow/.test(r.anim ?? "") : r.anim !== "none") fail(`${file} ${motion}: the rail's animation is ${r.anim}`);
-    if (motion === "no-preference") await page.waitForTimeout(2200);
-    await page.locator("svg").screenshot({ path: join(shots, `${key}-${motion === "reduce" ? "still" : "mid"}.png`), animations: "allow", timeout: 90_000 });
-    if (!r.out.length && !r.small.length) console.log(`ok    ${file} at ${width} px, ${motion}: every line in its card, none under 8.5 px`);
+      const svg = document.documentElement, all = svg.getBoundingClientRect(), out = [];
+      const drawn = [...svg.querySelectorAll("path, rect, circle, line, polyline, polygon, image, text")].filter((e) => !e.closest("defs, clipPath, mask, symbol, pattern") && e.getClientRects().length);
+      for (const e of drawn) { const b = e.getBoundingClientRect(); if (b.left < all.left - 1 || b.right > all.right + 1 || b.top < all.top - 1 || b.bottom > all.bottom + 1) out.push(e.tagName + " at " + Math.round(b.left) + "," + Math.round(b.top)); }
+      return { drawn: drawn.length, out, moving: document.getAnimations().length + svg.querySelectorAll("animate, animateTransform, animateMotion, set").length };
+    })()`)) as { drawn: number; out: string[]; moving: number };
+    const before = failed, picture = () => page.locator("svg").screenshot({ animations: "allow", timeout: 90_000 });
+    if (r.drawn < 20) fail(`${file} at ${width} px: only ${r.drawn} shapes are drawn`);
+    if (r.out.length) fail(`${file} at ${width} px: outside the picture: ${r.out.slice(0, 4).join(" | ")}`);
+    if (r.moving) fail(`${file} ${motion}: ${r.moving} animation(s) in a drawing that stands still`);
+    const first = await picture();
+    await page.waitForTimeout(1200);
+    if (!first.equals(await picture())) fail(`${file} ${motion}: the picture changes by itself`);
+    writeFileSync(join(shots, `${key}-${motion === "reduce" ? "reduce" : "as-is"}.png`), first);
+    if (failed === before) console.log(`ok    ${file} at ${width} px, ${motion}: ${r.drawn} shapes, all inside, nothing moves`);
     await context.close();
   }
 }

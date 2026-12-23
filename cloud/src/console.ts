@@ -35,6 +35,7 @@ import { TRY_FULL_PATH, tryRedirect } from "../../src/lib/tryRedirect.js";
 import { pilotFivePageResponse } from "./try/pilotFivePage.js";
 import { on, readSwitches } from "./try/switches.js";
 import { sharedReport } from "./try/pilotFive.js";
+import { usableTicketKey } from "../../src/business/pilotTicket.js";
 import { LOGO_FILES } from "./try/logos.gen.js";
 import { stagePageResponse } from "./try/stagePage.js";
 import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
@@ -3003,8 +3004,9 @@ const FONTS: Readonly<Record<string, VersionedAsset>> = { "/assets/inter.woff2":
 export const CONSOLE_PATHS: Record<string, string> = { "/sign-in": "#/sign-in", "/signin": "#/sign-in", "/login": "#/sign-in", "/console": "#/sign-in", "/start": "#/start", "/overview": "#/overview" };
 
 
-/** Whether the trial on somebody's own invoices is open now: its one switch (./try/switches.ts pilot_five); unreadable, no. */
-const trialOpen = async (env: CloudEnv): Promise<boolean> => { try { return !!env.tryIt && on(await readSwitches(env.sql), "pilot_five"); } catch { return false; } };
+/** Whether the trial on somebody's own invoices is open now: its one switch (./try/switches.ts pilot_five) and the secret its
+ *  start needs, as POST /v1/pilot/start asks for both; unreadable, no. */
+const trialOpen = async (env: CloudEnv): Promise<boolean> => { try { return !!env.tryIt && usableTicketKey(env.tryIt.pilotTicketKey) && on(await readSwitches(env.sql), "pilot_five"); } catch { return false; } };
 
 /** Everything outside /v1: the console page at /, its font, pdf.js from the bundle's assets, and a plain 404. Only GET and HEAD. */
 export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Promise<Response> {
@@ -3013,12 +3015,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     const n = nonce();
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine, trial: await trialOpen(env), idps: offered(env.oidc), guest: !env.noSamples, tells: { email: !!env.alerts?.email, push: !!env.headless?.vapid } }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
-  // 21 Dec 2026: the demo is on the site's Home (src/redesign/homeDemo.ts); the full demo is a page of its own. The site
+  // /try is the full demo's old address (src/lib/tryRedirect.ts). The site
   // answers /try itself; this is Purser Cloud's own host.
   if (url.pathname === "/try") return new Response(null, { status: 302, headers: { location: `${SITE_ORIGIN}${tryRedirect(url.search)}`, "cache-control": "no-store", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
   if (url.pathname === TRY_FULL_PATH) return tryPageResponse(req, url, env);
   // The pilot in 5 minutes (cloud/src/try/pilotFive.ts): /pilot, and a shared report at /pilot/r/<link>.
-  const trial = await pilotFivePageResponse(url, env, env.now?.() ?? new Date(), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
+  const trial = await pilotFivePageResponse(url, env, () => trialOpen(env), (token) => sharedReport(env.sql, env.tryIt?.pilotShareKey, token, env.now?.() ?? new Date()));
   if (trial) return trial;
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
   // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.

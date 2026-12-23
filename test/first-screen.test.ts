@@ -3,6 +3,7 @@
 // (home-story, 12 Nov) opens with what Purser is, one button with one reassurance line, and the first of the three
 // sentences, word for word, leading into its hero. And "Why this is a company", five lines from docs/business/, on the README and on Home. One source of
 // truth: src/config/brand.ts (FIRST_SCREEN, WHY_COMPANY). Breaks when a place drops, adds or reorders a word.
+import { WORKS_WITH } from "../src/redesign/integrations.js";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, PROMO_LINK, PROMO_URL, TRY_IT, TRY_SIGN_URL, UNDER_THE_HOOD_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
@@ -214,7 +215,8 @@ describe("the first screen (section D, 6 Nov)", () => {
   it("opens Home with the line, what Purser does, one button, the awards with test money said, and the live demo", () => {
     for (const html of [HOME, homePage()]) {
       const h = hero(html), t = words(h);
-      expect(t.startsWith(`${HERO} ${HOME_LEAD} ${HOME_CTA} See how it works ${AWARD_WORDS}. Test money only, for now.`.replace(/\. Test/, " . Test"))).toBe(true);
+      expect(t.slice(0, 460)).toContain(`${HERO} ${HOME_LEAD} ${HOME_CTA} See how it works Works with ${WORKS_WITH.map((b) => b.name).join(", ")}. `);
+      expect(t).toContain(`${AWARD_WORDS} . Test money only, for now.`);
       expect(h).toContain('<div class="acts"><a class="btn" href="/pilot">'); // 22 Dec 2026: outlined; the one dark button of the first screen's own is the signature
       expect(h).toContain(`id="${DEMO_ID}"`);
       // The three sentences stay in the README, the form and the deck.

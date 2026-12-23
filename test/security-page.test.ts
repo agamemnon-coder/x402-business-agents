@@ -19,6 +19,7 @@ import { countOf, esc } from "../src/redesign/ui.js";
 import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
+import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
 import { cardsData, globeAlt, GLOBE, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
 
@@ -62,6 +63,7 @@ describe("/security: served, one h1, every link reaches something that exists", 
     for (const h of local) {
       const path = `/${h.replace(/^\//, "").replace(/#.*$/, "")}`;
       if (h.startsWith("#")) { expect({ h, here: main.includes(`id="${h.slice(1)}"`) }).toEqual({ h, here: true }); continue; }
+      if (isTryEngineRequest("GET", path)) continue; // the full demo is the try engine's, answered before the page router (worker/src/tryEngine.ts)
       expect({ h, status: pageResponse(new Request(`https://x.test${path}`), pages)?.status }).toEqual({ h, status: 200 });
     }
   });

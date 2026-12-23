@@ -11,7 +11,7 @@ import { sweepTry } from "../cloud/src/try/sweep.js";
 import { deletePilotFive, KEPT_WORDS, openShareToken, PILOT_FIVE_STARTS, reportOf, sharedReport, shareToken, verdictOf, type PilotFiveState } from "../cloud/src/try/pilotFive.js";
 import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
-import { COPY, nothingToSign, oneCentResult, payResult } from "../cloud/src/try/pilotFivePage.js";
+import { COPY, nothingToSign, oneCentResult, payResult, pilotPage } from "../cloud/src/try/pilotFivePage.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
 import { handle as pqWorker, type PqResponse } from "../src/passkey/pqWorker.js";
@@ -649,6 +649,26 @@ describe("the page", () => {
     const html = await r.text();
     for (const w of ["Sign in", "Your limit", "Your invoices", "Sign one", "Report", "Anthropic in the United States", "Read without AI", "test copy"]) expect(html, w).toContain(w);
     expect(html).not.toMatch(/—/);
+  });
+});
+
+// 23 Dec 2026 (the owner: "when i continue with github ... it does nothing after authorization"): the trial was closed, and
+// the page offered a sign-in that could lead nowhere.
+describe("the page while the trial is closed", () => {
+  const offers = async (d: Pick<typeof c, "fetch">) => /"open":(true|false)/.exec(await (await d.fetch("https://purser-try.example/pilot")).text())?.[1];
+  it("is open only with its switch on and its ticket secret set, as the start itself asks", async () => {
+    expect(await offers(c)).toBe("true");
+    await admin("pilot_five", "off"); expect(await offers(c)).toBe("false"); await admin("pilot_five", "on");
+    const d = testCloud({ engine: true, tryIt: { claude: false } }); // no ticket secret
+    await d.req("POST", "/v1/try/admin", { key: ADMIN_TOKEN, body: { op: "set", key: "pilot_five", value: "on" } });
+    expect(await offers(d)).toBe("false"); d.close();
+  });
+  it("closed: it says so, offers the demo and a pilot, and nobody signs in for nothing; a sign-in that brought no ticket is said", () => {
+    const js = pilotPage("n", { rpId: "localhost", open: false }), step = js.slice(js.indexOf("function step1()"), js.indexOf("function step2()"));
+    const closed = step.slice(step.indexOf("if(!CFG.open)"), step.indexOf("return}"));
+    expect(closed).toContain("C.closedDemo"); expect(closed).toContain("/business#pilot"); expect(closed).not.toContain("/auth/pilot/");
+    expect(step.indexOf("/auth/pilot/")).toBeGreaterThan(step.indexOf("return}"));
+    expect(js).toContain("if(location.hash==='#signed-in'){failed=");
   });
 });
 

@@ -197,7 +197,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
     <div class="pick"><label class="btn primary" for="v-file">${icon("file-check", 18)}Pick the file</label><input type="file" id="v-file" accept="application/json,.json">
     <button class="btn" type="button" id="v-sample">${icon("receipt", 18)}Load a sample bundle</button><button class="btn" type="button" id="v-sample-refused">${icon("triangle-alert", 18)}Load the refused sample</button></div>
   </div>
-  <p class="nofile small" id="v-nofile">No file yet? <a href="${proofSamplePath("paid")}" download="${PROOF_SAMPLES.paid}">Download a paid sample</a> · <a href="${proofSamplePath("refused")}" download="${PROOF_SAMPLES.refused}">Download the refused sample</a> · or make your own in <a href="/home#demo">the live demo</a>: it hands you the proof file.</p>
+  <p class="nofile small" id="v-nofile">No file yet? <a href="${proofSamplePath("paid")}" download="${PROOF_SAMPLES.paid}">Download a paid sample</a> · <a href="${proofSamplePath("refused")}" download="${PROOF_SAMPLES.refused}">Download the refused sample</a> · or make your own in <a href="/try/full">the live demo</a>: it hands you the proof file.</p>
   <label class="small muted" for="v-paste">Or paste the bundle's text</label>
   <textarea id="v-paste" spellcheck="false" autocomplete="off"></textarea>
   <div><button class="btn" type="button" id="v-check">${icon("shield-check", 18)}Check the pasted text</button></div>
@@ -208,7 +208,7 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <p class="purser" id="v-purser"></p>
   <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This page checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
 </section>
-<p class="small muted"><a href="/home#demo">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
+<p class="small muted"><a href="/try/full">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
     title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger, and the post-quantum signature when there is one. No server call.",

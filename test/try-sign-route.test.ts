@@ -13,7 +13,7 @@ const OFF = buildPages({} as NodeJS.ProcessEnv);
 const get = (path: string, pages: typeof ON) => pageResponse(new Request(`${SITE}${path}`), pages);
 
 describe("GET /try/sign is never a 404", () => {
-  it("as deployed (no TRY_SIGN_ENABLED): 301 to /try, query kept, with or without a trailing slash, and /try goes on to the demo on Home", () => {
+  it("as deployed (no TRY_SIGN_ENABLED): 301 to /try, query kept, with or without a trailing slash, and /try goes on to the full demo", () => {
     for (const path of ["/try/sign", "/try/sign/"]) {
       const r = get(path, OFF);
       expect(r?.status, path).toBe(301);
@@ -21,7 +21,7 @@ describe("GET /try/sign is never a 404", () => {
     }
     expect(get("/try/sign?from=readme", OFF)?.headers.get("location")).toBe("/try?from=readme");
     expect(get("/try", OFF)?.status).toBe(302);
-    expect(get("/try", OFF)?.headers.get("location")).toMatch(/^\/home\?from=try/);
+    expect(get("/try", OFF)?.headers.get("location")).toBe("/try/full");
     expect(get("/home", OFF)?.status).toBe(200);
   });
 
