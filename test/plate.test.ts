@@ -3,62 +3,41 @@
 // break only on the engine's refusal; no words in the drawing at all. And it moves by elapsed time, at any frame rate.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { DEMO_COPY, DEMO_CSS, DEMO_JS, SAMPLE_SHA256, SIGNED, demoHtml, euros } from "../src/redesign/homeDemo.js";
+import { DEMO_COPY, DEMO_CSS, DEMO_JS, SAMPLE_ASKED_SHA256, SAMPLE_SHA256, SIGNED, demoHtml, euros } from "../src/redesign/homeDemo.js";
 import { HOME_CSP, HOME_PAGE, LOGOS } from "../src/servers/dashboard.js";
 import { ASSET_VERSIONS } from "../src/ui/assetVersions.js";
 import { PLATE_BODY, PLATE_CSS, PLATE_FILE, PLATE_JS, PLATE_SHADERS, PLATE_SRI, PLATE_STILLS, PLATE_WAVE_GLSL, glslFloat } from "../src/ui/plate.js";
 import { SEAL_WAVE_GLSL } from "../src/ui/sealMotion.js";
 import { SEAL_JS } from "../src/ui/seal.js";
-import { OTHER_SHA, PAID, SHA, homeDemoPage, type Answer, type Ask, type DrawingPlace, type Told } from "./fakes/homeDemoPage.js";
+import { homeDemoPage, type DrawingPlace, type Told } from "./fakes/homeDemoPage.js";
 
-const settled = async (ok: () => boolean) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 1)); expect(ok()).toBe(true); };
-const states = (p: { drawn: Told[] }) => p.drawn.map((d) => d.state);
-
-describe("nothing is written before the engine has checked the signature", () => {
-  it("only approve() says so, once, after its yes", () => {
-    expect(DEMO_JS.match(/"signing"\)/g)).toHaveLength(1);
-    const approve = DEMO_JS.slice(DEMO_JS.indexOf("async function approve("), DEMO_JS.indexOf("async function pay(")), yes = approve.indexOf("if (yes) {");
-    expect(yes).toBeGreaterThan(0); expect(approve.indexOf('draw("signing")')).toBeGreaterThan(yes); expect(approve.indexOf('draw("signing")')).toBeLessThan(approve.indexOf("return pay(me, false)"));
-    expect(approve.slice(0, yes)).toContain('a.status === 200 && a.json.status === "approved"');
+const SHA = "a".repeat(64), OTHER_SHA = "b".repeat(64);
+// 23 Dec 2026 (the owner: "it should just go automatically"; no passkey on Home, "just send them to the full demo").
+describe("the example plays by itself", () => {
+  const X = DEMO_COPY.shows, idle = DEMO_COPY.idle.replace("{limit}", "€500"), now = euros(SIGNED.cents), more = euros(SIGNED.cents + 1);
+  it("waits, signs, is refused, and begins again, and the drawing with it", () => {
+    const p = homeDemoPage(), seen: string[] = [];
+    for (let i = 0; i < 6; i++) { seen.push(`${p.show()}: ${p.say()} ${p.amount()}`); expect(p.next()).toBe(true); }
+    expect(seen).toEqual([`wait: ${idle} ${now}`, `sign: ${X.sign} ${now}`, `pay: ${X.pay} ${now}`, `cent: ${X.cent} ${more}`, `refuse: ${X.refuse} ${more}`, `wait: ${idle} ${now}`]);
+    expect(p.drawn.map((d) => d.state)).toEqual(["waiting", "signing", "refused", "waiting", "signing"]);
+    // Drawn from the sample's own row, and from that row with one cent more.
+    for (const d of p.drawn) expect([d.sha, d.asked]).toEqual([SAMPLE_SHA256, SAMPLE_ASKED_SHA256]);
   });
-  it("the drawing waits through the passkey's window, and is told to sign with the engine's own hash, after /approve", async () => {
-    const p = homeDemoPage(() => undefined, { drawing: true }); await p.press(); await p.press(); expect(new Set(states(p))).toEqual(new Set(["waiting"]));
-    void p.press().catch(() => undefined); await settled(() => p.told.some(Boolean));
-    const i = states(p).indexOf("signing"); expect(new Set(states(p).slice(0, i))).toEqual(new Set(["waiting"])); expect(p.drawn[i]!.after.at(-1)).toMatch(/\/P-1\/approve$/); expect(p.drawn[i]!.sha).toBe(SHA);
-    // Paid by now, and still not called signed: the pen is writing. The word comes with the drawing.
-    expect(p.shown()).not.toMatch(/\bSigned\b/); expect(p.button()).toBe(DEMO_COPY.busy); p.moment(); expect(p.say()).toMatch(/^Signed with/); expect(p.button()).toBe(DEMO_COPY.cheat);
+  it("is called an example, and asks no server, no passkey and no storage", () => {
+    for (const w of Object.values(DEMO_COPY.seal)) expect(w).toMatch(/^An example:/);
+    expect(demoHtml()).toContain(`<p class="ex">${DEMO_COPY.example}</p>`);
+    expect(DEMO_JS).not.toMatch(/fetch|XMLHttp|WebSocket|sendBeacon|credentials|sessionStorage|localStorage|\/v1\//);
   });
-  const no: [string, (a: Ask) => Answer | undefined][] = [
-    ["the engine refuses the signature", (a) => (a.path.endsWith("/approve") ? { status: 400, json: { error: "bad signature" } } : undefined)],
-    ["no answer, and the terms say it is not approved", (a) => (a.path.endsWith("/approve") ? "lost" : undefined)],
-    ["no answer to anything after the signature", (a) => (a.path.endsWith("/approve") || a.path.endsWith("/P-1/terms") ? (seen++ ? "lost" : undefined) : undefined)],
-    ["an answer that says something else", (a) => (a.path.endsWith("/approve") ? { status: 200, json: { status: "pending" } } : undefined)],
-  ];
-  let seen = 0;
-  it.each(no)("stays empty when %s", async (_n, on) => { seen = 0; const p = homeDemoPage(on, { drawing: true }); await p.sign(); expect(new Set(states(p))).toEqual(new Set(["waiting"])); expect(p.shown()).not.toMatch(/\bSigned with\b/); expect(p.told.filter(Boolean)).toHaveLength(0); });
-  it("stays empty when the passkey's window is closed", async () => { const p = homeDemoPage(() => undefined, { drawing: true }); await p.press(); await p.press(); p.device.cancel = true; await p.press(); expect(p.state()).toBe("sign"); expect(new Set(states(p))).toEqual(new Set(["waiting"])); });
-  it("is signed, and stays so, when the payment's answer is missing", async () => {
-    const p = homeDemoPage((a) => (a.path.endsWith("/P-1/pay") ? "lost" : undefined), { drawing: true }); await p.sign(); expect(p.state()).toBe("error"); expect(states(p).slice(-2)).toEqual(["signing", "signed"]); expect(p.shown()).toMatch(/It was signed/);
+  it("sends a visitor to the full demo by a link, which needs no script", () => { expect(demoHtml()).toMatch(/<a class="btn accent" id="d-go" href="\/try\/full">Open the full demo<\/a>/); });
+  it("can be stopped and played, and stops the names under the buttons with it", () => {
+    const p = homeDemoPage(); expect(p.halts()).toBe(DEMO_COPY.pause); p.halt(); expect([p.halts(), p.next(), p.still()]).toEqual([DEMO_COPY.play, false, true]);
+    p.halt(); expect([p.halts(), p.say(), p.still()]).toEqual([DEMO_COPY.pause, X.sign, false]);
   });
-});
-
-describe("the seal breaks on the engine's refusal alone", () => {
-  const paid = async (cent?: Answer) => { const p = homeDemoPage((a) => (cent && a.path.endsWith("/pay") && (a.body?.terms as { amount?: string } | undefined)?.amount === "1850.01" ? cent : undefined), { drawing: true }); void p.sign().catch(() => undefined); await settled(() => p.told.some(Boolean)); p.moment(); expect(p.state()).toBe("paid"); return p; };
-  it("shows the asked amount while it asks, not in the refusal's words; then the halves, then the words", async () => {
-    const p = await paid(); void p.press().catch(() => undefined); expect(p.state()).toBe("cheating"); expect(p.amount()).toBe(euros(SIGNED.cents + 1)); expect(p.tryIt()).toBe(false);
-    await settled(() => states(p).at(-1) === "refused"); expect(p.drawn.at(-1)).toMatchObject({ sha: SHA, asked: OTHER_SHA }); expect(p.state()).toBe("cheating"); expect(p.shown()).not.toContain("Refused");
-    p.moment(); expect(p.state()).toBe("refused"); expect(p.say()).toMatch(/^Refused\. You signed €1,850\.00/); expect(p.tryIt()).toBe(true);
+  it("does not start by itself for less motion, and stands still in a browser that can't play it", () => {
+    const calm = homeDemoPage({ less: true }); expect([calm.show(), calm.next(), calm.halts()]).toEqual(["", false, DEMO_COPY.play]); calm.halt(); expect(calm.say()).toBe(idle);
+    const bare = homeDemoPage({ bare: true }); expect([bare.next(), bare.halts(), bare.seal()]).toEqual([false, "", DEMO_COPY.seal.waiting]);
   });
-  const odd: [string, Answer][] = [["lost", "lost"], ["paid once", { status: 200, json: { outcome: "paid_once", transfers_before: 1, transfers_after: 1 } }], ["refused, but a transfer more", { status: 200, json: { outcome: "refused", transfers_before: 1, transfers_after: 2, sent_sha256: OTHER_SHA } }], ["paid", PAID()], ["an error", { status: 500, json: { error: "x y" } }]];
-  it.each(odd)("stays whole when the answer is: %s", async (_n, cent) => { const p = await paid(cent); await p.press(); expect(p.state()).toBe("paid"); expect(states(p)).not.toContain("refused"); expect(p.amount()).toBe(euros(SIGNED.cents)); });
-});
-
-describe("the words never hang on the drawing", () => {
-  it("come at once where nothing is drawn", async () => { const p = homeDemoPage(() => undefined); await p.sign(); expect(p.state()).toBe("paid"); await p.press(); expect(p.state()).toBe("refused"); expect(p.button()).toBe(DEMO_COPY.again); });
-  it("come by themselves when the drawing says nothing, and never after a new start", async () => {
-    const p = homeDemoPage(() => undefined, { drawing: true }); void p.sign().catch(() => undefined); await settled(() => p.told.some(Boolean)); expect(p.state()).toBe("paying"); expect(p.late()).toEqual([6500]); expect(p.state()).toBe("paid");
-    void p.press().catch(() => undefined); await settled(() => states(p).at(-1) === "refused"); expect(p.late()).toEqual([3000]); expect(p.state()).toBe("refused"); const old = p.place.word; await p.press(); expect(p.state()).toBe("idle"); old?.(); expect(p.state()).toBe("idle"); expect(states(p).at(-1)).toBe("waiting");
-  });
+  it("waits while nobody looks at the page", () => { const p = homeDemoPage(); p.document.hidden = true; p.next(); expect(p.show()).toBe("wait"); p.document.hidden = false; p.next(); expect(p.show()).toBe("sign"); });
 });
 
 // The file itself, with a graphics card that takes everything and draws nothing.

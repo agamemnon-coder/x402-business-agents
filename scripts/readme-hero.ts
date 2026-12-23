@@ -62,7 +62,7 @@ export const HERO_SAYS = `Purser. ${HERO} ${HOME_LEAD} Beside it, moving: a paym
 export function heroSvg(theme: Theme, layout: Layout, still = false): string {
   const c = C[theme], h = heroHashes(), wide = layout === "wide", dark = theme === "dark";
   const W = wide ? 1280 : 760, H = wide ? 606 : 1440, R = wide ? 226 : 270, cx = wide ? 976 : W / 2, cy = wide ? 280 : 990;
-  const half = SECTORS / 2, wait = DEMO_COPY.idle.map((l) => l.replace("{limit}", `€${DEMO_LIMIT.start}`)), signedSay = ["Signed with your passkey."], [no, yours, rest] = DEMO_COPY.refusedSay.map((l) => l.replace("{amount}", euros(SIGNED.cents))), refusedSay = [`${no} ${yours}`, rest!];
+  const half = SECTORS / 2, wait = [DEMO_COPY.idle.replace("{limit}", `€${DEMO_LIMIT.start}`)], signedSay = ["Signed with your passkey."], refusedSay = [`Refused. You signed ${euros(SIGNED.cents)}.`, "Nothing more was paid."];
 
   // ---- the seal: every sector's lines once, then shadow, ink and light from the same lines ----
   const defs: string[] = [], shadow: string[] = [], ink: string[] = [], light: string[] = [], red = { shadow: [] as string[], ink: [] as string[], light: [] as string[] };

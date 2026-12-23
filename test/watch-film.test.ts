@@ -149,10 +149,10 @@ describe("the page says what its records say", () => {
 });
 
 describe("the next step", () => {
-  it("ends in \"Now try it yourself\": /try/sign when the bundle has it, else the live demo on Home", () => {
+  it("ends in \"Now try it yourself\": /try/sign when the bundle has it, else the full demo", () => {
     // Since 12 Nov (the owner) every Try call to action opens the hands-on demo (TRY_URL); /try/sign keeps its own page.
-    expect(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/home#demo" data-next="try">');
-    expect(buildPages({} as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/home#demo" data-next="try">');
+    expect(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/try/full" data-next="try">');
+    expect(buildPages({} as NodeJS.ProcessEnv).watch).toContain('<a class="btn primary nextstep" href="/try/full" data-next="try">');
   });
 });
 

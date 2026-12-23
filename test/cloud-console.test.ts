@@ -41,9 +41,9 @@ describe("no answer from the server", () => {
 });
 
 describe("the way in says only what is open", () => {
-  it("offers the trial only while its switch is on, else the pilot's form; and a Dutch page is one tap away, with the invite kept", async () => {
-    const c = testCloud({ engine: true, tryIt: {} });
-    const page = async () => (await c.fetch(`${ORIGIN}/`)).text();
+  it("offers the trial only while its switch is on and its key is set, else the pilot's form; and a Dutch page is one tap away, with the invite kept", async () => {
+    const c = testCloud({ engine: true, tryIt: { pilotTicketKey: "k".repeat(48) } }), keyless = testCloud({ engine: true, tryIt: {} });
+    const page = async (at = c) => (await at.fetch(`${ORIGIN}/`)).text();
     const cfg = (html: string) => JSON.parse(/<meta name="purser-cloud" content="([^"]*)"/.exec(html)![1]!.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as { trial: boolean };
     try {
       expect(cfg(await page()).trial, "switches that can't be read are off").toBe(false);
@@ -51,7 +51,11 @@ describe("the way in says only what is open", () => {
       expect(cfg(await page()).trial, "a missing switch is off").toBe(false);
       await c.env.sql.run("INSERT OR REPLACE INTO try_switches (key, value, updated_at) VALUES ('pilot_five', 'on', ?)", [new Date().toISOString()]);
       expect(cfg(await page()).trial).toBe(true);
-    } finally { c.close(); }
+      // The switch alone opens nothing: without the key no trial could start (23 Dec 2026).
+      await ensureSchema(keyless.env.sql);
+      await keyless.env.sql.run("INSERT OR REPLACE INTO try_switches (key, value, updated_at) VALUES ('pilot_five', 'on', ?)", [new Date().toISOString()]);
+      expect(cfg(await page(keyless)).trial, "the switch without its key").toBe(false);
+    } finally { c.close(); keyless.close(); }
     expect(SIGNIN_JS).toContain("siLink(si(CFG.trial?'new_a':'new_ask'),TRY_OWN)");
     expect(SIGNIN_JS).toContain("/business#pilot");
     expect(SIGNIN_WORDS.en.lang).toBe("Nederlands");

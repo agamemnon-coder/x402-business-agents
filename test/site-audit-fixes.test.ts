@@ -30,10 +30,11 @@ const pngSize = (b: Buffer) => ({ width: b.readUInt32BE(16), height: b.readUInt3
 describe("6.3: a short sandbox disclosure beside the primary demo button", () => {
   /** The words of Home's first screen. */
   const hero = () => /<section class="hero">[\s\S]*?<\/section>/.exec(mainOf(homePage()))![0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  // 21 Dec 2026: the demo itself is in the first screen, so the disclosure is there twice: under the buttons and under the demo.
-  it("Home: test money is said under the buttons and under the demo, before anything can be pressed", () => {
+  // 23 Dec 2026 (the owner: "remove the text below", "dont add this small grey text"): said once in the first screen, and by
+  // the FAQ's first answer; what plays there by itself is named an example to a screen reader.
+  it("Home: test money is said in the first screen, before anything can be pressed", () => {
     expect(hero()).toContain("Test money only, for now.");
-    expect(hero()).toContain("with test money. Nothing starts until you press the button.");
+    expect(homePage()).toMatch(/<summary>Is this real money\?<\/summary><p>No\. Everything runs on test money/);
   });
 
   it("/try's first screen: its line says test money", () => {

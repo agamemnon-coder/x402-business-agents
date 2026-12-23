@@ -243,8 +243,8 @@ describe("the sample proof bundles as downloads (Max, 15 Nov: \"I don't have any
     expect(line).toMatch(/^No file yet\? /);
     expect(line).toContain('<a href="/verify/samples/try-paid.json" download="try-paid.json">Download a paid sample</a>');
     expect(line).toContain('<a href="/verify/samples/try-refused.json" download="try-refused.json">Download the refused sample</a>');
-    // 21 Dec 2026: the demo is on Home, so the line links there.
-    expect(line).toContain('or make your own in <a href="/home#demo">the live demo</a>: it hands you the proof file.');
+    // 23 Dec 2026: the live demo is the full demo, at /try/full.
+    expect(line).toContain('or make your own in <a href="/try/full">the live demo</a>: it hands you the proof file.');
     // Right under the drop zone, and the sample buttons are still there.
     expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeGreaterThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-drop"'));
     expect(VERIFY_BUNDLE_PAGE.indexOf('id="v-nofile"')).toBeLessThan(VERIFY_BUNDLE_PAGE.indexOf('id="v-paste"'));

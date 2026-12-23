@@ -65,7 +65,7 @@ export const MCP_INITIALIZE = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "i
 export const CHECK_TARGETS: readonly CheckTarget[] = [
   { key: "home", label: "Home (/)", method: "GET", url: `${STATUS_PAGES}/`, expect: "200, an HTML page", pass: isHtml },
   { key: "proof", label: "/proof", method: "GET", url: `${STATUS_PAGES}/proof`, expect: "200, an HTML page", pass: isHtml },
-  // /try is a redirect to Home since 21 Dec 2026 (src/lib/tryRedirect.ts): the demo is asked where it answers. Its key stays,
+  // /try is a redirect to /try/full since 23 Dec 2026 (src/lib/tryRedirect.ts): the demo is asked where it answers. Its key stays,
   // so its record goes on.
   { key: "try", label: "The full demo (/try/full)", method: "GET", url: `${STATUS_PAGES}${TRY_FULL_PATH}`, expect: "200, an HTML page", pass: isHtml },
   {

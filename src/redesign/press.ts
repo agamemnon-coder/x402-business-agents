@@ -59,7 +59,7 @@ export function pressPage(): string {
   const quotes = [LEAD_QUOTE, ...a.quotes.filter((q) => q.startsWith("Purser,") || q.startsWith("Purser used"))];
   const links: [string, string, string][] = [
     ["external-link", a.source.url, "Airwallex's announcement of the winners"],
-    ["play", `${SITE_URL}/home#demo`, "Try Purser yourself, with test money"],
+    ["play", `${SITE_URL}/try/full`, "Try Purser yourself, with test money"],
     ["file-check", `${SITE_URL}/proof`, "The proof: every figure with its record"],
     ["database", REPO, "The code, open on GitHub"],
     ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo and brand files"],

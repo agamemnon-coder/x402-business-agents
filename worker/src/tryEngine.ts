@@ -14,7 +14,7 @@ export interface TryEngine { fetch(req: Request): Promise<Response> }
 const ID = "[^/]+";
 /** The paths, each in full, and the methods the page (cloud/src/tryPage.ts) calls them with. */
 export const TRY_ENGINE_PATHS: readonly (readonly [methods: readonly string[], path: RegExp])[] = [
-  // 21 Dec 2026: /try is a redirect to Home's demo (src/lib/tryRedirect.ts); the full demo is a page of its own.
+  // /try is a redirect to the full demo (src/lib/tryRedirect.ts, 23 Dec 2026).
   [["GET", "HEAD"], /^\/try\/full$/],
   [["POST"], /^\/v1\/try\/(start|session)$/],
   // /try/negotiate (15 Nov, cloud/src/try/negotiatePage.ts): the agents' negotiation, its route, and the start's bot

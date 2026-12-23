@@ -196,8 +196,8 @@ const rows = (all: string[], n: number) => Array.from({ length: Math.ceil(all.le
 
 /** The README's pictures of the product (22 Dec 2026): `npm run readme:shots -- --product` takes them, light and dark. */
 export const PRODUCT = [
-  { base: "home-signed", png: "", href: "https://purseragent.com/", alt: "Home's demo after signing: EUR 1,850.00 to Bergtex Textil GmbH, signed; the seal is drawn from the exact terms" },
-  { base: "home-refused", png: "", href: "https://purseragent.com/", alt: "Home's demo with one cent changed: EUR 1,850.01, refused, nothing paid; half of the seal no longer matches" },
+  { base: "home-signed", png: "", href: "https://purseragent.com/", alt: "Home's example, signed: EUR 1,850.00 to Bergtex Textil GmbH, the seal is drawn from the exact terms" },
+  { base: "home-refused", png: "", href: "https://purseragent.com/", alt: "Home's example with one cent changed: EUR 1,850.01, refused, nothing paid; half of the seal no longer matches" },
   { base: "pilot-sign", png: "pilot-4-sign-1440", href: "https://purseragent.com/try", alt: "The pilot on a test company: three invoices read; one signed with Face ID, one Purser would pay, one held" },
   { base: "pilot-report", png: "pilot-5-report-1440", href: "https://purseragent.com/try", alt: "The pilot's report: what Purser would have paid, what needed a signature and what it held" },
   { base: "cloud-home", png: "portal-home-1440", href: "https://purser-try.max-31b.workers.dev/", alt: "Purser Cloud's Home: four payments wait for a signature, seven are held, each with its reason" },

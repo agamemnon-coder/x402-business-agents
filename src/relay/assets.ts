@@ -114,7 +114,7 @@ export const METAL_RECORDED = (() => { try { return metalRecordedOf(JSON.parse(r
 
 /**
  * The site's one way through (Home, try it yourself, see the proof; the replay at /watch left the menu on 12 Nov). The
- * live demo is on Home in either bundle (src/redesign/ui.ts TRY_URL). Without /try/sign in the bundle, a link to
+ * live demo is the full demo in either bundle (src/redesign/ui.ts TRY_URL). Without /try/sign in the bundle, a link to
  * /try/sign leads to /try, which leads to that demo, so no page links to a 404.
  */
 export function flowLinks(html: string, trySign: boolean): string {

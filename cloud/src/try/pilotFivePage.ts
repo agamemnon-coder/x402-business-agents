@@ -12,6 +12,7 @@
 // /auth/pilot/<provider>/start?to=pilot) on the same host; it holds the trial's visitor token in sessionStorage only.
 import { ICON_LINKS } from "../brand.js";
 import { consoleCsp } from "../console.js";
+import { MARKS } from "../consoleSignIn.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, TRY_HEADER_LINKS } from "../siteHeader.js";
 import { footer, header } from "../../../src/redesign/ui.js";
 import { FOOTER_NAV_CSS } from "../../../src/ui/footerNav.js";
@@ -44,6 +45,9 @@ export const COPY = {
   signInLine: "We use your sign-in only to keep one trial per account. Purser keeps a keyed hash of your account's id at Google, Microsoft or GitHub, never your e-mail.",
   signinFailed: "That sign-in didn't finish. Please try again.",
   noProviders: "Sign-in isn't available here. Open purseragent.com/pilot.",
+  closedLine: "Trying your own invoices isn't open yet, so there is nothing to sign in to.",
+  closedNow: "You can try Purser now with a made-up invoice: sign it with your own Face ID and see it paid with test money.",
+  closedDemo: "Try the live demo",
   limitHead: "Your limit",
   limitLine: "Purser's agents pay invoices up to this amount alone. Anything above waits for your Face ID.",
   limitOnce: "You set it once. Raising it later needs your Face ID, as in every Purser company.",
@@ -191,7 +195,7 @@ label.tick{display:flex;gap:12px;align-items:flex-start;margin:18px 4px 0;font-s
 .pt{display:flex;justify-content:space-between;align-items:end;margin-bottom:22px;gap:20px}.pt p{margin-top:12px;max-width:38em}
 .sum{display:grid;grid-template-columns:repeat(3,1fr)}.sum div{padding:22px}.sum div+div{border-left:1px solid var(--line)}.sum b{display:block;font-size:26px;letter-spacing:-.02em;font-weight:600}
 .drop{border-style:dashed;padding:34px;text-align:center;position:relative}.drop.over{border-color:var(--accent)}.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px}.note{margin-top:12px;font-size:14px;color:var(--muted)}.note.w1{color:var(--warn)}
+.acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:22px}.acts:has(.pv){flex-direction:column;align-items:stretch;max-width:400px}.pv{gap:12px;flex:none;min-height:54px;justify-content:flex-start;padding:0 22px}.pv svg{flex:none;width:20px;height:20px}.note{margin-top:12px;font-size:14px;color:var(--muted)}.note.w1{color:var(--warn)}
 .lang{display:flex;justify-content:flex-end;margin:0;padding-top:14px;font-size:14px;color:var(--muted)}.lang a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){.row{transition:background-color .18s}}
@@ -313,10 +317,14 @@ async function go(k){view=k;drawSide(k);main.replaceChildren();
 }
 
 // 1. Sign in.
+// Nobody signs in for nothing: while the trial is closed (its switch, or its ticket secret) the page says so instead.
 function step1(){
-  main.append(head(C.title,C.lede));
+  main.append(head(C.title,CFG.open?C.lede:C.closedLine));
   const acts=el('div','acts');acts.style.marginTop='0';
-  if(providers&&providers.length){for(const p of providers){const a=el('a','b big'+(p===providers[0]?' p':''),X('Continue with {n}',{n:CFG.labels[p]}));a.href='/auth/pilot/'+p+'/start?to=pilot'+(NL?'&lang=nl':'');acts.append(a)}}
+  if(!CFG.open){side.replaceChildren();
+    const demo=el('a','b big p',C.closedDemo),ask=el('a','b big',C.askPilot);demo.href=CFG.site+'/';ask.href=CFG.site+'/business#pilot';acts.append(demo,ask);
+    main.append(el('p','m',C.closedNow),acts);return}
+  if(providers&&providers.length){for(const p of providers){const a=el('a','b big pv',[document.getElementById('pv-'+p).content.cloneNode(true),X('Continue with {n}',{n:CFG.labels[p]})]);a.href='/auth/pilot/'+p+'/start?to=pilot'+(NL?'&lang=nl':'');acts.append(a)}}
   else acts.append(el('p','m',providers?C.noProviders:'…'));
   main.append(acts);if(failed)main.append(note(C.signinFailed,true));main.append(note(C.signInLine));
   const card=el('div','card',[el('div','row',[el('div','',[el('b','',C.whatIs),el('span','m s',C.whatIsLine)])]),el('div','row',[el('div','',[el('b','',C.realPilot),el('span','m s',C.realPilotLine)]),(()=>{const a=el('a','b',X('For companies'));a.href=CFG.site+'/business#pilot';return a})()])]);
@@ -538,14 +546,17 @@ function step5(){
 }
 
 (async()=>{
-  try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?j.providers.filter((p)=>CFG.labels[p]):[];
+  try{const r=await fetch('/api/pilot-signin',{credentials:'same-origin'});const j=r.ok?await r.json():null;providers=j&&Array.isArray(j.providers)?['google','microsoft','github'].filter((p)=>j.providers.includes(p)&&CFG.labels[p]):[];
+    // Back from a sign-in with no ticket to show for it: that is said, never a page that looks as if nothing happened.
+    if(location.hash==='#signed-in'){failed=!P&&!(j&&j.profile&&j.profile.pilot_ticket)&&!S.tenant;history.replaceState(null,'',location.pathname+location.search)}
     if(j&&j.profile&&typeof j.profile.pilot_ticket==='string'){P={ticket:j.profile.pilot_ticket,provider:j.profile.provider,email:j.profile.email,name:j.profile.name,terms:j.profile.terms||null};write(PKEY,P)}}catch(e){providers=[]}
   if(S.tenant){const r=await api('GET','/v1/pilot/state');if(r.status===200){state=r.json;return go(state.standins.some((s)=>s.status==='paid')?4:state.standins.some((s)=>s.status==='waiting_cfo')?3:2)}gone()}
   go(P&&P.ticket?1:0);
 })();
 `;
 
-export interface PilotPageCfg { rpId: string }
+/** open: whether a trial can be started now; the page offers a sign-in only then (its switch and its ticket secret). */
+export interface PilotPageCfg { rpId: string; open: boolean }
 
 /** The console helper's words (./pqHybridUi.ts asks t() for these), in the trial's plain English. */
 const PQ_WORDS: Record<string, string> = {
@@ -560,7 +571,7 @@ const PQ_WORDS: Record<string, string> = {
 export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"): string {
   const nl = lang === "nl", copy = nl ? COPY_NL : COPY, steps = nl ? STEPS_NL : STEPS;
   const pqWords = nl ? Object.fromEntries(Object.entries(PQ_WORDS).map(([k, v]) => [k, nlText(v)])) : PQ_WORDS;
-  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, rpId: cfg.rpId, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
+  const config = { docs: PILOT_FIVE_DOCUMENTS, nl, steps, site: SITE_ORIGIN, rpId: cfg.rpId, open: cfg.open, labels: { google: "Google", microsoft: "Microsoft", github: "GitHub" }, limit: { min: PILOT_FIVE_LIMIT.min_cents, max: PILOT_FIVE_LIMIT.max_cents, def: PILOT_FIVE_LIMIT.default_cents, step: PILOT_FIVE_LIMIT.step_cents } };
   // The page's one Trusted Types policy first: no HTML or script from text; the only script URL is the post-quantum worker.
   const script = ttDefaultJs([PQ_WORKER_PATH]) + SEAL_JS + SCRIPT.replace("__SIGN__", () => SIGN_JS).replace("__STEP__", () => STEP_JS).replace("__FACTS__", () => KEY_STEP_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__PQWORDS__", () => json(pqWords)).replace("__COPY__", () => json(copy)).replace("__NLX__", () => (nl ? NL_TRY_JS.replace("__EXACT__", () => json(NL_TRY_EXACT)).replace("__PATTERNS__", () => json(NL_TRY_PATTERNS)) : "")).replace("__CFG__", () => json(config)).replace("__ICONS__", () => json(I_NODES));
   return `<!doctype html>
@@ -568,7 +579,7 @@ export function pilotPage(n: string, cfg: PilotPageCfg, lang: TrialLang = "en"):
 <meta name="color-scheme" content="light dark"><meta name="description" content="${esc(copy.lede)}"><meta name="robots" content="noindex">
 <title>${esc(nl ? "Probeer Purser met je facturen" : "Try Purser on your invoices")}</title>
 <style nonce="${n}">${PILOT_CSS}${SEAL_CSS}${SITE_HEADER_CSS}${FOOTER_NAV_CSS}${SITE_LAST_CSS}</style></head><body>${HEADER[lang]}<div class="w">${otherLanguage(PILOT_PATH, lang)}
-<main class="pilot" id="main"><nav class="side" id="side" aria-label="${nl ? "Stappen van de proef" : "Trial steps"}"><p>${nl ? "Stap 1 van 5" : "Step 1 of 5"}: ${esc(steps[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h1>${esc(copy.title)}</h1><p class="m">${esc(copy.lede)}</p></div></div><noscript><p class="m">${nl ? "Deze pagina heeft JavaScript nodig." : "This page needs JavaScript."}</p></noscript></section></main>
+${(["google", "microsoft", "github"] as const).map((p) => `<template id="pv-${p}">${MARKS[p]}</template>`).join("")}<main class="pilot" id="main"><nav class="side" id="side" aria-label="${nl ? "Stappen van de proef" : "Trial steps"}"><p>${nl ? "Stap 1 van 5" : "Step 1 of 5"}: ${esc(steps[0])}</p></nav><section id="step" aria-live="polite"><div class="pt"><div><h1>${esc(copy.title)}</h1><p class="m">${esc(copy.lede)}</p></div></div><noscript><p class="m">${nl ? "Deze pagina heeft JavaScript nodig." : "This page needs JavaScript."}</p></noscript></section></main>
 </div>${FOOTER[lang]}<p class="sr" id="say" role="status" aria-live="polite"></p>
 <script type="module" nonce="${n}">${script}</script>
 </body></html>`;
@@ -635,13 +646,12 @@ const PAGE_HEADERS = {
 const nonce = (): string => { let s = ""; for (const x of crypto.getRandomValues(new Uint8Array(18))) s += String.fromCharCode(x); return btoa(s); };
 
 /** GET /pilot and GET /pilot/r/<link> on the hands-on deployment; null for any other path. */
-export async function pilotFivePageResponse(url: URL, env: { rpId: string; tryIt?: { pilotShareKey?: string } | undefined; sql: import("../store.js").Sql }, now: Date, shared: (token: string) => Promise<{ body: ReportBody; expires_at: string } | null>): Promise<Response | null> {
+export async function pilotFivePageResponse(url: URL, env: { rpId: string; tryIt?: { pilotShareKey?: string } | undefined; sql: import("../store.js").Sql }, open: () => Promise<boolean>, shared: (token: string) => Promise<{ body: ReportBody; expires_at: string } | null>): Promise<Response | null> {
   if (!env.tryIt) return null;
   const n = nonce(), lang: TrialLang = url.searchParams.get("lang") === "nl" ? "nl" : "en";
-  if (url.pathname === PILOT_PATH) return new Response(pilotPage(n, { rpId: env.rpId }, lang), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
+  if (url.pathname === PILOT_PATH) return new Response(pilotPage(n, { rpId: env.rpId, open: await open() }, lang), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   const m = REPORT_PATH.exec(url.pathname);
   if (!m) return null;
-  void now;
   const r = await shared(m[1]!);
   if (!r) return new Response(reportGonePage(lang), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
   return new Response(reportPage(n, r, lang, url.pathname), { status: 200, headers: { ...PAGE_HEADERS, "x-robots-tag": "noindex", "content-security-policy": consoleCsp(n) } });

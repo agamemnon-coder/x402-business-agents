@@ -14,8 +14,8 @@ import { FILM_URL } from "../config/brand.js";
 import { PURSER_CLOUD_URL, type PageKey } from "../ui/more.js";
 import { ICONS, type Icon } from "../ui/icons.js";
 
-/** The live demo on Home (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
-const TRY_URL = "/home#demo";
+/** The full demo (src/redesign/ui.ts TRY_URL; test/judge-tour.test.ts holds the two equal). */
+const TRY_URL = "/try/full";
 /** Lucide icons (src/ui/icons.ts), and three more in the same style, drawn as ui.ts icon() draws them. */
 const MORE_ICONS: Record<string, Icon> = {
   route: [["circle", { cx: "6", cy: "19", r: "3" }], ["path", { d: "M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" }], ["circle", { cx: "18", cy: "5", r: "3" }]],

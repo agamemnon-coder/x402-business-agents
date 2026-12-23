@@ -110,8 +110,8 @@ describe("/replay answers, as a replay under Proof (it was /watch until the film
         expect({ old, status: moved?.status, to: moved?.headers.get("location") }).toEqual({ old, status: 302, to: "/replay" });
       }
     }
-    expect(OFF.replay).toContain('href="/home#demo" data-next="try"');
-    expect(html).toContain('href="/home#demo" data-next="try"');
+    expect(OFF.replay).toContain('href="/try/full" data-next="try"');
+    expect(html).toContain('href="/try/full" data-next="try"');
   });
 
   it("says in its heading that it is a replay of the main run of 3 November, the day read from the record", () => {
@@ -140,7 +140,7 @@ describe("/replay answers, as a replay under Proof (it was /watch until the film
     expect(words).not.toMatch(/Watch the agents/);
     // The numbered "step 2" of the old way through (watch, then try) is gone: the way on is a plain card.
     expect(html).not.toContain('<span class="fn">');
-    expect(html).toContain('<a class="nextstep card" href="/home#demo" data-next="try"><span class="ft"><b>Now try it yourself</b>');
+    expect(html).toContain('<a class="nextstep card" href="/try/full" data-next="try"><span class="ft"><b>Now try it yourself</b>');
   });
 
   // The run's own tool names, from the record: every tool any decision used.
@@ -215,7 +215,11 @@ describe("no served page links to a path the site does not serve", () => {
   /** The status a GET ends in, following redirects as a browser does; 404 for no page. */
   function served(url: string, pages: Pages): number {
     let r = pageResponse(new Request(url), pages);
-    for (let hops = 0; r && (r.status === 302 || r.status === 301) && hops < 3; hops++) r = pageResponse(new Request(new URL(r.headers.get("location")!, url)), pages);
+    for (let hops = 0; r && (r.status === 302 || r.status === 301) && hops < 3; hops++) {
+      const to = new URL(r.headers.get("location")!, url);
+      if (isTryEngineRequest("GET", to.pathname)) return 200; // the full demo, where /try goes: the try engine's (worker/src/tryEngine.ts)
+      r = pageResponse(new Request(to), pages);
+    }
     return r?.status ?? 404;
   }
 

@@ -68,7 +68,7 @@ describe("the trial in Dutch", () => {
   });
 
   it("draws the page and the report in the asked language, each with the way to the other", () => {
-    const nl = pilotPage("n", { rpId: "localhost" }, "nl"), en = pilotPage("n", { rpId: "localhost" });
+    const nl = pilotPage("n", { rpId: "localhost", open: true }, "nl"), en = pilotPage("n", { rpId: "localhost", open: true });
     expect(nl).toContain('<html lang="nl">'); expect(nl).toContain(`<h1>${COPY_NL.title}</h1>`); expect(nl).toContain('<a href="/pilot" lang="en" hreflang="en">English</a>');
     expect(en).toContain('<html lang="en">'); expect(en).toContain('<a href="/pilot?lang=nl" lang="nl" hreflang="nl">Nederlands</a>');
     expect(en).not.toContain("NLT="); expect(nl).not.toMatch(/__[A-Z]+__/); expect(en).not.toMatch(/__[A-Z]+__/);

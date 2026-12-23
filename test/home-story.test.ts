@@ -2,6 +2,8 @@
 // Home may say. The honesty rules of the jury panel still hold, on the new page: every amount with its currency, no
 // customer, no competitor, no person, no praise for itself, test money where a reader meets it, no claim to live money;
 // the tour's bar on its own pages only. The demo itself: test/home-demo.test.ts and test/browser/support/homeDemo.ts.
+import { HOME_QUESTIONS } from "../src/redesign/home.js";
+import { BAND, WORKS_WITH, WORKS_WITH_CSS } from "../src/redesign/integrations.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FILM_URL, HERO } from "../src/config/brand.js";
@@ -92,5 +94,28 @@ describe("Agent to agent (on /for-agents and /try/full)", () => {
     expect(A2A_POINTS.find((p) => p.key === "protocols")!.title).toMatch(/^Works with /);
     expect(A2A_FINE).toBe("Post-quantum signatures (Ed25519 + ML-DSA-65) on passports, receipts and KYA cards. Test money only.");
     expect(all).not.toMatch(/partner|endorse|official|certified/i);
+  });
+});
+
+// 23 Dec 2026 (the owner: "something that says works with and then the logos and names ... it changes by itself", "add a FAQ").
+describe("Works with, and the FAQ", () => {
+  const html = homePage();
+  it("names the services with a recorded run and the AI apps with a setup of their own, draws Visa as text, and links to how far each one is", () => {
+    const names = WORKS_WITH.map((b) => b.name), band = BAND.map((b) => b.name).join(" ");
+    for (const n of ["Claude", "Airwallex", "Alta", "Moneybird", "Visa"]) { expect(band).toContain(n); expect(names.join(" ")).toContain(n); }
+    // Every other name is an AI app docs/connect-claude.md says how to connect, and the last word is the protocol they share.
+    const setup = readFileSync("docs/connect-claude.md", "utf8"), apps = names.filter((n) => !["Airwallex", "Moneybird", "Alta (formerly Metal)", "Visa cards", "Every AI that speaks MCP"].includes(n));
+    expect(apps).toEqual(["Claude", "ChatGPT", "Gemini", "Cursor", "VS Code"]); for (const n of apps) expect(setup).toMatch(new RegExp(`^## ${n}`, "m"));
+    expect(names).toContain("Every AI that speaks MCP"); expect(HOME_QUESTIONS.find((x) => /Which AI/.test(x.q))!.link![0]).toBe("connections");
+    expect(WORKS_WITH.find((b) => /Visa/.test(b.name))!.file).toBeUndefined();
+    const ww = /<p class="ww">[\s\S]*?<\/p>/.exec(html)![0];
+    expect(ww).toContain('href="connections"'); expect(ww).not.toMatch(/partner|certified|endorsed/i); expect(ww).not.toContain("style="); // the page's policy takes no inline style
+    expect(WORKS_WITH_CSS).toMatch(/prefers-reduced-motion: no-preference/); expect(WORKS_WITH_CSS).toContain("[data-still]");
+  });
+  it("answers what a visitor still asks, and claims no more than the page does", () => {
+    const faq = /<section class="part" id="faq"[\s\S]*?<\/section>/.exec(html)![0];
+    expect(faq.match(/<details /g)).toHaveLength(HOME_QUESTIONS.length); expect(HOME_QUESTIONS.length).toBeGreaterThanOrEqual(5);
+    const a = HOME_QUESTIONS.map((x) => x.a).join(" ");
+    expect(a).toContain("Everything runs on test money for now"); expect(a).toContain("nothing is paid until you sign the exact amount"); expect(a).not.toMatch(/quantum|guarantee|never fails|partner/i);
   });
 });

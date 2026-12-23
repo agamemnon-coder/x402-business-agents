@@ -133,8 +133,8 @@ describe("2. What's real?, on each page its own", () => {
       const r = real(html).replace("Alta (formerly Metal)", "Alta");
       expect({ name, main: r.includes(MAIN), setup: r.includes(WORLD_SETUP) }).toEqual({ name, main: true, setup: true });
     }
-    // 21 Dec 2026: Home is the live demo, no recorded run; its lines are its own.
-    expect({ main: real(pages.home!).includes(MAIN), engine: real(pages.home!).includes("The demo runs on Purser's real engine."), customer: real(pages.home!).includes("No customer uses Purser with real money yet.") }).toEqual({ main: false, engine: true, customer: true });
+    // 21 Dec 2026: Home shows no recorded run; its lines are its own (23 Dec: an example, and the full demo behind its button).
+    expect({ main: real(pages.home!).includes(MAIN), engine: real(pages.home!).includes("The full demo runs on Purser's real engine. What plays by itself on this page is an example: it signs and pays nothing."), customer: real(pages.home!).includes("No customer uses Purser with real money yet.") }).toEqual({ main: false, engine: true, customer: true });
     // /visa is the Airi run's page since 12 Nov (jury panel): its "What's real?" is that run's own line and its record,
     // with no paragraph of the main run (the main run's TAP-signed buy sits in the page's one closed TAP fold, with its source).
     expect({ main: real(pages.visa).includes(MAIN), setup: real(pages.visa).includes(WORLD_SETUP), airi: real(pages.visa).includes("docs/demo/airi-run.json") && /scripted, no Claude call: Airwallex sandbox, test card, test money/.test(real(pages.visa)) }).toEqual({ main: false, setup: false, airi: true });

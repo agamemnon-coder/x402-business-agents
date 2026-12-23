@@ -47,7 +47,7 @@ const admin = (body: unknown) => handle(new Request(`${ORIGIN}/v1/try/admin`, { 
 ok((await admin({ op: "set", key: "pilot_five", value: "on" })).status === 200, "switch pilot_five on");
 
 // The site's sign-in, with Google faked: the token endpoint answers an id_token for the nonce the start sent.
-const SIGNIN_ENV: Record<string, string> = { OAUTH_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com", OAUTH_GOOGLE_CLIENT_SECRET: "google-client-secret-for-tests", PILOT_TICKET_KEY: TICKET_KEY };
+const SIGNIN_ENV: Record<string, string> = { OAUTH_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com", OAUTH_GOOGLE_CLIENT_SECRET: "google-client-secret-for-tests", OAUTH_MICROSOFT_CLIENT_ID: "microsoft-client-for-tests", OAUTH_MICROSOFT_CLIENT_SECRET: "microsoft-client-secret-for-tests", OAUTH_GITHUB_CLIENT_ID: "github-client-for-tests", OAUTH_GITHUB_CLIENT_SECRET: "github-client-secret-for-tests", PILOT_TICKET_KEY: TICKET_KEY };
 const nonces = new Map<string, string>();
 let who = "ada@veldhoven.example";
 const b64u = (s: string) => Buffer.from(s).toString("base64url");
@@ -139,13 +139,15 @@ async function walk(width: number, prf: boolean, lost: boolean, nl = false): Pro
   if (nl) await page.getByRole("link", { name: "Nederlands" }).click();
   await page.getByRole("link", { name: x("Continue with {n}").replace("{n}", "Google") }).waitFor();
   ok(await page.getByText(W.whatIsLine).isVisible(), `${tag}: step 1 says what the trial is`);
+  const ways = await page.locator("a.pv").evaluateAll((all) => all.map((e) => `${(e as HTMLAnchorElement).textContent!.trim().split(" ").at(-1)} ${(e.querySelector("svg")?.getBoundingClientRect().width ?? 0) > 0}`));
+  ok(ways.join() === "Google true,Microsoft true,GitHub true", `${tag}: three ways to sign in, each with its own logo`);
   await dutch("sign-in");
   await shot(page, `pilot-1-signin-${tag}`);
   await page.getByRole("link", { name: x("Continue with {n}").replace("{n}", "Google") }).click();
 
   // 2. Your limit, the company, who reads.
   await page.getByRole("heading", { name: W.limitHead }).waitFor();
-  ok(page.url().endsWith(nl ? "/pilot?lang=nl#signed-in" : "/pilot#signed-in"), `${tag}: back on /pilot after the sign-in`);
+  ok(page.url().endsWith(nl ? "/pilot?lang=nl" : "/pilot"), `${tag}: back on /pilot after the sign-in, its address tidied`);
   ok(await page.getByText(nl ? "Anthropic in de Verenigde Staten" : "Anthropic in the United States").isVisible(), `${tag}: who reads the invoices is said before any upload`);
   await page.locator("#company").fill("Veldhoven Bikes");
   await page.locator('input[type=range]').fill("500");

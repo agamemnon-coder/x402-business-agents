@@ -2,12 +2,12 @@
 // redesign.check.ts. Rewritten for the Home of 21 Dec 2026 (the owner's banknote design, src/redesign/home.ts): the
 // headline beside the live demo, then the page's sections in their order.
 //
-// Checked: the heading is HERO, one button to the trial and "See how it works", the demo in its first state with a
-// button that names what it does; nothing is asked of the engine by the page alone, scrolled to its end and back; every
+// Checked: the heading is HERO, one button to the trial and "See how it works", the example playing, with a
+// button that names the full demo; nothing is asked of the engine by the page alone, scrolled to its end and back; every
 // section in its order; the red team's record as the page says it; the limit's slider moves the decision by the keyboard;
 // every link and button in <main> is at least 44 px high (links inside a sentence apart, WCAG 2.5.8); the judge tour
-// starts by its address, walks and ends. With reduced motion nothing runs by itself. The demo driven to a signed, paid and
-// refused payment: test/browser/support/homeDemo.ts (judge-try.check.ts).
+// starts by its address, walks and ends. With reduced motion nothing runs by itself. The example watched step by step:
+// test/browser/support/homeDemo.ts (judge-try.check.ts).
 import type { Page } from "playwright";
 import { HERO } from "../../src/config/brand.js";
 import { AWARD_WORDS, HOME_CTA } from "../../src/redesign/home.js";
@@ -17,12 +17,12 @@ import { PILOT_PATH } from "../../src/ui/more.js";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
-export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "who"];
+export const HOME_SECTIONS = ["how", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "faq", "who"];
 
 export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
   const fail = (what: string) => o.fail(`${o.name}: ${what}`);
   // Whatever the page asks beyond its own document and assets: the first-party page view apart (src/business/pilotRequest.ts
-  // pageViewJs: the page's name and the day), nothing goes out before the visitor presses the demo's button.
+  // pageViewJs: the page's name and the day), nothing goes out: the example asks nobody.
   const asked: string[] = [];
   const onRequest = (r: { url(): string; method(): string }) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !/^\/(assets\/|favicon|icon|manifest)/.test(u.pathname) && u.pathname !== new URL(o.url).pathname) asked.push(`${r.method()} ${u.host === new URL(o.url).host ? "" : u.host}${u.pathname}`); };
   page.on("request", onRequest);
@@ -35,9 +35,10 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   const first = await page.locator("main .hero .acts a.btn").first().boundingBox();
   if (!first || (o.width > 1180 && first.y + first.height > o.height)) fail("the first button is not in the first screen");
   if (!squash(await page.locator("main .award").innerText()).startsWith(AWARD_WORDS)) fail(`the award's line does not say "${AWARD_WORDS}"`);
-  // The demo: its first state, its button named for what it does, the money said to be test money.
-  if ((await page.locator("#demo").getAttribute("data-state")) !== "idle") fail(`the demo starts in "${await page.locator("#demo").getAttribute("data-state")}"`);
-  if (!/^Sign with /.test(squash(await page.locator("#d-go").innerText()))) fail(`the demo's button says "${squash(await page.locator("#d-go").innerText())}"`);
+  // The demo: an example that plays by itself, and one link that names the full demo, where a visitor signs (23 Dec 2026).
+  if (!/^(waiting|signing|refused)$/.test(await page.locator("#demo").getAttribute("data-seal") ?? "") || await page.locator("#d-pause").isHidden()) fail("the example has not started, or can't be stopped");
+  const go = page.locator("a#d-go"), open = `${squash(await go.innerText())} ${await go.getAttribute("href")}`;
+  if (open !== "Open the full demo /try/full") fail(`the demo's button is "${open}"`);
   { const b = await page.locator("#d-go").boundingBox(); if (!b || b.y + b.height > o.height) fail("the demo's button is not in the first screen"); }
   await o.shot?.("card");
 
@@ -72,7 +73,7 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   await page.evaluate(() => window.scrollTo(0, 0));
   page.off("request", onRequest);
   const more = asked.filter((a) => !/\/api\/funnel|\/api\/pilot-(view|funnel)/.test(a));
-  if (more.length) fail(`Home asked for ${more.slice(0, 3).join(", ")} before anyone pressed the demo's button`);
+  if (more.length) fail(`Home asked for ${more.slice(0, 3).join(", ")} though its example asks nobody`);
 
   // Every link and button of Home's main part is a thumb's size; a link inside a running sentence is as high as its line.
   const small = await page.evaluate(`[...document.querySelectorAll("main a, main button, main summary, main input")].filter((e) => e.checkVisibility() && e.getClientRects().length && !(e.tagName === "A" && getComputedStyle(e).display === "inline" && e.closest("p, dd, li")))

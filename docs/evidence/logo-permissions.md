@@ -60,3 +60,11 @@ unfiltered and not recoloured; never "certified", "endorsed", "approved by" or "
 (the decision of 14 November above for Visa outside the Connections page; no T:0 mark on file). The line under the band
 says each connection carries its own label (live, sandbox, testnet, a format export, or built and not yet run live) and
 links the hub that gives it (docs/integrations/README.md).
+
+## "Works with" on Home, 23 December 2026
+
+The owner asked for a line "Works with" with the logos and names of what Purser connects to, one at a time, and for every
+AI to be in it. The files are the ones recorded above (ChatGPT, Gemini, Cursor, VS Code, MCP, Moneybird, Claude, Airwallex,
+Alta), each unchanged on a white tile; Visa stays text. The line says that Purser works with them, never "partner",
+"certified" or "endorsed", and links to the Connections page, which says for each one whether it ran live. The three
+sign-in marks (Google, Microsoft, GitHub) stand on their own "Continue with" buttons, as each provider's guidance asks.
