@@ -84,6 +84,18 @@
         {
           "fn": "pqPolicyLoosens",
           "file": "src/policy/pqPolicyRule.ts"
+        },
+        {
+          "fn": "practiceAloneRefusal",
+          "file": "src/policy/practiceAlone.ts"
+        },
+        {
+          "fn": "practiceRecordRefusal",
+          "file": "src/policy/practiceAlone.ts"
+        },
+        {
+          "fn": "policyApprovalCheck",
+          "file": "src/policy/signedApproval.ts"
         }
       ],
       "tests": [
@@ -103,7 +115,9 @@
         "test/cloud-keylog.test.ts",
         "test/keylog-merkle.test.ts",
         "test/pq-required-default.test.ts",
-        "test/pq-leg.test.ts"
+        "test/pq-leg.test.ts",
+        "test/practice-limit.test.ts",
+        "test/practice-now.test.ts"
       ],
       "ci_jobs": [
         "test"
@@ -154,7 +168,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
@@ -163,9 +177,19 @@
           "release": null
         },
         {
+          "file": "src/policy/practiceAlone.ts",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
+          "release": null
+        },
+        {
           "file": "src/policy/secondChannel.ts",
           "last_commit": "7b0528cf27b7dc109b1363eb14b1fa215653f439",
           "release": "v2.0.0"
+        },
+        {
+          "file": "src/policy/signedApproval.ts",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
+          "release": null
         },
         {
           "file": "src/time/roughtime.ts",
@@ -275,7 +299,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
@@ -330,7 +354,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
@@ -504,7 +528,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
@@ -556,7 +580,7 @@
       "files": [
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
@@ -968,7 +992,7 @@
         },
         {
           "file": "src/policy/approvals.ts",
-          "last_commit": "f7b80712940fc0455698b27408c4d4e9f6241edc",
+          "last_commit": "737a989efaed456e54e18032f66926c78d82551c",
           "release": null
         },
         {
