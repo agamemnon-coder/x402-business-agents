@@ -19,7 +19,7 @@ import { CODE_MANIFEST_PATH, type CodeLogRecord } from "../src/codeTransparency/
 import { codeTransparencyMode, STAGED_WARNING } from "../src/codeTransparency/gate.js";
 import { CODE_PUB_FILE, committedTrust, generateCodeKey } from "../src/codeTransparency/sign.js";
 import { verifyRecord } from "../src/codeTransparency/verify.js";
-import { flagValue, selectTargets, TARGETS } from "./deploy.js";
+import { flagValue, manifestTargets, TARGETS } from "./deploy.js";
 
 const root = resolve(import.meta.dirname, "..");
 const argv = process.argv.slice(2);
@@ -28,7 +28,7 @@ const cmd = argv[0];
 const fail = (msg: string, code = 2): never => { console.error(msg); process.exit(code); };
 
 async function main(): Promise<void> {
-  const targets = (() => { try { return selectTargets(argv); } catch (e) { return fail((e as Error).message); } })();
+  const targets = (() => { try { return manifestTargets(argv); } catch (e) { return fail((e as Error).message); } })();
   if (cmd === "keygen") {
     const out = flagValue(argv, "--out") ?? fail("keygen --out <file outside the repo>");
     const pub = await generateCodeKey(root, out, { replace: argv.includes("--replace") });

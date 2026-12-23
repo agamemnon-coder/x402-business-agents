@@ -311,8 +311,16 @@ const deploys = (argv: readonly string[]) => !argv.some((a) => a === "--check-on
  * need no name of their own (purser-cloud does: its migrations go into the product's database, with steps of its own).
  */
 export function selectTargets(argv: string[]): Target[] {
+  return onlyAt(argv) < 0 && deploys(argv) ? TARGETS.filter((t) => !t.named) : manifestTargets(argv);
+}
+
+/**
+ * The targets whose code manifest is made, signed or checked (scripts/code-transparency.ts): the one named by --only, else
+ * every one. Signing puts nothing live, so none needs a name of its own: a target left out here is refused at its deploy.
+ */
+export function manifestTargets(argv: string[]): Target[] {
   const i = onlyAt(argv);
-  if (i < 0) return deploys(argv) ? TARGETS.filter((t) => !t.named) : TARGETS;
+  if (i < 0) return TARGETS;
   const name = argv[i]!.startsWith("--only=") ? argv[i]!.slice("--only=".length) : argv[i + 1];
   const t = TARGETS.find((x) => x.name === name);
   if (!t) throw new Error(`--only takes ${TARGETS.map((x) => x.name).join(", ")}`);
