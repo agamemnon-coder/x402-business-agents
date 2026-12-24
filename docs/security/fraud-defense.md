@@ -558,8 +558,12 @@ the confirmation and again when it is used; the page works the hash out from the
   Another invoice of the same total is another pair. When the cleared invoice changes, the pair is asked again. When a
   person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
   step on both sides, and the other invoice is held and checked again at once.
+- What the Checker agent said against an invoice, a hold or its own refusal, ends this way too (24 December 2026,
+  [checkerAgent.ts](../../src/ap/checkerAgent.ts) `standingWords`). Claude's own later answer adds a reason and takes none
+  away, so nothing a supplier sends can ask it away; only a person's correction of what was read, or the approval of its
+  supplier, makes it another case.
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
-  level review. It never clears:
+  level review, or is the Checker agent's own refusal; a block of code's own checks is never cleared. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank
     code for a supplier not on file: the call-back;
   - another supplier's invoice with the same number and total: section 6;
