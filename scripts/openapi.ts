@@ -2,12 +2,14 @@
 // (cloud/src/app.ts ROUTES, openApi) and the zod schemas its routes parse bodies with. The cloud serves the same document
 // at /openapi.json and /v1/openapi.json. test/openapi-spec.test.ts fails when the file and the code disagree.
 // It also writes openapi/purser.public.yaml: the same document without the routes marked x-internal (the hands-on
-// demo's, the platform's, the site's icons); test/openapi-public.test.ts holds it in sync.
+// demo's, the platform's, the site's icons); test/openapi-public.test.ts holds it in sync. And the small OpenAPI 2.0 file
+// for a Power Automate custom connector (./connector-swagger.ts).
 
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { openApi } from "../cloud/src/app.js";
 import { toYaml } from "../cloud/src/apiSpec.js";
+import { CONNECTOR_FILE, connectorText } from "./connector-swagger.js";
 
 export const SPEC_FILE = "openapi/purser.yaml";
 export const PUBLIC_SPEC_FILE = "openapi/purser.public.yaml";
@@ -36,5 +38,6 @@ export function openApiPublicYaml(): string {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   writeFileSync(SPEC_FILE, openApiYaml());
   writeFileSync(PUBLIC_SPEC_FILE, openApiPublicYaml());
-  console.log(`wrote ${SPEC_FILE} and ${PUBLIC_SPEC_FILE}`);
+  writeFileSync(CONNECTOR_FILE, connectorText());
+  console.log(`wrote ${SPEC_FILE}, ${PUBLIC_SPEC_FILE} and ${CONNECTOR_FILE}`);
 }

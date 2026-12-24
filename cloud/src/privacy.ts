@@ -40,11 +40,11 @@ export async function legalHold(sql: Sql, tenantId: string): Promise<{ reason: s
 }
 
 /**
- * Columns that hold a secret's hash (api_keys, enrolments) or a secret sealed with the cloud's key (the webhook's
+ * Columns that hold a secret's hash (api_keys, enrolments, feed_links) or a secret sealed with the cloud's key (the webhook's
  * signing secret, alert targets, chat hooks' URLs: ./sealedFields.ts SEALED_FIELDS): they never leave, not even in an
  * export. test/cloud-sealed-fields.test.ts holds this list to exactly those.
  */
-export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256", enrolments: "token_sha256", ...SEALED_FIELDS };
+export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256", enrolments: "token_sha256", feed_links: "token_sha256", ...SEALED_FIELDS };
 
 /**
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
@@ -270,6 +270,9 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
     // gone, and its chat workspace can be linked by the company that uses it next.
     { sql: "DELETE FROM headless_push_subs WHERE tenant_id = ?", params: [tenantId] },
     { sql: "DELETE FROM headless_channel_links WHERE tenant_id = ?", params: [tenantId] },
+    // Its calendar and spreadsheet links stop, and no waiting webhook event is sent any more (24 Dec 2026).
+    { sql: "DELETE FROM feed_links WHERE tenant_id = ?", params: [tenantId] },
+    { sql: "DELETE FROM webhook_outbox WHERE tenant_id = ?", params: [tenantId] },
   ];
 }
 

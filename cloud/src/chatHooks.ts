@@ -202,7 +202,7 @@ export async function testChatHook(env: ChatEnv, product: ChatProduct): Promise<
   if (!env.out) throw new ChatHookRefused(409, "this cloud sends no outbound requests");
   const [r] = await opened(env.sql, env.tenantId, [stored]);
   if (!r?.url) throw new ChatHookRefused(409, "the stored webhook does not open with this cloud's sealing key; set it again");
-  const words = "Purser is connected to this channel. You will see here when an invoice waits for approval, when a payment is paid and when the books are closed. Nothing posted here can approve a payment: only the CFO's passkey (Face ID), in Purser Cloud, can.";
+  const words = "Purser is connected to this channel. You will see here when an invoice waits for approval, when a payment is paid and when the year is closed, if you run Purser on your own computer. Nothing posted here can approve a payment: only the CFO's passkey (Face ID), in Purser Cloud, can.";
   const body = product === "slack"
     ? { text: words, blocks: [{ type: "section", text: { type: "mrkdwn", text: words } }, { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open Purser Cloud" }, url: `${env.origin}/#/overview` }] }] }
     : { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5",

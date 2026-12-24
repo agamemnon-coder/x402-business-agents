@@ -88,7 +88,7 @@ can be built and tested now against rows made by hand with these exact fields.
 | `transfer.fee` | `amount`, `currency` |
 | `vault.filed` | `files`, `corrections` |
 | `bank_file.filed` | `proposal_id` (a file for the company's own bank was made; it is not a payment yet) |
-| `bank_statement.<outcome>` | `proposal_id`, `booking_date` (one line of an imported camt.053 statement: `booked`, `pending`, `returned` or a flag; [integrations/camt053.md](integrations/camt053.md)) |
+| `bank_statement.<outcome>` | `proposal_id`, `booking_date` (one line of an imported bank statement (CAMT.053, MT940 or a bank's CSV): `booked`, `pending`, `returned` or a flag; [integrations/camt053.md](integrations/camt053.md)) |
 
 The full list, with the events that carry no fields, is in `src/engine/events.ts`.
 

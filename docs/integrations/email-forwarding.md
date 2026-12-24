@@ -1,14 +1,16 @@
 # Invoices by e-mail from Gmail or Outlook
 
 Every company in Purser Cloud has its own invoice address: `<company>@<mail domain>`, shown in Settings, Company,
-Inbox (for example `northwind@in.purser.example`). `<company>+anything@<mail domain>` reaches the same inbox. Purser
+Inbox (for example `northwind@in.purser.example`). `<company>+anything@<mail domain>` reaches the same inbox only where
+subaddressing is on in Cloudflare Email Routing (a setting of the domain; not checked here). Purser
 files every PDF attached to a message sent there (at most 20 per message; an e-mail inside an e-mail is not opened) and
 checks each invoice as it does an upload. Nothing that arrives by e-mail is paid without the CFO's passkey.
 
-The address works once the platform has set up the mail domain ([owner-setup.md](owner-setup.md), "E-mail inbox").
-Until then Settings says "not routed" and "Your connections" says "not available yet".
+The mail domain is routed since 18 December 2026 ([cloud.md](../cloud.md)). A company's address takes mail once its own
+rule exists and its signed agreement is recorded ([agreement-gate.md](../pilot/agreement-gate.md)); before that, mail is
+refused. Without a mail domain (a deployment of your own: [owner-setup.md](owner-setup.md), "E-mail inbox") Settings says "not routed" and "Your connections" says "not available yet".
 
-What is built and what is not (20 Nov 2026):
+What is built and what is not (24 Dec 2026):
 
 - **Built, tested with stand-ins:** the address per company, a daily quota (500 messages, 500 MB), duplicates queued
   once, unknown addresses refused (`cloud/src/mail.ts`); and, new, Gmail's forwarding confirmation code shown to the
@@ -18,7 +20,7 @@ What is built and what is not (20 Nov 2026):
   them, or carries none, waits for a person (`sender_unverified`); a pass lowers no other check. Forwarding breaks SPF
   (the message then comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add
   ARC seals. Rules and limits: [payables.md](../payables.md).
-- **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
+- **Not tested live:** no record shows an invoice forwarded from Gmail or Outlook reaching Purser.
 
 ## Gmail (a personal Google account)
 

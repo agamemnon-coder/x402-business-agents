@@ -333,13 +333,13 @@ export interface EngineApi {
    */
   shadow(csv: string, o: { aloneLimit?: string | null }): Promise<{ ok: true; report: ShadowReport } | { ok: false; reason: string }>;
   /**
-   * camt.053 reconciliation (src/payouts/statementRecon.ts): a statement of the company's own bank account, each debit
-   * matched to a FILED bank file payout only on the exact EndToEndId, amount, currency and creditor IBAN, or flagged.
+   * Bank statement reconciliation (src/payouts/statementRecon.ts; CAMT.053, MT940 or a bank's CSV): a statement of the
+   * company's own bank account, each debit matched to a FILED bank file payout only on the exact EndToEndId, amount, currency and creditor IBAN, or flagged.
    * It records and flags only: no money moves, no file is resent, no payout or terms change. The same statement again
    * changes nothing. A statement it cannot read, or of another account, comes back refused. `by`: the caller (a person
    * or a key of this company), named on every audit row.
    */
-  importBankStatement(xml: string, by: ImportBy, onlyWithFile?: boolean): Promise<ImportResult>;
+  importBankStatement(file: string, by: ImportBy, onlyWithFile?: boolean): Promise<ImportResult>;
   /**
    * Key transparency (4 Dec; src/keylog, docs/security/key-transparency.md): the company's approver-key log as the
    * engine verified it (state off without the cloud's log secret): every key it holds with whether it can approve,

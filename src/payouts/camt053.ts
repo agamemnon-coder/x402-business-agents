@@ -21,18 +21,19 @@
 import { z } from "zod";
 import { child, kids, parseXmlStrict, XmlRefused, type XmlElement, type XmlLimits } from "../ap/xmlStrict.js";
 import { ibanValid } from "../lib/iban.js";
+import { STATEMENT_MAX_BYTES, STATEMENT_MAX_LINES, StatementRefused } from "./statementBytes.js";
 
-/** The largest statement read: far above a day's statement of a company's own account. */
-export const CAMT053_MAX_BYTES = 4 * 1024 * 1024;
+/** The largest statement read (./statementBytes.ts: the same for every format). */
+export const CAMT053_MAX_BYTES = STATEMENT_MAX_BYTES;
 /** Entries and transactions a statement may hold; past these it is refused, never truncated. */
-export const CAMT053_MAX_ENTRIES = 5_000;
+export const CAMT053_MAX_ENTRIES = STATEMENT_MAX_LINES;
 const LIMITS: XmlLimits = { maxBytes: CAMT053_MAX_BYTES, maxDepth: 32, maxElements: 150_000, maxAttrs: 16, maxNameLength: 128, maxTextLength: 4096 };
 const NS = /^urn:iso:std:iso:20022:tech:xsd:camt\.053\.001\.(0[2-9]|1[0-3])$/;
 
 /** A document that is not a camt.053 statement Purser can read: nothing is recorded. */
-export class Camt053Refused extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message);
+export class Camt053Refused extends StatementRefused {
+  constructor(code: string, message: string) {
+    super(code, message);
     this.name = "Camt053Refused";
   }
 }
@@ -64,6 +65,8 @@ export interface StatementEntry {
   reversal: boolean;
   status: EntryStatus;
   bookingDate: string | null;
+  /** MT940 and CSV only (./statementText.ts nameLines): a name for a line without a bank reference, the same in every file that holds the line. */
+  lineKey?: string;
   transactions: StatementTx[];
 }
 

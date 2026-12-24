@@ -1,0 +1,800 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Purser",
+    "version": "2.0.0",
+    "description": "Read a company's supplier invoices and propose their payment. The CFO approves each payment with a passkey in Purser Cloud; nothing here can. Test money only until a company goes live."
+  },
+  "host": "cloud.example.invalid",
+  "basePath": "/",
+  "schemes": [
+    "https"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "securityDefinitions": {
+    "api_key": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "Authorization",
+      "description": "Bearer, a space, and a Purser API key with the scopes read and propose"
+    }
+  },
+  "security": [
+    {
+      "api_key": []
+    }
+  ],
+  "x-ms-capabilities": {
+    "testConnection": {
+      "operationId": "getMe"
+    }
+  },
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Test the connection",
+        "description": "The company this key belongs to, and what the key may do.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Who is calling",
+            "schema": {
+              "$ref": "#/definitions/Me"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices": {
+      "get": {
+        "operationId": "listInvoices",
+        "summary": "List invoices",
+        "description": "The company's supplier invoices, one page at a time.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "x-ms-summary": "Status",
+            "description": "ready, paid, held, ...",
+            "type": "string"
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "required": false,
+            "x-ms-summary": "Due From",
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "required": false,
+            "x-ms-summary": "Due To",
+            "description": "YYYY-MM-DD",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "x-ms-summary": "Limit",
+            "description": "1 to 200 (default 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "x-ms-summary": "Cursor",
+            "description": "next_cursor of the page before",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of invoices",
+            "schema": {
+              "$ref": "#/definitions/InvoicePage"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{id}": {
+      "get": {
+        "operationId": "getInvoice",
+        "summary": "Get an invoice",
+        "description": "One supplier invoice, with its earlier versions.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "x-ms-summary": "Invoice ID",
+            "description": "Like AP-0004",
+            "x-ms-visibility": "important",
+            "type": "string",
+            "x-ms-url-encoding": "single"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One invoice",
+            "schema": {
+              "$ref": "#/definitions/InvoiceDetail"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/v1/engine/invoices": {
+      "get": {
+        "operationId": "listPayableInvoices",
+        "summary": "List invoices that can be proposed",
+        "description": "Each open invoice, whether a payment can be proposed now, and its proposal if there is one.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The engine's invoices, with whether each can be proposed and its proposal",
+            "schema": {
+              "$ref": "#/definitions/EngineInvoices"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/v1/engine/invoices/{id}/pay": {
+      "post": {
+        "operationId": "proposePayment",
+        "summary": "Propose a payment",
+        "description": "Files the invoice's payment for the CFO, who approves it with a passkey in Purser Cloud. This pays nothing. Answers 409 with the reason when Purser will not file it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "x-ms-summary": "Invoice ID",
+            "description": "Like AP-0004",
+            "x-ms-visibility": "important",
+            "type": "string",
+            "x-ms-url-encoding": "single"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposal, filed for the CFO's approval",
+            "schema": {
+              "$ref": "#/definitions/ProposeAnswer"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    },
+    "/v1/engine/proposals/{id}": {
+      "get": {
+        "operationId": "getProposal",
+        "summary": "Get a proposal",
+        "description": "Where a proposed payment stands: PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "x-ms-summary": "Proposal ID",
+            "description": "Like P-0009",
+            "x-ms-visibility": "important",
+            "type": "string",
+            "x-ms-url-encoding": "single"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposal and its status",
+            "schema": {
+              "$ref": "#/definitions/ProposalAnswer"
+            }
+          },
+          "default": {
+            "description": "Refused: error says why, for a person",
+            "schema": {
+              "$ref": "#/definitions/Error"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "EngineInvoice": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "payable",
+        "vendor",
+        "currency",
+        "total"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "x-ms-summary": "ID",
+          "type": "string"
+        },
+        "status": {
+          "x-ms-summary": "Status",
+          "type": "string"
+        },
+        "status_words": {
+          "x-ms-summary": "Status Words",
+          "type": "string"
+        },
+        "payable": {
+          "x-ms-summary": "Payable",
+          "type": "boolean",
+          "description": "Whether a payment can be proposed now"
+        },
+        "vendor": {
+          "x-ms-summary": "Supplier",
+          "type": "string"
+        },
+        "invoice_no": {
+          "x-ms-summary": "Invoice Number",
+          "type": "string"
+        },
+        "currency": {
+          "x-ms-summary": "Currency",
+          "type": "string"
+        },
+        "total": {
+          "x-ms-summary": "Total",
+          "type": "string"
+        },
+        "due_date": {
+          "x-ms-summary": "Due Date",
+          "type": "string"
+        },
+        "findings": {
+          "x-ms-summary": "Findings",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "x-ms-summary": "Level",
+                "type": "string"
+              },
+              "code": {
+                "x-ms-summary": "Code",
+                "type": "string"
+              },
+              "message": {
+                "x-ms-summary": "Message",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "proposal": {
+          "$ref": "#/definitions/Proposal"
+        }
+      }
+    },
+    "EngineInvoices": {
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "x-ms-summary": "Items",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/EngineInvoice"
+          }
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "required": [
+        "error",
+        "code"
+      ],
+      "properties": {
+        "error": {
+          "x-ms-summary": "Error",
+          "type": "string",
+          "description": "What went wrong, for a person"
+        },
+        "code": {
+          "x-ms-summary": "Code",
+          "type": "string",
+          "enum": [
+            "bad_request",
+            "unauthorized",
+            "forbidden",
+            "not_found",
+            "method_not_allowed",
+            "conflict",
+            "too_large",
+            "unsupported_media_type",
+            "unprocessable",
+            "rate_limited",
+            "internal",
+            "upstream",
+            "step_up_required"
+          ],
+          "description": "Stable, for a program"
+        }
+      }
+    },
+    "Invoice": {
+      "type": "object",
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": true,
+      "description": "A supplier invoice as the company's records hold it (the runner's or the engine's copy, versioned).",
+      "properties": {
+        "id": {
+          "x-ms-summary": "ID",
+          "type": "string",
+          "description": "Like AP-0004"
+        },
+        "version": {
+          "x-ms-summary": "Version",
+          "type": "integer"
+        },
+        "vendor": {
+          "x-ms-summary": "Supplier",
+          "type": "string"
+        },
+        "invoice_no": {
+          "x-ms-summary": "Invoice Number",
+          "type": "string"
+        },
+        "due_date": {
+          "x-ms-summary": "Due Date",
+          "type": "string",
+          "description": "YYYY-MM-DD"
+        },
+        "currency": {
+          "x-ms-summary": "Currency",
+          "type": "string"
+        },
+        "total": {
+          "x-ms-summary": "Total",
+          "type": "string",
+          "description": "A decimal amount, like 1309.00"
+        },
+        "status": {
+          "x-ms-summary": "Status",
+          "type": "string"
+        }
+      }
+    },
+    "InvoiceDetail": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Invoice"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "earlier_versions": {
+              "x-ms-summary": "Earlier Versions",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "x-ms-summary": "Version",
+                    "type": "integer"
+                  },
+                  "replaced_at": {
+                    "x-ms-summary": "Replaced At",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "InvoicePage": {
+      "type": "object",
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "x-ms-summary": "Items",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Invoice"
+          }
+        },
+        "next_cursor": {
+          "x-ms-summary": "Next Cursor",
+          "type": "string",
+          "x-nullable": true,
+          "description": "Send as cursor for the next page; null on the last page"
+        }
+      }
+    },
+    "Me": {
+      "type": "object",
+      "required": [
+        "tenant",
+        "kind",
+        "scopes"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "tenant": {
+          "x-ms-summary": "Tenant",
+          "type": "object",
+          "properties": {
+            "id": {
+              "x-ms-summary": "ID",
+              "type": "string"
+            },
+            "slug": {
+              "x-ms-summary": "Slug",
+              "type": "string"
+            },
+            "name": {
+              "x-ms-summary": "Name",
+              "type": "string"
+            },
+            "language": {
+              "x-ms-summary": "Language",
+              "type": "string"
+            }
+          }
+        },
+        "kind": {
+          "x-ms-summary": "Kind",
+          "type": "string",
+          "enum": [
+            "key",
+            "session"
+          ]
+        },
+        "scopes": {
+          "x-ms-summary": "Scopes",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "sync",
+              "admin",
+              "propose"
+            ]
+          }
+        },
+        "role": {
+          "x-ms-summary": "Role",
+          "type": "string",
+          "x-nullable": true
+        },
+        "sandbox": {
+          "x-ms-summary": "Sandbox",
+          "type": "object",
+          "properties": {
+            "on": {
+              "x-ms-summary": "On",
+              "type": "boolean"
+            },
+            "pilot": {
+              "x-ms-summary": "Pilot",
+              "type": "boolean"
+            }
+          },
+          "x-nullable": true
+        }
+      }
+    },
+    "Proposal": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "terms_sha256"
+      ],
+      "additionalProperties": true,
+      "description": "A payment proposal: the exact terms the CFO's passkey signs. PENDING_APPROVAL waits for the CFO; only their passkey moves it on.",
+      "properties": {
+        "id": {
+          "x-ms-summary": "ID",
+          "type": "string",
+          "description": "Like P-0009"
+        },
+        "kind": {
+          "x-ms-summary": "Kind",
+          "type": "string"
+        },
+        "status": {
+          "x-ms-summary": "Status",
+          "type": "string",
+          "description": "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED"
+        },
+        "terms_sha256": {
+          "x-ms-summary": "Terms Hash",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "challenge": {
+          "x-ms-summary": "Challenge",
+          "type": "string",
+          "description": "What the CFO's passkey signs over the terms"
+        },
+        "payees": {
+          "x-ms-summary": "Payees",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Every payee name in the terms, as written there and on file; a batch's lines included"
+        },
+        "payee_frozen": {
+          "x-ms-summary": "Payee Frozen",
+          "type": "boolean",
+          "description": "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise"
+        },
+        "facts": {
+          "x-ms-summary": "Facts",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "[label, value] pairs a person reads"
+        },
+        "warnings": {
+          "x-ms-summary": "Warnings",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "batch_card": {
+          "x-ms-summary": "Batch Card",
+          "type": "object",
+          "required": [
+            "count",
+            "totals",
+            "lines"
+          ],
+          "description": "For a batch: the total of each currency and every payment in it, read from the signed terms, each with its own warnings. With `problem` the lines and the total disagree or one can't be read, and the batch can't be signed",
+          "properties": {
+            "problem": {
+              "x-ms-summary": "Problem",
+              "type": "string"
+            },
+            "count": {
+              "x-ms-summary": "Count",
+              "type": "integer"
+            },
+            "totals": {
+              "x-ms-summary": "Totals",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "lines": {
+              "x-ms-summary": "Lines",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "invoice_no",
+                  "payee",
+                  "account",
+                  "amount",
+                  "warnings"
+                ],
+                "properties": {
+                  "id": {
+                    "x-ms-summary": "ID",
+                    "type": "string"
+                  },
+                  "invoice_no": {
+                    "x-ms-summary": "Invoice Number",
+                    "type": "string"
+                  },
+                  "payee": {
+                    "x-ms-summary": "Payee",
+                    "type": "string"
+                  },
+                  "account": {
+                    "x-ms-summary": "Account",
+                    "type": "string"
+                  },
+                  "amount": {
+                    "x-ms-summary": "Amount",
+                    "type": "string"
+                  },
+                  "fee": {
+                    "x-ms-summary": "Fee",
+                    "type": "string"
+                  },
+                  "warnings": {
+                    "x-ms-summary": "Warnings",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "other_language": {
+          "x-ms-summary": "Other Language",
+          "type": "object",
+          "required": [
+            "lang",
+            "facts",
+            "warnings"
+          ],
+          "description": "The same facts and warnings in the other of the two languages (facts are in the company's); absent when they are the same",
+          "properties": {
+            "lang": {
+              "x-ms-summary": "Lang",
+              "type": "string",
+              "enum": [
+                "en",
+                "nl"
+              ]
+            },
+            "facts": {
+              "x-ms-summary": "Facts",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "warnings": {
+              "x-ms-summary": "Warnings",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "spc": {
+          "x-ms-summary": "Spc",
+          "type": "object",
+          "required": [
+            "payeeName",
+            "currency",
+            "value",
+            "displayName",
+            "icon"
+          ],
+          "description": "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur).",
+          "properties": {
+            "payeeName": {
+              "x-ms-summary": "PayeeName",
+              "type": "string"
+            },
+            "currency": {
+              "x-ms-summary": "Currency",
+              "type": "string"
+            },
+            "value": {
+              "x-ms-summary": "Value",
+              "type": "string",
+              "description": "The amount as integer cents written with two decimals, like 1850.00"
+            },
+            "displayName": {
+              "x-ms-summary": "DisplayName",
+              "type": "string"
+            },
+            "icon": {
+              "x-ms-summary": "Icon",
+              "type": "string"
+            },
+            "required": {
+              "x-ms-summary": "Required",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "ProposalAnswer": {
+      "type": "object",
+      "required": [
+        "proposal"
+      ],
+      "properties": {
+        "proposal": {
+          "$ref": "#/definitions/Proposal"
+        }
+      }
+    },
+    "ProposeAnswer": {
+      "type": "object",
+      "required": [
+        "proposal"
+      ],
+      "additionalProperties": true,
+      "description": "The filed proposal. Nothing is paid until the CFO approves these exact terms with their passkey, except when a signed-in person files it within a pay-alone limit the CFO set (off unless set; never what a key files), which `alone` then names.",
+      "properties": {
+        "proposal": {
+          "$ref": "#/definitions/Proposal"
+        },
+        "alone": {
+          "x-ms-summary": "Alone",
+          "type": "object"
+        },
+        "settled": {
+          "x-ms-summary": "Settled",
+          "type": "object",
+          "x-nullable": true
+        }
+      }
+    }
+  }
+}

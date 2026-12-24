@@ -56,12 +56,12 @@ Status labels, as `GET /v1/connections` shows them: **live**, **sandbox**, **bui
 
 | | |
 |---|---|
-| Register | Cloudflare dashboard, your domain, **Email**, **Email Routing**: enable it on a mail subdomain (for example `in.<domain>`), add the MX and SPF records it proposes, and a catch-all rule **Send to a Worker: purser-cloud**. |
+| Register | Cloudflare dashboard, your domain, **Email**, **Email Routing**: enable it on a mail subdomain (for example `in.<domain>`), add the MX and SPF records it proposes, and one rule per company address, **Send to a Worker: purser-cloud** (a subdomain takes no catch-all; `npm run cloud:mail-route -- <slug>` makes it). |
 | Set | `MAIL_DOMAIN=in.<domain>` (*var*). |
 | Cost | Email Routing: no charge known (check current price). |
 | Review / time | DNS: minutes to hours. |
 | What Purser does then | Each company gets `<company>@in.<domain>` (Settings, Company, Inbox). Each company forwards its own invoices there: [email-forwarding.md](email-forwarding.md). Gmail's confirmation code shows in Settings. |
-| Label | built; no domain routed yet, so not tested live. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
+| Label | built; the mail domain is routed since 18 December 2026 ([cloud.md](../cloud.md)); no forwarded invoice on record, so not tested live. SPF, DKIM and DMARC results are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
 
 ### 1.2 Sign in with Google
 
@@ -267,12 +267,12 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Signed webhook | Settings: the address of their own endpoint; the secret is shown once. | 1.0 |
 | Slack | In Slack: api.slack.com/apps, Create an app, Incoming Webhooks, on, Add New Webhook to Workspace, pick the channel, copy the URL. In Purser: Connections, Slack and Teams, paste, Save (Face ID), **Send a test**. | none |
 | Microsoft Teams | In Teams: the channel, the "…" menu, **Workflows**, template "Send webhook alerts to a channel", copy the URL it shows. In Purser: Connections, Slack and Teams, paste, Save, Send a test. | none |
-| Approval alerts | Connections, Alerts: an e-mail address, WhatsApp number, or a Slack or Teams webhook for "a payment waits". | Twilio / Resend for those channels |
+| Approval alerts | Connections, Alerts: an e-mail address, or a Slack, Teams or ntfy address. A WhatsApp number only through the API. "A payment waits" is sent only for a company's own runner so far ([status.md](status.md#the-largest-gap)). | Twilio / Resend for those channels |
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
 | QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |
 | Exact Online | Connections, **Connect Exact Online**, sign in, Allow; their runner sets `ERP_EXACT_OAUTH=on`. | 1.0, 1.8 |
-| Moneybird, Airwallex | Settings, Connect. | as before |
+| Moneybird, Airwallex | Connections, Connect. | as before |
 | Sign in with Google, Microsoft, GitHub, Apple | Each **person**: accept the invite with it, or Settings, Sign-in accounts, **Link (Face ID)**, sign in at the provider. Later: the provider's button on the sign-in page, **read only**; Face ID raises the same session. **Unlink** at any time. | 1.2, 1.3, 1.4, 1.4b |
 
 What no customer and no connection can do: approve a payment, change a limit, or get owner rights from a sign-in.

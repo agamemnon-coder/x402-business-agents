@@ -34,6 +34,7 @@ import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
+import { StatementRefused, uploadedText } from "../../../src/payouts/statementBytes.js";
 import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
@@ -54,7 +55,7 @@ export interface EngineKit<C extends EngineCtx> {
   err(status: number, error: string): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
   /** A body of one of `types` (text/csv), read with a running byte count up to maxBytes; any other type is refused (415) unread. */
-  text?(c: C, types: readonly string[], maxBytes: number): Promise<string>;
+  text?(c: C, types: readonly string[], maxBytes: number, decode?: (bytes: Uint8Array) => string): Promise<string>;
   /** Told of each approval's answer (stage mode's wall, cloud/src/try/stage.ts); never fails the request. */
   approved?(c: C, answer: { status: string }): Promise<void>;
   /**
@@ -109,7 +110,7 @@ export const UPLOAD_BODY_MAX_BYTES = 22_000_000;
 export const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 /** A shadow mode CSV's largest body in Purser Cloud (the command line takes up to 8 MB: src/shadow/csv.ts MAX_BYTES). */
 export const SHADOW_BODY_MAX_BYTES = 2 * 1024 * 1024;
-/** A camt.053 statement's largest body: the engine's own cap (src/payouts/camt053.ts CAMT053_MAX_BYTES; test/cloud-bank-statements.test.ts holds them equal). */
+/** A bank statement file's largest body: the engine's own cap (src/payouts/statementBytes.ts STATEMENT_MAX_BYTES; test/cloud-bank-statements.test.ts holds them equal). */
 export const BANK_STATEMENT_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 const Upload = z.object({
@@ -1201,20 +1202,23 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const page = format === "md" ? shadowMarkdown(out.report) : shadowHtml(out.report);
       return new Response(page, { status: 200, headers: { "content-type": format === "md" ? "text/markdown; charset=utf-8" : "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }) },
-    // camt.053 reconciliation (src/payouts/statementRecon.ts). need "read" lets the request in; the handler then admits
+    // Bank statement reconciliation (src/payouts/statementRecon.ts). need "read" lets the request in; the handler then admits
     // only an owner (admin: an owner's session or an admin key) or the approver (approve: the CFO, or an owner of a
     // company with no CFO), before a byte of the body is read. The company is the caller's own: the engine is chosen by
     // c.caller.tenantId, and every query runs on that company's ledger alone.
-    { method: "POST", path: "/v1/engine/bank-statements", summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement, booked_before_file); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. 403 agreement_missing while the company's signed pilot agreement is not recorded, unless Purser already made a bank file for it. Test money only: no bank is called.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/bank-statements", summary: "Import a bank statement file of the company's own account: CAMT.053, MT940 or the bank's CSV, told by its content (Content-Type: application/xml, text/xml, text/plain or text/csv, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement, booked_before_file); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (an unknown layout, half a file, balances that do not add up, a DOCTYPE, a bad amount) or of another account. 403 agreement_missing while the company's signed pilot agreement is not recorded, unless Purser already made a bank file for it. Test money only: no bank is called.", need: "read", run: on(async (c, e) => {
       const who = c.caller!;
       if (!who.scopes.has("admin") && !who.scopes.has("approve")) return err(403, "only an owner or the approver imports a bank statement");
       if (!kit.text) return err(404, "no such route");
       // Before the company's agreement is recorded (../pilotAgreement.ts) only a company with a bank file already made
       // brings its statement in: that payment is finished by nothing else, and it can come back later. The engine says so.
       const closed = c.env.sql ? await ownInvoicesRefusal(c.env.sql, c.caller!.tenantId, c.now) : null;
-      const xml = await kit.text(c, ["application/xml", "text/xml"], BANK_STATEMENT_BODY_MAX_BYTES);
+      // The type lets the body in; what the file is, its content says (src/payouts/statementFile.ts).
+      let file: string;
+      try { file = await kit.text(c, ["application/xml", "text/xml", "text/plain", "text/csv"], BANK_STATEMENT_BODY_MAX_BYTES, uploadedText); }
+      catch (x) { if (x instanceof StatementRefused) return err(400, `${x.code}: ${x.message}`); throw x; }
       // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
-      const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal }, closed !== null);
+      const out = await e.importBankStatement(file, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal }, closed !== null);
       if (closed && !out.ok && out.code === "no_bank_file") throw closed;
       return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
     }) },

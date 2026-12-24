@@ -72,8 +72,8 @@ pie showData
 | Xero: bills and manual journals (CSV) | format export | export | `/v1/export/csv/xero/bills`, `/v1/export/csv/xero/journals` |
 | QuickBooks Online: bills (CSV) | format export | export | `/v1/export/csv/quickbooks/bills` |
 | Exact Online: Inkoopboekingen and Memoriaalboekingen (CSV) | format export | export | `/v1/export/csv/exact/bills`, `/v1/export/csv/exact/journals` |
-| Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Settings (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
-| Xero (API): draft bills | built, not tested live | export | each company connects in Settings (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
+| Exact Online (REST API, from the runner) | built, not tested live | export | each company connects in Connections (`/v1/connect/exact/start`); `src/erp/exact.ts` with `ERP_EXACT_OAUTH=on` |
+| Xero (API): draft bills | built, not tested live | export | each company connects in Connections (`/v1/connect/xero/start`), then `POST /v1/connect/xero/bills` |
 | QuickBooks Online (API): connect only | built, not tested live | export | `/v1/connect/quickbooks/start`; bills push planned: [quickbooks-plan.md](integrations/quickbooks-plan.md) |
 | Moneybird (API, from the runner) | built, run once in a sandbox | export | `src/erp/moneybird.ts`, [moneybird.md](moneybird.md) |
 | ISO 20022 pacs.008 | format export | export | `npm run iso20022` (`src/finance/iso20022.ts`) |
@@ -84,7 +84,21 @@ pie showData
 An owner sets one webhook address (`POST /v1/webhook` with `{ "url": "https://…" }`, a public https host); the answer
 carries its signing secret once. Every event is a POST with `x-purser-signature: t=<unix seconds>,v1=<hex>`, where
 `v1` is HMAC-SHA256 over `` `${t}.${body}` `` under that secret. Check the signature and that `t` is recent before you
-trust a body. Up to three attempts per event; after 20 failed deliveries in a row the webhook turns itself off.
+trust a body: [`examples/webhook-check`](../examples/webhook-check/README.md) does it in Node and Python, ready to copy.
+
+**When your address does not answer 2xx** (since 24 December 2026), Purser tries three times at once. Then it sends the
+event again after 5 minutes, 30 minutes, 2, 6 and 24 hours, each counted from the try before. After that it gives up, and
+the console shows it under Connections, Signed webhook, where an owner can send it once more.
+
+- The event's `id` stays the same on every try; the time and the signature are new. Handle each `id` once.
+- One payment, approval or closed year is one event, also when Purser hears of it twice.
+- Events can arrive late and out of order: read the invoice or proposal again before you act on one.
+- An event that waits is dropped when the webhook is replaced, removed or switched off: it never goes to a new address.
+- At most 200 events wait per company, and at most 100 finished ones are kept, for 14 days.
+- After 20 events in a row that failed their first tries the webhook turns itself off. A test that arrives turns it on again.
+- Not sent again: the goodbye to a replaced webhook, a test, and an event over the hourly limit.
+
+`POST /v1/webhook/test` (in the console: "Send a test") sends one signed `webhook.test` that holds nothing of the company.
 
 Since 12 December 2026 an event also carries `x-purser-signature-pq: t=<unix seconds>,kid=<16 hex>,ml-dsa-65=<base64url>`
 where the cloud has its signing secret: ML-DSA-65 (FIPS 204, post-quantum) over the same `` `${t}.${body}` `` under the
@@ -92,7 +106,9 @@ context `purser.cloud-webhook/v1`, by your company's own key, published at `GET 
 signature; `verifyWebhookPq` in `src/crypto/compositeSig.ts` is the reference check ([post-quantum.md](security/post-quantum.md#purser-clouds-own-records)).
 
 The business events come from the runner's pushes (`POST /v1/sync`): Purser compares each invoice before and after the
-push and raises an event only for a change that push made, so a replayed push raises nothing.
+push and raises an event only for a change that push made, so a replayed push raises nothing. A company whose payments run
+inside Purser Cloud itself (its engine, no runner) raises none of these three events yet: no webhook, chat message or
+"payment waits" alert ([integrations/status.md](integrations/status.md#the-largest-gap)).
 
 | Event | When | `data` |
 |---|---|---|

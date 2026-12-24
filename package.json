@@ -25,6 +25,7 @@
     "media:record": "tsx scripts/media-record.ts",
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
+    "n8n:workflows": "tsx scripts/n8n-workflows.ts",
     "agent-facts": "tsx scripts/agent-facts.ts",
     "indexnow": "tsx scripts/indexnow.ts",
     "seo:lastmod": "tsx scripts/seo-lastmod.ts",
