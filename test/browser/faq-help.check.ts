@@ -34,12 +34,30 @@ for (const [w, scheme, lang] of [[1280, "light", "en"], [1280, "dark", "nl"], [3
   await c.req("POST", "/v1/company", { key, body: { language: lang } });
   const ctx = await browser.newContext({ viewport: { width: w, height: small ? 844 : 860 }, colorScheme: scheme, isMobile: small, hasTouch: small, reducedMotion: "reduce" });
   const p = await ctx.newPage(), errors: string[] = [];
-  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
   p.on("pageerror", (e) => errors.push(String(e)));
+  const asked: string[] = []; p.on("request", (r) => { if (r.url().includes("/assets/help-")) asked.push(r.url()); });
   await p.goto(`${ORIGIN}/`);
   await p.evaluate((l) => localStorage.setItem("purser.cloud.language", l), lang);
   await p.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: key, exp: Date.now() + 9e5, slug: "veldhoven-bikes" });
   await p.goto(`${ORIGIN}/#/overview`); await p.reload(); await p.waitForSelector("#view h1"); await p.waitForTimeout(400);
+  const HELP = "**/assets/help-*.json*", b = p.locator("#helpbtn"), say = p.locator("#helpmenu .hq-say"), again = p.locator("#helpmenu .hq button"), firstQ = p.locator("#helpmenu summary").first();
+  const at1 = () => p.evaluate(() => { const a = document.activeElement!; return a.tagName + (a.closest("#helpmenu .hq") ? " in hq" : ""); });
+  ok(!asked.length, `${at}: no answers asked for before the ? is used`);
+  // The answers kept away: one line and "Try again", by keyboard; then they come, and the focus is on the first question.
+  let away = true;
+  await p.route(HELP, (r) => (away ? r.abort() : r.continue()));
+  await b.focus(); await p.keyboard.press("Enter"); await again.waitFor();
+  ok((await say.innerText()).startsWith(lang === "nl" ? "De antwoorden zijn niet geladen" : "The answers did not load") && (await at1()) === "BUTTON in hq", `${at}: they did not come: it says so, the focus is on Try again`);
+  ok(await p.locator("#helpmenu > a[href$='/status']").isVisible(), `${at}: the guides and the status are still there`);
+  if (shots) await p.screenshot({ path: join(shots, `help-away-${w}-${scheme}-${lang}.png`) });
+  await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+  ok(await again.isVisible() && (await at1()) === "BUTTON in hq", `${at}: still away: the same line, the menu still open`);
+  away = false; await p.keyboard.press("Enter"); await firstQ.waitFor();
+  ok((await at1()) === "SUMMARY in hq" && !(await say.count()), `${at}: Try again brings them, the focus on the first question`);
+  await p.keyboard.press("Escape"); await p.unroute(HELP);
+  const n = asked.length; await b.click(); await p.waitForTimeout(100); await p.keyboard.press("Escape");
+  ok(asked.length === n, `${at}: once in, not asked for again`);
   for (const page of [...Object.keys(FAQ_SCREENS), "whats-new"]) {
     await p.evaluate((h) => { location.hash = `#/${h}`; }, page); await p.waitForTimeout(60);
     if (!p.url().endsWith(`#/${page}`)) continue; // a page this cloud does not have sends you on (Claude, without its connection)
@@ -48,7 +66,7 @@ for (const [w, scheme, lang] of [[1280, "light", "en"], [1280, "dark", "nl"], [3
     ok(JSON.stringify(got) === JSON.stringify(want), `${at}: ${page} has its own ${want.length} questions`);
   }
   await p.evaluate(() => { location.hash = "#/invoices"; }); await p.waitForTimeout(500);
-  const b = p.locator("#helpbtn"); ok(await b.isVisible(), `${at}: the ? is there`);
+  ok(await b.isVisible(), `${at}: the ? is there`);
   await b.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
   const first = p.locator("#helpmenu summary").first();
   await first.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(100);

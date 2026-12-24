@@ -42,7 +42,7 @@ import { NEGOTIATE_PATH, negotiatePageResponse } from "./try/negotiatePage.js";
 import { UI_CSS, UI_JS } from "./consoleUi.js";
 import { COLOR_CSS } from "./consoleColor.js";
 import { RATIONALE_WORDS_JS } from "../../src/servers/rationaleWords.js";
-import { FAQ_CSS, FAQ_JS } from "./consoleFaq.js";
+import { FAQ_CSS, FAQ_JS, helpResponse } from "./consoleFaq.js";
 import { NAV_GROUPS, SHELL_CSS, SHELL_JS, SHELL_WORDS, TAB_KEYS } from "./consoleShell.js";
 import { CHARTS_CSS, CHARTS_JS } from "./consoleCharts.js";
 import { COMPANY_CSS, COMPANY_JS } from "./consoleCompany.js";
@@ -3065,6 +3065,9 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === PQ_WORKER_PATH) return new Response(PQ_WORKER_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8",
     "cache-control": url.searchParams.get("v") === PQ_WORKER_SHA256.slice(0, 12) ? IMMUTABLE_CACHE : "no-cache", "x-content-type-options": "nosniff",
     "cross-origin-resource-policy": "same-origin", "content-security-policy": PQ_WORKER_CSP, "referrer-policy": "no-referrer" } });
+  // The answers of the "?" (./consoleFaq.ts), asked for when it is used.
+  const help = helpResponse(url);
+  if (help) return help;
   // The installed app's files (./pwa.ts): the manifest, the service worker, the offline page and the icons.
   const app = cloudAppResponse(url.pathname, PAGE_HEADERS, url.searchParams.get("v"));
   if (app) return app;
