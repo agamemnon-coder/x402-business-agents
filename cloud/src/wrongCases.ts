@@ -8,7 +8,7 @@
 //   GET  /v1/cases/{id}                 one case: its steps, the bank's rules for it, the drafts, what is stopped now
 //   GET  /v1/cases/{id}/evidence        the payment's record as it stood when the case was opened, byte for byte
 //   GET  /v1/cases/{id}/mail            a draft as an .eml file (?to=bank|supplier&lang=en|nl); the bank's has the evidence
-//   POST /v1/cases/{id}/stop-supplier   no payment to this supplier any more (an owner, or whoever may sign)
+//   POST /v1/cases/{id}/stop-supplier   no payment to this supplier any more (any signed-in person who may see payments)
 //   POST /v1/cases/{id}/steps           { step, note? }: a person says what they did (the bank called, the money back)
 //   POST /v1/cases/{id}/close           { outcome, cause, cost, changed }: once, for good
 //   POST /v1/cases/repeats              an owner answers why a cause came back: { cause, answer }
@@ -66,11 +66,15 @@ export function casePerson(c: Caller): string {
   if (c.role !== "owner" && !hasScope(c.scopes, "approve") && !hasScope(c.scopes, "ap")) throw new AuthError(403, "an owner, whoever may sign payments, or an AP clerk works on a case");
   return c.user;
 }
-/** Who stops a supplier: as for all payments (./engine/routes.ts stopPerson), an owner or whoever may sign. */
+/**
+ * Who stops one supplier: any signed-in person who may see the company's payments, a viewer or an accountant too. It only
+ * adds a stop, every owner is told, and lifting it stays an owner's, with a fresh passkey check. No key, agent or model.
+ */
 function stopper(c: Caller): string {
-  const user = casePerson(c);
-  if (c.role !== "owner" && !hasScope(c.scopes, "approve")) throw new AuthError(403, "only an owner or whoever may sign payments stops a supplier");
-  return user;
+  if (c.kind !== "session" || !c.user) throw new AuthError(403, "only a signed-in person stops a supplier; a key, an agent or a model cannot");
+  if (c.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop a supplier");
+  if (c.role !== "owner" && !hasScope(c.scopes, "read")) throw new AuthError(403, "only a person who may see payments stops a supplier");
+  return c.user;
 }
 
 const cents = (v: string): number => { const [w, f = ""] = v.split("."); return Number(w) * 100 + Number(f.padEnd(2, "0")); };
@@ -233,14 +237,15 @@ export function caseRoutes<C extends CaseCtx>(kit: CaseKit<C>): CaseRoute<C>[] {
       const p = await paymentNow(c, r), d = drafts(r, p, bankAdvice(r.kind, p))[lang][to];
       return file(draftEml(d, to === "bank" ? { name: evidenceName(r), content: await evidenceOf(c, r) } : null), "message/rfc822", `purser-${to}-${r.id.slice(-8)}.eml`);
     }) },
-    { method: "POST", path: "/v1/cases/{id}/stop-supplier", need: "read", summary: "Stop every payment to this case's supplier, as a signed-in owner or whoever may sign (a key is refused, 403): also one approved already and waiting. It only tightens: an owner lifts it under Security, with a fresh passkey check. Every owner is told. A supplier whose name has no Latin letter or digit cannot be stopped alone (409 no_key): stop all payments instead.", run: on(async (c) => {
+    { method: "POST", path: "/v1/cases/{id}/stop-supplier", need: "read", summary: "Stop every payment to this case's supplier, as any signed-in person who may see payments (a key is refused, 403): also one approved already and waiting. It only tightens: an owner lifts it under Security, with a fresh passkey check. Every owner is told. A supplier whose name has no Latin letter or digit cannot be stopped alone (409 no_key): stop all payments instead.", run: on(async (c) => {
       const user = stopper(c.caller!), r = await openOf(c), key = payeeKey(r.payee);
       await kit.body(c, Nothing, 100);
       if (!key) throw new CaseRefused(409, "no_key", "this supplier's name has no Latin letter or digit, so it cannot be stopped alone: stop all payments instead");
       engineOf(c);
       const done = await freezeByPerson(c.env, { tenant: c.caller!.tenantId, payee: key, case_id: r.id, by: user, why: "a person reported a wrong payment to this supplier and stopped it" }, c.now);
-      await c.db!.apply([c.db!.callerGuard(c.caller!, c.now.toISOString()), stepRow(c, r.id, "supplier_stopped", null)]);
+      // The owners first: a stop that stands is told, also when the step after it cannot be written.
       if (done === "stopped") await kit.tellOwners(c, "case.supplier_stopped", { case: r.id, person: user, supplier: key });
+      await c.db!.apply([c.db!.callerGuard(c.caller!, c.now.toISOString()), stepRow(c, r.id, "supplier_stopped", null)]);
       return kit.json(200, { stopped: true, already: done === "already" });
     }) },
     { method: "POST", path: "/v1/cases/{id}/steps", need: "read", summary: "What a person did on an open case, in their own words (a key is refused, 403): { step: bank_asked, bank_answered, supplier_asked, supplier_answered, money_back or note, note? }. Added to the case and never changed; at most 200. It moves no money and sends nothing.", run: on(async (c) => {

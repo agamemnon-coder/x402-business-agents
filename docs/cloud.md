@@ -460,7 +460,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/cases/{id}` | read | One case: its steps, what the bank's own rules allow and until when (never a promise that the money comes back), two draft mails in English and Dutch, and whether payments are stopped now, as the engine says it. |
 | `GET /v1/cases/{id}/evidence` | read | The payment's record as it stood when the case was opened, byte for byte. |
 | `GET /v1/cases/{id}/mail` | read | A draft as an unsent `.eml`: `?to=bank` (the evidence attached) or `supplier` (without), `&lang=en` or `nl`. No recipient; Purser sends nothing. |
-| `POST /v1/cases/{id}/stop-supplier` | read | A signed-in owner or whoever may sign, never a key: every payment to this supplier is stopped. An owner lifts it with a fresh passkey check, under Security. |
+| `POST /v1/cases/{id}/stop-supplier` | read | Any signed-in person who may see payments, never a key: every payment to this supplier is stopped, and every owner is told. An owner lifts it with a fresh passkey check, under Security. |
 | `POST /v1/cases/{id}/steps` | read | What a person did on an open case: `{ step, note? }`. Added, never changed. |
 | `POST /v1/cases/{id}/close` | read | Close a case for good: the outcome, the cause, the cost and what was changed; or `not_wrong` with what was found out. |
 | `POST /v1/cases/repeats` | read | An owner's answer when a cause came back: `{ cause, answer }`. |

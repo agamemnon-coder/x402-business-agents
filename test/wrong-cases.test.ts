@@ -1,5 +1,5 @@
-// "Something went wrong" (24 Dec 2026, cloud/src/wrongCases.ts): a case per wrong payment. The refusals first: a key, a
-// viewer and another company get nothing; a case cannot be closed without an outcome and a cause, nor changed once closed;
+// "Something went wrong" (24 Dec 2026, cloud/src/wrongCases.ts): a case per wrong payment. The refusals first: a key and
+// another company get nothing, a viewer opens no case; a case cannot be closed without an outcome and a cause, nor changed once closed;
 // opening one stops, pays and sends nothing. Then the path: the stop of one supplier, the evidence byte for byte, the
 // register, the question when a cause comes back, and the monthly line. A stand-in bank, test money, no network.
 import { createHash } from "node:crypto";
@@ -70,9 +70,8 @@ describe("the refusals", () => {
     expect((await get(`/v1/cases/${id}`)).json.case).toMatchObject({ status: "open", outcome: null });
   });
 
-  it("a clerk works on a case and stops no supplier", async () => {
+  it("a clerk works on a case, and nobody writes a stop as a step", async () => {
     const id = ((await get("/v1/cases")).json.items as { id: string }[])[0]!.id;
-    expect((await post(`/v1/cases/${id}/stop-supplier`, {}, clerk.session)).status).toBe(403);
     expect((await post(`/v1/cases/${id}/steps`, { step: "bank_asked", note: "Called at 10:05" }, clerk.session)).status).toBe(201);
     // A stop is never something a person can merely claim.
     expect((await post(`/v1/cases/${id}/steps`, { step: "supplier_stopped" })).status).toBe(400);
@@ -97,9 +96,19 @@ describe("the path", () => {
     expect(eml).not.toContain("attachment");
   });
 
+  it("whoever may see payments stops a supplier, a viewer too; a key does not, and a viewer cannot lift it", async () => {
+    const id = ((await get("/v1/cases")).json.items as { id: string }[])[0]!.id, path = `/v1/cases/${id}/stop-supplier`;
+    expect((await post(path, {}, A.key)).status).toBe(403);
+    expect(await count("guard_actions WHERE action = 'freeze_payee'")).toBe(0);
+    expect((await post(path, {}, viewer.session)).json).toEqual({ stopped: true, already: false });
+    const row = (await c.env.sql.first<{ id: string }>("SELECT id FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND status = 'active'", [A.id]))!;
+    expect((await post(`/v1/security/guard/${row.id}/undo`, {}, viewer.session)).status).toBe(403);
+    expect((await get(`/v1/cases/${id}`)).json.stopped).toEqual({ supplier: true, all: false });
+  });
+
   it("stopping the supplier holds the next payment to it, tells every owner, and is done once", async () => {
     const id = ((await get("/v1/cases")).json.items as { id: string }[])[0]!.id;
-    expect((await post(`/v1/cases/${id}/stop-supplier`, {})).json).toEqual({ stopped: true, already: false });
+    expect((await post(`/v1/cases/${id}/stop-supplier`, {})).json).toEqual({ stopped: true, already: true });
     expect((await post(`/v1/cases/${id}/stop-supplier`, {})).json).toEqual({ stopped: true, already: true });
     const d = (await get(`/v1/cases/${id}`)).json as { stopped: unknown; steps: { step: string }[] };
     expect(d.stopped).toEqual({ supplier: true, all: false });
