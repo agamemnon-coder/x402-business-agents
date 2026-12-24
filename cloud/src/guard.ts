@@ -289,10 +289,12 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       // The message a finding is tried again with: of the last day, told at least as severe, and it reached nobody (then it
       // goes to everybody again) or missed an owner (then to that owner alone). An older one, or a cap nobody read yet, is no
       // retry but a new message: to everybody, in a row of its own that counts from the start.
-      const cap = a.target === CAP_ALERT;
+      const cap = a.target === CAP_ALERT, numbered = (o?.capped ?? 0) > 0;
       type Before = { id: string; target: string; finding: string; severity: GuardSeverity | null; told: number | null; tries: number | null; missed: string | null; at: string; first_at: string | null };
       const before = (await sql.all<Before>("SELECT id, target, finding, severity, told, tries, missed, at, first_at FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND (told = 0 OR missed IS NOT NULL) ORDER BY at DESC, rowid DESC", [t])).filter((r) => ofTheLastDay(r, clock));
-      const rowOf = (f: GuardFinding) => before.find((r) => r.finding === f.id.slice(0, 200) && atLeast(r.severity ?? f.severity, f.severity) && (!cap || (r.target === CAP_ALERT && !r.missed)));
+      const rowOf = (f: GuardFinding) => before.find((r) => r.finding === f.id.slice(0, 200) && atLeast(r.severity ?? f.severity, f.severity) 
+        // A cap that nobody read is answered only by a message with the number; without one the finding gets its own row.
+        && (cap ? r.target === CAP_ALERT && !r.missed : r.target !== CAP_ALERT || !!r.missed || numbered));
       const partly = (f: GuardFinding) => !!rowOf(f)?.missed;
       for (const group of [fs.filter((f) => !partly(f)), fs.filter(partly)]) {
         if (!group.length) continue;

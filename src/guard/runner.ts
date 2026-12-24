@@ -129,9 +129,10 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
       }
       const got = await Promise.all(to.map((p) => p.catch(() => 0))), told = got.length ? got.reduce((x, y) => x + y, 0) : null;
       for (const f of fs) {
-        // The same row only for another try of the last day; an older one is another alarm, and a cap nobody read yet has a row of its own.
-        const again = db.prepare("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE action = 'alert_owners' AND finding = ? AND told = 0 AND at > ? AND (? <> ? OR target = ?)")
-          .run(told, now.toISOString(), f.severity, f.id.slice(0, 200), new Date(now.getTime() - 86_400_000).toISOString(), a.target, CAP_ALERT, CAP_ALERT);
+        // The same row only for another try of the last day; an older one is another alarm, a cap nobody read yet has a row
+        // of its own, and only a message with the number answers that row.
+        const again = db.prepare("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE action = 'alert_owners' AND finding = ? AND told = 0 AND at > ? AND CASE WHEN target = ? THEN ? ELSE ? END")
+          .run(told, now.toISOString(), f.severity, f.id.slice(0, 200), new Date(now.getTime() - 86_400_000).toISOString(), CAP_ALERT, extra?.capped ? 1 : 0, a.target === CAP_ALERT ? 0 : 1);
         if (!again.changes) record({ action: "alert_owners", target: a.target, finding: f.id.slice(0, 200), why: f.summary, from: a.from, severity: f.severity }, told);
         audit(db, "purser-guard", "guard.alert", f.id.slice(0, 200), { severity: f.severity, kind: f.kind, why: f.summary.slice(0, 300), told }, now);
       }

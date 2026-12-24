@@ -168,6 +168,26 @@ describe("on the runner, the cap (review of 24 Dec)", () => {
     for (let i = 0; i < 4; i++) { r.later(5); await r.pass(); }
     expect(r.sent.filter((t) => /12 more were not stopped/.test(t))).toHaveLength(1);
   });
+  it("a cap that nobody read is not closed by a later message without the number", async () => {
+    const r = capped({ alert: false });
+    r.set(false);
+    r.swap();
+    await r.pass();
+    r.later(5);
+    r.more("c", 12);
+    await r.pass();
+    // The rest is stopped an hour later, and then the mail goes again.
+    for (let i = 0; i < 5; i++) { r.later(31); await r.pass(); }
+    r.set(true);
+    r.later(241);
+    await r.pass();
+    expect(r.sent).toHaveLength(1);
+    expect(r.sent[0]).not.toMatch(/not stopped/);
+    r.later(5);
+    r.more("d", 20);
+    await r.pass();
+    expect(r.sent.filter((t) => /more were not stopped/.test(t))).toHaveLength(1);
+  });
 });
 
 describe("in Purser Cloud", () => {
@@ -391,6 +411,24 @@ describe("in Purser Cloud", () => {
     for (let i = 0; i < 4; i++) { minutes(5); await pass(); }
     expect(withNumber()).toHaveLength(1);
     expect(withNumber()[0]!.text).toContain("12 more were not stopped");
+  });
+  it("a cap that nobody read is not closed by a later message without the number: the next cap that day is told", async () => {
+    fails = true;
+    await swap();
+    await pass();
+    minutes(5);
+    await morePayments("c", 12);
+    await pass();
+    for (let i = 0; i < 5; i++) { minutes(31); await pass(); }
+    fails = false;
+    minutes(241);
+    await pass();
+    expect(mails.filter((m) => m.to === "owner@example.com")).toHaveLength(1);
+    expect(withNumber()).toHaveLength(0);
+    minutes(5);
+    await morePayments("d", 20);
+    await pass();
+    expect(withNumber()).toHaveLength(1);
   });
   it("the subject of the owners' own mail says that it is an alarm", async () => {
     await swap();
