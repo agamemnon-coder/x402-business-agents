@@ -3,3 +3,5 @@
 -- For a database made before it (0001_init.sql has the same for a new one). A table of its own beside pilot_agreement,
 -- which stays as it is: a record from before has no row here, nothing is made up, and the version live before this goes on.
 CREATE TABLE IF NOT EXISTS pilot_agreement_texts (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, recorded_at TEXT NOT NULL, language TEXT NOT NULL, texts_json TEXT NOT NULL);
+-- A recorded agreement that was withdrawn (24 Dec 2026): it stops new invoices of the company's own and deletes nothing.
+CREATE TABLE IF NOT EXISTS pilot_agreement_withdrawals (tenant_id TEXT NOT NULL, recorded_at TEXT NOT NULL, version TEXT NOT NULL, withdrawn_at TEXT NOT NULL, withdrawn_by TEXT NOT NULL, PRIMARY KEY (tenant_id, recorded_at));

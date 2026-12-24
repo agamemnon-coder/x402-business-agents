@@ -8,7 +8,9 @@
 //                for it again (cloud/src/app.ts POST /v1/admin/tenants/{id}/agreement); a key alone is refused. One gap: an
 //                admin who has no passkey yet registers the first one with the key, so until then whoever holds the
 //                key can make one and sign in. A new record replaces the old one, and the event names the version it
-//                replaced. Nothing removes it while the company is open.
+//                replaced. Nothing
+//                removes it while the company is open; it can be withdrawn (withdrawAgreement), which closes the gate and
+//                deletes nothing.
 //   the gate     requireOwnInvoicesOpen: the one function every way in for a company's own invoices and files asks,
 //                before a byte is stored or shown to a model. It also asks whether the third-party register records the
 //                services that would touch them (docs/compliance/third-parties.json; ../../src/compliance/transferRecord.ts).
@@ -66,7 +68,7 @@ const notFinal = (texts: readonly AcceptedText[] | null | undefined): boolean =>
 export const isDraftVersion = (version: string, language: AgreementBody["language"]): boolean => notFinal(Object.hasOwn(COMMITTED, version) ? COMMITTED[version]![language] : null);
 
 /** language and texts are null for a record without its texts (made before migration 0085, or by a version that does not keep them). */
-export interface AgreementRow { version: string; language: AgreementBody["language"] | null; texts: readonly AcceptedText[] | null; /** Whether a text of it was not final when it was recorded, or is not now; null: no text on record. */ draft: boolean | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
+export interface AgreementRow { version: string; language: AgreementBody["language"] | null; texts: readonly AcceptedText[] | null; /** Whether a text of it was not final when it was recorded, or is not now; null: no text on record. */ draft: boolean | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string; /** When this record was withdrawn, or null. */ withdrawn_at: string | null }
 
 const missingTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
 
@@ -86,19 +88,27 @@ async function textsOf(sql: Sql, tenantId: string, r: { version: string; recorde
 
 /** The company's recorded agreement, or null (none, or a database without the table). Any other failure is thrown. */
 export async function agreementOf(sql: Sql, tenantId: string): Promise<AgreementRow | null> {
+  let row: Omit<AgreementRow, "texts" | "language" | "draft" | "withdrawn_at">;
   try {
-    const r = await sql.first<Omit<AgreementRow, "texts" | "language" | "draft">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
-    return r && { ...r, ...(await textsOf(sql, tenantId, r)) };
+    const r = await sql.first<Omit<AgreementRow, "texts" | "language" | "draft" | "withdrawn_at">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+    if (!r) return null;
+    row = r;
   } catch (e) {
     if (missingTable(e)) return null;
     throw e;
   }
+  // Outside the catch: a table of withdrawals that is missing is thrown, never read as "not withdrawn".
+  const gone = await sql.first<{ withdrawn_at: string }>("SELECT withdrawn_at FROM pilot_agreement_withdrawals WHERE tenant_id = ? AND recorded_at = ?", [tenantId, row.recorded_at]);
+  return { ...row, ...(await textsOf(sql, tenantId, row)), withdrawn_at: gone?.withdrawn_at ?? null };
 }
 
-/** Each company's recorded version and day, for the platform's own page (./platformView.ts): never who signed. */
-export async function agreementsByCompany(sql: Sql): Promise<Map<string, { version: string; signed_on: string }>> {
+export interface CompanyAgreement { version: string; signed_on: string; withdrawn_on?: string }
+
+/** Each company's recorded version and day, and the day it was withdrawn, for the platform's own page (./platformView.ts): never who signed. */
+export async function agreementsByCompany(sql: Sql): Promise<Map<string, CompanyAgreement>> {
   try {
-    return new Map((await sql.all<{ tenant_id: string; version: string; signed_on: string }>("SELECT tenant_id, version, signed_on FROM pilot_agreement")).map((r) => [r.tenant_id, { version: r.version, signed_on: r.signed_on }]));
+    return new Map((await sql.all<{ tenant_id: string; version: string; signed_on: string; withdrawn_at: string | null }>("SELECT a.tenant_id, a.version, a.signed_on, w.withdrawn_at FROM pilot_agreement a LEFT JOIN pilot_agreement_withdrawals w ON w.tenant_id = a.tenant_id AND w.recorded_at = a.recorded_at"))
+      .map((r) => [r.tenant_id, { version: r.version, signed_on: r.signed_on, ...(r.withdrawn_at ? { withdrawn_on: r.withdrawn_at.slice(0, 10) } : {}) }]));
   } catch (e) {
     if (missingTable(e)) return new Map();
     throw e;
@@ -115,15 +125,36 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
   if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
   const texts = acceptedTexts(b.version, b.language);
   const was = await agreementOf(sql, tenantId);
-  const r: AgreementRow = { version: b.version, language: b.language, texts, draft: notFinal(texts), signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
+  // Later than the record it replaces, also within one millisecond: a withdrawal names its record by this moment.
+  const at = was && was.recorded_at >= now.toISOString() ? new Date(Date.parse(was.recorded_at) + 1).toISOString() : now.toISOString();
+  const r: AgreementRow = { version: b.version, language: b.language, texts, draft: notFinal(texts), signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: at, keep_until: kybKeepUntil(now), withdrawn_at: null };
   await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
       recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
   params: [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
   { sql: "INSERT INTO pilot_agreement_texts (tenant_id, version, recorded_at, language, texts_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, recorded_at = excluded.recorded_at, language = excluded.language, texts_json = excluded.texts_json",
     params: [tenantId, r.version, r.recorded_at, r.language, JSON.stringify(texts)] },
-  new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: r.recorded_at, kind: "pilot.agreement_recorded", actor: by, detail_json: JSON.stringify({ version: r.version, language: r.language, signed_on: r.signed_on, replaced: was?.version ?? "none" }) })]);
+  event(sql, tenantId, r.recorded_at, "pilot.agreement_recorded", by, { version: r.version, language: r.language, signed_on: r.signed_on, replaced: was?.version ?? "none" })]);
   return { agreement: r, replaced: was?.version ?? null };
+}
+
+/** The company's own security event, written in the same batch as what it is about: both or neither. */
+const event = (sql: Sql, tenantId: string, at: string, kind: string, actor: string, detail: Record<string, string | null>) =>
+  new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind, actor, detail_json: JSON.stringify(detail) });
+
+/**
+ * Withdraws the record as it stands: from then on no new invoice of the company's own is taken in. It deletes nothing,
+ * pays nothing back and stops no payment: the record, its texts and all that is already in stay. Only a new record opens
+ * the way in again. Null: there is none; already: it was withdrawn before, and nothing is written.
+ */
+export async function withdrawAgreement(sql: Sql, tenantId: string, by: string, now: Date): Promise<{ agreement: AgreementRow; already: boolean } | null> {
+  const a = await agreementOf(sql, tenantId);
+  if (!a) return null;
+  if (a.withdrawn_at) return { agreement: a, already: true };
+  const at = now.toISOString();
+  await sql.batch([{ sql: "INSERT INTO pilot_agreement_withdrawals (tenant_id, recorded_at, version, withdrawn_at, withdrawn_by) VALUES (?, ?, ?, ?, ?)", params: [tenantId, a.recorded_at, a.version, at, by] },
+    event(sql, tenantId, at, "pilot.agreement_withdrawn", by, { version: a.version, signed_on: a.signed_on })]);
+  return { agreement: { ...a, withdrawn_at: at }, already: false };
 }
 
 /**
@@ -133,7 +164,8 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
 export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
   try {
     const gone = (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
-    // The texts go with their record.
+    // The texts and the withdrawals go with their record.
+    try { await sql.run("DELETE FROM pilot_agreement_withdrawals WHERE NOT EXISTS (SELECT 1 FROM pilot_agreement a WHERE a.tenant_id = pilot_agreement_withdrawals.tenant_id)", []); } catch (e) { if (!missingTable(e)) throw e; }
     try { await sql.run("DELETE FROM pilot_agreement_texts WHERE NOT EXISTS (SELECT 1 FROM pilot_agreement a WHERE a.tenant_id = pilot_agreement_texts.tenant_id)", []); } catch (e) { if (!missingTable(e)) throw e; }
     return gone;
   } catch (e) {
@@ -145,6 +177,7 @@ export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
 // ---- The gate ---------------------------------------------------------------------------------------------------------
 
 export const AGREEMENT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded your signed pilot agreement. Nothing was taken in. Send the signed agreement to your contact at Purser, who records it; until then you can work with practice invoices.";
+export const AGREEMENT_WITHDRAWN = "Your own invoices cannot come in any more: the record of your pilot agreement was withdrawn. Nothing was taken in. What is already here stays. Ask your contact at Purser; until then you can work with practice invoices.";
 export const AGREEMENT_DRAFT = "Your own invoices cannot come in yet: Purser has no final text on record for the pilot agreement you signed; it is a draft, or has open points. Nothing was taken in. Purser finishes the text and asks you to sign it; until then you can work with practice invoices.";
 export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
 
@@ -184,6 +217,7 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return { state: "open", old: [] };
   const agreement = await agreementOf(sql, tenantId);
   if (!agreement) return { state: "agreement_missing", old: [] };
+  if (agreement.withdrawn_at) return { state: "agreement_withdrawn", old: [] };
   // Final only when the record says so: a record without its texts is not known to be, so it is closed.
   if (agreement.draft !== false) return { state: "agreement_draft", old: [] };
   const old: GateState["old"] = [];
@@ -203,6 +237,7 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   const g = await gateState(sql, tenantId, now, rows);
   for (const o of g.old) logEvent("warn", "transfer_check_old", o, now);
   if (g.state === "agreement_missing") throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
+  if (g.state === "agreement_withdrawn") throw new PilotRefused(403, "agreement_withdrawn", AGREEMENT_WITHDRAWN);
   if (g.state === "agreement_draft") throw new PilotRefused(403, "agreement_draft", AGREEMENT_DRAFT);
   if (g.state === "transfer_record_missing") {
     logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: g.provider!, missing: g.gaps!.join(", ") }, now);

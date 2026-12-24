@@ -7,7 +7,7 @@ import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
-import { AGREEMENT_DRAFT, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
+import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
 import { GATE_CODES } from "../src/compliance/gateCodes.js";
 import { bindingTexts } from "../src/redesign/legal.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -96,6 +96,57 @@ describe("a draft text opens nothing", () => {
   });
 });
 
+describe("withdrawing a recorded agreement", () => {
+  const withdraw = (t: TestTenant, key?: string, up?: string | null, body: unknown = { confirmed: true }) => admin("POST", `/v1/admin/tenants/${t.id}/agreement/withdraw`, body, key, up);
+
+  it("only a person, with a fresh passkey check: no key, no session alone, not without the tick, not for a company with none", async () => {
+    const T = await c.tenant("rec-wd-who", { agreement: false });
+    expect((await withdraw(T)).status).toBe(404);
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    const byKey = await withdraw(T, A.key, A.keyUp);
+    expect([byKey.status, byKey.json.code]).toEqual([403, "agreement_person"]);
+    const alone = await withdraw(T, A.session, null);
+    expect([alone.status, alone.json.code]).toEqual([403, "admin_step_up_required"]);
+    for (const own of [T.session, T.key]) expect((await withdraw(T, own, null)).status).toBeGreaterThanOrEqual(401);
+    for (const bad of [{}, { confirmed: false }, { confirmed: true, delete: true }]) expect((await withdraw(T, A.session, A.sessionUp, bad)).status).toBe(400);
+    expect(await state(T)).toBe("open");
+  }, 60_000);
+
+  it("stops new real invoices of that company alone; everything already in, the record and its texts stay; it is logged and the owners can read it", async () => {
+    const T = await c.tenant("rec-wd", { pilot: true }), U = await c.tenant("rec-wd-other");
+    expect((await upload(T)).status).toBe(200);
+    const rows = async () => Promise.all(["pilot_agreement", "pilot_agreement_texts"].map((t) => c.env.sql.all(`SELECT * FROM ${t} WHERE tenant_id = ?`, [T.id])));
+    const was = await rows();
+    const r = await withdraw(T);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ agreement: { version: "1.0", withdrawn_at: c.clock.now.toISOString() }, already: false });
+    await closed(T, "agreement_withdrawn", /withdrawn/);
+    expect(await state(U)).toBe("open");
+    expect(await invoices(T)).toBe(1);
+    expect(await rows()).toEqual(was);
+    expect((await c.req("GET", "/v1/invoices", { key: T.session })).status).toBe(200);
+    expect((await c.req("POST", "/v1/sandbox/generate", { key: T.session, body: { pack: "mixed", n: 1, seed: "wd" } })).status).toBe(201);
+    const events = async () => ((await c.req("GET", "/v1/security/events", { key: T.session })).json.items as { kind: string; actor: string; detail: unknown }[]).filter((e) => e.kind === "pilot.agreement_withdrawn");
+    expect(await events()).toMatchObject([{ actor: "platform:gate-records-admin", detail: { version: "1.0" } }]);
+    // Once more changes nothing and writes nothing.
+    expect((await withdraw(T)).json).toMatchObject({ already: true });
+    expect(await events()).toHaveLength(1);
+    // A new record opens it again, also one made in the same millisecond; the withdrawal stays on record.
+    await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed);
+    expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "0.2", withdrawn_at: null });
+    expect(await state(T)).toBe("agreement_draft");
+    expect(await c.env.sql.all("SELECT version FROM pilot_agreement_withdrawals WHERE tenant_id = ?", [T.id])).toEqual([{ version: "1.0" }]);
+  }, 60_000);
+
+  it("the withdrawal and its event are written both or neither, and a withdrawal that cannot be read closes the gate", async () => {
+    const T = await c.tenant("rec-wd-event");
+    await c.env.sql.run("CREATE TRIGGER no_wd_event BEFORE INSERT ON security_events WHEN NEW.kind = 'pilot.agreement_withdrawn' BEGIN SELECT RAISE(ABORT, 'the log is away'); END");
+    try { expect((await withdraw(T)).status).toBeGreaterThanOrEqual(500); expect(await state(T)).toBe("open"); } finally { await c.env.sql.run("DROP TRIGGER no_wd_event"); }
+    await c.env.sql.run("ALTER TABLE pilot_agreement_withdrawals RENAME TO wd_away");
+    try { await expect(state(T)).rejects.toThrow(/no such table/); expect((await upload(T)).status).toBeGreaterThanOrEqual(500); } finally { await c.env.sql.run("ALTER TABLE wd_away RENAME TO pilot_agreement_withdrawals"); }
+  }, 60_000);
+});
+
 describe("every refusal of the gate is known everywhere", () => {
   const page = (nl: boolean) => new Function("NL", `${AGREEMENT_JS}\nreturn { agClosed, agGate };`)(nl) as { agClosed: (m: unknown) => boolean; agGate: (m: unknown, k: string) => string };
   it("the company's pages say each one, in English and Dutch, and open is the only answer that is not closed", () => {
@@ -108,6 +159,6 @@ describe("every refusal of the gate is known everywhere", () => {
     expect(page(false).agClosed({ own_invoices: "a_new_reason" })).toBe(true);
   });
   it("says it in Dutch too", () => {
-    for (const s of [AGREEMENT_DRAFT]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
+    for (const s of [AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
   });
 });

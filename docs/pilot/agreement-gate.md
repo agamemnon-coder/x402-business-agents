@@ -15,6 +15,7 @@ Each missing part refuses by itself, with its own code and words. Practice invoi
 | Code (403) | What is missing | Who acts |
 |---|---|---|
 | `agreement_missing` | The signed agreement is not recorded | The company sends it, Purser records it |
+| `agreement_withdrawn` | The record was withdrawn | Purser and the company |
 | `agreement_draft` | The text that was signed is a draft or has open notes for a lawyer, or its texts are not on record | Purser finishes the text and has it signed |
 | `transfer_record_missing` | The transfer to a service that would touch the invoice is not recorded in full | Purser |
 
@@ -47,9 +48,13 @@ before 24 December 2026 has no language and no hashes, and says so.
 file. A text that changed under the same number fails [the test](../../test/binding-texts.test.ts). The test works out
 only today's texts again: an entry of an older version is never edited, which a person checks in the pull request.
 
-The signed file itself is not stored in Purser Cloud. A new record replaces the old one; there is no action
-yet that withdraws one, so this check does not close again when an agreement ends. The company's owners are told
+The signed file itself is not stored in Purser Cloud. A new record replaces the old one. The company's owners are told
 the version and the day, and it is, with the language, in the company's security events (`pilot.agreement_recorded`).
+
+**Withdrawing it.** Under the company: **Withdraw** (`POST /v1/admin/tenants/{id}/agreement/withdraw`), the same person with
+the same fresh passkey check. It only stops new invoices of the company's own. It deletes nothing, stops no payment and
+leaves practice invoices alone. The owners are told, and it is in the security events (`pilot.agreement_withdrawn`). Only
+a new record opens the way in again.
 
 **A draft opens nothing.** [binding-texts.json](../compliance/binding-texts.json) says per text whether its document
 control calls it a draft (`draft`) and how many notes marked *Counsel: open* it still has (`counsel_open`); the test

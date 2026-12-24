@@ -11,6 +11,8 @@ export const AGREEMENT_WORDS = {
     confirm: "I have the signed agreement.", save: "Record",
     e_missing: "Fill in: {field}.", e_confirm: "Tick that you have the signed agreement.", e_person: "Sign out and sign in again with Face ID: only a person records an agreement, never a key.",
     g_why_agreement_missing: "Purser first records your signed agreement: send it to your contact at Purser.",
+    withdraw: "Withdraw", wd_ask: "Withdraw the agreement of {name}? Its own new invoices are refused from then on. Nothing is deleted.", wd_yes: "Withdraw it", wd_done: "Agreement {version} withdrawn on {day}: its own new invoices are refused",
+    g_why_agreement_withdrawn: "The record of your pilot agreement was withdrawn: ask your contact at Purser.",
     g_why_agreement_draft: "Purser first finishes the text of the pilot agreement and asks you to sign it. The text on record is a draft or has open points.",
     g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
@@ -23,6 +25,8 @@ export const AGREEMENT_WORDS = {
     confirm: "Ik heb de getekende overeenkomst.", save: "Leg vast",
     e_missing: "Vul in: {field}.", e_confirm: "Vink aan dat je de getekende overeenkomst hebt.", e_person: "Log uit en log weer in met Face ID: alleen een mens legt een overeenkomst vast, nooit een sleutel.",
     g_why_agreement_missing: "Purser legt eerst je getekende overeenkomst vast: stuur die naar je contactpersoon bij Purser.",
+    withdraw: "Trek in", wd_ask: "De overeenkomst van {name} intrekken? Eigen nieuwe facturen worden daarna geweigerd. Er wordt niets verwijderd.", wd_yes: "Trek in", wd_done: "Overeenkomst {version} ingetrokken op {day}: eigen nieuwe facturen worden geweigerd",
+    g_why_agreement_withdrawn: "De vastlegging van je pilotovereenkomst is ingetrokken: vraag je contactpersoon bij Purser.",
     g_why_agreement_draft: "Purser maakt eerst de tekst van de pilotovereenkomst af en vraagt je die te tekenen. De tekst die is vastgelegd is een concept of heeft open punten.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
@@ -49,7 +53,13 @@ function agreementBody(f){const out={};for(const k of ['version','language','sig
 /** The company's line and its form. send(path,body) is the page's own call: it asks for the admin's passkey when the API does. */
 function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return null;
   const box=el('div','agr'),draw=(a)=>{const open=el('button','linkish',agw(a?'replace':'record'));open.type='button';open.onclick=()=>form(a);
-    box.replaceChildren(el('span','sub'+(a?'':' warn'),a?agw('has',{version:a.version,day:a.signed_on}):agw('none')),open)};
+    const gone=a&&(a.withdrawn_on||String(a.withdrawn_at||'').slice(0,10));
+    const wd=a&&!gone?el('button','linkish',agw('withdraw')):null;if(wd){wd.type='button';wd.onclick=()=>ask(a)}
+    box.replaceChildren(...[el('span','sub'+(a&&!gone?'':' warn'),!a?agw('none'):gone?agw('wd_done',{version:a.version,day:gone}):agw('has',{version:a.version,day:a.signed_on})),open,wd].filter(Boolean))};
+  const ask=(a)=>{const said=el('div','');said.setAttribute('role','status');const yes=btn(agw('wd_yes'),'primary r sm','x'),no=el('button','linkish',agw('cancel'));no.type='button';no.onclick=()=>draw(a);
+    yes.onclick=async()=>{yes.disabled=true;said.replaceChildren();try{const j=await send('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/agreement/withdraw',{confirmed:true});draw(j.agreement)}
+      catch(e){said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'))}finally{yes.disabled=false}};
+    box.replaceChildren(el('p','fine',agw('wd_ask',{name:c.name})),el('div','row2',[yes,no]),said);yes.focus()};
   const form=(a)=>{const F={},add=(k,type)=>{const i=el('input','field');i.type=type||'text';i.id='pf-agr-'+k+'-'+c.slug;i.autocomplete='off';F[k]=i;return el('label','agr-f',[el('span','',agw(k)),i])};
     const lang=el('select','field');lang.id='pf-agr-language-'+c.slug;F.language=lang;for(const [v,w] of [['',''],['en','English'],['nl','Nederlands']]){const o=el('option','',w);o.value=v;lang.append(o)}
     const ok=el('input','');ok.type='checkbox';ok.id='pf-agr-confirmed-'+c.slug;F.confirmed=ok;const said=el('div','');said.setAttribute('role','status');

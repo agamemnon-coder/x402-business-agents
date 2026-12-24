@@ -104,6 +104,7 @@ export const ERROR_CODES = {
   needs_submit_token: "The tool submits a test invoice; only a submit-only token of a sandbox company has it. It never approves or pays.",
   sandbox_only: "Test invoices are submitted to a sandbox or pilot company only, with a published test IBAN; nothing was filed.",
   agreement_missing: "Purser has not recorded this company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser.",
+  agreement_withdrawn: "The record of this company's pilot agreement was withdrawn, so no new invoice of its own is taken in; nothing was filed. The company asks its contact at Purser.",
   agreement_draft: "Purser has no final text on record for the pilot agreement this company signed, so none of its own invoices are taken in; nothing was filed. Purser finishes the text and has it signed.",
   transfer_record_missing: "Purser's own record of a service that would handle the invoice is not complete, so none are taken in; nothing was filed. Purser finishes it.",
   invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",

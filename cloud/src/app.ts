@@ -134,7 +134,7 @@ import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
-import { AgreementBody, agreementOf, isGateRefusal, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen } from "./pilotAgreement.js";
+import { AgreementBody, agreementOf, isGateRefusal, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
@@ -341,6 +341,17 @@ export const err = (status: number, error: string) => {
   return r;
 };
 const notFound = (what: string) => err(404, `no ${what}`);
+/** Only a person of the platform signed in with their own passkey (an admin session): no key, and so no script or agent that holds one. */
+function requireAdminPerson(c: Ctx): void {
+  if (!/^Bearer pas\./.test(c.req.headers.get("authorization") ?? "")) throw new PilotRefused(403, "agreement_person", "only a person of the platform, signed in with their own passkey, does this; nothing was changed");
+}
+/** The company of the route, when it is a real one that is open; null for a closed one, the demo and the trials. */
+async function openCompany(c: Ctx): Promise<string | null> {
+  const id = c.params[0]!;
+  if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(id) || isTryTenant(id) || isDemoTenant(id)) return null;
+  const t = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [id]);
+  return t && !t.closed_at ? id : null;
+}
 /** The caller's company as a sandbox (./pilot.ts), for GET /v1/me: { on, pilot }, or null for an ordinary company. */
 async function sandboxOf(c: { env: CloudEnv; caller: Caller | null }): Promise<{ on: true; pilot: boolean } | null> {
   const m = c.caller ? await companyMode(c.env.sql, c.caller.tenantId) : null;
@@ -1265,13 +1276,10 @@ export const ROUTES: Route[] = [
     return row ? json(200, { kyb: row }) : notFound("business identity check");
   } },
   { method: "POST", path: "/v1/admin/tenants/{id}/agreement", summary: "For the platform owner in person: records the pilot agreement a company signed (docs/pilot/agreement-gate.md): { version (as printed on the signed text, e.g. 0.2; one whose text is not committed is refused, 400 agreement_version), language (en or nl), signed_on (YYYY-MM-DD, not in the future), signatory_name, signatory_role, confirmed: true }. Until it is recorded the company's own invoices, e-mails, files and connected systems are refused (403 agreement_missing); practice invoices work. It takes an admin session (POST /v1/admin/signin) and that admin's fresh passkey check (x-purser-admin-step-up); an admin key or the legacy token alone is refused (403 agreement_person). Recording again replaces the row; the company's owners are told each time. With it goes the SHA-256 of each text accepted with that version, from docs/compliance/binding-texts.json; a hash in the request is refused. Answers { agreement, replaced (the version before, or null) }.", need: "platform", run: async (c) => {
-    // A person signed in with their own passkey: no key, and so no script or agent that holds one.
-    if (!/^Bearer pas\./.test(c.req.headers.get("authorization") ?? "")) throw new PilotRefused(403, "agreement_person", "only a person of the platform, signed in with their own passkey, records an agreement; nothing was recorded");
+    requireAdminPerson(c);
     const b = await body(c, AgreementBody, 4_000);
-    const tenantId = c.params[0]!;
-    if (!/^t_[A-Za-z0-9_-]{6,64}$/.test(tenantId) || isTryTenant(tenantId) || isDemoTenant(tenantId)) return notFound("company");
-    const tenant = await c.env.sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
-    if (!tenant || tenant.closed_at) return notFound("company");
+    const tenantId = await openCompany(c);
+    if (!tenantId) return notFound("company");
     const by = `platform:${c.audit.admin ?? "legacy"}`;
     const { agreement, replaced } = await recordAgreement(c.env.sql, tenantId, b, by, c.now);
     logEvent("info", "pilot_agreement_recorded", { tenant: tenantId, version: agreement.version, replaced: replaced ?? "none", by }, c.now);
@@ -1280,6 +1288,21 @@ export const ROUTES: Route[] = [
     // signer's name stays in the record: the event and the notice say the version and the day.
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.agreement_recorded", actor: by, hook: "pilot.agreement_recorded", detail: { version: agreement.version, signed_on: agreement.signed_on, replaced: replaced ?? "none" }, event: false }, c.now);
     return json(201, { agreement, replaced });
+  } },
+  { method: "POST", path: "/v1/admin/tenants/{id}/agreement/withdraw", summary: "For the platform owner in person: withdraws a company's recorded pilot agreement ({ confirmed: true }). From then on its own new invoices are refused (403 agreement_withdrawn); nothing is deleted, no payment is stopped, practice invoices work, and only a new record opens it again. An admin session and that admin's fresh passkey check, as for recording; a key is refused (403 agreement_person). The company's owners are told, and its security events say so. Answers { agreement, already (true: it was withdrawn before and nothing changed) }, or 404 with no agreement on record.", need: "platform", run: async (c) => {
+    requireAdminPerson(c);
+    await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
+    const tenantId = await openCompany(c);
+    if (!tenantId) return notFound("company");
+    const by = `platform:${c.audit.admin ?? "legacy"}`;
+    const r = await withdrawAgreement(c.env.sql, tenantId, by, c.now);
+    if (!r) return notFound("pilot agreement");
+    c.audit.detail = { agreement_version: r.agreement.version, already_withdrawn: r.already };
+    if (!r.already) {
+      logEvent("warn", "pilot_agreement_withdrawn", { tenant: tenantId, version: r.agreement.version, by }, c.now);
+      await tellEveryOwner(c.env, tenantId, { kind: "pilot.agreement_withdrawn", actor: by, hook: "pilot.agreement_withdrawn", detail: { version: r.agreement.version, signed_on: r.agreement.signed_on }, event: false }, c.now);
+    }
+    return json(200, r);
   } },
   { method: "GET", path: "/v1/admin/tenants/{id}/agreement", summary: "For the platform owner: a company's pilot agreement as recorded (docs/pilot/agreement-gate.md), or 404.", need: "platform", run: async (c) => {
     const tenantId = c.params[0]!;
