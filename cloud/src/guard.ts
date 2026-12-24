@@ -23,7 +23,7 @@ import { oncePerDb } from "./oncePerDb.js";
 import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, type CanaryResult } from "../../src/guard/canary.js";
 import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/guard/events.js";
 import { FIRST_WEEK_MS, runDetectors } from "../../src/guard/detectors.js";
-import { supportFor } from "../../src/guard/plan.js";
+import { allAnswered, supportFor } from "../../src/guard/plan.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
@@ -54,14 +54,14 @@ export const GUARD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, severity TEXT, since TEXT, told INTEGER, tries INTEGER, PRIMARY KEY (tenant_id, id))",
   "CREATE INDEX IF NOT EXISTS guard_actions_active ON guard_actions (tenant_id, status, action)",
   "CREATE TABLE IF NOT EXISTS guard_incidents (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, finding TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL, source TEXT NOT NULL, last_at TEXT, PRIMARY KEY (tenant_id, id))",
-  "CREATE TABLE IF NOT EXISTS guard_proposals (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'dismissed')), decided_by TEXT, decided_at TEXT, PRIMARY KEY (tenant_id, id))",
+  "CREATE TABLE IF NOT EXISTS guard_proposals (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'dismissed')), decided_by TEXT, decided_at TEXT, alarms TEXT, PRIMARY KEY (tenant_id, id))",
   "CREATE TABLE IF NOT EXISTS guard_log (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, action TEXT, target TEXT, finding TEXT, why TEXT NOT NULL, origin TEXT, prev_hash TEXT NOT NULL, row_hash TEXT NOT NULL, PRIMARY KEY (tenant_id, seq))",
   "CREATE TABLE IF NOT EXISTS guard_runs (tenant_id TEXT NOT NULL, at TEXT NOT NULL, findings_hash TEXT NOT NULL, triaged INTEGER NOT NULL, PRIMARY KEY (tenant_id, at))",
   "CREATE TABLE IF NOT EXISTS guard_canaries (tenant_id TEXT NOT NULL, at TEXT NOT NULL, detected INTEGER NOT NULL, note TEXT NOT NULL, PRIMARY KEY (tenant_id, at))",
 ];
 
 /** Columns added after the tables were first made (24 Dec): a database from before gets them here, once. */
-const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"], guard_incidents: ["last_at TEXT"] };
+const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"], guard_incidents: ["last_at TEXT"], guard_proposals: ["alarms TEXT"] };
 const createTables = oncePerDb(GUARD_SCHEMA), upToDate = new WeakSet<Sql>();
 export async function guardTables(sql: Sql): Promise<void> {
   await createTables(sql);
@@ -228,8 +228,11 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     async recent(tenant, since) {
       return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
     },
-    async proposalWaiting(tenant, alarmAt) {
-      return !!(await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND (status = 'waiting' OR decided_at >= ?)", [tenant, alarmAt]));
+    async proposalWaiting(tenant, alarms) {
+      if (await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant])) return true;
+      // One from before 24 December does not say what it was made on, so it answers nothing: asked once more.
+      const answered = await sql.all<{ alarms: string | null }>("SELECT alarms FROM guard_proposals WHERE tenant_id = ? AND status = 'dismissed' ORDER BY at DESC LIMIT 100", [tenant]);
+      return allAnswered(alarms, answered.map((r) => r.alarms));
     },
     async holdPayment(t, id, a) {
       // The engine first: a payment approved before the hold, waiting out its window, must not run when the window ends.
@@ -303,7 +306,7 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       return r.outcome;
     },
     async proposeEmergencyStop(t, p) {
-      await sql.run("INSERT INTO guard_proposals (tenant_id, id, at, kind, finding, why, status) VALUES (?, ?, ?, 'emergency_stop', ?, ?, 'waiting')", [t, newId("gp"), now().toISOString(), p.finding.slice(0, 200), p.why.slice(0, 500)]);
+      await sql.run("INSERT INTO guard_proposals (tenant_id, id, at, kind, finding, why, status, alarms) VALUES (?, ?, ?, 'emergency_stop', ?, ?, 'waiting', ?)", [t, newId("gp"), now().toISOString(), p.finding.slice(0, 200), p.why.slice(0, 500), JSON.stringify(p.alarms)]);
     },
     async log(e, at) {
       const h = await appendLog(sql, e, at);
@@ -543,10 +546,12 @@ async function ownersSince(sql: Sql, t: string, began: string): Promise<OwnerThe
  *   - lost their access to somebody else: nobody may until they have it back;
  *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
  * The company's very first approval key, added in its first week while it has one owner, is no reason: every company starts
- * with one. A stop counts when its own finding is one of those, or when such a finding names its target now.
+ * with one. A stop counts when its own finding is one of those, or when such a finding names its target now. A "no" to a
+ * proposed emergency stop follows the same rule while such a finding stands: it is not for the person it is about.
  */
 async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): Promise<string | null> {
-  const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id]);
+  const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id])
+    ?? await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, 'require_step_up' AS action, tenant_id AS target, finding FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, id]);
   if (!row || row.action === "alarm_pause") return null;
   const events = await tenantEvents(sql, t, now, LIFT_WAIT_HOURS + GUARD_WINDOW_HOURS);
   const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;

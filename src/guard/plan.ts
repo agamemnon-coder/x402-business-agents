@@ -91,14 +91,19 @@ export function playbook(findings: readonly GuardFinding[], o: { synthetic?: boo
  */
 export const stopWorthy = (f: GuardFinding): boolean => !f.synthetic && STOP_SUPPORT.kinds.includes(f.kind) && atLeast(f.severity, STOP_SUPPORT.min);
 
-/** The emergency stop, proposed (never pulled) for each company with a critical finding of a kind that warrants it. */
+/** The emergency stop, proposed (never pulled) for each company with a critical finding of a kind that warrants it: one proposal, with every such alarm in its words, so a "no" is never to one the owner was not shown. */
 export function proposeFor(findings: readonly GuardFinding[]): PlannedProposal[] {
-  const out = new Map<string, PlannedProposal>();
-  for (const f of findings) {
-    if (!stopWorthy(f) || out.has(f.tenant)) continue;
-    out.set(f.tenant, { kind: "emergency_stop", tenant: f.tenant, finding: f.id, why: `${f.summary}: the guard proposes the emergency stop; an owner confirms it with the passkey, or it does not happen` });
-  }
-  return [...out.values()];
+  return [...new Set(findings.filter(stopWorthy).map((f) => f.tenant))].map((tenant) => {
+    const fs = findings.filter((f) => f.tenant === tenant && stopWorthy(f));
+    const why = [...fs.slice(0, 3).map((f) => f.summary), ...(fs.length > 3 ? [`${fs.length - 3} more alarm(s)`] : [])].join("; ");
+    return { kind: "emergency_stop", tenant, finding: fs[0]!.id, alarms: [...new Set(fs.flatMap((f) => f.alarm_ids ?? f.evidence))], why: `${why}: the guard proposes the emergency stop; an owner confirms it with the passkey, or it does not happen` };
+  });
+}
+
+/** Whether every one of these alarms is among those of the proposals a person said no to (each its `alarms`, as JSON; one that cannot be read answers nothing). */
+export function allAnswered(alarms: readonly string[], answered: readonly (string | null)[]): boolean {
+  const said = new Set<unknown>(answered.flatMap((j) => { try { const ids = JSON.parse(j ?? "[]") as unknown; return Array.isArray(ids) ? (ids as unknown[]) : []; } catch { return []; } }));
+  return alarms.length > 0 && alarms.every((id) => said.has(id));
 }
 
 /** A suggestion the model made, before the gate. */

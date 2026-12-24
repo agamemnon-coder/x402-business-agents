@@ -42,8 +42,12 @@ export interface AlertResult { told: number }
 export interface GuardPort {
   /** This company's actions made, or undone by a person, since `since`, and those that stand (for the cap, so nothing is done twice, and so what a person undid is not done again). */
   recent(tenant: string, since: string): Promise<ActionRecord[]>;
-  /** Whether an emergency-stop proposal of the guard's for this company still waits for an owner, or a person said no to one after `alarmAt`, the newest alarm behind it: the same alarm is not asked twice (24 Dec). */
-  proposalWaiting(tenant: string, alarmAt: string): Promise<boolean>;
+  /**
+   * Whether an emergency-stop proposal of the guard's for this company still waits for an owner, or a person said no to
+   * proposals that were made on every one of these alarms (event ids): the same alarm is not asked twice, and a "no" never
+   * answers one that came later or whose row arrived late (24 Dec).
+   */
+  proposalWaiting(tenant: string, alarms: readonly string[]): Promise<boolean>;
   holdPayment(tenant: string, proposalId: string, a: PlannedAction): Promise<void>;
   pauseAgent(tenant: string, agent: string, a: PlannedAction): Promise<void>;
   freezePayee(tenant: string, payee: string, a: PlannedAction): Promise<void>;
@@ -218,7 +222,7 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       const alarm = findings.filter(stopWorthy).sort((a, b) => (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0))[0]!;
       try { pause = await port.pausePayments(tenant, alarm, p); } catch { pause = "unavailable"; }
       if (pause !== "seen") await port.log({ tenant, kind: "guard.alarm_pause", action: "alarm_pause", target: tenant, finding: alarm.id, why: PAUSE_WORDS[pause], from: "detector" }, now);
-      if (await port.proposalWaiting(tenant, when(alarm))) continue;
+      if (await port.proposalWaiting(tenant, p.alarms)) continue;
       await port.proposeEmergencyStop(tenant, p);
       await port.log({ tenant, kind: "guard.proposal", action: "emergency_stop", target: tenant, finding: p.finding, why: p.why, from: "detector" }, now);
       proposals.push(p);

@@ -87,12 +87,16 @@ const newest = (es: readonly GuardEvent[]) => es.reduce((a, e) => (e.at > a ? e.
 const oldest = (es: readonly GuardEvent[]) => es.reduce((a, e) => (e.at < a ? e.at : a), es[0]!.at);
 const uniq = <T>(xs: (T | null | undefined)[]): T[] => [...new Set(xs.filter((x): x is T => x !== null && x !== undefined))];
 
+/** The events that make a finding critical, by id: the newest 500, always the same ones for the same events. */
+const alarmIds = (es: readonly GuardEvent[]): string[] => [...es].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? -1 : 1)).slice(0, 500).map((e) => e.id);
+
 function finding(kind: FindingKind, tenant: string, key: string, severity: GuardSeverity, es: readonly GuardEvent[], subject: GuardFinding["subject"], summary: string): GuardFinding {
   const proposals = uniq(es.map((e) => e.proposal));
   return {
     id: `${kind}:${tenant}:${key}`, kind, tenant, severity, at: newest(es),
     subject: { ...subject, ...(proposals.length && !subject.proposals ? { proposals: proposals.slice(0, 20) } : {}) },
     count: es.length, evidence: es.map((e) => e.id).slice(0, 50), summary, since: oldest(es), synthetic: es.every((e) => e.synthetic),
+    ...(severity === "critical" ? { alarm_ids: alarmIds(es) } : {}),
   };
 }
 
@@ -294,7 +298,11 @@ const injection: Detector = (tenant, all) => {
   const agents = uniq(xs.map((e) => e.agent));
   const f = finding("injection-campaign", tenant, "all", s, xs, agents.length === 1 ? { agent: agents[0]! } : {}, `${xs.length} injected or fraudulent document(s)${canary ? ", a canary account tripped" : ""}${agents.length ? ` (agents: ${agents.join(", ")})` : ""}`);
   // Critical only for the canary trip: a cheap injection flag after it does not make the alarm new (the alarm pause).
-  if (canary) f.alarm_at = newest(xs.filter((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped"));
+  if (canary) {
+    const trips = xs.filter((e) => e.kind === "canary.tripped" || e.kind === "canary_tripped");
+    f.alarm_at = newest(trips);
+    f.alarm_ids = alarmIds(trips);
+  }
   return [f];
 };
 

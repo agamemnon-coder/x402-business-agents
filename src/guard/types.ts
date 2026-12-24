@@ -136,6 +136,8 @@ export interface GuardFinding {
    * (src/policy/alarmPause.ts). Absent: `at`.
    */
   alarm_at?: string;
+  /** Of a critical finding: the ids of every event that makes it critical, the newest 500. What an owner's "no" to a proposed stop answers. */
+  alarm_ids?: string[];
   /** What it is about; each a plain token. */
   subject: { credential?: string; agent?: string; payee?: string; /** Every payee it names, when there may be more than one (24 Dec). */ payees?: string[]; reason?: string; proposals?: string[] };
   count: number;
@@ -177,7 +179,11 @@ export interface PlannedAction {
   from: "detector" | "triage";
 }
 
-export interface PlannedProposal { kind: GuardProposalKind; tenant: string; finding: string; why: string }
+export interface PlannedProposal {
+  kind: GuardProposalKind; tenant: string; finding: string; why: string;
+  /** The ids of the events it is made on: a "no" answers these, and no other alarm. */
+  alarms: string[];
+}
 
 /**
  * The model the triage runs on: the strongest the repository evaluated, pinned, overridable by the owner through

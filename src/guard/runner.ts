@@ -17,6 +17,7 @@ import { frozen } from "../policy/rules.js";
 import { canaryDue, canaryMissed, runCanary, type CanaryResult } from "./canary.js";
 import { auditRowEvents, type AuditRowIn } from "./events.js";
 import { parseWorkHours, WORK_HOURS_SETTING } from "./detectors.js";
+import { allAnswered } from "./plan.js";
 import { readGuardRecords } from "./records.js";
 import { onRandomnessFailure } from "../crypto/random.js";
 import { onPqDisagreement } from "../crypto/pqVerify.js";
@@ -35,7 +36,7 @@ export const GUARD_EVERY_MS = 5 * 60_000;
 export const RUNNER_WINDOW_HOURS = 24;
 
 const TABLES = [
-  "CREATE TABLE IF NOT EXISTS guard_actions (id TEXT PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, setting TEXT, why TEXT NOT NULL, origin TEXT NOT NULL, severity TEXT, told INTEGER, tries INTEGER)",
+  "CREATE TABLE IF NOT EXISTS guard_actions (id TEXT PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, setting TEXT, why TEXT NOT NULL, origin TEXT NOT NULL, severity TEXT, told INTEGER, tries INTEGER, alarms TEXT)",
   "CREATE TABLE IF NOT EXISTS guard_incidents (id TEXT PRIMARY KEY, at TEXT NOT NULL, finding TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS guard_canaries (at TEXT PRIMARY KEY, detected INTEGER NOT NULL, note TEXT NOT NULL)",
 ];
@@ -43,7 +44,7 @@ export function guardTables(db: DB): void {
   for (const s of TABLES) db.prepare(s).run();
   // A ledger from before 24 Dec has the table without these.
   const has = new Set((db.prepare("PRAGMA table_info(guard_actions)").all() as { name: string }[]).map((c) => c.name));
-  for (const c of ["severity TEXT", "told INTEGER", "tries INTEGER"]) if (!has.has(c.split(" ")[0]!)) db.exec(`ALTER TABLE guard_actions ADD COLUMN ${c}`);
+  for (const c of ["severity TEXT", "told INTEGER", "tries INTEGER", "alarms TEXT"]) if (!has.has(c.split(" ")[0]!)) db.exec(`ALTER TABLE guard_actions ADD COLUMN ${c}`);
 }
 
 /** The audit log's rows of the window, as guard events: only typed fields, nothing of a payload's free text (./events.ts). */
@@ -108,8 +109,10 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
         return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done", severity: r.severity, told: r.told, tries: r.tries };
       });
     },
-    async proposalWaiting(_tenant, alarmAt) {
-      return !!db.prepare("SELECT 1 FROM proposals p WHERE p.kind = 'policy_change' AND p.created_by = 'purser-guard' AND (p.status = 'PENDING_APPROVAL' OR EXISTS (SELECT 1 FROM audit_log a WHERE a.event = 'proposal.rejected' AND a.subject = p.proposal_id AND a.ts >= ?))").get(alarmAt);
+    async proposalWaiting(_tenant, alarms) {
+      if (db.prepare("SELECT 1 FROM proposals WHERE kind = 'policy_change' AND created_by = 'purser-guard' AND status = 'PENDING_APPROVAL'").get()) return true;
+      const answered = db.prepare("SELECT g.alarms FROM guard_actions g WHERE g.action = 'emergency_stop' AND EXISTS (SELECT 1 FROM audit_log a WHERE a.event = 'proposal.rejected' AND a.subject = g.target) ORDER BY g.at DESC LIMIT 100").all() as { alarms: string | null }[];
+      return allAnswered(alarms, answered.map((r) => r.alarms));
     },
     holdPayment: (_t, id, a) => restrict("hold_payment", id, a),
     pauseAgent: (_t, agent, a) => restrict("pause_agent", agent, a),
@@ -140,7 +143,9 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
     async proposeEmergencyStop(_t, p) {
       // A proposal, never the stop: the CFO approves it with the passkey over its exact terms, or nothing changes.
       if (frozen(db)) return;
-      proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: "on" }], reason: `Sentinel Guard proposes the emergency stop: ${p.why.slice(0, 300)}` }, "purser-guard", o.now());
+      const made = proposePolicyChange(db, { changes: [{ key: STOP_KEY, to: "on" }], reason: `Sentinel Guard proposes the emergency stop: ${p.why.slice(0, 300)}` }, "purser-guard", o.now());
+      // What it was made on, so that a "no" answers these alarms and no other (proposalWaiting).
+      db.prepare("INSERT INTO guard_actions (id, at, action, target, finding, setting, why, origin, alarms) VALUES (?, ?, 'emergency_stop', ?, ?, NULL, ?, 'detector', ?)").run(`gp_${made.proposal_id}`, o.now().toISOString(), made.proposal_id, p.finding, p.why.slice(0, 500), JSON.stringify(p.alarms));
     },
     async pausePayments(_t, f) {
       // The alarm pause (src/policy/alarmPause.ts): at most an hour, never the stop; the owner told at once.
