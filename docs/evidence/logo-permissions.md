@@ -68,3 +68,9 @@ AI to be in it. The files are the ones recorded above (ChatGPT, Gemini, Cursor, 
 Alta), each unchanged on a white tile; Visa stays text. The line says that Purser works with them and nothing more (no
 partnership, no approval by them), and links to the Connections page, which says for each one whether it ran live. The three
 sign-in marks (Google, Microsoft, GitHub) stand on their own "Continue with" buttons, as each provider's guidance asks.
+
+**24 December 2026.** The owner asked for the line without the white tile and with lighter marks. The names now stand in the
+page's own type. The drawings of Claude, Gemini, MCP, Moneybird, Cursor and VS Code stand before their names, 18 px, on the
+page itself, unchanged. The two that are all black (MCP, Cursor) are shown in white on the dark page, because black does
+not show there; no other colour is changed. ChatGPT, Airwallex, Alta and Visa are names only. The white tile stays on the
+Connections page and in the band.

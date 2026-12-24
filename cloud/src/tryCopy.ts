@@ -519,7 +519,11 @@ export const APPROVE = {
   /** On the button, each only while its step runs: the browser's passkey prompt is open, finish runs, approve runs. */
   waiting: "Waiting for your passkey…",
   saving: "Saving your passkey…",
-  second: "Adding the post-quantum key…",
+  second: "Adding the post-quantum layer…",
+  /** Under the button while that prompt is open, and once the server holds the key (24 Dec 2026, the owner: "when u add the
+   * second layer it should say post quantum"). */
+  secondWhy: "Layer 2: post-quantum (ML-DSA-87). Confirm once more.",
+  secondDone: "Post-quantum layer added. Both keys sign.",
   approving: "Approving…",
   /** Under the button when a request is still out after 30 s (screens 3 and 4). */
   slow: "This is taking longer than usual.",
@@ -1052,7 +1056,8 @@ export const VISIBLE = {
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.timeout, APPROVE.again],    // 14 Dec 2026: a payment held at the cash floor: the hold with its figures, the rule and the engine's words folded, another invoice.
     [APPROVE.heading, FLOOR_HOLD.head, FLOOR_HOLD.after, FLOOR_HOLD.floor, FLOOR_HOLD.said, WHY.more, WORK.another],
     // The second key (21 Dec 2026): after the passkey is saved, its post-quantum key is made and enrolled.
-    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.second],
+    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.second, APPROVE.secondWhy],
+    [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.secondDone],
     // The exact terms could not be read: nothing to sign yet (22 Dec 2026).
     [APPROVE.heading, APPROVE.limit, APPROVE.terms, APPROVE.sheet, APPROVE.notNow, APPROVE.signs, APPROVE.signsSha, APPROVE.noTerms, APPROVE.again],
   ],

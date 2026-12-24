@@ -77,40 +77,45 @@ export function logoBandHtml(o: { note?: boolean; label?: string } = {}): string
 
 /**
  * "Works with", one name at a time, on Home's first screen (23 Dec 2026, the owner: "something that says works with and then
- * the logos and names ... it changes by itself"). Each file as it is on record, on its own white tile; Visa is text (the decision of
- * 14 November). And "works with every AI" (the same day): Purser speaks MCP, the open protocol, so every AI app that does
- * can ask it. The apps named are the ones with a setup of their own (docs/connect-claude.md); which of them ran live and
- * which only follow their maker's documents is on the page the link opens.
+ * the logos and names ... it changes by itself"). 24 Dec (the owner: "this white textbox is really ugly and the logos look too
+ * thick make it cleaner"): no tile and no wordmarks. Each name in the page's own type, with its small mark before it where
+ * the drawing on record can stand on the page itself; Airwallex and Alta (wordmarks only) and Visa (the decision of 14
+ * November) are their names. A mark that is all black (`mono`) is white on the dark page. And "works with every AI" (23
+ * Dec): Purser speaks MCP, the open protocol, so every AI app that does can ask it. The apps named are the ones with a setup
+ * of their own (docs/connect-claude.md); which of them ran live and which only follow their maker's documents is on the page
+ * the link opens.
  */
-export const WORKS_WITH: readonly BandItem[] = [
-  { name: "Claude", file: "logo-claude-slate.svg", wordmark: true, w: 184, h: 40 },
-  { name: "ChatGPT", file: brandFile("chatgpt") },
-  { name: "Airwallex", file: "logo-airwallex.png", wordmark: true, w: 306, h: 42 },
+export const WORKS_WITH: readonly (BandItem & { /** All black: white on the dark page. */ mono?: boolean })[] = [
+  { name: "Claude", file: brandFile("claude") },
+  { name: "ChatGPT" },
+  { name: "Airwallex" },
   { name: "Gemini", file: brandFile("gemini") },
-  { name: "Every AI that speaks MCP", file: brandFile("mcp") },
+  { name: "Every AI that speaks MCP", file: brandFile("mcp"), mono: true },
   { name: "Moneybird", file: brandFile("moneybird") },
-  { name: "Cursor", file: brandFile("cursor") },
-  { name: "Alta (formerly Metal)", file: "logo-alta.svg", wordmark: true, w: 475, h: 250 },
+  { name: "Cursor", file: brandFile("cursor"), mono: true },
+  { name: "Alta (formerly Metal)" },
   { name: "VS Code", file: brandFile("vscode") },
   { name: "Visa cards" },
 ];
 const WORKS_EACH = 2.2;
-/** A screen reader hears the whole list once; the tiles that take turns are for the eye. */
+/** A screen reader hears the whole list once; the names that take turns are for the eye. */
 export function worksWithHtml(href: string): string {
-  const tile = (b: BandItem) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="${b.w ?? 24}" height="${b.h ?? 24}"${b.wordmark ? ` class="wm"` : ""} decoding="async">` : ""}${b.wordmark ? "" : esc(b.name)}</span>`;
-  return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map((b) => tile(b)).join("")}</span></a></p>`;
+  const one = (b: (typeof WORKS_WITH)[number]) => `<span class="ww-i">${b.file ? `<img src="${asset(b.file)}" alt="" width="18" height="18"${b.mono ? ` class="mono"` : ""} decoding="async">` : ""}${esc(b.name)}</span>`;
+  return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a class="ww-a" href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map(one).join("")}</span></a></p>`;
 }
 export const WORKS_WITH_CSS = `
-.ww { display: flex; align-items: center; gap: 12px; margin: 26px 0 0; font-size: 17px; color: var(--muted); }
-.ww a { display: inline-block; border-radius: 12px; text-decoration: none; } .ww a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.ww { display: flex; align-items: center; gap: 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
+.ww-a { display: inline-block; color: var(--text); text-decoration: none; border-radius: 6px; } .ww-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 .ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ww-v { display: grid; justify-items: start; min-height: 44px; }
-.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-radius: 12px; background: #fff; color: #0b1c2c; font-weight: 640; white-space: nowrap; opacity: 0; }
-.ww-i:first-child { opacity: 1; } .ww-i img { width: 22px; height: 22px; } .ww-i img.wm { width: auto; height: 20px; } .ww-i img.wm[src*="airwallex"] { height: 16px; } .ww-i img.wm[src*="alta"] { height: 38px; margin: 0 -8px; }
+.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; white-space: nowrap; opacity: 0; }
+.ww-i:first-child { opacity: 1; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ww-i img.mono { filter: invert(1); } }
+:root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
 @media (prefers-reduced-motion: no-preference) {
   .ww-i { animation: ww-turn ${(WORKS_EACH * WORKS_WITH.length).toFixed(1)}s linear infinite both; }
   ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - (i ? 0 : .4)).toFixed(1)}s; }`).join(" ")}
-  .ww-i:first-child { opacity: 0; } .ww a:hover .ww-i, .ww a:focus-visible .ww-i { animation-play-state: paused; }
+  .ww-i:first-child { opacity: 0; } .ww-a:hover .ww-i, .ww-a:focus-visible .ww-i { animation-play-state: paused; }
   /* The page's own pause: the first one stands. */ [data-still] .ww-i { animation: none; } [data-still] .ww-i:first-child { opacity: 1; }
 }
 @keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(16 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(88 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }

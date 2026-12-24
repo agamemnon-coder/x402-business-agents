@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { businessPage, PILOT_FORM_NOTE, PILOT_FAILED, PILOT_JS, PILOT_NEXT, PILOT_SENDING, PILOT_SIGNIN_FAILED, PILOT_SIGNIN_NOTE, PAGE_CSS } from "../src/redesign/business.js";
 import { DONE_COPY, DONE_TRY, KEEP_WORDS, PASS_SEAL_NOTE, PASS_ALREADY, PASS_BEFORE, PASS_DOMAIN, PASS_JS, PASS_REQUESTED, PASS_SAVE, PASS_SHOW_NAME, PASS_TITLE, PASS_WAITING_SHA, PILOT_ALREADY, PILOT_OFFLINE, PILOT_TOO_MANY, PILOT_WITH_MAIL } from "../src/redesign/pilotPass.js";
+import { DEMO_PATH } from "../src/ui/more.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_SIGNIN_PATH, signinStartPath } from "../src/business/pilotRequest.js";
 
 const PAGE = businessPage();
@@ -69,10 +70,10 @@ describe("the dialog: the pass beside the sign-up", () => {
     expect(KEEP_WORDS.invoice).toMatch(/the sample invoice at most 90 days\.$/);
   });
 
-  it("sent: where the reference is, the steps once, one real next step (the trial), then Close", () => {
+  it("sent: where the reference is, the steps once, one real next step (the working demo), then Close", () => {
     const done = /<div class="pr-done" id="pilot-done" hidden>[\s\S]*?<\/div><\/div>/.exec(dialog)![0];
     expect(text(done)).toContain(DONE_COPY);
-    expect(done).toContain(`<div class="pr-done-act"><a class="btn primary" href="/pilot">${DONE_TRY}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">Close</button></div>`);
+    expect(done).toContain(`<div class="pr-done-act"><a class="btn primary" href="${DEMO_PATH}">${DONE_TRY}</a><button class="btn" type="button" popovertarget="pilot" popovertargetaction="hide">Close</button></div>`);
     expect(PAGE_CSS).toContain(".pp-card.stamped ~ ol.pp-next { display: none; }");
   });
 
