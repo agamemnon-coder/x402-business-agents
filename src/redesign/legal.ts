@@ -387,7 +387,9 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
   });
   // Served at any depth (/nl/...): the page's own relative links and assets made absolute, as /agents/<id>'s are; a Dutch
   // page says so in its root element.
-  const abs = html2.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  // A binding page's footer also has room for the VAT id, once the entity has one.
+  const foot = r.gated ? html2.replace(legalRegion("footer"), () => legalRegion("footer") + legalRegion(r.lang === "nl" ? "vatnl" : "vat")) : html2;
+  const abs = foot.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
   return r.lang === "nl" ? abs.replace('<html lang="en"', '<html lang="nl"') : abs;
 }
 
