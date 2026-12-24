@@ -50,7 +50,8 @@ An Android app in Google Play, made from the same site as a Trusted Web Activity
   keys. Tap it and allow notifications: when a payment waits above the agents' limit, the phone shows "Payment needs
   your signature" with the proposal's id, and a tap opens its passkey page. No amount or payee is in the notification.
   On iPhone this needs iOS 16.4 or later and the Home Screen app (Safari itself offers no Web Push to a site); on
-  Android, Chrome. Purser Cloud's console has no notifications yet.
+  Android, Chrome. Purser Cloud's console has them too, in Settings, Alerts, when its own
+  Worker has the three keys ([integrations/messages.md](../integrations/messages.md)).
 
 ### Turning notifications on (the owner)
 

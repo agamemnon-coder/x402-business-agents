@@ -376,7 +376,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     expect(page).toContain("api('/v1/connections')");
     expect(page).toContain("api('/v1/connections/mine')");
     expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
-    for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard()", "chatCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
+    for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard(may)", "chatCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
     // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
     expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];");
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");

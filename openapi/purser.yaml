@@ -845,7 +845,7 @@ paths:
       operationId: getAlertSettings
       tags:
         - Company
-      summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves."
+      summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, Google Chat, Discord, Telegram, ntfy, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves."
       security:
         - bearer:
             - admin
@@ -868,7 +868,7 @@ paths:
       operationId: addAlertTarget
       tags:
         - Company
-      summary: "Add an alert target: { channel: email | slack | teams | ntfy, target } (an address, a Slack or Teams webhook URL, or an ntfy topic's https URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
+      summary: "Add an alert target: { channel: email | slack | teams | googlechat | discord | ntfy, target } (an address, the product's webhook URL, or an ntfy topic's https URL), or { channel: telegram, bot_token, chat_id } (the company's own bot and the chat's number). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
       security:
         - session:
             - admin
@@ -924,7 +924,7 @@ paths:
       operationId: confirmPendingTarget
       tags:
         - Company
-      summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending)."
+      summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.<product>), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending)."
       parameters:
         - name: id
           in: path
@@ -955,7 +955,7 @@ paths:
       operationId: listChatHooks
       tags:
         - Company
-      summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves."
+      summary: "The company's chat channels (Settings): whether Slack, Microsoft Teams, Google Chat, Discord and Telegram are set (their host only, never the URL or the bot's token), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves."
       security:
         - bearer:
             - admin
@@ -978,7 +978,7 @@ paths:
       operationId: setChatHook
       tags:
         - Company
-      summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only."
+      summary: "Set the company's channel in one product: { url } for slack (https://hooks.slack.com/services/...), teams (a webhook made with the Workflows app), googlechat (https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=...) and discord (https://discord.com/api/webhooks/...); { bot_token, chat_id } for telegram. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only."
       parameters:
         - name: product
           in: path
@@ -1008,7 +1008,7 @@ paths:
       operationId: removeChatHook
       tags:
         - Company
-      summary: "Remove the company's Slack or Teams webhook (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told."
+      summary: "Remove the company's channel in one product (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told."
       parameters:
         - name: product
           in: path
@@ -1039,9 +1039,38 @@ paths:
       operationId: testChatHook
       tags:
         - Company
-      summary: "Post one test message to the company's Slack or Teams webhook now, so the owner sees it arrive: { delivered, status } (the status Slack or Teams answered; 0 when nothing answered). A working test switches a hook that was off back on."
+      summary: "Post one test message to the company's channel in one product now, so the owner sees it arrive: { delivered, status } (the status the product answered; 0 when nothing answered). At most 10 an hour. A working test switches a hook that was off back on."
       parameters:
         - name: product
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/alerts/targets/{id}/test":
+    post:
+      operationId: testAlertTarget
+      tags:
+        - Company
+      summary: "Send one test message to an alert target now, so the owner sees it arrive: { delivered, status } (what the product answered; 0 when nothing answered). It names no company and no payment, so it also goes to a target that still waits out its first day. A signed-in owner, never a key; at most 10 an hour for one target. A test that works switches a target that was off back on."
+      parameters:
+        - name: id
           in: path
           required: true
           schema:

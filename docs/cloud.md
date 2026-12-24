@@ -101,13 +101,14 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/evidence-sink` | admin | Set it: `{ endpoint, bucket, region, prefix, access_key_id, secret_access_key }` (put-only credentials; an Object Lock bucket in another account). Answers the objects' signing secret once; the bucket's secret is kept sealed and never answered. A signed-in owner with a fresh passkey assertion, never a key; every owner is told; it writes nothing before `active_from` unless a second owner confirms `evidence.main`. [security.md](security.md#external-evidence-sink-30-november) |
 | `DELETE /v1/evidence-sink` | admin | Remove it (what it holds stays in the bucket). A signed-in owner with a fresh passkey assertion; every owner is told. |
 | `GET /v1/alerts` | admin | Approval alerts: the targets (masked, each with `pending` and `active_from`), which channels this cloud can send on, what still waits to hear (`pending`) and the latest deliveries and their status. |
-| `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams \| ntfy, target }`. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count); never a key. Every owner is told; it hears nothing before `active_from` (24 hours) unless a second owner confirms it. |
-| `POST /v1/alerts/pending/{id}/confirm` | admin | A second owner confirms a waiting target (`alert.<id>`, `chat.slack`, `chat.teams`, `webhook.main`): it hears from now on. A signed-in owner with a fresh passkey assertion, never the owner who made the change (409), never a key; every owner is told. |
+| `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams \| googlechat \| discord \| ntfy, target }`, or for Telegram `{ channel: telegram, bot_token, chat_id }`. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count); never a key. Every owner is told; it hears nothing before `active_from` (24 hours) unless a second owner confirms it. |
+| `POST /v1/alerts/pending/{id}/confirm` | admin | A second owner confirms a waiting target (`alert.<id>`, `chat.<product>`, `webhook.main`): it hears from now on. A signed-in owner with a fresh passkey assertion, never the owner who made the change (409), never a key; every owner is told. |
 | `DELETE /v1/alerts/targets/{id}` | admin | Remove an alert target (a signed-in owner, fresh passkey assertion). The removed target is told on its own channel; every owner is told. |
-| `GET /v1/chat-hooks` | admin | Slack and Teams: whether the company's own Slack incoming webhook and Teams Workflow webhook are set (host only, never the URL) and their delivery state. |
-| `POST /v1/chat-hooks/{product}` | admin | Set the company's `slack` or `teams` webhook URL `{ url }` (exact allow list; a signed-in owner, step-up; never a key). Purser posts `approval.needed`, `payment.paid` and `books.closed` there. A fresh passkey assertion; every owner is told; a hook it replaces is told; the new one hears nothing before `active_from` unless a second owner confirms it. |
-| `DELETE /v1/chat-hooks/{product}` | admin | Remove the company's Slack or Teams webhook (a signed-in owner, fresh passkey assertion); the hook is told first, and every owner is told. |
-| `POST /v1/chat-hooks/{product}/test` | admin | Post one test message to the company's Slack or Teams webhook: `{ delivered, status }`. |
+| `POST /v1/alerts/targets/{id}/test` | admin | Send one test message to an alert target now: `{ delivered, status }`. It names no company and no payment. A signed-in owner, never a key; at most 10 an hour for one target. |
+| `GET /v1/chat-hooks` | admin | The company's own channels in Slack, Teams, Google Chat, Discord and Telegram: whether each is set (host only, never the address) and its delivery state. |
+| `POST /v1/chat-hooks/{product}` | admin | Set the company's `slack`, `teams`, `googlechat` or `discord` webhook URL `{ url }`, or `telegram` as `{ bot_token, chat_id }` (exact allow list; a signed-in owner, step-up; never a key). Purser posts `approval.needed`, `payment.paid` and `books.closed` there. A fresh passkey assertion; every owner is told; a hook it replaces is told; the new one hears nothing before `active_from` unless a second owner confirms it. |
+| `DELETE /v1/chat-hooks/{product}` | admin | Remove the company's channel for that product (a signed-in owner, fresh passkey assertion); the hook is told first, and every owner is told. |
+| `POST /v1/chat-hooks/{product}/test` | admin | Post one test message to the company's channel: `{ delivered, status }`; at most 10 an hour. |
 | `GET /v1/security/settings` | admin | The company's security settings: `step_up`, whether sensitive settings ask for the passkey again after five minutes ("Ask again before sensitive changes"; off by default). |
 | `POST /v1/security/settings` | admin | Switch it on or off: `{ step_up: boolean }`. A signed-in owner after a fresh passkey assertion (the sign-in alone does not count), whatever the setting; never a key. A security event records each switch, and every owner is told. |
 | `POST /v1/security/devices/lost/challenge` | admin | Start a lost-laptop report (`purser/device-lost/v1`: company, device, `reported_at` within the last 24 hours, `revoke { notary_key_ids, vault_key_ids }`, `wipe`) for this company: a one-time challenge for the signed-in owner and this exact report, valid five minutes: `{ challenge_id, report_sha256, nonce }`. The page derives what the passkey signs (the report's own domain, `lostChallengeOf` in src/notary/revocation.ts, never an approval's); nothing is recorded. A signed-in owner after a fresh passkey assertion, never a key ([docs/security/purser-os-hardening.md](security/purser-os-hardening.md), 10). |
@@ -1037,13 +1038,15 @@ What the code does not do yet, and must be in place before a company's real data
 
 ## Approval alerts
 
-When a runner's push files an invoice for the CFO's Face ID (the `approval.needed` event), Purser tells the people the
+When an invoice is filed for the CFO's Face ID (the `approval.needed` event), by a runner's push or by Purser Cloud's own
+engine (`cloud/src/businessEvents.ts`, since 24 December), Purser tells the people the
 company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits behind one notifier interface:
 
 | Channel | How | Status |
 |---|---|---|
 | E-mail | A provider adapter; Resend's API today (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`), with its `Idempotency-Key` | Built and tested with a stand-in; not yet sent live |
-| Slack, Teams | Their incoming webhooks, in the Block Kit and Adaptive Card formats of `cloud/src/connections.ts` | Built and tested with a stand-in; not yet sent live |
+| Slack, Teams | Their incoming webhooks; one set of words in each product's format (`cloud/src/messageFormats.ts`; [integrations/messages.md](integrations/messages.md)) | Built and tested with a stand-in; not yet sent live |
+| Google Chat, Discord, Telegram | The first two's incoming webhooks, and Telegram's Bot API with the company's own bot; the same words | Built and tested with a stand-in; not yet sent live |
 | ntfy | A topic's https URL (ntfy.sh or the company's own server): the alert as plain text, an ASCII title, high priority and the link to Purser Cloud as its click; no action button (X-591-050, migration 0027) | Built and tested with a stand-in; not yet sent live |
 | Signed webhook | The company's webhook (below): the event exactly as before, ids and amounts only, no payee's name | Tested with a stand-in, as before |
 | WhatsApp | Twilio's Messages API (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`). The API takes a number (`POST /v1/alerts/targets`); the form in Connections, Alerts does not offer it yet | Built and tested with a stand-in; not yet sent live |
@@ -1056,13 +1059,15 @@ company chose in Connections, Alerts (`cloud/src/alerts.ts`). Every channel sits
   reply words, and checks that the only links are the console's pages.
 - **Idempotent:** one delivery row per event and target (`alert_deliveries`, its id the hash of both): a replayed push or
   a second dispatch sends nothing again. The e-mail provider also gets the row's id as its idempotency key.
-- **Retries:** up to three attempts when the failure may pass (no answer, 429, 5xx), none when it will not (a 4xx).
+- **Retries:** up to three attempts when the failure may pass (no answer, 429, 5xx), none when it will not (a 4xx);
+  a wait the provider asks for (`Retry-After`) is kept to, up to 10 seconds. A target that fails 20 times in a row is
+  switched off and every owner is told.
 - **Rate limit:** at most 30 deliveries an hour per company; past it a delivery is recorded as `capped`.
 - **Audit:** every delivery is recorded in the company's security events (`alert.delivery`: channel, masked target,
   status, attempts, the provider's message id), and so are targets added and removed. `GET /v1/alerts` shows the
   latest deliveries.
-- **Masked:** a phone number shows as `+31*******78`, an address as `c***@example.com`, a Slack or Teams webhook as its
-  host, an ntfy topic as its host (the topic name is its only lock on ntfy.sh). The whole value is kept only to send to: never returned by the API, never logged, never exported.
+- **Masked:** a phone number shows as `+31*******78`, an address as `c***@example.com`, a chat webhook as its
+  host, a Telegram chat as its last two digits, an ntfy topic as its host (the topic name is its only lock on ntfy.sh). The whole value is kept only to send to: never returned by the API, never logged, never exported.
 - **Who sets them:** a signed-in owner (with a fresh passkey check when the company asks again before sensitive
   changes, below). A key cannot.
 

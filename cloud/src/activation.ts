@@ -4,8 +4,9 @@
 // deployment says otherwise: ALERT_TARGET_DELAY_HOURS), every owner is told at once (cloud/src/app.ts), and a second
 // owner, with their own fresh passkey assertion, may confirm it sooner. The owner who made the change cannot confirm it.
 //
-// One row per pending target in target_activations: alert.<target id>, chat.<slack|teams>, webhook.main. No row is live:
+// One row per pending target in target_activations: alert.<target id>, chat.<product>, webhook.main. No row is live:
 // targets set before this change keep working, and a deployment with 0 hours writes none.
+import type { MessageProduct } from "./messageAddress.js";
 import type { Sql } from "./store.js";
 
 /** A confirmation refused: nothing waits under that id (404), or the one who made the change asks (409). */
@@ -16,7 +17,7 @@ export class ActivationRefused extends Error {
 /** The deployed default: a new or changed target hears nothing for a day. */
 export const TARGET_ACTIVATION_HOURS = 24;
 
-export type ActivationId = `alert.${string}` | `chat.${"slack" | "teams"}` | "webhook.main" | "evidence.main";
+export type ActivationId = `alert.${string}` | `chat.${MessageProduct}` | "webhook.main" | "evidence.main";
 export interface Pending { id: string; active_from: string; created_by: string; created_at: string }
 
 /**

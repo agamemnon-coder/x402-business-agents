@@ -53,7 +53,9 @@ import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { cloudSanctionsList, withSanctionsList } from "./sanctionsLoad.js";
-import { resendEmail } from "../alerts.js";
+import { resendEmail, type ProviderBindings } from "../alerts.js";
+import { fedWhenFiled, tellEnvOf } from "../businessEvents.js";
+import type { VapidBindings } from "../headless/push.js";
 import { SAMPLES } from "./samples.gen.js";
 import { cloudTarget } from "./target.js";
 import { blobVault } from "./vaultR2.js";
@@ -77,10 +79,11 @@ import { pilotFiveEngineOptions } from "../try/pilotFiveCompany.js";
 import { openableCompany } from "./openable.js";
 
 /** What the host needs of the object: its storage (sync: the writes so far are on disk; absent in tests' storage). */
-export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
+/** `waitUntil`: what goes on after an answer (telling people); absent in tests' objects, which wait for it. */
+export interface HostCtx { waitUntil?(p: Promise<unknown>): void; storage: DoStorage & { deleteAll(): Promise<void>; sync?(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them; encrypted, both, under the company's key (../sealedFiles.ts), with the Worker's own secrets for it (../sealingEnv.ts). */
-export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEnv, SealingEnv {
+export interface HostEnv extends ProviderBindings, VapidBindings, CheckpointSecrets, AnchorSignerEnv, FileStoreEnv, SealingEnv {
   DB: D1Like; RP_ID: string; ORIGIN: string;
   /** The Worker's static files: the committed sanctions list is taken from there after a deploy (./sanctionsLoad.ts). */
   ASSETS?: { fetch(req: Request): Promise<Response> };
@@ -111,9 +114,6 @@ export interface HostEnv extends CheckpointSecrets, AnchorSignerEnv, FileStoreEn
    * action runs on the simulated bank, labelled. The kit11 Worker holds the sandbox key; this Worker never does.
    */
   AWX_GATEWAY?: GatewayPort;
-  /** The alert e-mail provider (the Worker's own secrets): owners are e-mailed when the company's checkpoints start afresh. */
-  RESEND_API_KEY?: string;
-  ALERT_EMAIL_FROM?: string;
 }
 
 /** The Airwallex route table and notes in the object's own SQLite (ids and labels only: never a key, never an account). */
@@ -197,7 +197,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
-  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
+  const aside = ctx.waitUntil ? (p: Promise<unknown>) => ctx.waitUntil!(p) : undefined;
+  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date(), () => tellEnvOf(env, sql, outbound, aside));
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
   // awx_fx; each quote it locks noted (live, or the recorded rate and why) in the object's own table, and logged.
@@ -291,6 +292,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const acts = airwallexActions({ host, db, rail: awx.routed, guard, store: actStore, caps: () => guard.caps() });
   /** After an action that followed payments: the bank as it stands now is the one kept. */
   const kept = async <T>(action: Promise<T>): Promise<T> => { try { return await action; } finally { keepBank(); } };
+  // What was filed for the CFO is fed, and told, now (../businessEvents.ts).
+  const filed = <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => fedWhenFiled(sql, tenantId, out, () => host.feedNow(), aside);
   const api: EngineApi = {
     // The company's checkpoint starts afresh, from D1, with the rest of its checkpoints' state (security review item 4).
     status: async () => {
@@ -305,7 +308,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await filed(await kept(acts.propose(invoiceId, via, from))), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -395,7 +398,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     payoutSimulate: async (proposalId) => payoutOn ? simulatePayout({ ...payoutKit, proposalId }) : { ok: false as const, reason: "no_binding" as const, note: null },
     addSupplier: async (invoiceId, v) => kept(acts.addSupplier(invoiceId, v)),
-    proposeBatch: async (ids) => kept(acts.proposeBatch(ids)),
+    proposeBatch: async (ids) => filed(await kept(acts.proposeBatch(ids))),
     depositIn: async (a) => kept(acts.depositIn(a)),
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),

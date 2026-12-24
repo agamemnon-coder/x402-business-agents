@@ -5,17 +5,20 @@
 //
 // - Config from the environment only: PURSER_NOTIFY_SLACK_WEBHOOK, PURSER_NOTIFY_TEAMS_WEBHOOK; off when unset. A
 //   webhook URL is a credential: it is never logged, never written to the audit trail and never in a result or an error.
-// - Hosts allowed: Slack's hooks.slack.com; Teams' *.webhook.office.com or a Power Automate workflow's host
-//   (*.logic.azure.com, *.environment.api.powerplatform.com). Any other URL is refused and that channel stays off.
+// - Addresses allowed: Purser Cloud's own rule (cloud/src/messageAddress.ts, read in each vendor's documentation on 24 Dec
+//   2026): Slack's https://hooks.slack.com/services/…, and a Teams webhook made with the Workflows app. Microsoft's older
+//   webhook.office.com and logic.azure.com addresses no longer work and are refused; so is any other URL, and that channel stays off.
 // - Words from outside Purser (a payee's name, an invoice number, a reason) are made inert: links removed, markup and
 //   mention characters removed, one line, cut to length; in Slack they sit in plain_text, which Slack never parses. An
 //   account is shown by its last four characters only.
 // - Posted once the proposal is recorded and the relay holds it (src/relay/runner.ts, after a sync), once per proposal
-//   (notify.sent / notify.failed in the audit trail, which a restarted runner reads), retried at most once. A failure is
+//   (notify.sent / notify.failed in the audit trail, which a restarted runner reads), retried at most once and only when the failure may pass (no answer, 429, 5xx). A failure is
 //   logged as notify.failed and blocks nothing: the payment keeps waiting for the passkey as before.
 // Purser Cloud's own per-company alerts (cloud/src/alerts.ts) and the polling script for a Cloud deployment
 // (scripts/approval-chat.ts, src/integrations/approvalChat.ts) follow the same rule; this is the runner's own.
 
+import { AddressRefused, webhookAddress } from "../../cloud/src/messageAddress.js";
+import { retryableStatus } from "../../cloud/src/messageDelivery.js";
 import { batchCard } from "../approve/client.js";
 import { audit } from "../audit/log.js";
 import { kindTitle } from "../dashboard/snapshot.js";
@@ -39,18 +42,12 @@ export const NOTIFY_SENT = "notify.sent";
 export const NOTIFY_FAILED = "notify.failed";
 export const CANNOT_APPROVE = "This message cannot approve anything. Only the CFO's passkey (Face ID), on the approval page, can.";
 
-const TEAMS_HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)$/;
-const SLACK_PATH = /^\/(services|workflows|triggers)\//;
-
 /** Whether a webhook URL is one this channel may post to; the refusal never repeats the URL (a credential). */
 export function checkWebhook(channel: NotifyChannel, raw: string): { ok: true; url: string } | { ok: false; why: string } {
-  const what = channel === "slack" ? "a Slack incoming webhook (https://hooks.slack.com/services/...)" : "a Microsoft Teams webhook (https://<tenant>.webhook.office.com/... or a Power Automate workflow's URL)";
-  let u: URL;
-  try { u = new URL(raw.trim()); } catch { return { ok: false, why: `not ${what}` }; }
-  const host = u.hostname.toLowerCase();
-  const fine = u.protocol === "https:" && !u.username && !u.password && (u.port === "" || u.port === "443") &&
-    (channel === "slack" ? host === "hooks.slack.com" && SLACK_PATH.test(u.pathname) : TEAMS_HOST.test(host));
-  return fine ? { ok: true, url: u.toString() } : { ok: false, why: `not ${what}` };
+  try { return { ok: true, url: webhookAddress(channel, raw) }; } catch (e) {
+    const why = e instanceof AddressRefused ? e.message : "not a webhook";
+    return { ok: false, why: why.startsWith("a ") ? `not ${why}` : `refused: ${why}` };
+  }
 }
 
 /** The channels the environment configures, and why any configured one is refused (naming the variable, never its value). */
@@ -242,6 +239,7 @@ async function postEach(targets: NotifyTarget[], payload: (channel: NotifyChanne
       } catch {
         status = 0;
       }
+      if (!retryableStatus(status)) break;
       if (attempts < 2) await sleep(o.retryDelayMs ?? 2000);
     }
     out.push({ channel: t.channel, ok: status >= 200 && status < 300, status, attempts });

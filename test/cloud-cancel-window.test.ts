@@ -67,7 +67,7 @@ describe("the cancel window in Purser Cloud", () => {
     const home = async () => ((await c.req("GET", "/v1/home", { key: A.session })).json as { stands: Record<string, string> }).stands;
     const invoiceId = ((await c.req("GET", "/v1/invoices?status=waiting_cfo", { key: A.session })).json.items as { id: string; proposal_id: string }[]).find((i) => i.proposal_id === p.id)!.id;
     expect(await home()).toEqual({ [invoiceId]: "signed" });
-    const mail = mails.find((m) => m.text.includes(p.id))!;
+    const mail = mails.find((m) => m.text.includes(p.id) && /approved/.test(m.subject))!;
     expect(mail.to).toBe(EMAIL);
     expect(mail.subject).toMatch(new RegExp(`^\\[TEST MONEY\\] You approved [A-Z]{3} [\\d,]+\\.\\d{2} to .+ \\(${p.id}\\)$`));
     expect(mail.text).toContain(p.terms_sha256.slice(0, 12));

@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![423 tables, each once, by protection level](https://img.shields.io/badge/tables-423_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 237 tables](https://img.shields.io/badge/Restricted-237_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 152 tables](https://img.shields.io/badge/Internal-152_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![425 tables, each once, by protection level](https://img.shields.io/badge/tables-425_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-36_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 237 tables](https://img.shields.io/badge/Restricted-237_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 152 tables](https://img.shields.io/badge/Internal-152_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -22,10 +22,10 @@ pie showData
   title The tables by protection level
   "Restricted" : 237
   "Internal" : 152
-  "Secret" : 34
+  "Secret" : 36
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 423 tables, each named once; Restricted 237, Internal 152, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 425 tables, each named once; Restricted 237, Internal 152, Secret 36; none Public.</sub>
 
 ### Secret
 
@@ -75,7 +75,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `api_keys`, `enrolments`, `oauth_connections`, `oauth_states`, `oauth_codes`, `oauth_consents`, `webhooks` | Secret | `access_sealed`, `account_ref`, `code_sha256`, `name`, `redirect_uri`, `refresh_sealed`, `secret`, `secret_sha256`, `token_sha256`, `url`, `verifier_sealed` | Credentials of the cloud: key and enrolment hashes, sealed partner tokens, OAuth codes and states, the webhook signing secret (sealed); D1 (cloud) |
 | `agent_tokens` | Secret | `card_id`, `token_sha256` | The agents' payment tokens: each token's SHA-256 only (never the token), its mandate and status (src/policy/agentTokenStore.ts); runner SQLite |
 | `task_tokens` | Secret | `token_sha256` | Task tokens: one agent, one task mandate, at most 24 hours; each token's SHA-256 only (never the token), its mandate, status and expiry (src/policy/taskTokens.ts); runner SQLite, and a Cloud company's engine SQLite (its Durable Object) once a token is checked there |
-| `chat_hooks` | Secret | `url` | Slack and Teams incoming-webhook URLs, one per company and product (a webhook URL is a credential; only its host is ever shown; sealed at rest); D1 (cloud) |
+| `chat_hooks`, `chat_hooks_with_chats` | Secret | `url` | Slack, Teams, Google Chat and Discord incoming-webhook URLs and a Telegram bot's token with its chat's number, one per company and product (each is a credential; only its host is ever shown; sealed at rest; `chat_hooks_with_chats` exists only inside migration 0080 while the table is copied); D1 (cloud) |
 | `books_connections`, `oidc_states` | Secret | `access_sealed`, `account_ref`, `refresh_sealed` | Accounting connections' sealed OAuth tokens (Xero, QuickBooks, Exact) and OIDC sign-in states (state hash, nonce, PKCE verifier, browser hash); D1 (cloud) |
 | `try_companies`, `try_salts`, `ts_worlds` | Secret | `addr`, `balance`, `ip`, `salt`, `token_hash`, `visitor_sha256` | The hands-on demo's visitor-token hashes and the day's address salt; D1 (purser-try); relay DO |
 | `try_second_invites` | Secret | `token_sha256`, `mark_sha256`, `session_sha256`, `credential_id` | The hands-on demo's one-time second-approver invites: hashes of the token, the CFO's browser mark and the second session, never the values; 10 minutes; D1 (purser-try) |
@@ -88,7 +88,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `recon_exceptions` | Restricted | `ledger`, `outside`, `note` | The reconciliation's exceptions queue (P13-045, src/finance/exceptions.ts): each difference between the ledger and Airwallex, the cards or the chain, who owns it, who signed it off and the note; runner SQLite |
 | `relay_nonces` | Internal |  | Since 11 December: each signed relay sync's single-use nonce and when it came, kept five minutes (worker/src/core.ts, worker/src/relaySig.ts); random values only, never a secret; relay DO |
 | `push_subs` | Secret | `auth`, `endpoint`, `p256dh` | Web push subscriptions (endpoint and its keys); relay DO |
-| `alert_targets`, `alert_targets_with_ntfy` | Secret | `target` | Alert targets: phone numbers, e-mail addresses, Slack or Teams webhook URLs and ntfy topic URLs (a webhook URL or topic is a credential; shown masked; sealed at rest; `alert_targets_with_ntfy` exists only inside migration 0027 while the table is copied); D1 (cloud) |
+| `alert_targets`, `alert_targets_with_ntfy`, `alert_targets_with_chats` | Secret | `target` | Alert targets: phone numbers, e-mail addresses, chat webhook URLs, a Telegram bot's token with its chat's number, and ntfy topic URLs (a webhook URL, token or topic is a credential; shown masked; sealed at rest; `alert_targets_with_ntfy` exists only inside migration 0027 and `alert_targets_with_chats` only inside migration 0080, while the table is copied); D1 (cloud) |
 | `users`, `users_with_clerk`, `credentials`, `sessions`, `challenges`, `tenants`, `awx_accounts`, `security_settings` | Restricted | `account_id`, `business_name`, `display_name`, `email`, `ip`, `name`, `user_agent` | People and their access: names, e-mail, roles, passkeys' public keys, sessions, sign-in challenges (`users_with_clerk`: users copied once by cloud/migrations/0017_ap_clerk.sql to widen the role, then renamed back to `users`); D1 (cloud), relay DO |
 | `identity_links`, `identity_links_next`, `recovery_requests`, `engine_passkey_trust`, `books_pushes` | Restricted | `email`, `subject`, `account` | A person's linked Google, Microsoft or GitHub account (provider subject and e-mail, and how the account is called there; `_next` is that table's name for the moment its migration rebuilds it), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
 | `security_log`, `security_events`, `sec_log`, `sec_counts`, `erasures` | Restricted | `ip`, `subject` | Security logs and events: who, the network, the route; D1 (cloud), relay DO |

@@ -107,13 +107,16 @@ self.addEventListener("push", (event) => {
   const title = typeof d.title === "string" && d.title ? d.title.slice(0, 80) : "Payment needs your signature";
   const body = typeof d.body === "string" ? d.body.slice(0, 200) : "Open Purser to review the exact terms.";
   const url = here(d.url);
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "/assets/app-icon-192.png", badge: "/assets/app-icon-192.png", tag: url, data: { url } }));
+  // "N waiting" (Purser Cloud) takes the place of the count before it; the relay's notices stand one per payment.
+  const waiting = d.type === "waiting";
+  event.waitUntil(self.registration.showNotification(title, { body, icon: "/assets/app-icon-192.png", badge: "/assets/app-icon-192.png", tag: waiting ? "waiting" : url, renotify: waiting, data: { url } }));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = here(event.notification.data && event.notification.data.url);
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-    const open = list.find((c) => new URL(c.url).pathname + new URL(c.url).search === url && "focus" in c);
+    const at = (c) => { const u = new URL(c.url); return [u.pathname + u.search, u.pathname + u.search + u.hash]; };
+    const open = list.find((c) => at(c).includes(url) && "focus" in c);
     return open ? open.focus() : self.clients.openWindow(url);
   }));
 });

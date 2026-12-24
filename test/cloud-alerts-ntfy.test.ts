@@ -21,16 +21,15 @@ const record = (status: number) => {
 describe("ntfy approval alerts (X-591-050)", () => {
   it("is a channel a person can add, and the database takes it", () => {
     expect(TARGET_CHANNELS).toContain("ntfy");
-    expect(SCHEMA).toMatch(/channel TEXT NOT NULL CHECK \(channel IN \('whatsapp', 'email', 'slack', 'teams', 'ntfy'\)\)/);
+    expect(SCHEMA).toMatch(/channel TEXT NOT NULL CHECK \(channel IN \('whatsapp', 'email', 'slack', 'teams',[^)]*'ntfy'[^)]*\)\)/);
     const migration = readFileSync("cloud/migrations/0027_alert_ntfy.sql", "utf8");
     expect(migration).toMatch(/CHECK \(channel IN \('whatsapp', 'email', 'slack', 'teams', 'ntfy'\)\)/);
     expect(migration).toMatch(/INSERT INTO alert_targets_with_ntfy .* SELECT .* FROM alert_targets/s);
   });
 
   it("the migration keeps every target of a database made before it, takes 'ntfy', and changes nothing run again", () => {
-    const init = readFileSync("cloud/migrations/0001_init.sql", "utf8");
-    const before = init.replace("CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams', 'ntfy'))", "CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams'))");
-    expect(before).not.toBe(init);
+    // The table as it was before 0027 (0080 rebuilt it once more, with more channels and two columns: test/cloud-messages.test.ts).
+    const before = "CREATE TABLE alert_targets (tenant_id TEXT NOT NULL, id TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams')), target TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));";
     const db = new Database(":memory:");
     for (const q of splitScript(before)) db.exec(q);
     db.prepare("INSERT INTO alert_targets VALUES ('t_a', 'at_1', 'slack', 'sealed:1', '2026-12-01', 'u_1')").run();
@@ -67,7 +66,7 @@ describe("ntfy approval alerts (X-591-050)", () => {
     expect(c.url).toBe(NTFY);
     expect(c.body).toBe(alertText(alert));
     expect(c.body).toContain("cannot approve anything");
-    expect(c.headers.title).toMatch(/^\[TEST MONEY\] Waiting for your Face ID: EUR 1309\.00 to /);
+    expect(c.headers.title).toMatch(/^\[TEST MONEY\] A payment waits for you: EUR 1309\.00 to /);
     expect(c.headers.title).toMatch(/^[\x20-\x7e]+$/);
     expect(c.headers.click).toBe(alert.link);
     expect(c.headers.priority).toBe("high");

@@ -3,7 +3,9 @@
 // into the payee or the reason; an export carries no credential of a known form and no card number, but keeps the
 // company's own accounts and long references.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { alertEvent, alertSubject, alertText, type ApprovalAlert } from "../cloud/src/alerts.js";
+import { alertSubject, alertText, type ApprovalAlert } from "../cloud/src/alerts.js";
+import { MESSAGE_PRODUCTS } from "../cloud/src/messageAddress.js";
+import { formatFor, waitingMessage } from "../cloud/src/messageFormats.js";
 import { exportTenant } from "../cloud/src/privacy.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { dlpExportRow, dlpText, EXPORT_DLP_COLUMNS } from "../src/lib/dlp.js";
@@ -20,7 +22,7 @@ describe("the alert rule", () => {
   } as ApprovalAlert);
   it("refuses to carry a supplier's IBAN, card, key, address or phone in the payee or the reason, on every format", () => {
     const a = alert({ payee: `Acme BV ${IBAN} billing@acme.example`, why: `pay to card ${CARD}, key ${KEY}, call +31 20 123 4567` });
-    for (const out of [alertText(a), alertSubject(a), JSON.stringify(alertEvent(a))]) {
+    for (const out of [alertText(a), alertSubject(a), ...MESSAGE_PRODUCTS.map((p) => JSON.stringify(formatFor(p, waitingMessage(a, "en"))))]) {
       expect(out).not.toContain(IBAN);
       expect(out).not.toContain("4111");
       expect(out).not.toContain("sk-ant-api03");
@@ -30,7 +32,7 @@ describe("the alert rule", () => {
     expect(alertText(a)).toContain("…4300"); // the account as Purser shows it everywhere: its last four
   });
   it("leaves an ordinary alert as it was", () => {
-    expect(alertText(alert())).toContain("EUR 1200.00 to Acme BV (invoice AP-1, due 2026-12-20).");
+    expect(alertText(alert())).toContain("EUR 1200.00 to Acme BV\nInvoice AP-1, due 20 December 2026\n");
   });
 });
 

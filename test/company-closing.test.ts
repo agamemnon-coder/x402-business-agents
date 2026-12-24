@@ -218,7 +218,7 @@ describe("told means that it arrived", () => {
 describe("told counts only an active owner", () => {
   it("a Slack channel or a WhatsApp number alone does not: a channel is not an owner", async () => {
     mail = false;
-    for (const [id, channel, target] of [["at_1", "slack", "https://hooks.slack.com/services/T0/B0/x"], ["at_2", "whatsapp", "+31600000000"]] as const) {
+    for (const [id, channel, target] of [["at_1", "slack", "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1"], ["at_2", "whatsapp", "+31600000000"]] as const) {
       await c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, ?, ?, ?, 'x', 'x')", [p.id, id, channel, target]);
     }
     const posts: string[] = [];

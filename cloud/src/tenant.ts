@@ -29,7 +29,7 @@ const COLUMNS = {
   security_events: ["id", "at", "kind", "actor", "detail_json"],
   exports: ["id", "status", "created_at", "expires_at", "created_by", "parts_json", "bytes", "downloaded_at"],
   security_settings: ["id", "step_up", "updated_at", "updated_by"],
-  alert_targets: ["id", "channel", "target", "created_at", "created_by"],
+  alert_targets: ["id", "channel", "target", "created_at", "created_by", "consecutive_failures", "disabled_at"],
   alert_deliveries: ["id", "event_key", "invoice_id", "channel", "target_id", "target_mask", "status", "attempts", "http_status", "provider_ref", "created_at", "updated_at"],
   chat_hooks: ["id", "url", "created_at", "created_by", "consecutive_failures", "last_attempt_at", "last_status", "disabled_at"],
   books_pushes: ["provider", "invoice_id", "remote_id", "pushed_at", "pushed_by"],

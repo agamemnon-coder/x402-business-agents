@@ -2765,6 +2765,13 @@ export class EngineHost {
     return this.act(() => this.settle(null));
   }
 
+  /** The read model alone, brought up to the ledger: for what was just filed. Nothing is followed, archived or paid. */
+  feedNow(): Promise<{ error: string | null }> {
+    return this.act(async () => {
+      try { await this.deps.feed?.(this.deps.db, this.now()); return { error: null }; } catch (e) { return { error: message(e) }; }
+    });
+  }
+
   /** Each step runs whether the one before it failed or not (each is safe to repeat); what failed is named in error. */
   private async settle(of: { proposalId: string; invoiceId: string | null } | null): Promise<Settled> {
     const { db, rails, vault, feed, company } = this.deps;

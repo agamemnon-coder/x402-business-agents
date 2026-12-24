@@ -473,10 +473,12 @@ CREATE TABLE IF NOT EXISTS oauth_consents (
 CREATE TABLE IF NOT EXISTS alert_targets (
   tenant_id TEXT NOT NULL,
   id TEXT NOT NULL,
-  channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams', 'ntfy')),
+  channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams', 'googlechat', 'discord', 'telegram', 'ntfy')),
   target TEXT NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  disabled_at TEXT,
   PRIMARY KEY (tenant_id, id)
 );
 
@@ -520,7 +522,7 @@ CREATE TABLE IF NOT EXISTS security_settings (
 -- Switched off after 20 failed events in a row, like the signed webhook.
 CREATE TABLE IF NOT EXISTS chat_hooks (
   tenant_id TEXT NOT NULL,
-  id TEXT NOT NULL CHECK (id IN ('slack', 'teams')),
+  id TEXT NOT NULL CHECK (id IN ('slack', 'teams', 'googlechat', 'discord', 'telegram')),
   url TEXT NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
