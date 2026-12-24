@@ -59,3 +59,23 @@ describe("the page's script and its worker", () => {
     expect(isTryEngineRequest("POST", PDFJS_PATH)).toBe(false);
   });
 });
+
+describe("the summary line, the photo line and who makes it", () => {
+  it("says what to do in one line, and before a file is chosen what it can't read", () => {
+    expect(CHECK_TEXT.en.first(6)).toBe("6 things to look at. Call the supplier before you pay."); expect(CHECK_TEXT.en.first(1)).toBe("1 thing to look at. Call the supplier before you pay.");
+    expect(CHECK_TEXT.nl.first(6)).toBe("6 dingen om naar te kijken. Bel de leverancier voor je betaalt."); expect(CHECK_TEXT.nl.first(1)).toBe("1 ding om naar te kijken. Bel de leverancier voor je betaalt.");
+    for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page; expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeGreaterThan(0); expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeLessThan(h.indexOf('id="ic-file"')); }
+  });
+  it("has the paper right after that line, before the list: the order a phone and a screen reader follow", () => {
+    for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page, at = ['id="ic-head"', 'id="ic-sheet"', 'id="ic-out"', 'id="ic-more"'].map((x) => h.indexOf(x)); expect(at[0]).toBeGreaterThan(0); expect([...at].sort((a, b) => a - b)).toEqual(at); }
+  });
+});
+
+describe("the company's form and number stand on /privacy alone (the owner)", () => {
+  it("no other page, its Markdown or llms.txt has them, as built without a legal entity", () => {
+    const seen: string[] = [], walk = (v: unknown, at: string): void => { if (typeof v === "string") { if (/99470160|eenmanszaak|sole proprietor/i.test(v)) seen.push(at); } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${at}/${k}`); };
+    // /inbox, the owner's private tool, names the legal forms a contact can have (src/company/crm.ts), never Purser's; the number is refused there too.
+    const { inbox, ...rest } = pages; expect(JSON.stringify(inbox ?? "")).not.toContain("99470160"); walk(rest, "");
+    expect(seen.length).toBeGreaterThan(0); for (const at of seen) expect(at).toMatch(/privacy/i);
+  });
+});

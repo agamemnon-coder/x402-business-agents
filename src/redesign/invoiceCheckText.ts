@@ -6,7 +6,7 @@ import type { TYPED } from "../check/typed.js";
 
 type Field = (typeof TYPED)[number];
 export interface CheckText {
-  title: string; description: string; h1: string; lead: string; pick: string; type: string; drop: string; example: string; exampleMark: string; privacy: string; ready: string; noScript: string; busy: string;
+  title: string; description: string; h1: string; lead: string; photos: string; legal: string; pick: string; type: string; drop: string; example: string; exampleMark: string; privacy: string; ready: string; noScript: string; busy: string;
   first: (n: number) => string; also: string; nothing: string; nothingFirst: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
   form: { h: string; p: string; go: string; labels: Record<Field, string>; hints: Partial<Record<Field, string>>; wrong: string };
   refusals: Record<Refusal | "no_worker", string>;
@@ -20,10 +20,11 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
   nl: {
     title: "Factuur controleren", description: "Twijfel je over een factuur? Controleer hem gratis in je browser: rekeningnummer, btw-nummer, optelling, vervaldatum en verborgen tekst. Het bestand blijft op je eigen apparaat.",
     h1: "Klopt deze factuur?", lead: "Leg hem hier neer. Je ziet binnen een paar tellen waar je naar moet kijken voor je betaalt.",
-    pick: "Kies een factuur", type: "Of typ de gegevens over", drop: "Laat los om na te kijken", example: "Een verzonnen voorbeeld. De cijfers in de kantlijn horen bij wat we vonden.", exampleMark: "Voorbeeld",
+    photos: "Een PDF of e-factuur. Foto's en scans kunnen we niet lezen. Typ dan vier gegevens over: rekeningnummer, btw-nummer, factuurnummer en totaal.",
+    legal: "Naar de privacypagina", pick: "Kies een factuur", type: "Of typ de gegevens over", drop: "Laat los om na te kijken", example: "Een verzonnen voorbeeld. De cijfers in de kantlijn horen bij wat we vonden.", exampleMark: "Voorbeeld",
     privacy: "Je factuur blijft op je eigen apparaat. Deze pagina stuurt hem nergens heen.", ready: "Alles is geladen. Je kunt nu zelfs je internet uitzetten en dan pas je factuur kiezen.",
     noScript: "Zonder JavaScript kan deze pagina je factuur niet lezen. Het terugbelformulier hieronder kun je wel afdrukken.", busy: "We lezen je factuur",
-    first: (n) => (n === 1 ? "Kijk hier eerst naar" : `Kijk eerst naar deze ${n} dingen`), also: "Ook goed om te weten", nothing: NOTHING.nl, nothingFirst: "We vonden niets waar je voor moet stoppen. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
+    first: (n) => `${n} ${n === 1 ? "ding" : "dingen"} om naar te kijken. Bel de leverancier voor je betaalt.`, also: "Ook goed om te weten", nothing: NOTHING.nl, nothingFirst: "We vonden niets waar je voor moet stoppen. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
     layered: "Deze PDF is een scan met tekst eronder. Wij lazen die tekst. Vergelijk hem met wat je ziet.",
     read: "Dit lazen we", none: "niet gevonden", fix: "Verbeter wat niet klopt", compare: "Leg er een eerdere factuur naast", compareWhy: "Kies een factuur van dezelfde leverancier die je al betaald hebt. We vergelijken het rekeningnummer, het factuurnummer en het bedrag.",
     again: "Kijk een andere factuur na", print: "Druk dit af", checkedOn: "Nagekeken op", lineOf: "Op de factuur:", skipped: "regels overgeslagen", hiddenLines: "Je factuur",
@@ -73,16 +74,17 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       ["Wordt mijn factuur ergens bewaard?", "Nee. Het bestand wordt in je eigen browser gelezen en niet verstuurd. Sluit je de pagina, dan is het weg."],
       ["Kan ik een foto of scan nakijken?", "Niet als bestand: we lezen geen tekst uit een plaatje. Je kunt de gegevens wel overtypen. Dan lopen dezelfde controles op rekeningnummer, btw-nummer, bedragen en datums."],
       ["Wat kost het?", "Niets. Je hebt geen account nodig en we vragen geen e-mailadres."],
-      ["Wie maakt deze controle?", "Purser, een eenmanszaak in Nederland, KvK 99470160. We maken software die leveranciersfacturen nakijkt en betalingen voorbereidt. Er zijn nog geen klanten en er gaat nog geen echt geld om."] ] },
+      ["Wie maakt deze controle?", "Purser, software uit Nederland die leveranciersfacturen nakijkt en betalingen voorbereidt. Nog geen klanten, geen echt geld. Wie er juridisch achter zit, staat op de privacypagina."] ] },
     more: { p: "Purser kijkt elke leveranciersfactuur zo na, uit zichzelf, voor er betaald wordt. Boven je limiet teken jij. Nu nog alleen met testgeld.", a: "Lees wat Purser doet", pilot: "Vraag een gratis pilot aan" },
   },
   en: {
     title: "Check an invoice", description: "Not sure about an invoice? Check it free in your browser: account number, VAT number, sums, due date and hidden text. The file stays on your own device.",
     h1: "Is this invoice right?", lead: "Put it down here. In a few seconds you see what to look at before you pay.",
-    pick: "Choose an invoice", type: "Or type the details", drop: "Let go to check it", example: "A made-up example. The numbers in the margin belong to what we found.", exampleMark: "Example",
+    photos: "A PDF or e-invoice. We cannot read photos or scans. Type four fields instead: account number, VAT number, invoice number and total.",
+    legal: "To the privacy page", pick: "Choose an invoice", type: "Or type the details", drop: "Let go to check it", example: "A made-up example. The numbers in the margin belong to what we found.", exampleMark: "Example",
     privacy: "Your invoice stays on your own device. This page sends it nowhere.", ready: "Everything is loaded. You can even switch off your internet now and only then choose your invoice.",
     noScript: "Without JavaScript this page cannot read your invoice. You can still print the call-back form below.", busy: "Reading your invoice",
-    first: (n) => (n === 1 ? "Look at this first" : `Look at these ${n} things first`), also: "Also good to know", nothing: NOTHING.en, nothingFirst: "We found nothing to stop for. That does not prove it is real. Call the supplier on a number you already had.",
+    first: (n) => `${n} ${n === 1 ? "thing" : "things"} to look at. Call the supplier before you pay.`, also: "Also good to know", nothing: NOTHING.en, nothingFirst: "We found nothing to stop for. That does not prove it is real. Call the supplier on a number you already had.",
     layered: "This PDF is a scan with text underneath. We read that text. Compare it with what you see.",
     read: "This is what we read", none: "not found", fix: "Correct what is wrong", compare: "Lay an earlier invoice beside it", compareWhy: "Choose an invoice from the same supplier that you already paid. We compare the account number, the invoice number and the amount.",
     again: "Check another invoice", print: "Print this", checkedOn: "Checked on", lineOf: "On the invoice:", skipped: "lines left out", hiddenLines: "Your invoice",
@@ -132,7 +134,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       ["Is my invoice kept anywhere?", "No. The file is read in your own browser and not sent. When you close the page it is gone."],
       ["Can I check a photo or a scan?", "Not as a file: we do not read text from a picture. You can type the details. The same checks then run on the account number, VAT number, amounts and dates."],
       ["What does it cost?", "Nothing. You need no account and we ask for no e-mail address."],
-      ["Who makes this check?", "Purser, a sole proprietorship in the Netherlands, KvK 99470160. We make software that checks supplier invoices and prepares payments. There are no customers yet and no real money moves."] ] },
+      ["Who makes this check?", "Purser, software from the Netherlands that checks supplier invoices and prepares payments. No customers yet, no real money. Who is legally behind it: see the privacy page."] ] },
     more: { p: "Purser looks at every supplier invoice this way, by itself, before anything is paid. Above your limit, you sign. For now with test money only.", a: "Read what Purser does", pilot: "Ask for a free pilot" },
   },
 };

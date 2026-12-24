@@ -59,7 +59,7 @@ html:not(.js) :is(.ic-acts, #ic-ready) { display: none; }
 .ic-cap { margin-top: 14px !important; font-size: 15px; }
 .over .ic-sheet { outline: 3px solid var(--accent); outline-offset: 6px; }
 /* What to look at. */
-.ic-out { display: grid; gap: 16px; } .ic-out:empty { display: none; }
+.ic-out { display: grid; gap: 16px; } .ic-out:empty, #ic-head:empty { display: none; } .ic-rest { display: grid; gap: 28px; min-width: 0; align-content: start; } .ic-top:not(.done) .ic-rest { display: none; }
 main.ic .ic-h { font-size: 28px; outline: none; } main.ic .ic-none { font-size: 24px; line-height: 1.3; }
 .ic-h2 { margin-top: 16px; }
 .ic-list { list-style: none; margin: 0; padding: 0; }
@@ -89,15 +89,14 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 .ic-call > p { margin-top: 16px !important; font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ic-sheet { --ic-shade: #000; } }
 @media (min-width: 600px) { .ic-fields { grid-template-columns: 1fr 1fr; } .ic-fields .w { grid-column: 1 / -1; } .ic-call dl > div { grid-template-columns: 17em 1fr; } .ic-sheet { padding: 38px 34px 44px 62px; } .ic-n { left: -46px; } }
-@media (min-width: 980px) { main.ic h1 { font-size: 46px; } .ic-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); gap: 72px; padding: 40px 0 80px; } .done .ic-paper { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow: auto; padding: 8px 8px 40px; margin: -8px; } }
+@media (min-width: 980px) { main.ic h1 { font-size: 46px; } .ic-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); grid-template-rows: auto 1fr; gap: 24px 72px; } .ic-paper { grid-column: 2; grid-row: 1 / span 2; } .ic-top { padding: 40px 0 80px; } .done .ic-paper { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow: auto; padding: 8px 8px 40px; margin: -8px; } }
 @media (min-width: 980px) { .ic-sec { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); column-gap: 72px; padding: 56px 0; } .ic-sec > * { grid-column: 2; } .ic-sec > h2 { grid-column: 1; grid-row: 1 / span 2; } main.ic .ic-sec > h2 { font-size: 30px; } }
-@media (max-width: 979px) { .done .ic-paper { order: 2; } }
 @media print {
   @page { margin: 16mm; }
   :root { color-scheme: light; --bg: #fff; --card: #fff; --text: #000; --muted: #333; --line: #999; --teal: #000; --ok: #000; }
   header.top, footer.foot, .ic-acts, .ic-link, .ic-say, #ic-ready, .ic-form, .ic-sec, .noprint { display: none !important; }
-  main.ic { font-size: 11pt; } main.ic .ic-h { font-size: 18pt; } .ic-top { display: block; padding: 0; } .ic-sheet, .ic-call { box-shadow: none; border: 1px solid #999; } .ic-paper { position: static !important; max-height: none !important; overflow: visible !important; margin: 0 !important; break-before: page; padding: 0 !important; }
-  .ic-f, .ic-row, .ic-facts > div { break-inside: avoid; } .ic-side { display: block; } .ic-more { display: block; margin-top: 8mm; }
+  main.ic { font-size: 11pt; } main.ic .ic-h { font-size: 18pt; } .ic-top { display: block; padding: 0; } .ic-sheet, .ic-call { box-shadow: none; border: 1px solid #999; } .ic-paper { position: static !important; max-height: none !important; overflow: visible !important; margin: 6mm 0 !important; padding: 0 !important; }
+  .ic-f, .ic-row, .ic-facts > div { break-inside: avoid; } main.ic .ic-row { padding: 4px 0; font-size: 10pt; } main.ic .ic-sheet { padding-top: 20px; padding-bottom: 20px; } .ic-side, .ic-rest { display: block; } .ic-more { display: block; margin-top: 8mm; }
   body[data-print="call"] .ic-top, body:not([data-print]) .ic-top { display: none; }
   body[data-print="call"] .ic-sec.ic-back, body:not([data-print]) .ic-sec.ic-back { display: block !important; border: 0; padding: 0; } .ic-call { max-width: none; margin-top: 8mm; } .ic-call dl > div { min-height: 15mm; }
 }
@@ -116,13 +115,17 @@ export function invoiceCheckPage(lang: Lang): string {
 <h1>${esc(t.h1)}</h1>
 <div id="ic-start"><p class="lead">${esc(t.lead)}</p>
 <div class="ic-acts"><button class="btn primary" type="button" id="ic-pick">${esc(t.pick)}</button><button class="ic-link" type="button" id="ic-type" aria-expanded="false" aria-controls="ic-form">${esc(t.type)}</button></div>
+<p>${esc(t.photos)}</p>
 <p>${esc(t.privacy)} <span id="ic-ready" role="status"></span></p>
 <noscript><p>${esc(t.noScript)}</p></noscript></div>
 <input type="file" id="ic-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden aria-label="${esc(t.pick)}">
 <input type="file" id="ic-older" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden aria-label="${esc(t.compare)}">
 <p class="ic-say" id="ic-say" role="status"></p>
-<div class="ic-out" id="ic-out"></div>
 <form class="ic-form" id="ic-form" hidden novalidate><h2>${esc(t.form.h)}</h2><p>${esc(t.form.p)}</p><div class="ic-fields">${TYPED.map(field).join("")}</div><p id="ic-wrong" role="alert"></p><div class="ic-acts"><button class="btn primary" type="submit">${esc(t.form.go)}</button></div></form>
+<div id="ic-head"></div>
+</div>
+<div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
+<div class="ic-rest"><div class="ic-out" id="ic-out"></div>
 <div class="ic-more" id="ic-more" hidden>
 <div class="noprint"><h2>${esc(t.compare)}</h2><p>${esc(t.compareWhy)}</p><button class="ic-link" type="button" id="ic-beside">${esc(t.pick)}</button></div>
 <div><h2>${esc(t.read)}</h2><dl class="ic-facts" id="ic-facts"></dl><button class="ic-link" type="button" id="ic-fix">${esc(t.fix)}</button></div>
@@ -130,7 +133,6 @@ export function invoiceCheckPage(lang: Lang): string {
 <div class="ic-acts"><button class="btn primary" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
 </div>
 </div>
-<div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
 </section>
 <section class="ic-sec ic-back" id="${lang === "nl" ? "terugbellen" : "call-back"}"><h2>${esc(call.h)}</h2><p>${esc(call.p)}</p>
 <div class="ic-call"><dl>${(["supplier", "no", "total", "iban"] as const).map((k) => `<div><dt>${esc(call.prefilled[k])}</dt><dd id="ic-c-${k}"></dd></div>`).join("")}${call.rows.map((r) => `<div><dt>${esc(r)}</dt><dd></dd></div>`).join("")}</dl><p>${esc(call.rule)}</p></div>
@@ -139,7 +141,7 @@ export function invoiceCheckPage(lang: Lang): string {
 <section class="ic-sec"><h2>${esc(t.paid.h)}</h2><p>${esc(t.paid.p)}</p><p><a href="https://www.fraudehelpdesk.nl/" rel="noopener" target="_blank">${esc(t.paid.report)}</a></p>
 <h3>${esc(t.look.h)}</h3><p><a href="https://ec.europa.eu/taxation_customs/vies/" rel="noopener" target="_blank">${esc(t.look.vies)}</a> · <a href="https://www.kvk.nl/zoeken/" rel="noopener" target="_blank">${esc(t.look.kvk)}</a></p></section>
 <section class="ic-sec" id="${lang === "nl" ? "zo-werkt-het" : "how"}"><h2>${esc(t.how.h)}</h2>${t.how.p.map((p) => `<p>${esc(p)}</p>`).join("")}<h3>${esc(t.how.listHead)}</h3>${list(t.how.list)}</section>
-<section class="ic-sec"><h2>${esc(t.faq.h)}</h2><dl class="ic-faq">${t.faq.items.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl></section>
+<section class="ic-sec"><h2>${esc(t.faq.h)}</h2><dl class="ic-faq">${t.faq.items.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl><p><a href="/privacy">${esc(t.legal)}</a></p></section>
 <section class="ic-sec"><p>${esc(t.more.p)}</p><p><a href="/${lang === "nl" ? "nl" : "business"}">${esc(t.more.a)}</a> · <a href="${lang === "nl" ? "/pilot-scope" : "/business#pilot"}">${esc(t.more.pilot)}</a></p></section>
 </div></main>`;
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";

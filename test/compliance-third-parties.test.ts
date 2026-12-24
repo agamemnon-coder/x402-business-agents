@@ -24,6 +24,10 @@ const NOT_CALLED: Record<string, string> = {
   "static.modelcontextprotocol.io": "the MCP server card's $schema URL, never fetched",
   "schemas.agentskills.io": "the Agent Skills index's $schema URL, never fetched",
   "webmachinelearning.github.io": "the WebMCP draft named in a comment and on /for-agents, never fetched",
+  // 24 Dec 2026 (the free invoice check, src/redesign/invoiceCheckPage.ts): where a visitor looks further, links only.
+  "www.fraudehelpdesk.nl": "a link on /check for a visitor who already paid, never fetched",
+  "ec.europa.eu": "a link on /check to the VAT number check, never fetched",
+  "www.kvk.nl": "a link on /check to the trade register, never fetched",
   "github.com": "links to the repository and its records",
   "json.schemastore.org": "the SARIF schema's name in a written SARIF file ($schema), never fetched",
   // 30 Nov (the owner: JSON-LD on every page): the vocabulary's name in each page's structured data, never fetched.

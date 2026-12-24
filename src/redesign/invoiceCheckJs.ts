@@ -71,7 +71,7 @@ export const INVOICE_CHECK_JS = `(function () {
     out.replaceChildren();
     var h = el('h2', 'ic-h', first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : also.length ? T.nothingFirst : T.nothing);
     if (!first.length) h.className = 'ic-h ic-none';
-    h.tabIndex = -1; out.appendChild(h);
+    h.tabIndex = -1; $('ic-head').replaceChildren(h);
     if (a.paper.layered) out.appendChild(el('p', 'ic-soft', T.layered));
     if (first.length) out.appendChild(list(first, a.findings, lines));
     if (also.length) { out.appendChild(el('h2', 'ic-h2', T.also)); out.appendChild(list(also, a.findings, lines)); }
@@ -90,7 +90,7 @@ export const INVOICE_CHECK_JS = `(function () {
     return v;
   }
   function again() {
-    now = base = null; form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
+    now = base = null; form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
     sheet.replaceChildren.apply(sheet, Array.prototype.slice.call(example.cloneNode(true).childNodes)); sheet.classList.add('ex'); $('ic-cap').hidden = false;
     ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = ''; });
     $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
