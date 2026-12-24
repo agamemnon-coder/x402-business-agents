@@ -33,8 +33,10 @@ const stateOf = (status: string, proposal: string): string => (status === "waiti
 /** Whether an invoice stands as it stood. A wait whose proposal one side does not name is the same wait. */
 export function sameState(was: string | undefined, status: string, proposal: string): boolean {
   if (was === undefined) return false;
-  const [before, of] = was.split(" ");
-  return before === status && (status !== "waiting_cfo" || !of || !proposal || of === proposal);
+  const waited = was === "waiting_cfo" || was.startsWith("waiting_cfo ");
+  if (status !== "waiting_cfo" || !waited) return was === status;
+  const of = was.slice("waiting_cfo ".length);
+  return !of || !proposal || of === proposal;
 }
 
 /**

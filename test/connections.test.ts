@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { tellOpenNotes } from "../cloud/src/businessEvents.js";
-import { chatMessage, connectionsCatalogue, type BusinessEvent } from "../cloud/src/connections.js";
+import { chatMessage, connectionsCatalogue, sameState, type BusinessEvent } from "../cloud/src/connections.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
@@ -289,4 +289,12 @@ describe("the read API's OpenAPI, and the catalogue of connections", () => {
     expect(cat.hub).toMatch(/\/blob\/main\/docs\/integrations\/README\.md$/);
     expect(cat.connect_ai).toBe(`${ORIGIN}/connect-ai`);
   });
+});
+
+it("an invoice that waits under the same proposal stands as it stood, whatever characters the id holds; another proposal is a new wait", () => {
+  for (const id of ["P-0077", "P 0077 b"]) expect(sameState(`waiting_cfo ${id}`, "waiting_cfo", id)).toBe(true);
+  expect(sameState("waiting_cfo P-0077", "waiting_cfo", "P-0078")).toBe(false);
+  // One side names no proposal: the same wait.
+  expect([sameState("waiting_cfo", "waiting_cfo", "P-0077"), sameState("waiting_cfo P-0077", "waiting_cfo", "")]).toEqual([true, true]);
+  expect([sameState("paid", "paid", "P-0077"), sameState("waiting_cfo P-0077", "paid", "P-0077"), sameState("ready", "waiting_cfo", "P-0077"), sameState(undefined, "paid", "")]).toEqual([true, false, false, false]);
 });
