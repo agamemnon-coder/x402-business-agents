@@ -428,6 +428,34 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
    resumes them by their keys, never by sending again) and the proposals that expired while it was down (propose them
    again; never force).
 
+### An engine that came back with another key
+
+**What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
+key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
+that company, on either route; no bank file is handed out, and the company's pages and archive in Purser Cloud take nothing new
+from this engine: also not the stop, the frozen suppliers and the revoked keys it held when it was first refused, nor its approval
+keys and audit checkpoints (no owner is told of them, and no `keylog_anchors` or `engine_checkpoint_anchors` row is written). A
+person can still read, stop and reject; a stop or a revoked key a person makes there is kept, and stands on the right engine too,
+also when D1 refused it at first and the engine opened again in between. Every owner is told of such a stop.
+
+**Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
+were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).
+
+1. Find out what happened to the engine first: a restore, an emptied object, a wrong object. The right engine put back ends
+   this by itself. If a person stopped all payments in the meantime, that stop stands on it, also when it was lifted in the wrong
+   engine: a lift made there is not kept, so lift it again with the passkey.
+2. Only if the old engine is gone for good: with the company, lay its open bills beside what the bank and Airwallex paid, and
+   take every bill that was paid out of the payments to make.
+3. Then, and only then, accept the new key, once, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('<company id>', 'compared', '<now>') ON CONFLICT(tenant_id) DO UPDATE SET print = excluded.print, kept_at = excluded.kept_at"
+   ```
+
+   The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
+   Each owner is then told of the approval keys in that engine. If the company had no `keylog_anchors` row and the engine opened again
+   while it was refused, they also get one alarm, `keylog.alarm` ("no anchor for a key log of ... entries"): it belongs to this step.
+
 ## Purser Cloud (added 9 November)
 
 Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the

@@ -53,7 +53,8 @@ own bank, and again before its file is made, Purser asks what a restore does not
 
 A hit means no plan, no file and no payment, and a person looks. No answer stops it too, but is no sign of another
 payment: a signed payment stays signed (`payment_unchecked`), and an owner can try it again once the look-up answers. A company whose payees are all at the
-stand-in bank never waits for Airwallex. Not covered: D1 itself restored to before the file, and the runner on a company's
+stand-in bank never waits for Airwallex. Since 24 December an engine writes its files back to D1 when it opens, and one that comes back with another company key pays
+nothing. Not covered: D1 put back by hand to before the file, together with the engine; and the runner on a company's
 own machine, which keeps no such register ([backup-and-restore.md](../ops/backup-and-restore.md)).
 
 The file validates against the official schema, `test/fixtures/iso20022/pain.001.001.09.xsd` (ISO 20022, as generated

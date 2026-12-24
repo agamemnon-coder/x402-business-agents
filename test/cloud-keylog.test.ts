@@ -155,7 +155,7 @@ describe("the log key rotates with the Worker secret", () => {
     try {
       const tenantId = (await c.tenant("rotation")).id;
       const db = openDb(":memory:");
-      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: SECRET });
+      const first = await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: SECRET, otherLedger: null });
       expect(first.on).toBe(true);
       appendKeyEvent(db, { event: "enrol", credential_id: new FakeAuthenticator().credentialId, key: { cose: cose(new FakeAuthenticator()), rp_id: RP, origin: ORIGIN }, authorised_by: { kind: "first_key" } }, new Date());
       await first.flush();
@@ -163,11 +163,11 @@ describe("the log key rotates with the Worker secret", () => {
       if (!before?.ok) throw new Error("the log does not verify");
       dropKeyLog(db);
       // A new secret alone: the stored head is not the new key's, so nothing counts, and the alarm is raised.
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, otherLedger: null });
       expect(verifiedKeyLog(db)).toMatchObject({ ok: false, kind: "bad_head" });
       dropKeyLog(db);
       // With the old secret as the previous one: handed over.
-      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, previousSecret: SECRET });
+      await companyKeyLog({ db, sql: c.env.sql, tenantId, secret: NEXT, otherLedger: null, previousSecret: SECRET });
       const after = verifiedKeyLog(db);
       if (!after?.ok) throw new Error(`the log does not verify after the handover: ${after?.ok === false ? after.reason : "off"}`);
       expect(after.log.head).toMatchObject({ size: 1, root: before.log.head!.root, log: before.log.head!.log, key_id: keyLogSigner(NEXT, tenantId).keyId });

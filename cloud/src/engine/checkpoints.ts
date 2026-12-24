@@ -25,6 +25,11 @@
 //               that is signed with the rest. An anchor the owner sets to n 0 in D1 starts
 //               the company's checkpoints afresh the same way (a lost secret; docs/security/key-management.md).
 //
+//   not accepted (24 Dec): an engine whose company key is not accepted (./companyKeyKept.ts) may hold another company's
+//               ledger. Its checkpoints stay in its own storage: no start afresh is recorded or told, nothing is
+//               published and no anchor is written to D1 until the key is accepted, or the right engine, put back, would
+//               find an anchor it never made and refuse every payment.
+//
 // Without the secret (since 5 Dec 2026, controls L1): FAIL CLOSED and visibly, never off in silence. The company's
 // ledger takes no payment, no loosening policy change and no key enrolment (each refused with the reason), GET /v1/engine
 // says audit_checkpoints.state "broken" with the words "PURSER_CLOUD_CHECKPOINT_KEY is not set", GET /v1/health's
@@ -70,6 +75,7 @@ import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordFinding, recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
+import type { OtherLedger } from "./heldAtOpen.js";
 
 /** A /try visitor's test company (cloud/src/try/start.ts TRY_PREFIX; not imported, to keep the engine free of /try). */
 const TRY_TENANT_PREFIX = "t_try_";
@@ -262,7 +268,7 @@ export const KEY_NOT_SET = `${CHECKPOINT_SECRET} is not set: this company's audi
  * `anchorSigner`: Purser's anchor key in a KMS (B4), opened by the host; absent, the company's own checkpoint key signs
  * its anchors; an Error, the configured one could not be opened, and the company's ledger fails closed with its words.
  */
-export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql">; anchorSigner?: AnchorSigner | KmsSigner | Error | null }): Promise<CompanyCheckpoints> {
+export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; otherLedger: OtherLedger | null; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql">; anchorSigner?: AnchorSigner | KmsSigner | Error | null }): Promise<CompanyCheckpoints> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secrets.PURSER_CLOUD_CHECKPOINT_KEY) {
@@ -382,10 +388,18 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
 
   // Every start afresh is told (security review item 4): which one, and how many checkpoints were stored before it.
   const storedBefore = splitCheckpointFile(store.read()).length;
-  const reset: CheckpointReset | null = kept && kept.n === 0 ? "owner_reset" : !kept ? (storedBefore ? "anchor_missing" : "first_use") : null;
-  if (reset) await recordReset(sql, tenantId, { reason: reset, stored: storedBefore, keyId: signer.keyId }, now(), notice);
-  // A start afresh drops the old anchor's signed statement too: the next anchor (n from 1 again) writes its own.
-  if (reset) { await sql.exec(ANCHOR_SIGS_TABLE); await sql.run("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]); }
+  let reset: CheckpointReset | null = kept && kept.n === 0 ? "owner_reset" : !kept ? (storedBefore ? "anchor_missing" : "first_use") : null;
+  // Once, before the first anchor after it, and only by an engine whose key is accepted.
+  let telling: Promise<void> | null = null;
+  const tellReset = (): Promise<void> => telling ??= (async () => {
+    if (!reset) return;
+    // A start afresh drops the old anchor's signed statement too: the next anchor (n from 1 again) writes its own.
+    await sql.exec(ANCHOR_SIGS_TABLE);
+    await sql.run("DELETE FROM engine_checkpoint_anchor_sigs WHERE tenant_id = ?", [tenantId]);
+    await recordReset(sql, tenantId, { reason: reset, stored: storedBefore, keyId: signer.keyId }, now(), notice);
+    reset = null;
+  })().finally(() => { telling = null; });
+  if (reset && !await a.otherLedger?.()) await tellReset();
   if (kept && kept.n === 0) {
     // The owner's fresh start (a lost secret): the stored checkpoints go, and the first is signed over the ledger below.
     db.prepare("DELETE FROM engine_audit_checkpoints").run();
@@ -423,6 +437,12 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
           const w = writeCheckpoint(db, { now: now() });
           if (!w.ok) logEvent("error", "engine_checkpoint_scheduled_refused", { tenant: tenantId, reason: w.reason.slice(0, 200) });
         }
+      }
+      // Something for D1 or the webhook, and the ledger may be another company's: it waits.
+      if ((reset || unpublished.length || (latest && latest.n > anchoredN)) && await a.otherLedger?.()) return;
+      try { await tellReset(); } catch (e) {
+        logEvent("error", "engine_checkpoint_reset_not_recorded", { tenant: tenantId, reason: String(reset), error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        return;
       }
       // The outside witness (security review item 4): each new checkpoint to the company's signed webhook, so the customer
       // keeps a copy no writer of Purser's storage can change. A webhook that does not answer misses it; the next carries

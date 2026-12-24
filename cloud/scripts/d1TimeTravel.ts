@@ -7,6 +7,8 @@
 //   - the keys to the companies' files (KEY_TABLES, each wrapped: no use without the Worker's secrets) do not go back with a
 //     production database: they are copied to --keys-file before, no restore without that copy, and put back after. A key made
 //     after the restore is never deleted by it: it is kept, and named where a person must look;
+//   - nor does what the database keeps of payments (PAYMENT_TABLES: which bills were paid, who stopped them, which approval
+//     key is revoked, each company's key fingerprint): copied beside the keys to <keys-file>.payments, put back after;
 //   - `drill` refuses every production database: it rehearses on a scratch one only, the copy and the put-back too.
 // It runs wrangler (no shell; the Cloudflare token is wrangler's own, CLOUDFLARE_API_TOKEN, never passed here).
 //
@@ -22,6 +24,11 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { gitTreeOf } from "../../src/cli/sealedFiles.js";
+import { KEY_PRINTS_TABLE } from "../src/engine/companyKeyKept.js";
+import { FILED_TABLE } from "../src/engine/filedPayouts.js";
+import { STOPS_TABLE } from "../src/engine/stopsKept.js";
+import { REVOCATIONS_TABLE } from "../src/keylog/revocations.js";
+import { SPEND_TABLE } from "../src/pilot.js";
 
 export const PRODUCTION = new Set(["purser-cloud", "purser-try"]);
 export const DEFAULT_WINDOW_DAYS = 30;
@@ -80,7 +87,7 @@ export async function info(exec: Exec, db: string, timestamp?: string): Promise<
   return bookmarkOf(await must(exec, ["d1", "time-travel", "info", db, ...(timestamp ? ["--timestamp", timestamp] : []), "--json", ...configOf(db)]));
 }
 
-export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; keys?: { file: string; put_back: boolean; missing: string[]; left: string[] } }
+export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; keys?: { file: string; put_back: boolean; missing: string[]; left: string[] }; payments?: { file: string; tables: string[]; put_back: boolean } }
 
 /** The only keys to the companies' files (docs/security/key-management.md): a database put back in time has none for a file stored since. */
 export const KEY_TABLES = ["tenant_deks", "sealed_files", "engine_file_keys"] as const;
@@ -88,12 +95,25 @@ export const KEY_TABLES = ["tenant_deks", "sealed_files", "engine_file_keys"] as
 type KeyTable = (typeof KEY_TABLES)[number];
 const PRIMARY: Record<KeyTable, readonly string[]> = { tenant_deks: ["tenant_id", "id"], sealed_files: ["tenant_id", "blob_key", "fid"], engine_file_keys: ["tenant_id", "id"] };
 
+/**
+ * What D1 keeps of each company's payments because an engine that comes back older has forgotten it (24 Dec 2026): the
+ * files made for the own bank, what went to Airwallex, the stops, the revoked approval keys, the fingerprint of the
+ * company's key. A database put back in time forgets it too, and with an engine from the same moment a bill is paid twice.
+ * Of a row that is in both, the one of now wins; a row made after the restore stays. The signed anchors of the audit log
+ * (engine_checkpoint_anchors) are not carried: an anchor and its signature are two rows that must be of one moment.
+ */
+export const PAYMENT_TABLES = ["filed_payouts", "awx_act_spend", "payment_stops", "approval_key_revocations", "engine_key_prints"] as const;
+type PaymentTable = (typeof PAYMENT_TABLES)[number];
+const PAYMENT_KEYS: Record<PaymentTable, readonly string[]> = { filed_payouts: ["tenant_id", "request_id"], awx_act_spend: ["key"], payment_stops: ["tenant_id", "stop_id"], approval_key_revocations: ["tenant_id", "credential_id"], engine_key_prints: ["tenant_id"] };
+/** Made again where the restore point is from before the table (each module makes its own on first use). */
+const PAYMENT_DDL: Record<PaymentTable, string> = { filed_payouts: FILED_TABLE, awx_act_spend: SPEND_TABLE, payment_stops: STOPS_TABLE, approval_key_revocations: REVOCATIONS_TABLE, engine_key_prints: KEY_PRINTS_TABLE };
+
 /** Where the copy goes: a new file, never in a repository (this one, its main checkout seen from a worktree, or another). */
 function checkKeysFile(file: string | undefined): string {
   if (!file) throw new TimeTravelRefused("--keys-file <new file>: where the keys to the companies' files are copied before a production database goes back");
   const f = resolve(file), tree = gitTreeOf(dirname(f));
   if (tree) throw new TimeTravelRefused(`--keys-file must be outside any repository (${tree} is one)`);
-  if (existsSync(f)) throw new TimeTravelRefused("--keys-file exists: give a new one");
+  if (existsSync(f) || existsSync(`${f}.payments`)) throw new TimeTravelRefused("--keys-file exists: give a new one");
   return f;
 }
 
@@ -102,7 +122,20 @@ function rowsOf<T extends z.ZodType>(row: T, out: string, what: string): z.infer
   try { return z.array(z.object({ results: z.array(row) })).parse(JSON.parse(out)).flatMap((p) => p.results) as z.infer<T>[]; } catch { throw new TimeTravelRefused(`${what} could not be read: refused (fail closed)`); }
 }
 
-interface KeysCopy { file: string; at: string; missing: KeyTable[]; lines: Record<KeyTable, string[]> }
+interface KeysCopy { file: string; at: string; missing: KeyTable[]; lines: Record<KeyTable, string[]>; payments: { file: string; tables: PaymentTable[] } | null }
+
+/** One table's rows from wrangler's export, each as its columns and its VALUES clause; a line that is not a row stops. */
+async function exportRows(exec: Exec, db: string, dir: string, from: string): Promise<{ cols: string[]; values: string }[]> {
+  const f = join(dir, `${from}.sql`);
+  await must(exec, ["d1", "export", db, "--remote", "--no-schema", "--table", from, "--output", f, ...configOf(db)]);
+  const row = new RegExp(`^INSERT INTO "?${from}"? ?\\(([a-z0-9_", ]+)\\) ?(VALUES ?\\((?:'[^']*'|[^';])*\\));$`);
+  return readFileSync(f, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !/^PRAGMA defer_foreign_keys ?= ?TRUE;$/i.test(l)).map((line) => {
+    const m = row.exec(line);
+    if (!m) throw new TimeTravelRefused(`the export of ${from} was not read (a line that is not one of its rows): nothing was restored`);
+    return { cols: m[1]!.replaceAll('"', "").split(",").map((c) => c.trim()), values: m[2]! };
+  });
+}
+const upsert = (t: string, key: readonly string[], x: { cols: string[]; values: string }) => `INSERT INTO ${t} (${x.cols.join(", ")}) ${x.values} ON CONFLICT(${key.join(", ")}) DO UPDATE SET ${x.cols.filter((c) => !key.includes(c)).map((c) => `${c} = excluded.${c}`).join(", ")}`;
 
 /**
  * The three tables' rows as they are now, as SQL that puts them back. A row of now takes the place of its own older one; no
@@ -112,30 +145,34 @@ interface KeysCopy { file: string; at: string; missing: KeyTable[]; lines: Recor
  * taken from wrangler's export.
  */
 async function copyKeys(exec: Exec, db: string, file: string, now: Date): Promise<KeysCopy> {
-  const at = now.toISOString(), copy: KeysCopy = { file, at, missing: [], lines: { tenant_deks: [], sealed_files: [], engine_file_keys: [] } };
+  const at = now.toISOString(), copy: KeysCopy = { file, at, missing: [], lines: { tenant_deks: [], sealed_files: [], engine_file_keys: [] }, payments: null };
   // tenant_deks_0045: the data keys, where migration 0045 stopped between its two last steps.
-  const answer = rowsOf(z.object({ name: z.string() }), await query(exec, db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${[...KEY_TABLES, "tenant_deks_0045"].map((t) => `'${t}'`).join(", ")})`), "the tables with the companies' keys");
+  const answer = rowsOf(z.object({ name: z.string() }), await query(exec, db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${[...KEY_TABLES, "tenant_deks_0045", ...PAYMENT_TABLES].map((t) => `'${t}'`).join(", ")})`), "the tables with the companies' keys and payments");
   const there = new Set(answer.map((r) => r.name));
   const dir = mkdtempSync(join(tmpdir(), "purser-keys-"));
   try {
     for (const t of KEY_TABLES) {
       const from = there.has(t) ? t : t === "tenant_deks" && there.has("tenant_deks_0045") ? "tenant_deks_0045" : null;
       if (!from) { copy.missing.push(t); continue; }
-      const f = join(dir, `${t}.sql`);
-      await must(exec, ["d1", "export", db, "--remote", "--no-schema", "--table", from, "--output", f, ...configOf(db)]);
-      const row = new RegExp(`^INSERT INTO "?${from}"? ?\\(([a-z_", ]+)\\) ?(VALUES ?\\((?:'[^']*'|[^';])*\\));$`);
-      for (const line of readFileSync(f, "utf8").split("\n").map((l) => l.trim())) {
-        if (!line || /^PRAGMA defer_foreign_keys ?= ?TRUE;$/i.test(line)) continue;
-        const m = row.exec(line);
-        if (!m) throw new TimeTravelRefused(`the export of ${from} was not read (a line that is not one of its rows): nothing was restored`);
-        const cols = m[1]!.replaceAll('"', "").split(",").map((c) => c.trim()), key = PRIMARY[t];
-        copy.lines[t].push(`INSERT INTO ${t} (${cols.join(", ")}) ${m[2]!} ON CONFLICT(${key.join(", ")}) DO UPDATE SET ${cols.filter((c) => !key.includes(c)).map((c) => `${c} = excluded.${c}`).join(", ")}${t === "engine_file_keys" ? ` WHERE engine_file_keys.created_at <= '${at}'` : ""};`);
-      }
+      for (const x of await exportRows(exec, db, dir, from)) copy.lines[t].push(`${upsert(t, PRIMARY[t], x)}${t === "engine_file_keys" ? ` WHERE engine_file_keys.created_at <= '${at}'` : ""};`);
     }
     if (copy.lines.tenant_deks.length) copy.lines.tenant_deks.unshift(`UPDATE tenant_deks SET state = 'retired', retired_at = COALESCE(retired_at, '${at}') WHERE state = 'active';`);
     writeFileSync(file, KEY_TABLES.flatMap((t) => copy.lines[t]).map((l) => `${l}\n`).join(""), { mode: 0o600, flag: "wx" });
+    const kept: string[] = [], tables = PAYMENT_TABLES.filter((t) => there.has(t));
+    for (const t of tables) kept.push(`${PAYMENT_DDL[t].replace(/\s*\n\s*/g, " ")};`, ...(await exportRows(exec, db, dir, t)).map((x) => `${upsert(t, PAYMENT_KEYS[t], x)};`));
+    if (tables.length) {
+      copy.payments = { file: `${file}.payments`, tables };
+      writeFileSync(copy.payments.file, kept.map((l) => `${l}\n`).join(""), { mode: 0o600, flag: "wx" });
+    }
     return copy;
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Puts what the database keeps of payments back, on its own: a key in the way of the other file never stops it. The problem, or null. */
+async function putPaymentsBack(exec: Exec, db: string, p: NonNullable<KeysCopy["payments"]>): Promise<string | null> {
+  const args = ["d1", "execute", db, "--remote", "--file", p.file, ...configOf(db)];
+  const r = await exec(args).catch((e: unknown) => ({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : "wrangler did not run" }));
+  return r.code === 0 ? null : `WHAT THE DATABASE KEEPS OF PAYMENTS IS NOT PUT BACK (${r.stderr.trim().split("\n").slice(-2).join(" ").slice(0, 300)}): it has forgotten the bills paid, the stops and the approval keys revoked after the restore point. Let no company pay or make a bank file until it is: keep ${p.file}, then: wrangler ${args.join(" ")}`;
 }
 
 /** Puts the copy back. left: rows made after the restore that a person looks at. problem: what the operator must read, or null. */
@@ -196,6 +233,7 @@ export async function forcePayoutsOff(exec: Exec, db: string, now: Date): Promis
 
 /** What the owner does after a restore: what the restored database has forgotten is put back, nothing re-sent. */
 export const AFTER_RESTORE = [
+  "The platform freeze: switch it on again now (the restore brought back the one of the restore point). What a company wrote while this command ran, between the copy and the restore (a bank file, a stop, a revoked key), is in neither. Deploy the Worker again, so every engine opens anew and writes its files, stops and revocations back, and only then lift the freeze.",
   "Payouts: awx_act and awx_act_try were written off right after the restore and read back off (the restore had brought back the switches of the restore point); leave them off. Each company's runner syncs again (its ledger is ahead); reconcile with Airwallex (npm run reconcile, on each runner) so every payout made after the restore point is adopted by its request id (src/payouts/requestId.ts), never sent again.",
   "Revocations: re-apply every revocation made after the restore point (API keys, sessions, passkeys, lost devices): the security log at the sink (LOG_SINK_URL) lists them (key.revoked, passkey.removed, access.change); revoke each again.",
   "Closings, purges and erasures: repeat every closing, purge and personal erasure made after the restore point (company.offboarded and the erasures in the security log at the sink, and the requests themselves): the restore brought those people and companies back.",
@@ -224,12 +262,14 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   let payouts: unknown = null;
   if (PRODUCTION.has(db)) try { await forcePayoutsOff(exec, db, now); } catch (e) { payouts = e; }
   // The keys next, whatever became of the switches; a failure of both is told as both.
+  const lost = copy?.payments ? await putPaymentsBack(exec, db, copy.payments) : null;
   const back = copy ? await putKeysBack(exec, db, copy) : null;
   if (payouts) {
     throw new PayoutsStillOn([payouts instanceof PayoutsStillOn ? payouts.message : `THE RESTORE IS DONE, BUT THE PAYOUT SWITCHES ARE NOT CONFIRMED OFF (${payouts instanceof Error ? payouts.message : "unknown"}). Switch awx_act and awx_act_try off in the platform's switches NOW`,
-      back?.problem ?? "The keys to the companies' files were put back.", undoCommand(db, undo, true)].join("\n"));
+      ...(lost ? [lost] : []), back?.problem ?? "The keys to the companies' files were put back.", undoCommand(db, undo, true)].join("\n"));
   }
-  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: back?.problem ? [back.problem, ...AFTER_RESTORE] : AFTER_RESTORE,
+  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: [...(lost ? [lost] : []), ...(back?.problem ? [back.problem] : []), ...AFTER_RESTORE],
+    ...(copy?.payments ? { payments: { file: copy.payments.file, tables: copy.payments.tables, put_back: !lost } } : {}),
     ...(copy && back ? { keys: { file: copy.file, put_back: back.put_back, missing: copy.missing, left: back.left } } : {}) };
 }
 
@@ -276,6 +316,7 @@ async function main(argv: string[]): Promise<number> {
       for (const [n, step] of r.after.entries()) console.log(`  ${n + 1}. ${step}`);
       console.log(undoCommand(r.database, r.undo_bookmark, !!r.keys));
       if (r.keys) console.log(r.keys.put_back && !r.keys.left.length ? `LAST: once a file stored after the restore point opens, delete ${r.keys.file} (it holds the companies' wrapped keys)` : `KEEP ${r.keys.file} until its keys are back; then delete it`);
+      if (r.payments) console.log(r.payments.put_back ? `Delete ${r.payments.file} too: what the database keeps of payments is back` : `KEEP ${r.payments.file} until it is put back; then delete it`);
       return 0;
     }
     if (cmd === "drill") {
