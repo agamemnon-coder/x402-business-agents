@@ -13,11 +13,13 @@ const PLACES: Record<string, "menu" | { tab: string } | { behind: string }> = {
   agents: "menu", passports: "menu", tokenisation: "menu", security: "menu", register: "menu", pq: "menu", records: "menu", connections: "menu", pilot: "menu", settings: "menu",
   airwallex: { tab: "connections" }, claude: { tab: "connections" }, sandbox: { tab: "pilot" }, onboarding: { tab: "pilot" }, exit: { tab: "pilot" },
   archive: { behind: "invoices" }, callbacks: { behind: "suppliers" }, shadow: { behind: "register" }, "security-settings": { behind: "security" }, company: { behind: "settings" }, welcome: { behind: "overview" },
+  // 24 Dec 2026: who decided a payment and a payment that went wrong (each opened by its id), the register of those cases, and who is responsible for what.
+  decided: { behind: "invoices" }, wrong: { behind: "invoices" }, cases: { behind: "register" }, responsible: { behind: "settings" },
 };
 const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
 const script = /<script type="module" nonce="n">([\s\S]*?)<\/script>/.exec(html)![1]!;
 /** The pages in the router's own table, and Records, which it opens by its tab (#/records/access). */
-const routes = [...(/const rcf=\/\^\\\/records/.test(script) ? ["records"] : []), ...[.../const pages=\{([\s\S]*?)\};\n/.exec(script)![1]!.matchAll(/'\/([a-z-]+)':/g)].map((m) => m[1]!)];
+const routes = [...(/const rcf=\/\^\\\/records/.test(script) ? ["records"] : []), ...(/\/\^\\\/\(decided\|wrong\|cases\)/.test(script) ? ["decided", "wrong"] : []), ...[.../const pages=\{([\s\S]*?)\};\n/.exec(script)![1]!.matchAll(/'\/([a-z-]+)':/g)].map((m) => m[1]!)];
 const menu = [...html.matchAll(/<a href="#\/([a-z-]+)" data-tab="([a-z-]+)"([^>]*)>/g)].map((m) => ({ href: m[1]!, tab: m[2]!, hidden: / hidden/.test(m[3]!) }));
 
 /** groupOf and familyOf as the page runs them, with the menu's pages shown except those in `off`. */
@@ -43,7 +45,7 @@ describe("every page of the portal is still there", () => {
       expect([...f.familyOf(page)][0], "the page it is a tab of comes first").toBe(at.tab);
     } else {
       expect(NAV_PART_OF[page]).toBe(at.behind);
-      expect(script, "a link leads to it").toMatch(new RegExp(`#/${page}['"?\`]`));
+      expect(script, "a link leads to it").toMatch(new RegExp(`#/${page}['"?/\`]`));
     }
     expect(f.groupOf(page), "a group is lit").not.toBeNull();
   });

@@ -33,9 +33,13 @@ export interface AloneCaps { hourCents: number; dayCents: number; hourCount: num
 
 /** The caps in force for a limit to pay alone: the CFO's values, else the defaults derived from the limit. */
 export function aloneCaps(db: DB, limit: { amount: string }): AloneCaps {
+  return capsFrom((key) => policyValue(db, key), limit);
+}
+/** The same rule over any values: those in force, or those a change would set (src/policy/worstCase.ts). */
+export function capsFrom(value: (key: string) => string, limit: { amount: string }): AloneCaps {
   const base = plainCents(limit.amount) ?? 0;
-  const money = (key: string, multiple: number) => plainCents(policyValue(db, key)) ?? multiple * base;
-  const count = Number(policyValue(db, ALONE_COUNT_KEY));
+  const money = (key: string, multiple: number) => plainCents(value(key)) ?? multiple * base;
+  const count = Number(value(ALONE_COUNT_KEY));
   return { hourCents: money(ALONE_HOUR_KEY, ALONE_HOUR_MULTIPLE), dayCents: money(ALONE_DAY_KEY, ALONE_DAY_MULTIPLE), hourCount: Number.isInteger(count) && count >= 1 ? count : Number(ALONE_COUNT_DEFAULT) };
 }
 

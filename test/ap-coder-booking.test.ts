@@ -1,5 +1,6 @@
 // Booking from the Coder's enforced coding (src/ap/books.ts accrualEntries, src/ledger/feed.ts syncLedger), behind the
 // flag KIT11_AP_AGENTS=on. With the flag off nothing of it runs: the last block pins that path to what it was.
+import { runningRelease } from "../src/claude/release.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -313,7 +314,10 @@ describe("with the flag off, nothing of the Coder runs and the books are what th
     expect(csv.split("\n").map((l) => l.split(",").slice(0, 9).join(",")).join("\n")).toBe(PINNED_CSV);
     expect(ledgerLines(db).map(compact)).toEqual(PINNED_LEDGER);
     const events = db.prepare("SELECT actor, event, subject, payload_json FROM audit_log ORDER BY seq").all() as { actor: string; event: string; subject: string | null; payload_json: string }[];
-    expect(events.map((e) => `${e.actor} ${e.event} ${e.subject} ${e.payload_json.replace(/[0-9a-f]{64}/g, "(sha)")}`)).toEqual(PINNED_EVENTS);
+    // 24 Dec 2026: a received row also says which release of the checks ran (src/decision/record.ts), and nothing else changed.
+    const release = JSON.stringify(runningRelease());
+    expect(events.every((e) => e.payload_json.includes(`"checks_release":${release},`))).toBe(true);
+    expect(events.map((e) => `${e.actor} ${e.event} ${e.subject} ${e.payload_json.replace(`"checks_release":${release},`, "").replace(/[0-9a-f]{64}/g, "(sha)")}`)).toEqual(PINNED_EVENTS);
   });
 });
 

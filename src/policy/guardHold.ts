@@ -74,14 +74,18 @@ export function guardHoldRefusal(db: DB, proposalId: string, terms: unknown): st
   const lifts = "a person lifts it with the passkey (on the runner the CFO's signed policy change, in Purser Cloud an owner's undo)";
   if (on(db, guardKeys.hold(proposalId))) return `held by Sentinel Guard (${guardKeys.hold(proposalId)}); ${lifts}`;
   const key = frozenPayee(db, terms);
-  return key ? `payee frozen by Sentinel Guard (${guardKeys.freeze(key)}); ${lifts}` : null;
+  return key ? `payee frozen by ${frozenByPerson(db, key) ? "a person" : "Sentinel Guard"} (${guardKeys.freeze(key)}); ${lifts}` : null;
 }
 
+/** Whether the freeze that stands was made by a person (cloud/src/guard.ts freezeByPerson), as its own row says. */
+export const frozenByPerson = (db: DB, key: string): boolean =>
+  (db.prepare("SELECT actor FROM audit_log WHERE event = 'guard.payee_frozen' AND subject = ? ORDER BY seq DESC LIMIT 1").get(key) as { actor: string } | undefined)?.actor === "human";
+
 /** Freezes a payee (its key, src/guard/types.ts payeeKey) or frees it again, once and audited: false when it is no payee's key, or stands so already. */
-export function setPayeeFreeze(db: DB, a: { payee: string; on: boolean; by: string; why?: string }, now: Date): boolean {
+export function setPayeeFreeze(db: DB, a: { payee: string; on: boolean; by: string; why?: string; person?: boolean }, now: Date): boolean {
   const key = guardKeys.freeze(a.payee);
   if (payeeKey(a.payee) !== a.payee || !isGuardKey(key) || on(db, key) === a.on) return false;
   db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, a.on ? "on" : "off", now.toISOString());
-  audit(db, a.on ? "purser-guard" : "human", a.on ? "guard.payee_frozen" : "guard.payee_unfrozen", a.payee, { by: a.by.slice(0, 100), ...(a.why ? { why: a.why } : {}) }, now);
+  audit(db, a.on && !a.person ? "purser-guard" : "human", a.on ? "guard.payee_frozen" : "guard.payee_unfrozen", a.payee, { by: a.by.slice(0, 100), ...(a.why ? { why: a.why } : {}) }, now);
   return true;
 }

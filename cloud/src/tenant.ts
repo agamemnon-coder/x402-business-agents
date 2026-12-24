@@ -58,6 +58,10 @@ const COLUMNS = {
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
+  // "Something went wrong" (24 Dec; cloud/src/wrongCases.ts): the cases, their steps (only ever added) and the evidence.
+  wrong_cases: ["id", "proposal_id", "invoice_id", "payee", "amount", "currency", "kind", "note", "status", "opened_at", "opened_by", "payment_json", "evidence_sha256", "closed_at", "closed_by", "outcome", "cause", "cost_cents", "changed"],
+  wrong_case_steps: ["id", "case_id", "at", "by_user", "step", "note"],
+  wrong_case_evidence: ["case_id", "evidence_json"],
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
@@ -234,6 +238,12 @@ export class TenantDb {
   insert(table: Table, row: Record<string, SqlValue>): Stmt {
     const cols = Object.keys(row).map((c) => col(table, c));
     return { sql: `INSERT INTO ${table} (tenant_id, ${cols.join(", ")}) VALUES (?, ${cols.map(() => "?").join(", ")})`, params: [this.tenantId, ...cols.map((c) => row[c]!)] };
+  }
+
+  /** An insert that adds its row only while `table2` holds a row of this company that matches `where`: both in one statement. */
+  insertWhile(table: Table, row: Record<string, SqlValue>, table2: Table, where: Where): Stmt {
+    const cols = Object.keys(row).map((c) => col(table, c)), w = whereSql(table2, this.tenantId, where);
+    return { sql: `INSERT INTO ${table} (tenant_id, ${cols.join(", ")}) SELECT ?, ${cols.map(() => "?").join(", ")} WHERE EXISTS (SELECT 1 FROM ${table2} WHERE ${w.sql})`, params: [this.tenantId, ...cols.map((c) => row[c]!), ...w.params] };
   }
 
   update(table: Table, where: Where, set: Record<string, SqlValue>): Stmt {

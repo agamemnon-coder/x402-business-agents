@@ -20,6 +20,7 @@ import { closeAsStale } from "../policy/approvals.js";
 import { outsideRecord } from "../policy/outsideRecord.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { audit } from "../audit/log.js";
+import { checksRelease } from "../claude/release.js";
 import { senderDomain } from "../lib/personalData.js";
 import { apAgentsOn } from "../config/agents.js";
 import { VENDOR_GL } from "../config/gl.js";
@@ -481,6 +482,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     ...(again ? { read_again: true } : {}),
     // A practice invoice Purser made for a pilot (host.ts ingest): the console opens no "new invoice by e-mail" card for it.
     ...(doc.meta?.practice === "yes" || doc.meta?.read_task === "engine.practice" ? { practice: true } : {}),
+    // Which release of the checks looked at it (src/claude/release.ts); left out when nobody knows.
+    ...checksRelease(),
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")

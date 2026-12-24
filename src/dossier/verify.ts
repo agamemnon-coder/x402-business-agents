@@ -7,16 +7,49 @@ import { isIntent, signatureValid, type Checkpoint } from "../audit/checkpoint.j
 import { verifyAuditRowsFrom, type AuditRowStored } from "../audit/log.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
 import { createHash } from "node:crypto";
-import { DOSSIER_FORMAT, type PaymentDossier } from "./dossier.js";
+import { DOSSIER_FORMAT, type DossierAuditRow, type PaymentDossier } from "./dossier.js";
+import { DECISION_FORMAT, decisionOf } from "../decision/record.js";
 
 export interface DossierResult { ok: boolean; checks: ReceiptCheck[] }
 
 export const DOSSIER_MEANS = [
   "Proves: these exact terms were signed by the holder of each listed passkey's key (user verified, on the stated site); the audit rows are unchanged since they were hashed; the checkpoint was signed by the key it names.",
-  "Does not prove on its own: who holds a passkey, that the rows are all of the payment's rows, or that the checkpoint key is the company's (pin it with --trust; run npm run verify-audit on the company's ledger for the whole chain). Test money only.",
+  "Does not prove on its own: that the rows about the limit are rows of the company's log (each hashes, none is tied to the checkpoint alone), so the name of who set the limit is checked against that log; who holds a passkey, that the rows are all of the payment's rows, or that the checkpoint key is the company's (pin it with --trust; run npm run verify-audit on the company's ledger for the whole chain). Test money only.",
 ];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** What is wrong with these audit rows (in order of seq), or null: each hashes to its row_hash from its prev_hash, and neighbours link. */
+function badRow(rows: readonly DossierAuditRow[]): string | null {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    let stored: AuditRowStored;
+    try { stored = { seq: r.seq, ts: r.ts, actor: r.actor, event: r.event, subject: r.subject, payload_json: jcs(r.payload as Json), prev_hash: r.prev_hash, row_hash: r.row_hash }; } catch { return `row ${r?.seq} is not a row`; }
+    const c = verifyAuditRowsFrom([stored], { seq: r.seq - 1, head: r.prev_hash });
+    if (!c.ok) return `row ${r.seq}: ${c.reason}`;
+    if (i > 0 && rows[i - 1]!.seq === r.seq - 1 && rows[i - 1]!.row_hash !== r.prev_hash) return `row ${r.seq} does not follow row ${r.seq - 1}`;
+  }
+  return null;
+}
+
+/**
+ * "Who decided this" (src/decision/record.ts), when the file carries it: its own rows hash, and working it out again from
+ * the file's rows and terms gives exactly what it says. A word changed, a signer added or a limit row swapped fails. Not
+ * proven here: that no later row about the limit was left out (that takes the company's whole log).
+ */
+function decisionCheck(file: Record<string, unknown>, D: PaymentDossier): ReceiptCheck | null {
+  if (file.decision === undefined && file.limit_rows === undefined) return null;
+  const check = "who decided", said = file.decision, rows = file.limit_rows;
+  if (!isObj(said) || said.format !== DECISION_FORMAT || !Array.isArray(rows) || !rows.every((r) => isObj(r) && isObj(r.payload) && typeof r.seq === "number")) return { check, ok: false, detail: `not a ${DECISION_FORMAT} record with the rows of its limit` };
+  const sorted = [...(rows as unknown as DossierAuditRow[])].sort((x, y) => x.seq - y.seq), bad = badRow(sorted);
+  if (bad) return { check, ok: false, detail: `the limit's ${bad}` };
+  const cp = D.audit.checkpoint;
+  if (cp && sorted.some((r) => r.seq > cp.entries)) return { check, ok: false, detail: `the checkpoint covers rows 1 to ${cp.entries}, not every row of the limit` };
+  try {
+    const again = jcs(JSON.parse(JSON.stringify(decisionOf(D, sorted))) as Json);
+    return again === jcs(said as Json) ? { check, ok: true, detail: "worked out again from the file's own rows and terms: the same, word for word" } : { check, ok: false, detail: "the record does not say what the file's own rows say: it was changed" };
+  } catch (e) { return { check, ok: false, detail: `cannot be worked out from the file's rows: ${(e as Error).message}` }; }
+}
 
 /** Checks a dossier; `trusted`: the checkpoint public keys (raw Ed25519, base64url) the reader pins. Never throws. */
 export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): DossierResult {
@@ -50,15 +83,7 @@ export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): D
 
   // 3. The audit rows: each hashes to its row_hash from its prev_hash, and consecutive rows link.
   const rows = [...D.audit.rows].sort((x, y) => x.seq - y.seq);
-  let rowsBad: string | null = null;
-  for (let i = 0; i < rows.length && !rowsBad; i++) {
-    const r = rows[i]!;
-    let stored: AuditRowStored;
-    try { stored = { seq: r.seq, ts: r.ts, actor: r.actor, event: r.event, subject: r.subject, payload_json: jcs(r.payload as Json), prev_hash: r.prev_hash, row_hash: r.row_hash }; } catch { rowsBad = `row ${r.seq} is not a row`; break; }
-    const c = verifyAuditRowsFrom([stored], { seq: r.seq - 1, head: r.prev_hash });
-    if (!c.ok) rowsBad = `row ${r.seq}: ${c.reason}`;
-    else if (i > 0 && rows[i - 1]!.seq === r.seq - 1 && rows[i - 1]!.row_hash !== r.prev_hash) rowsBad = `row ${r.seq} does not follow row ${r.seq - 1}`;
-  }
+  const rowsBad = badRow(rows);
   add("audit rows", !rowsBad && rows.length > 0, rowsBad ?? (rows.length ? `${rows.length} rows, each hashing to its row_hash` : "no audit rows"));
   const approvedRow = rows.find((r) => r.event === "proposal.approved" || r.event === "proposal.within_limit");
   if (D.approvals.some((a) => a.decision === "APPROVED")) {
@@ -83,5 +108,7 @@ export function verifyDossier(input: unknown, o: { trusted?: string[] } = {}): D
     const ok = sig && pinned !== false && cp.entries >= maxSeq && head && rowHead;
     add("checkpoint", ok, !sig ? "the checkpoint's signature does not verify" : pinned === false ? `the checkpoint is signed by key ${cp.key_id}, which is not a trusted key` : cp.entries < maxSeq ? `the checkpoint covers rows 1 to ${cp.entries}, not row ${maxSeq}` : !head || !rowHead ? "the checkpoint's head is not the chain's" : `checkpoint ${cp.n} covers rows 1 to ${cp.entries}, head ${cp.head.slice(0, 16)}…, signed by key ${cp.key_id}${pinned ? " (trusted)" : " (not pinned: pass --trust)"}`);
   }
+  const who = decisionCheck(d as Record<string, unknown>, D);
+  if (who) add(who.check, who.ok, who.detail);
   return done();
 }

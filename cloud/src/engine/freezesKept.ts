@@ -13,16 +13,16 @@ import { logEvent } from "../log.js";
 import type { Sql } from "../store.js";
 
 export async function reapplyKeptFreezes(a: { db: DB; sql: Sql; tenantId: string; now?: () => Date }): Promise<string[]> {
-  let rows: { target: string }[];
+  let rows: { target: string; person: number }[];
   try {
-    rows = await a.sql.all<{ target: string }>("SELECT DISTINCT target FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND status = 'active' ORDER BY target", [a.tenantId]);
+    rows = await a.sql.all<{ target: string; person: number }>("SELECT target, MAX(CASE WHEN origin = 'person' THEN 1 ELSE 0 END) AS person FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND status = 'active' GROUP BY target ORDER BY target", [a.tenantId]);
   } catch (e) {
     // The guard never ran on this cloud yet: its tables come with its first pass.
     if (!/no such table|does not exist/i.test(String((e as Error)?.message))) throw e;
     rows = [];
   }
   const now = (a.now ?? (() => new Date()))();
-  const kept = rows.map((r) => r.target).filter((payee) => setPayeeFreeze(a.db, { payee, on: true, by: "purser-guard", why: "it stands in Purser Cloud and this ledger did not hold it" }, now));
+  const kept = rows.filter((r) => setPayeeFreeze(a.db, { payee: r.target, on: true, by: "purser-guard", person: Number(r.person) === 1, why: "it stands in Purser Cloud and this ledger did not hold it" }, now)).map((r) => r.target);
   if (kept.length) logEvent("warn", "guard_freezes_kept", { tenant: a.tenantId, payees: kept.length });
   try { await rowsForFrozen(a.sql, a.tenantId, frozenPayees(a.db), now); }
   catch (e) { logEvent("error", "guard_freeze_row_failed", { tenant: a.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }

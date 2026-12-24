@@ -51,8 +51,8 @@ before: there the owner also holds `approve`, and the console says so on the pay
 company has no CFO"). Adding a CFO who signs in takes `approve` from the owners at their next request.
 
 The signing views are read routes (`GET /v1/engine/proposals/{id}` and, on /try, `GET /v1/engine/proposals/{id}/terms`):
-anyone who reads may see what is to be signed; only `approve` signs it. One exception (22 Dec): the exact terms and the
-dossier of a payment from the company's own bank hold its full IBAN, so those two answer only who may approve and an owner (`admin`); every other
+anyone who reads may see what is to be signed; only `approve` signs it. One exception (22 Dec): the exact terms, the
+dossier, its "who decided this" file and a case's evidence of a payment from the company's own bank hold its full IBAN, so those four answer only who may approve and an owner (`admin`); every other
 answer about it carries the last four digits.
 
 ## The matrix
@@ -85,6 +85,12 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Say that a payment was wrong and open a case (24 Dec); the route itself then admits only an owner, whoever may approve or a clerk; it stops, pays and sends nothing | `POST /v1/cases` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Stop the supplier of a wrong payment (24 Dec); the route itself then admits only an owner or whoever may approve; it only tightens | `POST /v1/cases/{id}/stop-supplier` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Add what was done to an open case (24 Dec); the route itself then admits only an owner, whoever may approve or a clerk | `POST /v1/cases/{id}/steps` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Close a case with its outcome, cause and cost (24 Dec); the route itself then admits only an owner, whoever may approve or a clerk | `POST /v1/cases/{id}/close` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Answer why the same cause came back (24 Dec); the route itself then admits only an owner | `POST /v1/cases/repeats` | yes | yes | yes | yes | yes | yes | none (session only) |
+| The register of payments that were wrong (24 Dec) | `GET /v1/cases` | yes | yes | yes | yes | yes | yes | read |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |

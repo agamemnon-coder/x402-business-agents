@@ -43,6 +43,14 @@ const PRACTICE_SUBJECT = "practice";
 /** In force now, for a company with no limit of its own. */
 export const practiceLimitInForce = (db: DB): AloneRecord | null => (aloneLimitInForce(db) ? null : practiceLimit(db));
 
+/** Who that account is, as their own approval passkey is labelled (name and role), for the record; nothing when they have none. */
+function namedBy(db: DB, account: string): { approver?: string } {
+  try {
+    const k = db.prepare("SELECT k.label FROM engine_passkey_people p JOIN passkeys k ON k.credential_id = p.credential_id WHERE p.person = ? AND k.status = 'ACTIVE' ORDER BY k.enrolled_at DESC LIMIT 1").get(account) as { label: string } | undefined;
+    return k?.label ? { approver: k.label } : {};
+  } catch { return {}; }
+}
+
 /**
  * The approver switches the practice limit on. "on" when it is (now or already); "own_limit" when the company has, or ever
  * had, a limit its CFO decided about: that one stands, and this changes nothing.
@@ -50,7 +58,7 @@ export const practiceLimitInForce = (db: DB): AloneRecord | null => (aloneLimitI
 export function switchPracticeLimitOn(db: DB, by: string, now: Date): "on" | "own_limit" {
   if (practiceLimitInForce(db)) return "on";
   if (aloneLimitInForce(db) || db.prepare("SELECT 1 FROM audit_log WHERE event = 'policy.changed' AND subject = ? LIMIT 1").get(ALONE_KEY)) return "own_limit";
-  audit(db, "human", PRACTICE_LIMIT_ON, PRACTICE_SUBJECT, { by, amount: PRACTICE_ALONE_LIMIT.amount, currency: PRACTICE_ALONE_LIMIT.currency }, now);
+  audit(db, "human", PRACTICE_LIMIT_ON, PRACTICE_SUBJECT, { by, ...namedBy(db, by), amount: PRACTICE_ALONE_LIMIT.amount, currency: PRACTICE_ALONE_LIMIT.currency }, now);
   return "on";
 }
 

@@ -52,8 +52,22 @@ export function dlpText(channel: DlpChannel, text: string): string {
  */
 export const EXPORT_DLP_COLUMNS: Readonly<Record<string, readonly string[]>> = { security_events: ["detail_json"] };
 
+/**
+ * The evidence of a wrong payment's case (cloud/src/wrongCases.ts) for an export, which a key may ask for: a payment from the
+ * company's own bank carries that account's full number, and no key reads that (cloud/src/auth.ts ownAccountGate). So such a
+ * file, or one that cannot be read as another kind, stays out and the row says where a person gets it. The case itself, with
+ * the file's SHA-256, is in the export.
+ */
+function evidenceRow(row: Record<string, unknown>): Record<string, unknown> {
+  let kind: unknown;
+  try { const f = JSON.parse(String(row.evidence_json)) as { payment?: { kind?: unknown }; terms?: { terms?: { kind?: unknown } } }; kind = f.payment?.kind === f.terms?.terms?.kind ? f.payment?.kind : undefined; } catch { /* not readable: it stays out */ }
+  if (typeof kind === "string" && kind !== "bank_file_payment") return row;
+  return { ...row, evidence_json: null, withheld: "it can hold the company's full bank account number: a signed-in person who approves payments, or an owner, downloads it from the case" };
+}
+
 /** One exported row: the rule on EXPORT_DLP_COLUMNS' columns of its table, every other column as it is. */
 export function dlpExportRow(table: string, row: Record<string, unknown>): Record<string, unknown> {
+  if (table === "wrong_case_evidence") return evidenceRow(row);
   const cols = EXPORT_DLP_COLUMNS[table];
   if (!cols) return row;
   const out = { ...row };

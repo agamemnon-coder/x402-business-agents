@@ -110,6 +110,8 @@ describe("the route table", () => {
       "POST /v1/engine/proposals/{id}/own-bank-check admin",
       // v1.7.0: a payment's authorisation dossier, read only (src/dossier/dossier.ts).
       "GET /v1/engine/proposals/{id}/dossier read",
+      // 24 Dec 2026: who decided a payment, and the worst case of the limit agents pay alone; both read only.
+      "GET /v1/engine/proposals/{id}/decision read",
       "POST /v1/engine/passkey/start approve",
       "POST /v1/engine/passkey/finish approve",
       // 4 Dec: the post-quantum leg beside the passkey (src/passkey/pqLeg.ts).
@@ -145,7 +147,7 @@ describe("the route table", () => {
       // 30 Nov (security review item 2): a payment held because its confirmation reached no one, released by the approver.
       "POST /v1/engine/proposals/{id}/release approve",
       // 10 Dec (X-PLAN-098): the Security settings area (src/policy/securitySettings.ts).
-      "GET /v1/engine/policy/security read", "POST /v1/engine/policy/security admin", "POST /v1/engine/policy/cooldown admin",
+      "GET /v1/engine/policy/security read", "POST /v1/engine/policy/security admin", "GET /v1/engine/policy/worst-case read", "POST /v1/engine/policy/cooldown admin",
       "POST /v1/engine/proposals/{id}/retry admin",
       // 14 Nov: Purser Cloud's Airwallex actions (src/engine/awxActions.ts).
       "GET /v1/engine/airwallex read",
@@ -630,7 +632,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(73); // 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a contact person's export and erasure. 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(75); // 24 Dec 2026: who decided a payment, and the worst case of the limit agents pay alone (both read only); 22 Dec 2026: a bill its supplier collects, released by an owner, and a phone number an owner found (the call-back); 22 Dec: a person's correction and Read again; the two ways out of a held invoice; a person's stop of all payments. 22 Dec 2026 (governance): a contact person's export and erasure. 22 Dec: a flagged bank statement line an owner checked; the company's own account for bank files (read, set); the payees and what each one's bank said. 21 Dec (round 7): an invoice's rejection, a copy's release, the payee's bank asked again, and their one-time passkey confirmation. 12 Dec: the remote attestation view (X-591-053); a lost laptop's re-enrolment (request, confirm, cancel, P07-020); the money SLO view (X-PLAN-103). 12 Dec (P07-020): a lost laptop's re-enrolment (request, confirm, cancel); (X-PLAN-103) the money SLO view. 10 Dec (X-PLAN-098): the Security settings area (read, change). 10 Dec (X-PLAN-062): the call-back (a contact, the queue, a task opened, the statement, the outcome). 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

@@ -84,7 +84,8 @@ export interface PaymentDossier {
 
 /** The keys of the CFO policy a payment's dossier shows: the limits and the approval rules, and this payee's own. */
 const policyKeyShown = (key: string, payee: string) => key === "freeze" || key.startsWith("ap.alone") || key.startsWith("approval.") || key === `counterparty:${payee}`;
-const MAX_ROWS = 400;
+/** The most audit rows one file holds, oldest first. A file with this many may miss later ones (src/decision/record.ts says so). */
+export const MAX_ROWS = 400;
 
 const parse = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);

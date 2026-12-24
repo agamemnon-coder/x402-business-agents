@@ -106,11 +106,27 @@ export type GuardEngine = (tenantId: string) => Pick<EngineApi, "guardHold" | "g
 export interface GuardCloudEnv { sql: Sql; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number | undefined; origin?: string; engine?: GuardEngine | undefined }
 
 /** Freezes a payee in the company's engine, or frees it; throws unless the engine did. */
-async function inEngine(env: GuardCloudEnv, tenant: string, payee: string, on: boolean, by: string): Promise<void> {
+async function inEngine(env: GuardCloudEnv, tenant: string, payee: string, on: boolean, by: string, person = false): Promise<void> {
   const e = env.engine?.(tenant), what = on ? "freeze" : "free";
   if (!e) throw new Error(`the engine is not reachable: it did not ${what} the payee`);
-  const r = await e.guardFreeze({ payee, on, by });
+  const r = await e.guardFreeze({ payee, on, by, ...(person ? { person } : {}) });
   if (!r.ok) throw new Error(`the engine did not ${what} the payee: ${r.reason}`);
+}
+
+/**
+ * A signed-in person stops one supplier from a case (24 Dec 2026, ./wrongCases.ts): the engine first, as for the guard's own
+ * freeze, then the row an owner undoes with a fresh passkey assertion (undoGuard), and the guard's log. It only tightens:
+ * there is no way back here. "already": a freeze of this payee stood, and nothing was added.
+ */
+export async function freezeByPerson(env: GuardCloudEnv, a: { tenant: string; payee: string; case_id: string; by: string; why: string }, now: Date): Promise<"stopped" | "already"> {
+  await guardTables(env.sql);
+  await inEngine(env, a.tenant, a.payee, true, a.by, true);
+  const finding = `case:${a.case_id}`, why = a.why.slice(0, 500);
+  const r = await env.sql.run(`INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status) SELECT ?, ?, ?, 'freeze_payee', ?, ?, ?, 'person', 'active'
+    WHERE NOT EXISTS (SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = 'freeze_payee' AND target = ? AND status = 'active')`, [a.tenant, newId("ga"), now.toISOString(), a.payee, finding, why, a.tenant, a.payee]);
+  if (!r.changes) return "already";
+  await appendLog(env.sql, { kind: "guard.action", tenant: a.tenant, action: "freeze_payee", target: a.payee, finding, why, from: "person" }, now);
+  return "stopped";
 }
 
 /** The finding of a row made because the engine held the payee frozen and no row said so. */
@@ -340,9 +356,9 @@ export type GateRoute = "approve" | "release" | "pay" | "batch";
 export type GateAnswer = { status: 423; code: "guard_hold" | "guard_payee_frozen" | "guard_agent_paused"; error: string } | { status: 403; code: "step_up_required"; error: string } | null;
 
 /** This company's active restrictions. */
-export async function activeRestrictions(sql: Sql, tenantId: string): Promise<{ action: GuardAction; target: string; id: string }[]> {
+export async function activeRestrictions(sql: Sql, tenantId: string): Promise<{ action: GuardAction; target: string; id: string; origin: string }[]> {
   await guardTables(sql);
-  return sql.all("SELECT id, action, target FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [tenantId]);
+  return sql.all("SELECT id, action, target, origin FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [tenantId]);
 }
 
 /** What the gate reads of a proposal (cloud/src/engine/api.ts ProposalView). */
@@ -376,7 +392,8 @@ export async function guardGate(sql: Sql, tenantId: string, a: { route: GateRout
   if (a.proposal) {
     if (rs.some((r) => r.action === "hold_payment" && r.target === a.proposal!.id)) return { status: 423, code: "guard_hold", error: `Sentinel Guard holds this payment; ${undo}` };
     const frozen = new Set(rs.filter((r) => r.action === "freeze_payee").map((r) => r.target));
-    if (a.proposal.payee_frozen || a.proposal.payees.some((n) => frozen.has(payeeKey(n) ?? ""))) return { status: 423, code: "guard_payee_frozen", error: `Sentinel Guard froze this payee; ${undo}` };
+    const byPerson = rs.some((r) => r.action === "freeze_payee" && r.origin === "person" && a.proposal!.payees.some((n) => payeeKey(n) === r.target));
+    if (a.proposal.payee_frozen || a.proposal.payees.some((n) => frozen.has(payeeKey(n) ?? ""))) return { status: 423, code: "guard_payee_frozen", error: `${byPerson ? "A person stopped payments to this supplier" : "Sentinel Guard froze this payee"}; ${undo}` };
   }
   if ((a.route === "approve" || a.route === "release") && rs.some((r) => r.action === "require_step_up") && !(await a.fresh())) {
     return { status: 403, code: "step_up_required", error: "Sentinel Guard asks for a fresh Face ID check of this session before the next approval: confirm it, then approve again" };

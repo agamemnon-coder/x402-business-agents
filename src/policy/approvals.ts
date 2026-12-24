@@ -7,6 +7,7 @@ import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { guardHoldRefusal } from "./guardHold.js";
 import { audit, type Actor } from "../audit/log.js";
+import { checksRelease } from "../claude/release.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
 import { loosens } from "./loosens.js";
@@ -343,7 +344,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // (./practiceNow.ts): recorded beside it, and asked again from the rows each time the window is read.
     const atOnce = atOnceToRecord(db, p.proposal_id, args.method, window, now);
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}), ...(atOnce ? { practice_now: { ...atOnce } } : {}), ...checksRelease() }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();
@@ -499,6 +500,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       amount: String(amount), currency: args.limit.currency, limit: `${args.limit.currency} ${args.limit.amount}`, policy_version: policy.version,
       // Where the limit comes from, in words: signed by the CFO (and which policy change), or a labelled system default.
       limit_source: sourceWords(inForce.source),
+      // Which release of the code held it to that limit (src/claude/release.ts).
+      ...checksRelease(),
       // The task mandate it stands on, and the task token it came with (src/policy/taskMandates.ts, taskTokens.ts).
       ...(scope.mandate ? { mandate: scope.mandate } : {}), ...(scope.token ? { task_token: scope.token } : {}),
     }, now);

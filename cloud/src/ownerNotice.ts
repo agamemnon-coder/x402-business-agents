@@ -106,6 +106,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "sandbox.reset": "The company's sandbox was reset",
   "ask.switched_on": "Ask Purser was switched on for the company",
   "ask.switched_off": "Ask Purser was switched off for the company",
+  "case.opened": "A payment was reported as wrong: a case is open",
+  "case.supplier_stopped": "Payments to one supplier were stopped from a case",
+  "case.closed": "A case about a wrong payment was closed",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }

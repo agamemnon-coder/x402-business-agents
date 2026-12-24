@@ -165,7 +165,9 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alert
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
-  "POST /v1/engine/payment-stop"]);
+  "POST /v1/engine/payment-stop",
+  // 24 Dec 2026: a case about a wrong payment (./wrongCases.ts). It records, and stops one supplier: it only tightens.
+  "POST /v1/cases", "POST /v1/cases/{id}/stop-supplier", "POST /v1/cases/{id}/steps", "POST /v1/cases/{id}/close", "POST /v1/cases/repeats"]);
 /**
  * Round 7 (./holdActions.ts): the routes that end a possible invoice clone's hold or ask the payee's bank again, and
  * the one-time confirmation they take. Session-only, an owner's (admin); instead of a five-minute step-up, each action

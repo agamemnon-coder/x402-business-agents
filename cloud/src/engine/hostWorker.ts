@@ -406,6 +406,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ownAccount: async () => host.ownAccount(),
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
+    decision: async (id) => host.decision(id),
+    worstCase: async (changes) => host.worstCase(changes),
     dossierPdf: async (id) => host.dossierPdf(id),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),

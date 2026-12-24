@@ -67,6 +67,22 @@ the commitment, and so the pack, valid. Runs recorded before 10 December 2026 ca
 | Which agent did it? | `payment.agent`, `intent[].agent` and `run_id`, the actors in `checks` | The agent's name in the company's ledger and the run's id, tied by row hashes to the chain | A cryptographic agent identity in the pack itself (see Visa TAP below) |
 | Was it changed afterwards? | `signature`, `terms hash`, `checks[].row_hash`, `audit` | One cent, one verdict or one row hash changed breaks the signature; changed terms break the terms hash | That the rows are still in the company's whole chain: run `npm run verify-audit` on its ledger or export |
 
+## When a payment was wrong
+
+Since 24 December 2026 every payment has a second file, made for the question "who decided this"
+(`GET /v1/engine/proposals/{id}/decision`, `src/decision/record.ts`; `npm run dossier -- <payment>` writes the same).
+It is the payment's dossier with the rows of the limit itself and a plain record added: what was read and by what, what
+was proposed, which checks ran with which result and which release of the code, which limit stood and who set it when,
+who signed or that nobody did, and what the bank answered. `npm run dossier -- --verify <file>` works that record out
+again from the file's own rows, prints the file's SHA-256, and refuses a file whose record says anything else.
+
+"Something went wrong" on a payment opens a case (`cloud/src/wrongCases.ts`): that file is kept with it, byte for byte,
+with its SHA-256. The case stays open until a person closes it with an outcome, a cause, a cost and what was changed.
+
+What these files do not show: which single check passed (only what each look found, and its outcome); the release of the
+checks before 24 December 2026 ("not recorded"); and that a case's own steps were never touched in the database (they
+are added and never changed by the code, and they are not in the hash chain).
+
 ## What card networks accept today
 
 No card network has adopted this format, and nothing here says one accepts it as compelling evidence. It is a proposed

@@ -802,6 +802,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const name = `purser-dossier-${c.params[0]!.replace(/[^\w-]+/g, "_").slice(0, 60)}.pdf`;
       return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }) },
+    { method: "GET", path: "/v1/engine/proposals/{id}/decision", summary: "Who decided one payment (a proposal's id, or its invoice's), from the company's own records only: what was read and by what, who proposed it, which checks ran with which result and at which release, which limit applied and who set it when, who signed or that nobody did, and what the bank answered; what the records do not hold is named in not_recorded. Answers { file }: the authorisation dossier with the limit's own audit rows and this record, checked offline by npm run dossier -- --verify. Read only. Test money only. A payment from the company's own bank: only someone who may approve, or an admin, signed in, not a key.", need: "read", run: on(async (c, e) => {
+      const file = await e.decision(c.params[0]!);
+      if (!file) return err(404, "no payment");
+      ownAccountGate(c.caller!, file.payment.kind);
+      return json(200, { file });
+    }) },
     { method: "POST", path: "/v1/engine/passkey/start", summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person (user.id is a handle of this registration, so a device keeps the key it has), and the passkeys to exclude. Only the person who started it finishes it. Optional body { add: true }: one more approval key beside the person's own (a security key kept in the company safe, a second device; at most three each), which replaces nothing; without it the new key replaces the one under the person's name. Either way the new key needs an active key's endorsement or a second owner, and cools off before it approves. 409 when the person already holds three.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
@@ -1119,6 +1125,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (out.applied.length) await kit.tellOwners?.(c, "security_settings.tightened", { person: user, changes: list(out.applied) });
       if (out.proposal) await kit.tellOwners?.(c, "security_settings.change_proposed", { person: user, proposal: out.proposal.id, changes: list(out.proposed) });
       return json(200, { applied: out.applied, proposed: out.proposed, proposal: out.proposal });
+    }) },
+    { method: "GET", path: "/v1/engine/policy/worst-case", summary: "The most that code can decide without a person under the limit agents pay alone, worked out from the rules in force, or from them with the asked changes (?ap.alone_eur=, ?ap.alone_day_eur=, ?ap.alone_hour_eur=, ?ap.alone_hour_count=): { worst: { one, day, month, supplier, mandates }, practice }: worst is null when no supplier may be paid alone; practice is the limit for practice invoices (test money) when that one is in force, { currency, one, payments }. A month is 31 of the worst days: no rule caps a month. It changes nothing and asks no signature.", need: "read", run: on(async (c, e) => {
+      const out = await e.worstCase(Object.fromEntries(c.url.searchParams));
+      if (!out.ok) throw new BadRequest(out.reason);
+      return json(200, { worst: out.worst, practice: out.practice });
     }) },
     { method: "POST", path: "/v1/engine/policy/cooldown", summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);

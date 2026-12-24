@@ -11,6 +11,7 @@ import type { Json } from "@metalntwx/metal-pay/mandates";
 import type { z } from "zod";
 import { sentPromptOf, runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { audit } from "../audit/log.js";
+import { checksRelease } from "../claude/release.js";
 import { claudeClient } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
@@ -162,5 +163,6 @@ export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, st
     ...(out.script ? { script_outcome: out.script.outcome, script_overridden_by: out.script.overridden_by } : {}),
     // What the agent learned from: the CFO's past decisions it was given as precedent (only when Claude decided).
     ...(out.source === "claude" && out.precedents.length ? { precedents: out.precedents } : {}),
+    ...checksRelease(),
   }, now);
 }

@@ -13,6 +13,7 @@ import { randomToken, sha256Hex } from "./crypto.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
+import { casesOfMonth, type CaseMonth } from "./wrongCases.js";
 
 export const DIGEST_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS monthly_digests (tenant_id TEXT NOT NULL, month TEXT NOT NULL, made_at TEXT NOT NULL, digest_json TEXT NOT NULL, sha256 TEXT NOT NULL, mailed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, month))",
@@ -29,6 +30,8 @@ export interface MonthlyDigest {
   format: "purser.monthly-digest/v1"; month: string; from: string; to: string;
   paid: DigestPaid[]; paid_total: Record<string, string>; held: DigestHeld[];
   limits: DigestChange[]; suppliers: DigestChange[]; reads: DigestRead[] | null;
+  /** The cases about wrong payments (./wrongCases.ts); absent in a month with none, and in reports from before 24 Dec 2026. */
+  cases?: CaseMonth;
   /** A list cut at its limit (DIGEST_LIMITS): said, never silent. */
   capped: { invoices: boolean; audit: boolean; exports: boolean };
   note: string;
@@ -122,8 +125,10 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string): Pr
       "SELECT at, actor, route FROM security_log WHERE tenant_id = ? AND (kind = 'data.export' OR (kind = 'data.access' AND route IN ('GET /v1/transactions/export.csv', 'GET /v1/engine/export', 'GET /v1/engine/export.pdf'))) AND at >= ? AND at < ? ORDER BY seq LIMIT ?", [tenantId, from, to, DIGEST_LIMITS.exports]))
       .map((r) => ({ what: "export", route: r.route, by: r.actor, at: r.at }));
   } catch { reads = null; }
+  const cases = await casesOfMonth(t, from, to);
   return {
     format: "purser.monthly-digest/v1", month, from, to, paid, paid_total: sumAmounts(paid), held, limits, suppliers, reads,
+    ...(cases.opened || cases.closed || cases.open_now ? { cases } : {}),
     capped: { invoices: inv.length >= DIGEST_LIMITS.invoices, audit: audit.length >= DIGEST_LIMITS.audit, exports: (reads?.length ?? 0) >= DIGEST_LIMITS.exports },
     note: "From the company's own records: the read model's invoices (paid by paid_at), the engine's payment.rationale and policy and payee rows, and the security log's exports. Test money only.",
   };
@@ -165,9 +170,15 @@ export async function keptDigest(sql: Sql, tenantId: string, month: string): Pro
   return r ? { digest: JSON.parse(r.digest_json) as MonthlyDigest, made_at: r.made_at, sha256: r.sha256 } : null;
 }
 
+/** The one line about wrong payments: how many were reported, what the closed ones cost, and how many are still open. */
+export function casesLine(c: CaseMonth): string {
+  const cost = Object.entries(c.cost).map(([k, v]) => `${k} ${v}`).join(", "), causes = Object.entries(c.causes).map(([k, n]) => `${k} ${n}`).join(", ");
+  return `Wrong payments: ${c.opened} reported, ${c.closed} closed${cost ? ` (cost ${cost})` : ""}${causes ? `, cause: ${causes}` : ""}, ${c.open_now} still open`;
+}
+
 const sayOf = (d: MonthlyDigest): string => {
   const total = Object.entries(d.paid_total).map(([c, v]) => `${c} ${v}`).join(", ");
-  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads === null ? "exports of data not known" : `${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data`}. Read it in Records, Monthly report.`;
+  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads === null ? "exports of data not known" : `${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data`}${d.cases ? `. ${casesLine(d.cases)}` : ""}. Read it in Records, Monthly report.`;
 };
 
 /**

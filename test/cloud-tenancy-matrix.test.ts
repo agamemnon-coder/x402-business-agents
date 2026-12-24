@@ -44,6 +44,8 @@ let B: TestTenant;
 let b: Record<string, string>;
 let bSnapshot: string;
 let bEngine: string;
+/** B's open case of a wrong payment (24 Dec 2026). */
+const B_CASE = "wc_00000000-0000-4000-8000-0000000000b0";
 /** Everything A may call with: a label and its request options. */
 let creds: { label: string; key: string; headers: Record<string, string> }[] = [];
 /** Each company's engine ledger, as the Node engine opens it. */
@@ -60,7 +62,7 @@ async function company(text: string, key: string, sub: string, ledgerWords: stri
   await pushToCloud(db, { url: "https://cloud.test", key, fetch: c.fetch }, NOW);
 }
 
-const TABLES = ["invoices", "vendors", "payments", "documents", "ledger_entries", "audit_rows", "users", "api_keys", "inbound_mail", "credentials", "exports", "alert_targets", "pending_changes", "recovery_requests", "sessions"];
+const TABLES = ["invoices", "vendors", "payments", "documents", "ledger_entries", "audit_rows", "users", "api_keys", "inbound_mail", "credentials", "exports", "alert_targets", "pending_changes", "recovery_requests", "sessions", "wrong_cases", "wrong_case_steps", "wrong_case_evidence"];
 const snapshot = async (tenantId: string) => {
   const out: Record<string, unknown> = {};
   for (const t of TABLES) out[t] = await c.env.sql.all(`SELECT * FROM ${t} WHERE tenant_id = ? ORDER BY 1, 2`, [tenantId]).catch(() => "no table");
@@ -87,6 +89,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
       // A payment's dispute evidence names B's engine proposal.
       ["/v1/payments/", b.proposal!],
+      // 24 Dec 2026: a case of a payment that was wrong; B has an open one, with its evidence (beforeAll).
+      ["/v1/cases/", B_CASE],
       // Objects B holds none of here: an id of B's form, which must answer like a missing one.
       ["/v1/cards/actions/", "ca_bravo_0001"], ["/v1/security/guard/", "g_bravo_0001"], ["/v1/claude/connectors/", "cc_bravo_0001"],
       // An agent's id names one of the caller's own agents (payer, sourcing…), never another company's.
@@ -133,6 +137,10 @@ beforeAll(async () => {
   // The list makes the table (monthlyDigest.ts), so the owner's own read comes first.
   await c.req("GET", "/v1/records/digests", { key: B.session });
   await c.env.sql.run("INSERT INTO monthly_digests (tenant_id, month, made_at, digest_json, sha256) VALUES (?, '2026-11', ?, ?, 'aa')", [B.id, NOW.toISOString(), JSON.stringify({ company: B.id, paid: [{ payee: "Zeeland" }] })]);
+  // B's open case of a wrong payment, with a step and its evidence: were A shown any of it, B's supplier is a leak.
+  await c.env.sql.run("INSERT INTO wrong_cases (tenant_id, id, proposal_id, invoice_id, payee, amount, currency, kind, status, opened_at, opened_by, payment_json, evidence_sha256) VALUES (?, ?, 'P-0009', 'AP-0009', 'Zeeland', '10.00', 'EUR', 'account', 'open', ?, ?, ?, 'aa')", [B.id, B_CASE, NOW.toISOString(), B.owner, JSON.stringify({ payee: "Zeeland" })]);
+  await c.env.sql.run("INSERT INTO wrong_case_steps (tenant_id, id, case_id, at, by_user, step, note) VALUES (?, 'st_bravo', ?, ?, ?, 'note', 'Zeeland')", [B.id, B_CASE, NOW.toISOString(), B.owner]);
+  await c.env.sql.run("INSERT INTO wrong_case_evidence (tenant_id, case_id, evidence_json) VALUES (?, ?, ?)", [B.id, B_CASE, JSON.stringify({ payee: "Zeeland" })]);
   // B's engine: an invoice of its own (Bergtex's: A's engine holds none) and its payment filed for approval.
   const up = await c.req("POST", "/v1/engine/documents", { key: B.key, body: { filename: "b-engine.pdf", base64: (await pdfOf(EN)).toString("base64") } });
   const engineInvoice = (up.json.invoice as { id: string }).id;

@@ -94,7 +94,7 @@ export function releaseCloneHolds(db: DB, a: { invoiceId: string; otherInvoiceId
     : holdsNaming(db, a.invoiceId);
   for (const r of rows) {
     db.prepare("UPDATE ap_clone_holds SET released_at = ?, released_by = ?, release_how = ? WHERE hold_id = ? AND released_at IS NULL").run(now.toISOString(), a.by.slice(0, 100), a.how.slice(0, 300), r.hold_id);
-    audit(db, "human", "ap.clone_hold_released", r.hold_id, { by: a.by.slice(0, 100), how: a.how.slice(0, 300) }, now);
+    audit(db, "human", "ap.clone_hold_released", r.hold_id, { by: a.by.slice(0, 100), how: a.how.slice(0, 300), invoice_id: r.invoice_id, other_invoice_id: r.other_invoice_id, proposal_id: r.proposal_id }, now);
   }
   return rows;
 }
