@@ -15,7 +15,7 @@ export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents
 export interface FooterColumn { id: string; title: string; links: readonly [href: string, label: string][] }
 
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
-  { id: "product", title: "Product", links: [["/", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
+  { id: "product", title: "Product", links: [["/", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/check", "Free invoice check"], ["/books", "Books"]] },
   { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/runs", "Runs"]] },
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
@@ -29,11 +29,13 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
  */
 const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
 export const FOOTER_NL: Readonly<Record<string, string>> = {
-  "/": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
+  "/": "Start", "/business": "Voor bedrijven", "/check": "Gratis factuurcontrole", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
   "/verify": "Controleer een bon", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
   "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
   "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",
 };
+/** A page with a Dutch twin: the Dutch footer leads there. */
+export const FOOTER_NL_HREF: Readonly<Record<string, string>> = { "/check": "/nl/factuur-check" };
 export type FooterLang = "en" | "nl";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -44,7 +46,7 @@ export function footerNavHtml(lang: FooterLang = "en"): string {
   const a = ([href, english]: readonly [string, string]) => {
     const label = (nl && FOOTER_NL[href]) || english;
     const out = /^https?:/.test(href);
-    return `<li><a class="flink" href="${esc(href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
+    return `<li><a class="flink" href="${esc((nl && FOOTER_NL_HREF[href]) || href)}"${out ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}${out ? " ↗" : ""}</a></li>`;
   };
   return `<nav class="fnav" aria-label="${nl ? "Voettekst" : "Footer"}">${FOOTER_COLUMNS.map((c) => `<div class="fcol"><h2 class="fh" id="f-${c.id}">${esc((nl && NL_TITLES[c.id]) || c.title)}</h2><ul aria-labelledby="f-${c.id}">${c.links.map(a).join("")}${c.id === "legal" ? legalRegion("footlegal") : ""}</ul></div>`).join("")}</nav>`;
 }
