@@ -77,8 +77,6 @@ export const BUSINESS_RUN = "Agents read, check and prepare every supplier invoi
 export const PILOT_BOOK = "Book a pilot";
 export const TRY_LABEL = "See the live demo";
 export const END_HEAD = "Start with one workflow";
-/** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
-export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 
 /** What changes for the company, each with where it is shown. */
 export const OUTCOMES: readonly { icon: string; title: string; line: string; href: string; label: string }[] = [

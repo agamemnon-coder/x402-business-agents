@@ -1142,7 +1142,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status on the relay ${tag}: the script never finished reading /health`));
       await look(page, `/status on the relay ${tag}`, w);
       const now = (await page.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "Site up, no live run right now Live Site Up Runner Off between runs Last runner sync Runner off; none on record Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
+      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "Site up Live Site Up Purser Cloud and MCP — Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
       const quietWords = wordsOf(await page.locator("main").innerText()), quietBudget = statusBudget(now);
       if (quietWords > quietBudget) fail(`/status on the relay ${tag}: ${quietWords} words in sight in the quiet state, budget ${quietBudget} (94 as served, plus the answer's words)`);
       await page.screenshot({ path: join(shots, `status-quiet-${tag}.png`), fullPage: true });
@@ -1155,7 +1155,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         await gotoLoaded(broken, `${relay.url}/status`);
         await broken.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status with /health failing (${what}) ${tag}: the page never said so`));
         const text = (await broken.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-        if ((await broken.locator("#now").getAttribute("data-tone")) !== "unread" || text !== "The status could not be read just now Live Site Not read Runner Not read Last runner sync Not read Alarms Not read The raw answer: /health") fail(`/status with /health failing (${what}) ${tag}: does not say plainly that the status could not be read (${text})`);
+        if ((await broken.locator("#now").getAttribute("data-tone")) !== "unread" || text !== "The status could not be read just now Live Site Not read Purser Cloud and MCP — Alarms Not read The raw answer: /health") fail(`/status with /health failing (${what}) ${tag}: does not say plainly that the status could not be read (${text})`);
         if (await broken.locator("#now .good").count()) fail(`/status with /health failing (${what}) ${tag}: a line reads as good`);
       }
       await broken.screenshot({ path: join(shots, `status-unread-${tag}.png`), fullPage: true });
@@ -1544,7 +1544,7 @@ if (relay) {
       await page.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status live ${tag}: the script never finished reading /health`));
       await look(page, `/status live ${tag}`, w);
       const now = (await page.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-      if ((await page.locator("#now").getAttribute("data-tone")) !== "ok" || !/^A live run is in progress Live Site Up Runner Syncing Last runner sync In the last \d+ minutes? Alarms None The raw answer: \/health$/.test(now)) fail(`/status live ${tag}: not the live state in plain words (${now})`);
+      if ((await page.locator("#now").getAttribute("data-tone")) !== "ok" || now !== "Site up, a live run is in progress Live Site Up Purser Cloud and MCP — Alarms None The raw answer: /health") fail(`/status live ${tag}: not the live state in plain words (${now})`);
       const words = wordsOf(await page.locator("main").innerText()), budget = statusBudget(now);
       if (words > budget) fail(`/status live ${tag}: ${words} words in sight, budget ${budget} (94 as served, plus the answer's words)`);
       await page.screenshot({ path: join(shots, `status-live-${tag}.png`), fullPage: true });
