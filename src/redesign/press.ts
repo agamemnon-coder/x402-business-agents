@@ -42,12 +42,12 @@ const num = (x: number, lang: Lang) => x.toLocaleString(lang === "en" ? "en-US" 
 const prize = (lang: Lang) => (lang === "en" ? prizeText() : `$\u00a0${num(AWARDS.prize_usd, "nl")}`);
 const date = (lang: Lang) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "nl-NL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(AWARDS.source.published));
 
-/** Pictures already in the repository (docs/assets), each with "test money" in it; the page shows a small copy of each. */
+/** Pictures in the repository (docs/assets), each with "test money" in it; the page shows a small copy of each. The fourth is /bank-check after "Change one cent": a refusal before anything was paid. */
 export const PRESS_PICTURES: readonly { file: string; thumb: string; en: string; nl: string }[] = [
   { file: "docs/assets/cloud/console-overview-1440.png", thumb: "press-portal.webp", en: "The portal of a demo company", nl: "Het portaal van een demobedrijf" },
   { file: "docs/assets/cloud/console-invoice-detail-1440.png", thumb: "press-invoice.webp", en: "An invoice that waits for Face ID", nl: "Een factuur die op Face ID wacht" },
   { file: "docs/assets/try/steps/2-3-approve-1440-after.png", thumb: "press-sign.webp", en: "The exact terms, before the signature", nl: "De precieze voorwaarden, vóór de handtekening" },
-  { file: "docs/assets/try/steps/3-4-pay-1440-after.png", thumb: "press-refused.webp", en: "One cent changed after the signature: refused", nl: "Eén cent veranderd na de handtekening: geweigerd" },
+  { file: "docs/assets/press/refused-1440.webp", thumb: "press-refused.webp", en: "One cent changed after the signature: refused", nl: "Eén cent veranderd na de handtekening: geweigerd" },
 ];
 
 interface Copy { short: string; long: string; not: readonly Row[]; hard: readonly Row[]; w: Record<"use" | "words50" | "words150" | "copy" | "copied" | "tested" | "testedLine" | "testedLink" | "not" | "hard" | "pictures" | "picturesLine" | "said" | "links" | "announcement" | "other" | "title" | "description", string>; h1: string; lead: string; facts: (readonly [string, string])[]; links: readonly (readonly [string, string, string])[] }
@@ -91,7 +91,7 @@ Purser runs on test money and has no customers yet. Companies can try it in a fr
       ["database", REPO, "The code, open on GitHub"],
       ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo and brand files"],
     ],
-    w: { use: "Text you can use", words50: "50 words", words150: "150 words", copy: "Copy", copied: "Copied", tested: `${S.wrong} got through`, testedLine: `Purser was tested on ${num(S.cases, "en")} made-up invoices. ${S.wrong} were paid when a person should have looked first. Without rules it was ${num(S.wrong_no_rules, "en")}. None of the ${S.wrong} went to an account that was not on file.`, testedLink: "The fraud test, with every mistake", not: "What Purser is not", hard: "Six hard questions", pictures: "Pictures", picturesLine: "All four say “test money”. Taken in November 2026; the look has changed since.", said: "In the announcement", links: "Links and files", announcement: "The announcement", other: "Nederlands", title: "Press", description: `Purser won ${A.awards.join(", ")} at the ${A.event} (${prize("en")}). Texts to copy, what Purser is not, hard questions, pictures and the press contact.` },
+    w: { use: "Text you can use", words50: "50 words", words150: "150 words", copy: "Copy", copied: "Copied", tested: `${S.wrong} got through`, testedLine: `Purser was tested on ${num(S.cases, "en")} made-up invoices. ${S.wrong} were paid when a person should have looked first. Without rules it was ${num(S.wrong_no_rules, "en")}. None of the ${S.wrong} went to an account that was not on file.`, testedLink: "The fraud test, with every mistake", not: "What Purser is not", hard: "Six hard questions", pictures: "Pictures", picturesLine: "All four say “test money”. The first three are from November 2026; the look has changed since. The fourth is /bank-check, December 2026.", said: "In the announcement", links: "Links and files", announcement: "The announcement", other: "Nederlands", title: "Press", description: `Purser won ${A.awards.join(", ")} at the ${A.event} (${prize("en")}). Texts to copy, what Purser is not, hard questions, pictures and the press contact.` },
   },
   nl: {
     h1: `Purser won ${A.awards.length} prijzen op de ${A.event}.`,
@@ -110,19 +110,19 @@ Eén student in Rotterdam bouwde het. In december 2026 won Purser ${A.awards.len
 Purser laat ook zien wat misgaat. In een eigen test met ${num(S.cases, "nl")} verzonnen facturen kwamen er ${S.wrong} door de regels waar eerst een mens naar had moeten kijken. Zonder regels waren het er ${num(S.wrong_no_rules, "nl")}. Geen van de ${S.wrong} ging naar een onbekende rekening.
 Purser draait op testgeld en heeft nog geen klanten. Bedrijven kunnen het 30 dagen gratis proberen.`,
     not: [
-      ["Geen bank", "Purser heeft geen vergunning en bewaart geen geld van anderen."],
+      ["Geen bank", "Purser heeft geen vergunning en geen geld van anderen in beheer."],
       ["Niet in gebruik met echt geld", "Alles draait op testgeld. Er zijn nog geen klanten."],
-      ["Niet van buiten gecontroleerd", "Er heeft nog niemand van buiten naar de beveiliging gekeken. De tests zijn van Purser zelf."],
-      ["Geen team", "Eén persoon heeft het gebouwd. AI schrijft veel van de code voor."],
+      ["Niet van buitenaf gecontroleerd", "Er heeft nog niemand van buiten naar de beveiliging gekeken. De tests zijn van Purser zelf."],
+      ["Geen team", "Eén persoon heeft het gebouwd. AI maakt van veel code de eerste versie."],
       ["Geen product van Airwallex, Alta of Visa", "Een prijs is geen goedkeuring."],
     ],
     hard: [
       ["Gebruikt iemand het?", "Niet met echt geld. De eerste pilots, 30 dagen met testgeld, zijn nu open."],
       ["Wat is een prijs op een hackathon waard?", `Het is een prijs voor een prototype. In de laatste fase bouwden ${A.build_phase_teams} teams, ${A.winning_teams} wonnen er. De jury keek naar de code en de testruns. Niemand heeft Purser in een echt bedrijf aan het werk gezien.`],
       ["Is de AI voor de gek te houden?", `Ja. Daarom controleren vaste regels elke betaling. Ook die missen dingen: ${S.wrong} van de ${num(S.cases, "nl")} verzonnen facturen kwamen er de eerste keer door.`, ["/fraud-test", "Elke truc die werkte (Engels)"]],
-      ["Kan het betalen zonder een mens?", "Ja, tot de limiet die de CFO instelt. Daarboven wordt er niets betaald tot de CFO voor precies die betaling tekent."],
+      ["Kan Purser betalen zonder dat er een mens aan te pas komt?", "Ja, tot de limiet die de CFO instelt. Daarboven wordt er niets betaald tot de CFO voor precies die betaling tekent."],
       ["Wie heeft de beveiliging gecontroleerd?", "Niemand van buiten. De code is openbaar, dus iedereen kan kijken. De aanvallen erin zijn van Purser zelf.", ["/security", "Wat er is getest (Engels)"]],
-      ["Vertrouw je één student het geld van een bedrijf toe?", "Vandaag niet, en dat hoeft ook niet: er zit geen echt geld in. Wat eerst af moet, staat op een openbare lijst, met wat nog open is.", [`${REPO_BLOB}docs/go-live.md`, "De lijst (Engels)"]],
+      ["Zou je één student het geld van een bedrijf toevertrouwen?", "Nu nog niet, en dat hoeft ook niet: er gaat geen echt geld doorheen. Wat er eerst moet gebeuren, staat op een openbare lijst, ook wat nog open is.", [`${REPO_BLOB}docs/go-live.md`, "De lijst (Engels)"]],
     ],
     links: [
       ["external-link", A.source.url, "De bekendmaking van Airwallex (Engels)"],
@@ -131,7 +131,7 @@ Purser draait op testgeld en heeft nog geen klanten. Bedrijven kunnen het 30 dag
       ["database", REPO, "De code, openbaar op GitHub"],
       ["feather", `${REPO}/tree/main/docs/assets/brand`, "Logo en beeldmerk"],
     ],
-    w: { use: "Tekst om te gebruiken", words50: "50 woorden", words150: "150 woorden", copy: "Kopieer", copied: "Gekopieerd", tested: `${S.wrong} kwamen erdoor`, testedLine: `Purser is getest met ${num(S.cases, "nl")} verzonnen facturen. ${S.wrong} werden betaald terwijl er eerst een mens naar had moeten kijken. Zonder regels waren het er ${num(S.wrong_no_rules, "nl")}. Geen van de ${S.wrong} ging naar een rekening die nog niet bekend was.`, testedLink: "De fraudetest, met elke fout (Engels)", not: "Wat Purser niet is", hard: "Zes lastige vragen", pictures: "Beeld", picturesLine: "Op alle vier staat ‘test money’. Gemaakt in november 2026; de vormgeving is sindsdien veranderd.", said: "Uit de bekendmaking", links: "Links en bestanden", announcement: "De bekendmaking", other: "English", title: "Pers", description: `Purser won ${A.awards.join(", ")} op de ${A.event}. Teksten om over te nemen, wat Purser niet is, lastige vragen, beeld en het persadres.` },
+    w: { use: "Tekst om te gebruiken", words50: "50 woorden", words150: "150 woorden", copy: "Kopieer", copied: "Gekopieerd", tested: `${S.wrong} kwamen erdoor`, testedLine: `Purser is getest met ${num(S.cases, "nl")} verzonnen facturen. ${S.wrong} werden betaald terwijl er eerst een mens naar had moeten kijken. Zonder regels waren het er ${num(S.wrong_no_rules, "nl")}. Geen van de ${S.wrong} ging naar een rekening die nog niet bekend was.`, testedLink: "De fraudetest, met elke fout (Engels)", not: "Wat Purser niet is", hard: "Zes lastige vragen", pictures: "Beeld", picturesLine: "Op alle vier staat ‘test money’. De eerste drie zijn van november 2026; de vormgeving is sindsdien veranderd. De vierde is van december 2026 en toont /bank-check.", said: "Uit de bekendmaking", links: "Links en bestanden", announcement: "De bekendmaking", other: "English", title: "Pers", description: `Purser won ${A.awards.join(", ")} op de ${A.event}. Teksten om over te nemen, wat Purser niet is, lastige vragen, beeld en het persadres.` },
   },
 };
 

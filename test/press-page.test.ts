@@ -97,7 +97,14 @@ describe("/press and /nl/pers, for a journalist", () => {
   it("shows four pictures that are in the repository, with the month they were taken", () => {
     expect(PRESS_PICTURES).toHaveLength(4);
     for (const p of PRESS_PICTURES) { expect(readFileSync(new URL(`../${p.file}`, import.meta.url)).length).toBeGreaterThan(10_000); for (const [, h] of PAGES) { expect(h).toContain(p.file); expect(h).toContain(`/assets/${p.thumb}`); } }
-    expect(main(PRESS_PAGE)).toMatch(/say “test money”\. .*November 2026/); expect(main(NL_PRESS_PAGE)).toMatch(/‘test money’\. .*november 2026/);
+    expect(main(PRESS_PAGE)).toMatch(/say “test money”\. The first three are from November 2026.*The fourth is \/bank-check, December 2026/); expect(main(NL_PRESS_PAGE)).toMatch(/‘test money’\. De eerste drie zijn van november 2026.*De vierde is van december 2026/);
+  });
+  it("the picture of a refusal is /bank-check's: refused before anything was paid, small enough to open on a phone", () => {
+    const p = PRESS_PICTURES.find((x) => x.en.includes("refused"))!;
+    // Not a step of /try after the payment: that screen says "paid" beside "refused".
+    expect(p.file).toBe("docs/assets/press/refused-1440.webp");
+    const bytes = readFileSync(new URL(`../${p.file}`, import.meta.url));
+    expect(bytes.subarray(8, 12).toString("latin1")).toBe("WEBP"); expect(bytes.length).toBeLessThan(150_000);
   });
   it("/nl/pers is Dutch, has its own CSP and is in the sitemap; each names the other", () => {
     expect(NL_PRESS_PAGE).toContain('<html lang="nl"'); expect(NL_PRESS_PAGE).not.toMatch(/(href|src)="(?!https?:|#|\/|data:|mailto:)/); expect(NL_PRESS_CSP).toContain("default-src 'none'"); expect(SITEMAP_URLS).toContain(`${SITE_URL}/nl/pers`);
