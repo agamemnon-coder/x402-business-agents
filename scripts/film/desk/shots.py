@@ -3,7 +3,7 @@ TEALISH = (.42, .80, .92); LAMPCOL = (1, .87, .73)
 on_bill = lambda x, y: ((x - 105) / 100, (148.5 - y) / 100) # millimetres on a bill -> its own units
 def mug(loc):
     o = lathe("mug", [(.0, 0), (.0, .36), (.03, .40), (.90, .42), (.93, .41), (.93, .385), (.90, .375), (.10, .35), (.08, 0)], plain("mug", "#1b2932", .32, .4)); place(o, loc); d = lathe("tea", [(.74, .38), (.741, 0)], plain("tea", "#160b05", .05)); place(d, loc)
-    a = np.linspace(-1.25, 1.25, 30); place(tube("ear", np.stack([.36 + .30 * np.cos(a), np.zeros(30), .48 + .29 * np.sin(a)], -1), .045, o.data.materials[0]), loc, (0, 0, .5))
+    a = np.linspace(-1.48, 1.48, 30); place(tube("ear", np.stack([.36 + .30 * np.cos(a), np.zeros(30), .48 + .29 * np.sin(a)], -1), .045, o.data.materials[0]), loc, (0, 0, .5))
 
 def night(t=0, power=520, aim=(0, 0, 0), head=(-1.75, 1.05, 4.6), solid=True, moon=40, angle=80): world(k=.55); room(); lamp(aim=aim, power=power, head=head, solid=solid, col=LAMPCOL, angle=angle); area((7, 7.5, 7), (0, 0, .5), 5, moon * 9, TEALISH)
 
@@ -16,7 +16,7 @@ def s_open(t):
     desk(); night(t, power=1250, aim=(.25, -.45, .2), head=(-2.0, .75, 3.55), angle=104); messy((0, 0), 40, 11, PILE_TOP); evening(); camera(*OPEN(t), 35, (0, -.75, .7), 3.6)
 def s_macro(t):
     """Down on the paper, the light coming towards us over it: every fibre throws its own shadow. Behind it, the town."""
-    desk(); p = messy((0, 0), 30, 11, [(("big", 0, 0, 0), dict(wave=.010, curl=(1, 1, .22)))]); z = p.top[-1][4]; world(k=.3); room(); spot((-1.7, 1.0, z + .46), (.0, -.26, z), 40, 200, LAMPCOL, 1., .025); area((1.5, .5, z + .25), (.1, -.25, z), .5, 3, TEALISH)
+    desk(); p = messy((0, 0), 30, 11, [(("big", 0, 0, 0), dict(wave=.010, curl=(1, 1, .22)))]); z = p.top[-1][4]; world(k=.3); room(); spot((-1.7, 1.0, z + .46), (.0, -.26, z), 40, 320, LAMPCOL, 1., .025); area((1.5, .5, z + .25), (.1, -.25, z), .5, 3, TEALISH)
     k = t / 3; x = lerp(.10, -.06, k); camera((x, -.84, z + .30), (x * .5 - .01, -.215, z + .05), 35, (0, -.27, z), 6.5, -.03)
 def flying(k, c, rot, bend=(.2, .1, .05), n=(43, 61)):
     w, h = SIZE(k); X, Y = np.meshgrid(np.linspace(-.5, .5, n[0]), np.linspace(-.5, .5, n[1])); z = bend[0] * (X * 2) ** 2 + bend[1] * (Y * 2) ** 2 + bend[2] * X * Y * 4 + .012 * np.sin(X * 9 + bend[0] * 30) * np.sin(Y * 7); return place(sheet("fly", pm(k), w, h, z - z.mean(), n=n, thick=.003), c, rot)
