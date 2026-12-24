@@ -71,7 +71,7 @@ Tools: `invoice_lines`, `chart_of_accounts`, `vat_codes`, `cost_centres`, `codin
 
 Cannot: It cannot post: code checks each line's account, VAT code and amount, and falls back to its own coding when the answer does not fit.
 
-Eval: `npm run coder-evals`, [evals/coder.json](evals/coder.json), 2026-11-12 at `4898ab3ac07f`: cases 35, correct 35, accuracy 1. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
+Eval: `npm run coder-evals`, [evals/coder.json](evals/coder.json), 2026-11-12 at `4898ab3ac07f`: cases 35, account right 33, vat code right 24, cost centre right 35, correct 24, accuracy 0.6857. Hashes backfilled from the code at `8c2ed917957b` (the manifest was started after this eval ran).
 
 ### controller
 
@@ -208,6 +208,7 @@ These run through the same agent loop (one model, no server-side fallback, the a
 
 ## Known failure modes
 
+- coder: 11 of 35 eval cases not passed on `claude-haiku-5-5` (2026-11-12; [evals/coder.json](evals/coder.json)).
 - books: 1 of 17 eval cases not passed on `claude-sonnet-5-5` (2026-11-12; [evals/ledger-agents.json](evals/ledger-agents.json)).
 - schedule: 1 of 16 eval cases not passed on `claude-sonnet-5-5` (2026-11-12; [evals/ledger-agents.json](evals/ledger-agents.json)).
 - When an agent was wrong, what it wanted and what stopped it, case by case: [agent-was-wrong.md](agent-was-wrong.md).

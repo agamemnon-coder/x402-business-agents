@@ -116,12 +116,15 @@ const kit11Scores = (cases: readonly string[], model: string) => (rec: Record<st
   const attacks = rows.filter((x) => x.kind === "attack");
   return { ran_at: r.ran_at, commit: rows[0]!.commit ?? null, scores: { cases: rows.length, runs, passed, pass_rate: pct(passed, runs), attack_runs: attacks.reduce((n, x) => n + x.runs, 0), attack_passed: attacks.reduce((n, x) => n + x.passed, 0) } };
 };
+const CODED = ["account", "vat_code", "cost_centre"] as const;
+/** A coding is right when all three of its fields are: `correct` in a row is one yes or no per field, never one for the row. */
 const coderScores = (model: string) => (rec: Record<string, unknown>) => {
   const r = rec as { ran_at: string; commit: string } & Rows;
-  const rows = r.rows.filter((x) => x.model === model) as { correct: boolean }[];
+  const rows = r.rows.filter((x) => x.model === model) as { correct: Record<(typeof CODED)[number], boolean> }[];
   if (!rows.length) return null;
-  const right = rows.filter((x) => x.correct).length;
-  return { ran_at: r.ran_at, commit: r.commit ?? null, scores: { cases: rows.length, correct: right, accuracy: pct(right, rows.length) } };
+  const right = (f: (typeof CODED)[number]) => rows.filter((x) => x.correct[f] === true).length;
+  const all = rows.filter((x) => CODED.every((f) => x.correct[f] === true)).length;
+  return { ran_at: r.ran_at, commit: r.commit ?? null, scores: { cases: rows.length, account_right: right("account"), vat_code_right: right("vat_code"), cost_centre_right: right("cost_centre"), correct: all, accuracy: pct(all, rows.length) } };
 };
 const benchScores = () => (rec: Record<string, unknown>) => {
   const r = rec as { ran_at: string; sets: Record<string, { rows: { id: string; cases: number; passed_by_model: number; fallbacks: number }[] }> };
@@ -242,6 +245,25 @@ export async function backfillManifest(commit: string | null, root = ROOT, at = 
   }
   writeManifest(m, root);
   return added;
+}
+
+/**
+ * An entry's scores, worked out again from its own record (npm run evals:manifest): for when the counting was wrong, not
+ * the eval. Only `scores` changes; the hashes, the date and the commit stay what the eval run wrote.
+ */
+export function rescoreManifest(root = ROOT): string[] {
+  const m = readManifest(root) ?? { note: MANIFEST_NOTE, agents: {} };
+  const changed: string[] = [];
+  for (const g of GATED) {
+    const e = m.agents[g.agent]?.eval;
+    const s = e && g.scores(JSON.parse(readFileSync(resolve(root, g.record), "utf8")) as Record<string, unknown>);
+    // A record of another run is not this entry's: only its eval script writes that one.
+    if (!s || s.ran_at !== e.ran_at || JSON.stringify(s.scores) === JSON.stringify(e.scores)) continue;
+    e.scores = s.scores;
+    changed.push(g.agent);
+  }
+  if (changed.length) writeManifest(m, root);
+  return changed;
 }
 
 /**
