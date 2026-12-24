@@ -17,7 +17,7 @@ export const PART_WAIT_MS = 45_000;
 export const HINT_JS = String.raw`const PART_ASKED=new Set();
 const partHint=(id)=>{if(PART_ASKED.has(id))return;PART_ASKED.add(id);const l=document.createElement('link');l.rel='preload';l.as='script';l.href=PARTS.files[id][0];l.integrity=PARTS.files[id][1];l.crossOrigin='anonymous';document.head.append(l)};
 const partFor=(hash)=>{const p=String(hash||'').replace(/^#/,'').split('?')[0].split('/');return PARTS.views[p[2]&&PARTS.under[p[1]]?PARTS.under[p[1]]:PARTS.pages[p[1]||'overview']]||[]};
-partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session'))partFor(location.hash).forEach(partHint)}catch(e){}
+partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session')||/^#\/(start|platform)\b/.test(location.hash))partFor(location.hash).forEach(partHint)}catch(e){}
 `;
 
 export const LOADER_JS = String.raw`
