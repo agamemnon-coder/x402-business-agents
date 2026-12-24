@@ -28,10 +28,11 @@ Nor are one-time sign-in questions (`challenges`) before the purge: the job drop
 | no row and no file of it is left, but the four kinds of row kept on purpose | pass | 0 rows, 0 files |
 | the company under a legal hold is whole | pass | 122 rows, 87 files |
 | the company that stayed is whole | pass | 124 rows, 87 files |
-| its encrypted files put back, as from a backup: they do not open, their key is gone | pass | refused: FileUnopenable |
+| its encrypted files put back alone, without the database: they do not open, their key went with its rows | pass | refused: FileUnopenable |
 
 Not shown by this drill:
 
+- A restore of the whole database, possible up to 30 days back: it brings the documents and their keys back together, so they open again. The company must then be purged again.
 - That the daily job ran on the hosted service: its own log line (retention_run) shows that, on the day it is read.
 - Copies in a backup kept elsewhere: Purser deletes none there.
 - The tables in which the company that left had no row: that each of those is purged too is held by test/privacy-coverage.test.ts.
