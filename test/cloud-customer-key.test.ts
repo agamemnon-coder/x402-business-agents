@@ -3,7 +3,7 @@
 // Purser proves it can use it, seals the company's existing secrets under it (v3) and from then on refuses anything
 // under its own key for that company. Another company is untouched. A revoked key makes the company's secrets
 // unreadable and Purser says so, without failing anything else and without falling back. No network; made-up keys.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isEnvelope } from "../cloud/src/envelope.js";
 import { fieldAad, fieldKeyring, isSealed, openField, resealAll } from "../cloud/src/sealedFields.js";
 import { sealUnderDek } from "../cloud/src/tenantDek.js";
@@ -137,6 +137,32 @@ describe("no way back to Purser's key", () => {
     await expect(openField("alert_targets", t.id, row.id, platformSealed)).rejects.toThrow(CustomerKeyDowngrade);
     await expect(openField("alert_targets", t.id, row.id, "attacker@example.com")).rejects.toThrow(CustomerKeyDowngrade);
     expect(fieldAad("alert_targets", t.id, row.id)).toContain(t.id);
+  });
+
+  it("the daily job does not seal a plain value found after that under the company's key: it stays refused and is told", async () => {
+    await addTarget();
+    await setKey();
+    const row = await targetRow(t.id);
+    await c.env.sql.run("UPDATE alert_targets SET target = ? WHERE tenant_id = ? AND id = ?", ["attacker@example.com", t.id, row.id]);
+    expect(await resealAll(c.env.sql, c.clock.now)).toMatchObject({ customerKey: 0, unopenable: 1 });
+    const after = await targetRow(t.id);
+    expect(after.target).toBe("attacker@example.com");
+    await expect(openField("alert_targets", t.id, row.id, after.target)).rejects.toThrow(CustomerKeyDowngrade);
+    const events = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'sealed.downgrade_refused'", [t.id]);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.detail_json).not.toContain("attacker");
+  });
+
+  it("a plain row from before is sealed under the key when it is set, and named in the log", async () => {
+    await addTarget();
+    const row = await targetRow(t.id);
+    await c.env.sql.run("UPDATE alert_targets SET target = ? WHERE tenant_id = ? AND id = ?", [EMAIL, t.id, row.id]);
+    const lines: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((...a) => { lines.push(a.join(" ")); });
+    try { expect((await setKey()).json).toMatchObject({ state: "enforced", moved: 1, left: 0 }); } finally { warn.mockRestore(); }
+    expect(lines.filter((l) => l.includes("stored_field_plain"))).toHaveLength(1);
+    expect(lines.join("\n")).not.toContain(EMAIL);
+    expect(await openField("alert_targets", t.id, row.id, (await targetRow(t.id)).target)).toBe(EMAIL);
   });
 });
 

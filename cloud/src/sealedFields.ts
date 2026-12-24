@@ -303,10 +303,19 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
   const out = { moved: 0, left: 0, unopenable: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
+  // Once every value is under the company's key, nothing here writes a plain one: a plain value found later came from
+  // elsewhere. It is refused when read (openForTenant), so it is not sealed into an accepted one here either.
+  const enforced = !!(await sql.first<{ enforced_at: string | null }>("SELECT enforced_at FROM tenant_keys WHERE tenant_id = ? AND id = 'main'", [tenantId]))?.enforced_at;
   const noPlatform = async () => { throw new SealError("this company seals under its own key"); };
   const move = async (table: string, col: string, keyCol: "id" | "provider", key: string, v: string, purpose: SealPurpose, aad: string) => {
     let plain: string;
-    if (purpose === "fields" && !isSealed(v)) plain = v;
+    const wasPlain = purpose === "fields" && !isSealed(v);
+    if (wasPlain && enforced) {
+      out.unopenable++;
+      await reportUnopenable(sql, { table, column: col, tenantId, rowId: key, keyId: null, kind: "sealed.downgrade_refused", what: "a stored secret stands plain where only one under your own key may: it is not used; an owner sets it again" }, now);
+      return;
+    }
+    if (wasPlain) plain = v;
     else {
       try {
         if (!ring) throw new SealError("no platform key");
@@ -319,6 +328,7 @@ export async function moveToCustomerKey(sql: Sql, tenantId: string, now: Date = 
     }
     const sealed = await sealForTenant(tenantId, purpose, plain, aad, noPlatform);
     const changed = (await sql.run(`UPDATE ${table} SET ${col} = ? WHERE tenant_id = ? AND ${keyCol} = ? AND ${col} = ?`, [sealed, tenantId, key, v])).changes;
+    if (changed && wasPlain) plainSeen(table, tenantId, key, "sealed_now");
     if (changed) out.moved++;
     else out.left++;
   };
