@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+import { partOf, WeighedSequencer } from "./test/support/ciParts.js";
 import { fileTimeouts } from "./test/support/slowFiles.js";
 
 // The relay Worker's pages are baked in by npm run relay:pages (worker/src/pages.gen.ts, git-ignored). Without a build,
@@ -35,11 +36,16 @@ const sqlText = {
   },
 };
 
+// CI runs the suite in parts (test/support/ciParts.ts); unset, as on any other machine, it is the whole suite.
+const part = partOf(process.env.PURSER_TEST_PART);
+
 export default defineConfig({
   plugins: [pagesGen, sqlText],
   test: {
     // Agent worktrees live under .claude/worktrees inside the checkout; their copies of the tests are not this tree's.
-    exclude: [...configDefaults.exclude, ".claude/**"],
+    exclude: [...configDefaults.exclude, ".claude/**", ...part.exclude],
+    ...(part.include ? { include: part.include } : {}),
+    sequence: { sequencer: WeighedSequencer },
     // 0 external calls and no live key, whatever this machine holds (test/support/noNetwork.ts).
     // With an enrolment seal key, as the runner has one (test/support/sealKey.ts); with PURSER_CHECKPOINT_FIXTURE=on,
     // signed audit checkpoints are on for the whole suite (test/support/checkpointFixture.ts). With Purser Cloud's

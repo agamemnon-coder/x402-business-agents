@@ -41,6 +41,7 @@ jobs:
   key:
     name: key set?
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -68,6 +69,7 @@ jobs:
     # From main only: the pull request is opened against main.
     if: needs.key.outputs.present == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 180
     permissions:
       contents: write # push the branch redteam/weekly-<date> (never main: its ruleset requires a pull request)
@@ -101,7 +103,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      - run: npm ci --ignore-scripts # secrets in this job: no package runs code at install
       - name: The night red team (Claude Opus attacks, code judges; capped at budget_usd)
         env:
           KIT11_ANTHROPIC_API_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY }}
@@ -200,6 +202,7 @@ jobs:
     needs: generate
     if: ${{ always() && needs.generate.outputs.held == 'true' }}
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 10
     permissions:
       contents: read # the one-file checkout of scripts/sealed-findings.mjs

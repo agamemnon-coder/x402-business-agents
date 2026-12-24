@@ -40,7 +40,7 @@ describe("the change-ticket gate", () => {
     expect(wf).toContain("case \"$n\" in (*[!0-9]*|'') continue;; esac");
     expect(wf).not.toMatch(/run: [^\n]*\$\{\{ github\.event/);
     expect(wf).toMatch(/^permissions: \{\}$/m);
-    expect(wf).toContain("tsx@4.23.15 scripts/pr-change-ticket.ts check");
+    expect(wf).toContain("node scripts/pr-change-ticket.ts check");
   });
 });
 

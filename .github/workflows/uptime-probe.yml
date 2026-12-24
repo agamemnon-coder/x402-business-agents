@@ -24,6 +24,7 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-24.04
+    environment: { name: alerts, deployment: false } # where its secret belongs
     timeout-minutes: 10
     permissions:
       contents: read # check out the probe
@@ -55,7 +56,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          # No npm cache: this job holds secrets, and a cache is shared with jobs that run other code.
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Probe, keep the issue, tell the owner's channels on a change
         env:

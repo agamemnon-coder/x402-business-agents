@@ -45,6 +45,7 @@ jobs:
   key:
     name: key set?
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 5
     permissions: {}
     outputs:
@@ -72,6 +73,7 @@ jobs:
     # From main only: the pull request is opened against main.
     if: needs.key.outputs.present == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    environment: { name: claude, deployment: false } # where its secret belongs
     timeout-minutes: 45
     permissions:
       contents: write # push the branch agents/nightly-<date> (never main: its ruleset requires a pull request)
@@ -103,7 +105,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      - run: npm ci --ignore-scripts # secrets in this job: no package runs code at install
       - name: The night (live Claude agents, Purser's code, the stand-in bank; capped)
         id: night
         env:

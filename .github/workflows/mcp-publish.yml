@@ -23,7 +23,58 @@ concurrency:
   group: mcp-publish
   cancel-in-progress: false
 jobs:
+  # Before the registry is told: the run is on a release tag, the tag's commit is on main and every required check passed
+  # on it. The same checks as release.yml's and publish.yml's gates. They stop mistakes: GitHub runs this file as the tag
+  # has it, so who may make a version tag is decided in the repository's settings, not here.
+  gate:
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }} # the registry gets final versions only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # main's history and the tag
+      checks: read # the check runs of the tag's commit
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub only (the checkout, the check runs) and the Node download setup-node may make.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+      # Only a release tag's server.json: from release.yml (which runs on the tag), a release published by hand, or a run
+      # by hand started on the tag (gh workflow run mcp-publish.yml --ref <tag>).
+      - name: Started on the release tag
+        env:
+          CALLED_TAG: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$GITHUB_REF" | grep -Eq '^refs/tags/v[0-9]+[.][0-9]+[.][0-9]+$'; then echo "::error title=MCP Registry::this run is on $GITHUB_REF, not a release tag: start it on the tag"; exit 1; fi
+          if [ -n "$CALLED_TAG" ] && [ "$GITHUB_REF" != "refs/tags/$CALLED_TAG" ]; then echo "::error title=MCP Registry::asked for $CALLED_TAG on a run of $GITHUB_REF"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # main's history
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The tag's commit is on origin/main, and its required checks passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          commit="$(git rev-parse --verify "$GITHUB_REF^{commit}")"
+          if git merge-base --is-ancestor "$commit" origin/main; then on_main=true; else on_main=false; fi
+          gh api --paginate --slurp "repos/$REPO/commits/$commit/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+          TAG="$GITHUB_REF_NAME" ON_MAIN="$on_main" TAG_COMMIT="$commit" CHECK_RUNS_JSON="$RUNNER_TEMP/check-runs.json" node scripts/release-gate.ts | tee -a "$GITHUB_STEP_SUMMARY"
+
   publish:
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -49,8 +100,8 @@ jobs:
             registry.modelcontextprotocol.io:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # From release.yml: the tag it released; otherwise the event's own ref (the release's tag, or the branch run by hand).
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          # The release tag the gate checked: release.yml runs on it, and a run by hand must be started on it.
+          ref: ${{ github.ref }}
           persist-credentials: false
       - name: Check that server.json carries the package version
         run: |

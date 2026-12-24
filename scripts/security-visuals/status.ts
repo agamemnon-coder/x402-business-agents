@@ -46,7 +46,7 @@ export interface Layer {
 
 const PQ = "docs/security/post-quantum.md";
 
-export const AS_OF = "4 December 2026";
+export const AS_OF = "24 December 2026";
 
 /** The statements as written here. A statement about a layer Sentinel's registry holds (src/sentinel/visuals.ts
  * VISUAL_LINKS) is drawn with Sentinel's status, not this one: see LAYERS. */
@@ -100,10 +100,10 @@ const WRITTEN: Layer[] = [
     id: "code", n: 6, name: "Code transparency", role: "Prove what runs is what was reviewed", icon: "doc", zone: "outside",
     items: [
       { text: "Releases: Sigstore attestations and SLSA provenance", status: "live", source: { doc: PQ, quote: "Sigstore attestations and SLSA provenance" } },
-      { text: "SLH-DSA-SHA2-192s over SHA256SUMS: ready, no release signed yet", status: "integrated", source: { doc: PQ, anchor: "release-signature-slh-dsa", quote: "no release carries one yet" } },
+      { text: "SLH-DSA-SHA2-192s over SHA256SUMS: on releases from v2.0.0", status: "live", source: { doc: PQ, anchor: "release-signature-slh-dsa", quote: "v2.0.0 is the first release that carries one" } },
       { text: "Signed manifests of the code that is deployed", status: "integrated", source: { doc: "docs/security/code-transparency.md", anchor: "staged-until-the-key-exists", quote: "Until then no manifest can be signed" } },
     ],
-    crypto: [{ alg: "SLH-DSA-SHA2-192s", family: "hash", status: "integrated" }, { alg: "ECDSA P-256", family: "classical", status: "live" }],
+    crypto: [{ alg: "SLH-DSA-SHA2-192s", family: "hash", status: "live" }, { alg: "ECDSA P-256", family: "classical", status: "live" }],
   },
   {
     id: "rails", n: 7, name: "Bank rails", role: "Test money only: Airwallex sandbox, Alta testnet", icon: "bank", zone: "bank",

@@ -60,8 +60,9 @@ changes anything itself ([security/post-quantum.md](security/post-quantum.md#cry
 
 Three workflows, each with Anthropic's own action, `anthropics/claude-code-action`, pinned to one commit, the model
 `claude-opus-5-5` and no other, the repository secret `KIT11_ANTHROPIC_API_KEY`, no permissions at the top and the
-least each job needs, Harden-Runner as the first step, and credentials never kept by the checkout. Without the key
-each one says so in a notice and passes. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
+least each job needs, Harden-Runner as the first step, and credentials never kept by the checkout. Without the key,
+or when the model service refuses it, the review and the audit are red and say that nothing was reviewed. `@claude`
+says in a notice that it has no key; when the service refuses it, its run is red. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
 needs, read in its source at the pinned commit (Bun's release on GitHub, npm, Claude Code's installer and download,
 the Anthropic API, GitHub). Each sets `--permission-mode default` with an explicit list of tools: the action's own
 default is auto mode, where a safety review may pass a call that no rule allows; in default mode a call outside the
@@ -74,7 +75,7 @@ Claude model id in the workflows or the code that is not current.
 
 [`.github/workflows/claude-security-review.yml`](../.github/workflows/claude-security-review.yml) runs
 `anthropics/claude-code-action` on every pull request from this repository's own branches except Dependabot's
-(without the key it passes without running): Claude reads the diff in context with Purser's own
+(a change it could not review, for want of a key or because the service refused, is a red run that says so): Claude reads the diff in context with Purser's own
 [scan instructions](../.github/claude-security/scan-instructions.txt) (the money path first), applies the
 [false-positive rules](../.github/claude-security/false-positives.txt) itself, and says what it judges vulnerable in
 one comment on the pull request, replaced on each push.
@@ -179,7 +180,8 @@ reaches. Neither replaces the other.
   read; a red-team success is held back until fixed ([redteam/learning-loop.md](redteam/learning-loop.md)). The
   security review's comment on a pull request is the exception: it is on the pull request, as any reviewer's.
 - **The key is a repository secret.** `KIT11_ANTHROPIC_API_KEY`, the same key the weekly red team uses. If it is
-  missing, each job says so and passes.
+  missing, or the model service refuses it, the review and the audit are red and say that nothing was reviewed
+  (`scripts/ai-refused.ts`); the red team and the agents' runs say so and are skipped without a key, red when refused.
 - **People sign the money.** Above the limit only the CFO's passkey over the exact terms pays; no agent, tool or
   workflow can approve. People merge the code; `main`'s ruleset requires a pull request.
 - **A new workflow waits for main.** The Claude GitHub App checks that the workflow it runs is the one on the default
@@ -195,8 +197,8 @@ reaches. Neither replaces the other.
    do not need it.
 2. **The key:** the repository secret `KIT11_ANTHROPIC_API_KEY` is already set for the red team.
 3. **The sealing key:** the repository secret `AI_FINDINGS_KEY`, 32 random bytes in base64 (`openssl rand -base64 32 |
-   gh secret set AI_FINDINGS_KEY`). Until it is set, the weekly audit and the weekly red team say so and pass, and
-   nothing is spent.
+   gh secret set AI_FINDINGS_KEY`). Until it is set, the weekly audit is red and the weekly red team is skipped, each
+   saying so, and nothing is spent.
 4. **Code scanning** is on for the repository (it is: CodeQL, OSV-Scanner and Scorecard upload there).
 
 Each workflow is held by a test: [test/claude-mention.test.ts](../test/claude-mention.test.ts),

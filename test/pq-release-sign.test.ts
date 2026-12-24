@@ -159,7 +159,7 @@ type Step = { name?: string; run?: string; env?: Record<string, string>; "workin
 describe("release.yml's post-quantum signing step", () => {
   const text = readFileSync(join(ROOT, ".github/workflows/release.yml"), "utf8");
   const wf = parseYaml(text) as { jobs: Record<string, { env?: Record<string, string>; environment?: { name: string }; steps?: Step[] }> };
-  const steps = wf.jobs.release!.steps!;
+  const steps = wf.jobs.sign!.steps!;
   const i = steps.findIndex((s) => s.name?.startsWith("Post-quantum signature over SHA256SUMS"));
   const step = steps[i]!;
 
@@ -177,23 +177,26 @@ describe("release.yml's post-quantum signing step", () => {
     expect(step.run).not.toContain("${{");
     expect(step.run).not.toMatch(/set -x|echo[^\n]*\$\{?PQ_RELEASE_SIGNING_KEY|printenv/);
     expect(step.run).not.toMatch(/--secret-key-file/);
-    expect(wf.jobs.release!.environment).toEqual({ name: "release" });
+    expect(wf.jobs.sign!.environment).toEqual({ name: "release" });
+    expect(Object.entries(wf.jobs).filter(([, j]) => j.environment).map(([n]) => n)).toEqual(["sign"]);
   });
 
   it("skips with a notice (no failure) without the secret, and unsets it before anything else runs", () => {
     const run = step.run!;
     expect(run).toMatch(/if \[ -z "\$\{PQ_RELEASE_SIGNING_KEY:-\}" \]; then\n\s+echo "::notice title=Post-quantum signature::[^\n]*"\n\s+exit 0\nfi/);
-    expect(run).toContain(`node ../scripts/pq-release-sign.ts sign SHA256SUMS --expect-key ../${PUBLIC_KEY_PATH} > ${SIGNATURE_NAME}`);
-    const afterSign = run.slice(run.indexOf("pq-release-sign.ts sign"));
+    expect(run).toContain(`node scripts/release-sign.mjs sums dist/SHA256SUMS --expect-key ${PUBLIC_KEY_PATH} > signed/${SIGNATURE_NAME}`);
+    const afterSign = run.slice(run.indexOf("release-sign.mjs sums"));
     expect(afterSign.split("\n")[1]!.trim()).toBe("unset PQ_RELEASE_SIGNING_KEY");
-    expect(run).toContain(`pq-release-sign.ts verify SHA256SUMS ${SIGNATURE_NAME} --key ../${PUBLIC_KEY_PATH}`);
-    expect(step["working-directory"]).toBe("dist");
+    const check = wf.jobs["check-signatures"]!.steps!.map((s) => s.run ?? "").join("\n");
+    expect(check).toContain(`pq-release-sign.ts verify signed/SHA256SUMS signed/${SIGNATURE_NAME} --key ${PUBLIC_KEY_PATH}`);
   });
 
-  it("runs after SHA256SUMS is written and before the release is published with dist/*", () => {
-    const at = (prefix: string) => steps.findIndex((s) => (s.name ?? "").startsWith(prefix));
-    expect(at("SHA256SUMS")).toBeLessThan(i);
-    expect(i).toBeLessThan(at("Publish the GitHub release"));
-    expect(steps[at("Publish the GitHub release")]!.run).toContain("dist/*");
+  it("runs after SHA256SUMS is written, and the job that publishes dist/* waits for it", () => {
+    const at = steps.findIndex((s) => s.name === "SHA256SUMS");
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(i);
+    const rel = wf.jobs.release as { needs?: string[]; steps?: Step[] };
+    expect(rel.needs).toEqual(["gate", "build", "sign", "check-signatures"]);
+    expect(rel.steps!.find((s) => s.name === "Publish the GitHub release")!.run).toContain("dist/*");
   });
 });

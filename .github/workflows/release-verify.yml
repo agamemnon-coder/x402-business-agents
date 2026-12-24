@@ -167,7 +167,14 @@ jobs:
         run: |
           echo "node $(node --version), npm $(npm --version)"
           npm ci --ignore-scripts --no-audit --no-fund
-          npm sbom --sbom-format cyclonedx --omit dev > "$RUNNER_TEMP/rebuilt.sbom.cdx.json"
+          # Tags after 24 December 2026 list every runtime package (the tag's own script has `runtime`); earlier ones
+          # were made with --omit dev, which leaves some out, so they are rebuilt the way they were made.
+          if grep -q 'mode === "runtime"' scripts/sbom-reproducible.mjs 2>/dev/null; then
+            npm sbom --sbom-format cyclonedx > "$RUNNER_TEMP/full.sbom.cdx.json"
+            node "$RUNNER_TEMP/tools/sbom-reproducible.mjs" runtime "$RUNNER_TEMP/full.sbom.cdx.json" package-lock.json "$RUNNER_TEMP/rebuilt.sbom.cdx.json"
+          else
+            npm sbom --sbom-format cyclonedx --omit dev > "$RUNNER_TEMP/rebuilt.sbom.cdx.json"
+          fi
           node "$RUNNER_TEMP/tools/sbom-reproducible.mjs" compare \
             "$RUNNER_TEMP/published/x402-business-agents-$TAG.sbom.cdx.json" "$RUNNER_TEMP/rebuilt.sbom.cdx.json" | tee "$RUNNER_TEMP/sbom.log"
           echo "$TAG bill of materials: $(tail -1 "$RUNNER_TEMP/sbom.log")" >> "$GITHUB_STEP_SUMMARY"
