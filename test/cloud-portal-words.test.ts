@@ -19,7 +19,7 @@ import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 type Row = { at: string; b: string; s: string; bad: boolean };
 type Top = { open: { k: string; h?: string; p?: string; href?: string; at?: string }[]; sign: { h: string; p: string; on: boolean | null }[]; watch: { h: string; p: string; on: boolean | null; said?: string | null }[]; h: string; p: string };
 interface Page {
-  payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object): string; threadOf(i: object, x: null, o?: object): { steps: string[] }; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
+  payState(i: object, p: object | null, twin?: boolean, bank?: string | null, eng?: object): string; threadOf(i: object, x: object | null, o?: object): { steps: string[] }; happenedOf(i: object, evs: object[] | null, x: object | null): Row[]; whyOf(r: object): [string, string][]; moneyIn(s: string): string;
   homeCount(m: object, items: object[], stands?: Record<string, string>): { k: string | null; n: number; out: { id: string }[] }; wayRows(out: object[], at: object): { id: string }[]; fileRows(items: object[], at: object): { id: string }[]; securityTopOf(m: object, o: object): Top;
 }
 const page = (nl = false): Page => runInNewContext(
