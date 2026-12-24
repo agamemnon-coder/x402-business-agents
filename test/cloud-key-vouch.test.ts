@@ -3,7 +3,8 @@
 // not be able to make a second CFO for themselves: while another CFO holds an approval key past its cooling-off, only a
 // CFO's key confirms a new one; otherwise the owner who added or last invited the person does not confirm their key
 // while another owner can. A small company (one owner, one CFO) is never locked out: the owner may then confirm, the
-// key waits its 72 hours and everyone who holds an approval key is told.
+// key waits its 72 hours and everyone who holds an approval key is told. The same holds for a key on the CFO's own
+// account: while the CFO's key works, an owner who put a passkey of their own on it confirms nothing there.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend } from "../src/agentpass/passport.js";
@@ -16,6 +17,8 @@ import { addPerson, cloudAssertion, ORIGIN, RP, signIn, signInAssertion, stepUpH
 
 const HOUR = 3_600_000;
 const START = new Date("2026-11-10T09:00:00Z");
+// A company with an engine, some with a dozen signatures: more than the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); });
 afterAll(() => { vi.useRealTimers(); });
 
@@ -52,7 +55,13 @@ async function enrol(c: TestCloud, session: string, phone: FakeAuthenticator, ex
 }
 const cosign = (p: { pk: ReturnType<typeof softPasskey>; credential_id: string }): Extra => (ch) => ({ cosign: { credential_id: p.credential_id, assertion: cloudAssertion(p, ch) } });
 const endorse = (k: FakeAuthenticator): Extra => (ch) => ({ endorsement: k.sign({ challenge: ch, origin: ORIGIN, rpId: RP, counter: 1 + Math.floor(Date.now() / 1000) % 1_000_000_000 }) });
-const keysOf = async (w: World, person: string) => ((await w.c.req("GET", "/v1/engine", { key: w.t.key })).json.passkeys as { person: string }[]).filter((k) => k.person === person);
+const keysOf = async (w: World, person: string) => ((await w.c.req("GET", "/v1/engine", { key: w.t.key })).json.passkeys as { person: string; credential_id: string }[]).filter((k) => k.person === person);
+/** The owner, with a fresh passkey assertion. */
+async function ownerDoes(w: World, path: string) {
+  w.t.session = await signIn(w.c, "acme", w.t.ownerPasskey);
+  const r = await w.c.req("POST", path, { key: w.t.session, headers: await stepUpHeaders(w.c, w.t.session, w.t.ownerPasskey) });
+  expect(r.status, `${path}: ${JSON.stringify(r.json)}`).toBe(200);
+}
 const events = async (w: World, kind: string) => (await w.c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = ? ORDER BY rowid", [w.t.id, kind])).map((r) => JSON.parse(r.detail_json) as Record<string, string>);
 
 /** The company's real CFO, whose approval key the owner's own key vouched for, 73 hours ago. */
@@ -108,7 +117,7 @@ describe("one owner cannot make a second CFO for themselves", () => {
     } finally { w.c.close(); }
   });
 
-  it("no lock-out with one owner and one CFO: the owner confirms the first CFO's key and, when that CFO's phone is gone, the new one; it waits 72 hours and the CFO is told", async () => {
+  it("no lock-out with one owner and one CFO: the owner confirms the first CFO's key; when that CFO's phone is gone, the owner deactivates and reactivates them, and then confirms the new one", async () => {
     const w = await world();
     try {
       const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
@@ -118,11 +127,94 @@ describe("one owner cannot make a second CFO for themselves", () => {
       expect(first.json).toMatchObject({ how: "cosigned", cooling_until: expect.any(String) });
       later(w.c, 73);
       cfo.session = await signIn(w.c, "acme", cfo.passkey);
+      // The company cannot see that the phone is gone: the key on it still works, so the owner alone confirms nothing.
+      const no = await enrol(w.c, cfo.session, new FakeAuthenticator(), cosign(w.t.ownerPasskey));
+      expect(no.status, JSON.stringify(no.json)).toBe(403);
+      expect(no.json.error).toMatch(/lost.*deactivates.*reactivates/);
+      w.mails.length = 0;
+      for (const what of ["deactivate", "reactivate"]) await ownerDoes(w, `/v1/users/${cfo.id}/${what}`);
+      expect(w.mails.filter((m) => m.to === "carla@acme.test" && /was stopped/.test(m.text))).toHaveLength(1);
+      expect(await keysOf(w, cfo.id)).toEqual([]);
+      cfo.session = await signIn(w.c, "acme", cfo.passkey);
       w.mails.length = 0;
       const again = await enrol(w.c, cfo.session, new FakeAuthenticator(), cosign(w.t.ownerPasskey));
       expect(again.status, JSON.stringify(again.json)).toBe(200);
       expect(again.json).toMatchObject({ how: "cosigned", cooling_until: expect.any(String) });
       expect(w.mails.filter((m) => m.subject === "[Purser] An approval key was added").map((m) => m.to).sort()).toEqual(["carla@acme.test", "owner@acme.test"]);
+    } finally { w.c.close(); }
+  });
+
+  it("a passkey the owner puts on the CFO's own account gets no approval key there while the CFO's key works: not beside it, not in its place; the CFO's own key still confirms one", async () => {
+    const w = await world();
+    try {
+      const { cfo, key } = await realCfo(w);
+      const planted = await passkeyFor(w.c, w.t.session, cfo.id);
+      for (const add of [true, false]) {
+        for (const [how, extra] of [["the owner's co-signature", cosign(w.t.ownerPasskey)], ["the owner's approval key from before the CFO", endorse(w.ownerKey)]] as [string, Extra][]) {
+          const r = await enrol(w.c, planted.session, new FakeAuthenticator(), extra, add);
+          expect(r.status, `add ${add}, ${how}: ${JSON.stringify(r.json)}`).toBe(403);
+          expect(r.json).toMatchObject({ code: "endorsement_refused", error: expect.stringMatching(/a CFO's own approval key/) });
+        }
+      }
+      // Nor through a second owner they invited.
+      const second = await addPerson(w.c, "acme", w.t.session, "owner", "Second Owner");
+      expect((await enrol(w.c, planted.session, new FakeAuthenticator(), cosign(second.passkey), true)).status).toBe(403);
+      expect(await keysOf(w, cfo.id)).toEqual([expect.objectContaining({ credential_id: key.credentialId, cooling_until: null })]);
+
+      // The honest use: the CFO adds a second key, and then replaces the phone, each time with the key they hold.
+      cfo.session = await signIn(w.c, "acme", cfo.passkey);
+      const asked = await enrol(w.c, cfo.session, new FakeAuthenticator(), undefined, true);
+      expect(asked.json.endorse).toMatchObject({ needs: "cfo_key", keys: [key.credentialId] });
+      const safe = await enrol(w.c, cfo.session, new FakeAuthenticator(), endorse(key), true);
+      expect(safe.status, JSON.stringify(safe.json)).toBe(200);
+      expect(safe.json).toMatchObject({ how: "endorsed", cooling_until: expect.any(String) });
+      later(w.c, 0.01); // the phone's signature counter goes up with the clock (endorse)
+      const phone = await enrol(w.c, cfo.session, new FakeAuthenticator(), endorse(key));
+      expect(phone.status, JSON.stringify(phone.json)).toBe(200);
+    } finally { w.c.close(); }
+  });
+
+  it("a CFO stops a key on their own account that they did not make, while it waits; the owner's planted key is gone", async () => {
+    const w = await world();
+    try {
+      const cfo = await addPerson(w.c, "acme", w.t.session, "cfo", "Carla CFO");
+      const key = new FakeAuthenticator();
+      expect((await enrol(w.c, cfo.session, key, cosign(w.t.ownerPasskey))).status).toBe(200);
+      // Planted while the CFO's first key still waits, the one time the only owner may still confirm there.
+      later(w.c, 60);
+      w.t.session = await signIn(w.c, "acme", w.t.ownerPasskey);
+      const planted = await passkeyFor(w.c, w.t.session, cfo.id), theirs = new FakeAuthenticator();
+      expect((await enrol(w.c, planted.session, theirs, cosign(w.t.ownerPasskey), true)).status).toBe(200);
+      const stop = async () => { cfo.session = await signIn(w.c, "acme", cfo.passkey); return w.c.req("POST", `/v1/engine/passkeys/${theirs.credentialId}/revoke`, { key: cfo.session, headers: await stepUpHeaders(w.c, cfo.session, cfo.passkey) }); };
+      // Both keys still wait: neither stops the other.
+      expect((await stop()).status).toBe(409);
+      later(w.c, 13);
+      const r = await stop();
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.json).toMatchObject({ mode: "own", revoked: theirs.credentialId });
+      expect((await keysOf(w, cfo.id)).map((k) => k.credential_id)).toEqual([key.credentialId]);
+    } finally { w.c.close(); }
+  });
+
+  it("in a company of owners alone, the owner who invited another does not put a key on that one's account while their key works", async () => {
+    const w = await world();
+    try {
+      const second = await addPerson(w.c, "acme", w.t.session, "owner", "Second Owner");
+      const key = new FakeAuthenticator();
+      expect((await enrol(w.c, second.session, key, cosign(w.t.ownerPasskey))).status).toBe(200);
+      later(w.c, 73);
+      w.t.session = await signIn(w.c, "acme", w.t.ownerPasskey);
+      const planted = await passkeyFor(w.c, w.t.session, second.id);
+      for (const extra of [cosign(w.t.ownerPasskey), endorse(w.ownerKey)]) {
+        const no = await enrol(w.c, planted.session, new FakeAuthenticator(), extra, true);
+        expect(no.status, JSON.stringify(no.json)).toBe(403);
+        expect(no.json.error).toMatch(/own approval key/);
+      }
+      expect((await keysOf(w, second.id)).map((k) => k.credential_id)).toEqual([key.credentialId]);
+      second.session = await signIn(w.c, "acme", second.passkey);
+      expect((await enrol(w.c, second.session, new FakeAuthenticator(), endorse(key), true)).status).toBe(200);
+      // The owner nobody invited, whose own key the other owner confirms: as before.
+      expect((await enrol(w.c, w.t.session, new FakeAuthenticator(), cosign(second.passkey), true)).status).toBe(200);
     } finally { w.c.close(); }
   });
 

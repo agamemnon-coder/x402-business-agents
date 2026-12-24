@@ -861,7 +861,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (!out.ok) {
         if (out.code === "endorsement_required") {
           // Only a CFO's key confirms it: the page offers those keys, and no owner's co-signature.
-          const cfos = await vouchingCfos(c.db!, user, await keys());
+          const cfos = await vouchingCfos(c.db!, await keys());
           const theirs = cfos ? (await keys()).filter((k) => k.person !== null && cfos.has(k.person) && !k.cooling_until).map((k) => k.credential_id) : [];
           return json(409, { error: out.reason, code: out.code, endorse: cfos ? { ...out.endorse, keys: theirs, needs: "cfo_key" } : out.endorse });
         }
@@ -992,7 +992,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "approval_key.pq_recovery_cancelled", { person: user, recovery: id });
       return json(200, out);
     }) },
-    { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone, or a new one in its cooling-off that its person did not make) only while keeping another key past its cooling-off; one's own security key (the second key of high-risk payments) at any time. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
       if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop a key");
       // A fresh passkey assertion, always (a stolen session alone stops nobody's key).
@@ -1015,7 +1015,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // The veto stops that person's recovery too, while it can still be stopped (../recovery.ts).
       const recoveries = !own && key.person && c.env.sql ? await cancelRecoveriesOf(c.env.sql, { tenantId: c.caller!.tenantId, ownerId: key.person, by: user, now: c.now }) : [];
       await kit.tellOwners?.(c, own ? "approval_key.removed" : "approval_key.vetoed", { person: key.person, credential: key.credential_id.slice(0, 12), label: key.label, how: out.how,
-        reason: own ? "removed by its own person" : "stopped in its cooling-off", voided: out.voided.join(" ") || null, recoveries_cancelled: recoveries.join(" ") || null });
+        reason: own ? (key.cooling_until ? "stopped in its cooling-off by its own person" : "removed by its own person") : "stopped in its cooling-off", voided: out.voided.join(" ") || null, recoveries_cancelled: recoveries.join(" ") || null });
       return json(200, { revoked: key.credential_id, person: key.person, mode: own ? "own" : "veto", how: out.how, voided: out.voided, recoveries_cancelled: recoveries });
     }) },
     { method: "POST", path: "/v1/engine/policy/second-key", summary: "Propose the CFO's rule for high-risk payments (off by default): { changes: [{ key, to }] } of approval.second_key_eur (an amount or \"\"), approval.second_key_new_payee, approval.second_key_bank_changed, approval.second_key_new_country (on or off). Answers { proposal }, a policy change the CFO approves with Face ID (POST /v1/engine/proposals/{id}/approve); nothing changes before that.", need: "admin", run: on(async (c, e) => {

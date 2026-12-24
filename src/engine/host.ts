@@ -2348,8 +2348,9 @@ export class EngineHost {
   /**
    * 2 Dec (approver continuity): an approval key stops. `veto`: a key in its cooling-off (new, added or recovered),
    * stopped by another person, never by its own (the cloud checks that `by` is an owner, or an approver whose own key is
-   * active and not cooling off, after a fresh passkey check). `own`: its own person drops it (a lost phone), only while
-   * they keep another active key that is not cooling off, and never one still cooling off. Revoked (the label stays),
+   * active and not cooling off, after a fresh passkey check). `own`: its own person drops it (a lost phone; or, 24 Dec
+   * 2026, a key still cooling off that someone else put on their account), only while they keep another active key that
+   * is not cooling off: a sock puppet, whose only key cools off, decides nothing. Revoked (the label stays),
    * audited as passkey.revoked with who and why, and what it signed that has not run goes back (voidSignedBy).
    * 22 Dec 2026: a security key (the second key of high-risk payments) is removed by its own person only, at any time: it
    * approves nothing alone, and a lost one must stop at once.
@@ -2377,11 +2378,11 @@ export class EngineHost {
         if (person === a.by) return { ok: false as const, reason: "a key in its cooling-off is stopped by another owner or approver, never by its own person; nothing changed" };
       } else {
         if (person !== a.by) return { ok: false as const, reason: "only its own person removes an approval key this way; nothing changed" };
-        if (cooling) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it; nothing changed` };
         const trusted = this.keysOf(a.by).filter((k) => k.credential_id !== a.credential_id && !this.coolingOf(k.credential_id, now));
+        if (cooling && !trusted.length) return { ok: false as const, reason: `this key is in its cooling-off until ${cooling.until}: another owner or approver stops it, or you do once another key of yours is past its own; nothing changed` };
         if (!trusted.length) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
       }
-      const reason = a.mode === "veto" ? `stopped in its cooling-off by another person (${HOW_WORDS[how]})` : "removed by its own person, who keeps another active key";
+      const reason = a.mode === "veto" ? `stopped in its cooling-off by another person (${HOW_WORDS[how]})` : cooling ? "stopped in its cooling-off by its own person, who keeps another active key" : "removed by its own person, who keeps another active key";
       // The key and what it signed that has not run go together, in one transaction (voidSignedBy).
       const voided = db.transaction((): string[] => {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);

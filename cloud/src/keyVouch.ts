@@ -3,21 +3,28 @@
 //
 // One owner alone can add a person as CFO, invite them and sign in as them. So the owner who did that must not also be
 // the "second person" who confirms that account's approval key. The rule, in order:
-//   1. Another CFO holds an approval key past its cooling-off: only a CFO's own approval key confirms a new one (that
-//      CFO's, or the person's own older key). No owner does: not with a co-signature, not with an approval key from
-//      before the company had a CFO, and not through a second owner they invited.
-//   2. Otherwise an owner may (the first CFO's key; the only CFO, whose phone is gone), but not the one who added the
-//      person or whose invite they last accepted, while another active owner could.
-//   3. A company with one owner and one CFO is never locked out by this: rule 2 lets that owner confirm, the key waits
-//      its cooling-off, and everyone who holds an approval key is told by e-mail and named in the log (./ownerNotice.ts).
-// When the CFO of rule 1 is gone, an owner deactivates or erases them: their keys stop and they are told.
+//   1. A CFO holds an approval key past its cooling-off: only a CFO's own approval key confirms a new one. No owner does:
+//      not with a co-signature, not with an approval key from before the company had a CFO, and not through a second
+//      owner they invited. That holds for a new key on that CFO's own account too, also when they are the only CFO: an
+//      owner can start an enrolment there and put a passkey of their own on it, and would else sign as the CFO.
+//   2. Otherwise an owner may (the first CFO's key), but not the one who added the person or whose invite they last
+//      accepted, while another active owner could; and never that one while the person holds an approval key past its
+//      cooling-off (owners approve in a company without a CFO, and their accounts are no safer).
+//   3. Nobody is locked out by this. A company with one owner and one CFO: rule 2 lets that owner confirm the first
+//      key. When the CFO of rule 1 is gone, an owner deactivates or erases them; when the phone is lost, an owner
+//      deactivates and then reactivates them. Either way their keys stop, they are told (at the address on record, if
+//      there is one), and the next key falls under rule 2.
+// Every key confirmed so waits its cooling-off, and everyone who holds an approval key is told by e-mail and named in
+// the log (./ownerNotice.ts).
 
 import type { TenantDb } from "./tenant.js";
 
 /** An active approval key as the engine lists it (GET /v1/engine passkeys). */
 export interface VouchKey { credential_id: string; person: string | null; cooling_until: string | null; enrolled_at?: string }
 
-const CFO_KEY_ONLY = "this company has a CFO whose approval key works, so a new approval key is confirmed with a CFO's own approval key, not by an owner; if that CFO is gone, an owner deactivates or erases them first";
+/** At most 240 characters each: the engine keeps that much of a refusal (src/engine/host.ts keyGrant). */
+const CFO_KEY_ONLY = "this company has a CFO whose approval key works: only a CFO's own approval key confirms a new one, not an owner. If that CFO is gone, an owner deactivates them; if the phone is lost, an owner deactivates and then reactivates them first";
+const OWN_KEY_FIRST = "this person holds an approval key that works, so the owner who added or last invited them does not confirm another: they use their own approval key. If the phone is lost, an owner deactivates and then reactivates them first";
 const NOT_THE_INVITER = "the owner who added or last invited this person cannot also confirm their approval key while the company has another owner: ask the other owner";
 
 /** The people of these roles who have access: not erased, not deactivated. */
@@ -27,10 +34,10 @@ async function activePeople(db: TenantDb, role: "owner" | "cfo"): Promise<string
   return ids.filter((id) => !off.has(id));
 }
 
-/** The active CFOs who alone may confirm a key for `enrolling` (rule 1), or null while no other CFO holds a key that approves. */
-export async function vouchingCfos(db: TenantDb, enrolling: string, keys: readonly VouchKey[]): Promise<Set<string> | null> {
+/** The active CFOs who alone may confirm a new key (rule 1), or null while no CFO holds a key that approves. */
+export async function vouchingCfos(db: TenantDb, keys: readonly VouchKey[]): Promise<Set<string> | null> {
   const cfos = new Set(await activePeople(db, "cfo"));
-  return keys.some((k) => k.person !== null && k.person !== enrolling && !k.cooling_until && cfos.has(k.person)) ? cfos : null;
+  return keys.some((k) => k.person !== null && !k.cooling_until && cfos.has(k.person)) ? cfos : null;
 }
 
 /** Whether the owner who added this person (person.added, ./app.ts POST /v1/users) or sent the invite they last accepted is `owner`. */
@@ -49,11 +56,12 @@ async function broughtIn(db: TenantDb, person: string): Promise<Set<string>> {
  * signature is good is checked elsewhere (./engine/routes.ts cosigner, src/engine/host.ts keyGrant).
  */
 export async function vouchRefusal(db: TenantDb, a: { enrolling: string; voucher: string | null; with: "cosign" | "key"; keys: readonly VouchKey[] }): Promise<string | null> {
-  const cfos = await vouchingCfos(db, a.enrolling, a.keys);
+  const cfos = await vouchingCfos(db, a.keys);
   if (cfos) return a.with === "key" && a.voucher !== null && cfos.has(a.voucher) ? null : CFO_KEY_ONLY;
   if (a.voucher === null || a.voucher === a.enrolling) return null;
   const by = await broughtIn(db, a.enrolling);
   if (!by.has(a.voucher)) return null;
+  if (a.keys.some((k) => k.person === a.enrolling && !k.cooling_until)) return OWN_KEY_FIRST;
   const others = (await activePeople(db, "owner")).filter((o) => o !== a.enrolling && !by.has(o));
   // An owner who was added but never made a passkey confirms nothing: they do not count as the other owner.
   return others.length && (await db.count("credentials", { user_id: { in: others } })) > 0 ? NOT_THE_INVITER : null;

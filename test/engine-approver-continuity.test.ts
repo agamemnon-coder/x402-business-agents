@@ -187,19 +187,27 @@ describe("stopping an approval key", () => {
     expect(await w.host.revokeKey({ credential_id: dirk.credentialId, by: "u_carla", mode: "veto" })).toMatchObject({ ok: false });
   });
 
-  it("by its own person (a lost phone), only while they keep another trusted key; never their last one, never one cooling off", async () => {
+  it("by its own person (a lost phone), only while they keep another trusted key; never their last one; one still cooling off too", async () => {
     const w = world();
     const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), fresh = new FakeAuthenticator();
     await enrol(w, phone, CARLA);
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/last approval key/) as string });
     await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
+    // One still cooling off that they did not want (24 Dec 2026): stopped, while the trusted ones stay.
+    const planted = new FakeAuthenticator();
+    await enrol(w, planted, CARLA, { add: true, by: phone });
+    expect(await w.host.revokeKey({ credential_id: planted.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false });
+    expect(await w.host.revokeKey({ credential_id: planted.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
     await enrol(w, fresh, CARLA, { add: true, by: phone });
-    expect(await w.host.revokeKey({ credential_id: fresh.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/cooling-off/) as string });
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false });
     expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
     expect([phone, safe, fresh].map((k) => keyStatus(w.db, k.credentialId))).toEqual(["REVOKED", "ACTIVE", "ACTIVE"]);
     // Her one trusted key left (the other still cools off) is not dropped.
     expect(await w.host.revokeKey({ credential_id: safe.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/last approval key/) as string });
+    // And a key cooling off is not stopped by its own person when it is all they have (a sock puppet decides nothing).
+    const dirk = new FakeAuthenticator();
+    await enrol(w, dirk, DIRK, { cosigned: "u_carla" });
+    expect(await w.host.revokeKey({ credential_id: dirk.credentialId, by: "u_dirk", mode: "own" })).toMatchObject({ ok: false, reason: expect.stringMatching(/cooling-off/) as string });
   });
 });
 
