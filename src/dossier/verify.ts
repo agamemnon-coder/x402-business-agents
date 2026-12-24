@@ -11,15 +11,20 @@
 // checkChainLinks). What a valid dossier proves and what it does not: DOSSIER_MEANS.
 
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { isIntent, keyIdOf, normalisePublicKey, signatureValid, splitTrusted, type Checkpoint } from "../audit/checkpoint.js";
+import { isIntent, keyIdOf, normalisePublicKey, signatureFailure, splitTrusted, type Checkpoint } from "../audit/checkpoint.js";
 import { verifyAuditRowsFrom, type AuditRowStored } from "../audit/log.js";
+import { levelOfScheme, pqAvailable, PQ_LIBRARY } from "../audit/pq.js";
 import { canonicalTerms, verifyReceipt, type ReceiptCheck } from "../try/receipt.js";
 import { createHash } from "node:crypto";
 import { DOSSIER_FORMAT, paymentOfTerms, type PaymentDossier } from "./dossier.js";
 import { checkCompanySignature } from "./signature.js";
 
 /** not_tied: the check found no fault, but it does not show that the dossier is the company's either. */
-export interface DossierCheck extends ReceiptCheck { not_tied?: true }
+export interface DossierCheck extends ReceiptCheck {
+  not_tied?: true;
+  /** Not checked for want of a library here: a fault of this computer, not of the paper. */
+  unchecked?: true;
+}
 export type DossierVerdict = "valid" | "not_tied" | "not_valid";
 export interface DossierResult { ok: boolean; verdict: DossierVerdict; checks: DossierCheck[] }
 
@@ -33,6 +38,9 @@ export function closingWords(r: DossierResult, file: string): string {
   if (r.verdict === "valid") return `VALID: ${file}\n${DOSSIER_MEANS.join("\n")}`;
   const open = `${file} (${r.checks.filter((c) => !c.ok).map((c) => c.check).join(", ")})`;
   if (r.verdict === "not_valid") return `NOT VALID: ${open}`;
+  if (r.checks.some((c) => c.unchecked)) {
+    return `NOT FULLY CHECKED: ${open}\nThe post-quantum (ML-DSA) half of a signature was not checked here, so this is not a verdict on the paper. Install ${PQ_LIBRARY} (npm ci) and run the check again.`;
+  }
   return r.checks.some((c) => c.check === "company signature" && c.ok)
     ? `CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG: ${open}\nThe company's key signed this paper, but it holds no signed checkpoint of the company's audit log. Ask the company for the dossier again.`
     : `CONSISTENT, NOT TIED TO THE COMPANY: ${open}\nThe dossier agrees with itself, and that is all: anyone can make such a paper about a payment that never was. Do not take it as the company's word. Ask the company for its audit checkpoint key (never take it from the file) and for a dossier signed with it.`;
@@ -86,7 +94,8 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
   const approval = D.approvals.find((a) => a.decision === "APPROVED");
   if (n === 0) add("signatures", D.approvals.every((a) => a.method !== "passkey"), D.approvals.some((a) => a.method === "passkey") ? "a passkey approval without its signed assertion"
     : `no passkey signature in this dossier (${approval ? (approval.method === "policy" ? "approved by the CFO's policy" : `the approval on record was made by ${approval.method}, which signs nothing`) : D.approvals.length ? "the payment was rejected" : "not approved yet"})`);
-  // Whether the approval stands, as the execution guard judged it when the dossier was made (signature.verifies). Someone
+  // Whether the approval stands, as Purser judged it when the dossier was made (signature.verifies: the execution
+  // guard's check, a payment that has begun by the rules it was approved under). Someone
   // who can write the ledger's file can add an approval row and its audit row, and the company's key then signs what its
   // ledger says (found 24 Dec 2026). So an approval that does not stand, or a payment carried on without one, is never ok.
   const carriedOn = NEEDS_APPROVAL.has(D.payment.status);
@@ -124,6 +133,7 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
   const cp = D.audit.checkpoint;
   const s = checkCompanySignature(D, isObj(cp) ? cp : null);
   if (s.state === "bad") add("company signature", false, s.detail);
+  else if (s.state === "unchecked") checks.push({ check: "company signature", ok: false, detail: s.detail, not_tied: true, unchecked: true });
   else if (s.state !== "good") untied("company signature", s.detail);
   else if (!pinned) untied("company signature", `${s.detail}, but whose key that is, is not checked: pass --trust with the key the company gave you`);
   else {
@@ -137,8 +147,10 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
   if (!isObj(cp)) { untied("checkpoint", "no signed checkpoint in this dossier: its rows rest on their own hashes alone"); return done(); }
   // The checkpoint exactly as it was signed: without what the dossier added beside it.
   const { signature_valid: _s, covers_rows: _c, matches_ledger: matches, ...signed } = cp;
+  // Without the ML-DSA library here a hybrid one is held to its Ed25519 half, and the check stays open.
+  const halfOnly = levelOfScheme(cp.sig_scheme) !== null && !pqAvailable();
   let sig: boolean;
-  try { sig = !isIntent(signed as Checkpoint) && signatureValid(signed as Checkpoint); } catch { sig = false; }
+  try { sig = !isIntent(signed as Checkpoint) && signatureFailure(signed as Checkpoint, halfOnly) === null; } catch { sig = false; }
   const chain = D.audit.chain;
   const maxSeq = rows.at(-1)?.seq ?? 0;
   const run = rows.length > 0 && rows.every((r, i) => i === 0 || r.seq === rows[i - 1]!.seq + 1) && maxSeq === cp.entries;
@@ -150,6 +162,7 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
   const named = `checkpoint ${cp.n} (rows 1 to ${cp.entries}, head ${String(cp.head).slice(0, 16)}…)`;
   if (fault) add("checkpoint", false, fault);
   else if (!pinned) untied("checkpoint", `${named} is signed by key ${cp.key_id}, which is not pinned: pass --trust`);
+  else if (halfOnly) checks.push({ check: "checkpoint", ok: false, detail: `${named}: its Ed25519 half verifies, but its ML-DSA half was NOT checked: ${PQ_LIBRARY} is not installed here`, not_tied: true, unchecked: true });
   else if (run) add("checkpoint", true, `${named} is genuine (trusted key ${cp.key_id}), and the listed rows run unbroken to it`);
   else if (vouched) add("checkpoint", true, `${named} is genuine (trusted key ${cp.key_id}); the rows listed are this payment's only${maxSeq > cp.entries ? `, row ${maxSeq} written after that checkpoint` : ""}, and the company's signature on this dossier vouches for them`);
   else untied("checkpoint", `${named} is genuine (trusted key ${cp.key_id}), but these rows are not shown to be under it: it can be copied beside any rows`);
