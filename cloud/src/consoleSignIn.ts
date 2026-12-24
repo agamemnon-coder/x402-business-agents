@@ -148,9 +148,9 @@ const keyOf=(v)=>{const s=String(v||'').trim(),m=/[#?&]k=(pck_[A-Za-z0-9_-]{10,2
 // The key typed on the log-in page, on its way to the start page: in memory only, taken once.
 let keyIn='';
 /** The field for a pilot key, on the log-in card: the start page checks it. */
-function pilotKeyField(status){const k=el('input','field');k.id='pilot-key';k.type='password';k.autocomplete='off';k.placeholder='pck_…';k.spellcheck=false;const l=el('label','',si('pkey'));l.htmlFor='pilot-key';
-  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v)){status.replaceChildren(note(si('pkey_bad'),'bad'));k.focus();return}keyIn=v;k.value='';go('#/start')};
-  k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};return el('div','si-key',[l,k,b])}
+function pilotKeyField(){const said=el('div','si-st');said.setAttribute('role','status');const k=el('input','field');k.id='pilot-key';k.type='password';k.autocomplete='off';k.placeholder='pck_…';k.spellcheck=false;const l=el('label','',si('pkey'));l.htmlFor='pilot-key';
+  const b=btn(si('pkey_go'),'big');b.id='pilot-key-go';b.onclick=()=>{const v=keyOf(k.value);if(!/^pck_[A-Za-z0-9_-]{10,200}$/.test(v))return fieldBad(k,said,si('pkey_bad'));keyIn=v;k.value='';go('#/start')};
+  k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};return el('div','si-key',[l,k,b,said])}
 // Signing up: an account at one of the three fills in the pilot form on the site; its Send stays the person's own press.
 function signUpView(){
   siKeep=null;title(si('su_h'));
@@ -167,11 +167,11 @@ function signInView(){
   // The company's address, for a passkey that does not say its company by itself.
   const slug=el('input','field');slug.id='slug';slug.autocomplete='organization';slug.placeholder='your-company';slug.spellcheck=false;
   try{slug.value=localStorage.getItem('purser.cloud.slug')||''}catch(e){}
-  const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big');sb.id='slug-go';
-  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}siPasskey(sb,status,s)};
+  const sl=el('label','',si('slug'));sl.htmlFor='slug';const sb=btn(si('slug_go'),'big');sb.id='slug-go';const ss=el('div','si-st');ss.setAttribute('role','status');
+  sb.onclick=()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s))return fieldBad(slug,ss,t('cs.slug_rule'));siPasskey(sb,ss,s)};
   slug.onkeydown=(e)=>{if(e.key==='Enter')sb.click()};
-  const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb]),CFG.guest?guestButton():null,lostPasskey()])]);
-  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(status),
+  const more=el('details','lost',[el('summary','',si('more')),el('div','si-more',[el('div','si-key',[sl,slug,sb,ss]),CFG.guest?guestButton():null,lostPasskey()])]);
+  siCard([el('h1','',si('h')),...idps,idps.length?el('div','or',si('or')):null,pk,status,el('div','or',si('or')),pilotKeyField(),
     el('p','si-new',[si('new_q')+' ',siLink(si('sign_up'),'#/sign-up'),...(CFG.trial?[' · ',siLink(si('new_a'),TRY_OWN)]:[])]),more]);
   if(notice){status.append(note(notice,'bad'));notice=null}
   if(!hasPasskeys()){pk.disabled=true;sb.disabled=true;status.append(note(t('cs.no_passkeys'),'bad'))}

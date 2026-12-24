@@ -11,6 +11,7 @@ import { ASK_BUTTON_JS } from "./ask/page.js";
 import { SIGNIN_JS } from "./consoleSignIn.js";
 import { TODAY_JS } from "./consoleToday.js";
 import { NEWS_CSS, NEWS_JS } from "./consoleNews.js";
+import { PLACE_JS } from "./consolePlace.js";
 import { SECURITY_TOP_JS } from "./consoleSecurity.js";
 import { SEAL_CSS, SEAL_JS } from "../../src/ui/seal.js";
 import { NOTE_JS } from "./consoleNote.js";
@@ -522,7 +523,7 @@ const BODY = `
 <div class="sandboxbar" id="sandboxbar" role="note" hidden><p data-t="cs.sandbox.bar">${tr("en", "cs.sandbox.bar")}</p></div>
 <div class="stopbar" id="stopbar" role="status" hidden><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div>
 <div class="stopbar frzbar" id="frzbar" role="status" hidden><p>${svg("octagon-x", 16)}<span></span></p></div>
-<div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
+<div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view"></div></main>
 <footer class="cfoot">
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 </footer>
@@ -566,7 +567,8 @@ const view=()=>$('#view');
 // Which opening of a page this is (route() counts them). A page that waited for its reads asks live() before it draws:
 // another page may have been opened meanwhile, and a slow one is never drawn over it (22 Dec 2026).
 let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
-const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
+// The page is no live region as a whole (every page would be read out from top to bottom): what went wrong says so itself.
+const note=(text,tone)=>{const n=el('p','note-'+(tone||'info'),text);if(tone==='bad')n.setAttribute('role','alert');return n};
 // 11 Dec 2026 (X-591-101, empty and error states): one shape for "nothing here yet" and "this did not load": an icon, a
 // title, one line, and the way on (a button or a link). Kept the class "empty" so the views' own checks still find it.
 const stateBox=(kind,icon,title,sub,actions)=>el('div','empty state '+kind,[el('span','st-i',[ic(icon)]),el('b','',title),el('span','st-s',sub),actions&&actions.length?el('div','st-a',actions):null]);
@@ -786,11 +788,12 @@ function startView(q){
     k.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
     // 23 Dec 2026: the key alone says which company it is for (GET /v1/me); a whole start link pasted here works too.
     b.onclick=async()=>{key=keyOf(k.value);
-      if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
-      if(!/^pck_/.test(key)){status.replaceChildren(note(t('cs.starter_bad'),'bad'));return}
-      let got;try{got=await api('/v1/me',{token:key})}catch(e){status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'));return}
-      info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
-      if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
+      const bad=(words)=>fieldBad(k,status,words);
+      if(!key)return bad(t('cs.starter_missing'));
+      if(!/^pck_/.test(key))return bad(t('cs.starter_bad'));
+      let got;try{got=await api('/v1/me',{token:key})}catch(e){return bad(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e))}
+      info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c))return bad(t('cs.other_company_key'));
+      if(!info.user)return bad(t('cs.not_owner_key'));
       // A pilot key opens the company at once (23 Dec 2026, the owner: "first just get into the sandbox after putting in the key").
       if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();
         try{await lookAround(key,info,pass,box)}catch(e){b.disabled=false;box.classList.remove('opening');pass.stage(1);status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'))}return}
@@ -2203,7 +2206,7 @@ async function settingsView(q){
   const langCoMsg=el('div','');langCoMsg.setAttribute('role','status');const langMeMsg=el('div','');langMeMsg.setAttribute('role','status');
   let langCo=null,langMe=null;
   if(owner){const c=langSel(langNames,m.tenant.language||'nl','set-lang-co');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langCoMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langCoMsg.replaceChildren(note(e.message,'bad'))}};langCo=settingsRow(t('cs.language_company'),t('cs.set.lang_company_d'),c,{for:c.id,id:'company-language'})}
-  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id,id:'my-language'})}
+  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||L.lang)}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id,id:'my-language'})}
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
@@ -2376,6 +2379,8 @@ async function connectionsView(q,one){const onPage=running();
     if(!onPage())return;view().replaceChildren(back,card);
     try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
     if(card.hidden){card.hidden=false;card.replaceChildren(el('h2','',t('cs.nav.connections')),note(t('cs.cx.here.not_available')))}
+    // The form is the page here: its title is the page's heading.
+    const h=card.querySelector('h2');if(h)h.setAttribute('aria-level','1');
     return;
   }
   const cat=await api('/v1/connections');await connState().catch((e)=>{if(e instanceof Expired)throw e});
@@ -2693,13 +2698,14 @@ function sessionTick(){
 }
 $('#demo-out').onclick=(e)=>{e.preventDefault();$('#out').click()};
 $('#out').onclick=async()=>{workStop();sessBarOff();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();dropPage();S=null;ME=null;go('#/sign-in')};
-window.addEventListener('hashchange',route);
+placeWatch();
+window.addEventListener('hashchange',arrive);
 // The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
 // engine, sign-in, the passkey ceremony) never meets its cache.
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 setInterval(()=>{if(S&&S.exp<=Date.now())endSession();else shell()},30000);
 setInterval(sessionTick,1000);
-route();
+arrive();
 `;
 
 /**
@@ -2953,7 +2959,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + PLACE_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

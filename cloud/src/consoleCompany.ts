@@ -26,7 +26,7 @@ export const CO_WORDS = {
     switch: "Switch company", this_company: "This company", open_page: "Company page", other_companies: "Signed in before on this browser",
     sign_in_to: "Sign in to this one", demo_company: "Demo company", demo_sub: "Made-up data, read only", open_demo: "Open the demo company",
     sign_in_co: "Sign in to your company", sign_in_sub: "With its address and your passkey",
-    add_company: "Set up a new company", add_sub: "With the starter key Purser gives you", signs_out: "Switching signs you out of {name}: a session is one company's.",
+    add_company: "Set up a new company", add_sub: "With the pilot key Purser gives you", signs_out: "Switching signs you out of {name}: a session is one company's.",
     // The Company page
     co_h: "Company", co_lede: "{name} at a glance: its profile, money, limits and connections, from its own records.",
     k_cash: "Net cash flow, cumulative", k_open: "Open payables", k_wait: "Invoices waiting for the CFO", k_agents: "Agents at work",
@@ -65,7 +65,7 @@ export const CO_WORDS = {
     switch: "Ander bedrijf", this_company: "Dit bedrijf", open_page: "Bedrijfspagina", other_companies: "Eerder aangemeld in deze browser",
     sign_in_to: "Inloggen bij deze", demo_company: "Demobedrijf", demo_sub: "Verzonnen gegevens, alleen lezen", open_demo: "Open het demobedrijf",
     sign_in_co: "Inloggen bij je bedrijf", sign_in_sub: "Met de bedrijfscode en je passkey",
-    add_company: "Een nieuw bedrijf instellen", add_sub: "Met de startsleutel die Purser je geeft", signs_out: "Wisselen meldt je af bij {name}: een sessie hoort bij één bedrijf.",
+    add_company: "Een nieuw bedrijf instellen", add_sub: "Met de pilotsleutel die Purser je geeft", signs_out: "Wisselen meldt je af bij {name}: een sessie hoort bij één bedrijf.",
     co_h: "Bedrijf", co_lede: "{name} in één oogopslag: profiel, geld, limieten en koppelingen, uit de eigen gegevens.",
     k_cash: "Netto kasstroom, cumulatief", k_open: "Openstaand te betalen", k_wait: "Facturen voor de CFO", k_agents: "Agents aan het werk",
     n_inv: "{n} facturen", n_inv_1: "1 factuur",
