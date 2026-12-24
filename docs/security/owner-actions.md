@@ -319,11 +319,12 @@ Built and tested; each needs a secret only the owner sets, and each fails visibl
    `https://kit11.max-31b.workers.dev/status/uptime.json`: `alerting.ok` and `log_shipping.ok` true.
 4. **Off-site backups.** Make the recipient key pair outside the repository (`npm run export-sealed -- keygen --out
    <dir>`), keep `<name>.key` offline, and set the GitHub secrets `PURSER_BACKUP_RECIPIENT` (the `.pub` file's text),
-   `PURSER_BACKUP_DEST` (an https base that takes PUT and GET, in another account than Cloudflare's) with
+   `PURSER_BACKUP_DEST` (an https base that takes PUT, GET and DELETE, in another account than Cloudflare's) with
    `PURSER_BACKUP_DEST_TOKEN`, `CLOUDFLARE_API_TOKEN` (D1 access) and `CLOUDFLARE_ACCOUNT_ID`; its host in the
    repository variable `PURSER_BACKUP_EGRESS`; and the backup-signing key (`npm run backup:offsite -- signing-keygen --out <dir>`):
    its seed as the secret `PURSER_BACKUP_SIGNING_KEY`, its `.pub.json` pinned where restores run (`PURSER_BACKUP_SIGNER_PUB`). On the runner, schedule `npm run backup:offsite -- ledger --to <name>.pub`
-   nightly with the same `PURSER_BACKUP_DEST`.
+   nightly with the same `PURSER_BACKUP_DEST`. A copy is deleted after 90 days (`PURSER_BACKUP_KEEP_DAYS` on the runner),
+   if the store lets it; set an expiry rule on the store too.
 5. **Drills.** Once: `npm run cloud:time-travel -- drill --database purser-drill --record <file>` on a scratch D1
    database (`npx wrangler d1 create purser-drill --location weur` from `worker/`); then quarterly a restore of the
    latest real backup with `npm run backup:offsite -- restore`, its result committed under `docs/evidence/`.

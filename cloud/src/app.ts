@@ -2681,7 +2681,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (idemKey !== null) {
       const text = await readCapped(req, 1_000_000);
       ctx.req = new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) });
-      return withSessionLeft(await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx)), ctx.caller, now);
+      return withSessionLeft(await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf({ tenantId: ctx.caller!.tenantId, secret: env.sessionSecret, ...(env.sessionSecretPrevious ? { previous: env.sessionSecretPrevious } : {}) }, req.method, url.pathname, text), now }, () => hit.r.run(ctx)), ctx.caller, now);
     }
     return withSessionLeft(await hit.r.run(ctx), ctx.caller, now);
   } catch (e) {

@@ -81,7 +81,7 @@ verified payee change's own sentence (`payee.change_verified`, also in the terms
   passkey signs, in hash-chained audit rows. Only the person's account becomes a pseudonym.
 - **Backups**: D1 Time Travel and the engines' point-in-time recovery keep copies up to 30 days, used only to restore
   after an outage; what was erased is gone from them after that. Once the nightly job is switched on there is also a sealed
-  off-site copy. Purser's code never deletes it, and it has no fixed end yet
+  off-site copy. The job that makes it deletes it after 90 days, if the store lets it
   ([retention.md](retention.md#rules-per-category)): tell the person so.
 - **The security log**: kept a year, the network address cut short, for the security of the service (Art. 17(1)(c)
   and (3)(e)). **Counsel: open**: whether the year holds against an erasure request in every case.

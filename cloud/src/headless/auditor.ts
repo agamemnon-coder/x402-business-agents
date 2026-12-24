@@ -12,6 +12,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { askCanonical, type AskKind } from "../../../src/headless/terms.js";
+import { IBAN_LENGTHS, ibanValid } from "../../../src/lib/iban.js";
 import { accountsMasked } from "../../../src/lib/personalData.js";
 import { type Caller, withinRate } from "../auth.js";
 import type { Sql } from "../store.js";
@@ -29,7 +30,22 @@ const AUDIT_OPENINGS_PER_HOUR = 60;
  * in small letters. Anything shaped like one goes, a word after it too: the file has the terms whole, for the SHA-256.
  */
 const IBAN_IN_TERMS = /(?<![A-Z0-9])(?:IBAN)?[A-Z]{2}\d{2}(?:[\s.\-/]?[A-Z0-9]){10,30}(?![A-Z0-9])/gi;
-const masked = (v: unknown): unknown => typeof v === "string" ? accountsMasked(v).replace(IBAN_IN_TERMS, (m) => `…${m.replace(/[^A-Z0-9]/gi, "").slice(-4)}`)
+/** An IBAN that passes its check, also stuck to a word before or after it; a hash (forty hex digits or more) is left whole. */
+function stuckMasked(s: string): string {
+  let out = "", from = 0;
+  const hashes = [...s.matchAll(/[0-9a-f]{40,}/gi)].map((m) => [m.index, m.index + m[0].length] as const);
+  for (const m of s.matchAll(/(?=([A-Z]{2})\d{2})/gi)) {
+    const at = m.index, need = IBAN_LENGTHS[m[1]!.toUpperCase()];
+    if (!need || at < from || hashes.some(([a, b]) => at >= a && at < b)) continue;
+    const text = new RegExp(`^[A-Z0-9](?:[\\s.\\-/]?[A-Z0-9]){${need - 1}}`, "i").exec(s.slice(at, at + 2 * need))?.[0];
+    const iban = text?.replace(/[^A-Z0-9]/gi, "");
+    if (!text || !iban || !ibanValid(iban)) continue;
+    out += `${s.slice(from, at)}…${iban.slice(-4)}`;
+    from = at + text.length;
+  }
+  return out + s.slice(from);
+}
+const masked = (v: unknown): unknown => typeof v === "string" ? accountsMasked(stuckMasked(v)).replace(IBAN_IN_TERMS, (m) => `…${m.replace(/[^A-Z0-9]/gi, "").slice(-4)}`)
   : Array.isArray(v) ? v.map(masked) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, masked(x)])) : v;
 /** Over the values, not the JSON text: there a line break is a backslash and an "n", and an IBAN after it looks like part of a word. */
 const onScreen = (terms: string) => JSON.stringify(masked(JSON.parse(terms)));

@@ -117,7 +117,7 @@ log a year, sessions a day past expiry, exports a day: [docs/privacy/retention.m
 
 When a person or a company is erased, the live database and files lose it at once. Copies made before the erasure
 survive only in backups ([backup-and-restore](../ops/backup-and-restore.md)): D1 Time Travel keeps up to 30 days. Once the
-nightly backup job is switched on there is also a sealed off-site copy. Purser's code never deletes it: it ends only by an
-expiry rule on the store that the owner picks, and none is recorded yet. They are never restored into the live service except to recover from a
+nightly backup job is switched on there is also a sealed off-site copy. The job that makes it deletes it after 90 days, if the store lets it;
+the store is not picked yet, and no expiry rule on it is recorded. They are never restored into the live service except to recover from a
 disaster; if that happens, every erasure since the backup is re-applied from the erasure log before the service opens.
 After D1's 30 days nothing of the erased data remains at Cloudflare; an off-site copy can still hold it, sealed, until it is deleted there.

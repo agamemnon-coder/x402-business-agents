@@ -13,7 +13,7 @@ import { audit } from "../src/audit/log.js";
 import { run as cli } from "../src/cli/offsiteBackup.js";
 import { generateRecipient, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
 import { openDb } from "../src/db/open.js";
-import { backupSigner, BackupRefused, checkSql, unquoted, compareFacts, destinationFrom, dirDestination, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, checkSql, unquoted, compareFacts, destinationFrom, dirDestination, endOldCopies, keepDaysFrom, fetchBackup, httpDestination, loadSql, makeBackup, openBackup, pushBackup, restoreInto, sqlDump } from "../src/ops/offsiteBackup.js";
 import { restartCheck } from "../src/ops/restartCheck.js";
 
 const dir = mkdtempSync(join(tmpdir(), "offsite-backup-test-"));
@@ -177,6 +177,76 @@ describe("round trips", () => {
     const name = out.at(-1)!.split(/\s+/)[0]!;
     expect(await cli(["restore", "--kind", "ledger", "--name", name, "--key", join(keys, "owner.key"), "--scratch", join(dir, "cli-restored.sqlite"), "--dest", dest], out.push.bind(out), err.push.bind(err), SIGN_ENV)).toBe(0);
     expect(out.at(-1)).toContain("every hash chain as the manifest says");
+  });
+
+  describe("the end of a copy", () => {
+    const DAY = 86_400_000, later = (d: number) => new Date(NOW.getTime() + d * DAY);
+    /** A store over https that gives no listing, as PURSER_BACKUP_DEST is; `del` says what it answers to DELETE. */
+    const shop = (del = 204) => {
+      const files = new Map<string, Uint8Array>();
+      const dest = httpDestination("https://backups.example.test/purser", "tk", async (url, init) => {
+        const f = url.split("/").pop()!;
+        if (init.method === "PUT") { if (files.has(f)) return new Response(null, { status: 412 }); files.set(f, new Uint8Array(await (init.body as Blob).arrayBuffer())); return new Response(null, { status: 201 }); }
+        if (init.method === "DELETE") { if (del < 300) files.delete(f); return new Response(null, { status: del }); }
+        const b = files.get(f);
+        return b ? new Response(new Uint8Array(b)) : new Response(null, { status: 404 });
+      });
+      const night = async (at: Date, keep = 90, by = signer) => {
+        const { backup } = await makeBackup("runner-ledger", "runner", ledgerBytes(2), owner, by, at);
+        await pushBackup(dest, backup);
+        return { name: backup.name, ...(await endOldCopies(dest, backup.index, signer, keep)) };
+      };
+      const has = (n: string) => ["index.json", "data.pqenc", "manifest.pqenc"].filter((x) => files.has(`${n}.${x}`)).length;
+      return { files, dest, night, has };
+    };
+
+    it("a copy goes with its note once it is older than the days kept, never earlier; a shorter setting later finds the older ones too", async () => {
+      const s = shop();
+      const a = await s.night(NOW), b = await s.night(later(1));
+      expect((await s.night(later(89.9))).deleted).toEqual([]);
+      const c = await s.night(later(90));
+      expect([c.deleted, c.problems, s.has(a.name), s.has(b.name)]).toEqual([[a.name], [], 0, 3]);
+      const d = await s.night(later(100), 7);
+      // Three were past seven days: the second night's, day 89.9's and day 90's.
+      expect([d.deleted.length, d.deleted.includes(b.name), d.deleted.includes(c.name)]).toEqual([3, true, true]);
+      expect(s.has(d.name)).toBe(3);
+      expect([...s.files.keys()].filter((f) => f.includes("-end-"))).toHaveLength(1);
+    }, 60_000);
+
+    it("leaves alone: a copy from before notes, one signed by another key, and one a false note calls old", async () => {
+      const s = shop();
+      const { backup: before } = await makeBackup("runner-ledger", "runner", ledgerBytes(2), owner, signer, NOW);
+      await pushBackup(s.dest, before);
+      const strange = await s.night(later(1), 90, backupSigner(new Uint8Array(32).fill(9)));
+      const young = await s.night(later(95));
+      const day = later(3).toISOString().slice(0, 10);
+      s.files.set(`runner-ledger-runner-end-${day}-0.json`, new TextEncoder().encode(JSON.stringify({ format: "purser-offsite-end/v1", name: young.name })));
+      s.files.set(`runner-ledger-runner-end-${day}-1.json`, new TextEncoder().encode("../../x"));
+      const r = await s.night(later(100));
+      expect(r.deleted).toEqual([]);
+      expect(r.problems).toHaveLength(3);
+      for (const n of [before.name, strange.name, young.name, r.name]) expect(s.has(n), n).toBe(3);
+    }, 60_000);
+
+    it("a store that does not delete: said, nothing half gone, and the new copy stands", async () => {
+      const s = shop(405);
+      const a = await s.night(NOW), r = await s.night(later(120));
+      expect(r.problems.join()).toMatch(/does not delete .*HTTP 405/);
+      expect([s.has(a.name), s.has(r.name), r.noted]).toEqual([3, 3, true]);
+      const lying = shop(204);
+      const b = await lying.night(NOW), del = lying.dest.del;
+      lying.dest.del = async (f) => { if (!f.includes(b.name)) await del(f); };
+      expect((await lying.night(later(120))).problems.join()).toMatch(/still gives it/);
+    }, 60_000);
+
+    it("the setting: 90 when unset; anything but 7 to 365 whole days is refused before a backup is made", async () => {
+      expect([keepDaysFrom(undefined), keepDaysFrom(" "), keepDaysFrom("30")]).toEqual([90, 90, 30]);
+      for (const v of ["0", "6", "366", "-1", "1e2", "90 days", "forever"]) expect(() => keepDaysFrom(v), v).toThrow(/7 to 365/);
+      const err: string[] = [], to = join(dir, "keep.pub"), dest = join(dir, "keep-dest");
+      writeFileSync(to, publicKeyFile(owner));
+      expect(await cli(["ledger", "--to", to, "--db", "none", "--dest", `dir:${dest}`], () => undefined, err.push.bind(err), { ...SIGN_ENV, PURSER_BACKUP_KEEP_DAYS: "0" })).toBe(1);
+      expect([err.at(-1), existsSync(dest)]).toEqual([expect.stringContaining("7 to 365"), false]);
+    });
   });
 
   it("a D1 export: two companies' chains survive the dump, the seal and the restore", async () => {

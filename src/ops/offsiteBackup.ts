@@ -13,7 +13,7 @@
 // chains are not what the manifest says.
 //
 // Destinations: a directory (a second disk, a mounted remote) outside any git working tree, or an https base URL that
-// takes PUT and GET (an S3-compatible bucket's presigned prefix, WebDAV, an R2 bucket of another account through a
+// takes PUT, GET and, for a copy past its end, DELETE (an S3-compatible bucket's presigned prefix, WebDAV, an R2 bucket of another account through a
 // Worker), with an optional bearer token. Its URL and token are the owner's secrets (PURSER_BACKUP_DEST,
 // PURSER_BACKUP_DEST_TOKEN), never in the repository. With no destination set a backup is refused: it never silently
 // stays only where the original is. Everything pushed is read back and its hash compared before the push counts.
@@ -300,7 +300,7 @@ export function compareFacts(manifest: Manifest, got: Facts): string | null {
 
 // ── Destinations ──
 
-export interface Destination { describe: string; put(file: string, bytes: Uint8Array): Promise<void>; get(file: string): Promise<Uint8Array | null>; list(): Promise<string[]> }
+export interface Destination { describe: string; put(file: string, bytes: Uint8Array): Promise<void>; get(file: string): Promise<Uint8Array | null>; del(file: string): Promise<void>; list(): Promise<string[]> }
 
 const FILE = /^[a-z0-9][a-z0-9.-]{0,160}$/;
 const checkFile = (f: string) => { if (!FILE.test(f)) throw new BackupRefused(`not a backup file name: ${f}`); return f; };
@@ -314,13 +314,14 @@ export function dirDestination(dir: string): Destination {
     describe: `directory ${root}`,
     put: async (f, b) => { mkdirSync(root, { recursive: true }); const p = join(root, checkFile(f)); if (existsSync(p)) throw new BackupRefused(`${f} exists at the destination: never overwritten`); writeFileSync(p, b, { flag: "wx", mode: 0o600 }); },
     get: async (f) => { const p = join(root, checkFile(f)); return existsSync(p) ? new Uint8Array(readFileSync(p)) : null; },
+    del: async (f) => { rmSync(join(root, checkFile(f)), { force: true }); },
     list: async () => (existsSync(root) ? readdirSync(root).filter((f) => FILE.test(f)).sort() : []),
   };
 }
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
-/** An https base that takes PUT and GET of `<base>/<file>`; listing is by the caller's own index, so list() is empty. */
+/** An https base that takes PUT, GET and (for a copy past its end) DELETE of `<base>/<file>`; listing is by the caller's own index, so list() is empty. */
 export function httpDestination(base: string, token: string | null, fetchFn: Fetch): Destination {
   let u: URL;
   try { u = new URL(base); } catch { throw new BackupRefused("PURSER_BACKUP_DEST is not a URL"); }
@@ -332,6 +333,7 @@ export function httpDestination(base: string, token: string | null, fetchFn: Fet
     describe: `https destination ${u.host}`,
     put: async (f, b) => { const r = await fetchFn(at(f), { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream", "if-none-match": "*" }, body: new Blob([new Uint8Array(b)]) }); if (!r.ok) throw new BackupRefused(`the destination refused ${f}: HTTP ${r.status}`); },
     get: async (f) => { const r = await fetchFn(at(f), { method: "GET", headers: auth }); if (r.status === 404) return null; if (!r.ok) throw new BackupRefused(`the destination did not give ${f}: HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()); },
+    del: async (f) => { const r = await fetchFn(at(f), { method: "DELETE", headers: auth }); if (!r.ok && r.status !== 404) throw new BackupRefused(`the destination does not delete ${f}: HTTP ${r.status}`); },
     list: async () => [],
   };
 }
@@ -355,6 +357,76 @@ export async function pushBackup(dest: Destination, b: SealedBackup): Promise<vo
     const back = await dest.get(file);
     if (!back || sha256(back) !== sha256(bytes)) throw new BackupRefused(`${file} read back from ${dest.describe} is not what was sent`);
   }
+}
+
+// ── The end of a copy (24 Dec 2026) ──
+//
+// Every night's copy holds the whole database, people erased since included, so it ends: after PURSER_BACKUP_KEEP_DAYS
+// (90 by default) the job that made a new copy deletes the old one. An https store gives no listing, so beside each copy
+// stands a small note under a name that can be worked out from its day, <kind>-<source>-end-<day>-<n>.json, which names
+// the copy. Copies from before this have no note and are never deleted here. A copy is deleted only when
+//   - a new copy was pushed and read back in this very run,
+//   - its own index, signed by the owner's backup key, says it is of this kind and source and older than the days kept.
+// The note itself is believed in nothing but the name. A store that refuses to delete is said on every run; its own
+// expiry rule is then the only end.
+
+export const KEEP_DAYS = 90, KEEP_MIN = 7, KEEP_MAX = 365;
+/** How far back a run looks for copies past their end: beyond the longest term, so a shorter setting finds them too. */
+const LOOK_BACK_DAYS = 430, NOTES_A_DAY = 8;
+/** The days a copy is kept: a whole number from 7 to 365, 90 when unset. Anything else is refused, never read as "forever". */
+export function keepDaysFrom(v: string | undefined): number {
+  if (v === undefined || v.trim() === "") return KEEP_DAYS;
+  const n = /^\d{1,3}$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  if (!(n >= KEEP_MIN && n <= KEEP_MAX)) throw new BackupRefused(`the days a copy is kept are a whole number from ${KEEP_MIN} to ${KEEP_MAX}`);
+  return n;
+}
+const EndNote = z.strictObject({ format: z.literal("purser-offsite-end/v1"), name: Index.shape.name });
+const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
+const noteName = (b: Pick<Index, "name" | "created_at">, day: string, n: number) => `${b.name.slice(0, -b.created_at.length)}end-${day}-${n}.json`;
+
+/** Notes the new copy's day, then deletes this store's copies past their end. Never throws: the new copy stands either way. */
+export async function endOldCopies(dest: Destination, fresh: Index, signer: PublicKeys, keepDays: number): Promise<{ noted: boolean; deleted: string[]; problems: string[] }> {
+  const out = { noted: false, deleted: [] as string[], problems: [] as string[] };
+  const now = Date.parse(fresh.created_at), told = (e: unknown) => { out.problems.push(e instanceof Error ? e.message : String(e)); };
+  try {
+    for (let n = 0; n < NOTES_A_DAY && !out.noted; n++) {
+      const file = noteName(fresh, dayOf(now), n);
+      if (await dest.get(file)) continue;
+      await dest.put(file, new TextEncoder().encode(`${JSON.stringify({ format: "purser-offsite-end/v1", name: fresh.name })}\n`));
+      out.noted = true;
+    }
+    if (!out.noted) out.problems.push(`more than ${NOTES_A_DAY} copies today: this one has no end note and is not deleted by itself`);
+  } catch (e) { told(e); }
+  const one = async (day: string) => {
+    for (let n = 0; n < NOTES_A_DAY; n++) {
+      const file = noteName(fresh, day, n), bytes = await dest.get(file);
+      if (!bytes) continue;
+      let note: z.infer<typeof EndNote>;
+      try { note = EndNote.parse(JSON.parse(new TextDecoder().decode(bytes))); } catch { out.problems.push(`${file} is not an end note: left alone`); continue; }
+      const f = filesOf(note.name), raw = await dest.get(f.index);
+      if (raw) {
+        let ix: Index;
+        try { ix = Index.parse(JSON.parse(new TextDecoder().decode(raw))); verifyIndex(ix, signer); } catch { out.problems.push(`${f.index} is not signed by this backup key: left alone`); continue; }
+        const ours = ix.name === note.name && ix.kind === fresh.kind && noteName(ix, day, n) === file;
+        if (!ours || ix.name === fresh.name || Date.parse(ix.created_at) + keepDays * 86_400_000 > now) { out.problems.push(`${file} names a copy that is not past its end: left alone`); continue; }
+        // The index last: a run that stops halfway finds the copy again.
+        await dest.del(f.data);
+        await dest.del(f.manifest);
+        await dest.del(f.index);
+        if (await dest.get(f.data) || await dest.get(f.index)) throw new BackupRefused(`the destination said it deleted ${note.name} and still gives it`);
+        out.deleted.push(note.name);
+      }
+      await dest.del(file);
+    }
+  };
+  // Oldest first, ten days at a time; the first store that refuses ends the round: it would refuse the rest too.
+  for (let d = LOOK_BACK_DAYS; d >= keepDays; d -= 10) {
+    const days = Array.from({ length: Math.min(10, d - keepDays + 1) }, (_, i) => dayOf(now - (d - i) * 86_400_000));
+    const got = await Promise.allSettled(days.map(one));
+    const bad = got.find((r) => r.status === "rejected");
+    if (bad) { told(bad.reason); break; }
+  }
+  return out;
 }
 
 /** Fetches a backup's three files from the destination. */

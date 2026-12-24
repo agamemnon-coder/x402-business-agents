@@ -3,14 +3,15 @@
 // `npm run export-sealed -- keygen --out <dir outside the repo>` writes <name>.pub (given to whatever makes backups) and
 // <name>.key (the secret that opens them, kept by the owner only).
 //
-//   npm run backup:offsite -- ledger --to <recipient.pub> [--db <ledger>] [--dest dir:<path>|https://…]
+//   npm run backup:offsite -- ledger --to <recipient.pub> [--db <ledger>] [--dest dir:<path>|https://…] [--keep-days 90]
 //   npm run backup:offsite -- d1 --to <recipient.pub> --sql <export.sql> --database <name> [--dest …]
 //       (the SQL from: npx wrangler d1 export <name> --remote --output <export.sql>, run in cloud/)
 //   npm run backup:offsite -- restore --kind ledger|d1 --name <backup name> --key <recipient.key> --scratch <new db file>
 //       [--database <name>] [--dest …]
 //
 // The destination is --dest, else PURSER_BACKUP_DEST (with PURSER_BACKUP_DEST_TOKEN): secrets the owner sets. None set:
-// refused. The recipient's public key can also come from PURSER_BACKUP_RECIPIENT (the .pub file's text, e.g. a CI secret).
+// refused. A copy is kept --keep-days, else PURSER_BACKUP_KEEP_DAYS, else 90 days (7 to 365); the run that made and read
+// back a new one deletes those past it. The recipient's public key can also come from PURSER_BACKUP_RECIPIENT (the .pub file's text, e.g. a CI secret).
 // Exit codes: 0 done, 1 refused (nothing counted as backed up or restored), 2 usage.
 
 import Database from "better-sqlite3";
@@ -20,12 +21,12 @@ import { oneNameOnly } from "../db/fileId.js";
 import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { DEFAULT_LEDGER } from "../db/open.js";
-import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type BackupKind, type Fetch } from "../ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, destinationFrom, endOldCopies, keepDaysFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type BackupKind, type Fetch } from "../ops/offsiteBackup.js";
 import { randomBytes } from "node:crypto";
 import { parseArgs, readInput, readSecretFile, Refusal, refuseInsideGit, UsageError, writeNew } from "./sealedFiles.js";
 
-const USAGE = `npm run backup:offsite -- ledger --to <recipient.pub> [--db <ledger>] [--dest dir:<path>|https://…]
-npm run backup:offsite -- d1 --to <recipient.pub> --sql <export.sql> --database <name> [--dest …]
+const USAGE = `npm run backup:offsite -- ledger --to <recipient.pub> [--db <ledger>] [--dest dir:<path>|https://…] [--keep-days 90]
+npm run backup:offsite -- d1 --to <recipient.pub> --sql <export.sql> --database <name> [--dest …] [--keep-days 90]
 npm run backup:offsite -- restore --kind ledger|d1 --name <backup> --key <recipient.key> --scratch <new db file> [--signer-pub <file>] [--database <name>] [--dest …]
 npm run backup:offsite -- signing-keygen --out <dir outside the repository>`;
 
@@ -61,10 +62,10 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
   const [cmd, ...rest] = argv;
   try {
     if (cmd === "ledger" || cmd === "d1") {
-      const { flags, positional } = parseArgs(rest, ["--to", "--db", "--dest", "--sql", "--database"]);
+      const { flags, positional } = parseArgs(rest, ["--to", "--db", "--dest", "--sql", "--database", "--keep-days"]);
       if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
       const dest = destinationFrom(flags.get("--dest"), env, fetchFn);
-      const to = recipient(flags, env);
+      const to = recipient(flags, env), keep = keepDaysFrom(flags.get("--keep-days") ?? env.PURSER_BACKUP_KEEP_DAYS);
       const kind: BackupKind = cmd === "ledger" ? "runner-ledger" : "d1";
       let source: string, plaintext: Uint8Array;
       if (kind === "runner-ledger") {
@@ -75,8 +76,13 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
         if (!sql || !database) throw new UsageError("d1 needs --sql <export.sql> and --database <name>");
         source = database; plaintext = readInput(sql, "--sql");
       }
-      const { backup, manifest } = await makeBackup(kind, source, plaintext, to, signer(env));
+      const sign = signer(env);
+      const { backup, manifest } = await makeBackup(kind, source, plaintext, to, sign);
       await pushBackup(dest, backup);
+      const ended = await endOldCopies(dest, backup.index, sign, keep);
+      for (const p of ended.problems) err(`backup:offsite: the end of old copies (the new copy stands): ${p}`);
+      if (ended.problems.length) out(`WARNING: old copies may stay past ${keep} days; if the store does not delete, set an expiry rule on it`);
+      if (ended.deleted.length) out(`deleted, older than ${keep} days: ${ended.deleted.join(", ")}`);
       const chains = kind === "runner-ledger" ? "the audit chain verified" : `${Object.keys(manifest.chains).length} companies' chains verified`;
       out(`${backup.name}  ${plaintext.length} bytes, ${Object.keys(manifest.tables).length} tables, ${chains}; sealed to key ${to.kid.slice(0, 16)}… (X-Wing) and read back from ${dest.describe}`);
       return 0;

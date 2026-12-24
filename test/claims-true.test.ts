@@ -1,5 +1,6 @@
 // What Purser says about itself in public, held to the code it is about (review of 22 Dec 2026, the claims): one fact,
 // one wording, and a test that fails when either side moves. Offline: files and pure functions only.
+import { KEEP_DAYS } from "../src/ops/offsiteBackup.js";
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
@@ -239,22 +240,23 @@ describe("signing in (finding 42)", () => {
 });
 
 describe("what stays, and for how long (findings 46, 47)", () => {
-  it("promises no end for the off-site copy that no code keeps", () => {
-    // The destination takes PUT and GET only. Code that deletes there (or refuses a store without an expiry) may say more.
-    expect(read("src/ops/offsiteBackup.ts")).not.toMatch(/method: "DELETE"/);
+  it("says the off-site copy's end as the code keeps it: 90 days, only where the store lets the job delete", () => {
+    expect(KEEP_DAYS).toBe(90);
+    expect(read("src/cli/offsiteBackup.ts")).toMatch(/await pushBackup\(dest, backup\);\s+const ended = await endOldCopies\(/);
     expect(saying(/offsite copy 30 days|After the window, nothing of the erased data remains/)).toEqual([]);
-    for (const f of ["docs/compliance/retention.md", "docs/privacy/retention.md", "docs/privacy/data-subject-requests.md", "docs/ops/backup-and-restore.md"]) {
-      expect(flat(read(f)), f).toMatch(/off-site copy[^.]*\. Purser's code never deletes it/);
+    for (const f of ["docs/compliance/retention.md", "docs/privacy/retention.md", "docs/privacy/data-subject-requests.md"]) {
+      expect(flat(read(f)), f).toMatch(/off-site copy[^.]*\. The job that makes it deletes it after 90 days, if the store lets it/);
     }
-    expect(flat(read("docs/privacy/owner-checklist.md"))).toMatch(/30-day expiry rule on the off-site backup store/);
-    expect(TRIAL_PRIVACY_LINES.join(" ")).toContain("off-site");
-    expect(DUTCH_SUMMARY.join(" ")).toMatch(/nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum/);
+    expect(flat(read("docs/ops/backup-and-restore.md"))).toMatch(/The store must take DELETE\.(\*\*)? One that refuses it keeps the copy/);
+    expect(flat(read("docs/privacy/owner-checklist.md"))).toMatch(/off-site backup store that takes DELETE, and set an expiry rule on it/);
+    expect(TRIAL_PRIVACY_LINES.join(" ")).toMatch(/off-site.*deletes it after 90 days, if that place lets it/);
+    expect(DUTCH_SUMMARY.join(" ")).toMatch(/nachtelijke kopie op een tweede plek aan, dan staat die daar versleuteld en verwijdert .* na 90 dagen, als die plek dat toelaat/);
   });
   it("does not say a copy never opens again: the off-site copy of the database holds the wrapped keys too", () => {
     expect(read(".github/workflows/offsite-backup.yml")).toMatch(/d1 export "\$DATABASE"/); // the whole database, tenant_deks and sealed_files in it
-    expect(sealedData()[0]!.purge).toMatch(/30 days are over; the nightly sealed copy at a second place, once switched on, holds those keys too and has no end date yet$/);
-    expect(sealedData(true)[0]!.purge).toMatch(/voorbij zijn; de nachtelijke versleutelde kopie op een tweede plek, zodra die aan staat, bevat die sleutels ook en heeft nog geen einddatum$/);
-    expect(flat(read("docs/privacy/data-inventory.md"))).toMatch(/backups' 30 days are over; the nightly off-site copy, once switched on, holds those keys too and has no end date yet/);
+    expect(sealedData()[0]!.purge).toMatch(/30 days are over; the nightly sealed copy at a second place, once switched on, holds those keys too, for 90 days if that place lets it be deleted$/);
+    expect(sealedData(true)[0]!.purge).toMatch(/voorbij zijn; de nachtelijke versleutelde kopie op een tweede plek, zodra die aan staat, bevat die sleutels ook, 90 dagen lang als die plek verwijderen toelaat$/);
+    expect(flat(read("docs/privacy/data-inventory.md"))).toMatch(/backups' 30 days are over; the nightly off-site copy, once switched on, holds those keys too, for 90 days if its store lets the job delete it/);
   });
   it("the books after an erasure: the retention rule's own words, never a flat seven years", () => {
     const rule = "while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive";

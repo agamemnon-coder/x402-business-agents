@@ -66,6 +66,9 @@ export async function fieldKeyring(): Promise<SealKeyring | null> {
   return ring;
 }
 
+/** What a kept answer that is sealed begins with (./idempotency.ts); no answer of Purser does: they are JSON. */
+export const SEALED_ANSWER = "sealed1:";
+
 /** What a sealed value is bound to: one table and its column, one company, one row. */
 export const fieldAad = (table: SealedTable, tenantId: string, rowId: string) => `purser-field|${table}|${SEALED_FIELDS[table]}|${tenantId}|${rowId}`;
 
@@ -83,8 +86,9 @@ export const isSealed = (v: string): boolean => SEALED.test(v) || isEnvelope(v);
  * DekUnavailable when it cannot be used, never another key); FieldKeyMissing when this cloud cannot seal (nothing is
  * stored then).
  */
-export async function sealField(table: SealedTable, tenantId: string, rowId: string, plain: string): Promise<string> {
-  const aad = fieldAad(table, tenantId, rowId);
+export const sealField = (table: SealedTable, tenantId: string, rowId: string, plain: string): Promise<string> => sealText(tenantId, fieldAad(table, tenantId, rowId), plain);
+/** The same for a text that is no field of SEALED_FIELDS (./idempotency.ts): the caller says what it is bound to. */
+export async function sealText(tenantId: string, aad: string, plain: string): Promise<string> {
   return sealForTenant(tenantId, "fields", plain, aad, async () => {
     let ring: SealKeyring | null;
     try { ring = await fieldKeyring(); } catch {
@@ -101,10 +105,14 @@ export async function sealField(table: SealedTable, tenantId: string, rowId: str
  * The stored value as plain text: a plain (older) row as it is; a sealed one opened (a v3 one with the company's own
  * key), or SealError. Once a company's values are all under its own key, a plain or platform-sealed one is refused.
  */
-export async function openField(table: SealedTable, tenantId: string, rowId: string, stored: string): Promise<string> {
-  const aad = fieldAad(table, tenantId, rowId);
+export const openField = (table: SealedTable, tenantId: string, rowId: string, stored: string): Promise<string> => openText(tenantId, fieldAad(table, tenantId, rowId), stored, true);
+/** The same for sealText's: a value that is not sealed is refused, unless `plainToo` (the fields' rows from before 30 Nov). */
+export async function openText(tenantId: string, aad: string, stored: string, plainToo = false): Promise<string> {
   return openForTenant(tenantId, "fields", stored, aad, async () => {
-    if (!isSealed(stored)) return stored;
+    if (!isSealed(stored)) {
+      if (plainToo) return stored;
+      throw new SealError("a value that must be sealed is not");
+    }
     let ring: SealKeyring | null;
     try { ring = await fieldKeyring(); } catch { ring = null; }
     if (!ring) throw new SealError("a sealed value cannot be opened: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
@@ -268,6 +276,10 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
   // A connection being made holds its PKCE verifier sealed for ten minutes: its data key is kept too.
   try {
     for (const r of await sql.all<{ tenant_id: string; v: string }>("SELECT tenant_id, verifier_sealed AS v FROM oauth_states WHERE verifier_sealed IS NOT NULL")) named(r.tenant_id, r.v);
+  } catch (e) { unreadable(e); }
+  // A kept answer (./idempotency.ts) lives 24 hours: it is never sealed again, and its data key stays until it is gone.
+  try {
+    for (const r of await sql.all<{ tenant_id: string; v: string }>("SELECT tenant_id, body AS v FROM idempotency_keys WHERE body IS NOT NULL")) if (r.v.startsWith(SEALED_ANSWER)) named(r.tenant_id, r.v.slice(SEALED_ANSWER.length));
   } catch (e) { unreadable(e); }
   if (complete) out.destroyed = await destroyRetiredDeks(sql, inUse, now);
   for (const [tenantId, has] of own) {

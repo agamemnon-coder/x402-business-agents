@@ -171,7 +171,7 @@ describe("auditor links: read only, expiring, revocable, one company's", () => {
     // Seven days at most, an IBAN's last four on the screen, the whole terms in the file, and each opening on record.
     expect((await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 8, label: "Too long" } })).status).toBe(400);
     const iban = "DE89370400440532013000";
-    const asked = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "supplier", terms: { name: "Bergtex", iban, country: "DE", reason: "new, was de89 3704 0044 0532 0130 00 and DE89 3704 0044 0532 0130 00\nDE89 3704 0044 0532 0130 00\tDE89370400440532013000\nDE89 3704 0044\n0532 0130 00, or de88 3704 0044\n0532 0130 00 or IBANDE89370400440532013000" } } });
+    const asked = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "supplier", terms: { name: "Bergtex", iban, country: "DE", reason: "new, was de89 3704 0044 0532 0130 00 and DE89 3704 0044 0532 0130 00\nDE89 3704 0044 0532 0130 00\tDE89370400440532013000\nDE89 3704 0044\n0532 0130 00, or de88 3704 0044\n0532 0130 00 or IBANDE89370400440532013000, rekeningDE89370400440532013000nu, naarde89 3704 0044 0532 0130 00" } } });
     expect(asked.status, JSON.stringify(asked.json)).toBe(201);
     type View = { asks: { canonical_terms: string; terms_sha256: string }[] };
     const screen = await c.req("GET", `/v1/headless/audit/${token}`), file = await c.req("GET", `/v1/headless/audit/${token}?download=1`);

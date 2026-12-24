@@ -3,8 +3,11 @@
 // same key and body replays the first answer's status and body (the engine is not asked again); the same key with
 // another body is a 422; an answer the client should try again (a 5xx, a 429) is not kept. npm run test:d1 runs it on D1.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { fieldKeyring, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
+import { rotateTenantDek } from "../cloud/src/tenantDek.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
-import { IDEMPOTENCY_HOURS, pruneIdempotency } from "../cloud/src/idempotency.js";
+import { fingerprintOf, IDEMPOTENCY_HOURS, pruneIdempotency } from "../cloud/src/idempotency.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -115,7 +118,7 @@ describe("Idempotency-Key on the engine's money routes", () => {
     const body = { invoice_ids: ["AP-0001"] };
     await c.req("POST", "/v1/engine/batch", { key: A.key, body, headers: idem("day") });
     const row = await c.env.sql.first<{ fingerprint: string; status: number; expires_at: string }>("SELECT fingerprint, status, expires_at FROM idempotency_keys WHERE tenant_id = ? AND key = ?", [A.id, "day"]);
-    expect(row).toMatchObject({ fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/), status: 201 });
+    expect(row).toMatchObject({ fingerprint: expect.stringMatching(/^h1:[A-Za-z0-9_-]{43}$/), status: 201 });
     c.clock.now = new Date(c.clock.now.getTime() + 23 * 3_600_000);
     await c.req("POST", "/v1/engine/batch", { key: A.key, body, headers: idem("day") });
     expect(calls.proposeBatch).toBe(1);
@@ -125,6 +128,122 @@ describe("Idempotency-Key on the engine's money routes", () => {
     expect(calls.proposeBatch).toBe(2);
     expect(await pruneIdempotency(c.env.sql, new Date(c.clock.now.getTime() + 25 * 3_600_000))).toBeGreaterThanOrEqual(1);
     expect(await c.env.sql.first("SELECT key FROM idempotency_keys WHERE tenant_id = ?", [A.id])).toBeNull();
+  });
+
+  describe("the kept answer", () => {
+    const body = { invoice_ids: ["AP-0001"] };
+    const answer = { ok: true, proposal: { id: "P-0012", payee: "Bergtex GmbH", amount: "1412.07" }, planned: ["AP-0001"], not_planned: [] };
+    const batch = (k: string, t = A, b: unknown = body) => c.req("POST", "/v1/engine/batch", { key: t.key, body: b, headers: idem(k) });
+    const row = (k: string, t = A) => c.env.sql.first<{ fingerprint: string; status: number | null; body: string | null; created_at: string }>("SELECT * FROM idempotency_keys WHERE tenant_id = ? AND key = ?", [t.id, k]);
+    const set = (k: string, col: "body" | "status" | "created_at" | "fingerprint", v: unknown, t = A) => c.env.sql.run(`UPDATE idempotency_keys SET ${col} = ? WHERE tenant_id = ? AND key = ?`, [v as string, t.id, k]);
+    /** The same key again: handled, not shown, and the engine not asked. */
+    const refused = async (k: string, calls: Record<string, number>, t = A) => {
+      const before = calls.proposeBatch;
+      const r = await batch(k, t);
+      expect([r.status, r.json.error]).toEqual([409, expect.stringContaining("already handled")]);
+      expect(JSON.stringify(r.json)).not.toMatch(/Bergtex|1412/);
+      expect(calls.proposeBatch).toBe(before);
+    };
+
+    it("stands sealed, its fingerprint is no plain SHA-256, and it is replayed byte for byte", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      const first = await batch("s-1"), r = (await row("s-1"))!;
+      expect(r.body).toMatch(/^sealed1:v4\./);
+      expect(JSON.stringify(r)).not.toMatch(/Bergtex|1412|P-0012/);
+      expect(r.fingerprint).not.toContain(createHash("sha256").update(`POST /v1/engine/batch\n${JSON.stringify(body)}`).digest("hex"));
+      const again = await batch("s-1");
+      expect([again.status, again.json]).toEqual([first.status, first.json]);
+      // Another company's same request has another fingerprint.
+      const B = await c.tenant("idem-b");
+      await batch("s-1", B);
+      expect((await row("s-1", B))!.fingerprint).not.toBe(r.fingerprint);
+      expect(calls.proposeBatch).toBe(2);
+    });
+
+    it("another row's, another company's, a changed or a plain one is refused, and nothing runs again", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      const B = await c.tenant("idem-b");
+      for (const [k, t] of [["r-1", A], ["r-2", A], ["r-1", B]] as const) expect((await batch(k, t)).status).toBe(201);
+      const own = (await row("r-1"))!.body!;
+      const last = own.slice(0, -4) + (own.at(-4) === "A" ? "B" : "A") + own.slice(-3);
+      for (const bad of [(await row("r-2"))!.body, (await row("r-1", B))!.body, last, own.slice(0, -10), "sealed1:", own.slice("sealed1:".length), JSON.stringify({ ok: true, proposal: { id: "P-FORGED" } }), "", null]) {
+        await set("r-1", "body", bad);
+        await refused("r-1", calls);
+      }
+      // Its own again, but under another status: the status is bound too.
+      await set("r-1", "body", own);
+      await set("r-1", "status", 200);
+      await refused("r-1", calls);
+      await set("r-1", "status", 201);
+      expect((await batch("r-1")).res.headers.get("idempotent-replayed")).toBe("true");
+      expect(calls.proposeBatch).toBe(3);
+    });
+
+    it("when it cannot be sealed the first answer still goes out, and the key is never let go: not after a minute, not after an hour", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      useFieldKey(null);
+      try {
+        const first = await batch("n-1");
+        expect([first.status, first.json]).toMatchObject([201, { proposal: { id: "P-0012" } }]);
+        expect(await row("n-1")).toMatchObject({ status: 201, body: null });
+        await refused("n-1", calls);
+        c.clock.now = new Date(c.clock.now.getTime() + 20 * 60_000);
+        await refused("n-1", calls);
+      } finally { useFieldKey(undefined); }
+      await refused("n-1", calls);
+      expect(calls.proposeBatch).toBe(1);
+    });
+
+    it("the company's data key lost: handled, not shown, not run again", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      await batch("k-1");
+      await c.env.sql.run("DELETE FROM tenant_deks WHERE tenant_id = ?", [A.id]);
+      await refused("k-1", calls);
+    });
+
+    it("that it was handled is written before the sealing, which may never end", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      const sql = c.env.sql, seen: string[] = [];
+      c.env.sql = new Proxy(sql, { get: (t, m) => {
+        const f = Reflect.get(t, m) as unknown;
+        if (m !== "run") return typeof f === "function" ? (f as (...a: unknown[]) => unknown).bind(t) : f;
+        return async (q: string, p?: unknown[]) => {
+          if (q.startsWith("UPDATE idempotency_keys")) seen.push(q.includes("SET status") ? "handled" : "answer");
+          if (q.startsWith("UPDATE idempotency_keys SET body")) throw new Error("the database went away");
+          return (t.run as (q: string, p?: unknown[]) => unknown)(q, p);
+        };
+      } });
+      try { expect((await batch("o-1")).status).toBe(201); } finally { c.env.sql = sql; }
+      expect(seen).toEqual(["handled", "answer"]);
+      c.clock.now = new Date(c.clock.now.getTime() + 20 * 60_000);
+      await refused("o-1", calls);
+    });
+
+    it("a row from before is read until it expires; after the session secret changed the same request is still the same", async () => {
+      const calls = stub({ proposeBatch: async () => answer });
+      const plain = createHash("sha256").update(`POST /v1/engine/batch\n${JSON.stringify(body)}`).digest("hex");
+      const at = c.clock.now.toISOString(), end = new Date(c.clock.now.getTime() + 3_600_000).toISOString();
+      await c.env.sql.run("INSERT INTO idempotency_keys (tenant_id, key, route, fingerprint, status, content_type, body, created_at, expires_at) VALUES (?, 'old', 'POST /v1/engine/batch', ?, 201, 'application/json', '{\"ok\":true,\"proposal\":{\"id\":\"P-OLD\"}}', ?, ?)", [A.id, plain, at, end]);
+      expect((await batch("old")).json).toEqual({ ok: true, proposal: { id: "P-OLD" } });
+      expect((await batch("old", A, { invoice_ids: ["AP-0002"] })).status).toBe(422);
+      expect(calls.proposeBatch ?? 0).toBe(0);
+      const who = { tenantId: "t_x", secret: "a".repeat(40) }, turned = { tenantId: "t_x", secret: "b".repeat(40), previous: "a".repeat(40) };
+      expect((await fingerprintOf(turned, "POST", "/x", "{}")).before).toContain((await fingerprintOf(who, "POST", "/x", "{}")).now);
+    });
+
+    it("the daily job keeps the retired data key a kept answer still needs, and lets it go after", async () => {
+      stub({ proposeBatch: async () => answer });
+      await batch("d-1");
+      const ring = (await fieldKeyring())!, id = (await row("d-1"))!.body!.split(".")[1]!;
+      await rotateTenantDek(c.env.sql, ring, A.id, "fields", new Date(c.clock.now.getTime() - 3 * 86_400_000));
+      const there = async () => (await c.env.sql.first("SELECT id FROM tenant_deks WHERE tenant_id = ? AND id = ?", [A.id, id])) !== null;
+      await resealAll(c.env.sql, c.clock.now);
+      expect(await there()).toBe(true);
+      expect((await batch("d-1")).res.headers.get("idempotent-replayed")).toBe("true");
+      await pruneIdempotency(c.env.sql, new Date(c.clock.now.getTime() + 25 * 3_600_000));
+      await resealAll(c.env.sql, c.clock.now);
+      expect(await there()).toBe(false);
+    });
   });
 
   it("a key that is not one (empty, too long, or not printable) is a 400 before anything runs", async () => {

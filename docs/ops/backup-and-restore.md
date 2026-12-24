@@ -103,14 +103,25 @@ Since 5 December (`src/ops/offsiteBackup.ts`; [runbook.md](../runbook.md#recover
 
 | Store | Command | Where it goes |
 |---|---|---|
-| The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT/GET) or `--dest dir:<path>` outside any repository |
+| The runner's ledger | `npm run backup:offsite -- ledger --to <owner.pub>` (the runner's scheduler, nightly) | The second location: `PURSER_BACKUP_DEST` (https PUT, GET and DELETE) or `--dest dir:<path>` outside any repository |
 | Purser Cloud's D1 (purser-cloud and purser-try, a job each) | `offsite-backup.yml`, nightly: `wrangler d1 export`, then `npm run backup:offsite -- d1` | The same |
 | D1 in place, to a minute | `npm run cloud:time-travel -- restore …` (the undo bookmark first; production only with `--confirm <name>` and `--keys-file <new file>`: `tenant_deks`, `sealed_files` and `engine_file_keys` are copied there first and put back after; delete the file once the restore is checked) | Cloudflare's Time Travel window |
 
 **How long.** The nightly job writes a new copy every night. That is a sealed off-site copy of everything in the database,
-people who were erased since included. Purser's code never deletes it: the store takes PUT and GET only. So the store the owner picks
-needs its own rule that deletes a copy after 30 days, set **before** the job is switched on
-([owner-checklist.md](../privacy/owner-checklist.md), item 21). The job does not check that rule.
+people who were erased since included. So each off-site copy has an end: 90 days, or `PURSER_BACKUP_KEEP_DAYS` (7 to 365;
+`--keep-days` on the command line). The run that made a new copy and read it back then deletes the copies past it. It
+deletes only a copy whose index the owner's backup key signed, of the same database, older than the days kept. The nightly
+GitHub job does not pass the setting on, so there it is 90.
+
+Where that is not enough:
+
+- **The store must take DELETE.** One that refuses it keeps the copy. The run then says so in its output and still
+  succeeds, as the new copy stands. Set an expiry rule on the store too, **before** the job is switched on
+  ([owner-checklist.md](../privacy/owner-checklist.md), item 21). The job does not check that rule.
+- **No new copy, no delete.** When the job stops running, the old copies stay until the store's own rule ends them.
+- **Copies made before 24 December 2026** have no end note beside them and are never deleted by this code.
+- **The store's token can then delete.** Whoever steals it can delete the copies. A store with a lock on young files
+  (object lock, a retention rule) limits that.
 
 Each backup is checked before it is sealed (integrity, every table's rows, every hash chain), sealed with X-Wing to the
 owner's recipient key with its facts in a sealed manifest, pushed, and read back. The owner's secret key alone opens it:
