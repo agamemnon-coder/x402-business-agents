@@ -27,10 +27,10 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
 // listed goes under developers.
 const CX_GROUPS=[['in',['inbox','bills-dropbox','bills-google-drive','bills-microsoft','bills-mailbox']],
-  ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
-  ['bank',['airwallex','bank-statements','iso20022']],
+  ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','peppol-ubl','peppol-network']],
+  ['bank',['airwallex','bank-statements']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
-const CX_MORE=[['msg',['slack-teams','alerts','calendar-link','sheet-link']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
+const CX_MORE=[['msg',['slack-teams','alerts','calendar-link','sheet-link']],['dev',['iso20022','rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['t0','alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 // A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first).
 const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};

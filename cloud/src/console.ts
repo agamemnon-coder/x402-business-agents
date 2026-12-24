@@ -2364,6 +2364,9 @@ async function connectionsView(q,one){const onPage=running();
   const nav=(hash,label)=>{const a=el('a','btn',[label,' ',ic('arrow-right')]);a.href=hash;return a};
   const csv=(f,k,label)=>go(label,'download',async(e)=>{const b=e.currentTarget;b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(x){if(!(x instanceof Expired))b.after(note(x.message,'bad'))}finally{b.disabled=false}});
   const copyText=(text,label)=>go(label,'copy',async(e)=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){}});
+  // A folder or mailbox has its button once this cloud can connect it, or when it is already on.
+  const srcs=may&&!one?((await api('/v1/sources').catch((e)=>{if(e instanceof Expired)throw e;return null}))||{}).sources||[]:[];
+  const src=(...p)=>srcs.some((x)=>p.includes(x.provider)&&(x.available||x.status!=='off'));
   const ACT={
     airwallex:()=>offers('airwallex')&&owner?to('connect',t('cs.cx.connect')):nav('#/airwallex',t('cs.cx.see_awx')),
     alta:()=>nav('#/tokenisation',t('cs.cx.see_alta')),'visa-airi':()=>nav('#/agents',t('cs.cx.see_visa')),t0:()=>nav('#/books',t('cs.cx.see_t0')),
@@ -2372,7 +2375,7 @@ async function connectionsView(q,one){const onPage=running();
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
     webhook:()=>may?to('webhook'):null,'calendar-link':()=>may?to('feeds'):null,'sheet-link':()=>may?to('feeds'):null,
-    'bills-dropbox':()=>may?to('sources'):null,'bills-google-drive':()=>may?to('sources'):null,'bills-microsoft':()=>may?to('sources'):null,'bills-mailbox':()=>may?to('sources'):null,
+    'bills-dropbox':()=>src('dropbox')?to('sources'):null,'bills-google-drive':()=>src('gdrive')?to('sources'):null,'bills-microsoft':()=>src('onedrive','sharepoint')?to('sources'):null,'bills-mailbox':()=>src('gmail','outlook')?to('sources'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,

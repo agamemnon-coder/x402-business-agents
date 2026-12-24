@@ -352,7 +352,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections .cx-g:first-of-type > .cx-gh { margin-top: 4px; }
 #view .connections p.cx-gn { margin: -4px 0 10px; font-size: 16px; color: var(--text); }
 #view .connections ul.cx-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
-#view .connections li.cx-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
+#view .connections li.cx-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 280px 150px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
 #view .connections li.cx-row + li.cx-row { border-top: 1px solid var(--border); }
 #view .connections li.cx-row:hover { background: var(--sunken); }
 #view .connections :is(li.cx-row, section, p.cx-none)[hidden] { display: none; }
