@@ -200,11 +200,19 @@ function wlSeal(){
     /** part: 0 to 1, how far the ring is closed. */
     ring(part){on.setAttribute('stroke-dasharray',(Math.max(0,Math.min(1,part))*100).toFixed(1)+' 100');on.setAttribute('opacity',part>0?'1':'0')},
     /** What stands in the middle: a line, the thing itself, a line under it with an icon. */
-    say(top,big,sub,icon,cls){mid.className='wl-pl'+(cls?' '+cls:'');const n=String(big).length,b=el('b','num'+(/\d/.test(big)&&!/[a-z]{2}/i.test(big)?' sum':'')+(n>11?' long':n>8?' mid':''),big);mid.replaceChildren(...[top?el('span','wl-p1',top):null,b,sub?el('span','wl-p2',[icon?ic(icon):null,sub]):null].filter(Boolean))},
+    say(top,big,sub,icon,cls){mid.className='wl-pl'+(cls?' '+cls:'');const n=String(big).length,b=el('b','num'+(/\d/.test(big)&&!/[a-z]{2}/i.test(String(big).replace(' min','').replace('\u00a0min',''))?' sum':'')+(n>11?' long':n>8?' mid':''),big);mid.replaceChildren(...[top?el('span','wl-p1',top):null,b,sub?el('span','wl-p2',[icon?ic(icon):null,sub]):null].filter(Boolean))},
     busy(v){box.classList.toggle('busy',v)},
     async draw(name,step,no){const k=[name,step,no].join('\n');if(k===key)return;key=k;const mine=++turn;
       try{const a=await sha('` + COMPANY_PASS_DOMAIN + String.raw`\n'+name+(step?'\n'+step:'')),b=no?await sha(a):null;if(mine!==turn||!slot.isConnected)return;
         const o={sha:a,signatures:'passkey,pq',state:no?'refused':'signed',asked:b};if(!h)h=PurserSeal.seal(slot,{...o});else h.print(o)}catch(e){slot.hidden=true}}}}
+
+/** The two questions, as a sentence one fills in: rows, ok(), first() (the box to fill in first) and send(). */
+function wlTwo(T){
+  const field=(id,v,label)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.inputMode='decimal';x.maxLength=6;x.setAttribute('aria-label',label);if(v)x.value=String(v);return x};
+  const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
+  const n=field('wl-n',T&&T.invoices,wl('q_n')),h=field('wl-h',T&&T.hours,wl('q_h')),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per),num=(x)=>Number(x.value.trim().replace(',','.')),nOk=()=>num(n)>=1&&Number.isInteger(num(n));
+  return {rows:[el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp])],ok:()=>nOk()&&num(h)>0,first:()=>nOk()?h:n,
+    send:()=>api('/v1/sandbox/time',{method:'POST',body:{invoices:num(n),invoices_per:np.value,hours:num(h),hours_per:hp.value}})}}
 
 async function welcomeView(){
   const live=running(),m=await me();if(!live())return;if(!inSandbox(m))return go('#/overview');
@@ -225,15 +233,13 @@ async function welcomeView(){
   // Each step: its heading, what stands under it, and what the seal shows. Null when the company has nothing for it.
   const STEP={
     time(){const s=said(),T=D.time&&D.time.told;seal.say('',name(),wl('pl_co'));
-      const field=(id,v,label,mode)=>{const x=el('input','field');x.id=id;x.type='text';x.autocomplete='off';x.setAttribute('aria-label',label);if(mode){x.inputMode='decimal';x.maxLength=6}else x.maxLength=80;if(v)x.value=String(v);return x};
-      const per=(label,v)=>{const x=el('select','field',[['week','q_week'],['month','q_month']].map(([k,w])=>{const o=el('option','',wl(w));o.value=k;return o}));x.value=v||'month';x.setAttribute('aria-label',label);return x};
-      const co=field('wl-name',name(),wl('q_name')),n=field('wl-n',T&&T.invoices,wl('q_n'),1),h=field('wl-h',T&&T.hours,wl('q_h'),1),np=per(wl('q_n'),T&&T.invoices_per),hp=per(wl('q_h'),T&&T.hours_per);
+      const co=el('input','field'),Q=wlTwo(T);co.id='wl-name';co.type='text';co.autocomplete='off';co.maxLength=80;co.value=name();co.setAttribute('aria-label',wl('q_name'));
       co.oninput=()=>{const v=co.value.trim()||name();seal.say('',v,wl('pl_co'))};
       const go1=btn(wl('q_go'),'primary');go1.type='submit';
-      const f=el('form','wl-q',[el('p','',[wl('f_we'),' ',co]),el('p','',[wl('f_n'),' ',n,' '+wl('f_n2')+' ',np]),el('p','',[wl('f_h'),' ',h,' '+wl('f_h2')+' ',hp]),acts(go1),s]);
-      f.onsubmit=async(e)=>{e.preventDefault();const num=(x)=>Number(x.value.trim().replace(',','.')),a=num(n),b=num(h);if(!(a>=1&&Number.isInteger(a)&&b>0)){s.replaceChildren(note(wl('q_bad'),'bad'));(a>=1&&Number.isInteger(a)?h:n).focus();return}
+      const f=el('form','wl-q',[el('p','',[wl('f_we'),' ',co]),...Q.rows,acts(go1),s]);
+      f.onsubmit=async(e)=>{e.preventDefault();if(!Q.ok()){s.replaceChildren(note(wl('q_bad'),'bad'));Q.first().focus();return}
         go1.disabled=true;try{const to=co.value.trim();if(to&&ME&&to!==ME.tenant.name){await api('/v1/company',{method:'POST',body:{name:to}});ME=null;await me()}
-          await api('/v1/sandbox/time',{method:'POST',body:{invoices:a,invoices_per:np.value,hours:b,hours_per:hp.value}});open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
+          await Q.send();open=null;await draw(true)}catch(x){go1.disabled=false;fail(s,x)}};
       return [T?wl('s_time'):wl('h_n',{name:name()}),p(wl('core')),f]},
     get(){const s=said(),b=btn(wl('s_get_b'),'primary','sparkles');b.id='wl-get';seal.say('',name(),wl('pl_co'));
       b.onclick=async()=>{b.disabled=true;s.replaceChildren(el('p','wl-w',[el('i','wl-dot'),wl('s_get_w')]));

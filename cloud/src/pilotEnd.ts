@@ -61,12 +61,12 @@ export const receiptUrl = (origin: string, receipt: string): string => `${origin
 /** What each notice says, in the company's language. Plain words, no company data, one link: the deletion receipt. */
 export function endWords(kind: "ending" | "ended" | "closed", nl: boolean, x: { ends: string; closes: string; deletes: string; receipt: string }): string {
   const en = {
-    ending: `Your Purser pilot ends on ${x.ends}. Until then nothing changes.\n\nTo go on, use the Pilot desk in Purser Cloud and ask for more time. To take your data with you, open Settings, Your data.`,
-    ended: `Your Purser pilot ended on ${x.ends}. No new invoice is taken in and no payment is filed. Everything is still there to read.\n\nTo go on, ask for more time in the Pilot desk before ${x.closes}. If you don't, Purser closes your company on ${x.closes} and deletes its data 30 days later. Take your export first: Settings, Your data.\n\nCheck the deletion here: ${x.receipt}`,
+    ending: `Your Purser pilot ends on ${x.ends}. Until then nothing changes.\n\nOpen Purser Cloud to see what it did for you and to choose: go on, talk to Max, or stop. To take your data with you, open Settings, Your data.`,
+    ended: `Your Purser pilot ended on ${x.ends}. No new invoice is taken in and no payment is filed. Everything is still there to read.\n\nOpen Purser Cloud to choose: go on, talk to Max, or stop. If you don't go on, Purser closes your company on ${x.closes} and deletes its data 30 days later. Take your export first: Settings, Your data.\n\nCheck the deletion here: ${x.receipt}`,
     closed: `Your Purser pilot is closed. Sign-ins, passkeys and keys are gone now. Your invoices and books are deleted after ${x.deletes}.\n\nCheck the deletion here: ${x.receipt}`,
   }, dutch = {
-    ending: `Je Purser-pilot eindigt op ${x.ends}. Tot die dag verandert er niets.\n\nWil je verder, vraag dan om meer tijd via de Pilotdesk in Purser Cloud. Wil je je gegevens meenemen, open dan Instellingen, Je gegevens.`,
-    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nWil je verder, vraag dan vóór ${x.closes} om meer tijd via de Pilotdesk. Doe je dat niet, dan sluit Purser op ${x.closes} het account van je bedrijf en verwijdert het de gegevens in Purser 30 dagen later. Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
+    ending: `Je Purser-pilot eindigt op ${x.ends}. Tot die dag verandert er niets.\n\nOpen Purser Cloud om te zien wat het voor je deed en om te kiezen: verder gaan, met Max praten of stoppen. Wil je je gegevens meenemen, open dan Instellingen, Je gegevens.`,
+    ended: `Je Purser-pilot is geëindigd op ${x.ends}. Purser neemt geen nieuwe facturen meer aan en dient geen betalingen meer in. Je kunt alles nog lezen.\n\nOpen Purser Cloud om te kiezen: verder gaan, met Max praten of stoppen. Ga je niet verder, dan sluit Purser op ${x.closes} het account van je bedrijf en verwijdert het de gegevens in Purser 30 dagen later. Maak eerst je export: Instellingen, Je gegevens.\n\nControleer de verwijdering hier: ${x.receipt}`,
     closed: `Je Purser-pilot is gesloten. Inlogs, passkeys en sleutels zijn nu weg. Je facturen en boekhouding in Purser worden na ${x.deletes} verwijderd.\n\nControleer de verwijdering hier: ${x.receipt}`,
   };
   return (nl ? dutch : en)[kind];
@@ -171,21 +171,25 @@ export async function deletionReceipt(sql: Sql, receipt: string): Promise<{ stat
 export interface PilotDates {
   /** running; week: seven days or fewer; day: it ends tomorrow; last: it ends today; over. */
   phase: "running" | "week" | "day" | "last" | "over";
-  ends_on: string; days_left: number;
+  ends_on: string;
+  /** Calendar days: 0 on the last day and after it. */
+  days_left: number;
   /** When Purser closes the company unless it goes on (before the end: the earliest day); null while no owner could be told. */
   closes_on: string | null;
   /** The grace period after that; then the daily job deletes what is left. */
   deletes_on: string | null;
 }
 export const LAST_WEEK = 7;
+/** Calendar days to the end: 0 on the last day, 1 the day before; so the number and the words on every page agree. */
+const daysTo = (endsAt: string, now: Date): number => Math.round((Date.parse(endsAt.slice(0, 10)) - Date.parse(now.toISOString().slice(0, 10))) / DAY_MS);
 export function phaseOf(endsAt: string, now: Date): PilotDates["phase"] {
-  const left = Date.parse(endsAt) - now.getTime(), days = Math.round((Date.parse(endsAt.slice(0, 10)) - Date.parse(now.toISOString().slice(0, 10))) / DAY_MS);
+  const left = Date.parse(endsAt) - now.getTime(), days = daysTo(endsAt, now);
   return left <= 0 ? "over" : days <= 0 ? "last" : days === 1 ? "day" : days <= LAST_WEEK ? "week" : "running";
 }
 function datesOf(w: PilotWindow, row: EndRow | null, now: Date): PilotDates {
   const phase = phaseOf(w.ends_at, now), same = row && row.ends_at === w.ends_at ? row : null;
   const closes = phase !== "over" ? closesOn(w.ends_at, null) : same?.told_ended_at && !same.ended_reached_at ? null : closesOn(w.ends_at, same?.ended_reached_at ?? now.toISOString());
-  return { phase, ends_on: w.ends_at.slice(0, 10), days_left: w.days_left, closes_on: closes, deletes_on: closes && graceDay(new Date(closes)) };
+  return { phase, ends_on: w.ends_at.slice(0, 10), days_left: phase === "over" ? 0 : daysTo(w.ends_at, now), closes_on: closes, deletes_on: closes && graceDay(new Date(closes)) };
 }
 /** Null for a company that is not a pilot. `open: false` only looks: it never starts a company's 30 days. */
 export async function pilotDates(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<PilotDates | null> {

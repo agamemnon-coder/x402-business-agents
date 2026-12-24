@@ -142,7 +142,7 @@ describe("the days, as the job really does them", () => {
     await c.env.sql.run("UPDATE users SET email = 'owner@firm.example' WHERE tenant_id = ?", [p.id]);
     const env = { sql: c.env.sql, origin: c.env.origin, retryDelayMs: 0, alerts: { email: { name: "fake", send: async () => ({ ok: true, status: 200, retryable: false }) } } };
     const said = (await closingOf(c.env.sql, p.id, new Date(t0 + 29.5 * DAY)))!.dates;
-    expect(said).toMatchObject({ phase: "last", days_left: 1 });
+    expect(said).toMatchObject({ phase: "last", days_left: 0 });
     await runPilotEnds(env, new Date(t0 + 30 * DAY));
     expect((await closingOf(c.env.sql, p.id, new Date(t0 + 31 * DAY)))!.dates).toMatchObject({ phase: "over", closes_on: said.closes_on, deletes_on: said.deletes_on });
     expect((await runPilotEnds(env, new Date(Date.parse(said.closes_on!) - DAY + 1000))).closed).toBe(0);

@@ -59,6 +59,7 @@ import { OPS_CSS, OPS_JS } from "./consolePilotOps.js";
 import { PILOT_KEYS_CSS, PILOT_KEYS_JS } from "./consolePilotKeys.js";
 import { START_CSS, START_JS } from "./consoleStart.js";
 import { WELCOME_CSS, WELCOME_JS } from "./consoleWelcome.js";
+import { CLOSING_CSS, CLOSING_JS } from "./consoleClosing.js";
 import { TRACE_CSS, TRACE_JS } from "./consoleTrace.js";
 import { HELD_JS } from "./consoleHeld.js";
 import { SIGN_CARD_JS } from "./consoleSignCard.js";
@@ -2569,9 +2570,11 @@ function platformView(){
       let fb=null;try{const f=await adminCall('/v1/admin/feedback');if(f.r.ok)fb=el('section','section',[feedbackList(f.j.items)])}catch(e){}
       // 23 Dec 2026 (./consolePilotKeys.ts): the pilot keys and how far each got come first; the companies and the notes are a tab away.
       let far=[];try{far=(await opsCall('/v1/admin/progress')).companies}catch(e){}
+      // 24 Dec 2026 (./consoleClosing.ts): the pilots at their end, above it all while there are any: somebody may be waiting for an answer.
+      let ends=null;try{const e=await adminCall('/v1/admin/pilot/ends');if(e.r.ok)ends=e.j.items}catch(e){}
       const redraw=async()=>{const again=await adminCall('/v1/admin/companies');if(again.r.ok)await draw(again.j,null)};
       const notes=el('div','',fb?[fb]:[]);
-      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
+      out.replaceChildren(...(untold?[untold]:[]),...pkTabs([{k:'keys',box:el('div','',[...[pilotEndsCard(opsCall,ends,redraw)].filter(Boolean),pilotKeysCard(opsCall,cs.map((c)=>c.slug),redraw,keys),progressCard(opsCall,far,redraw)])},
         {k:'companies',n:cs.length,box:el('div','',[tiles,el('section','section',[make]),el('section','section',[el('div','card list pfl',[el('div','scroll',tbl)])])])},...(fb?[{k:'notes',box:notes}]:[])]))};
       draw(j,null)}
     catch(e){token='';up=null;status.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'))}finally{b.disabled=false}};
@@ -2647,7 +2650,7 @@ async function route(){
       // The line on top names the tab in words, not its address.
       const cb=$('#crumbs b');if(cb&&rcf[1]&&run===RUN)cb.textContent=t('cs.rec.tab.'+rcf[1]);return}
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
-    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/pq':pqView,'/suppliers':suppliersView,'/exit':exitView,'/closing':closingView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/pilot':pilotView}:{})};
     // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();navCountOnce();
@@ -2933,11 +2936,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + TRACE_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + CLOSING_CSS + TRACE_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2953,7 +2956,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + CLOSING_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

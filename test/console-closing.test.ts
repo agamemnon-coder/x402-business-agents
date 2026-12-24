@@ -1,0 +1,56 @@
+// The end of a pilot on the console (24 Dec 2026, cloud/src/consoleClosing.ts): the rules that need no browser. Three choices
+// of one size and no trick in stopping; no price, no promise; the owner by first name only and only behind the sign-in;
+// a quote is a no at first. The whole walk is test/browser/pilot-closing.check.ts.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
+import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { WANTS } from "../cloud/src/pilotNext.js";
+import { endWords } from "../cloud/src/pilotEnd.js";
+
+const page = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "", engine: true });
+const all = [...Object.values(CLOSING_WORDS.en), ...Object.values(CLOSING_WORDS.nl)].join("\n");
+
+describe("the closing page", () => {
+  it("has the same words in both languages, none empty, each with the same blanks", () => {
+    expect(Object.keys(CLOSING_WORDS.nl)).toEqual(Object.keys(CLOSING_WORDS.en));
+    for (const k of Object.keys(CLOSING_WORDS.en) as (keyof typeof CLOSING_WORDS.en)[]) {
+      const [en, nl] = [CLOSING_WORDS.en[k], CLOSING_WORDS.nl[k]];
+      expect(nl.length * en.length, k).toBeGreaterThan(0);
+      expect([...nl.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), k).toEqual([...en.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort());
+    }
+    for (const w of WANTS) expect(CLOSING_WORDS.en).toHaveProperty(`w_${w}`);
+  });
+
+  it("says no price, no promise of real money, no percentage and no other company", () => {
+    expect(all).not.toMatch(/€|%|price|prijs|discount|korting|contract|real money|echt geld|partner|certified|quantum|guarantee|garantie/i);
+    // The owner by his first name, never more; and not on the page before somebody signs in, which only loads the words.
+    expect(all).not.toMatch(/Max [A-Z]/);
+  });
+
+  it("makes stopping as easy as going on: the same button, and it says that doing nothing stops it too", () => {
+    expect(CLOSING_JS).toMatch(/DEF=\[\['go','go_p'.*\['talk','talk_p'.*\['stop','stop_p'/);
+    expect(CLOSING_JS.match(/el\('button','pc-c'/g)).toHaveLength(1);
+    expect(CLOSING_WORDS.en.stop_p).toBe("Now, or by doing nothing.");
+    expect(all).not.toMatch(/are you sure|weet je het zeker|we will miss you|don't leave|last chance|laatste kans/i);
+  });
+
+  it("asks before it quotes: the box is off until the company ticks it", () => {
+    expect(CLOSING_JS).toContain("q.checked=!!(a&&a.quote_ok)");
+    expect(CLOSING_WORDS.en.q_quote_p).toContain("without my written yes");
+  });
+
+  it("is on the page, sets what people wrote as text, and carries no style attribute", () => {
+    expect(page).toContain("'/closing':closingView");
+    expect(CLOSING_JS).not.toMatch(/innerHTML|insertAdjacentHTML|\.style\.|setAttribute\('style'/);
+    expect(readFileSync("cloud/src/consoleClosing.ts", "utf8").split("String.raw`")[1]!.split("`")[0]).not.toContain("${");
+  });
+
+  it("Home and the messages to the owners lead to it", () => {
+    expect(page).toContain("a.href='#/closing'");
+    for (const w of [TODAY_WORDS.en, TODAY_WORDS.nl]) expect(Object.keys(w)).toEqual(expect.arrayContaining(["p_n", "p_day", "p_last", "p_data", "p_over", "p_over_wait"]));
+    const x = { ends: "2026-12-08", closes: "2026-12-22", deletes: "2027-01-21", receipt: "https://c.test/r" };
+    for (const kind of ["ending", "ended"] as const) { expect(endWords(kind, false, x)).toContain("go on, talk to Max, or stop"); expect(endWords(kind, true, x)).toContain("verder gaan, met Max praten of stoppen"); }
+  });
+});
