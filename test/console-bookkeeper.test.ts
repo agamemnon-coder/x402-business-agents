@@ -3,6 +3,8 @@
 // own script (./support/pageScript.ts).
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
+import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
@@ -14,6 +16,8 @@ const textOf = (n: FakeElement): string => n.textContent;
 const M = MESSAGES as Record<Lang, Record<string, string>>;
 const ok = (json: unknown): PageAnswer => ({ status: 200, json }), no = (status: number, error: string): PageAnswer => ({ status, json: { error } });
 const ME = { kind: "session", role: "owner", scopes: ["read", "admin", "approve"], approves: "engine", tenant: { slug: "acme", name: "Acme", language: "en" }, user: { id: "u1", display_name: "Owner", language: null } };
+/** A bill as the list gives it, and as the engine does. */
+const bill = (id: string, more: object = {}) => ({ id, vendor: `Supplier ${id}`, invoice_no: `N-${id}`, currency: "EUR", total: "100.00", status: "ready", status_words: "Ready to pay", findings: [], due_date: null, iban_last4: "0001", ...more });
 type Answer = (method: string, path: string) => PageAnswer | Promise<PageAnswer> | undefined;
 
 /** The console, signed in, in a company with the engine; `answer` first, then what an empty company answers. */
@@ -65,5 +69,37 @@ describe.each(["en", "nl"] as const)("when two people sign, as Settings says it 
     const html = consolePage("n", { origin: ORIGIN, rpId: RPID, mailDomain: "", engine: true, trial: false, idps: [], guest: false } as unknown as Parameters<typeof consolePage>[1]);
     expect(html).toContain("fourEyesSaid(area)");
     for (const k of ["cs.sec.four_eyes_on", "cs.sec.four_eyes_off"]) expect(M[lang][k]).not.toMatch(/\d/);
+  });
+});
+
+describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
+  const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
+  const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];
+  const engine = (limit: unknown): Answer => (_m, path) => path === "/v1/invoices" ? ok({ items, next_cursor: null })
+    : path === "/v1/engine/invoices" ? ok({ items: [{ ...items[0], payable: true, alone_limit: null }, { ...items[1], payable: true, alone_limit: limit }, items[2]] }) : undefined;
+  const rows = async (answer: Answer) => { const p = portal<object>("", lang, answer); p.to("#/invoices"); await settle(); const out = p.view.descendants().filter((e) => e.classList.contains("s-ready")).map(textOf); expect(out).toHaveLength(2); return out; };
+
+  it("the list says ready to sign, and in your limit only where the engine says the limit covers it", async () => {
+    const [b, a] = await rows(engine(within));
+    expect(a).toContain(T.f_ready); expect(a).toContain(T.n_sign);
+    expect(b).toContain(T.f_in_limit); expect(b).toContain(T.n_pay); expect(b).not.toContain(T.f_ready);
+    for (const r of await rows(engine({ ...within, within: false }))) expect(r).toContain(T.f_ready);
+    for (const r of await rows((m, path) => path === "/v1/engine/invoices" ? no(503, "down") : engine(within)(m, path))) expect(r).toContain(T.f_ready);
+  });
+
+  it("a check that always asks a person is ready to sign, whatever the limit", async () => {
+    const flagged = { ...items[1], payable: true, alone_limit: within, findings: [{ code: "unusual_amount", level: "warn" }] };
+    const r = await rows((m, path) => path === "/v1/engine/invoices" ? ok({ items: [flagged] }) : engine(within)(m, path));
+    for (const x of r) expect(x).toContain(T.f_ready);
+  });
+
+  it("Home counts and groups them apart, and no older name for the step is left in the portal", () => {
+    const p = portal<{ count(xs: unknown[], e: unknown[]): { k: string; n: number } }>("count:(xs,e)=>{setLimit(e,null);return homeCount({scopes:['admin'],approves:true},xs,{})}", lang);
+    const two = items.slice(0, 2), covered = { ...items[1], payable: true, alone_limit: within };
+    expect(p.count(two, [covered])).toMatchObject({ k: "ready", n: 1 });
+    expect(p.count([items[1]!], [covered])).toMatchObject({ k: "lim", n: 1 });
+    expect(p.count(two, [])).toMatchObject({ k: "ready", n: 2 });
+    const words = JSON.stringify([T, PAYMENT_WORDS[lang]]) + Object.entries(M[lang]).filter(([k]) => k.startsWith("cs.")).map((x) => x[1]).join("\n");
+    expect(words).not.toMatch(/Ready to send|Ready to pay|ready to sign off|Read and sign|Klaar om te (sturen|betalen|laten)|Betaalklaar|Lees en teken/);
   });
 });

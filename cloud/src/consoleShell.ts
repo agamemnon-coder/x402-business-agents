@@ -204,7 +204,7 @@ function palette(q0){
       if(q&&more&&pages.length)head('k_pages');
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
-      for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
+      for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?x.status==='ready'?readyWords(x):statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));
       const total=n-(q.length>1&&$('#pask-fab')?1:0);if(!total&&q)kids.unshift(el('li','kn',sw('k_none')));if(failed)kids.push(el('li','kn',sw('k_fail')));
       say.textContent=q?total===1?sw('k_1'):sw('k_n',{n:total}):'';ul.replaceChildren(...kids);pick(opts()[0])};

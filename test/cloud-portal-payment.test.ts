@@ -185,7 +185,7 @@ describe("on a phone, the bar at the foot (cloud/src/consolePayment.ts signBar)"
     const button = { disabled: false, closest: () => card, scrollIntoView: () => did.push("button"), focus: () => did.push("focus"), click: () => did.push("click"), onclick: () => did.push("click") };
     signBar({ facts: [["", "EUR 484.00"], ["", "Zeeland Verpakkingen B.V."]] }, button, true);
     const go = nodes.find((n) => n.onclick)!;
-    expect(go.textContent).toBe("Read and sign");
+    expect(go.textContent).toBe("Sign");
     // A Dutch company's payment, read in English: the bar says the amount as an English reader writes it.
     const from = nodes.length;
     signBar({ facts: [["", "EUR 1.850,00"], ["", "Z"]], other_language: { lang: "en", facts: [["", "EUR 1,850.00"], ["", "Z"]], warnings: [] } }, button, true);

@@ -210,7 +210,7 @@ describe("the console of a cloud with an engine", () => {
       expect({ k, carried: html.split(`"${k}":`).length - 1 }).toEqual({ k, carried: 2 });
       expect(js, k).toContain(`t('${k}'`);
     }
-    expect(MESSAGES.en["cs.eng.pay"]).toBe("Read and sign");
+    expect(MESSAGES.en["cs.eng.pay"]).toBe("Sign");
     expect(MESSAGES.en["cs.eng.setup"]).toBe("Set up approval on this device");
     expect(MESSAGES.en["cs.eng.approve"]).toBe("Approve with passkey");
     // The honesty line beside the phone page's facts (which name the Airwallex fee): this payment never reaches Airwallex.

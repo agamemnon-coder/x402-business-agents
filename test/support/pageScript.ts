@@ -9,6 +9,7 @@ function giving<T extends FakeElement | FakeDocument>(at: T, make: (tag: string)
   const made = new Map<string, unknown>(), none = () => undefined;
   const one = (q: string) => { if (!made.has(q)) made.set(q, known(q) ?? make("div")); return made.get(q); };
   if (!("firstChild" in at)) Object.defineProperty(at, "firstChild", { get: () => (at as FakeElement).childNodes?.[0] ?? null });
+  if (!("lastChild" in at)) Object.defineProperty(at, "lastChild", { get: () => (at as FakeElement).childNodes?.at(-1) ?? null });
   return Object.assign(at, { querySelector: one, querySelectorAll: () => [], ...(at instanceof FakeDocument ? { getElementById: (id: string) => one(`#${id}`), visibilityState: "visible", title: "", addEventListener: none } : { style: { setProperty: none }, isConnected: true, before: none, cloneNode: () => make("svg"), replaceWith(this: FakeElement, n: FakeElement) { this.after(n); this.remove(); }, setCustomValidity: none, reportValidity: none, scrollIntoView: none, getBoundingClientRect: () => ({ top: 0 }) }) });
 }
 
