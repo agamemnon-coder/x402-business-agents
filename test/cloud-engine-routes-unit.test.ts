@@ -57,7 +57,8 @@ async function run(o: Call): Promise<{ status: number; json: Json; res: Response
   if (!route) throw new Error(`no route ${o.method} ${o.path}`);
   const url = new URL(`https://cloud.test${o.path}${o.query ?? ""}`);
   const req = new Request(url, { method: o.method, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}), headers: { ...(o.body !== undefined ? { "content-type": "application/json" } : {}), ...o.headers } });
-  const engine = o.engine === null ? undefined : () => (o.engine ?? {}) as EngineApi;
+  // An engine that holds no approval key, unless the case says otherwise.
+  const engine = o.engine === null ? undefined : () => ({ status: async () => ({ passkeys: [] }), ...o.engine }) as unknown as EngineApi;
   const c: EngineCtx = {
     env: { rpId: "cloud.test", origin: "https://cloud.test", ...(engine ? { engine } : {}), ...o.env },
     req, url, params: o.params ?? [], caller: o.caller ?? session(), db: tenantDb(o.rows ?? { users: [{ id: "u_cfo", display_name: "Carla CFO" }] }), now: new Date("2026-11-20T10:00:00Z"),
@@ -238,6 +239,15 @@ describe("the approval passkey", () => {
     }
   });
 
+  it("an endorsement or a co-signature while the engine does not say who holds a key fails the request: it is not let through", async () => {
+    const calls: Json[] = [];
+    const engine = { passkeyFinish: async (a: Json) => { calls.push(a); return { ok: false, code: "endorsement_required", reason: "r", endorse: { challenge: "e" } }; }, status: async () => { throw new Error("the engine is away"); } } as unknown as Partial<EngineApi>;
+    await expect(run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential, endorsement: { id: "old" } }, engine })).rejects.toThrow("the engine is away");
+    expect(calls).toEqual([]);
+    await expect(run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential, cosign: { credential_id: "someone-1234", assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } } }, engine })).rejects.toThrow("the engine is away");
+    expect(calls).toHaveLength(1);
+  });
+
   it("a co-signature the database cannot check fails the request: it is not taken for a refusal", async () => {
     let n = 0;
     const passkeyFinish = async () => (++n === 1 ? { ok: false, code: "endorsement_required", reason: "r", endorse: { challenge: "e" } } : { ok: true });
@@ -247,7 +257,7 @@ describe("the approval passkey", () => {
     const route = engineRoutes<EngineCtx>(kit(heard)).find((r) => r.path === "/v1/engine/passkey/finish")!;
     const body = { code: "c1", credential, cosign: { credential_id: "someone-1234", assertion: { authenticatorData: "a", clientDataJSON: "b", signature: "c" } } };
     const c: EngineCtx = {
-      env: { rpId: "cloud.test", origin: "https://cloud.test", engine: () => ({ passkeyFinish } as unknown as EngineApi) }, url: new URL("https://cloud.test/v1/engine/passkey/finish"), params: [], caller: session(), now: new Date("2026-11-20T10:00:00Z"),
+      env: { rpId: "cloud.test", origin: "https://cloud.test", engine: () => ({ passkeyFinish, status: async () => ({ passkeys: [] }) } as unknown as EngineApi) }, url: new URL("https://cloud.test/v1/engine/passkey/finish"), params: [], caller: session(), now: new Date("2026-11-20T10:00:00Z"),
       req: new Request("https://cloud.test/v1/engine/passkey/finish", { method: "POST", body: JSON.stringify(body) }),
       db: { ...db, select: db.select, one: async (table: string, where: Json) => { if (table === "credentials") throw new Error("the database is away"); return db.one(table as never, where as never); } } as unknown as TenantDb,
     };
@@ -266,6 +276,10 @@ describe("the approval passkey", () => {
     // The company's first key carries no note, even on /try.
     const first = await run({ method: "POST", path: "/v1/engine/passkey/finish", caller: session(TRY), body: { code: "c1", credential }, engine: { passkeyFinish: async () => ({ ...out, how: "first", replaced: null }) } as unknown as Partial<EngineApi> });
     expect(first.json).not.toHaveProperty("cooling_note");
+    // The key is in: an engine that does not say who else holds one costs only their notice, not the answer.
+    const away = await run({ method: "POST", path: "/v1/engine/passkey/finish", body: { code: "c1", credential }, engine: { passkeyFinish: async () => ({ ...out, replaced: null }), status: async () => { throw new Error("away"); } } as unknown as Partial<EngineApi> });
+    expect(away.status).toBe(200);
+    expect(away.heard.told.map(([k]) => k)).toEqual(["approval_key.added"]);
   });
 
   it("a recovery two platform admins issued stands for one new key, named with them; a recovery already used, or none, does not", async () => {

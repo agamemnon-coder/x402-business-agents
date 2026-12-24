@@ -809,7 +809,7 @@ export class EngineHost {
   async status(): Promise<{
     mode: "test_money"; passkey: { credential_id: string; label: string } | null; balances: Record<string, string>; chains: { audit: boolean; ledger: boolean };
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
-    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null }[];
+    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; /** When it was added. */ enrolled_at: string }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
     reader: "claude" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
@@ -847,10 +847,10 @@ export class EngineHost {
     db.exec(PASSKEY_PEOPLE);
     db.exec(PASSKEY_TRUST);
     const now = this.now();
-    const keys = (db.prepare(`SELECT k.credential_id, k.label, p.person, t.how, t.cooling_until FROM passkeys k LEFT JOIN engine_passkey_people p ON p.credential_id = k.credential_id
+    const keys = (db.prepare(`SELECT k.credential_id, k.label, k.enrolled_at, p.person, t.how, t.cooling_until FROM passkeys k LEFT JOIN engine_passkey_people p ON p.credential_id = k.credential_id
       LEFT JOIN engine_passkey_trust t ON t.credential_id = k.credential_id WHERE k.status = 'ACTIVE' ORDER BY k.enrolled_at, k.credential_id`).all() as
-      { credential_id: string; label: string; person: string | null; how: KeyHow | null; cooling_until: string | null }[])
-      .map((k) => ({ credential_id: k.credential_id, label: k.label, person: k.person, how: k.how ?? "first", cooling_until: k.cooling_until && Date.parse(k.cooling_until) > now.getTime() ? k.cooling_until : null }));
+      { credential_id: string; label: string; enrolled_at: string; person: string | null; how: KeyHow | null; cooling_until: string | null }[])
+      .map((k) => ({ credential_id: k.credential_id, label: k.label, person: k.person, how: k.how ?? "first", cooling_until: k.cooling_until && Date.parse(k.cooling_until) > now.getTime() ? k.cooling_until : null, enrolled_at: k.enrolled_at }));
     return {
       mode: "test_money",
       passkey: pk ? { credential_id: pk.credential_id, label: pk.label } : null,

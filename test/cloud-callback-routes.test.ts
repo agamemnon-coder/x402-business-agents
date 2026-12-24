@@ -316,10 +316,13 @@ describe("a real company's payment to a new supplier's account, through Purser C
   });
 
   it("a key in its cooling-off records nothing: no statement to sign with it, and its outcome refused and audited; the task stays open", async () => {
-    // Otto, a third owner, his first approval key vouched for by the first owner's: it cools off 72 hours.
+    // Otto, a third owner, his first approval key vouched for by Olga's: it cools off 72 hours. Not by the first owner's,
+    // who added and invited him (24 Dec 2026, cloud/src/keyVouch.ts).
+    const invited = await addPerson(c, "northwind", s1, "owner", "Ivo Invited");
+    expect(await enrol(invited.session, new FakeAuthenticator(), phone)).toBe(403);
     const otto = await addPerson(c, "northwind", s1, "owner", "Otto Third");
     const ottoKey = new FakeAuthenticator();
-    expect(await enrol(otto.session, ottoKey, phone)).toBe(200);
+    expect(await enrol(otto.session, ottoKey, olgaKey)).toBe(200);
     const st = await statement(otto.session, taskId, "CONFIRMED_ON_KNOWN_CONTACT");
     expect(st.status).toBe(403);
     expect(st.json.error).toMatch(/you hold no approval passkey past its cooling-off/);

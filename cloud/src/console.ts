@@ -1372,10 +1372,13 @@ async function approvalPasskey(add){
   catch(e){
     if(!e||e.code!=='endorsement_required'||!e.body||!e.body.endorse)throw e;
     const en=e.body.endorse;
+    // While another CFO's key approves, only a CFO's own key confirms this one (./keyVouch.ts): no owner is asked then.
+    const cfoKey=en.needs==='cfo_key';
     // First an active approval key (this person's old one, or another approver's, on this or a nearby device).
     let c=null;
-    if(confirm(t('cs.eng.endorse_q'))){try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,allowCredentials:(en.keys||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}})}catch(x){c=null}}
+    if(confirm(t(cfoKey?'cs.eng.cfo_key_q':'cs.eng.endorse_q'))){try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,allowCredentials:(en.keys||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}})}catch(x){c=null}}
     if(c)r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body:Object.assign({},body,{endorsement:signedOf(c)})});
+    else if(cfoKey)throw new Error(t('cs.eng.cfo_key_needed'));
     else{
       // Else a second owner signs in-place with their own Purser passkey.
       if(!confirm(t('cs.eng.cosign_q')))throw new Error(t('cs.eng.endorse_needed'));
