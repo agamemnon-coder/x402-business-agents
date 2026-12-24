@@ -138,6 +138,12 @@ const EN = {
   "finding.missing_fields": "not every field could be read",
   "finding.mixed_scripts": "the supplier's name mixes letters from different alphabets",
   "finding.new_supplier": "a supplier that is not on file yet",
+  "finding.rejected_renumbered": "looks like a bill you rejected before, with a new number",
+  "finding.offer_not_invoice": "this looks like an offer or a pro forma; check whether you ordered it before you pay",
+  "finding.offer_line": "It says",
+  "finding.credited_by_note": "a credit note names this bill; carrying on pays the full amount",
+  "finding.account_denied_before": "another supplier told you this bank account is not theirs",
+  "finding.old_invoice": "a bill more than half a year old; it may have been paid before",
   "finding.no_bank_details": "no bank details on the invoice",
   "finding.no_text": "Purser could not read this. Type the amounts yourself, or upload the PDF your supplier sent.",
   "finding.not_read_again": "the PDF was not read yet. Purser reads this again by itself at {at}",
@@ -3096,6 +3102,12 @@ const NL: { readonly [K in Key]: string } = {
   "finding.missing_fields": "niet alle velden konden worden gelezen",
   "finding.mixed_scripts": "de naam van de leverancier bevat letters uit een ander alfabet",
   "finding.new_supplier": "een leverancier die nog niet bekend is",
+  "finding.rejected_renumbered": "lijkt op een factuur die je eerder afwees, met een nieuw nummer",
+  "finding.offer_not_invoice": "dit lijkt op een aanbod of een pro forma; kijk of je het besteld hebt voordat je betaalt",
+  "finding.offer_line": "Er staat",
+  "finding.credited_by_note": "een creditnota noemt deze factuur; ga je door, dan betaal je het volle bedrag",
+  "finding.account_denied_before": "een andere leverancier zei dat dit rekeningnummer niet van hen is",
+  "finding.old_invoice": "een factuur van meer dan een half jaar oud; misschien is hij al betaald",
   "finding.no_bank_details": "geen bankgegevens op de factuur",
   "finding.no_text": "Purser kon dit niet lezen. Typ de bedragen zelf in, of upload de pdf die je leverancier stuurde.",
   "finding.not_read_again": "de pdf is nog niet gelezen. Purser leest dit vanzelf opnieuw op {at}",
@@ -6074,6 +6086,7 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     ["^the payment could not be planned: (.+)$", "de betaling kon niet worden ingepland: $1"],
     ["^checked again$", "opnieuw gecontroleerd"],
     ["^checked again for copies on what was read before; its document could not be read now$", "opnieuw gecontroleerd op kopieën, met wat eerder is gelezen; het document kon nu niet worden gelezen"],
+    ["^checked again on what was read before and what is on file; its document could not be read now$", "opnieuw gecontroleerd met wat eerder is gelezen en wat al bekend is; het document kon nu niet worden gelezen"],
     ["^payment filed for the CFO's Face ID$", "betaling klaargezet voor de Face ID van de CFO"],
     ["^paid under (.+)$", "betaald onder $1"],
     ["^rejected on the payables page: (.+)$", "afgewezen op de crediteurenpagina: $1"],
@@ -6124,7 +6137,8 @@ const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').re
 const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x.replace(/^(\\u201c\\u2026\\w{4} \\()differs earlier in the number(\\)\\u201d)$/,'$1'+t('finding.corrected_earlier')+'$2'),q='(nothing|\\u201c[^\\u201d]*\\u201d)';
   const each=[...String(s||'').matchAll(new RegExp('([A-Za-z ]+): read '+q+', now '+q,'g'))].map((m)=>tk('finding.corrected_f.'+m[1].trim().toLowerCase().replace(/ /g,'_'),m[1].trim())+': '+t('finding.corrected_read')+' '+v(m[2])+', '+t('finding.corrected_now')+' '+v(m[3]));
   return each.length?t(/^Purser could not/.test(s)?'finding.corrected_typed':'finding.corrected_head')+': '+each.join('; ')+'. '+t('finding.corrected_tail'):null};
-const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const offerSays=(s)=>{const m=/: (".*")\\. Check whether/.exec(String(s||''));return m?'. '+t('finding.offer_line')+': '+m[1]:''};
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.code==='offer_not_invoice'?t('finding.offer_not_invoice')+offerSays(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};
