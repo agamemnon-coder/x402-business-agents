@@ -9,6 +9,7 @@ import { ensureSchema, handle, type CloudEnv } from "./app.js";
 import { receiveEmail, type InboundEmail } from "./mail.js";
 import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
+import { sweepRefusedMail } from "./mailSweep.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
@@ -510,6 +511,8 @@ export default {
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // Refused e-mail older than 30 days: the message and its row (./mailSweep.ts).
+    await edge("refused_mail_sweep_failed", async () => { logEvent("info", "refused_mail_deleted", await sweepRefusedMail(env.sql, env.blobs, new Date())); });
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key

@@ -31,6 +31,7 @@ personal and financial information"). What is stored, where and on which legal b
 | Category | Examples | Kept for | Then |
 |---|---|---|---|
 | Statutory bookkeeping | Invoices and their documents and e-mails, suppliers with their bank details, payments, transactions, the ledger, the audit log, pushes to bookkeeping packages, the Airwallex account record | While the company uses Purser. After it leaves: 30 days after its export (the grace period); or, on the company's recorded instruction to archive, until 31 December of the seventh year after its last record | Purged whole by the daily job (`purgeExpired`), documents and the company's engine included |
+| Refused e-mail (since 24 December 2026) | A message to the company's Purser address that brought no invoice in, with its sender | 30 days after it came in; longer only under a legal hold | Deleted by the daily job, message and row ([cloud/src/mailSweep.ts](../../cloud/src/mailSweep.ts)) |
 | People's identity and contact | Names, e-mail addresses, linked sign-in accounts | While the person has access | On erasure or offboarding: name replaced by a pseudonym, e-mail and links removed at once. The row (an id and a role) stays until the purge, so the records that name the id still read |
 | Authentication | Passkeys, sessions, invites, keys | While the person or key is in use | Passkeys removed and keys revoked on erasure or offboarding; sessions deleted a day after expiry, on the person's erasure and at offboarding |
 | Message targets | The webhook, alert phone numbers and e-mail addresses, Slack and Teams hooks (sealed at rest, [data-inventory.md](data-inventory.md#secrets-at-rest-in-purser-cloud)) | Until an owner removes them | An e-mail target that is an erased person's own address is deleted on that erasure; all are deleted at offboarding; the alert log keeps only a masked target, replaced by `[removed]` |
@@ -202,6 +203,8 @@ reason names the order or request, never personal data. `test/cloud-legal-hold.t
   recorded (test/cloud-offboarding.test.ts).
 - [test/cloud-mail-privacy.test.ts](../../test/cloud-mail-privacy.test.ts): erasure deletes the person's session rows
   and the e-mail alert targets that are their address (another person's are kept), and records both counts.
+- [test/cloud-mail-sweep.test.ts](../../test/cloud-mail-sweep.test.ts): refused e-mail goes after 30 days; e-mail that waits or
+  brought an invoice, another company's, and anything under a legal hold or of a company that left stays.
 - [test/cloud-try-extras.test.ts](../../test/cloud-try-extras.test.ts): the demo's feedback is kept 180 days by its
   hour, then the sweep deletes it.
 - [test/cloud-sealed-fields.test.ts](../../test/cloud-sealed-fields.test.ts): the webhook secret, alert targets and chat
