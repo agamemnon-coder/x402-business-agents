@@ -735,6 +735,8 @@ async function engineUpload(E: EnginePass) {
   const p = E.page;
   await p.goto(`${E.origin}/#/invoices`);
   await p.waitForSelector("#work");
+  // Folded under the list (24 Dec 2026): one tap opens it.
+  await p.click("#work > .work-all > summary");
   await p.waitForSelector("#eng-file", { state: "attached" });
   // 18 Dec 2026 (Max: "remove that Engine: test money line"): no pill in the header and no line under the company's
   // name; the name's hover title says it (cloud/src/consoleCompany.ts companyBlock), and the footer says it on every page.

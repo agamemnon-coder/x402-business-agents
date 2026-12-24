@@ -338,6 +338,7 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 .work li b.claude { color: var(--accent); }
 .work .we { color: var(--muted); font-size: 14px; margin: 0; }
 .work details { margin-top: 10px; }
+.work > .work-all { margin-top: 0; } .work-all > summary > h2 { display: inline; margin: 0; } .work-all > summary + * { margin-top: 10px; }
 .work summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
 .work details ol { margin-top: 8px; }
 @media (max-width: 860px) { .drop.eng > .ic { display: none; } .drop.eng { gap: 10px; } }
@@ -1031,7 +1032,9 @@ function workPanel(only){
   if(!S)return box;
   if(WORK.token!==S.token){clearTimeout(WORK.timer);WORK.timer=null;WORK.token=S.token;WORK.seq=0;WORK.lines=[];WORK.busy=0;WORK.until=0}
   const live=el('ol','');live.setAttribute('aria-live','polite');const older=el('ol','');const sum=el('summary','');const fold=el('details','',[sum,older]);const empty=el('p','we',t('cs.eng.work_empty'));
-  box.append(el('h2','',t('cs.eng.work')),empty,live,fold);
+  // Under the list of invoices it says again what each row says (24 Dec 2026): folded there, one tap away.
+  if(only)box.append(el('h2','',t('cs.eng.work')),empty,live,fold);
+  else box.append(el('details','work-all',[el('summary','',el('h2','',t('cs.eng.work'))),empty,live,fold]));
   WORK.box=box;WORK.ui={live,older,sum,fold,empty};WORK.caught=false;WORK.onEvents=null;
   workAdd(WORK.lines);
   // Catch up once; the view is in the page by then.

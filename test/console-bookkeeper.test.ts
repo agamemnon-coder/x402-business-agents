@@ -265,6 +265,15 @@ describe.each(["en", "nl"] as const)("nothing signed yet (%s)", (lang) => {
   });
 });
 
+describe.each(["en", "nl"] as const)("At work (%s)", (lang) => {
+  it("folded under the invoices, open on the page of one invoice", () => {
+    const p = portal<{ work(only?: string): FakeElement }>("work:(only)=>workPanel(only)", lang);
+    const kinds = (n: FakeElement) => n.children.map((e) => e.tagName.toLowerCase());
+    const all = p.work(); expect(kinds(all)).toEqual(["details"]); expect(textOf(all.children[0]!.children[0]!)).toBe(M[lang]["cs.eng.work"]);
+    expect(kinds(p.work("AP-1"))[0]).toBe("h2");
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];
