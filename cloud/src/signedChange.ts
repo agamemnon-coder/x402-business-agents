@@ -7,8 +7,10 @@
 // an old change's name under another setting or value, lies outside. What it cannot see, of whoever writes the runner's
 // ledger file: a whole signed change made up, row by row; and, easier, a signed change that never ran, of any setting,
 // completed there. Its created and approved rows are true ones, so a proposal.executing, a row of the emergency stop with
-// "off" and a proposal.executed are enough: with no terms in the copy, the row's value is compared with nothing. The
-// ledger's own readers verify the signature itself, and compare the value with the signed terms.
+// "off" and a proposal.executed are enough: with no terms in the copy, the row's value is compared with nothing. Two
+// readers of the ledger itself verify the signature and compare the value with the signed terms: the cards' limits and
+// controls (src/policy/cardRaise.ts) and the post-quantum settings (src/policy/signedPolicyValue.ts). The runner's own
+// emergency stop does not: it is a row of the settings, which whoever writes the ledger's file can change.
 import type { TenantDb } from "./tenant.js";
 
 const obj = (json: string): Record<string, unknown> => { try { return (JSON.parse(json) ?? {}) as Record<string, unknown>; } catch { return {}; } };

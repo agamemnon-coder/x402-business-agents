@@ -17,7 +17,8 @@
 // With no passkey row at all nothing is signed, so nothing goes up (22 December; until then the approval row alone was
 // enough, so deleting every passkey row opened it). Only a test's in-memory ledger may be permitted it (./typedApproval.ts).
 // What this does not close (docs/security/2026-11-19-hardening.md): someone who writes the database file AND enrols a
-// passkey of their own in it, and anyone with Airwallex web-app or API-key access, who can change the card directly.
+// passkey of their own in it; whoever writes that file and marks a signed raise that never ran as EXECUTED (the status
+// column is covered by no hash: the value is still one the CFO signed); and anyone with Airwallex web-app or API-key access, who can change the card directly.
 
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { CARDS, type Agent } from "../config/policy.js";

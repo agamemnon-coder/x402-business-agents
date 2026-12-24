@@ -120,7 +120,9 @@ back to the agent, the task and the policy. What Purser does for each, and who e
   proposal the CFO signs with the passkey; the phone may only tighten. As for a raised limit, the card sync checks
   again that the exact value is signed (src/policy/cardRaise.ts `cardControlRefusal`) and that the change ran: a wider
   value written straight into the settings, signed but never run, or applied without a signature that verifies, stays
-  off the card and is recorded once as `card.loosening_refused`. Narrower hours count from the next purchase, before
+  off the card and is recorded once as `card.loosening_refused`. That a change ran is read from the
+  proposal's status, a column no hash covers: whoever writes the ledger's file can mark a signed change that never ran
+  as run, and the card then gets a value the CFO signed but Purser never set. Narrower hours count from the next purchase, before
   any sync; a removed merchant category or currency reaches the card at the next sync.
 - **Every card transaction names its agent, its task and the policy version behind it.** `card_transactions` has the
   agent, the purpose (the caller's, else the purchase window's) and, new, `policy_version`: the CFO policy version
