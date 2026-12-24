@@ -78,7 +78,7 @@ make a dossier and sign it with a key of their own.
 | `VALID` | 0 | Every check passes, and the company's key, the one you pinned, signed this whole dossier |
 | `CONSISTENT, NOT TIED TO THE COMPANY` | 3 | The paper agrees with itself, and that is all: no key pinned, or no company signature. Anyone can make such a paper about a payment that never was |
 | `CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG` | 3 | The company signed it, but it holds no signed checkpoint |
-| `NOT FULLY CHECKED` | 3 | The post-quantum half of the company's signature, or of the checkpoint's, could not be checked, because the library `@noble/post-quantum` is not installed here: install it (`npm ci`) and check again. It says nothing against the paper |
+| `NOT FULLY CHECKED` | 3 | The post-quantum half of the company's signature, or of the checkpoint's, could not be checked, because the library `@noble/post-quantum` is not installed here: install it (`npm ci`) and check again. It says nothing against the paper. A paper signed by another key than the one you pinned is `NOT VALID` here too: whose key it is, is asked first (tested) |
 | `NOT VALID` | 1 | Something was changed, does not verify, is signed by another key than the one you pinned, or the approval on record does not stand; it names the check |
 
 One cent changed in the terms or in the payment block, one audit row changed, one byte of a signature changed, or a

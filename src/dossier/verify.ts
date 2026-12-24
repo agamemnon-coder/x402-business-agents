@@ -132,14 +132,14 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
   const pinned = pins.ed.length + pins.pq.length > 0;
   const cp = D.audit.checkpoint;
   const s = checkCompanySignature(D, isObj(cp) ? cp : null);
+  // Whose key comes first: another key than the pinned one is a fault, whether or not its ML-DSA half can be checked here.
+  const theirs = "publicKey" in s && pins.ed.includes(s.publicKey) && (pins.pq.length === 0 || (s.pqPublicKey !== null && pins.pq.includes(s.pqPublicKey)));
   if (s.state === "bad") add("company signature", false, s.detail);
+  else if (s.state === "none") untied("company signature", s.detail);
+  else if (pinned && !theirs) add("company signature", false, `signed by key ${s.keyId}, which is not a pinned key (${pins.ed.map(keyIdOf).join(", ") || "no Ed25519 key pinned"})`);
   else if (s.state === "unchecked") checks.push({ check: "company signature", ok: false, detail: s.detail, not_tied: true, unchecked: true });
-  else if (s.state !== "good") untied("company signature", s.detail);
   else if (!pinned) untied("company signature", `${s.detail}, but whose key that is, is not checked: pass --trust with the key the company gave you`);
-  else {
-    const theirs = pins.ed.includes(s.publicKey) && (pins.pq.length === 0 || (s.pqPublicKey !== null && pins.pq.includes(s.pqPublicKey)));
-    add("company signature", theirs, theirs ? `${s.detail}: the pinned key` : `signed by key ${s.keyId}, which is not a pinned key (${pins.ed.map(keyIdOf).join(", ") || "no Ed25519 key pinned"})`);
-  }
+  else add("company signature", true, `${s.detail}: the pinned key`);
   const vouched = checks.at(-1)!.ok;
 
   // 5. The checkpoint: its signature, its key, and whether the listed rows are under it. They are when they run, row by

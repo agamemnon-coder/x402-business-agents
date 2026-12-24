@@ -381,6 +381,31 @@ describe("an invented or altered dossier is never VALID with the company's key p
     expect(verifyDossier(dossier, pin()).verdict).toBe("valid");
   });
 
+  it("the post-quantum library missing here: a dossier another hybrid key signed is NOT VALID, with the company's genuine checkpoint or with none", () => {
+    const none = copy(dossier);
+    none.audit.checkpoint = null;
+    const stranger = generateKeyPairSync("ed25519").privateKey;
+    const ownPq = signerOf(fx.key.key).pq!.publicKey, otherPq = signerOf(stranger).pq!.publicKey;
+    const papers = [dossier, none].map((d) => ({ theirs: resigned(d, stranger), ours: resigned(d) }));
+    simulatePqMissing(true);
+    try {
+      for (const { theirs, ours } of papers) {
+        expect(theirs.company_signature).toMatchObject({ sig_scheme: "ed25519+ml-dsa-65" });
+        const r = verifyDossier(theirs, pin());
+        expect(r.verdict).toBe("not_valid");
+        expect(faults(theirs)).toEqual(["company signature"]);
+        expect(detailOf(theirs, "company signature")).toMatch(/not a pinned key/);
+        expect(closingWords(r, "f.json")).toMatch(/^NOT VALID: f\.json/);
+        // The company's own stays open; with another ML-DSA key pinned beside its Ed25519 one, it is another key again.
+        expect(faults(ours)).toEqual([]);
+        expect(verifyDossier(ours, { trusted: [fx.key.publicKey, ownPq] })).toMatchObject({ ok: false, verdict: "not_tied" });
+        expect(verifyDossier(ours, { trusted: [fx.key.publicKey, otherPq] }).verdict).toBe("not_valid");
+        // Nothing pinned: whose key it is stays open, and so does its ML-DSA half.
+        expect(verifyDossier(theirs)).toMatchObject({ ok: false, verdict: "not_tied" });
+      }
+    } finally { simulatePqMissing(false); }
+  });
+
   it("rows written after the latest checkpoint: the company's signature vouches for them, and without it nothing does", () => {
     const { signature_valid, matches_ledger, covers_rows: _c, sig: _s, pq_sig: _p, ...cp } = dossier.audit.checkpoint!;
     const s = signerOf(fx.key.key), first = dossier.audit.rows[0]!;

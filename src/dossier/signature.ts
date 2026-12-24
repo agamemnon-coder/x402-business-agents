@@ -63,11 +63,11 @@ export function signDossier<T extends object>(dossier: T, by: DossierSigner): T 
 
 /**
  * Whether a dossier's company signature verifies, from the dossier's own text: "none" (it has none), "bad" (it does not
- * verify), "unchecked" (its ML-DSA half could not be checked here) or "good" with the keys that made it. Whose keys they
- * are is the reader's to say (a pinned key, src/dossier/verify.ts). `checkpoint`: the dossier's own; a dossier signed
+ * verify), "unchecked" (its Ed25519 half verifies, its ML-DSA half could not be checked here) or "good", both with the
+ * keys it names. Whose keys they are is the reader's to say (a pinned key, src/dossier/verify.ts). `checkpoint`: the dossier's own; a dossier signed
  * with a weaker suite than its checkpoint is refused. Never throws.
  */
-export function checkCompanySignature(dossier: object, checkpoint: Checkpoint | null): { state: "none" | "bad" | "unchecked"; detail: string } | { state: "good"; detail: string; publicKey: string; pqPublicKey: string | null; keyId: string } {
+export function checkCompanySignature(dossier: object, checkpoint: Checkpoint | null): { state: "none" | "bad"; detail: string } | { state: "good" | "unchecked"; detail: string; publicKey: string; pqPublicKey: string | null; keyId: string } {
   const c = (dossier as { company_signature?: unknown }).company_signature as Record<string, unknown> | null | undefined;
   if (c === undefined || c === null) return { state: "none", detail: "the company did not sign this dossier (made before dossiers were signed, or the signature was taken out)" };
   const bad = (detail: string) => ({ state: "bad" as const, detail });
@@ -87,7 +87,7 @@ export function checkCompanySignature(dossier: object, checkpoint: Checkpoint | 
     if (checkpoint && schemeRank(scheme as SigScheme) < schemeRank(schemeOf(checkpoint))) return bad("the dossier is signed with a weaker suite than its own checkpoint");
     if (level === null) return { state: "good", detail: `Ed25519 key ${keyId} signed this whole dossier`, publicKey, pqPublicKey: null, keyId };
     const pq = pqVerify("paymentDossier", text, pqSig as string, pqKey as string, level);
-    if (pq === "unavailable") return { state: "unchecked", detail: `the company signature's Ed25519 half verifies, but its ML-DSA-${level} half was NOT checked: ${PQ_LIBRARY} is not installed here` };
+    if (pq === "unavailable") return { state: "unchecked", detail: `the company signature's Ed25519 half verifies, but its ML-DSA-${level} half was NOT checked: ${PQ_LIBRARY} is not installed here`, publicKey, pqPublicKey: pqKey as string, keyId };
     if (!pq) return bad(`the company signature's ML-DSA-${level} half does not verify: the dossier or its signature was changed`);
     return { state: "good", detail: `key ${keyId} signed this whole dossier (Ed25519, and ML-DSA-${level} key ${pqKeyIdOf(pqKey as string)})`, publicKey, pqPublicKey: pqKey as string, keyId };
   } catch (e) { return bad(`the company signature cannot be checked: ${(e as Error).message}`); }
