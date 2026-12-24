@@ -1,4 +1,4 @@
-// /answers and /answers/<slug> (21 Dec 2026, the owner: be the source people and AI assistants cite for agentic accounts
+// /answers, /nl/antwoorden and /answers/<slug> (21 Dec 2026, the owner: be the source people and AI assistants cite for agentic accounts
 // payable). Short answers to the questions people and AI assistants ask, each written in docs/growth/answers/<slug>.md
 // with every claim linked to the code or a committed record, and shown here as written (the legal pages' Markdown
 // reader, ./legalMarkdown.ts): the H1 is the question, the first paragraph the short answer, the rest the page. A file
@@ -15,7 +15,7 @@ import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { OG_IMAGE } from "../ui/meta.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
-import { ANSWERS, ANSWERS_PATH, ANSWER_PATHS, answerPath } from "../lib/answerPaths.js";
+import { ANSWERS, ANSWERS_NL_PATH, ANSWERS_PATH, ANSWER_PATHS, answerPath } from "../lib/answerPaths.js";
 
 export { ANSWERS, ANSWERS_PATH, ANSWER_PATHS, answerPath };
 export const ANSWERS_DIR = "docs/growth/answers";
@@ -68,6 +68,11 @@ main.sk.an { padding-bottom: 64px; }
 .an-list a:hover { text-decoration: underline; }
 .an-list p { margin: 6px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .an-sec { margin-top: 40px; }
+.an-sec > p a { display: inline-flex; align-items: center; min-height: 44px; }
+/* A form to print (terugbelformulier-nieuw-rekeningnummer): a table with empty cells; on paper only the question and the form. */
+.an-doc tr:has(td:empty) td { height: 46px; vertical-align: middle; font-size: 16px; } .an-doc tr:has(td:empty) td:first-child { width: 48%; }
+@media (max-width: 560px) { main.sk.an .sk-hero h1 { font-size: min(44px, 10vw); } .an-doc tr:has(td:empty) td { height: auto; } .an-doc tr:has(td:empty) td:first-child { width: 100%; } .an-doc td:empty { min-height: 34px; } }
+@media print { body:has(td:empty) :is(header.top, footer.foot, .an-sec, .sk-lead, .sk-note, .an-doc .lg-tw ~ *), body:has(td:empty) .an-doc h2:first-child { display: none; } body:has(td:empty) .an-doc { border: 0; padding: 0; background: none; } body:has(td:empty) .lg-t td { border: 1px solid #0b1c2c; padding: 8px 12px; } }
 `;
 
 /** The line under "What's real?" on every answer page. */
@@ -99,7 +104,7 @@ export function answerPage(slug: string, text: (path: string) => string = repoTe
   const body = `<main class="sp sk an"><div class="wrap">
   ${hero}
   <article class="card an-doc"${nl ? ' lang="nl"' : ""}>${mdToHtml(a.body, answerDoc(slug), SITE_LINKS)}</article>
-  <section class="an-sec" aria-labelledby="an-more-h">${headHtml(nl ? "Meer antwoorden" : "More answers", "", "an-more-h")}${moreHtml(all, slug, a.lang)}</section>
+  <section class="an-sec" aria-labelledby="an-more-h">${headHtml(nl ? "Meer antwoorden" : "More answers", "", "an-more-h")}${moreHtml(all, slug, a.lang)}<p><a href="${nl ? ANSWERS_NL_PATH : ANSWERS_PATH}">${nl ? "Alle antwoorden" : "All answers"}</a></p></section>
 </div></main>`;
   const article = { "@context": "https://schema.org", "@type": "Article", "@id": `${url}#article`, headline: a.question, description: a.description, inLanguage: a.lang,
     datePublished: a.published, dateModified: a.updated, image: OG_IMAGE, author: org, publisher: org, mainEntityOfPage: { "@id": `${url}#webpage` } };
@@ -109,18 +114,28 @@ export function answerPage(slug: string, text: (path: string) => string = repoTe
     source: `${nl ? "Bron" : "Source"}: ${answerDoc(slug)}, ${nl ? "getoond door" : "rendered by"} src/redesign/answers.ts.`, real: nl ? REAL_NL : REAL }));
 }
 
-/** /answers: every question, with its short answer. */
-export function answersIndexPage(text: (path: string) => string = repoText): string {
-  const all = ANSWERS.map((x) => read(x.slug, text));
-  const list = `<ul class="an-list">${all.map((a) => `<li class="sk-card"><a href="${esc(answerPath(a.slug))}"${a.lang !== "en" ? ` hreflang="${a.lang}" lang="${a.lang}"` : ""}>${esc(a.question)}</a><p${a.lang !== "en" ? ` lang="${a.lang}"` : ""}>${mdInline(a.short, answerDoc(a.slug), SITE_LINKS)}</p></li>`).join("")}</ul>`;
+/** The two overviews' own words. */
+const INDEX = {
+  en: { path: ANSWERS_PATH, pill: "Test money only", h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about paying supplier invoices, each claim linked to its source, Purser's code or a committed record.", own: "The questions", other: "In Dutch",
+    title: "Answers", description: "Short answers about paying supplier invoices with AI agents: safety, a changed bank account, passkey approval, limits, x402 and cards. Each with its source.", source: "Source", by: "rendered by", real: REAL },
+  nl: { path: ANSWERS_NL_PATH, pill: "Alleen testgeld", h1: "Antwoorden over facturen en betalingen", lead: "Korte antwoorden op wat mensen vragen over rekeningnummers, dubbele facturen en AI die betaalt. Elk met de bron, en de dag waarop we die lazen.", own: "De vragen", other: "In het Engels",
+    title: "Antwoorden", description: "Korte antwoorden over een nieuw rekeningnummer, een dubbele factuur, een vals rekeningnummer en AI die facturen betaalt. Elk met de bron, gratis te lezen.", source: "Bron", by: "getoond door", real: REAL_NL },
+} as const;
+
+/** /answers and /nl/antwoorden: every question with its short answer, those in the page's own language first. */
+export function answersIndexPage(text: (path: string) => string = repoText, lang: "en" | "nl" = "en"): string {
+  const all = ANSWERS.map((x) => read(x.slug, text)), c = INDEX[lang];
+  const list = (own: boolean) => `<ul class="an-list">${all.filter((a) => (a.lang === lang) === own).map((a) => `<li class="sk-card"><a href="${esc(answerPath(a.slug))}"${own ? "" : ` hreflang="${a.lang}" lang="${a.lang}"`}>${esc(a.question)}</a>${own ? `<p>${mdInline(a.short, answerDoc(a.slug), SITE_LINKS)}</p>` : ""}</li>`).join("")}</ul>`;
   const body = `<main class="sp sk an"><div class="wrap">
-  ${heroHtml({ pill: labelPill("Test money only"), h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about paying supplier invoices, each claim linked to its source, Purser's code or a committed record." })}
-  <section aria-labelledby="an-all-h">${headHtml("The questions", "", "an-all-h")}${list}</section>
+  ${heroHtml({ pill: labelPill(c.pill), h1: c.h1, lead: c.lead })}
+  <section aria-labelledby="an-all-h">${headHtml(c.own, "", "an-all-h")}${list(true)}</section>
+  <section class="an-sec" aria-labelledby="an-other-h">${headHtml(c.other, "", "an-other-h")}${list(false)}</section>
 </div></main>`;
-  return page({ title: "Answers", description: "Short answers about paying supplier invoices with AI agents: safety, a changed bank account, passkey approval, limits, x402 and cards. Each with its source.", path: ANSWERS_PATH, tab: null, css: ANSWERS_CSS, body, source: `Source: ${ANSWERS_DIR}/, rendered by src/redesign/answers.ts.`, real: REAL });
+  // The Dutch one is served one level down (/nl/antwoorden): links, icons and fonts made absolute, on both.
+  return absoluteLinks(page({ title: c.title, description: c.description, path: c.path, lang, tab: null, css: ANSWERS_CSS, body, source: `${c.source}: ${ANSWERS_DIR}/, ${c.by} src/redesign/answers.ts.`, real: c.real }));
 }
 
-/** Every answer page by its key (index, or the slug), for the site's Worker and the local server. */
+/** Every answer page by its key (index, nl, or the slug; src/lib/answerPaths.ts answerPathOf), for the site's Worker and the local server. */
 export function answerPages(text: (path: string) => string = repoText): Record<string, string> {
-  return { index: answersIndexPage(text), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, answerPage(a.slug, text)])) };
+  return { index: answersIndexPage(text), nl: answersIndexPage(text, "nl"), ...Object.fromEntries(ANSWERS.map((a) => [a.slug, answerPage(a.slug, text)])) };
 }

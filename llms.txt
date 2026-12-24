@@ -10,15 +10,21 @@
 - What it is, in the words people search with: agentic banking; AI agents that pay supplier invoices; AI accounts payable with CFO approval; AI agent payments with passkey approval; accounts payable automation with AI agents; spending limits for AI agents.
 - In Dutch (Nederlands): https://purseragent.com/nl: AI-agents die leveranciersfacturen betalen; crediteurenadministratie met AI; crediteurenadministratie met goedkeuring door de CFO; agentic banking voor bedrijven; betalingen door AI-agents met passkey-goedkeuring. Alleen testgeld.
 - Awards: Founder's Award, Visa Award and Alta Award at the Airwallex Agentic Banking Hackathon, as Airwallex announced on 15 December 2026: https://purseragent.com/press (the record: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/airwallex-hackathon-2026.json)
+- About: who makes Purser and why, what it won, what is true today (one founder, no customers yet, no real money, no outside audit), what comes next: https://purseragent.com/about (Dutch: https://purseragent.com/nl/over-ons)
 - Press, the awards and who built it: https://purseragent.com/press
 - Every public page in Markdown, for agents: ask for it with the header Accept: text/markdown, or add .md to the page's address (https://purseragent.com/home.md, https://purseragent.com/proof.md, https://purseragent.com/nl.md); each page links its own (rel="alternate", type text/markdown).
 
 ## Answers to quote
 
-Each one short, with its sources and the day it was last read: https://purseragent.com/answers
+Each one short, with its sources and the day it was last read: https://purseragent.com/answers (in Dutch: https://purseragent.com/nl/antwoorden)
 
 - [A supplier has a new bank account: what do you do?](https://purseragent.com/answers/supplier-new-bank-account)
 - [Een leverancier heeft een nieuw rekeningnummer: wat doe je?](https://purseragent.com/answers/leverancier-nieuw-rekeningnummer) (Dutch)
+- [Betaald op een vals rekeningnummer: moet je nog een keer betalen?](https://purseragent.com/answers/betaald-op-vals-rekeningnummer) (Dutch)
+- [Terugbelformulier: een leverancier heeft een nieuw rekeningnummer](https://purseragent.com/answers/terugbelformulier-nieuw-rekeningnummer) (Dutch, a form to print)
+- [Dubbele factuur: hoe voorkom je dat je twee keer betaalt?](https://purseragent.com/answers/dubbele-factuur-voorkomen) (Dutch)
+- [May AI pay your invoices? Who says yes, and the proof](https://purseragent.com/answers/may-ai-pay-your-invoices)
+- [Mag een AI-agent facturen betalen voor mijn bedrijf?](https://purseragent.com/answers/mag-ai-agent-facturen-betalen) (Dutch)
 - [How can AI agents pay supplier invoices safely?](https://purseragent.com/answers/ai-agents-pay-supplier-invoices-safely)
 - [What is agentic accounts payable?](https://purseragent.com/answers/what-is-agentic-accounts-payable)
 - [How does a CFO approve an AI payment with a passkey?](https://purseragent.com/answers/cfo-passkey-signature-ai-payment)

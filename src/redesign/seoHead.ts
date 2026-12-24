@@ -30,9 +30,12 @@ export const SOFTWARE_DESCRIPTION = "Agentic banking for a company's money out: 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const ids = (site: string) => ({ org: `${site}/#organization`, website: `${site}/#website`, software: `${site}/#software` });
 
+/** Purser's own profiles elsewhere, which say who the organization is: the code on GitHub and the company page on LinkedIn (24 Dec 2026). */
+export const PROFILES: readonly string[] = [REPO, "https://www.linkedin.com/company/purseragent"];
+
 export function organizationNode(site = SITE_URL): Node {
   return { "@context": CTX, "@type": "Organization", "@id": ids(site).org, name: BRAND, alternateName: [...BRAND_ALIASES], url: site,
-    logo: { "@type": "ImageObject", url: `${site}/icon.png` }, sameAs: [REPO], disambiguatingDescription: BRAND_DISAMBIGUATION,
+    logo: { "@type": "ImageObject", url: `${site}/icon.png` }, sameAs: [...PROFILES], disambiguatingDescription: BRAND_DISAMBIGUATION,
     address: { "@type": "PostalAddress", addressCountry: "NL" }, contactPoint: contactPoints(site) };
 }
 export function websiteNode(site = SITE_URL): Node {
@@ -62,10 +65,11 @@ const merged = (base: Node, own: Node[]) => own.reduce<Node>((acc, n) => ({ ...O
 export function seoGraph(path: string, own: Node[], o: { title: string; description: string; lang: string }, site = SITE_URL): Node[] {
   const url = canonicalUrl(path), id = ids(site);
   const of = (t: string) => own.filter((n) => typeOf(n) === t);
+  const aboutPage = of("AboutPage")[0]; // /about says it is one: the same page node, with the organization as its subject
   const crumb = breadcrumbNode(path, site), changed = of("WebPage")[0]?.dateModified; // only a page that names the day its own words changed (the answers)
-  const webPage: Node = { "@context": CTX, "@type": "WebPage", "@id": `${url}#webpage`, url, name: o.title, description: o.description, inLanguage: o.lang, ...(changed ? { dateModified: changed } : {}),
-    isPartOf: { "@id": id.website }, about: { "@id": id.software }, publisher: { "@id": id.org }, ...(crumb ? { breadcrumb: { "@id": crumb["@id"] } } : {}) };
-  const rest = own.filter((n) => !["Organization", "WebSite", "SoftwareApplication", "WebPage", "BreadcrumbList"].includes(String(typeOf(n))))
+  const webPage: Node = { "@context": CTX, "@type": aboutPage ? "AboutPage" : "WebPage", "@id": `${url}#webpage`, url, name: o.title, description: o.description, inLanguage: o.lang, ...(changed ? { dateModified: changed } : {}),
+    isPartOf: { "@id": id.website }, about: { "@id": id.software }, publisher: { "@id": id.org }, ...(aboutPage ? { mainEntity: { "@id": id.org } } : {}), ...(crumb ? { breadcrumb: { "@id": crumb["@id"] } } : {}) };
+  const rest = own.filter((n) => !["Organization", "WebSite", "SoftwareApplication", "WebPage", "AboutPage", "BreadcrumbList"].includes(String(typeOf(n))))
     .map((n) => ({ "@context": CTX, ...n, ...(typeOf(n) === "FAQPage" ? { "@id": n["@id"] ?? `${url}#faq`, url, inLanguage: n.inLanguage ?? o.lang } : {}) }));
   return [merged(organizationNode(site), of("Organization")), websiteNode(site), merged(softwareNode(site), of("SoftwareApplication")), webPage, ...rest, ...(crumb ? [crumb] : [])];
 }

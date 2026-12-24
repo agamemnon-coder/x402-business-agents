@@ -6,6 +6,7 @@
 import type { MergedWork } from "../../src/growth/content.js";
 import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { answerKeyOf } from "../../src/lib/answerPaths.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
 import { OG_FILE } from "../../src/ui/meta.js";
@@ -104,6 +105,9 @@ export interface Pages {
   pilotScope?: string;
   /** /press, the award and the press contact (src/redesign/press.ts); absent in older bundles. */
   press?: string;
+  /** /about and /nl/over-ons, who makes Purser and why (src/redesign/about.ts); absent in older bundles. */
+  about?: string;
+  aboutNl?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
   /**
@@ -123,7 +127,7 @@ export interface Pages {
    * bundle): answered at <path>.md, and at the page's own address to an Accept header that prefers text/markdown.
    */
   markdown?: Record<string, string>;
-  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
+  /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, "nl" its Dutch overview /nl/antwoorden, each other key the slug at /answers/<slug>; absent in older bundles. */
   answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
@@ -183,7 +187,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; about?: string; aboutNl?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -427,6 +431,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/connections" && pages.connections && pages.csp.connections) return page(pages.connections, pages.csp.connections);
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
+  if (path === "/about" && pages.about && pages.csp.about) return page(pages.about, pages.csp.about);
+  if (path === "/nl/over-ons" && pages.aboutNl && pages.csp.aboutNl) return page(pages.aboutNl, pages.csp.aboutNl);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
   // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
   // entity; without one, not ours (404).
@@ -437,7 +443,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.
-  const answer = path === "/answers" ? "index" : /^\/answers\/([a-z0-9-]{1,80})$/.exec(path)?.[1];
+  const answer = answerKeyOf(path);
   if (answer && pages.answers && Object.hasOwn(pages.answers, answer)) return page(pages.answers[answer]!.page, pages.answers[answer]!.csp);
   if (path === "/status" && pages.status && pages.csp.status) return page(pages.status, pages.csp.status);
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);

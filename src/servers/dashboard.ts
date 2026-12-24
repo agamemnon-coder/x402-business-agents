@@ -76,9 +76,11 @@ import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
+import { aboutPage } from "../redesign/about.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
+import { answerPathOf } from "../lib/answerPaths.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
@@ -407,6 +409,11 @@ export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
+/** /about and /nl/over-ons (24 Dec 2026): who makes Purser and why (src/redesign/about.ts); no script. */
+export const ABOUT_PAGE = withSeo(aboutPage("en"), "/about");
+export const ABOUT_CSP = styleOnlyCsp(ABOUT_PAGE);
+export const ABOUT_NL_PAGE = withSeo(aboutPage("nl"), "/nl/over-ons");
+export const ABOUT_NL_CSP = styleOnlyCsp(ABOUT_NL_PAGE);
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
 export const TRUST_PAGE = withSeo(trustPage(), "/trust");
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
@@ -422,8 +429,8 @@ export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
 export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
-/** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
-export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
+/** /answers, /nl/antwoorden and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
+export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, answerPathOf(k)))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
 export const FOR_AGENTS_PAGE = withSeo(forAgentsPage(), "/for-agents");
 export const FOR_AGENTS_CSP = FOR_AGENTS_PAGE.includes("<script>") ? styleAndScriptCsp(FOR_AGENTS_PAGE) : styleOnlyCsp(FOR_AGENTS_PAGE);
@@ -506,8 +513,9 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
 // /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
 // read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
-// 24 Dec 2026: /contact, /faq and /about, which people type and assistants guess, go to the part that answers them.
-export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/faq": "/home#faq", "/about": "/press" };
+// 24 Dec 2026: /contact and /faq, which people type and assistants guess, go to the part that answers them; /about is a
+// page of its own (src/redesign/about.ts), and its other likely addresses lead to it.
+export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/faq": "/home#faq", "/about-us": "/about", "/over-ons": "/nl/over-ons" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
 /** The evidence report the seller sends for the recorded case: no script at all, only its own style. */
@@ -665,6 +673,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", PRESS_CSP);
     res.type("html").send(PRESS_PAGE);
   });
+  for (const [path, html, csp] of [["/about", ABOUT_PAGE, ABOUT_CSP], ["/nl/over-ons", ABOUT_NL_PAGE, ABOUT_NL_CSP]] as const) app.get(path, (_req, res) => {
+    res.setHeader("Content-Security-Policy", csp);
+    res.type("html").send(html);
+  });
   app.get("/trust", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRUST_CSP);
     res.type("html").send(TRUST_PAGE);
@@ -682,7 +694,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(NL_PAGE);
   });
   for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
-    app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {
+    app.get(answerPathOf(key), (_req, res) => {
       res.setHeader("Content-Security-Policy", entry.csp);
       res.type("html").send(entry.page);
     });

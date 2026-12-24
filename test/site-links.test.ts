@@ -56,7 +56,7 @@ describe("every address a public page names", () => {
 });
 
 describe("a Dutch page", () => {
-  const dutch = ["/nl", "/nl/cookies", "/nl/aanvaardbaar-gebruik", "/nl/kwetsbaarheid-melden", "/answers/ai-agent-facturen-veilig-betalen", "/answers/leverancier-nieuw-rekeningnummer"];
+  const dutch = ["/nl", "/nl/antwoorden", "/answers/betaald-op-vals-rekeningnummer", "/answers/terugbelformulier-nieuw-rekeningnummer", "/answers/dubbele-factuur-voorkomen", "/answers/mag-ai-agent-facturen-betalen", "/nl/over-ons", "/nl/cookies", "/nl/aanvaardbaar-gebruik", "/nl/kwetsbaarheid-melden", "/answers/ai-agent-facturen-veilig-betalen", "/answers/leverancier-nieuw-rekeningnummer"];
   it("has its header, its menu and its footer in Dutch, and says Dutch in its root element", () => {
     for (const p of dutch) {
       const h = html[p]!, t = seen(h);
@@ -80,7 +80,7 @@ describe("pages in two languages", () => {
       const entry = SITEMAP_XML.split("<url>").find((u) => u.includes(`<loc>${SITE_URL}${p}</loc>`))!;
       expect({ p, map: Object.fromEntries([...entry.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => [m[1], m[2]])) }).toEqual({ p, map: want });
     }
-    expect(HREFLANG_GROUPS.map((g) => g.nl)).toEqual(expect.arrayContaining(["/nl", "/nl/cookies", "/nl/aanvaardbaar-gebruik", "/nl/kwetsbaarheid-melden", "/answers/ai-agent-facturen-veilig-betalen", "/answers/leverancier-nieuw-rekeningnummer"]));
+    expect(HREFLANG_GROUPS.map((g) => g.nl)).toEqual(expect.arrayContaining(["/nl", "/nl/antwoorden", "/answers/mag-ai-agent-facturen-betalen", "/nl/over-ons", "/nl/cookies", "/nl/aanvaardbaar-gebruik", "/nl/kwetsbaarheid-melden", "/answers/ai-agent-facturen-veilig-betalen", "/answers/leverancier-nieuw-rekeningnummer"]));
     expect(hreflangGroupOf("/proof")).toBeNull();
   });
 });

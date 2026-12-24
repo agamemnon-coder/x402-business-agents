@@ -7,7 +7,7 @@
 
 import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { hreflangAlternates } from "./seo.js";
+import { ABOUT_NL_PATH, ABOUT_PATH, hreflangAlternates } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 import { ANSWER_PATHS } from "./answerPaths.js";
 
@@ -31,6 +31,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/for-agents",
   // 13 Dec 2026 (the owner: easy for agents to find every public page): the partner page for Airwallex and the pilot's scope.
   "/partners/airwallex", "/pilot-scope", "/press",
+  // 24 Dec 2026: who makes Purser and why, in English and Dutch (src/redesign/about.ts).
+  ABOUT_PATH, ABOUT_NL_PATH,
   // 22 Dec 2026: every connection, each with how far it is (src/redesign/connectionsPage.ts).
   "/connections",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).

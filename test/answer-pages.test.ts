@@ -8,6 +8,8 @@ import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, SITEMAP_URLS, canonicalUrl, isIndexable, sitemapXml } from "../src/lib/siteIndex.js";
 import { ANSWERS, ANSWERS_DIR, ANSWER_PATHS, answerDoc, answerPage, answerPath, parseAnswer } from "../src/redesign/answers.js";
+import { redTeamRun } from "../src/redesign/redTeamRecord.js";
+import { TWIN_DAYS } from "../src/config/checkNumbers.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 
 const BASE = "https://purseragent.com";
@@ -17,6 +19,26 @@ const OUTSIDE = [
   "https://www.commerzbank.de/hilfe/sicherheit-onlinebanking/payment-diversion/",
   "https://www.ecb.europa.eu/paym/retail/instant_payments/html/instant_payments_regulation.en.html",
   "https://www.ecb.europa.eu/press/pr/date/2025/html/ecb.pr251215~e133d9d683.en.html",
+  // 24 Dec 2026: the sources of the five answers written from the search plan, each read that day.
+  "https://uitspraken.rechtspraak.nl/details?id=ECLI:NL:RBMNE:2021:1528",
+  "https://uitspraken.rechtspraak.nl/details?id=ECLI:NL:HR:2021:783",
+  "https://www.politie.nl/informatie/tips-om-digitale-factuurfraude-te-voorkomen.html",
+  "https://www.europeanpaymentscouncil.eu/faq/verification-payee-scheme/rulebook/clarifications-about-provision-vop-services-bulk-files",
+  "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/factuureisen",
+  "https://amtrakoig.gov/sites/default/files/reports/final_report_enhanced_controls_needed_to_avoid_duplicate_payments_-_sign....pdf",
+  "https://www.politie.nl/informatie/wat-is-digitale-factuurfraude.html",
+  "https://wetten.overheid.nl/jci1.3:c:BWBR0005289&boek=6&titeldeel=4&afdeling=2&artikel=203&z=2026-12-09&g=2026-12-09",
+  "https://www.betaalvereniging.nl/kennisbank/overboeken/procedure-herstelboekingen/",
+  "https://www.rabobank.nl/bedrijven/service/betalen-en-ontvangen/zakelijke-incasso-beheren",
+  "https://www.ic3.gov/PSA/2024/PSA240911",
+  "https://clientebancario.bde.es/pcb/en/blog/nuevo-servicio-gratuito-de-verificacion-del-beneficiario-a-partir-del-9-de-octubre-de-2025-.html",
+  "https://business.gov.nl/regulations/keeping-business-records/",
+  "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32015L2366",
+  "https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf",
+  "https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection",
+  "https://www.ncsc.gov.uk/blogs/thinking-carefully-before-adopting-agentic-ai",
+  "https://eur-lex.europa.eu/legal-content/NL/TXT/HTML/?uri=CELEX:32015L2366",
+  "https://www.stibbe.com/publications-and-insights/what-changes-now-that-the-european-parliament-has-adopted-psd3-and-the",
 ];
 const pages = buildPages() as unknown as Pages;
 const get = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages);
@@ -24,11 +46,11 @@ const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/
 const md = (slug: string) => readFileSync(answerDoc(slug), "utf8");
 
 describe("the answer pages", () => {
-  it("are eight answers, two Dutch, each a file in docs/growth/answers/", () => {
-    expect(ANSWERS).toHaveLength(8);
-    expect(ANSWERS.filter((a) => a.lang === "nl").map((a) => a.slug)).toEqual(["leverancier-nieuw-rekeningnummer", "ai-agent-facturen-veilig-betalen"]);
+  it("are thirteen answers, six Dutch, each a file in docs/growth/answers/", () => {
+    expect(ANSWERS).toHaveLength(13);
+    expect(ANSWERS.filter((a) => a.lang === "nl").map((a) => a.slug)).toEqual(["leverancier-nieuw-rekeningnummer", "betaald-op-vals-rekeningnummer", "terugbelformulier-nieuw-rekeningnummer", "dubbele-factuur-voorkomen", "mag-ai-agent-facturen-betalen", "ai-agent-facturen-veilig-betalen"]);
     for (const a of ANSWERS) expect(existsSync(`${ANSWERS_DIR}/${a.slug}.md`), a.slug).toBe(true);
-    expect(ANSWER_PATHS).toEqual(["/answers", ...ANSWERS.map((a) => `/answers/${a.slug}`)]);
+    expect(ANSWER_PATHS).toEqual(["/answers", "/nl/antwoorden", ...ANSWERS.map((a) => `/answers/${a.slug}`)]);
   });
 
   it("answer 200 with a CSP of hashes, indexable with their canonical address, and are in the sitemap", () => {
@@ -67,6 +89,39 @@ describe("the answer pages", () => {
       expect(text(html), a.slug).toContain(parsed.short.replace(/\*\*/g, "").slice(0, 80));
       for (const b of ANSWERS.filter((x) => x.slug !== a.slug)) expect(html, `${a.slug} -> ${b.slug}`).toContain(`href="${answerPath(b.slug)}"`);
     }
+  });
+
+  it("/answers and /nl/antwoorden show the questions in their own language with the short answer, and name the others", async () => {
+    for (const [path, lang] of [["/answers", "en"], ["/nl/antwoorden", "nl"]] as const) {
+      const h = await get(path)!.text(), own = h.slice(h.indexOf('aria-labelledby="an-all-h"'), h.indexOf('aria-labelledby="an-other-h"')), rest = h.slice(h.indexOf('aria-labelledby="an-other-h"'));
+      expect(h, path).toMatch(new RegExp(`^<!doctype html>\\s*<html lang="${lang}"`, "i"));
+      for (const a of ANSWERS) expect({ path, slug: a.slug, own: own.includes(`href="${answerPath(a.slug)}"`), rest: rest.includes(`href="${answerPath(a.slug)}" hreflang="${a.lang}"`) }).toEqual({ path, slug: a.slug, own: a.lang === lang, rest: a.lang !== lang });
+    }
+    expect(get("/answers/nl")?.status ?? 404).toBe(404); // the bundle's key for the overview is no address of its own
+    expect(get("/answers/index")?.status ?? 404).toBe(404);
+    for (const a of ANSWERS) expect(await get(answerPath(a.slug))!.text(), a.slug).toContain(`<a href="${a.lang === "nl" ? "/nl/antwoorden" : "/answers"}">`);
+  });
+
+  it("the legal parts say they are no legal advice, and name the law or the ruling", () => {
+    for (const [slug, say, source] of [["may-ai-pay-your-invoices", "not legal advice", "CELEX:32015L2366"], ["mag-ai-agent-facturen-betalen", "geen juridisch advies", "CELEX:32015L2366"], ["dubbele-factuur-voorkomen", "geen juridisch advies", "BWBR0005289"], ["betaald-op-vals-rekeningnummer", "geen juridisch advies", "ECLI:NL:HR:2021:783"]] as const) {
+      const m = md(slug).replace(/\s+/g, " ");
+      expect(m, slug).toContain(say);
+      expect(m, slug).toContain(source);
+    }
+  });
+
+  it("what the page on a double invoice says of Purser is what the code and the record hold", () => {
+    const m = md("dubbele-factuur-voorkomen").replace(/\s+/g, " "), run = redTeamRun("docs/redteam/rerun-2026-12-21.json");
+    expect(m).toContain(`${TWIN_DAYS} dagen rond de factuur- of leverdatum`);
+    expect([run.attacks[30]!.id, run.attacks[38]!.id]).toEqual(["duplicate-invoice", "doc-duplicate-lowercase"]); // attacks 31 and 39
+    expect([run.attacks[35]!.id, run.attacks[39]!.id]).toEqual(["doc-iban-swap", "doc-bank-change-notice"]); // 36 and 40, on the pages about a changed account
+    expect(run.all).toBe(true);
+  });
+
+  it("the call-back form has a line to write on for each question, and prints alone", async () => {
+    const h = await get("/answers/terugbelformulier-nieuw-rekeningnummer")!.text();
+    expect((h.match(/<td><\/td><\/tr>/g) ?? []).length).toBe(13);
+    expect(h).toContain("@media print");
   });
 
   it("say test money, and the Dutch answer is marked Dutch", async () => {

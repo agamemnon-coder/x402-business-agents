@@ -19,7 +19,8 @@ het rekeningnummer pas als iemand daar het heeft bevestigd.
    KVK zegt hetzelfde: gebruik de contactgegevens uit je eigen administratie, niet die in de factuur
    ([KVK](https://www.kvk.nl/veilig-zakendoen/controleer-je-rekening-trap-niet-in-factuurfraude/)).
 3. **Bel.** Vraag naar iemand die je daar kent. Laat die het nieuwe rekeningnummer aan jou voorlezen; lees het niet zelf voor.
-4. **Schrijf op wie het bevestigde.** De naam, het nummer dat je belde, waar je dat nummer vond, en de datum.
+4. **Schrijf op wie het bevestigde.** De naam, het nummer dat je belde, waar je dat nummer vond, en de datum. Er is een
+   [formulier om te printen](terugbelformulier-nieuw-rekeningnummer.md).
 5. **Wijzig dan pas het rekeningnummer.** Laat eerst een tweede persoon meekijken. Commerzbank adviseert een vaste werkwijze
    en vier ogen voor zulke wijzigingen
    ([Commerzbank, in het Duits](https://www.commerzbank.de/hilfe/sicherheit-onlinebanking/payment-diversion/)).
@@ -62,6 +63,9 @@ Elke pagina van buiten waar deze pagina naar verwijst, is gelezen op 24 december
 
 Bel meteen je bank en doe aangifte bij de politie. Meld het ook bij de Fraudehelpdesk. KVK noemt alle drie
 ([KVK](https://www.kvk.nl/veilig-zakendoen/controleer-je-rekening-trap-niet-in-factuurfraude/)).
+
+Moet je de echte leverancier dan nog betalen? Meestal wel:
+[betaald op een vals rekeningnummer](betaald-op-vals-rekeningnummer.md).
 
 ## Wat Purser doet
 

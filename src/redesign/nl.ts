@@ -9,6 +9,7 @@ import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { AWARDS, AWARDS_RECORD, PRESS_PATH } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { NL_PATH } from "../lib/seo.js";
+import { ANSWERS_NL_PATH } from "../lib/answerPaths.js";
 import { ALTA_FIRST_NL } from "../ui/formerly.js";
 
 /** The page's one <h1>, in Dutch. */
@@ -71,7 +72,10 @@ export function nlPage(): string {
     actions: [{ href: "/try/full", label: "Probeer het met testgeld", primary: true, icon: "play" }, { href: "/business#pilot", label: "Vraag een pilot aan", icon: "rocket" }] });
   const links: [string, string, string][] = [
     ["file-text", "/answers/leverancier-nieuw-rekeningnummer", "Een leverancier heeft een nieuw rekeningnummer: wat doe je?"],
-    ["file-text", "/answers/ai-agent-facturen-veilig-betalen", "Hoe laat je een AI-agent veilig facturen betalen?"],
+    ["file-text", "/answers/dubbele-factuur-voorkomen", "Dubbele factuur: hoe voorkom je dat je twee keer betaalt?"],
+    ["file-text", "/answers/mag-ai-agent-facturen-betalen", "Mag een AI-agent facturen betalen voor mijn bedrijf?"],
+    ["file-text", ANSWERS_NL_PATH, "Alle antwoorden, elk met de bron"],
+    ["globe", "/nl/over-ons", "Over ons: wie Purser maakt, en waarom"],
     ["play", "/try/full", "Probeer Purser zelf: een testbedrijf, testgeld, geen account nodig (Engels)"],
     ["play", "/watch", "Bekijk de demovideo (Engels)"],
     ["file-check", "/proof", "Het bewijs: elk cijfer met het bestand waar het uit komt (Engels)"],

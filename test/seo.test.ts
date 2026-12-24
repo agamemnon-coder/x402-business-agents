@@ -63,11 +63,11 @@ describe("every public page's head", () => {
       expect({ path, blocks: (headOf(h).match(/application\/ld\+json/g) ?? []).length }).toEqual({ path, blocks: 1 });
       const ld = ldOf(h);
       for (const n of ld) expect({ path, ctx: n["@context"] }).toEqual({ path, ctx: "https://schema.org" });
-      const org = one(ld, "Organization"), site = one(ld, "WebSite"), app = one(ld, "SoftwareApplication"), wp = one(ld, "WebPage");
+      const org = one(ld, "Organization"), site = one(ld, "WebSite"), app = one(ld, "SoftwareApplication"), wp = one(ld, ["/about", "/nl/over-ons"].includes(path) ? "AboutPage" : "WebPage");
       expect(org).toMatchObject({ "@id": `${SITE_URL}/#organization`, name: "Purser", alternateName: ["Purser AI", "Purser Agent"], url: SITE_URL, disambiguatingDescription: BRAND_DISAMBIGUATION });
       expect((org.logo as Node).url).toBe(`${SITE_URL}/icon.png`);
-      // sameAs: only addresses the repository already names (the code on GitHub).
-      expect(org.sameAs).toEqual(["https://github.com/agamemnon-coder/x402-business-agents"]);
+      // sameAs: Purser's own profiles only (the code on GitHub, the company page on LinkedIn).
+      expect(org.sameAs).toEqual(["https://github.com/agamemnon-coder/x402-business-agents", "https://www.linkedin.com/company/purseragent"]);
       expect(site).toMatchObject({ "@id": `${SITE_URL}/#website`, url: SITE_URL, publisher: { "@id": org["@id"] } });
       expect(app).toMatchObject({ "@id": `${SITE_URL}/#software`, name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web" });
       expect(wp).toMatchObject({ "@id": `${url}#webpage`, url, isPartOf: { "@id": site["@id"] }, about: { "@id": app["@id"] }, publisher: { "@id": org["@id"] } });

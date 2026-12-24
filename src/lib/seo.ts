@@ -38,6 +38,9 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
 /** Home and the Dutch landing page. */
 export const NL_PATH = "/nl";
 export const HOME_PATH = "/home";
+/** Who makes Purser and why (24 Dec 2026, src/redesign/about.ts), in English and Dutch. */
+export const ABOUT_PATH = "/about";
+export const ABOUT_NL_PATH = "/nl/over-ons";
 /**
  * The pages that exist in both languages (24 Dec 2026: only Home and /nl named each other). Each names both and x-default
  * (the English one), in its head (hreflangLinks) and in the sitemap. The binding legal pairs (/terms and /nl/voorwaarden,
@@ -45,11 +48,14 @@ export const HOME_PATH = "/home";
  */
 export const HREFLANG_GROUPS: readonly { en: string; nl: string }[] = [
   { en: HOME_PATH, nl: NL_PATH },
+  { en: ABOUT_PATH, nl: ABOUT_NL_PATH },
   { en: "/acceptable-use", nl: "/nl/aanvaardbaar-gebruik" },
   { en: "/responsible-disclosure", nl: "/nl/kwetsbaarheid-melden" },
   { en: "/cookies", nl: "/nl/cookies" },
   { en: "/answers/ai-agents-pay-supplier-invoices-safely", nl: "/answers/ai-agent-facturen-veilig-betalen" },
   { en: "/answers/supplier-new-bank-account", nl: "/answers/leverancier-nieuw-rekeningnummer" },
+  { en: "/answers", nl: "/nl/antwoorden" },
+  { en: "/answers/may-ai-pay-your-invoices", nl: "/answers/mag-ai-agent-facturen-betalen" },
 ];
 /** The pair a page belongs to ("/" is Home), or null for a page in one language. */
 export const hreflangGroupOf = (path: string) => HREFLANG_GROUPS.find((g) => g.en === (path === "/" ? HOME_PATH : path) || g.nl === path) ?? null;
@@ -66,7 +72,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
+  "/nl": { title: "AI voor je crediteurenadministratie: jij tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
@@ -88,18 +94,27 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/partners/airwallex": { title: "Airwallex sandbox: what ran with AI agents · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
   "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
+  // 24 Dec 2026: who makes Purser and why (src/redesign/about.ts).
+  "/about": { title: "About us: who makes Purser, and why · Purser AI", name: "About", sources: [`${R}about.ts`, `${R}aboutPicture.ts`] },
+  "/nl/over-ons": { title: "Over ons: wie Purser maakt, en waarom · Purser AI", name: "Over ons", parent: "/nl", lang: "nl", sources: [`${R}about.ts`, `${R}aboutPicture.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
   // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
   "/answers": { title: "Answers: AI agents paying supplier invoices · Purser AI", name: "Answers", sources: [`${R}answers.ts`, "src/lib/answerPaths.ts"] },
+  "/nl/antwoorden": { title: "Antwoorden over facturen, rekeningnummers en AI · Purser AI", name: "Antwoorden", parent: "/nl", lang: "nl", sources: [`${R}answers.ts`, "src/lib/answerPaths.ts"] },
   "/answers/supplier-new-bank-account": { title: "Supplier changed bank account: what to do · Purser AI", name: "A supplier's new bank account", sources: [`${R}answers.ts`, "docs/growth/answers/supplier-new-bank-account.md"] },
-  "/answers/leverancier-nieuw-rekeningnummer": { title: "Leverancier heeft nieuw rekeningnummer: wat nu? · Purser AI", name: "Een nieuw rekeningnummer", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/leverancier-nieuw-rekeningnummer.md"] },
+  "/answers/leverancier-nieuw-rekeningnummer": { title: "Leverancier heeft nieuw rekeningnummer: wat nu? · Purser AI", name: "Een nieuw rekeningnummer", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/leverancier-nieuw-rekeningnummer.md"] },
+  "/answers/betaald-op-vals-rekeningnummer": { title: "Betaald op vals rekeningnummer: opnieuw betalen? · Purser AI", name: "Betaald op een vals rekeningnummer", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/betaald-op-vals-rekeningnummer.md"] },
+  "/answers/terugbelformulier-nieuw-rekeningnummer": { title: "Terugbelformulier nieuw rekeningnummer leverancier · Purser AI", name: "Terugbelformulier", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/terugbelformulier-nieuw-rekeningnummer.md"] },
+  "/answers/dubbele-factuur-voorkomen": { title: "Dubbele factuur voorkomen: zes stappen · Purser AI", name: "Dubbele factuur", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/dubbele-factuur-voorkomen.md"] },
+  "/answers/may-ai-pay-your-invoices": { title: "May AI pay your invoices? Who says yes · Purser AI", name: "May AI pay your invoices?", sources: [`${R}answers.ts`, "docs/growth/answers/may-ai-pay-your-invoices.md"] },
+  "/answers/mag-ai-agent-facturen-betalen": { title: "Mag AI facturen betalen voor je bedrijf? · Purser AI", name: "Mag AI je facturen betalen?", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/mag-ai-agent-facturen-betalen.md"] },
   "/answers/ai-agents-pay-supplier-invoices-safely": { title: "How can AI agents pay supplier invoices safely? · Purser AI", name: "Paying invoices safely", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md"] },
   "/answers/what-is-agentic-accounts-payable": { title: "What is agentic accounts payable? · Purser AI", name: "Agentic accounts payable", sources: [`${R}answers.ts`, "docs/growth/answers/what-is-agentic-accounts-payable.md"] },
   "/answers/cfo-passkey-signature-ai-payment": { title: "How a CFO signs an AI payment with a passkey · Purser AI", name: "CFO passkey signature", sources: [`${R}answers.ts`, "docs/growth/answers/cfo-passkey-signature-ai-payment.md"] },
   "/answers/ai-agent-spending-limits": { title: "AI agent spending limits: how they work · Purser AI", name: "Spending limits", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agent-spending-limits.md"] },
   "/answers/x402-vs-card-payments-for-agents": { title: "x402 vs card payments for AI agents · Purser AI", name: "x402 vs cards", sources: [`${R}answers.ts`, "docs/growth/answers/x402-vs-card-payments-for-agents.md"] },
-  "/answers/ai-agent-facturen-veilig-betalen": { title: "Hoe laat je een AI-agent veilig facturen betalen? · Purser AI", name: "Facturen veilig betalen", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agent-facturen-veilig-betalen.md"] },
+  "/answers/ai-agent-facturen-veilig-betalen": { title: "Hoe laat je een AI-agent veilig facturen betalen? · Purser AI", name: "Facturen veilig betalen", parent: "/nl/antwoorden", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agent-facturen-veilig-betalen.md"] },
   // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record; /terms and /dpa only while live.
   "/legal": { title: "Legal: privacy, sub-processors, retention, incidents · Purser", name: "Legal", sources: [`${R}legal.ts`] },
   "/subprocessors": { title: "Sub-processors: who processes data for Purser · Purser", name: "Sub-processors", sources: [`${R}legal.ts`, "docs/compliance/third-parties.json"] },
