@@ -46,27 +46,27 @@ function asAirwallex(fake: FakeAirwallex, state: { down: boolean; asked: string[
 }
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string }
-interface World { c: TestCloud; t: TestTenant; db: () => DB; awx: FakeAirwallex; awxState: { down: boolean; asked: string[] }; d1: { silent: boolean; writesFail: boolean }; phone: FakeAuthenticator; restore(copy: Buffer): void }
+interface World { c: TestCloud; t: TestTenant; db: () => DB; awx: FakeAirwallex; awxState: { down: boolean; asked: string[] }; d1: { silent: boolean; writesFail: boolean; stopsFail: boolean }; phone: FakeAuthenticator; restore(copy: Buffer): void }
 let open: TestCloud | null = null, counter = 0;
 afterEach(() => { open?.close(); open = null; });
 
 /** The documents outlive a restore here, and come along with another company's copy, as the ledger's copy names them. */
 const kept = new Map<string, Buffer>();
 /** A company with its engine on both banks, its own bank account set and its approval key made. */
-async function world(): Promise<World> {
+async function world(o: { keyLog?: { secret: string } } = {}): Promise<World> {
   const c = testCloud({ tryIt: {} });
   open = c;
-  const awx = new FakeAirwallex(), awxState = { down: false, asked: [] as string[] }, d1 = { silent: false, writesFail: false };
+  const awx = new FakeAirwallex(), awxState = { down: false, asked: [] as string[] }, d1 = { silent: false, writesFail: false, stopsFail: false };
   // The register's D1, which can go silent, or answer reads and refuse writes; everything else of the cloud keeps its database.
   const real = c.env.sql;
-  const say = <T>(q: string, f: () => Promise<T>): Promise<T> => ((d1.silent && /filed_payouts/.test(q)) || (d1.writesFail && /INSERT INTO filed_payouts/.test(q)) ? Promise.reject(new Error("D1 timed out")) : f());
+  const say = <T>(q: string, f: () => Promise<T>): Promise<T> => ((d1.silent && /filed_payouts/.test(q)) || (d1.writesFail && /INSERT INTO filed_payouts/.test(q)) || (d1.stopsFail && /INTO payment_stops/.test(q)) ? Promise.reject(new Error("D1 timed out")) : f());
   const sql: Sql = { ...real, run: (q, p) => say(q, () => real.run(q, p)), first: (q, p) => say(q, () => real.first(q, p)), all: (q, p) => say(q, () => real.all(q, p)), exec: (q) => say(q, () => real.exec(q)), batch: (s) => say(s.map((x) => x.sql).join(), () => real.batch(s)) };
   const ledgers = new Map<string, DB>();
   let copy: DB | null = null;
   const docs: DocStore = { put: (sha, b) => { kept.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
   const engines = () => nodeEngines({ sql, blobs: c.env.blobs, rpId: RP, origin: ORIGIN, now: () => c.clock.now, companyDefaults: TEST_CLOUD_DEFAULTS,
     awxStandIn: { rail: asAirwallex(awx, awxState), payees: Object.assign(new FakePayeeNames(), { confirmAll: true }) },
-    onLedger: (id, l) => { ledgers.set(id, l); }, ledgerFor: () => copy, docsFor: () => docs });
+    onLedger: (id, l) => { ledgers.set(id, l); }, ledgerFor: () => copy, docsFor: () => docs, ...(o.keyLog ? { keyLog: { ...o.keyLog, notice: { outbound: () => Promise.resolve(new Response("{}")), retryDelayMs: 0 } } } : {}) });
   c.env.engine = engines();
   await real.exec("CREATE TABLE IF NOT EXISTS try_switches (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)");
   for (const [k, v] of [["awx_act", "on"], ["awx_act_company_cents_day", "2000000"], ["awx_act_global_cents_day", "20000000"]] as const) await real.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '')", [k, v]);
@@ -432,7 +432,7 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
   }, 60_000);
 
   /** A company that filed a bill, and another company's ledger with a file of its own, whose fingerprint and records D1 does not know. */
-  async function withAnothersCopy(): Promise<{ w: World; copy: Buffer; theirs: Proposal; keptRows: Awaited<ReturnType<typeof register>> }> {
+  async function withAnothersCopy(o: Parameters<typeof world>[0] = {}): Promise<{ w: World; copy: Buffer; theirs: Proposal; keptRows: Awaited<ReturnType<typeof register>> }> {
     const b = await world();
     b.c.clock.now = new Date(b.c.clock.now.getTime() + 60_000);
     const theirs = await planned(b, await plainBill(b));
@@ -440,7 +440,7 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect(files(b)).toBe(1);
     const copy = snapshot(b);
     b.c.close();
-    const w = await world();
+    const w = await world(o);
     await sign(w, await planned(w, await plainBill(w)));
     const keptRows = await register(w);
     expect(keptRows).toHaveLength(1);
@@ -532,7 +532,16 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     const own = snapshot(w), theirs = new Database(plain) as unknown as DB;
     setPersonStop(theirs, { id: `ps-${"b".repeat(32)}`, by: "Someone else", by_id: "u_of_the_other_company" }, w.c.clock.now);
     w.restore((theirs as unknown as { serialize(): Buffer }).serialize());
-    expect((await w.c.req("POST", "/v1/engine/payment-stop", { key: w.t.session, body: { on: true } })).status).toBe(200);
+    const press = async () => { const r = await w.c.req("POST", "/v1/engine/payment-stop", { key: w.t.session, body: { on: true } }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json; };
+    const told = () => w.c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'payments.stopped'", [w.t.id]);
+    const answer = await press();
+    // Answered and told to the owners as their own stop: nobody of the other company is named.
+    expect(answer).toMatchObject({ already: false, stop: { by_id: w.t.owner } });
+    expect(await told()).toHaveLength(1);
+    const twice = await press();
+    expect(twice).toMatchObject({ already: true, stop: answer.stop as object });
+    expect(JSON.stringify([answer, twice, await told()])).not.toMatch(/Someone else|u_of_the_other_company/);
+    expect(await told()).toHaveLength(1);
     const kept = await stopsOf(w);
     expect(kept).toEqual([{ stop_id: expect.stringMatching(/^ps-/) as string, stopped_by_id: w.t.owner, lifted_at: null }]);
     expect(await everything(w)).not.toContain("u_of_the_other_company");
@@ -542,6 +551,59 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     if (r.status === 200) expect(JSON.stringify((await sign(w, r.json.proposal as Proposal)).json)).toMatch(/stopped_by_person/);
     expect(files(w)).toBe(1);
   }, 60_000);
+
+  it("a person stops all payments on a refused engine and D1 refuses the write; it opens again with D1 back: the stop stands on the right engine too", async () => {
+    const { w, copy } = await withAnothersCopy();
+    const own = snapshot(w);
+    w.restore(copy);
+    w.d1.stopsFail = true;
+    const r = await w.c.req("POST", "/v1/engine/payment-stop", { key: w.t.session, body: { on: true } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(await stopsOf(w)).toEqual([]);
+    const evicted = snapshot(w);
+    w.d1.stopsFail = false;
+    w.restore(evicted);
+    expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
+    expect(await stopsOf(w)).toEqual([{ stop_id: (r.json.stop as { id: string }).id, stopped_by_id: w.t.owner, lifted_at: null }]);
+    w.restore(own);
+    const p = await pay(w, await plainBill(w));
+    expect(standingPersonStop(w.db())?.id).toBe((r.json.stop as { id: string }).id);
+    if (p.status === 200) expect(JSON.stringify((await sign(w, p.json.proposal as Proposal)).json)).toMatch(/stopped_by_person/);
+    expect(files(w)).toBe(1);
+  }, 60_000);
+
+  it("a refused copy with the key log on and no anchor in D1: none of its approval keys is logged as this company's, no owner is told of one, no anchor is written, and the right engine pays on", async () => {
+    const { w, copy } = await withAnothersCopy({ keyLog: { secret: "dGVzdC1vbmx5LWtleWxvZy1zZWNyZXQtbm90LWEtc2VjcmV0" } });
+    const own = snapshot(w), credential = (new Database(copy).prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE'").get() as { credential_id: string }).credential_id;
+    expect(await w.c.env.sql.all("SELECT 1 FROM keylog_anchors", [])).toHaveLength(1);
+    await w.c.env.sql.run("DELETE FROM keylog_anchors", []);
+    const events = () => w.c.env.sql.all("SELECT kind, detail_json FROM security_events WHERE kind LIKE '%key%'", []);
+    const before = await events();
+    for (let i = 0; i < 2; i += 1) {
+      w.restore(copy);
+      for (let n = 0; n < 2; n += 1) expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
+      expect(await w.c.env.sql.all("SELECT * FROM keylog_anchors", [])).toEqual([]);
+      expect(await events()).toEqual(before);
+      expect(w.db().prepare("SELECT 1 FROM keylog_entries WHERE tenant_id = ?").all(w.t.id)).toEqual([]);
+      expect(await everything(w)).not.toContain(credential.slice(0, 12));
+    }
+    w.restore(own);
+    const paid = await sign(w, await planned(w, await plainBill(w)));
+    expect(paid.status, JSON.stringify(paid.json)).toBe(200);
+    expect(files(w)).toBe(2);
+    // Accepted instead, by a person who compared: its keys are logged and told then, once, and the anchor written.
+    await w.c.env.sql.run("DELETE FROM keylog_anchors", []);
+    w.restore(copy);
+    const look = () => w.c.req("GET", "/v1/engine/invoices", { key: w.t.session });
+    await look();
+    const told = async () => (await events()).filter((e) => JSON.stringify(e).includes(credential.slice(0, 12))).length;
+    expect(await told()).toBe(0);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = 'compared'", []);
+    await look();
+    await look();
+    expect(await told()).toBe(1);
+    expect(await w.c.env.sql.all("SELECT size FROM keylog_anchors", [])).toEqual([{ size: 1 }]);
+  }, 90_000);
 
   it("the key accepted: what the engine held at its open is written then, and an owner can undo the freeze", async () => {
     const { w, copy: plain } = await withAnothersCopy();
@@ -567,6 +629,27 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
       expect(code, f).toContain("const accepted = acceptedOnly(otherLedger);");
       expect(code, f).toMatch(/filedRegister\([^)]*, \{ db, accepted \}\)/);
       expect(code, f).toMatch(/vault: blobVault\([^)]*, accepted\), feed: async \(d, now\) => \{ await accepted\(\); return feedCloud\(/);
+    }
+  });
+
+  it("both hosts hand that same question to everything that writes for the company, and ask it before the first of them", () => {
+    for (const f of ["node.ts", "hostWorker.ts"]) {
+      const code = readFileSync(new URL(`../cloud/src/engine/${f}`, import.meta.url), "utf8");
+      const made = code.indexOf("const otherLedger = companyKeyKept(");
+      expect(made, f).toBeGreaterThan(0);
+      for (const call of ["companyKeyLog", "reapplyKeptRevocations", "reapplyKeptStops", "reapplyKeptFreezes", ...(f === "hostWorker.ts" ? ["companyCheckpoints"] : [])]) {
+        const at = code.search(new RegExp(`await ${call}\\(\\{ db, [^\\n]*\\botherLedger\\b[^\\n]*\\}\\)`));
+        expect(at, `${f} ${call}`).toBeGreaterThan(made);
+        // Nor is it called anywhere without it.
+        expect(code.split(`${call}(`), `${f} ${call}`).toHaveLength(2);
+      }
+      expect(code, f).toMatch(/guardFrozen: async \(\) => (?:\{ [^\n]*return )?frozenForRows\([^\n]*\botherLedger\)/);
+      expect(code, f).toMatch(/filed: \{ \.\.\.register, over, otherLedger \}/);
+      expect(code, f).toMatch(/revocationMirroring\([^\n]*held: \(\) => (?:keptRevocations\.held|ready\.get\(tenantId\)\?\.held \?\? null) \}/);
+    }
+    // Left out, it does not compile: none of them has it as an optional parameter.
+    for (const f of ["engine/stopsKept.ts", "engine/freezesKept.ts", "engine/heldAtOpen.ts", "engine/checkpoints.ts", "keylog/revocations.ts", "keylog/setup.ts"]) {
+      expect(readFileSync(new URL(`../cloud/src/${f}`, import.meta.url), "utf8"), f).not.toMatch(/\b(?:otherLedger|held)\?:/);
     }
   });
 

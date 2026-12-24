@@ -150,7 +150,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     ...pilotFive,
   });
   // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
-  const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
+  const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, otherLedger, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
   // P07-023, as the Durable Object does: with the key log on or off; a D1 that cannot be read fails the start.
   const keptRevocations = await reapplyKeptRevocations({ db, sql: env.sql, tenantId, host, otherLedger, ...(env.keyLog?.notice ? { notice: env.keyLog.notice } : {}) });
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });

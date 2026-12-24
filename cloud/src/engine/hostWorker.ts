@@ -169,6 +169,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
   if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
+  // After a restore (24 Dec 2026): whether this ledger may be another company's (./companyKeyKept.ts). Asked before the
+  // checkpoints and the key log, which would write its keys and its anchor to D1 under this company.
+  const otherLedger = companyKeyKept({ db, sql, tenantId });
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
@@ -178,10 +181,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // owner chose it (PURSER_SIGNER); since 10 Dec their ML-DSA-65 half by a key in Google Cloud KMS when
   // PURSER_GCP_KMS_ML_DSA_KEY and PURSER_GCP_KMS_CREDENTIALS are set. A KMS that cannot be used, or stops signing, makes
   // the ledger fail closed, as a missing secret does; no local key signs in its place.
-  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice, anchorSigner: await anchorSignerFrom(env) });
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, otherLedger, notice, anchorSigner: await anchorSignerFrom(env) });
   // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
   // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
-  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
+  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, otherLedger, notice });
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
@@ -243,10 +246,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
   // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
   const over = () => pilotOver(sql, tenantId, new Date());
-  // After a restore (24 Dec 2026): an engine with another company key plans and sends nothing (./companyKeyKept.ts), and
-  // the files this ledger holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both
-  // stand from the start; a D1 that does not answer stops the payments, not the engine: each payment asks again.
-  const otherLedger = companyKeyKept({ db, sql, tenantId });
+  // An engine with another company key plans and sends nothing either (otherLedger, above), and the files this ledger
+  // holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both stand from the start;
+  // a D1 that does not answer stops the payments, not the engine: each payment asks again.
   // Until its key is accepted it writes nothing there, or its own files would prove it right the next time.
   const accepted = acceptedOnly(otherLedger);
   const register = filedRegister(sql, tenantId, { db, accepted });
