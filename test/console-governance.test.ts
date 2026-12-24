@@ -6,6 +6,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { GOV_WORDS } from "../cloud/src/consoleGov.js";
 import { WAIT_WORDS } from "../cloud/src/consoleWait.js";
 import { AI_TOLD } from "../cloud/src/aiTold.js";
+import { SECURITY_ROUTES } from "../cloud/src/securityAudit.js";
 import { PROOF_WORDS } from "../cloud/src/consoleProof.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer } from "./support/pageScript.js";
@@ -204,6 +205,22 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
 });
 
 describe("proof of a period and who may do what, on the page", () => {
+  it("names each export of the month in words, by a person's name: never an address or an id", async () => {
+    const routes = Object.entries(SECURITY_ROUTES).filter(([, k]) => k === "data.export").map(([r]) => r);
+    expect(routes.length).toBeGreaterThan(8);
+    for (const lang of ["en", "nl"] as const) {
+      const p = open<{ run(b: FakeElement): Promise<void>; body: FakeElement; name(r: string): string }>("({run:REC_PAGES.monthly,body:el('div',''),name:pfExport})", lang, (_m, path) => ({ status: 200, json: path === "/v1/records/digests"
+        ? { items: [], mail_ready: false, mail_on: false, this_month: { month: "2026-12", paid: [], paid_total: {}, held: [], limits: [], suppliers: [], reads: ["u_1", "u_gone", "key_9"].map((by) => ({ what: "export", route: "GET /v1/users/{id}/data", by, at: "2026-12-24T10:00:00.000Z" })) } }
+        : path.startsWith("/v1/users") ? { items: [{ id: "u_1", display_name: "Bea Visser" }] } : OWNER }));
+      await p.run(p.body);
+      const said = p.body.textContent;
+      expect(said).toContain("Bea Visser");
+      expect(said).not.toMatch(/GET |u_1|u_gone|key_9|\{id\}/);
+      // Every export the cloud writes down has words of its own.
+      for (const r of routes) expect([PROOF_WORDS[lang].x_other, "x_other"], r).not.toContain(p.name(r));
+    }
+  });
+
   it("offers 12 months, 4 quarters and 2 years, over a new year too, with last month chosen", () => {
     const p = open<{ periods(d: Date): Record<string, string[]>; name(p: string): string }>("({periods:pfPeriods,name:pfName})", "nl");
     const x = p.periods(new Date("2027-01-15T10:00:00Z"));

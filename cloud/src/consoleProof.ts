@@ -11,6 +11,7 @@ export const PROOF_WORDS = {
     broken: "No file was made: your audit log does not add up. Do not repair anything yourself. Write to Purser.", large: "This period is too large for one file. Choose a quarter or a month.", none: "There is nothing to prove yet: your company has no payments in Purser.", again: "This file is no longer being made. Start again.", untold: "We could not write down for the other owners that you made this file. So you do not get it now. Try again in a moment.",
     link_h: "A link for your auditor", link_p: "Your auditor can read each payment's number, status and hash, and the exact terms of what your agents asked for, without an account. It is data, not pages: useful for someone who checks with software.",
     who: "For whom", who_ph: "Year-end audit", days: "Works for", day_n: "{n} days", link_b: "Make a link", link_once: "Copy this link now. We show it once.", until: "It works until {at}. Anyone who has it can read this, so send it only to your auditor.", copy: "Copy", copied: "Copied", stop: "Stop this link", stopped: "Stopped. The link no longer works.", need: "Write down for whom it is.",
+    x_me: "Their own data", x_person: "Someone's data", x_access: "Who has access", x_books: "The books", x_all: "The whole company", x_pays: "All payments", x_other: "Company data", x_key: "a key",
   },
   nl: {
     h: "Bewijs van een periode", p: "Eén bestand met elke betaling en hoe die is goedgekeurd, met de handtekening van de passkey waar een mens tekende, de regels die veranderden, wat werd tegengehouden, wie toegang had, en het logboek. Een accountant kan het controleren zonder Purser.",
@@ -20,6 +21,7 @@ export const PROOF_WORDS = {
     broken: "Er is geen bestand gemaakt: je logboek klopt niet. Herstel zelf niets. Schrijf Purser.", large: "Deze periode is te groot voor één bestand. Kies een kwartaal of een maand.", none: "Er is nog niets te bewijzen: je bedrijf heeft geen betalingen in Purser.", again: "Dit bestand wordt niet meer gemaakt. Begin opnieuw.", untold: "We konden voor de andere eigenaren niet opschrijven dat je dit bestand maakte. Daarom krijg je het nu niet. Probeer het zo opnieuw.",
     link_h: "Een link voor je accountant", link_p: "Je accountant ziet van elke betaling het nummer, de status en de hash, en precies wat je agents vroegen, zonder account. Het zijn gegevens, geen pagina's: handig voor wie met software controleert.",
     who: "Voor wie", who_ph: "Jaarcontrole", days: "Werkt", day_n: "{n} dagen", link_b: "Maak een link", link_once: "Kopieer deze link nu. We tonen hem één keer.", until: "De link werkt tot {at}. Iedereen die hem heeft, kan dit lezen. Stuur hem dus alleen naar je accountant.", copy: "Kopiëren", copied: "Gekopieerd", stop: "Stop deze link", stopped: "Gestopt. De link werkt niet meer.", need: "Schrijf op voor wie de link is.",
+    x_me: "Eigen gegevens", x_person: "Gegevens van iemand", x_access: "Wie toegang heeft", x_books: "De boeken", x_all: "Het hele bedrijf", x_pays: "Alle betalingen", x_other: "Bedrijfsgegevens", x_key: "een sleutel",
   },
 };
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -28,6 +30,9 @@ export const PROOF_JS = String.raw`
 // --- Proof of a period (cloud/src/consoleProof.ts) ------------------------------------------------------------------------
 const PF_W=` + json(PROOF_WORDS) + String.raw`;
 const pfw=(k,v)=>{let s=PF_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+/** What an export held, in words: never the address it was read at. */
+const PF_X={'POST /v1/records/proof':'h','GET /v1/me/data':'x_me','GET /v1/users/{id}/data':'x_person','GET /v1/access-review.csv':'x_access','GET /v1/export':'x_all','POST /v1/export/staged':'x_all','GET /v1/export/download/{id}/{part}':'x_all','GET /v1/export/csv/{format}/{kind}':'x_books','GET /v1/transactions/export.csv':'x_pays','GET /v1/engine/export':'x_all','GET /v1/engine/export.pdf':'x_all'};
+const pfExport=(route)=>pfw(PF_X[route]||'x_other');
 /** The periods to choose from: the last 12 months, the last 4 quarters, this year and the last. Pure. */
 function pfPeriods(now){
   const y=now.getUTCFullYear(),m=now.getUTCMonth(),q=Math.floor(m/3),mo=[],qu=[];

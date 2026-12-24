@@ -10,7 +10,7 @@ import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { useFieldKey } from "../../cloud/src/sealedFields.js";
 import { EN } from "../fakes/apInvoices.js";
-import { pdfOf } from "../fakes/pdf.js";
+import { pdfOf, render } from "../fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, signIn, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
@@ -53,7 +53,7 @@ const so = await c.req("POST", "/v1/access-review/sign-off", { key: t.session, b
 ok(so.status === 200, `the owner signed the access review off with a passkey over the list (${so.status})`);
 // A month of made-up payments for the digest (the read model's rows as the engine's sync writes them; test money).
 const row = async (id: string, vendor: string, status: string, at: string, r: Record<string, unknown>) => c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?, 1, ?, ?)",
-  [t.id, id, vendor, `INV-${id.slice(3)}`, at.slice(0, 10), String(r.amount), status, "a".repeat(64), at, at, JSON.stringify({ id, vendor, rationale: r }), "b".repeat(64)]);
+  [t.id, id, vendor, `INV-${id.slice(3)}`, at.slice(0, 10), String(r.amount), status, "a".repeat(64), at, at, JSON.stringify({ id, vendor, ...(status === "paid" ? { paid_at: at } : {}), rationale: r }), "b".repeat(64)]);
 const day0 = new Date().toISOString().slice(0, 8);
 await row("AP-0101", "Paperclip BV", "paid", `${day0}02T09:00:00.000Z`, { outcome: "executed", amount: "120.50", currency: "EUR", payee: "Paperclip BV", rule: { by_code: true }, approval: { by: "Purser's code", method: "policy", at: `${day0}02T09:00:00.000Z` } });
 await row("AP-0102", "Hollands Hout", "paid", `${day0}03T11:00:00.000Z`, { outcome: "executed", amount: "2400.00", currency: "EUR", payee: "Hollands Hout", rule: { by_code: false }, approval: { by: "Clara Jansen", method: "passkey", at: `${day0}03T10:58:00.000Z` } });
@@ -84,7 +84,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 
 /** The pages: where, what to wait for, what must be there, and the part to picture at 1440. */
-const PAGES: { name: string; hash: string; wait: string; /** Whose page (the owner's), and in which language (English). */ who?: { id: string; session: string; passkey: typeof t.ownerPasskey }; lang?: "nl"; check: (p: Page) => Promise<[boolean, string][]> }[] = [
+const PAGES: { name: string; hash: string; wait: string; /** Whose page (the owner's), and in which language (English). */ who?: { id: string; session: string; passkey: typeof t.ownerPasskey }; lang?: "nl"; /** Once, before its first picture. */ before?: () => Promise<void>; check: (p: Page) => Promise<[boolean, string][]> }[] = [
   { name: "why", hash: "#/invoices/AP-0001", wait: ".why-dossier:not([hidden]) dl", check: async (p) => {
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
     return [[keys.join("|") === "What was read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
@@ -129,8 +129,8 @@ PAGES.push(
     [(await p.locator(".gv-i").count()) === 2, "both breaches"], [(await p.locator(".gv-s").allTextContents()).slice(0, 1).some((x) => /left$/.test(x)), `the one whose clock runs stands first, with the time left (${(await p.locator(".gv-s").allTextContents()).join(", ")})`]] },
   { name: "incident-form", hash: "#/records/incidents", wait: "#gv-open", check: async (p) => { await p.click("#gv-open"); return [[(await p.locator(".gv-form textarea").count()) === 3, "the form opens"]]; } },
   { name: "incident-text", hash: "#/records/incidents", wait: ".gv-i", check: async (p) => { await p.locator(".gv-i").first().getByRole("button", { name: "Text for the authority" }).click(); return [[((await p.locator(".gv-txt").textContent()) ?? "").length > 200, "the text for the report"]]; } },
-  { name: "people", hash: "#/settings?at=people", wait: 'button[aria-label^="Data of"]', check: async (p) => {
-    const b = p.locator('button[aria-label="Data of Vera de Vries: download a copy"]');
+  { name: "people", hash: "#/settings?at=people", wait: 'button[aria-label^="Their data:"]', check: async (p) => {
+    const b = p.locator('button[aria-label="Their data: Vera de Vries, download a copy"]');
     const [d] = await Promise.all([p.waitForEvent("download", { timeout: 15_000 }).catch(() => null), b.click()]);
     await b.scrollIntoViewIfNeeded();
     return [[/^purser-person-.+\.json$/.test(d?.suggestedFilename() ?? ""), `an owner downloads a person's data (${d?.suggestedFilename() ?? "nothing"})`]];
@@ -150,18 +150,52 @@ PAGES.push(
     await p.click("#rec-proof"); await p.waitForSelector(".pf-ready a", { timeout: 60_000 }).catch(() => null);
     const said = (await p.locator(".pf-ready").textContent().catch(() => "")) ?? "";
     await p.fill(".pf input", "Year-end audit"); await p.click("#rec-auditor"); await p.waitForSelector(".pf-ready code", { timeout: 15_000 }).catch(() => null);
-    return [[/Your file is ready: \d+ files/.test(said), `the file is made on the page (${said.slice(0, 60)})`], [/\/v1\/headless\/audit\//.test((await p.locator(".pf-ready code").textContent().catch(() => "")) ?? ""), "the auditor's link is shown once"]];
+    const page = (await p.locator("#view").textContent()) ?? "";
+    return [[!/GET |POST |by u_/.test(page) && /by Owner/.test(page), "exports in words, by name"], [/Your file is ready: \d+ files/.test(said), `the file is made on the page (${said.slice(0, 60)})`], [/\/v1\/headless\/audit\//.test((await p.locator(".pf-ready code").textContent().catch(() => "")) ?? ""), "the auditor's link is shown once"]];
+  } },
+  { name: "proof-nl", lang: "nl", hash: "#/records/monthly", wait: "#rec-proof", check: async (p) => {
+    await p.locator(".pf select").first().selectOption(new Date().toISOString().slice(0, 7));
+    await p.click("#rec-proof"); await p.waitForSelector(".pf-ready a", { timeout: 60_000 }).catch(() => null);
+    return [[(await p.locator(".pf-ready a").count()) >= 1, "the file is made on the page, in Dutch"]];
   } },
   { name: "role", hash: "#/settings?at=people", wait: 'select[aria-label="Role: Clara Jansen"]', check: async (p) => {
     await p.selectOption('select[aria-label="Role: Clara Jansen"]', "viewer"); await p.waitForSelector(".may-to", { timeout: 15_000 }).catch(() => null);
     await p.locator(".may-to").scrollIntoViewIfNeeded().catch(() => null);
     return [[/Changes nothing\./.test((await p.locator(".may-to").textContent().catch(() => "")) ?? ""), "what the new role may do is said before it is changed"]];
   } });
+// The answers of a search beside a hit: nothing found, and an invoice that could not be read whole (its second page is a picture).
+const asks = (name: string, q: string, says: RegExp, lang?: "nl", before?: () => Promise<void>): (typeof PAGES)[number] => ({ name, hash: "#/records/data", wait: ".gv-ps input", ...(lang ? { lang } : {}), ...(before ? { before } : {}), check: async (p) => {
+  const said = await answer(p, q);
+  return [[says.test(said), `${q}: ${said}`]];
+} });
+const unread = async () => {
+  const pdf = await render((d) => { for (const l of EN.replaceAll("BTX-2026-21", "BTX-2026-22").split("\n")) d.text(l); d.addPage(); d.rect(60, 60, 400, 300).fill("#667788"); });
+  const r = await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "two-pages.pdf", mime: "application/pdf", base64: pdf.toString("base64") } });
+  ok(r.status === 200, `an invoice whose second page is a picture is read (${r.status})`);
+};
+// Who asked is an owner since today: the others read why they cannot start it sooner.
+const newAsker = async () => {
+  for (const w of (await c.req("GET", "/v1/waiting", { key: t.session })).json.items as { id: string }[]) await c.req("POST", `/v1/waiting/${w.id}/stop`, { key: t.session });
+  const noor = await addPerson(c, "northwind-gov", t.session, "owner", "Noor Bakker");
+  const r = await c.req("POST", "/v1/security/settings", { key: noor.session, headers: await stepUpHeaders(c, noor.session, noor.passkey), body: { step_up: false } });
+  ok(r.status === 202, `a new owner's change waits (${r.status})`);
+};
+const asked = (name: string, says: RegExp, stop: string, lang?: "nl", before?: () => Promise<void>): (typeof PAGES)[number] => ({ name, hash: "#/settings?at=waiting", wait: "#waiting .wt-i", ...(lang ? { lang } : {}), ...(before ? { before } : {}), check: async (p) => {
+  const said = (await p.locator("#waiting").textContent()) ?? "";
+  return [[says.test(said), `why it cannot start sooner is said (${said.slice(0, 400)})`], [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === stop, "it can only be stopped"]];
+} });
+PAGES.push(asks("search-none", "Jan de Boer", /^Not found in your invoices\./), asks("search-none-nl", "Jan de Boer", /^Niet gevonden in je facturen\./, "nl"),
+  asks("search-unread", "Jan de Boer", /^Not found in the invoices we could read\..*could not be read whole/, undefined, unread), asks("search-unread-nl", "Jan de Boer", /^Niet gevonden in de facturen die we konden lezen\..*niet helemaal lezen/, "nl"),
+  asks("search-found-nl", "bergtex", /^Deze persoon staat op 2 facturen\./, "nl"),
+  asked("waiting-asker", /Who asked for this is new here/, "Stop it", undefined, newAsker), asked("waiting-asker-nl", /Wie dit vroeg is hier nieuw, o/, "Stoppen", "nl"));
+async function answer(p: Page, q: string): Promise<string> {
+  await p.fill(".gv-ps input", q); await p.click(".gv-ps button");
+  await p.waitForSelector(".gv-res", { timeout: 15_000 }).catch(() => null);
+  return (await p.locator(".gv-res").textContent().catch(() => "")) ?? "";
+}
 /** An owner fills in a name; the answer names the invoice. */
 async function search(p: Page): Promise<boolean> {
-  await p.fill(".gv-ps input", "bergtex"); await p.click(".gv-ps button");
-  await p.waitForSelector(".gv-res", { timeout: 15_000 }).catch(() => null);
-  return /1 invoice names this person\..*AP-0001/.test((await p.locator(".gv-res").textContent().catch(() => "")) ?? "");
+  return /1 invoice names this person\..*AP-0001/.test(await answer(p, "bergtex"));
 }
 /** The first row's name and what stands beside it share a line, on a phone too. */
 async function sameLine(p: Page): Promise<boolean> {
@@ -172,6 +206,7 @@ const only = (process.env.GOV_PAGES ?? "").split(",").filter(Boolean);
 const browser = await chromium.launch();
 for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]) {
   const tag = `${pg.name}-${width}-${scheme}`;
+  if (pg.before) { const once = pg.before; delete pg.before; const served = c.env.origin, rp = c.env.rpId; c.env.origin = TEST_ORIGIN; c.env.rpId = TEST_RP; await once(); c.env.origin = served; c.env.rpId = rp; }
   const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, colorScheme: scheme, isMobile: width < 600, hasTouch: width < 600, ...(AXE ? { bypassCSP: true } : {}) });
   await ctx.route((u) => !u.toString().startsWith(ORIGIN), (route) => route.abort());
   const page = await ctx.newPage();
@@ -205,7 +240,7 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name.startsWith("search") ? page.locator(".gv-ps").locator("xpath=..") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Their data:"]') }).last() : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });
