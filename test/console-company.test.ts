@@ -35,11 +35,11 @@ describe("the company and the session", () => {
     expect(fn("switchTo")).toContain("api('/v1/auth/logout',{method:'POST'})");
     expect(CO_WORDS.en.signs_out).toContain("signs you out");
   });
-  it("remember only the address and name of companies this browser signed in to, never a token, and never the demo", () => {
+  it("remember only the address of companies this browser signed in to, never a token, and never the demo", () => {
     const r = fn("rememberCompany").split("\n")[0]!;
     expect(r).toContain("if(!m||m.demo||!m.tenant||!m.tenant.slug)return;");
-    expect(r).toContain("[{slug:m.tenant.slug,name:String(m.tenant.name||'').slice(0,120)}]");
-    expect(r).not.toMatch(/S\.token|api_key|session/i);
+    expect(r).toContain("[{slug:m.tenant.slug}].concat(rest.map((x)=>({slug:x.slug})))");
+    expect(r).not.toMatch(/S\.token|api_key|session|name/i);
   });
   // 26 Nov (Max: "remove the engine test money pill"): no pill in the header; the company switcher's workspace line
   // says it: the demo's "Demo workspace", or with an engine "Engine: test money" with its meaning in the title.
