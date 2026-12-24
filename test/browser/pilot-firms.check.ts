@@ -81,7 +81,7 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
     ok(all.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `${all.length} documents in, none of their own can be paid`);
     const lost = [];
     for (const b of o.bills) if (!(await bill(b.no, "last"))) lost.push(`${b.no} (${f.suppliers[b.supplier]!.lang})`);
-    if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) known(lost.length, `read right by the model and thrown away by the check: ${lost.join(", ") || "none"}`);
+    if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) ok(!lost.length, `every bill in French is kept under its own number${lost.length ? `: not ${lost.join(", ")}` : ""}`);
 
     // Month end, and the question: do we go on?
     if (!o.brief) {
@@ -89,12 +89,14 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
       for (const h of ["overview", "invoices", "suppliers", "books", "pilot"]) await page(h);
       const calls = await page("callbacks"), bad = o.bills.find((b) => b.change === "false");
       if (bad) {
-        known(calls.includes(nl ? "Je hoeft nu geen leverancier te bellen" : "No call-back is open"), `the bill with the false account sends you to Call-backs, and Call-backs says there is nobody to call`);
-        const id = (await bill(bad.no, "last"))!.id; await w.go(p, `invoices/${id}`); await w.shot(p, "false-account", true);
+        ok(calls.includes(nl ? "Facturen waarover je belt" : "Bills to call about") && calls.includes(bad.no), `Call-backs names the bill with the false account (${bad.no})`);
+        const id = (await bill(bad.no, "last"))!.id; await w.go(p, `invoices/${id}`); await callAbout(w, p, nl, "NOT_THEIRS");
         await w.go(p, "invoices"); const line = flat(await p.page.locator(`a[href='#/invoices/${id}'], tr:has-text('${id}')`).first().innerText().catch(() => ""));
         const text = flat(await w.text(p)), at = text.indexOf(id);
-        known((line || text.slice(at, at + 160)).includes(nl ? "Nieuwe leverancier" : "New supplier"), "the list calls that bill a new supplier, not a changed account");
+        ok(!(line || text.slice(at, at + 160)).includes(nl ? "Nieuwe leverancier" : "New supplier"), "the list does not call that bill a new supplier");
       }
+      const honest = o.bills.find((b) => b.change && b.change !== "false"), held = honest && await bill(honest.no, "last");
+      if (honest && held && calls.includes(honest.no)) { await w.go(p, `invoices/${held.id}`); await callAbout(w, p, nl, "THEIRS"); ok((await bill(honest.no, "last"))!.status === held.status, `${honest.no}: an honest change is called about and noted, and the bill is as unpayable as before`); }
     }
     const report = await page("exit"); await w.shot(p, "report", true);
     known(report.includes(nl ? "is niet gestart" : "is not started"), "the report says the 30 days were not started, on the last days of the pilot");
@@ -117,16 +119,40 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
   return out;
 }
 
+/** The call about a bill held for its account: a number they already had put on file, what was said, one Face ID. */
+async function callAbout(w: Company, p: Person, nl: boolean, said: "THEIRS" | "NOT_THEIRS"): Promise<void> {
+  const card = p.page.locator("#bill-call"); await card.waitFor({ timeout: 15_000 }); await w.shot(p, `call-${said}`, true);
+  const cost = await w.cost(p, async () => {
+    if (await card.locator("input[type=tel]").count()) {
+      await w.type(p, card.locator("input.field").nth(0), "+31 113 555 0142"); await w.type(p, card.locator("input.field").nth(1), nl ? "het contract van 2024" : "our 2024 contract");
+      await w.tap(p, card.locator(".btn.primary")); await card.locator("input[value=THEIRS], [data-act=make_key]").first().waitFor({ timeout: 20_000 });
+    }
+    if (await card.locator("[data-act=make_key]").count()) { await w.tap(p, card.locator("[data-act=make_key]")); await card.locator("input[value=THEIRS]").waitFor({ timeout: 20_000 }); }
+    await w.tap(p, card.locator(`input[value=${said}]`)); await w.tap(p, card.locator("[data-act=note_call]")); await card.locator(".cbdone").waitFor({ timeout: 20_000 });
+  });
+  const text = flat(await card.innerText()); await w.shot(p, `called-${said}`, true);
+  ok(text.includes(nl ? "Dit is een notitie. Purser betaalt hier niets mee" : "This is a note. Purser pays nothing with it"), `the call is noted in ${cost.taps} taps, ${cost.keys} keys and ${cost.faces} times Face ID, and the card says it pays nothing`);
+  if (said === "NOT_THEIRS") { await p.page.reload(); await w.settle(p, 600); ok(await p.page.locator("#account-denied").count() === 1, "a 'no' stands first on the bill"); }
+}
+
 /** The practice copy of an own bill, put to them, signed, and let go: paid once. */
 async function firstSignature(w: Company, p: Person, f: Firm, bills: Bill[], nl: boolean, out: { sign: Cost; signed: number }): Promise<void> {
   const b = bills[0]!, id = (await w.row(b.no))!.id, cents = Math.round(Number(amounts(f, b).total) * 100);
   await w.go(p, `invoices/${id}`); await w.shot(p, "2-own-bill", true);
   const copy = p.page.locator(`main button:has-text("${nl ? "oefenkopie" : "practice copy"}")`);
-  if (!(await copy.count())) { known(true, `${b.no}: no practice copy is offered for the first own bill (${amounts(f, b).currency} ${amounts(f, b).total})`); return; }
+  const text = flat(await w.text(p));
+  if (!(await copy.count()) && f.suppliers[b.supplier]!.cc === "US") {
+    ok(text.includes(nl ? "Purser betaalt nog niet naar dit land" : "Purser does not pay to this country yet"), `${b.no}: the page says Purser does not pay this country`);
+    known(true, `${b.no}: the first own bill is from outside Purser's countries, so nothing is signed on day one`); return;
+  }
+  if (!(await copy.count())) {
+    ok(cents < 10_000 || cents > 500_000 || !["EUR", "USD"].includes(amounts(f, b).currency), `${b.no}: a practice copy is offered where one can be made (${amounts(f, b).currency} ${amounts(f, b).total})`);
+    ok(text.includes(nl ? "Een oefenkopie kan" : "A practice copy can be made"), "where there is no practice copy, the page says why");
+    known(true, `${b.no}: the first own bill of ${amounts(f, b).total} has no practice copy, so nothing is signed on day one`); return;
+  }
   await w.tap(p, copy);
-  if (cents < 10_000 || cents > 500_000) { known(true, `${b.no}: the practice copy is offered for ${amounts(f, b).total} and then refused`); return; }
   await p.page.waitForURL((u) => !u.hash.endsWith(id), { timeout: 15_000 }); await w.settle(p, 600); await w.shot(p, "3-copy", true);
-  known(flat(await w.text(p)).includes("Purser's checks do not understand"), "the practice copy Purser makes itself trips its own check on text it does not understand");
+  ok(!flat(await w.text(p)).includes("Purser's checks do not understand"), "the practice copy passes Purser's own check on text it does not understand");
   const no = (await w.rows()).find((x) => x.invoice_no.startsWith("Practice-copy-"))!;
   out.sign = await w.cost(p, async () => {
     for (let i = 0; i < 7 && (await w.row(no.invoice_no))!.status !== "paid"; i++) if (!(await w.next(p))) break;
@@ -134,7 +160,7 @@ async function firstSignature(w: Company, p: Person, f: Firm, bills: Bill[], nl:
   await w.shot(p, "4-signed", true);
   const card = flat(await p.page.locator("#pay").innerText());
   ok(nl ? /wordt betaald om/.test(card) : /will be paid at|is paid at/i.test(card), `signed and let go: ${out.sign.taps} taps and ${out.sign.faces} times Face ID (one to set up): ${card.slice(0, 120)}`);
-  known(/UTC/.test(card), "the moment until which it can be cancelled is written in UTC, an hour off the clock on their wall");
+  ok(!/UTC/.test(card), "the moment until which it can be cancelled is on the clock on their wall");
   known(out.sign.taps > 3, `one signature on a practice copy takes ${out.sign.taps} taps, because no alert channel is set up`);
   // Ten minutes later it goes, once.
   await w.day(b.day, 9.4); await w.back(p); await w.go(p, `invoices/${(await w.row(no.invoice_no))!.id}`);
@@ -170,7 +196,7 @@ async function office(f: Firm): Promise<void> {
     const copyOf = async (b: Bill) => { await w.go(p, `invoices/${(await w.row(b.no))!.id}`); await w.tap(p, `main button:has-text("practice copy")`); await p.page.waitForURL((u) => !u.hash.endsWith("AP-0001"), { timeout: 15_000 }).catch(() => undefined); await w.settle(p, 700); return (await w.row(`Practice-copy-${b.no}`))!; };
     const c = await copyOf(own[0]!);
     await w.go(cfo, `invoices/${c.id}`); await w.shot(cfo, "cfo-cannot", true);
-    known(flat(await w.text(cfo)).includes("This one needs a signature") && !(await cfo.page.locator("#pay .btn:visible").count()), "the CFO reads 'This one needs a signature' and finds no button, nor who must send it");
+    ok(flat(await w.text(cfo)).includes("an owner sends this one to you first"), "the CFO reads that an owner sends it to them first");
     ok(await w.next(p), "the owner sends it for signing");
     ok(!(await p.page.locator("#pay .btn.primary:visible").count()), "with a CFO in the company, the owner cannot sign it");
     await cfo.page.reload(); await w.settle(cfo, 800); await w.shot(cfo, "cfo-signs", true);
@@ -182,7 +208,7 @@ async function office(f: Firm): Promise<void> {
     const d = await copyOf(own[1]!); await w.next(p); await w.shot(p, "cfo-ill", true);
     const card = flat(await p.page.locator("#pay").innerText());
     ok((await w.row(d.invoice_no))!.status !== "paid" && !(await p.page.locator("#pay .btn.primary:visible").count()), "the CFO is ill: nobody else signs in their place");
-    known(!/ill|away|holiday|another|second (CFO|person)|replace/i.test(card), `the card does not say what to do when the CFO is away: ${card.slice(-170)}`);
+    ok(/second CFO/i.test(card), `the card says what to do when the CFO is away: ${card.slice(-170)}`);
     ok(w.errors.length === 0, `the browser's own log is empty: ${w.errors.slice(0, 2).join(" | ")}`);
   } finally { await w.close(); }
 }
@@ -196,7 +222,7 @@ async function looked(f: Firm): Promise<void> {
     ok(/#\/sign-in/.test(p.page.url()), "the next day they are signed out");
     await w.tap(p, "main .btn.primary"); await p.page.waitForTimeout(2500); await w.shot(p, "next-day");
     const said = flat(await w.text(p));
-    known(said.includes("De passkey is geannuleerd of verlopen") && !/uitnodig|link/i.test(said), "asked for a passkey they never made, and not told to open the link of the invitation again");
+    ok(/uitnodiging/i.test(said), "asked for a passkey they never made, they are told to open the link of the invitation again");
     await p.page.goto(w.invite); await first(); ok(true, "the link of the invitation still opens");
   } finally { await w.close(); }
 }
