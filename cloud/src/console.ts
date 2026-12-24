@@ -2272,7 +2272,9 @@ async function settingsView(q){
     const tbl=el('table','table ppl',[el('thead','',[el('tr','',[el('th','',t('cs.person')),el('th','',t('cs.role')),el('th','',t('cs.last_sign_in')),el('th','',t('cs.status')),el('th','')])])]);const tb=el('tbody','');
     // A person's lifecycle (cloud/src/people.ts): deactivate or reactivate, and the role; each asks for the owner's
     // passkey (api() runs the step-up when the server asks for it), and the table is drawn again from the server.
-    const personAct=async(b,path,body)=>{b.disabled=true;try{await api(path,{method:'POST',body});await drawPeople()}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
+    const personAct=async(b,path,body)=>{b.disabled=true;try{const r=await api(path,{method:'POST',body});await drawPeople();
+      // Who still hears of payments after someone left: a phone or a chat names no person, so the owner looks.
+      if(r.alert_targets_left){const left=r.alert_targets_left;if(left.length)people.append(note(t('cs.leaver_hears',{list:left.map((x)=>x.to).join(', ')}),'warn'));else if(r.alert_targets_removed)people.append(note(t('cs.leaver_none'),'warn'))}}catch(e){if(!(e instanceof Expired)){b.disabled=false;people.append(note(e.message,'bad'))}}};
     for(const p of u.items){const acts=el('td','r acts');const off=!!p.deactivated_at;
       const st=p.erased_at?null:off?'deactivated':p.passkeys>0||(p.linked_accounts||[]).length?'active':'invited';
       if(!p.erased_at){const tog=btn(t(off?'cs.reactivate':'cs.deactivate'),off?'':'danger',off?'circle-check':'ban');

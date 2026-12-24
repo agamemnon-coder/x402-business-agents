@@ -103,7 +103,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, liveTargetsOf, maskTarget, NewTarget, NO_ALERT_TARGET, noChannelYet, removeTarget, sendPlain, targetsOfPerson, type AlertProviders, type ConfirmationMessage, type Delivery, type TargetChannel } from "./alerts.js";
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, PROPOSE_EXEMPT_PURPOSES, PROPOSE_ONLY_ROUTES, freshPasskey, stepUpIssuedAt, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken , sessionOnly } from "./stepUp.js";
@@ -2098,7 +2098,7 @@ export const ROUTES: Route[] = [
       return json(200, r);
     } catch (e) { if (e instanceof DigestRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
   } },
-  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked and their open invites are cancelled; they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked, their open invites are cancelled and their own e-mail address leaves the alert targets (alert_targets_left: who else hears, masked, for the owner to look at); they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
     c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
@@ -2108,9 +2108,13 @@ export const ROUTES: Route[] = [
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: "deactivate" });
     const engine = await revokeApprovalKeys(c, id, "deactivated");
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
-    const out = await afterRevoking(c, id, "deactivated", () => deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now }));
-    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
-    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
+    // Their own address stops hearing of payments with their access; what else hears is for the owner to look at.
+    const hears = await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now);
+    const out = await afterRevoking(c, id, "deactivated", () => deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now, alerts: hears.own }));
+    for (const t of hears.own) await tellRemoved(c, t.channel, t.target, `target:${t.id}`);
+    await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked), alert_targets_removed: String(out.alert_targets_removed) });
+    return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided, alert_targets_left: hears.left,
+      ...(hears.own.length && !hears.left.length ? { alerts_note: "nobody is told any more when a payment waits: add an alert target (Settings, Alerts)" } : {}) });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "reactivates a person");
@@ -2225,7 +2229,7 @@ export const ROUTES: Route[] = [
     }
     await purgeEndedExportParts(c.env.sql, c.env.blobs, c.caller!.tenantId);
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
-    return out ? json(200, out) : err(409, `${id} was already erased`);
+    return out ? json(200, { ...out, alert_targets_left: (await targetsOfPerson(c.env.sql, c.caller!.tenantId, id, c.now)).left }) : err(409, `${id} was already erased`);
   } },
   { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
