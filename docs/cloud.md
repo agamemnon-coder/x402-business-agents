@@ -446,7 +446,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/engine/proposals/{id}/retry` | admin | Try again: a payment that was approved but whose execution failed while its payout may be at the bank (its answer was lost, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, which looks a payout written before the failure up by its request id and never pays twice. A payment to a supplier on its local route (`supplier_payment`) runs again only while it is APPROVED and the executor refused it before it began (held for its call-back, say) or its window is over, every check asked again; one FAILED or EXECUTING is not (its open payout is the hourly reconciliation's and a person's). An approved payment whose run never began at all (the bank could not be read) runs too (22 Dec 2026). With the body `{ never_left: true }`, which the payment's page sends, it is refused while a payout of it may be at the bank: after an answer that never came, nothing is sent again from the page. One whose time to pay passed answers 409: it needs a new signature. Never run here: a payment in its cancel window or held for its confirmation, a line of a signed batch, an approval held for its Pay step. Answers `{ status: "retried", message, settled }`; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused, or failed before anything was sent: that payment is closed, and its invoice is filed and signed again); 404 for a proposal the company's engine does not hold. |
 | `GET /v1/engine/airwallex` | read | Which bank each invoice was planned and paid at (the Airwallex sandbox or the simulated bank, test money either way), with Airwallex's ids: the payee's beneficiary id, the payee's bank check, the quote and conversion for a shortfall, the transfer (id, request_id, status, signed hash), a batch; the caps used today; the labels of every fallback. |
 | `POST /v1/engine/invoices/{id}/supplier` | admin | A new supplier from an invoice waiting for one (a session only): `{ how, street, city, postcode }`. The payee's bank is asked whether the account carries the supplier's name, then a payee_add waits for the CFO's passkey; signed, the supplier is added at the bank. 409 with the reason and the check when refused. |
-| `POST /v1/engine/batch` | admin | Pay all ready: `{ invoice_ids }` (1 to 20). Each is planned on its own terms, then one batch proposal waits for one passkey signature over its totals and lines; at Airwallex it runs as one batch transfer. 409 when none could be planned. |
+| `POST /v1/engine/batch` | admin | Sign all that are ready: `{ invoice_ids }` (1 to 20). Each is planned on its own terms, then one batch proposal waits for one passkey signature over its totals and lines; at Airwallex it runs as one batch transfer. 409 when none could be planned. |
 | `POST /v1/engine/deposit` | admin | Money in (a session only): `{ amount }` up to 500.00 USD, a deposit on the bank's simulation into the company's USD account, booked as a payment that names no invoice (held in suspense). Test money. |
 | `POST /v1/engine/sync` | admin | Follow the payments, book, archive and feed the read model again; safe to repeat. |
 | `GET /v1/engine/events` | read | What the engine did, oldest first: `?after=<seq>&limit=<1 to 200>`; `{ items, next }`. At most 2 reads a second per company, counted in its object: past that 429 `{ error, code: "slow_down", retry_ms }`. |
@@ -1179,7 +1179,7 @@ the invoice says so.
 - **Pay:** planned on Airwallex's balances; a live quote (`/fx/quotes/create`) only for the shortfall, in the signed
   terms. After the signature: the conversion and the transfer, each with its request_id from the signed terms and
   `metadata.approval_sha256`; the sandbox simulation moves the transfer to PAID. The transfer id is on the invoice in full.
-- **Pay all ready:** one batch proposal, one signature over its totals and lines; at Airwallex one batch transfer.
+- **Sign all that are ready:** one batch proposal, one signature over its totals and lines; at Airwallex one batch transfer.
 - **The menu (12 Dec 2026):** a pilot company's menu has its own group, Pilot: Pilot programme (`#/pilot`), Sandbox
   (`#/sandbox`, also for any sandbox company) and Onboarding progress (`#/onboarding`, `GET /v1/pilot/progress`: each
   checklist step done, open with the records it lacks, or outside Purser Cloud). The pages outside accounts payable
@@ -1194,8 +1194,8 @@ the invoice says so.
   for the pair, either way round; the rate follows from the recorded buy and sell amounts), and it names each rate,
   its time and its proposal, marked indicative; otherwise there is none, and the currencies without a rate are said.
   No rate is made up. Tests: `test/console-invoice-list.test.ts`.
-- **Pay selected (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
-  ready ones shown) and **Pay selected** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
+- **Sign several at once (12 Dec 2026):** on Invoices, an owner ticks ready invoices (at most 20; a box in the header ticks the
+  ready ones shown) and **Sign n bills** sends them to the same route, `POST /v1/engine/batch`. It bypasses nothing:
   each invoice is planned as on its own, the batch waits for one passkey signature over every line's exact terms (the
   CFO's, or an owner's in a company with no CFO; above the limit nothing is paid without it), a key or a session alone
   approves nothing, and one cent changed is refused. The panel shows what the batch did per invoice: in the batch with
