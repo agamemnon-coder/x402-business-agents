@@ -393,5 +393,5 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   }).immediate();
   // A process may stop here: the supplier is on file, its invoices not yet checked again (the autopilot checks them).
   await checkpoint("ap.vendor:added");
-  await recheck(db, inbox);
+  await recheck(db, inbox, undefined, { supplierAdded: t.vendor });
 }

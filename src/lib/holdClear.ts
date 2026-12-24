@@ -32,6 +32,8 @@ export interface HoldWays {
 export const CHECKER_HOLD = "checker_hold";
 /** The Checker agent's own refusal: it blocks, and an owner's passkey may end exactly that. Code's own blocks have no such way. */
 export const CHECKER_REJECT = "checker_reject";
+/** A note: what the agent said against the invoice earlier, and that it ended (src/ap/checkerAgent.ts standingWords). Nobody pays it alone. */
+export const CHECKER_ENDED = "checker_word_ended";
 /** What an ordinary invoice may mention in its small print. */
 export const WORDS_MENTIONED = ["reminder_words", "credit_words", "receipt_words"] as const;
 /** The reasons a person can answer by looking. Anything not named here is not. */

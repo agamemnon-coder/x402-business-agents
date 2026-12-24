@@ -559,9 +559,16 @@ the confirmation and again when it is used; the page works the hash out from the
   person corrects what was read of either one ([correct.ts](../../src/ap/correct.ts)), the clearance ends in that same
   step on both sides, and the other invoice is held and checked again at once.
 - What the Checker agent said against an invoice, a hold or its own refusal, ends this way too (24 December 2026,
-  [checkerAgent.ts](../../src/ap/checkerAgent.ts) `standingWords`). Claude's own later answer adds a reason and takes none
-  away, so nothing a supplier sends can ask it away; only a person's correction of what was read, or the approval of its
-  supplier, makes it another case.
+  [checkerAgent.ts](../../src/ap/checkerAgent.ts) `standingWords`). Claude's own later answer adds a reason. It takes one
+  away in two cases only, by what started the question (`asked_by` on the decision's row): the CFO's approval has just put
+  the supplier on file and Claude is asked because of that, or a document nobody could read was read again and Claude
+  answers on its text. An answer that an incoming mail or bill asked for never ends a reason, also not after such a change,
+  so nothing a supplier sends can ask it away. In Purser Cloud nobody asks Claude when a supplier is added: there the
+  reason stands until an owner's passkey ends it.
+  - A person's correction ends no reason: it asks nobody. A refusal becomes a hold then, which an owner's passkey can end.
+  - A reason that ended by Claude's later answer stays on the invoice as a note (`checker_word_ended`: what was said, and
+    after which change it ended) and in the audit log (`ap.checker_word_ended`). Such an invoice is never paid alone: the
+    approver signs it with that note ([pay.ts](../../src/ap/pay.ts) `payAlone`).
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
   level review, or is the Checker agent's own refusal; a block of code's own checks is never cleared. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank

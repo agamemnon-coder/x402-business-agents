@@ -1,7 +1,7 @@
 // 24 Dec 2026, the review of the agents' branch: what the Checker (Claude) said against a bill could be asked away. Another
 // bill in the inbox, a mail of the supplier itself, or two checks at one time made Claude decide again, and its second
-// answer replaced the first. Only what a person does ends an earlier word: a correction, a supplier added, or an owner's
-// passkey on exactly that reason. Everything else may add to it. And one decision used again counts as one.
+// answer replaced the first. An earlier word ends with an owner's passkey on exactly that reason, or with the answer to a
+// question its supplier being added started (test/checker-word-ends.test.ts). Everything else may add to it. And one decision used again counts as one.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,12 +156,14 @@ describe("two checks of one bill at the same time", () => {
 });
 
 describe("what a person does ends it", () => {
-  it("a correction: Claude's next answer is about the bill as it is now", async () => {
+  it("a correction asks nobody, so no later answer of Claude's ends the word: a person's passkey does", async () => {
     const inv = await add(says("hold"));
     await correctReading(db, deps(null, false), inv.id, { by: "Anna", actor: "human", fields: { total: "1850.01", tax: "295.39" } });
     expect(held(inv.id)).toContain(CHECKER_HOLD);
     await recheck(db, deps(says("ask_cfo")), [inv.id]);
-    expect(held(inv.id)).toEqual(["corrected"]);
+    expect(held(inv.id)).toEqual([CHECKER_HOLD, "corrected"].sort());
+    expect((await clear(inv.id)).cleared).toBe(true);
+    expect(at(inv.id).status).toBe("ready");
   });
 
   it("its supplier added; not another supplier, and not an answer that was asked for before", async () => {
@@ -172,10 +174,10 @@ describe("what a person does ends it", () => {
     added("Zeeland Verpakkingen B.V.");
     db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_b', 'Bergtex Textil GmbH', ?, ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(IBAN.slice(-4), ibanSha(IBAN));
     // Asked before the supplier was added, answered after: that answer was about the bill without its supplier.
-    await recheck(db, deps(says("ask_cfo", { meanwhile: () => added("Bergtex Textil GmbH") })), [inv.id]);
+    await recheck(db, deps(says("ask_cfo", { meanwhile: () => added("Bergtex Textil GmbH") })), [inv.id], { supplierAdded: "Bergtex Textil GmbH" });
     expect(held(inv.id)).toEqual([CHECKER_HOLD]);
     await add(null, EN.replaceAll("BTX-2026-21", "BTX-2026-77"), false);
-    await recheck(db, deps(says("ask_cfo")), [inv.id]);
+    await recheck(db, deps(says("ask_cfo")), [inv.id], { supplierAdded: "Bergtex Textil GmbH" });
     expect(at(inv.id).status).toBe("ready");
   });
 });

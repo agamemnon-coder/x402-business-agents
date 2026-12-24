@@ -7,11 +7,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type Anthropic from "@anthropic-ai/sdk";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
+import { apInvoice } from "../src/ap/store.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAdd, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { MANUFACTURER } from "../src/agents/euroBill.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -84,6 +86,21 @@ describe("a new supplier's verification", () => {
     approve(p.proposal_id);
     await executePayeeAdd(db, awx, p.proposal_id, { now: () => now }, now);
     expect(db.prepare("SELECT status FROM beneficiaries WHERE name = ?").get(VENDOR)).toEqual({ status: "ACTIVE" });
+  });
+});
+
+describe("a bill the Checker (Claude) held before its supplier was added", () => {
+  const says = (action: string) => ({ beta: { messages: { create: async () => ({ content: [{ type: "tool_use", id: "t1", name: "decide", input: { action, reason: "It does not fit what this supplier sells.", findings: action === "hold" ? ["other"] : [] } }], stop_reason: "tool_use", model: "claude-haiku-5-5", usage: { input_tokens: 1, output_tokens: 1 }, _request_id: "req_1" }) } } }) as unknown as Anthropic;
+  it.each([["asked again because of that, it says fine: its word ends, with a note", true, false], ["not asked, as in Purser Cloud: its word stands", false, true]])("%s", async (_what, agents, stands) => {
+    deps = { ...deps, agents: true, claude: says("hold"), coder: null };
+    const { addId, invoiceId } = await requested();
+    recordPayeeAddVerification(db, addId, { by: "the CFO", how: HOW, actor: "human", address: ADDRESS }, now);
+    const p = await checkThenProposePayeeAdd(db, standInBank(), addId, "treasury", now);
+    approve(p.proposal_id);
+    vi.stubEnv("KIT11_AP_AGENTS", agents ? "on" : "");
+    try { await executePayeeAdd(db, awx, p.proposal_id, { now: () => now, claude: says("ask_cfo") }, now); } finally { vi.unstubAllEnvs(); }
+    const codes = apInvoice(db, invoiceId)!.findings.map((f) => `${f.code}:${f.level}`);
+    expect([codes.includes("checker_hold:review"), codes.includes("checker_word_ended:warn")]).toEqual([stands, !stands]);
   });
 });
 

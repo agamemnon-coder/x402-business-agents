@@ -220,6 +220,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.do_not_pay": copy("by"),
   "ap.hold_cleared": copy("by", "clearance_id"),
   "ap.hold_clearance_ended": copy("clearance_id", "why"),
+  "ap.checker_word_ended": copy("action", "after"),
   // A person's stop of all payments (src/policy/personStop.ts): who set it; lifted by which signed change.
   "person_stop.set": copy("by"),
   "person_stop.kept": NONE,

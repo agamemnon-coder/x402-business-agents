@@ -26,12 +26,12 @@ import { VENDOR_GL } from "../config/gl.js";
 import { itemLines, servicePeriods } from "./period.js";
 import { DocUnopenable, readTranscription, sealLedgerText, transcriptionAad } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
-import { skeleton } from "../policy/fraudCore.js";
+import { sameName, skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
-import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, enforceAgain, recordChecked, runChecker, standingWords, statusAfter, withWords, wordsOn, type CheckerOutcome } from "./checkerAgent.js";
+import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, endedNote, enforceAgain, recordChecked, recordEnded, runChecker, standingWords, statusAfter, withWords, wordsOn, type AskedBy, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
@@ -108,12 +108,12 @@ const checkTask = (docSha: string) => `ap.check.${docSha.slice(0, 16)}`;
 interface CodeChecks { c: InvoiceCase | null; findings: Finding[] }
 
 /** The Checker agent on the case code's checks ran on (only called with KIT11_AP_AGENTS=on); null when there is no case. */
-async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string): Promise<CheckerOutcome | null> {
+async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string, askedBy?: AskedBy): Promise<CheckerOutcome | null> {
   if (!first.c) return null;
   // Checked again and nothing changed: what Claude decided on this very case stands, and nothing is asked.
   const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha)) : null;
   if (before) return before;
-  return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
+  return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(askedBy ? { askedBy } : {}), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
 }
 
 /**
@@ -448,11 +448,13 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const early = first && bookable({ status: statusOf(first.findings), findings: first.findings, total: reading.total }) ? startCoder(db, {
     id: earlyId, reading, vendor: reading.vendor, gl_account: gl.account, gl_rule: gl.rule, cost_centre: AP_COST_CENTRE, received_at: now.toISOString(),
   } as ApInvoiceRow, checkText, { client: deps.coder, now: deps.now }) : null;
-  const ran = agentsFor(deps) && !canary ? await askChecker(db, deps, sha, first ?? codeChecks()) : null;
+  const ran = agentsFor(deps) && !canary ? await askChecker(db, deps, sha, first ?? codeChecks(), undefined, again && !noText ? "reading" : undefined) : null;
   const checked = codeChecks();
   const agent = ran ? enforced(ran, checked) : null;
-  const findings = agent ? agent.findings : checked.findings;
-  const status = agent ? agent.status : statusOf(findings);
+  // Read again: what Claude said against it unread stands until Claude itself answers on its text (standingWords).
+  const said = again ? standingWords(db, again, agent?.out) : null;
+  const findings = said ? [...withWords(checked.findings, said.words), ...said.ended.map(endedNote)] : agent ? agent.findings : checked.findings;
+  const status = said ? statusOf(findings) : agent ? agent.status : statusOf(findings);
   // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
   if (again && !waits(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
   const id = again ?? (apInvoice(db, earlyId) ? newId() : earlyId);
@@ -484,6 +486,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
+  if (said) recordEnded(db, id, said.ended, now);
   await checkpoint("ap.ingest:stored");
   if (needsNote({ status, findings })) await writeReviewNote(db, deps.reader, id, now);
   const inv = apInvoice(db, id)!;
@@ -658,8 +661,11 @@ const CHECKED_AGAIN: readonly string[] = ["needs_vendor", "needs_review", "block
 /**
  * Checks again the invoices waiting for a supplier (after one was added) and any the caller names. An invoice already
  * on its way to payment, paid or rejected is never re-checked.
+ * `supplierAdded`: the supplier the CFO's approval has just put on file, when that is why they are checked. Only then may
+ * Claude's answer end what it said against that supplier's bill before (./checkerAgent.ts standingWords): every other
+ * check may have been started by a document that came in.
  */
-export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
+export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true; supplierAdded?: string } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
   const targets = ids ? ids.map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => x !== null) : apInvoices(db, { status: "needs_vendor" });
   const out: ApInvoiceRow[] = [];
@@ -738,7 +744,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       return { c, findings: withClearance(findings, clearance, content) };
     };
     // KIT11_AP_AGENTS=on: the Checker agent decides again on the case as it stands now; code enforces it as on arrival.
-    const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks(), inv.id) : null;
+    const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks(), inv.id, opts.supplierAdded && sameName(opts.supplierAdded, inv.vendor) ? "supplier_added" : undefined) : null;
     if (ran) {
       // While the agent worked the invoice may have been filed for payment, paid or rejected: then it is left as it is. A
       // correction by a person in that time was checked by itself, on what the agent did not see. Another check of the same
@@ -755,9 +761,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // What Claude said against it stands, whoever checks now and whatever Claude says now: it may add a reason and takes
     // none away (standingWords says what does). A clearance of exactly that reason applies to it as to any other, but
     // not to one Claude gives again now.
-    const words = standingWords(db, inv.id, agent?.out) ?? wordsOn(before), again = agent && !agent.out.reused ? agent.findings : [];
+    const said = standingWords(db, inv.id, agent?.out), words = said?.words ?? wordsOn(before), again = agent && !agent.out.reused ? agent.findings : [];
     const findings = withWords(checked.findings, words).map((x) => ((x.code === CHECKER_HOLD || x.code === CHECKER_REJECT) && !again.some((y) => y.code === x.code && y.detail === x.detail) ? clearedBy(x, clearance, content) : x));
-    const settled = settleClearance(db, inv, clearance, content, findings, now), kept = settled.findings;
+    const settled = settleClearance(db, inv, clearance, content, findings, now), kept = [...settled.findings, ...(said?.ended.map(endedNote) ?? [])];
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
@@ -765,6 +771,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
     if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
+    if (said) recordEnded(db, inv.id, said.ended, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);
     // Third review F6: a match found on a second look holds every filed invoice it names too.
     holdFiledClones(db, next.id, next.findings, now);

@@ -1351,6 +1351,7 @@ export const LIVE = {
     "ap.do_not_pay": "A person said this invoice is not paid.",
     "ap.hold_cleared": "A person checked what held this invoice and carried on. Its payment still takes a signature.",
     "ap.hold_clearance_ended": "Something changed on this invoice, so it is held again.",
+    "ap.checker_word_ended": "What the Checker agent said against this invoice earlier ended. A person signs its payment.",
     "ap.practice_copy": "A practice copy was made of your own invoice, to pay with test money.",
     "person_stop.set": "All payments were stopped by a person, at once.",
     "person_stop.kept": "A stop of all payments stands again after a restore.",

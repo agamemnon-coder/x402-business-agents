@@ -25,6 +25,7 @@ import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "..
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
+import { CHECKER_ENDED } from "../lib/holdClear.js";
 import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
@@ -241,6 +242,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
+  // What the Checker said against it ended by its own later answer, not by a person's look: a person signs, with that note.
+  if (inv.findings.some((f) => f.code === CHECKER_ENDED)) return { by: "checker", why: "the Checker agent held or refused this invoice earlier, so a person signs it" };
   // The bank may show this bill paid already, outside Purser (src/payouts/unmatchedLines.ts): a person decides that, never code.
   if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.

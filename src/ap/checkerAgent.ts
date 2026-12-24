@@ -20,10 +20,10 @@ import { createHash } from "node:crypto";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
 import { sameParty } from "../learning/precedent.js";
-import { CHECKER_HOLD, CHECKER_REJECT } from "../lib/holdClear.js";
+import { CHECKER_ENDED, CHECKER_HOLD, CHECKER_REJECT } from "../lib/holdClear.js";
 import { sameName } from "../policy/fraudCore.js";
 import {
-  ACTIONS, answerTool, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
+  ACTIONS, answerTool, closed, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
   type ApStatus, type CheckerDecision, type CheckerToolName, type Enforced, type Finding, type InvoiceCase,
 } from "./checkerCore.js";
 
@@ -34,6 +34,13 @@ export const CHECKER_DECISION = "ap.checker_decided";
 export const CHECKER_RUNNER_MODEL: string = CHECKER_MODEL;
 /** The findings the agent's own stricter word adds to an invoice (a hold or a reject of one code's checks would let through). */
 export { CHECKER_HOLD, CHECKER_REJECT };
+
+/**
+ * What a question to Claude was started by, when that may end an earlier word of its own (standingWords): the CFO's
+ * approval put this bill's supplier on file, or a document nobody could read was read. Every other question has none: an
+ * incoming mail or bill, the alarm, a later check. A supplier can start those, so their answers only add.
+ */
+export type AskedBy = "supplier_added" | "reading";
 
 export interface CheckerOutcome {
   /** Who decided: Claude, or code's own checks when Claude was unavailable or did not decide. */
@@ -63,6 +70,8 @@ export interface CheckerOutcome {
   reused?: true;
   /** The last row of the audit chain when Claude was asked: what a person did after it is not in its answer (standingWords). */
   askedAfter?: number;
+  /** What started the question, when its answer may end an earlier word. */
+  askedBy?: AskedBy;
 }
 
 /** What Purser's code makes of the always-pay script's "pay" on this case (the same enforce Claude's decision goes through). */
@@ -77,6 +86,7 @@ export interface CheckerOptions {
   /** The Claude client; null: no key, so code's checks decide. Default: the runner's own (KIT11_ANTHROPIC_API_KEY). */
   claude?: Anthropic | null;
   model?: string;
+  askedBy?: AskedBy;
 }
 
 /** What the agent is told when it decides a second time: its first decision stands. */
@@ -115,7 +125,7 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), askedAfter, script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), askedAfter, ...(opts.askedBy ? { askedBy: opts.askedBy } : {}), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
 }
 
 /** The Checker's lookups: every tool but its answer. */
@@ -134,7 +144,7 @@ export function caseSha256(c: InvoiceCase, model: string = CHECKER_RUNNER_MODEL)
 }
 
 /** One decision row as this file reads it. */
-interface DecisionRow { seq: number; source?: unknown; action?: unknown; reason?: unknown; agent_findings?: unknown; code_findings?: unknown; overridden_by?: unknown; outcome?: unknown; case_sha256?: unknown; asked_after?: unknown; reused?: unknown; model?: unknown; run_id?: unknown; request_ids?: unknown; origin?: unknown; precedents?: unknown }
+interface DecisionRow { seq: number; source?: unknown; action?: unknown; reason?: unknown; agent_findings?: unknown; code_findings?: unknown; overridden_by?: unknown; outcome?: unknown; case_sha256?: unknown; asked_after?: unknown; asked_by?: unknown; reused?: unknown; model?: unknown; run_id?: unknown; request_ids?: unknown; origin?: unknown; precedents?: unknown }
 const decisionRows = (db: DB, invoiceId: string): DecisionRow[] =>
   (db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq").all(CHECKER_DECISION, invoiceId) as { seq: number; payload_json: string }[]).map((r) => ({ ...(JSON.parse(r.payload_json) as Omit<DecisionRow, "seq">), seq: r.seq }));
 const strictness = (action: unknown): number => (ACTIONS as readonly unknown[]).indexOf(action);
@@ -197,40 +207,65 @@ const wordIn = (d: { action?: unknown; reason?: unknown; findings: string[]; cod
   return wordOf({ action: (invalid ? "hold" : d.action) as CheckerDecision["action"], reason: typeof d.reason === "string" ? d.reason : "", findings: invalid ? [] : d.findings as CheckerDecision["findings"] }, d.code);
 };
 
-/**
- * After which rows of the audit chain Claude's next answer is about another bill than its earlier ones: a person corrected
- * what was read, or a person's approval put its supplier (or the supplier's new account) on file. Nothing a supplier
- * can send is among them, and no other bill.
- */
-function personChanged(db: DB, invoiceId: string): number[] {
+/** The rows of the audit chain by which a person's approval put this bill's supplier (or its new account) on file. */
+function supplierAdded(db: DB, invoiceId: string): number[] {
   const inv = db.prepare("SELECT vendor FROM ap_invoices WHERE id = ?").get(invoiceId) as { vendor: string } | undefined;
-  const own = db.prepare("SELECT seq FROM audit_log WHERE subject = ? AND event = 'ap.corrected'").all(invoiceId) as { seq: number }[];
-  const payees = inv?.vendor ? db.prepare("SELECT seq, json_extract(payload_json, '$.vendor') AS vendor FROM audit_log WHERE event IN ('payee.added', 'payee.changed')").all() as { seq: number; vendor: string | null }[] : [];
-  return [...own, ...payees.filter((x) => x.vendor && sameName(x.vendor, inv!.vendor))].map((x) => x.seq);
+  if (!inv?.vendor) return [];
+  return (db.prepare("SELECT seq, json_extract(payload_json, '$.vendor') AS vendor FROM audit_log WHERE event = 'payee.added' ORDER BY seq").all() as { seq: number; vendor: string | null }[])
+    .filter((x) => x.vendor && sameName(x.vendor, inv.vendor)).map((x) => x.seq);
 }
+
+/** A word that ended by Claude's own later answer: the decision it was said in, what started the question that ended it, and that change's row. */
+export interface EndedWord extends CheckerWord { decision_seq: number; after: AskedBy; change_seq?: number }
+export interface StandingWords { words: CheckerWord[]; ended: EndedWord[] }
 
 /**
  * What Claude said against this invoice, every reason of it: it stands on each later check (24 Dec 2026: a check by code
  * alone made a held invoice ready to pay, and so did a second answer of Claude's own, which another bill or the supplier's
- * own mail could ask for). A later answer may add a reason; it takes none away, unless a person changed something before
- * Claude was asked (personChanged). An owner's passkey ends exactly the reasons it signs (./holdClearance.ts). Code's
- * stand-in never replaces a word. `now`: the answer of this moment, not on record yet. Null: Claude never decided here.
+ * own mail could ask for). A later answer may add a reason. It takes one away only when the question was started by what
+ * made the invoice another case (AskedBy): its supplier added after the word, or its document read for the first time.
+ * An answer an incoming document asked for never does, also not after such a change; nor does a person's correction, which
+ * asks nobody. An owner's passkey ends exactly the reasons it signs (./holdClearance.ts). Code's stand-in never replaces a
+ * word. `now`: the answer of this moment, not on record yet. Null: Claude never decided here.
  * After a person corrected what was read, a refusal was about the values before that: it holds for a person then.
  */
-export function standingWords(db: DB, invoiceId: string, now?: CheckerOutcome | null): CheckerWord[] | null {
+export function standingWords(db: DB, invoiceId: string, now?: CheckerOutcome | null): StandingWords | null {
   const said = decisionRows(db, invoiceId).filter((r) => r.source === "claude" && !r.reused)
-    .map((r) => ({ seq: r.seq, asked: typeof r.asked_after === "number" ? r.asked_after : r.seq, word: wordIn({ action: r.action, reason: r.reason, findings: strings(r.agent_findings), code: Array.isArray(r.code_findings) ? (r.code_findings as Finding[]) : [], overriddenBy: r.overridden_by }) }));
-  if (now?.source === "claude" && !now.reused) said.push({ seq: Infinity, asked: now.askedAfter ?? Infinity, word: wordIn({ ...now.decision, code: now.enforced.findings, overriddenBy: now.enforced.overridden_by }) });
+    .map((r) => ({ seq: r.seq, asked: typeof r.asked_after === "number" ? r.asked_after : r.seq, by: r.asked_by, word: wordIn({ action: r.action, reason: r.reason, findings: strings(r.agent_findings), code: Array.isArray(r.code_findings) ? (r.code_findings as Finding[]) : [], overriddenBy: r.overridden_by }) }));
+  if (now?.source === "claude" && !now.reused) said.push({ seq: Infinity, asked: now.askedAfter ?? Infinity, by: now.askedBy, word: wordIn({ ...now.decision, code: now.enforced.findings, overriddenBy: now.enforced.overridden_by }) });
   if (!said.length) return null;
-  const changed = personChanged(db, invoiceId), corrected = db.prepare("SELECT MAX(seq) AS seq FROM audit_log WHERE event = 'ap.corrected' AND subject = ?").get(invoiceId) as { seq: number | null };
-  // A document that could not be read when it came in, read since: what was said of it unread is over with the first answer on its text.
-  const read = db.prepare("SELECT MAX(seq) AS seq FROM audit_log WHERE event = 'ap.received' AND subject = ? AND json_extract(payload_json, '$.read_again') = 1").get(invoiceId) as { seq: number | null };
+  const added = supplierAdded(db, invoiceId), corrected = db.prepare("SELECT MAX(seq) AS seq FROM audit_log WHERE event = 'ap.corrected' AND subject = ?").get(invoiceId) as { seq: number | null };
+  const same = (a: CheckerWord, b: CheckerWord) => a.action === b.action && a.reason === b.reason;
   let words: (CheckerWord & { seq: number })[] = [];
+  const ended: EndedWord[] = [];
   for (const s of said) {
-    words = words.filter((w) => !changed.some((at) => at > w.seq && at <= s.asked) && !(read.seq !== null && read.seq > w.seq && read.seq <= s.seq));
-    if (s.word && !words.some((w) => w.action === s.word!.action && w.reason === s.word!.reason)) words.push({ ...s.word, seq: s.seq });
+    words = words.filter((w) => {
+      const change = s.by === "supplier_added" ? added.findLast((at) => at > w.seq && at <= s.asked) : undefined;
+      if (change === undefined && !(s.by === "reading" && w.seq <= s.asked)) return true;
+      ended.push({ action: w.action, reason: w.reason, decision_seq: w.seq, after: s.by as AskedBy, ...(change === undefined ? {} : { change_seq: change }) });
+      return false;
+    });
+    if (s.word && !words.some((w) => same(w, s.word!))) words.push({ ...s.word, seq: s.seq });
   }
-  return words.map((w): CheckerWord => ({ action: w.action === "reject" && (corrected.seq ?? 0) > w.seq ? "hold" : w.action, reason: w.reason }));
+  return {
+    words: words.map((w): CheckerWord => ({ action: w.action === "reject" && (corrected.seq ?? 0) > w.seq ? "hold" : w.action, reason: w.reason })),
+    // Said again since: it stands, so it did not end.
+    ended: ended.filter((e) => !words.some((w) => same(w, e))),
+  };
+}
+
+/** The note a word leaves on the invoice when it ended, for whoever signs its payment. */
+export const endedNote = (w: EndedWord): Finding => ({
+  code: CHECKER_ENDED, level: "warn",
+  detail: `the Checker agent ${w.action === "reject" ? "said this invoice must not be paid as it is" : "held this invoice for a person"} earlier: ${closed(w.reason)} After ${w.after === "supplier_added" ? "the supplier was added" : "the document could be read"} it was asked again, and it no longer does`,
+});
+
+/** One audit row for each word that ended, written once: the reason, and the change that ended it. */
+export function recordEnded(db: DB, invoiceId: string, ended: readonly EndedWord[], now = new Date()): void {
+  for (const w of ended) {
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.checker_word_ended' AND subject = ? AND json_extract(payload_json, '$.decision_seq') = ?").get(invoiceId, w.decision_seq)) continue;
+    audit(db, "system", "ap.checker_word_ended", invoiceId, { action: w.action, reason: w.reason, after: w.after, decision_seq: w.decision_seq, ...(w.change_seq === undefined ? {} : { change_seq: w.change_seq }) }, now);
+  }
 }
 
 /**
@@ -296,8 +331,8 @@ export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, st
     task: out.task, run_id: out.provenance.run_id, request_ids: out.provenance.request_ids, origin: out.provenance.origin as Json | null,
     ...(out.run.note ? { note: out.run.note } : {}),
     // The case Claude decided on, so an unchanged one is not asked again (decidedBefore), what was on record when it was
-    // asked (standingWords), and whether this row is that earlier decision: used again, it counts in no figure and no alarm.
-    ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.source === "claude" && out.askedAfter !== undefined ? { asked_after: out.askedAfter } : {}), ...(out.reused ? { reused: true } : {}),
+    // asked and what started the question (standingWords), and whether this row is that earlier decision: used again, it counts in no figure and no alarm.
+    ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.source === "claude" && out.askedAfter !== undefined ? { asked_after: out.askedAfter } : {}), ...(out.source === "claude" && out.askedBy && !out.reused ? { asked_by: out.askedBy } : {}), ...(out.reused ? { reused: true } : {}),
     // The always-pay script on the same case (scriptOn): what code would have done had the script decided.
     ...(out.script ? { script_outcome: out.script.outcome, script_overridden_by: out.script.overridden_by } : {}),
     // What the agent learned from: the CFO's past decisions it was given as precedent (only when Claude decided).

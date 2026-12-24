@@ -1,6 +1,6 @@
 // 24 Dec 2026, the 19th hole of the pilot review: the Checker (Claude) held an invoice for a person, and the next check,
-// made by code alone, made it ready to pay. What Claude said stands on every later check, until a person changes what it was
-// about (test/checker-asked-again.test.ts) or ends exactly that reason with their passkey.
+// made by code alone, made it ready to pay. What Claude said stands on every later check, until its supplier is added and
+// Claude is asked because of that (test/checker-word-ends.test.ts), or a person ends exactly that reason with their passkey.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -161,7 +161,7 @@ describe("what ends it", () => {
   it("an invoice Claude never held has no such word", async () => {
     onFile();
     const inv = await add(says("ask_cfo", []));
-    expect(standingWords(db, inv.id)).toEqual([]);
+    expect(standingWords(db, inv.id)).toEqual({ words: [], ended: [] });
     const [next] = await recheck(db, deps(null), [inv.id]);
     expect(next!.status).toBe("ready");
   });
