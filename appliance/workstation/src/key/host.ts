@@ -28,7 +28,10 @@ export function fileHost(user: string, root = "", now = () => new Date()): Host 
   mkdirSync(dir, { recursive: true, mode: 0o755 }); for (const d of ["vault", "sign", "aside"]) mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
   return {
     user, now,
-    mappings: { read: () => textOr(p(KEY_PATHS.mappings), ""), write: (t) => writeWhole(p(KEY_PATHS.mappings), t, 0o644) },
+    mappings: { read: () => textOr(p(KEY_PATHS.mappings), ""), write: (t) => {
+      // No key left: no file. Older pam_u2f (before 1.3.1) refuses everyone when the file is there without their line.
+      if (t.split("\n").some((l) => l.trim() && !l.startsWith("#"))) writeWhole(p(KEY_PATHS.mappings), t, 0o644); else rmSync(p(KEY_PATHS.mappings), { force: true });
+    } },
     setAside: (l) => writeWhole(join(dir, "aside", `${now().toISOString().replace(/[:.]/g, "-")}.keys`), `${l}\n`, 0o600),
     record: { read: () => (existsSync(rec) ? parseRecord(readFileSync(rec, "utf8"), user) : emptyRecord(user)), write: (r) => writeWhole(rec, `${JSON.stringify(r)}\n`, 0o644) },
     doors: { read: () => (existsSync(doors) ? parseDoors(readFileSync(doors, "utf8")) : "none"), write: (d) => writeWhole(doors, `${JSON.stringify(d)}\n`, 0o600) },

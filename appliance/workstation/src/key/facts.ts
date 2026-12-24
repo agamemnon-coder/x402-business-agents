@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { KeyInfo } from "../purserKey.js";
 
 /** The steps the owner can start (purser-key-setup@<flow>.service). A fixed list: the unit's instance is checked against it. */
-export const FLOWS = ["pin", "paper", "login", "disk", "disk-off", "vault", "sign", "try", "lost"] as const;
+export const FLOWS = ["pin", "paper", "login", "keep", "disk", "disk-off", "vault", "sign", "try", "lost"] as const;
 export type Flow = (typeof FLOWS)[number];
 export const FlowId = z.enum(FLOWS);
 
@@ -44,7 +44,8 @@ export const PLAIN_LOOK: Look = { sound: false, dark: false, contrast: false, re
 export const KeyRecord = z.strictObject({
   v: z.literal(1), owner: z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/),
   paper: z.strictObject({ at: At }).nullable(),
-  login: z.strictObject({ at: At }).nullable(),
+  /** On trial: a restart takes the login keys off again, until the owner unlocked with them and said to keep them. */
+  login: z.strictObject({ at: At, trial: z.boolean() }).nullable(),
   disk: z.strictObject({ at: At }).nullable(),
   vault: z.strictObject({ at: At, keys: z.number().int().min(1).max(8) }).nullable(),
   sign: z.strictObject({ at: At, pub: z.string().max(400).regex(/^sk-ssh-ed25519@openssh\.com [A-Za-z0-9+/=]+$/) }).nullable(),
@@ -129,6 +130,7 @@ export function yourKeyView(x: YourKeyInput): YourKeyView {
     step("sign", "sign", "Your signature", r ? r.sign !== null : null, { on: "You can sign files and code with a touch.", off: "Sign files and code, so others can see it was you." }, { on: null, off: "Set up signing" }),
     step("try", "try", "Practise for a bad day", r ? r.practised !== null : null, { on: `Last practised on ${r?.practised?.at.slice(0, 10) ?? ""}.`, off: "Try your spare key and your paper once, while nothing is wrong." }, { on: "Practise again", off: "Practise now" }),
   ];
+  if (n !== null && n > 0 && r?.login?.trial) steps.splice(2, 1, { id: "keep", flow: "keep", title: "Sign in and unlock", state: "off", say: "On trial. Lock the screen and unlock it, twice with each key. Then keep it. Can not get in? Restart: your password alone works again.", button: "Keep it" });
   // Taking keys off the disk is asked for, never offered as the next thing to do.
   if (x.disk && x.disk.keys > 0) steps.splice(4, 0, { id: "disk-off", flow: "disk-off", title: "Take keys off the disk", state: "off", say: "For a lost key. Your start PIN and your paper key stay.", button: "Take keys off" });
   const plugged = x.keys === null ? null : x.keys.map((k) => { const c = k.info ? canDo(k.info) : null; return { name: k.name, ok: !!c && c.standard && c.why === null, say: c ? c.why ?? "This key can do everything on this page." : NOT_READ }; });

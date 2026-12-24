@@ -148,10 +148,26 @@ export function keySteps({ tools, screen, host }: Deps) {
     need(loginGuard({ enrolledBefore: had.length, newKeys: made.length, distinct: true, paperTyped }));
     // Read again just before writing: another program may have changed the file meanwhile.
     const now = host.mappings.read(); if (mappingsOf(now, host.user).join(":") !== had.join(":")) return stop("The list of keys changed while you were busy. " + NOTHING);
+    // The record goes first: if the laptop stops in between, a restart still ends the trial.
+    const trial = !had.length || host.record.read()?.login?.trial === true;
+    if (!host.record.read()) return stop("The laptop could not read its own notes about your key. " + NOTHING);
+    note((r) => ({ ...r, login: { at: at(), trial }, lost: null, ...(paperTyped ? { paper: { at: at() } } : {}) }));
     host.mappings.write(withMappings(now, host.user, [...had, ...made]));
     if (mappingsOf(host.mappings.read(), host.user).length !== had.length + made.length) return stop("The laptop could not save your key as it should. Do not lock the screen yet. Ask your helper.");
-    note((r) => ({ ...r, login: { at: at() }, lost: null, ...(paperTyped ? { paper: { at: at() } } : {}) }));
-    return `${had.length + made.length === 1 ? "Your key signs you in from now on, after your password." : `${had.length + made.length} keys can sign you in now, after your password.`} Try it now: lock the screen and unlock it.`;
+    return `${had.length + made.length === 1 ? "Your key signs you in from now on, after your password." : `${had.length + made.length} keys can sign you in now, after your password.`} ${trial ? "This is a trial. Lock the screen and unlock it, twice with each key, then choose Keep it. If you can not get in, restart: your password alone works again." : "Try it now: lock the screen and unlock it."}`;
+  }
+  async function keep(): Promise<string> {
+    if (!host.record.read()?.login?.trial) return stop("No key is on trial. " + NOTHING);
+    let left = mappingsOf(host.mappings.read(), host.user).map(handleOf); if (!left.length) return stop("No key signs you in now. " + NOTHING);
+    await choose("Did it work?", ["Keep it only if you locked the screen and unlocked it, twice with each key.", "After this a restart no longer brings back your password alone."], "Yes, it worked each time");
+    for (let ask = "Put your key in"; left.length; ask = "Put your other key in") {
+      const k = await oneKey((c) => c.login, ask), cred = await isOneOf(k, LOGIN_RP, left);
+      if (!cred) { await choose("Now your other key", ["This one is done, or it does not sign you in here. Put the other one in."], "It is in"); continue; }
+      const r = await touch("Touch your key", [TOUCH], (s) => tools.touchLogin(k.dev, cred, s)); if (!r.ok) return stop("The key did not answer. It stays on trial.");
+      left = left.filter((c) => c !== cred);
+    }
+    note((r) => ({ ...r, login: { at: at(), trial: false } }));
+    return "Kept. From now on you need your password and one of your keys.";
   }
   async function lost(): Promise<string> {
     const had = mappingsOf(host.mappings.read(), host.user);
@@ -269,7 +285,7 @@ export function keySteps({ tools, screen, host }: Deps) {
     }
   }
 
-  const FLOW: Record<Flow, () => Promise<string>> = { pin: setPin, paper, login, disk, "disk-off": diskOff, vault, sign, try: practise, lost };
+  const FLOW: Record<Flow, () => Promise<string>> = { pin: setPin, paper, login, keep, disk, "disk-off": diskOff, vault, sign, try: practise, lost };
   /** One step, to its end. Cancel leaves quietly; anything unexpected says so without its details (they could name a secret). */
   async function run<T>(work: () => Promise<T>, done: (v: T) => string | null): Promise<{ ok: true; v: T } | { ok: false; why: "cancelled" | "stopped" | "failed" }> {
     try { const v = await work(), end = done(v); if (end) await screen.ask({ kind: "choice", title: "Done", say: [end], primary: "Close" }); return { ok: true, v }; }
@@ -293,5 +309,12 @@ export function keySteps({ tools, screen, host }: Deps) {
       used("sign"); return { signature: r.v };
     }, () => null),
   };
+}
+/** A start of the laptop ends a trial: the user's login keys go to one side and the password alone signs in. False: no trial. */
+export function endTrial(host: Host): boolean {
+  if (!host.record.read()?.login?.trial) return false;
+  const now = host.mappings.read(), mine = now.split("\n").filter((l) => l.startsWith(`${host.user}:`)).join("\n");
+  if (mine) { host.setAside(mine); host.mappings.write(withMappings(now, host.user, [])); }
+  host.record.write({ ...host.record.read()!, login: null }); return true;
 }
 export type KeySteps = ReturnType<typeof keySteps>;

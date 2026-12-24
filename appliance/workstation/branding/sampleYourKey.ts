@@ -5,7 +5,7 @@ import type { KeyInfo } from "../src/purserKey.js";
 
 const STANDARD = { aaguid: "00000000-0000-0000-0000-000000000000", versions: ["U2F_V2", "FIDO_2_0"], extensions: ["credProtect", "hmac-secret"], options: { rk: true, up: true, clientPin: true }, algorithms: [{ alg: -7 }, { alg: -8 }] } as unknown as KeyInfo;
 export function sampleYourKey(now: () => Date, vault: YourKeyDeps["vault"], o: { keys?: YourKeyDeps["look"]; record?: KeyRecord } = {}) {
-  const at = "2026-12-20T09:12:00.000Z", record: KeyRecord = o.record ?? { ...emptyRecord("owner"), paper: { at }, login: { at }, used: { at, what: "try" }, practised: { at, what: "key" } };
+  const at = "2026-12-20T09:12:00.000Z", record: KeyRecord = o.record ?? { ...emptyRecord("owner"), paper: { at }, login: { at, trial: false }, used: { at, what: "try" }, practised: { at, what: "key" } };
   const holder: VaultHolder = { on: () => record.vault !== null, isOpen: () => true, forget: () => undefined, sweep: () => undefined, pub: () => null, key: () => null, take: () => true };
   const calls = yourKeyCalls({
     now, holder, vault, record: () => record, look: o.keys ?? (async () => ({ keys: [{ name: "Solo 2 security key (sample)", info: STANDARD }], loginKeys: 1 })),

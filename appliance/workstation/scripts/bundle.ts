@@ -11,7 +11,7 @@ import { SPACE_WORKER } from "../src/brain/spaceHost.js";
 import { renderTurnstoneEgressConf, renderTurnstoneNft, renderTurnstoneNsNft } from "../src/turnstone.js";
 
 const HERE = join(import.meta.dirname, "..");
-export const PROGRAMS = ["purser-killswitch", "purser-filtered-dns", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test", "purser-vpn-pqpsk", "purser-doctor", "purser-lockdown", "purser-key-info", "purser-key-setup", "purser-key-open", "purser-key-away", "purser-sign", "purser-turnstone"] as const;
+export const PROGRAMS = ["purser-killswitch", "purser-filtered-dns", "purser-llm", "purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch", "purser-uptime", "purser-uptime-egress", "purser-integrity", "purser-brain-mcp", "purser-desk-test", "purser-vpn-pqpsk", "purser-doctor", "purser-lockdown", "purser-key-info", "purser-key-setup", "purser-key-open", "purser-key-away", "purser-key-trial", "purser-sign", "purser-turnstone"] as const;
 
 export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
   rmSync(out, { recursive: true, force: true });

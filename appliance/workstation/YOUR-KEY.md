@@ -25,6 +25,7 @@ Purser's firmware speaks its own language on purpose, so it can not be a login k
 | A PIN on your key | The key gets its first PIN. A PIN that is there is never changed. | One key in the laptop |
 | Your recovery key on paper | One more way into the disk, on paper only. | The disk password; then you type the paper over |
 | Sign in and unlock | Password **and** a touch | A second, different key, **or** the paper key typed now |
+| Keep it | Ends the trial. Until then, a restart brings back your password alone. | You unlocked twice with each key; each key is touched once more |
 | Open the disk at start | One more way in, beside the start PIN and the paper key | The paper key typed now |
 | Lock your passwords | They open with your key or your paper key | The paper key typed now |
 | Your signature | A touch signs a file or a code change | A key with a PIN |
@@ -56,8 +57,8 @@ You need: the laptop on its charger, two **normal** FIDO2 keys, pen and paper, t
 | 3 | Put in normal key 1. If it has no PIN: *Set a PIN* | The laptop asks your password, then the key screen shows **your three words**. The PIN is asked twice. | Esc cancels. A PIN can not be taken off here. |
 | 4 | *Make one* (recovery key on paper). Write it down, type it over | "You typed it over from paper once, and it was right." | Leaving it does no harm |
 | 5 | *Practise now* with key 1 | A drawing of the key, then a clear answer. Do it again and press Esc at the touch: you are back at once. | Nothing changed |
-| 6 | *Use my key*, then choose *A second key* and put in key 2 | "2 keys can sign you in" | Step 9 takes it off |
-| 7 | **Stay signed in.** Lock with Super and L. Unlock with the password and a touch, once with each key | Both unlock. | Can not unlock: Ctrl, Alt and F5, then the paper key |
+| 6 | *Use my key*, then choose *A second key* and put in key 2 | "2 keys can sign you in now", and the line says **On trial** | Step 9 takes it off |
+| 7 | Save your work. Lock with Super and L. Unlock with the password and a touch, twice with each key. Then *Keep it* | Each unlock works. After *Keep it* the words "On trial" are gone. | Can not unlock before *Keep it*: restart, your password alone works. After it: Ctrl, Alt and F5, then the paper key |
 | 8 | Take the key out while signed in, then put it back | The screen locks. After signing in, your agents are paused and stay paused. | Start your agents yourself |
 | 9 | Lock. Press Ctrl, Alt and F5. Type the paper key | Your password alone signs you in. Then do step 6 again. | Step 6 |
 | 10 | *Add my key* (the disk). Restart **with the key in** | The start asks the key's PIN and a touch. Restart once more **without the key**: the start PIN works as before. | *Take keys off* |
@@ -70,6 +71,7 @@ At start the laptop may offer one typed PIN to both the chip and the key. So kee
 
 - `src/key/facts.ts` the page's facts and the two guards; `setup.ts` the steps; `tools.ts` the commands; `vaultKey.ts` the lock of the passwords; `open.ts` what the desktop may ask; `desk.ts` the page's calls.
 - `purser-key-setup@<step>.service` runs a step as root, after the desktop asked your password. `purser-key-open.socket` takes a question from the owner's desktop. `purser-key-screen.service` is the one key screen, on its own console, where desktop programs can not draw or read.
+- `purser-key-trial.service` ends a trial at each start, before the sign-in screen.
 - `purser-key-away.service` pauses the agents through the gate, which only tightens. No unit starts anything when a key returns.
 - Tests: `test/purser-os-your-key.test.ts`, `test/purser-os-key-setup.test.ts` (made-up keys in `test/fakes/keyWorld.ts`), `test/purser-os-key-disk.test.ts` (a real encrypted image in an ordinary file).
 

@@ -107,6 +107,10 @@ describe("what the desktop may ask of the key", () => {
     const d = dir(), h = fileHost("owner", d); mkdirSync(join(d, "etc/security"), { recursive: true }); h.doors.write(make("paper").doors); h.setAside("owner:x"); h.mappings.write("owner:x\n");
     const mode = (f: string) => statSync(join(d, f)).mode & 0o777; expect([mode("var/lib/purser-key/vault"), mode("var/lib/purser-key/vault/owner.json"), mode("var/lib/purser-key/aside"), mode("etc/security/purser-u2f-keys")]).toEqual([0o700, 0o600, 0o700, 0o644]);
   });
+  it("no key left means no file: an older pam_u2f refuses everyone when the file is there without their line", () => {
+    const d = dir(), h = fileHost("owner", d), f = join(d, "etc/security/purser-u2f-keys"); mkdirSync(join(d, "etc/security"), { recursive: true });
+    h.mappings.write("owner:x\n"); expect(existsSync(f)).toBe(true); h.mappings.write("# none\n\n"); expect(existsSync(f)).toBe(false); expect(h.mappings.read()).toBe("");
+  });
   it("a layout that is not plainly there sets nothing", () => { expect(xkbEnv('Option "XkbLayout" "us"\nOption "XkbVariant" "intl"')).toBe("XKB_DEFAULT_LAYOUT=us\nXKB_DEFAULT_VARIANT=intl\n"); expect(xkbEnv('Option "XkbLayout" "us\nLD_PRELOAD=x"')).toBe(""); });
 });
 
@@ -185,6 +189,10 @@ describe("wired into the image, in plain words", () => {
     expect(files).toHaveLength(6); for (const f of files.filter((x) => x.endsWith(".service"))) expect(R(`usr/lib/systemd/system/${f}`), f).not.toMatch(/\[Install\]/);
     expect(R("usr/lib/systemd/system/autovt@tty5.service")).toMatch(/purser-key-setup@lost\.service/); expect(R("usr/lib/systemd/system/purser-key-open@.service")).toMatch(/purser-key-open\.mjs %i/);
   });
+  it("the trial ends before the sign-in screen, at each start", () => {
+    expect(readFileSync(join(WS, "Containerfile"), "utf8")).toContain("purser-key-trial.service"); expect(PROGRAMS as readonly string[]).toContain("purser-key-trial"); expect(R("usr/lib/systemd/system/purser-key-trial.service")).toMatch(/^Before=display-manager\.service/m);
+    const v = yourKeyView({ now: NOW, keys: [], loginKeys: 2, disk: diskFacts(disk(), NOW), record: { ...emptyRecord("owner"), paper: { at: NOW.toISOString() }, login: { at: NOW.toISOString(), trial: true } } }); expect(v.steps.find((s) => s.id === "keep")).toMatchObject({ button: "Keep it" }); expect(v.next).toBe("keep");
+  });
   it("the page has no innerHTML, no PIN field and no Terminal; it says it never approves a payment; every call is in the registry", () => {
     const js = readFileSync(join(WS, "ui/your-key.js"), "utf8"); expect(js).not.toMatch(/innerHTML|"input"|password"|terminal/i); expect(js).toMatch(/d\.never/); expect(js).toMatch(/Ctrl, Alt and F5/);
     for (const m of js.matchAll(/"(?:call\.)?(yourkey\.[a-z_]+)"/g)) expect(ACTIONS.map((a) => a.id), m[1]).toContain(`call.${m[1]}`);
@@ -192,6 +200,6 @@ describe("wired into the image, in plain words", () => {
     expect(yourKeyView({ now: NOW, keys: [], loginKeys: 0, disk: null, record: null }).never).toMatch(/never approves a payment/);
   });
   it("the screen: named fields, Esc cancels, no countdown, sound only when switched on", () => {
-    const s = R("usr/libexec/purser/purser-key-screen"); expect(s).toMatch(/KEY_Escape/); expect(s).toMatch(/AccessibleProperty\.LABEL/); expect(s).toMatch(/look\.sound === true/); expect(s).not.toMatch(/timeout_add|setInterval|countdown\(/); expect(FlowId.options).toHaveLength(9);
+    const s = R("usr/libexec/purser/purser-key-screen"); expect(s).toMatch(/KEY_Escape/); expect(s).toMatch(/AccessibleProperty\.LABEL/); expect(s).toMatch(/look\.sound === true/); expect(s).not.toMatch(/timeout_add|setInterval|countdown\(/); expect(FlowId.options).toHaveLength(10);
   });
 });

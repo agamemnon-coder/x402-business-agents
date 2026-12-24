@@ -148,7 +148,7 @@ RUN set -eux; \
       purser-guard.timer purser-update-stage.timer purser-firstboot.service \
       purser-uptime.service purser-uptime-egress.socket purser-vault-status.socket purser-integrity.timer \
       purser-vpn-killswitch.service purser-lockdown.service purser-integrity-fsck.timer purser-seal-check.service purser-honey-plant.service purser-tpm-lockout.service auditd.service usbguard.service \
-      purser-efi-label.service purser-brand-machine.service purser-key-info.socket purser-key-open.socket \
+      purser-efi-label.service purser-brand-machine.service purser-key-info.socket purser-key-open.socket purser-key-trial.service \
       purser-turnstone-nft.service purser-turnstone-egress.socket purser-turnstone-mcp-relay.socket; \
     systemctl --global enable purser-desk.socket purser-fetch.socket purser-filemanager1.service; \
     grep -qx "Exec=/usr/libexec/purser/purser-filemanager1" /usr/share/dbus-1/services/org.freedesktop.FileManager1.service || { echo "org.freedesktop.FileManager1 activates something other than purser-filemanager1 (Nautilus ships the same file)" >&2; exit 1; }; \

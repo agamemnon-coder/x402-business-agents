@@ -2,7 +2,7 @@
 // first: one key and no paper switches nothing on; the same key is no spare; a PIN is never tried twice by the program;
 // no step removes a way into the disk that the owner did not ask to remove; a cancel changes nothing.
 import { describe, expect, it } from "vitest";
-import { keySteps } from "../appliance/workstation/src/key/setup.js";
+import { endTrial, keySteps } from "../appliance/workstation/src/key/setup.js";
 import { keyTools, mappingsOf, paperKey } from "../appliance/workstation/src/key/tools.js";
 import { openDeep, openDoor, paperSecret, sealDeep, VaultDoors } from "../appliance/workstation/src/key/vaultKey.js";
 import type { Reply } from "../appliance/workstation/src/key/screen.js";
@@ -50,6 +50,22 @@ describe("signing in: never with one key and no way back", () => {
     w.plugged = [new FakeKey(null, { purser: true })]; o = new Owner([]); expect((await steps(w, o).flow("login")).ok).toBe(false); expect(o.last.say[0]).toMatch(/can only sign approvals/);
     w.plugged = [pinned(), pinned({ dev: "/dev/hidraw4" })]; o = new Owner([[/more than one key/, CANCEL]]); expect((await steps(w, o).flow("login")).ok).toBe(false); expect(w.mappings).toBe("");
   });
+});
+
+describe("a login key is on trial first", () => {
+  const two = async () => { const w = new KeyWorld(), a = pinned(), b = pinned(); w.plugged = [a]; const o = new Owner([[/PIN/, PIN], [/What if/, YES], [/in use here/, () => { w.plugged = [b]; return YES; }], [/PIN/, PIN]]); expect((await steps(w, o).flow("login")).ok).toBe(true); return { w, a, b }; };
+  it("a restart takes it off again, once, and leaves other users' lines", async () => {
+    const { w } = await two(); w.mappings += "guest:abc\n"; expect(w.record!.login).toMatchObject({ trial: true });
+    expect(endTrial(w.host)).toBe(true); expect(w.mappings.trim()).toBe("guest:abc"); expect(w.aside).toHaveLength(1); expect(w.record!.login).toBeNull(); expect(endTrial(w.host)).toBe(false);
+  });
+  it("is kept only after every key was touched again; a kept key survives a restart, a spare added later too", async () => {
+    const { w, a, b } = await two(); w.plugged = [a];
+    expect((await steps(w, new Owner([[/Did it work/, YES], [/other key/, CANCEL]])).flow("keep")).ok).toBe(false); expect(w.record!.login!.trial).toBe(true);
+    expect((await steps(w, new Owner([[/Did it work/, YES], [/other key/, () => { w.plugged = [b]; return YES; }]])).flow("keep")).ok).toBe(true); expect(endTrial(w.host)).toBe(false); expect(mappingsOf(w.mappings, "owner")).toHaveLength(2);
+    w.plugged = [pinned()]; expect((await steps(w, new Owner([[/PIN/, PIN]])).flow("login")).ok).toBe(true); expect(w.record!.login!.trial).toBe(false);
+    expect((await steps(w, new Owner([])).flow("keep")).ok).toBe(false);
+  });
+  it("an unreadable record switches nothing on: no trial could end it", async () => { const w = withPaper(); w.plugged = [pinned()]; w.record = null; expect((await steps(w, new Owner([[/PIN/, PIN], [/What if/, SECOND], [/paper/, PAPER]])).flow("login")).ok).toBe(false); expect(w.mappings).toBe(""); });
 });
 
 describe("the PIN: only what the owner typed, once each", () => {
