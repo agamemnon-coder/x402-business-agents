@@ -123,7 +123,7 @@ describe("the site after v4", () => {
     // 30 Nov, compliance review: +60 for "When Purser decides" (the Art. 13 notice, mostly folded), the leaving line and the accessibility statement (448 as built).
     Object.assign(budget, { privacy: 570 /* +5, 22 Dec 2026 (finding 10): where a new company's engine is; +25, 22 Dec 2026 (findings 2 and 10): where the trial's data is, Claude apart from the alerts, the trial's fold (561 as built); +90, 13 Dec 2026 (the owner: "upgrade the privacy page"): the hero, six principles and the table of what is kept (532 as built) */ });
     // 21 Nov (Max: "commercially strong"): /business carries the problem, who it is for, the calculator (its labels and
-    // the example result), the 30-Day Founding Partner Pilot (Max's decision: its card, the four onboarding steps,
+    // the example result), the 30-day pilot (Max's decision: its card, the four onboarding steps,
     // eligibility, scope and terms), the plans unchanged, and six questions as folded summaries (820 as built); 850 since
     // Max's six decisions the same day: the written agreement, the four eligibility conditions, the first target group
     // as a starting point with "Other companies can still register interest", the calculator's result a scenario (839 as built);

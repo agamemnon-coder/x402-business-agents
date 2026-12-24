@@ -237,7 +237,7 @@ export const PILOT_REPLY_SUBJECT = "Your Purser pilot request ({ref})";
 export const PILOT_REPLY_BODY = [
   "Hi {first},",
   "",
-  "Thanks for asking about the Purser Founding Partner pilot (reference {ref}).",
+  "Thanks for asking about the Purser pilot (reference {ref}).",
   "",
   "What you get: 30 days free on a sandbox company, test money only, no real payments. Purser's agents read your supplier invoices, Purser's code checks every payment, and above your limit your CFO approves the exact terms with Face ID.",
   "",

@@ -307,7 +307,7 @@ describe("what the pages claim", () => {
       expect(html).not.toMatch(/class="bz-(plans|price)\b|data-rec="src\/config\/pricing\.ts"/);
     }
     const cost = faqs().find((f) => f.id === "cost")!;
-    expect(cost.a).toBe("The 30-Day Founding Partner Pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
+    expect(cost.a).toBe("The 30-day pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
     expect(cost.a.replace(FOUNDING_NAME, "")).not.toMatch(/€|\d/);
     expect(cost.links).toEqual([["business#pilot", "The pilot"]]);
     expect(text(main(ONE_PAGER_PAGE))).toContain("Pricing after the pilot is agreed with each company; nothing is billed.");

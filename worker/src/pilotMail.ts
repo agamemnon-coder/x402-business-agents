@@ -67,7 +67,7 @@ export function pilotMail(env: Record<string, unknown>, timeoutMs: number): { se
 export const PILOT_CONFIRM_REPLY_TO = "pilot@purseragent.com";
 export const PILOT_CONFIRM_SUBJECT = "Your Purser pilot request {ref}";
 export const PILOT_CONFIRM_TEXT = [
-  "Thank you: your request for the 30-Day Founding Partner Pilot has arrived.",
+  "Thank you: your request for the 30-day pilot has arrived.",
   "",
   "Reference: {ref}",
   "",

@@ -64,7 +64,7 @@ describe("every page's head (Q5)", () => {
   it("gives each main page its own preview, its og:url, and JSON-LD that claims nothing", () => {
     const n = "bm9uY2U=";
     const of = (h: string, re: RegExp) => re.exec(head(h))?.[1] ?? null;
-    const want: [string, string, string][] = [["home", "/home", "Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
+    const want: [string, string, string][] = [["home", "/home", "Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "Free 30-day pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
     for (const [key, path, title] of want) {
       const h = (pages as unknown as Record<string, string>)[key]!;
       expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://purseragent.com${path}` });
@@ -197,7 +197,7 @@ describe("the submission pack (Q6, Q7)", () => {
     // 20 Nov: the row on roles and the approval key's life (review findings 2 and 5) and the sigcheck row, checked by their
     // tests; the soaks' row and every figure on /proof traced (test/proof-trace.test.ts). The inner quotes are escaped:
     // unescaped, they ended the string and the file failed to load (the file-level FAIL after the sigcheck merge).
-    // 21 Nov: the /business row (the Founding Partner Pilot) checked first; the 20 Nov rows follow it unchanged.
+    // 21 Nov: the /business row (the pilot) checked first; the 20 Nov rows follow it unchanged.
     expect(claims).toContain("Last checked on 26 November 2026 (the emergency-stop row, against `docs/runs/2026-11-26-stop-at-rail-live.md`");
     expect(claims).toContain("on 22 November the row on /business and /one-pager and /pricing's redirect");
     expect(claims).toContain("on 20 November the red-team rows, against the full re-run of 20 Nov");

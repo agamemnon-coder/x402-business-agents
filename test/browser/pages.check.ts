@@ -1502,7 +1502,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await look(page, `/ (Home, with /try/sign) ${tag}`, w);
       if (w <= 430) await checkTaps(page, { name: `/ (Home, with /try/sign) ${tag}, header and footer`, scopes: CHROME, fail });
       await page.screenshot({ path: join(shots, `home-trysign-${tag}.png`) });
-      // 21 Nov (Max): /pricing lands on /business, the 30-Day Founding Partner Pilot (no anchor since 22 Nov).
+      // 21 Nov (Max): /pricing lands on /business, the 30-day pilot (no anchor since 22 Nov).
       for (const [old, to] of [["/tour", "/home"], ["/pricing", "/business"], ["/judge", "/home"]] as const) {
         await page.goto(`${judgeBase}${old}`, { waitUntil: "load" });
         if (new URL(page.url()).pathname !== to) fail(`${old} ${tag}: did not land on ${to} (${page.url()})`);
