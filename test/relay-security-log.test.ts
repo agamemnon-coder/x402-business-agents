@@ -11,6 +11,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { softPasskey, type SoftPasskey } from "../src/metal/softPasskey.js";
 import { Relay, SESSION_COOKIE, viewKeyForWeek, type Sql } from "../worker/src/core.js";
+import { STRANGER_ROWS_PER_HOUR } from "../src/lib/securityEvents.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
@@ -166,5 +167,22 @@ describe("the passkey session's cookie", () => {
     const value = set.split(";")[0]!.split("=")[1]!;
     expect((await r.fetch(req("/api/ask", { method: "POST", view, cookie: `${SESSION_COOKIE}=${value}`, body: { text: "hi" } }))).status).not.toBe(401);
     expect((await r.fetch(req("/api/ask", { method: "POST", view, cookie: `kit11_session=${value}`, body: { text: "hi" } }))).status).toBe(401);
+  });
+});
+
+describe("what strangers together can write into the relay's log", () => {
+  it("stops at a fixed number of rows an hour, says so once, still alarms, and never drops a refusal of the CFO's own link", async () => {
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    const { r, rows } = relay();
+    await push(r, state(softPasskey()));
+    for (let i = 0; i < 400; i++) await r.fetch(req("/api/snapshot", { view: "not-the-link", ip: `10.${i >> 8}.${i & 255}.9` }));
+    expect(rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_HOUR);
+    expect(rows("log.suppressed").map((x) => JSON.parse(x.detail_json))).toEqual([{ of: "auth.failure", from: t0.toISOString() }]);
+    expect(rows("alarm.raised")).toHaveLength(1);
+    // The CFO's link without a session: refused, and written, from a network the flood came from too.
+    const view = await viewKeyForWeek(TOKEN, t0);
+    expect((await r.fetch(req("/api/policy", { method: "POST", view, body: {}, ip: "10.0.0.9" }))).status).toBe(401);
+    expect(rows("auth.failure").at(-1)).toMatchObject({ route: "POST /api/policy", ip: "10.0.0.0/24" });
+    expect(rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_HOUR + 1);
   });
 });

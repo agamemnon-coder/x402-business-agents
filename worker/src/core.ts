@@ -32,7 +32,7 @@ import { countsPageView, webAnalyticsToken, withWebAnalytics } from "./webAnalyt
 import { appResponse, type AppFiles } from "./pwa.js";
 import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
-import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { alarmRules, cleanDetail, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_ROWS_PER_DAY, STRANGER_ROWS_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
@@ -687,6 +687,8 @@ export class Relay {
   private readonly alarmRules: AlarmRule[];
   /** Requests whose sync carried a newly reported tamper alarm (their security event is tamper.alarm). */
   private readonly tampered = new WeakSet<Request>();
+  /** Requests that carried the viewer key: their refusals are never under the cap on what strangers can write. */
+  private readonly viewers = new WeakSet<Request>();
 
   /**
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
@@ -731,13 +733,11 @@ export class Relay {
     const warn = kind.endsWith("failure") || kind === "access.denied" || kind === "rate.limited";
     (kind === "tamper.alarm" ? console.error : warn ? console.warn : console.log)(JSON.stringify({ ts: iso, level: kind === "tamper.alarm" ? "error" : warn ? "warn" : "info", event: `security.${kind}`, ip, route, status, ...d }));
     try {
-      const minute = new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString();
-      const [{ n }] = this.sql.exec("SELECT COUNT(*) AS n FROM sec_log WHERE kind = ? AND at >= ? AND ip = ?", kind, minute, ip).toArray() as [{ n: number }];
-      if (n < SEC_LOG_ROWS_PER_MINUTE) this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, ?, ?, ?, ?, ?)", iso, kind, ip, route, status, JSON.stringify(d));
+      const stranger = STRANGER_KINDS.has(kind) && !this.viewers.has(req);
+      if (stranger ? this.strangerRow(kind, ip, now) : this.countRow(`rows-minute:${kind}:${ip}`, windowStart(now, 60)) <= SEC_LOG_ROWS_PER_MINUTE) this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, ?, ?, ?, ?, ?)", iso, kind, ip, route, status, JSON.stringify(d));
       for (const rule of this.alarmRules.filter((r) => r.kinds.includes(kind))) {
         const win = windowStart(now, rule.windowSec);
-        const [{ n: count }] = this.sql.exec("INSERT INTO sec_counts (rule, win, n) VALUES (?, ?, 1) ON CONFLICT(rule, win) DO UPDATE SET n = n + 1 RETURNING n", rule.name, win).toArray() as [{ n: number }];
-        if (count !== rule.threshold) continue;
+        if (this.countRow(rule.name, win) !== rule.threshold) continue;
         const alarm = { rule: rule.name, threshold: rule.threshold, window_sec: rule.windowSec, window_start: new Date(win * 1000).toISOString() };
         console.error(JSON.stringify({ ts: iso, level: "error", event: "security.alarm", ...alarm }));
         this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, 'alarm.raised', 'unknown', ?, 0, ?)", iso, route, JSON.stringify(alarm));
@@ -745,6 +745,29 @@ export class Relay {
     } catch (e) {
       console.error(JSON.stringify({ ts: iso, level: "error", event: "security_log_failed", kind, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
     }
+  }
+
+  /** Whether an event anyone can cause still gets its row (src/lib/securityEvents.ts STRANGER_KINDS); past the cap it is counted. */
+  private strangerRow(kind: SecurityKind, ip: string, now: Date): boolean {
+    const hour = windowStart(now, 3600), day = windowStart(now, 86_400);
+    const used = (rule: string, win: number) => (this.sql.exec("SELECT n FROM sec_counts WHERE rule = ? AND win = ?", rule, win).toArray() as { n: number }[])[0]?.n ?? 0;
+    // Its network's count goes first, so one network cannot use up what is shared.
+    if (used(`rows:${kind}`, hour) < STRANGER_ROWS_PER_HOUR && used(`rows-day:${kind}`, day) < STRANGER_ROWS_PER_DAY
+      && this.countRow(`rows:${kind}:${ip}`, hour) <= STRANGER_NETWORK_ROWS_PER_HOUR) {
+      this.countRow(`rows:${kind}`, hour);
+      this.countRow(`rows-day:${kind}`, day);
+      return true;
+    }
+    if (this.countRow(`dropped:${kind}`, day + 86_400) === 1) this.suppressedRow(now, { of: kind, from: now.toISOString() });
+    return false;
+  }
+
+  private countRow(rule: string, win: number): number {
+    return (this.sql.exec("INSERT INTO sec_counts (rule, win, n) VALUES (?, ?, 1) ON CONFLICT(rule, win) DO UPDATE SET n = n + 1 RETURNING n", rule, win).toArray() as [{ n: number }])[0].n;
+  }
+
+  private suppressedRow(now: Date, detail: Record<string, string | number>): void {
+    this.sql.exec("INSERT INTO sec_log (at, kind, ip, route, status, detail_json) VALUES (?, 'log.suppressed', 'unknown', '', 0, ?)", now.toISOString(), JSON.stringify(detail));
   }
 
   /** Alarms raised in the last 24 hours, in all and per rule: /api/security (viewer key); /health says only none or some. */
@@ -759,6 +782,10 @@ export class Relay {
   /** Rows past their 90 days go, and the counters of old windows (on each sync; the trigger refuses younger rows). */
   private pruneSecurityLog(): void {
     const now = this.now().getTime();
+    // How many rows were left out on a day that is over: one row for each kind.
+    for (const r of this.sql.exec("DELETE FROM sec_counts WHERE rule LIKE 'dropped:%' AND win <= ? RETURNING rule, win, n", Math.floor(now / 1000)).toArray() as { rule: string; win: number; n: number }[]) {
+      this.suppressedRow(new Date(now), { of: r.rule.slice("dropped:".length), day: new Date((r.win - 86_400) * 1000).toISOString().slice(0, 10), suppressed: r.n });
+    }
     this.sql.exec("DELETE FROM sec_log WHERE at < ?", new Date(now - (SEC_LOG_KEEP_DAYS + 1) * 86_400_000).toISOString());
     this.sql.exec("DELETE FROM sec_counts WHERE win < ?", Math.floor(now / 1000) - 2 * 86_400);
   }
@@ -971,6 +998,7 @@ export class Relay {
       this.countFailure(req);
       return error(401, "this relay needs its viewer link: open the link from the runner once on this device");
     }
+    if (path.startsWith("/api/")) this.viewers.add(req);
     if (route("GET", "/api/snapshot")) return this.snapshot();
     // The security alarms of the last 24 hours, in all and per rule (no address): the CFO's, behind the viewer key.
     if (route("GET", "/api/security")) return json(200, this.securityAlarms());

@@ -29,8 +29,19 @@ export const SECURITY_KINDS = [
   // 30 Nov (security review): a protection that could not do its job: an approval's confirmation that reached no one (or
   // failed, or was capped), an audit checkpoint chain started afresh, a sealed secret that opens with no key. One raises an alarm.
   "integrity.alarm",
+  "log.suppressed", // rows of a kind anyone can cause were left out past their cap: from now on, or how many over a day
 ] as const;
 export type SecurityKind = (typeof SECURITY_KINDS)[number];
+
+/**
+ * The kinds a caller nobody knows can cause at will. Their rows stay a long time, so all strangers together get
+ * STRANGER_ROWS_PER_HOUR and _PER_DAY of each kind, one network STRANGER_NETWORK_ROWS_PER_HOUR of those; every event past
+ * that is still counted, toward its alarm and in one log.suppressed row a day. Never for a caller who is known.
+ */
+export const STRANGER_KINDS: ReadonlySet<SecurityKind> = new Set(["auth.failure", "passkey.failure", "admin.auth_failure", "access.denied", "rate.limited", "webhook.signature_failure", "honeytoken.used"]);
+export const STRANGER_ROWS_PER_HOUR = 60;
+export const STRANGER_ROWS_PER_DAY = 480;
+export const STRANGER_NETWORK_ROWS_PER_HOUR = 15; // so one network alone never uses up the hour or the day
 
 export interface AlarmRule {
   /** The rule's name, in the alarm event and on /health. */
