@@ -34,14 +34,14 @@ export const SAVINGS_PDF_WORDS = {
     result: "Back each month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
     ai: "Claude's part: {n} {reads}, {t} tokens", read: "read", reads: "reads",
     days: "Your month: {n} working days of 8 hours", by_hand: "By hand", left: "Left with Purser",
-    col_date: "Date", col_supplier: "Supplier", col_invoice: "Invoice", col_amount: "Amount", col_how: "How it went", col_min: "Minutes", col_hand: "by hand", col_saved: "saved", col_ref: "Payment",
-    alone: "Paid by Purser", signed: "Signed by you", held: "Held for you", held_short: "Held for you",
+    col_date: "Date in", col_supplier: "Supplier", col_invoice: "Invoice", col_amount: "Amount", col_how: "How it went", col_min: "Minutes", col_hand: "by hand", col_saved: "saved", col_ref: "Payment",
+    alone: "Paid by Purser", signed: "Signed by you", held: "Held for you", failed: "Failed or came back", unsaid: "Paid, no decision on record", held_short: "Held for you", failed_short: "Failed, or back", unsaid_short: "Paid",
     total: "Total", missing: "{n} more finished {invoices} not listed here", empty: "No finished invoices.", empty_open: "No finished invoices. {n} still open.",
     carried: "Carried forward", brought: "Brought forward",
     refused: "Refused as possible fraud or a double bill, never paid: {n} {invoices}", refused_none: "Nothing was refused as possible fraud or a double bill.",
     how: "How we counted",
     note_told: "You told us that {n} {invoices} a month take you {t}: {m} minutes each.",
-    note_counts: "An invoice Purser paid saves all of that. One you signed saves it less {s} {sign_minutes} to sign, which is our assumption. One held for you or turned down saves nothing, whatever happened next.", note_open: "{n} open {invoices} left out.",
+    note_counts: "An invoice Purser paid saves all of that. One you signed saves it less {s} {sign_minutes} to sign, which is our assumption. One held for you or turned down saves nothing, whatever happened next.", note_failed: "Neither does one whose payment failed or came back.", note_unsaid: "Nor one that was paid while our records do not show who decided.", note_open: "{n} open {invoices} left out.", note_aside: "{n} {invoices} Purser set aside left out.", note_credits: "{n} credit {notes} left out.", note: "note", notes: "notes",
     note_promise: "We round down. This is an estimate from a test on test money, not a promise.",
     sign_minute: "minute", sign_minutes: "minutes",
     page: "Page {n} of {of}", h: "h", min: "min",
@@ -57,14 +57,14 @@ export const SAVINGS_PDF_WORDS = {
     result: "Elke maand terug", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
     ai: "Het deel van Claude: {n} {reads}, {t} tokens", read: "leesbeurt", reads: "leesbeurten",
     days: "Je maand: {n} werkdagen van 8 uur", by_hand: "Met de hand", left: "Over met Purser",
-    col_date: "Datum", col_supplier: "Leverancier", col_invoice: "Factuur", col_amount: "Bedrag", col_how: "Hoe het ging", col_min: "Minuten", col_hand: "zelf", col_saved: "bespaard", col_ref: "Betaling",
-    alone: "Purser betaalde", signed: "Jij tekende", held: "Voor je tegengehouden", held_short: "Tegengehouden",
+    col_date: "Binnen", col_supplier: "Leverancier", col_invoice: "Factuur", col_amount: "Bedrag", col_how: "Hoe het ging", col_min: "Minuten", col_hand: "zelf", col_saved: "bespaard", col_ref: "Betaling",
+    alone: "Purser betaalde", signed: "Jij tekende", held: "Voor je tegengehouden", failed: "Mislukt of teruggekomen", unsaid: "Betaald, geen besluit vastgelegd", held_short: "Tegengehouden", failed_short: "Mislukt of terug", unsaid_short: "Betaald",
     total: "Totaal", missing: "Nog {n} afgeronde {invoices}, hier niet vermeld", empty: "Geen afgeronde facturen.", empty_open: "Geen afgeronde facturen. Nog {n} open.",
     carried: "Transport naar volgende pagina", brought: "Transport van vorige pagina",
     refused: "Geweigerd als mogelijke fraude of dubbele factuur, nooit betaald: {n} {invoices}", refused_none: "Niets is geweigerd als mogelijke fraude of dubbele factuur.",
     how: "Zo telden we",
     note_told: "Je vertelde ons dat {n} {invoices} per maand je {t} kosten: {m} minuten per stuk.",
-    note_counts: "Een factuur die Purser betaalde, bespaart dat helemaal. Een die jij tekende, bespaart dat op {s} {sign_minutes} tekenen na; dat is onze aanname. Een die voor je is tegengehouden of afgewezen bespaart niets, wat er daarna ook gebeurde.", note_open: "{n} open {invoices} niet meegeteld.",
+    note_counts: "Een factuur die Purser betaalde, bespaart dat helemaal. Een die jij tekende, bespaart dat op {s} {sign_minutes} tekenen na; dat is onze aanname. Een die voor je is tegengehouden of afgewezen bespaart niets, wat er daarna ook gebeurde.", note_failed: "Ook een waarvan de betaling mislukte of terugkwam, bespaart niets.", note_unsaid: "En ook een die betaald is terwijl niet vastligt wie besliste.", note_open: "{n} open {invoices} niet meegeteld.", note_aside: "{n} {invoices} die Purser opzij legde niet meegeteld.", note_credits: "{n} {notes} niet meegeteld.", note: "creditnota", notes: "creditnota's",
     note_promise: "We ronden naar beneden af. Dit is een schatting uit een test met testgeld, geen belofte.",
     sign_minute: "minuut", sign_minutes: "minuten",
     page: "Pagina {n} van {of}", h: "u", min: "min",
@@ -104,8 +104,8 @@ const exact = (minutes: number, lang: Lang) => {
 /** The statement's fingerprint: the SHA-256 of its figures, which the engraving is drawn from. */
 export function savingsHash(o: { company: string; asOf: string; s: Savings }): string {
   const { s } = o;
-  return createHash("sha256").update(JSON.stringify(["purser/savings/v1", o.company, o.asOf, s.told.invoices_per_month, s.told.minutes_per_month, s.told.minutes_per_invoice, s.sign_minutes,
-    s.seen.alone, s.seen.signed, s.seen.held, s.seen.open, s.seen.total, s.saved_minutes, s.share, s.month && [s.month.before_minutes, s.month.after_minutes, s.month.saved_minutes],
+  return createHash("sha256").update(JSON.stringify(["purser/savings/v2", o.company, o.asOf, s.told.invoices_per_month, s.told.minutes_per_month, s.told.minutes_per_invoice, s.sign_minutes,
+    s.seen.alone, s.seen.signed, s.seen.unsaid, s.seen.failed, s.seen.held, s.seen.open, s.seen.aside, s.seen.credits, s.seen.total, s.saved_minutes, s.share, s.month && [s.month.before_minutes, s.month.after_minutes, s.month.saved_minutes],
     s.stopped.n, Object.entries(s.stopped.cents).sort(([a], [b]) => (a < b ? -1 : 1)), s.ai && [s.ai.reads, s.ai.tokens], s.period && [s.period.from, s.period.to],
     s.rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.how, r.saved_minutes, r.ref])])).digest("hex");
 }
@@ -283,12 +283,12 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
   const hash = savingsHash(o), H = [...Buffer.from(hash, "hex")];
   const sheet = new Sheet(`${w.title}: ${company}`, lang, new Date(o.asOf)), { doc } = sheet;
   const n = (v: number) => grouped(v, lang), invoices = (v: number) => (v === 1 ? w.invoice : w.invoices);
-  const month = s.share === null ? null : s.month, each = s.told.minutes_per_invoice, finished = s.seen.alone + s.seen.signed + s.seen.held;
+  const month = s.share === null ? null : s.month, each = s.told.minutes_per_invoice, finished = s.seen.alone + s.seen.signed + s.seen.unsaid + s.seen.failed + s.seen.held;
   const before = Math.round(s.month?.before_minutes ?? s.told.minutes_per_month), saved = month ? Math.max(0, Math.round(month.saved_minutes)) : 0, after = Math.max(0, before - saved);
 
   // The ledger, first as lines, so that every page knows how many there are.
   const entries: Entry[] = [], total = none();
-  for (const how of ["alone", "signed", "held"] as const) {
+  for (const how of ["alone", "signed", "unsaid", "failed", "held"] as const) {
     const rows = s.rows.filter((r) => r.how === how).map((row, i) => ({ row, i })).sort((a, b) => (a.row.date < b.row.date ? -1 : a.row.date > b.row.date ? 1 : a.i - b.i)), sums = none();
     for (const { row } of rows) { entries.push({ kind: "row", row }); add(sums, row, each); add(total, row, each); }
     if (rows.length) entries.push({ kind: "sum", how, sums });
@@ -309,6 +309,8 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
 
   const notes = [fill(w.note_told, { n: n(s.told.invoices_per_month), invoices: invoices(s.told.invoices_per_month), t: exact(s.told.minutes_per_month, lang), m: decimal(each, lang) }),
     fill(w.note_counts, { s: decimal(s.sign_minutes, lang), sign_minutes: s.sign_minutes === 1 ? w.sign_minute : w.sign_minutes }),
+    s.seen.failed ? w.note_failed : "", s.seen.unsaid ? w.note_unsaid : "",
+    s.seen.aside ? fill(w.note_aside, { n: n(s.seen.aside), invoices: invoices(s.seen.aside) }) : "", s.seen.credits ? fill(w.note_credits, { n: n(s.seen.credits), notes: s.seen.credits === 1 ? w.note : w.notes }) : "",
     s.seen.open > 0 ? fill(w.note_open, { n: n(s.seen.open), invoices: invoices(s.seen.open) }) : "", w.note_promise].filter(Boolean).join(" ");
   const noteLines = wrap(notes, W - 110, BODY), FOOT = PH - 30, notesTop = FOOT - 20 - noteLines.length * 12.5;
 
@@ -407,7 +409,7 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
     cell(safe(r.supplier, 80) || "–", COL.supplier, COL.invoice - COL.supplier - 7, BODY, 8, false);
     cell(safe(r.invoice_no, 40) || "–", COL.invoice, (only ? COL.amount - 52 : COL.currency) - COL.invoice - 5, BODY, 8, true);
     if (c === null) sheet.text(clip(safe(r.amount, 20), COL.amount - COL.currency, BODY), COL.amount, at, { ...BODY, align: "right" }); else amount(safe(r.currency, 5), moneyOf(c, lang), at);
-    sheet.text(r.how === "held" ? w.held_short : w[r.how], COL.how, at, BODY);
+    sheet.text(r.how === "alone" || r.how === "signed" ? w[r.how] : w[`${r.how}_short`], COL.how, at, BODY);
     sheet.text(decimal(each, lang, true), COL.hand, at, { ...FIG, align: "right" });
     sheet.text(decimal(r.saved_minutes, lang, true), COL.saved, at, { ...FIG, align: "right" });
     cell(ref || "–", COL.ref, R - COL.ref, FIG, 7.5, true);

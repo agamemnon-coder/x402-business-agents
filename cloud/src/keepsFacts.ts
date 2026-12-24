@@ -31,12 +31,13 @@
 // (./tenant.ts; invariant 4). What a supplier or a model wrote is data, parsed with zod (invariant 6).
 import { z } from "zod";
 import { bookingsOf } from "./consoleData.js";
-import { amountCents, fraudFigures, heldByChecks, holdingFindings, loadInvoices, parseJson, STOP_CODES, type Invoice } from "./pilotFigures.js";
+import { amountCents, fraudFigures, GOT_PAST, heldByChecks, holdingFindings, loadInvoices, parseJson, STOP_CODES, type Invoice } from "./pilotFigures.js";
 import { localDay } from "./localDay.js";
+import { LET_GO, PAGE, PAYMENT_EVENTS, paymentLogOf, readLog, type LogRow } from "./paymentLog.js";
 import { ON_ITS_WAY, paymentStands, type Stand } from "./portalHome.js";
 import { readTold, type TimeTold } from "./savings.js";
 import type { Sql } from "./store.js";
-import type { TenantDb, Where } from "./tenant.js";
+import type { TenantDb } from "./tenant.js";
 
 export const HOWS = ["alone", "signed", "cleared", "unsaid", "bank", "failed", "way", "stopped", "refused", "aside", "waiting", "checked", "open"] as const;
 export type How = (typeof HOWS)[number];
@@ -107,7 +108,6 @@ const Body = z.object({
 });
 const Limit = z.object({ limit: opt(z.string().regex(/^[A-Z]{3} \d{1,13}(\.\d{2})?$/)) });
 const Why = z.object({ approval: opt(z.object({ at: Day, by: z.string().max(200), method: z.string().max(40), decision: opt(z.string().max(20)), terms_sha256: opt(Hash) })) });
-const Moved = z.object({ from: opt(z.string().max(40)), to: opt(z.string().max(40)), proposal_id: opt(Id) }), Outcome = z.object({ outcome: opt(z.string().max(20)) });
 const By = z.object({ by: z.string().max(200) });
 const Codes = z.object({ codes: opt(z.array(z.string().max(40)).max(50)), findings: opt(z.array(z.string().max(40)).max(50)) });
 
@@ -116,27 +116,13 @@ const GRAVE: readonly string[] = ["bank_details_changed", "possible_fraud", "dup
 const gravest = (codes: readonly string[]): string | null => GRAVE.find((c) => codes.includes(c)) ?? codes.find(Boolean) ?? null;
 const four = (s: string | null | undefined) => /\.\.\.\s?([A-Z0-9]{4})\b/.exec(s ?? "")?.[1] ?? null;
 
-interface Audit { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }
-const LET_GO = ["ap.hold_cleared", "ap.duplicate_cleared", "ap.clone_released", "ap.words_released"] as const;
-const READ = [...LET_GO, "ap.hold_clearance_ended", "ap.corrected", "proposal.created", "proposal.within_limit", "proposal.approved", "payment.rationale", "ap.practice_copy", "ap.status", "ap.superseded", "ap.withdrawn"] as const;
+const READ = [...PAYMENT_EVENTS, "ap.corrected", "proposal.created"] as const;
 /** The codes a person answered by letting go: those the row names, or the only ones that act is about. */
 const DOUBLE = ["duplicate", "possible_duplicate"];
-function answeredBy(a: Audit): string[] {
+function answeredBy(a: LogRow): string[] {
   if (a.event === "ap.duplicate_cleared" || a.event === "ap.clone_released") return DOUBLE;
   const c = Codes.safeParse(parseJson(a.payload_json)).data;
   return c?.codes ?? c?.findings ?? [];
-}
-
-/** A read takes 1,000 rows at most (./tenant.ts): the logs are read to their end, a page at a time. */
-const PAGE = 1000;
-async function allRows<T>(db: TenantDb, table: "audit_rows", key: "seq", where: Where): Promise<T[]> {
-  const out: T[] = [];
-  for (let after = -1; ;) {
-    const rows = await db.select<T & Record<string, unknown>>(table, { ...where, [key]: { op: ">", v: after } }, { order: [key], limit: PAGE });
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-    after = Number(rows[rows.length - 1]![key]);
-  }
 }
 
 const none = (): Sum => ({ n: 0, cents: {}, unread: 0 });
@@ -166,51 +152,27 @@ export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<Keep
   const bodies = new Map(all.map((i) => [i.row.id, Body.safeParse(parseJson(i.row.body_json)).data ?? null]));
   const isCredit = (i: Invoice) => bodies.get(i.row.id)?.doc_kind === "credit_note", bills = all.filter((i) => !isCredit(i));
   const own = bills.filter((i) => i.group === "yours"), basis = own.length ? "yours" : "practice", invoices = own.length ? own : bills;
-  const audit = await allRows<Audit>(db, "audit_rows", "seq", { event: { in: [...READ] } });
-  /** Every row of an event about a subject, in the log's order. */
-  const rowsOf = new Map<string, Audit[]>();
-  for (const a of audit) if (a.subject) { const k = `${a.event} ${a.subject}`, l = rowsOf.get(k); if (l) l.push(a); else rowsOf.set(k, [a]); }
-  const each = (event: string, subject: string | null | undefined) => (subject ? rowsOf.get(`${event} ${subject}`) ?? [] : []), of = (event: string, subject: string | null | undefined) => each(event, subject).at(-1);
-  const moves = (id: string) => each("ap.status", id).map((a) => ({ a, m: Moved.safeParse(parseJson(a.payload_json)).data }));
+  const audit = await readLog(db, READ);
+  const log = paymentLogOf(audit), { each, last: of, moves, bouncedOf, byPerson } = log;
   /** An invoice's practice copies, and what they were made of. */
   const byId = new Map(all.map((i) => [i.row.id, i])), copies = new Map<string, Invoice[]>();
-  for (const a of audit) if (a.event === "ap.practice_copy" && a.subject) { const x = z.object({ of: Id }).safeParse(parseJson(a.payload_json)), c = byId.get(a.subject); if (x.success && c) copies.set(x.data.of, [...(copies.get(x.data.of) ?? []), c]); }
+  for (const a of audit) if (a.event === "ap.practice_copy" && a.subject) { const x = log.copyOf(a.subject), c = byId.get(a.subject); if (x && c) copies.set(x, [...(copies.get(x) ?? []), c]); }
   const known = new Map(invoices.map((i) => [i.row.id, i]));
   const stands = await paymentStands(db, all.filter((i) => i.status === "waiting_cfo" && !bodies.get(i.row.id)?.own_bank).map((i) => i.row));
 
-  /** Whether a payment of this invoice failed after it was sent, or came back; the last time it did. */
-  const bouncedOf = (i: Invoice): KeepRow["bounced"] => {
-    const b = bodies.get(i.row.id), bank = b?.own_bank;
-    if (i.status !== "paid" && bank && (bank.state === "returned" || bank.state === "unpaid")) return { kind: bank.state === "returned" ? "returned" : "failed", at: bank.on ?? null };
-    // The executor alone takes a payment out of "paid", or out of "waiting" to a person (src/ap/pay.ts).
-    const back = moves(i.row.id).filter(({ a, m }) => m?.to !== "paid" && (m?.from === "paid" || (a.actor === "awx-executor" && m?.to === "needs_review"))).at(-1);
-    if (back) return { kind: back.m?.from === "paid" ? "returned" : "failed", at: back.a.ts };
-    if (i.status !== "paid" && b?.paid_at) return { kind: "returned", at: null };
-    const lost = each("payment.rationale", i.body?.proposal_id).filter((a) => Outcome.safeParse(parseJson(a.payload_json)).data?.outcome === "failed").at(-1);
-    return lost ? { kind: "failed", at: lost.ts } : null;
-  };
-  /** The last word on this payment is that it failed: no new one was asked for since. */
-  const failedNow = (i: Invoice, bounced: KeepRow["bounced"]): boolean => {
-    if (!bounced || i.status === "paid") return false;
-    const bank = bodies.get(i.row.id)?.own_bank?.state;
-    if (bank) return bank === "returned" || bank === "unpaid";
-    return i.status !== "waiting_cfo" || Outcome.safeParse(parseJson(of("payment.rationale", i.body?.proposal_id)?.payload_json ?? "")).data?.outcome === "failed";
-  };
-  /** By the log, a person turned it down: not a reset, and not negotiated terms that took its place. */
-  const byPerson = (id: string) => { const x = moves(id).filter(({ m }) => m?.to === "rejected").at(-1); return x?.a.actor === "human" && !of("ap.superseded", id) && !of("ap.withdrawn", id); };
   /** What a person let go on it, in order, as far as it stands. */
-  const letGoes = (ids: readonly string[]) => ids.flatMap((id) => { const again = of("ap.hold_clearance_ended", id); return LET_GO.flatMap((e) => each(e, id)).filter((a) => a.event !== "ap.hold_cleared" || !again || again.seq < a.seq); }).sort((x, y) => x.seq - y.seq);
+  const letGoes = (ids: readonly string[]) => ids.flatMap(log.letGoes).sort((x, y) => x.seq - y.seq);
 
   const rows = invoices.map((i): KeepRow => {
     const made = copies.get(i.row.id) ?? [], copy = i.status === "paid" ? null : made.find((x) => x.status === "paid") ?? made.find((x) => MOVING.includes(x.status)) ?? made.find((x) => bouncedOf(x)) ?? null;
     const seen = copy ?? withoutRule(i), id = seen.row.id, p = seen.body?.proposal_id ?? null, b = bodies.get(i.row.id), at = bodies.get(id), ids = copy ? [i.row.id, id] : [i.row.id];
     const real = i.findings.some((f) => f.code === REAL), limitRow = of("proposal.within_limit", p), paid = seen.status === "paid", bank = at?.own_bank?.state;
-    const bounced = [seen, ...made.filter((x) => x !== seen)].map(bouncedOf).find((x) => x !== null) ?? null, failed = failedNow(seen, bouncedOf(seen));
+    const bounced = [seen, ...made.filter((x) => x !== seen)].map(bouncedOf).find((x) => x !== null) ?? null, failed = log.failedNow(seen);
     // A let-go answers only the codes it was about, and it is over once something holds the invoice again.
     const holds = !paid && (failed ? holdingFindings(seen).length > 0 : heldByChecks(seen)), goes = letGoes(ids), go = holds ? null : goes.at(-1) ?? null, answered = new Set(goes.flatMap(answeredBy)), left = stopsLeft(at, answered);
     const rejected = seen.status === "rejected", down = rejected && byPerson(id), stand = seen.status === "waiting_cfo" && !bank ? stands.get(id)?.stand ?? null : null;
     const why = Why.safeParse(parseJson(of("payment.rationale", p)?.payload_json ?? "")).data?.approval ?? null, approved = Boolean(of("proposal.approved", p));
-    const how: How = paid ? (go || heldByChecks(seen) ? "cleared" : limitRow ? "alone" : approved || (why && why.method !== "policy") ? "signed" : "unsaid")
+    const how: How = paid ? (go || heldByChecks(seen) ? "cleared" : limitRow ? "alone" : log.decided(p) ?? "unsaid")
       : failed ? "failed" : bank === "booked" || bank === "confirmed" ? "bank" : bank === "check" ? "waiting" : bank ? "way" : stand && ON_ITS_WAY.has(stand) ? "way"
       : holds && left.length ? "stopped" : rejected ? (down ? "refused" : "aside") : holds || seen.status === "waiting_cfo" ? "waiting" : real ? "checked" : "open";
     const found = (at?.findings ?? []).filter((x) => go || (!x.cleared && !(answered.has(x.code) && !HOLDS.has(x.level ?? "")))), signal = found.flatMap((x) => x.signals ?? []).find((s) => four(s.asked) && four(s.on_file));
@@ -236,9 +198,9 @@ export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<Keep
   const fraud = await fraudFigures(sql, db.tenantId, all, null), paidRows = rows.filter((r) => PAID.has(r.how));
   /** Where each planted case ended, by the log: one that was sent and came back got past the checks, whatever holds it now. */
   const cases = fraud.cases.map((x) => {
-    const i = x.invoice_id ? byId.get(x.invoice_id) : undefined, back = i ? bouncedOf(i) : null, through = back !== null || x.outcome === "passed" || x.outcome === "paid" || x.outcome === "rejected";
+    const i = x.invoice_id ? byId.get(x.invoice_id) : undefined, back = i ? bouncedOf(i) : null, through = back !== null || GOT_PAST.has(x.outcome);
     const let_go = through && i !== undefined && LET_GO.some((e) => each(e, i.row.id).length > 0);
-    return { scenario: x.scenario, missed: through && !let_go, let_go, paid: x.outcome === "paid" || back?.kind === "returned", person: x.outcome === "rejected" && i !== undefined && byPerson(i.row.id), unknown: x.outcome === "not_in_records", idle: x.outcome === "no_original" };
+    return { scenario: x.scenario, missed: through && !let_go, let_go, paid: x.outcome === "paid" || back?.kind === "returned", person: x.outcome === "rejected", unknown: x.outcome === "not_in_records", idle: x.outcome === "no_original" };
   }), missed = cases.filter((x) => x.missed);
   return {
     company: (await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [db.tenantId]))?.name ?? "", as_of: iso,

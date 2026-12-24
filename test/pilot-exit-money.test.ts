@@ -10,7 +10,7 @@ const inv = (o: { total: string; currency?: string; status?: string; codes?: str
   const findings = (o.codes ?? []).map((code) => ({ code, level: "block" }));
   return {
     row: { id: "AP-x", vendor: "V", invoice_no: "1", currency: o.currency ?? "EUR", total: o.total, status: o.status ?? "ready", received_at: "2026-12-16T00:00:00Z", body_json: "{}" },
-    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours",
+    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours", credit: false, bounced: null, failed: false, aside: false, decided: null, let_go: false, copy_of: null,
   };
 };
 
@@ -23,8 +23,8 @@ describe("the exit report's amounts", () => {
       inv({ total: "99.99", currency: "GBP", status: "paid", group: "practice" }),
       inv({ total: "300.00", status: "blocked", codes: ["duplicate"], group: "practice" }),
     ]);
-    expect(m.yours).toEqual({ invoiced: { EUR: 369050 }, stopped: { EUR: 200000 }, paid: { EUR: 50050 }, unreadable: 0 });
-    expect(m.practice).toEqual({ invoiced: { GBP: 9999, EUR: 30000 }, stopped: { EUR: 30000 }, paid: { GBP: 9999 }, unreadable: 0 });
+    expect(m.yours).toEqual({ invoiced: { EUR: 369050 }, stopped: { EUR: 200000 }, paid: { EUR: 50050 }, failed: {}, credits: {}, unreadable: 0 });
+    expect(m.practice).toEqual({ invoiced: { GBP: 9999, EUR: 30000 }, stopped: { EUR: 30000 }, paid: { GBP: 9999 }, failed: {}, credits: {}, unreadable: 0 });
     expect(m.all.invoiced).toEqual({ EUR: 399050, GBP: 9999 });
     expect(m.all.stopped).toEqual({ EUR: 230000 });
   });

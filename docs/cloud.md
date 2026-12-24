@@ -983,7 +983,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
 - **The pilot for a real company's records (12 Dec 2026; `cloud/src/pilotFigures.ts`, migration
   `0032_pilot_logic.sql`).** Every pilot figure is defined once and read by Shadow mode, the pilot programme and the
   exit report alike: *held for review* (Purser's checks held the invoice for a person), *stopped as fraud or duplicate*
-  (of those, one with a fraud or duplicate finding, not paid), *new supplier* and *other checks*. The company's own
+  (of those, one with a fraud or duplicate finding, not paid), *new supplier* and *other checks*. A payment that
+  failed or came back is in none of these: it is counted on its own (`cloud/src/paymentLog.ts`), and so are credit
+  notes, which are no invoices. A real bank account in a pilot is held by the pilot's own rule, and is not fraud. The company's own
   invoices and the practice ones (the programme's releases and the sandbox tools' generated invoices,
   `sandbox_generated`) are counted apart on every page, with the time measured and saved per group. Each fraud case the
   programme sent is followed to where it stands now (stopped, held by another check, not filed again, a copy whose

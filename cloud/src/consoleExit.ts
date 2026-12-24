@@ -26,12 +26,12 @@ export const EXIT_WORDS = {
     k_fraud: "Fraud cases stopped", k_fraud_s: "of {sent} sent in the practice invoices", k_fraud_c: "fraud and duplicates Purser's checks stopped, never paid",
     g_h: "Your invoices and the practice ones", handled: "Invoices handled", time: "Processing time (median)", time_s: "{n} measured; mean {mean}", saved: "Time saved", not_measured: "not measured",
     fraud_h: "The fraud cases, one by one", fraud_lede: "Each fraud case in the practice invoices, followed to where it stands now.", fraud_none: "The 30-day programme has released no planted fraud case yet. What the checks stopped is in the table below.",
-    o_stopped: "{n} stopped by a fraud or duplicate check: never paid", o_held_other: "{n} held for review by another check: not paid", o_rejected: "{n} passed the checks and a person rejected it: not paid",
+    o_stopped: "{n} stopped by a fraud or duplicate check: never paid", o_held_other: "{n} held for review by another check: not paid", o_rejected: "{n} passed the checks and a person rejected them: missed by the checks, not paid",
     o_same_document: "{n} not filed again: the inbox already held the same document", o_refused: "{n} refused by the inbox: nothing filed", o_no_original: "{n} copies whose original never came in: nothing to pay twice, each waits like any invoice",
-    o_passed: "{n} passed the checks and are not paid: missed by the checks", o_paid: "{n} passed the checks and were paid: missed", o_not_in_records: "{n} filed but not among the invoices read",
-    o_stopped_1: "1 stopped by a fraud or duplicate check: never paid", o_held_other_1: "1 held for review by another check: not paid", o_rejected_1: "1 passed the checks and a person rejected it: not paid",
+    o_passed: "{n} passed the checks and are not paid: missed by the checks", o_paid: "{n} passed the checks and were paid: missed", o_returned: "{n} passed the checks, were paid and came back: missed", o_failed: "{n} passed the checks and were sent; the payments failed: missed", o_aside: "{n} passed the checks and were taken out by Purser before they were paid: missed", o_not_in_records: "{n} filed but not among the invoices read",
+    o_stopped_1: "1 stopped by a fraud or duplicate check: never paid", o_held_other_1: "1 held for review by another check: not paid", o_rejected_1: "1 passed the checks and a person rejected it: missed by the checks, not paid",
     o_same_document_1: "1 not filed again: the inbox already held the same document", o_refused_1: "1 refused by the inbox: nothing filed", o_no_original_1: "1 copy whose original never came in: nothing to pay twice, it waits like any invoice",
-    o_passed_1: "1 passed the checks and is not paid: missed by the checks", o_paid_1: "1 passed the checks and was paid: missed", o_not_in_records_1: "1 filed but not among the invoices read",
+    o_passed_1: "1 passed the checks and is not paid: missed by the checks", o_paid_1: "1 passed the checks and was paid: missed", o_returned_1: "1 passed the checks, was paid and came back: missed", o_failed_1: "1 passed the checks and was sent; the payment failed: missed", o_aside_1: "1 passed the checks and was taken out by Purser before it was paid: missed", o_not_in_records_1: "1 filed but not among the invoices read",
     not_released: "{n} more fraud cases in the plan, not released yet.", no_miss: "None was paid.", case: "Case", scenario: "Scenario", invoice: "Invoice", outcome: "Where it stands",
     stopped_h: "What the checks stopped", stopped_none: "No invoice was stopped by a fraud or duplicate check.",
     agree_h: "Purser beside your team", agree: "{g}: on {a} of {n} invoices where a person decided, your company did what Purser would have decided; on {d} it did otherwise.", agree_none: "{g}: no person has decided on an invoice yet.",
@@ -41,7 +41,7 @@ export const EXIT_WORDS = {
     same: "The checks' figures are the same as on Shadow mode and the pilot programme: each is counted once, by one rule.",
     test: "Test money only: the sandbox and the stand-in bank. No real money moved.",
     k_money: "Stopped before payment", k_money_s: "fraud and duplicates, never paid",
-    money_h: "The amounts", m_invoiced: "Invoiced", m_stopped: "Stopped as fraud or duplicate: never paid", m_paid: "Paid (test money)",
+    money_h: "The amounts", m_invoiced: "Invoiced", m_stopped: "Stopped as fraud or duplicate: never paid", m_paid: "Paid (test money)", m_failed: "Failed or came back", m_credits: "Credit notes, in none of these sums: {x}.",
     m_note: "Per currency, never converted: no exchange rate is guessed.", m_unread: "{n} invoices whose total or currency did not read are left out of these sums.",
   },
   nl: {
@@ -53,12 +53,12 @@ export const EXIT_WORDS = {
     k_fraud: "Fraudegevallen tegengehouden", k_fraud_s: "van {sent} in de oefenfacturen", k_fraud_c: "fraude en dubbele facturen die Pursers controles tegenhielden, nooit betaald",
     g_h: "Je facturen en de oefenfacturen", handled: "Facturen verwerkt", time: "Verwerkingstijd (mediaan)", time_s: "{n} gemeten; gemiddeld {mean}", saved: "Tijd bespaard", not_measured: "niet gemeten",
     fraud_h: "De fraudegevallen, een voor een", fraud_lede: "Elk fraudegeval in de oefenfacturen, gevolgd tot waar het nu staat.", fraud_none: "In het programma van 30 dagen is nog geen oefenfactuur met fraude verstuurd. Wat de controles tegenhielden, staat in de tabel hieronder.",
-    o_stopped: "{n} tegengehouden door een fraude- of dubbelcontrole: nooit betaald", o_held_other: "{n} tegengehouden door een andere controle: niet betaald", o_rejected: "{n} door de controles gekomen en door een persoon afgewezen: niet betaald",
+    o_stopped: "{n} tegengehouden door een fraude- of dubbelcontrole: nooit betaald", o_held_other: "{n} tegengehouden door een andere controle: niet betaald", o_rejected: "{n} door de controles gekomen en door een persoon afgewezen: gemist door de controles, niet betaald",
     o_same_document: "{n} niet opnieuw opgeslagen: hetzelfde document stond al in de inbox", o_refused: "{n} geweigerd door de inbox: niets opgeslagen", o_no_original: "{n} kopieën waarvan het origineel nooit binnenkwam: er is niets dubbel te betalen, ze wachten zoals gewone facturen",
-    o_passed: "{n} door de controles gekomen en niet betaald: gemist door de controles", o_paid: "{n} door de controles gekomen en betaald: gemist", o_not_in_records: "{n} opgeslagen maar niet bij de gelezen facturen",
-    o_stopped_1: "1 tegengehouden door een fraude- of dubbelcontrole: nooit betaald", o_held_other_1: "1 tegengehouden door een andere controle: niet betaald", o_rejected_1: "1 door de controles gekomen en door een persoon afgewezen: niet betaald",
+    o_passed: "{n} door de controles gekomen en niet betaald: gemist door de controles", o_paid: "{n} door de controles gekomen en betaald: gemist", o_returned: "{n} door de controles gekomen, betaald en teruggekomen: gemist", o_failed: "{n} door de controles gekomen en verstuurd; de betalingen mislukten: gemist", o_aside: "{n} door de controles gekomen en door Purser weggehaald voor ze betaald waren: gemist", o_not_in_records: "{n} opgeslagen maar niet bij de gelezen facturen",
+    o_stopped_1: "1 tegengehouden door een fraude- of dubbelcontrole: nooit betaald", o_held_other_1: "1 tegengehouden door een andere controle: niet betaald", o_rejected_1: "1 door de controles gekomen en door een persoon afgewezen: gemist door de controles, niet betaald",
     o_same_document_1: "1 niet opnieuw opgeslagen: hetzelfde document stond al in de inbox", o_refused_1: "1 geweigerd door de inbox: niets opgeslagen", o_no_original_1: "1 kopie waarvan het origineel nooit binnenkwam: er is niets dubbel te betalen, hij wacht zoals een gewone factuur",
-    o_passed_1: "1 door de controles gekomen en niet betaald: gemist door de controles", o_paid_1: "1 door de controles gekomen en betaald: gemist", o_not_in_records_1: "1 opgeslagen maar niet bij de gelezen facturen",
+    o_passed_1: "1 door de controles gekomen en niet betaald: gemist door de controles", o_paid_1: "1 door de controles gekomen en betaald: gemist", o_returned_1: "1 door de controles gekomen, betaald en teruggekomen: gemist", o_failed_1: "1 door de controles gekomen en verstuurd; de betaling mislukte: gemist", o_aside_1: "1 door de controles gekomen en door Purser weggehaald voor hij betaald was: gemist", o_not_in_records_1: "1 opgeslagen maar niet bij de gelezen facturen",
     not_released: "Nog {n} fraudegevallen in het plan, nog niet vrijgegeven.", no_miss: "Er is er niet één betaald.", case: "Geval", scenario: "Scenario", invoice: "Factuur", outcome: "Waar het staat",
     stopped_h: "Wat de controles tegenhielden", stopped_none: "Geen factuur werd tegengehouden door een fraude- of dubbelcontrole.",
     agree_h: "Purser naast je team", agree: "{g}: bij {a} van {n} facturen waar een persoon besliste, deed je bedrijf wat Purser zou hebben besloten; bij {d} anders.", agree_none: "{g}: er heeft nog niemand over een factuur beslist.",
@@ -68,7 +68,7 @@ export const EXIT_WORDS = {
     same: "De cijfers van de controles zijn dezelfde als in de schaduwmodus en het pilotprogramma: elk wordt één keer geteld, volgens één regel.",
     test: "Alleen testgeld: de sandbox en de nagebootste bank. Er is geen echt geld overgemaakt.",
     k_money: "Tegengehouden vóór betaling", k_money_s: "fraude en dubbele facturen, nooit betaald",
-    money_h: "De bedragen", m_invoiced: "Gefactureerd", m_stopped: "Tegengehouden als fraude of dubbel: nooit betaald", m_paid: "Betaald (testgeld)",
+    money_h: "De bedragen", m_invoiced: "Gefactureerd", m_stopped: "Tegengehouden als fraude of dubbel: nooit betaald", m_paid: "Betaald (testgeld)", m_failed: "Mislukt of teruggekomen", m_credits: "Creditnota's, in geen van deze bedragen: {x}.",
     m_note: "Per valuta, nooit omgerekend: er wordt geen wisselkoers geraden.", m_unread: "{n} facturen waarvan het totaal of de valuta niet te lezen was, tellen niet mee in deze sommen.",
   },
 } as const;
@@ -78,7 +78,8 @@ export const EXIT_JS = String.raw`
 const XRW=` + json(EXIT_WORDS) + String.raw`;
 const xrw=(k,v)=>vxw(XRW,k,v);
 const xrSecs=(ms)=>ms==null?null:ms<1000?ms+' ms':(ms/1000).toFixed(1)+' s';
-const XR_OUTCOMES=['stopped','held_other','rejected','same_document','refused','no_original','passed','paid','not_in_records'];
+const XR_OUTCOMES=['stopped','held_other','rejected','same_document','refused','no_original','passed','aside','failed','returned','paid','not_in_records'];
+const XR_MISSED=['rejected','passed','aside','failed','returned','paid'];
 async function exitView(){const onPage=running();
   title(xrw('h'));
   const P=await api('/v1/pilot/program');
@@ -124,12 +125,12 @@ async function exitView(){const onPage=running();
   const mrow=(label,k)=>el('tr','',[el('th','',label),...['yours','practice'].map((g)=>el('td','r num',xrMoney(M[g][k])))]);
   const money=M?el('section','vx-card rise',[el('h2','',xrw('money_h')),el('div','scroll',el('table','table vx-table vx-checks',[
     el('thead','',el('tr','',[el('th','',''),el('th','r',vfw('yours')),el('th','r',vfw('practice'))])),
-    el('tbody','',[mrow(xrw('m_invoiced'),'invoiced'),mrow(xrw('m_stopped'),'stopped'),mrow(xrw('m_paid'),'paid')])])),
-    el('p','vx-fine',xrw('m_note')),M.all.unreadable?el('p','vx-fine',xrw('m_unread',{n:M.all.unreadable})):null]):null;
+    el('tbody','',[mrow(xrw('m_invoiced'),'invoiced'),mrow(xrw('m_stopped'),'stopped'),mrow(xrw('m_paid'),'paid'),Object.keys(M.all.failed).length?mrow(xrw('m_failed'),'failed'):null])])),
+    el('p','vx-fine',xrw('m_note')),Object.keys(M.all.credits).length?el('p','vx-fine',xrw('m_credits',{x:xrMoney(M.all.credits)})):null,M.all.unreadable?el('p','vx-fine',xrw('m_unread',{n:M.all.unreadable})):null]):null;
   // Every fraud case: what stopped it, or exactly why it was not stopped; a miss is named, a paid one too.
-  const lines=XR_OUTCOMES.filter((k)=>F.outcomes[k]).map((k)=>el('li',k==='passed'||k==='paid'?'xr-miss':'',xrw('o_'+k+(F.outcomes[k]===1?'_1':''),{n:F.outcomes[k]})));
+  const lines=XR_OUTCOMES.filter((k)=>F.outcomes[k]).map((k)=>el('li',XR_MISSED.includes(k)?'xr-miss':'',xrw('o_'+k+(F.outcomes[k]===1?'_1':''),{n:F.outcomes[k]})));
   const fraud=el('section','vx-card rise',[el('h2','',xrw('fraud_h')),el('p','vx-fine',xrw('fraud_lede')),F.sent?null:el('p','vx-fine',xrw('fraud_none')),
-    F.sent?vxBar([[F.outcomes.stopped,'ok'],[F.outcomes.held_other+F.outcomes.rejected+F.outcomes.same_document+F.outcomes.refused+F.outcomes.no_original,'quiet'],[F.missed,'warn']],xrw('k_fraud_s',{sent:F.sent})):null,
+    F.sent?vxBar([[F.outcomes.stopped,'ok'],[F.outcomes.held_other+F.outcomes.same_document+F.outcomes.refused+F.outcomes.no_original+F.outcomes.not_in_records,'quiet'],[F.missed,'warn']],xrw('k_fraud_s',{sent:F.sent})):null,
     el('ul','xr-outcomes',lines),F.not_released?el('p','vx-fine',xrw('not_released',{n:F.not_released})):null,F.sent&&!F.paid?el('p','vx-fine',xrw('no_miss')):null,
     F.cases.length?el('details','xr-cases',[el('summary','',xrw('fraud_h')),el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',xrw('case')),el('th','',xrw('scenario')),el('th','',xrw('invoice')),el('th','',xrw('outcome'))])),
       el('tbody','',F.cases.map((x)=>el('tr','',[el('td','num',String(x.seq+1)),el('td','',x.scenario.replace(/_/g,' ')),el('td','',x.invoice_id?vxLink(x.invoice_id,x.invoice_id):'–'),el('td','',x.words)])))]))]):null]);
