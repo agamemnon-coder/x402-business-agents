@@ -39,7 +39,7 @@ describe("the words of a no and of a request taken back", () => {
 
   it("say before the press whether a no is final: a held bill's is, a clean one's is not", () => {
     for (const l of ["en", "nl"] as const) {
-      expect(WITHDRAW_WORDS[l].no_final).toMatch(l === "en" ? /^This is not final: .*open it again\.$/ : /^Dit is niet definitief: .*weer openen\.$/);
+      expect(WITHDRAW_WORDS[l].no_final).toMatch(l === "en" ? /^“Do not pay this” is not final: .*open it again\.$/ : /^“Betaal dit niet” is niet definitief: .*weer openen\.$/);
       expect(WAYS_WORDS[l].stop_final).toMatch(l === "en" ? /^.*is final: nobody can open it again\.$/ : /^.*is definitief: niemand kan hem weer openen\.$/);
     }
   });
