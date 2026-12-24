@@ -109,7 +109,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 4 Dec: the record of each AI step on an invoice (ai_provenance).
     // 22 Dec: the monthly report kept for the owners (payees, amounts, who signed; cloud/src/monthlyDigest.ts). Its e-mail
     // carries counts and totals only, no name.
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "monthly_digests", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    rows: ["disputes", "wrong_cases", "wrong_case_evidence", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "monthly_digests", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md)); the words in audit rows, sealed beside the chain, until erased ([crypto-shredding](../privacy/crypto-shredding.md))",
   },
   {

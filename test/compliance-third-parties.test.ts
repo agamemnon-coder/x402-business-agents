@@ -18,6 +18,9 @@ function files(dir: string, out: string[] = []): string[] {
 
 /** Hosts written in the code that it does not call, each with why. */
 const NOT_CALLED: Record<string, string> = {
+  // 24 Dec 2026 (a wrong payment, cloud/src/bankRecall.ts): the bank rules a case links to; a person opens them, no code does.
+  "www.europeanpaymentscouncil.eu": "the SEPA scheme's recall rules a case links to, never fetched",
+  "help.airwallex.com": "Airwallex's own help article on recalls a case links to, never fetched",
   // 21 Dec 2026 (agent readiness): spec and schema names in public agent files, never fetched by Purser.
   "agenticresourcediscovery.org": "the AI Catalog spec named in /.well-known/ai-catalog.json, never fetched",
   "contentsignals.org": "the Content Signals spec named in a robots.txt comment, never fetched",
