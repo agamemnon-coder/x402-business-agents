@@ -239,9 +239,11 @@ function withdrawable(db: DB, a: { invoiceId: string; noteId: string }): Row {
   return n;
 }
 /** Why this key may not withdraw this note, or null: another person's than the one who noted it, and both must be known. */
-function ownNote(db: DB, n: Row, credentialId: string): string | null {
+function ownNote(db: DB, n: Row, credentialId: string, asked = true): string | null {
   const noter = passkeyById(db, n.credential_id), pk = passkeyById(db, credentialId);
   if (!noter || !pk) return "who noted this cannot be told any more, so nobody can show they are someone else";
+  // A person erased since keeps no name to compare: they may be the one who asks now. Asked when it is withdrawn only.
+  if (asked && [noter, pk].some((k) => k.label === "[erased]")) return "who noted this was erased since, so nobody can show they are someone else";
   return sameSigner(signerOf(db, n.credential_id, noter.label), signerOf(db, credentialId, pk.label)) ? "whoever noted this does not withdraw it: another owner does" : null;
 }
 
@@ -290,7 +292,7 @@ function withdrawalOf(db: DB, n: Row): Withdrawal | null {
     let stands = false;
     try {
       const resp = JSON.parse(w.assertion_json) as AuthenticationResponseJSON, s = withdrawStatement(n, w.recorded_at);
-      stands = resp.id === w.credential_id && assertionSha256(resp) === w.assertion_sha256 && s.statement_sha256 === w.statement_sha256 && signatureProblem(db, s, resp) === null && ownNote(db, n, w.credential_id) === null;
+      stands = resp.id === w.credential_id && assertionSha256(resp) === w.assertion_sha256 && s.statement_sha256 === w.statement_sha256 && signatureProblem(db, s, resp) === null && ownNote(db, n, w.credential_id, false) === null;
     } catch { /* it cannot be read: it does not stand */ }
     return { at: w.recorded_at, person: personOf(db, w.credential_id), stands };
   });

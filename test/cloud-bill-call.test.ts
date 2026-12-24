@@ -294,6 +294,12 @@ describe("a no is withdrawn by another owner only", () => {
     expect((await view(held)).account_denied).toMatchObject({ note_id: no, vendor: ZEELAND, person: expect.stringContaining("Olga") });
     expect((await ask(s2, held, no)).json.error).toMatch(/whoever noted this does not withdraw it/);
     for (const key of [clerk.session, A.key, viewer]) expect((await ask(key, held, no)).status).toBe(403);
+    // The same person as CFO: signs payments, and still withdraws no note.
+    const as = (role: string) => c.env.sql.run("UPDATE users SET role = ? WHERE id = ?", [role, viewerId]);
+    await as("cfo");
+    const cfo = await ask(await listedSession(c, { tenantId: A.id, userId: viewerId, role: "cfo" }), held, no);
+    await as("viewer");
+    expect([cfo.status, cfo.json.error]).toEqual([403, expect.stringMatching(/only an owner withdraws/)]);
     expect((await ask(B.session, held, no)).status).toBe(404);
     expect((await ask(s1, held, "BC-0001")).json.error).toMatch(/only a "this is not our account"/);
     expect((await ask(s1, other, no)).json.error).toMatch(/no note .* about the account on/);
@@ -305,6 +311,12 @@ describe("a no is withdrawn by another owner only", () => {
     const wrong = await statement(s1, held, before.contact_id, "NOT_THEIRS");
     expect((await post(s1, held, { ...body, credential: sign(phone, wrong.json.challenge as string) })).status).toBe(403);
     expect((await post(clerk.session, held, { ...body, credential: sign(phone, st.json.challenge as string) })).status).toBe(403);
+    // Olga erased and invited again would have another key and no name to compare: refused while who noted it is not known.
+    const label = (db().prepare("SELECT k.label FROM passkeys k JOIN bill_calls b ON b.credential_id = k.credential_id WHERE b.note_id = ?").get(no) as { label: string }).label, name = (x: string) => db().prepare("UPDATE passkeys SET label = ? WHERE credential_id = (SELECT credential_id FROM bill_calls WHERE note_id = ?)").run(x, no);
+    name("[erased]");
+    expect((await ask(s1, held, no)).json.error).toMatch(/was erased since/);
+    expect((await post(s1, held, { ...body, credential: sign(phone, st.json.challenge as string) })).json.error).toMatch(/was erased since/);
+    name(label);
     expect(() => recordWithdrawal(db(), {}, "x", "treasury" as never)).toThrow(/only a person withdraws/);
     expect(count("bill_call_withdrawals")).toBe(0);
     expect((await view(held)).account_denied).not.toHaveProperty("withdrawn");
