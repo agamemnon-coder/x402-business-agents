@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
+import { correctedStop } from "../src/lib/correctionFields.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
 import { openDb } from "../src/db/open.js";
 import { checkSentence, screenHistory, screenQuestion } from "../cloud/src/ask/core.js";
@@ -284,7 +285,15 @@ describe("the fixed answers say what the code does", () => {
   it("starting again takes a signature, and what the bank has can't be called back; nothing says that only a signature pays", () => {
     const [en, nl] = all("stop");
     expect(en).toMatch(/starts payments again with a signature\. What the bank already has can't be called back/); expect(nl).toMatch(/met een handtekening weer aanzet\. Wat al bij de bank ligt, kun je niet terughalen/);
-    for (const t of all("misread")) expect(t).toMatch(/unless|tenzij/);
+    // A corrected invoice is the one that is never paid without a signature, whatever the limit: the code's own rule says so
+    // (correctedStop, asked by src/policy/approvals.ts). Of any other invoice the answer may say it only with its "unless".
+    expect(correctedStop({ document_corrected: {} })).toMatch(/the CFO signs it/); expect(correctedStop({})).toBeNull();
+    const corrected = [/After a correction an owner compares the invoice once more, and it is never paid without a signature\./, /Na een verbetering vergelijkt een eigenaar de factuur nog een keer, en zonder handtekening wordt hij nooit betaald\./];
+    all("misread").forEach((t, i) => {
+      expect(t).toMatch(corrected[i]!);
+      const rest = t.replace(corrected[i]!, "");
+      expect(/without (a|your) signature|zonder (jouw |een )?handtekening/i.test(rest) && !/unless|tenzij/.test(rest), rest).toBe(false);
+    });
   });
 });
 
