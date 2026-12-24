@@ -38,6 +38,7 @@ import { randomToken, sha256Hex } from "./crypto.js";
 import { egressProblem } from "./egress.js";
 import { logEvent } from "./log.js";
 import { notify, type Outbound } from "./monitor.js";
+import { outwardJson } from "./outwardDetail.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -221,7 +222,6 @@ const moveCursor = (tenantId: string, dest: string, upto: number, at: string) =>
 interface EventRow { rid: number; id: string; at: string; kind: string; actor: string; detail_json: string }
 const eventsAfter = (sql: Sql, tenantId: string, after: number, limit: number) =>
   sql.all<EventRow>("SELECT rowid AS rid, id, at, kind, actor, detail_json FROM security_events WHERE tenant_id = ? AND rowid > ? ORDER BY rowid LIMIT ?", [tenantId, after, limit]);
-const detailOf = (j: string): unknown => { try { return JSON.parse(j); } catch { return j; } };
 
 /** The company's security events since the webhook's cursor, as one signed security.events event (ids and times; never a secret). */
 async function forwardToWebhook(env: ForwardEnv, tenantId: string): Promise<ForwardResult["webhook"]> {
@@ -238,7 +238,7 @@ async function forwardToWebhook(env: ForwardEnv, tenantId: string): Promise<Forw
   if (await pendingUntil(sql, tenantId, "webhook.main", now)) return { sent: 0, status: "waiting" };
   const last = await sql.first<{ at: string }>("SELECT at FROM evidence_cursors WHERE tenant_id = ? AND dest = 'webhook.events'", [tenantId]);
   if (rows.length < WEBHOOK_BATCH && last && now.getTime() - Date.parse(last.at) < WEBHOOK_EVENTS_EVERY_MIN * 60_000) return { sent: 0, status: "waiting" };
-  const events = rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: detailOf(r.detail_json) }));
+  const events = rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: outwardJson(r.kind, r.detail_json) }));
   const ok = await notify(sql, tenantId, "security.events", { count: String(events.length), first_at: rows[0]!.at, last_at: rows.at(-1)!.at, events: JSON.stringify(events) }, now, env.out, env.retryDelayMs ?? 500, { bucket: "hookev", max: WEBHOOK_EVENTS_PER_HOUR });
   if (!ok) return { sent: 0, status: "failed" };
   await sql.batch([moveCursor(tenantId, "webhook.events", rows.at(-1)!.rid, now.toISOString())]);
@@ -252,7 +252,7 @@ async function pendingForSink(sql: Sql, tenantId: string, limit: number): Promis
     done: { sql: "DELETE FROM evidence_outbox WHERE tenant_id = ? AND kind = ? AND ref = ?", params: [tenantId, q.kind, q.ref] } }));
   if (out.length < limit) {
     for (const r of await eventsAfter(sql, tenantId, await cursor(sql, tenantId, "sink.events"), limit - out.length)) {
-      out.push({ kind: "security.event", at: r.at, data: { id: r.id, kind: r.kind, actor: r.actor, detail: detailOf(r.detail_json) }, done: moveCursor(tenantId, "sink.events", r.rid, r.at) });
+      out.push({ kind: "security.event", at: r.at, data: { id: r.id, kind: r.kind, actor: r.actor, detail: outwardJson(r.kind, r.detail_json) }, done: moveCursor(tenantId, "sink.events", r.rid, r.at) });
     }
   }
   return out;

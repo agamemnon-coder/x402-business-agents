@@ -166,8 +166,7 @@ export async function keptDigest(sql: Sql, tenantId: string, month: string): Pro
 }
 
 const sayOf = (d: MonthlyDigest): string => {
-  const total = Object.entries(d.paid_total).map(([c, v]) => `${c} ${v}`).join(", ");
-  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads === null ? "exports of data not known" : `${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data`}. Read it in Records, Monthly report.`;
+  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads === null ? "exports of data not known" : `${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data`}. Read it in Records, Monthly report.`;
 };
 
 /**

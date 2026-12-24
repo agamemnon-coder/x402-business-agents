@@ -639,7 +639,7 @@ async function tellRemoved(c: Ctx, channel: TargetChannel, target: string, key: 
   const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
   const at = c.now.toISOString().slice(0, 16).replace("T", " ");
   const r = await sendPlain({ out: c.env.outbound, providers: c.env.alerts }, channel, target, {
-    subject: `[Purser] Removed from ${company}'s payment alerts`,
+    subject: "[Purser] Removed from payment alerts",
     text: `An owner of ${company} removed this ${channel === "email" ? "address" : channel === "whatsapp" ? "number" : "channel"} from Purser's payment alerts at ${at} UTC. It no longer hears when a payment waits for the CFO, or what was approved. If you did not expect this, tell the company's other owners now. This message approves nothing and carries no link.`,
   }, `removed:${c.caller!.tenantId}:${key}`);
   logEvent(r?.ok ? "info" : "warn", "alert.removed_told", { tenant: c.caller!.tenantId, channel, to: maskTarget(channel, target), status: r ? r.status : "no_provider" });
@@ -2777,11 +2777,9 @@ function operatorPing(c: Ctx, kind: string): Promise<void> | null {
   const topic = c.env.operatorNtfy, out = c.env.outbound;
   if (!topic?.url || !out || !egressAllowed(topic.url)) return null;
   return (async () => {
-    const t = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [c.caller!.tenantId]).catch(() => null);
-    const who = t?.slug ?? "a company";
     const headers: Record<string, string> = { "content-type": "text/plain; charset=utf-8", title: "Purser: tester feedback", tags: "speech_balloon" };
     if (topic.token) headers.authorization = `Bearer ${topic.token}`;
-    try { await out(topic.url, { method: "POST", redirect: "manual", headers, body: `${who}: a new ${kind} in Purser Cloud. Read it on the Companies page (#/platform).` }); } catch { /* the note is stored all the same */ }
+    try { await out(topic.url, { method: "POST", redirect: "manual", headers, body: `A new ${kind} in Purser Cloud. Read it on the Companies page (#/platform).` }); } catch { /* the note is stored all the same */ }
   })();
 }
 

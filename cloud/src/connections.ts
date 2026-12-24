@@ -63,7 +63,8 @@ const WORDS: Record<BusinessEvent["type"], (d: Record<string, string>) => { titl
 export function chatMessage(e: BusinessEvent, to: "slack" | "teams"): Record<string, unknown> {
   const w = WORDS[e.type](e.data);
   if (to === "slack") {
-    return { text: `${w.title}: ${w.text}`, blocks: [
+    // `text` is what Slack shows in the notification, on a lock screen too: the title alone, the rest stands in the blocks.
+    return { text: w.title, blocks: [
       { type: "header", text: { type: "plain_text", text: w.title } },
       { type: "section", text: { type: "mrkdwn", text: w.text } },
       ...(w.url.startsWith("https://") ? [{ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: w.button }, url: w.url }] }] : []),

@@ -47,7 +47,7 @@ describe("pilot feedback", () => {
     expect(mine).toEqual(expect.arrayContaining(["[bug · #/invoices/AP-0003] The total looks wrong", "[idea] Nice"]));
   });
 
-  it("pings the operator's ntfy topic with the company and the kind, never the text; no topic set: no ping", async () => {
+  it("pings the operator's ntfy topic with the kind, never the company or the text; no topic set: no ping", async () => {
     const A = await c.tenant("fb-epsilon");
     const sent: { url: string; body: string; headers: Record<string, string> }[] = [];
     const out = async (url: string, init?: RequestInit) => { sent.push({ url, body: String(init?.body ?? ""), headers: (init?.headers ?? {}) as Record<string, string> }); return new Response("{}"); };
@@ -58,7 +58,7 @@ describe("pilot feedback", () => {
     expect((await c.req("POST", "/v1/feedback", { key: A.session, body: { text: "secret detail 4242", kind: "bug", page: "#/pilot" } })).status).toBe(201);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.url).toBe("https://ntfy.sh/purser-ops-test");
-    expect(sent[0]!.body).toContain("fb-epsilon");
+    expect(JSON.stringify(sent[0])).not.toContain("fb-epsilon");
     expect(sent[0]!.body).toMatch(/bug/);
     expect(JSON.stringify(sent[0])).not.toContain("4242");
     // A topic that is not a public https address is never called.
