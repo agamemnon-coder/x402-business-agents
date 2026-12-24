@@ -54,6 +54,8 @@ export const smokePool = async (): Promise<{ pool: string; address: string | nul
  * Each try asks the platform's switches and the caller's `stop` (the company's own choice) again.
  */
 export const BUSY_WAIT = { tries: 5, ms: 800 } as const;
+/** A practice invoice waits longer (24 Dec 2026): several are read beside each other, so two pilots at once may have to take turns. */
+export const PRACTICE_WAIT_TRIES = 25;
 
 export function claudeAccess(o: {
   engineClaude: string | undefined;
@@ -94,7 +96,7 @@ export function claudeAccess(o: {
         const stopped = (await opts?.stop?.()) ?? null;
         if (stopped) return { ok: false, reason: stopped };
         const got = await (await spend()).reserve(opts);
-        if (got.ok || got.reason !== "busy" || opts?.spare || n >= BUSY_WAIT.tries) return got;
+        if (got.ok || got.reason !== "busy" || opts?.spare || n >= (opts?.task?.startsWith("engine.practice:") ? PRACTICE_WAIT_TRIES : BUSY_WAIT.tries)) return got;
         await sleep(BUSY_WAIT.ms);
       }
     },

@@ -41,7 +41,7 @@ import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
-import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store.js";
+import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -705,10 +705,16 @@ const firstInvoice = (r: IngestResult): ApInvoiceRow | null =>
 const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
   r.kind === "invoice" ? [r.invoice] : r.kind === "email" ? r.results.flatMap(allInvoices) : [];
 
+/** Documents filed beside each other: where the group starts in the queue, how many are open, and what came in ready to pay. */
+interface Beside { start: Promise<unknown>; open: number; end: () => void; ready: string[] }
+
 export class EngineHost {
   private readonly deps: EngineDeps;
   /** The end of the last write: the next one starts after it. */
   private tail: Promise<unknown> = Promise.resolve();
+  /** The practice invoices being filed beside each other now (beside), and the numbers held for documents being read. */
+  private group: Beside | null = null;
+  private heldIds = new Set<string>();
   /** The Payer's early answers, by invoice, while they are worked out and once they are (startEarlyPayer). */
   private early = new Map<string, { done: boolean; value: EarlyPayer | null; settled: Promise<void> }>();
 
@@ -750,9 +756,49 @@ export class EngineHost {
 
   /** One engine action at a time: a write starts when the one before it has ended, whether that one failed or not. */
   private act<T>(fn: () => Promise<T>): Promise<T> {
+    // Practice invoices filed after this one wait behind it (beside, below).
+    this.group = null;
     const run = this.tail.then(fn);
     this.tail = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * Beside each other (24 Dec 2026, the owner: ten practice invoices took far too long): only documents Purser made
+   * itself for a sandbox company (fileSandbox, practice), which are read and checked and pay nothing. A group of them holds
+   * one place in the queue: it starts when the action before it has ended, and the next action, every payment among them,
+   * starts when the last of the group has. An action that asked meanwhile goes before the ones filed after it. What is
+   * filed is still decided one at a time: the inbox runs code's checks again in the same step as it stores the invoice
+   * (src/ap/inbox.ts), so of two copies the second is always held.
+   */
+  private beside<T>(fn: (group: Beside) => Promise<T>): Promise<T> {
+    if (!this.group) {
+      let end!: () => void;
+      const done = new Promise<void>((r) => { end = r; });
+      this.group = { start: this.tail, open: 0, end, ready: [] };
+      this.tail = done;
+    }
+    const g = this.group;
+    g.open++;
+    const run = g.start.then(() => fn(g));
+    const left = (): void => {
+      if (--g.open > 0) return;
+      if (this.group === g) this.group = null;
+      g.end();
+      this.earlies = this.earlyPayers(g.ready);
+    };
+    run.then(left, left);
+    return run;
+  }
+
+  private earlies: Promise<void> = Promise.resolve();
+  /** The Payer early for what a group filed, two at a time: started during the group it would find no room under the caps. */
+  private async earlyPayers(ids: string[]): Promise<void> {
+    const next = [...ids];
+    const lane = async (): Promise<void> => {
+      for (let id = next.shift(); id !== undefined; id = next.shift()) { this.startEarlyPayer(id); await this.early.get(id)?.settled; }
+    };
+    await Promise.all([lane(), lane()]);
   }
 
   async status(): Promise<{
@@ -832,7 +878,9 @@ export class EngineHost {
    * what the action's calls cost: the rows' costs, or what the budget counted (a call that failed after it was sent is
    * counted at its worst case), never more than the reservation. Without Claude access, the host's own reader reads.
    */
-  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents) => Promise<T>): Promise<T> {
+  // `beside`: other documents are read at the same time, so the ledger's new rows are not this action's alone; its own
+  // budget is, and counts every call it sent (a reading at its cost, an agent's turn at its worst case).
+  private async withClaude<T>(task: string, run: (reader: Asker, agents: ActionAgents) => Promise<T>, beside = false): Promise<T> {
     const { db, claude } = this.deps;
     // Task A6: the payables agents run wherever the engine has Claude access that offers them. Refused a reservation
     // (a switch, no key, a cap), they still run, with no client: each writes its run as unavailable and code's own
@@ -851,7 +899,7 @@ export class EngineHost {
       const about = this.aboutOf(task.slice(task.lastIndexOf(":") + 1));
       return await run(claude.reader(db, budget, about), { on: agentsOn, client: claude.agents?.(budget, about) ?? null });
     } finally {
-      await settle(Math.min(micros, Math.max(claudeCost(db, from), micros - budget.left())));
+      await settle(Math.min(micros, Math.max(beside ? 0 : claudeCost(db, from), micros - budget.left())));
     }
   }
 
@@ -904,6 +952,7 @@ export class EngineHost {
 
   /** Waits until every early Payer started so far has finished and settled (tests, and a host that is closing). */
   async earlySettled(): Promise<void> {
+    await this.earlies;
     await Promise.all([...this.early.values()].map((s) => s.settled));
   }
 
@@ -953,17 +1002,20 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; task?: string; readKey?: string; group?: Beside } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
     this.roomFor(sha256(bytes));
-    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, ...inbox } = opts;
+    const { practice, task = practice ? "engine.practice" : "engine.upload", readKey, group, ...inbox } = opts;
+    // Its number is held while it is read, so two read beside each other never start on the same one.
+    const ids: string[] = [];
+    const newId = (): string => { const id = nextApId(db, this.heldIds); this.heldIds.add(id); ids.push(id); return id; };
     const key = readKey ?? sha256(bytes).slice(0, 16);
     const eml = /\.eml$/i.test(doc.filename) || doc.mime === "message/rfc822";
     const out = await this.withClaude(`${task}:${key}`, (reader, agents) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox));
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), meta: { ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -973,7 +1025,7 @@ export class EngineHost {
     // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
     const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
     const inv = firstInvoice(out);
-    if (inv && !realIban) this.startEarlyPayer(inv.id);
+    if (inv && !realIban) { if (group) group.ready.push(inv.id); else this.startEarlyPayer(inv.id); }
     // Read again: a note written after the checks is on the row, not on what the inbox returned.
     const view = inv ? this.invoice(inv.id) : null;
     const cash = view ? await this.cashOf(view) : null;
@@ -3233,7 +3285,9 @@ export class EngineHost {
    * invoice says: the inbox reads the document it was given, as it reads every other one.
    */
   fileSandbox(inv: SandboxInvoice, inbox?: string, expectSha?: string, practice = false): Promise<UploadResult> {
-    return this.act(async () => {
+    // One an A2A task wrote down (expectSha), a typed one and a submitted one: one at a time, as every other action.
+    const together = practice && expectSha === undefined && !!this.deps.sandbox;
+    const file = async (group?: Beside): Promise<UploadResult> => {
       const filename = fileNameOf(inv);
       const pdf = await sandboxPdf(inv, this.deps.company.name);
       // The caller wrote down which document this is (an A2A task): other bytes (the company was renamed in between) would
@@ -3245,10 +3299,11 @@ export class EngineHost {
       // Asked before it is filed: a document somebody brought in first is theirs, also when Purser would make the same bytes.
       const brought = [pdf, ...(eml ? [eml] : [])].some((b) => !!db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha256(b)));
       const made = (out: UploadResult): UploadResult => { if (practice && !brought && out.filed === 1) this.practiceMade(inv, sha256(pdf)); return out; };
-      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
+      if (!eml) return made(await this.ingest({ bytes: pdf, filename, mime: "application/pdf" }, { practice, ...(group ? { group } : {}), ...(A2A_DOC_KEY.test(inv.key) ? { resumeUnread: true } : {}) }));
       const auth = senderAuthOf(inv);
-      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice }));
-    });
+      return made(await this.ingest({ bytes: eml, filename: `${filename.replace(/\.pdf$/, "")}.eml`, mime: "message/rfc822", ...(auth ? { sender_auth: auth } : {}) }, { practice, ...(group ? { group } : {}) }));
+    };
+    return together ? this.beside(file) : this.act(() => file());
   }
 
   /**

@@ -94,6 +94,8 @@ export interface InboxDeps {
   agents?: boolean;
   /** An invoice whose PDF was not got to is read again by the caller (the cloud engine's alarm), so it says when. */
   readsAgain?: boolean;
+  /** The invoice's number, held for it while it is read (src/engine/host.ts, documents read beside each other). Absent: the next free one. */
+  newId?: () => string;
 }
 
 /** Whether the payables agents run for this call: the caller's word, else KIT11_AP_AGENTS. */
@@ -435,7 +437,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const gl = glFor(db, reading, readBy);
   // Task A6: the Coder agent starts now, in parallel with the Checker, on the invoice as it will be stored. Its answer is
   // used only if the invoice is bookable once checked, and is enforced on the stored case then (src/ap/coderAgent.ts).
-  const earlyId = again ?? nextApId(db);
+  const newId = deps.newId ?? (() => nextApId(db));
+  const earlyId = again ?? newId();
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
   const first = agentsFor(deps) && !canary && cls.kind === "invoice" ? codeChecks() : null;
@@ -449,7 +452,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const status = agent ? agent.status : statusOf(findings);
   // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
   if (again && !waits(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
-  const id = again ?? nextApId(db);
+  const id = again ?? (apInvoice(db, earlyId) ? newId() : earlyId);
   // A credit note by any sign (the model's label, its own words, or a total written negative, in brackets or with CR)
   // is stored as one (red team round 4: a negative total kept the "invoice" kind and counted as money owed).
   const kind = findings.some((x) => x.code === "credit_note") && (cls.kind === "invoice" || cls.kind === "credit_note") ? "credit_note" : cls.kind;
