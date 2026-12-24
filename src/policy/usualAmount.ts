@@ -29,7 +29,7 @@
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { splitWhy } from "./fourEyes.js";
+import { approvedBeforeParts, splitWhy, type EarlierRead } from "./fourEyes.js";
 import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
@@ -85,8 +85,9 @@ export function twoPeopleMultiple(value: (key: string) => string): number | null
 /**
  * The rule over given terms, a given history of paid payments (oldest first) and a multiple: pure. Null when the payment
  * is within it, the amount is unreadable, or the payee has fewer than USUAL_MIN_PAID paid payments in its currency.
+ * `wide: false`: by the payee's own history alone, as a payment approved before 24 Dec 2026 was judged.
  */
-export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid: Paid[], multiple: number | null, now?: Date): TwoPeople | null {
+export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid: Paid[], multiple: number | null, now?: Date, wide = true): TwoPeople | null {
   if (multiple === null || typeof t.currency !== "string") return null;
   const amount = plainCents(String(t.amount));
   if (amount === null) return null;
@@ -101,7 +102,7 @@ export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid
     return { rule: "unusual_amount", usual: fromCents(base.med2 >> 1), currency, multiple: String(multiple), median_of: String(base.of) };
   };
   // The payee's own history, then the supplier's under every id it was paid by: the second only ever asks for more.
-  return over((x) => samePayee(x, t)) ?? over(sameSupplierAs(t));
+  return over((x) => samePayee(x, t)) ?? (wide ? over(sameSupplierAs(t)) : null);
 }
 
 /** Whether signed terms carry the requirement. Any value but none counts (fail closed): only code writes it. */
@@ -120,7 +121,7 @@ export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string },
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
   // As of its approval once it has one, as withTwoPeople reads it when it files (24 Dec: a rising run of payments, too).
   const mine = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(String(t.proposal_id ?? "")) as { created_at: string } | undefined;
-  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value), mine ? new Date(mine.created_at) : now);
+  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value), mine ? new Date(mine.created_at) : now, !(mine && approvedBeforeParts(db, String(t.proposal_id))));
 }
 
 /** The requirement read back from terms, in its one written form. */
@@ -146,9 +147,9 @@ export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }
  * Why, in words (the confirm screen's own, src/approve/client.ts), for refusals and messages; null when not needed. The
  * unusual amount first, else the earlier payments to the same payee that take it above the threshold (./fourEyes.ts).
  */
-export function twoPeopleWhy(db: DB, p: { kind: string; terms_json: string }, value?: (key: string) => string, now = new Date()): string | null {
+export function twoPeopleWhy(db: DB, p: { kind: string; terms_json: string }, value?: (key: string) => string, now = new Date(), seen?: EarlierRead): string | null {
   const why = twoPeopleReason(db, p, value, now);
-  if (!why) return splitWhy(db, p, value, now);
+  if (!why) return splitWhy(db, p, value, now, seen);
   const t = JSON.parse(p.terms_json) as Record<string, unknown>;
   return twoPeopleWords(why === true ? t : { ...t, two_people: why });
 }

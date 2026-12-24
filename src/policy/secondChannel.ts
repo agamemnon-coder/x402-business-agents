@@ -42,6 +42,7 @@ import { signedBatchOf } from "./cooldown.js";
 import { fxConversionEur, payeeTotals, supplierEurCents, totalCents } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { SECOND_CHANNEL_KEY } from "./paymentControlsRule.js";
+import { payoutUnderWay } from "./signedApproval.js";
 
 export { SECOND_CHANNEL_KEY };
 export const CONFIRM_TAG = "purser/confirm/v1";
@@ -137,8 +138,9 @@ export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: strin
   try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return true; }
   // The kind the hash covers, not the column beside it.
   const kind = typeof t.kind === "string" ? t.kind : p.kind;
-  // With the earlier payments to the same payee within the split window that had no second confirmation (24 Dec 2026).
-  if (payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
+  // With the earlier payments to the same payee within the split window that had no second confirmation (24 Dec 2026);
+  // not for one whose payout may be out: they were counted before it was sent, and it is looked up now.
+  if (!(typeof t.proposal_id === "string" && payoutUnderWay(db, t.proposal_id)) && payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
   if (kind === BATCH_KIND) {
     const lines = Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
     let sum = 0;

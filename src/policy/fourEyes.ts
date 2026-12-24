@@ -12,11 +12,13 @@
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import type { ProposalRow } from "./approvals.js";
+import { WITHIN_LIMIT } from "../lib/aloneRule.js";
 import { legalName } from "./fraudCore.js";
 import { payeeAccountsOf, payeeNamesOf } from "./payeeNames.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { sodChanges } from "./policySod.js";
 import { policyValue } from "./rules.js";
+import { payoutUnderWay } from "./signedApproval.js";
 import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { twoPeopleReason } from "./usualAmount.js";
@@ -69,38 +71,81 @@ export function fxPartsEurCents(db: DB, termsJson: string, now: Date, signedAsAs
   return cents;
 }
 
+/** In an approval's audit row since 24 Dec 2026: the earlier payments to its payee were counted when it was made. */
+export const EARLIER_COUNTED = { earlier_payments_counted: true } as const;
+
+/**
+ * Whether this proposal was approved before the earlier payments to a payee were counted: its approval's audit row (hash
+ * chained) does not say they were. Such an approval stands on what was asked then. One without an audit row is not from
+ * before: nobody made it with decide() or approveWithinLimit(), and the rule applies.
+ */
+export function approvedBeforeParts(db: DB, proposalId: string): boolean {
+  const r = db.prepare("SELECT json_extract(payload_json, '$.earlier_payments_counted') AS counted FROM audit_log WHERE event IN ('proposal.approved', ?) AND subject = ? ORDER BY seq DESC LIMIT 1").get(WITHIN_LIMIT, proposalId) as { counted: number | null } | undefined;
+  return r !== undefined && r.counted === null;
+}
+
 /** An approved proposal that may be a part of the one asked about. */
 export interface Part { proposal_id: string; kind: string; terms_json: string; approver: string }
+interface Approved { rows: Part[]; days: number; before: boolean }
 
 /**
  * The proposals of these kinds approved within the split window before the one these terms are, in the order they were
- * approved (see fxPartsEurCents for the clock). A line of a batch is approved under its own id, so it is here itself.
+ * approved (see fxPartsEurCents for the clock). A line of a batch is approved under its own id, so it is here itself. One
+ * whose time ran out, or that went back for a new signature, still counts while its payout may be out (payoutUnderWay).
+ * `before`: these terms were themselves approved before the earlier payments were counted (approvedBeforeParts).
  */
-function approvedParts(db: DB, termsJson: string, now: Date, kinds: readonly string[]): { rows: Part[]; days: number } {
+function approvedParts(db: DB, termsJson: string, now: Date, kinds: readonly string[], seen?: Map<string, Approved>): Approved {
   const id = (JSON.parse(termsJson) as { proposal_id?: unknown }).proposal_id, self = typeof id === "string" ? id : "";
   const mine = db.prepare("SELECT rowid AS r, created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(self) as { r: number; created_at: string } | undefined;
   const until = mine ? mine.created_at : now.toISOString();
   const days = checkWindows(db).splitDays ?? SPLIT_DAYS;
   const since = new Date(Date.parse(until) - days * 86_400_000).toISOString();
-  const rows = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, a.approver FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
+  // Nothing of a proposal that waits is among the approved, so for all that wait the rows are the same.
+  const key = mine ? null : `${since} ${until} ${kinds.join(" ")}`, known = key === null ? undefined : seen?.get(key);
+  if (known) return known;
+  const rows = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, p.status, a.approver FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
     WHERE p.kind IN (${kinds.map(() => "?").join(", ")}) AND a.decision = 'APPROVED' AND a.created_at >= ? AND a.created_at <= ? AND p.proposal_id != ?
-      AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED') AND (? IS NULL OR a.rowid < ?) ORDER BY a.rowid`)
-    .all(...kinds, since, until, self, mine?.r ?? null, mine?.r ?? null) as Part[];
-  return { rows, days };
+      AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED', 'EXPIRED', 'NEEDS_REAPPROVAL') AND (? IS NULL OR a.rowid < ?) ORDER BY a.rowid`)
+    .all(...kinds, since, until, self, mine?.r ?? null, mine?.r ?? null) as (Part & { status: string })[];
+  const out = (r: Part & { status: string }) => (r.status !== "EXPIRED" && r.status !== "NEEDS_REAPPROVAL") || payoutUnderWay(db, r.proposal_id) !== null;
+  const found = { rows: rows.filter(out), days, before: mine !== undefined && approvedBeforeParts(db, self) };
+  if (key !== null) seen?.set(key, found);
+  return found;
 }
 
-/** One payee of a proposal: what the proposal pays it, and what was paid to it before without what a rule asks (euro cents; null: a part states no euro value). */
-export interface PayeeTotal { payee: string; own: number | null; earlier: { ref: string; cents: number | null }[]; days: number }
+/**
+ * What one payment counts for: its euros; for an invoice payment whose terms state none, its own number, as one alone is
+ * weighed against the threshold (fourEyes), with `other` its currency; null: any other that states no euro value.
+ */
+interface Counted { cents: number | null; other?: string }
+function counted(kind: string, t: Record<string, unknown>): Counted {
+  const eur = supplierEurCents(kind, t);
+  if (eur !== null || kind !== "invoice_payment" || typeof t.amount !== "string" || !money(t.amount)) return { cents: eur };
+  return { cents: toCents(t.amount), other: typeof t.currency === "string" && /^[A-Z]{3}$/.test(t.currency) ? t.currency : "?" };
+}
+
+/** One payee of a proposal: what the proposal pays it, and what was paid to it before without what a rule asks (Counted). `mixed`: another currency's number is in it. */
+export interface PayeeTotal { payee: string; own: number | null; earlier: ({ ref: string } & Counted)[]; days: number; mixed: boolean }
+
+/** One payment as the totals read it: whom it pays, how it is named, what it counts for. */
+interface ReadPayment { t: Record<string, unknown>; who: Set<string>; ref: string; count: Counted }
+
+/**
+ * What was read of the earlier payments, kept for several questions over one ledger at one moment (a decision's, a
+ * relay state's 50 waiting payments): made new for each such moment, never kept past a write.
+ */
+export interface EarlierRead { rows: Map<string, Approved>; payments: Map<string, ReadPayment | null>; names: Map<string, string> }
+export const earlierRead = (): EarlierRead => ({ rows: new Map(), payments: new Map(), names: new Map() });
 
 /** Whom one payment pays, on every signal its terms and the payees on file give: the beneficiary, its accounts, its names. */
-function payeeSignals(db: DB, t: Record<string, unknown>): Set<string> {
+function payeeSignals(db: DB, t: Record<string, unknown>, names: Map<string, string>): Set<string> {
   const accounts = payeeAccountsOf(db, t);
   return new Set([
     ...(typeof t.beneficiary_id === "string" ? [`id:${t.beneficiary_id}`] : []),
     ...accounts.map((a) => `account:${a}`),
     // Terms whose payee is not on file show the end of its account only: with the bank, that is what there is to compare.
     ...(accounts.length === 0 && typeof t.iban_last4 === "string" && typeof t.bic === "string" ? [`account:${t.iban_last4}|${t.bic}`] : []),
-    ...payeeNamesOf(db, t).map(legalName).filter(Boolean).map((n) => `name:${n}`),
+    ...payeeNamesOf(db, t).map((n) => { let l = names.get(n); if (l === undefined) names.set(n, l = legalName(n)); return l; }).filter(Boolean).map((n) => `name:${n}`),
   ]);
 }
 
@@ -108,29 +153,33 @@ function payeeSignals(db: DB, t: Record<string, unknown>): Set<string> {
  * For each payee a payment or a batch pays: its own euros, and the earlier payments to that payee within the split window
  * that were approved without what a rule asks (`signedAsAsked`: two people, two keys, a second confirmation). The same
  * payee is the same beneficiary OR the same account OR the same name, on any rail: too much is asked, never too little.
- * Nothing for a kind that pays no supplier.
+ * Nothing for a kind that pays no supplier, nor for a payment approved before 24 Dec 2026 (approvedBeforeParts).
  */
-export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now: Date, signedAsAsked: (part: Part) => boolean): PayeeTotal[] {
+export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now: Date, signedAsAsked: (part: Part) => boolean, seen: EarlierRead = earlierRead()): PayeeTotal[] {
   const lines = p.kind === "payment_batch" ? (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: Record<string, unknown> }[] }).lines ?? [] : [{ kind: p.kind, terms: JSON.parse(p.terms_json) as Record<string, unknown> }];
-  const read = (kind: string, terms: Record<string, unknown>) => {
+  const read = (kind: string, terms: Record<string, unknown>, id = ""): ReadPayment | null => {
     const t = PAYMENT_KINDS.has(kind) ? paymentOf(kind, terms) : null;
-    return t ? { t, who: payeeSignals(db, t), cents: supplierEurCents(kind, t) } : null;
+    return t ? { t, who: payeeSignals(db, t, seen.names), ref: String(t.invoice_no ?? id).replace(/\s+/g, " ").slice(0, 40), count: counted(kind, t) } : null;
   };
   const mine = lines.flatMap((l) => read(l.kind, l.terms) ?? []);
   if (!mine.length) return [];
-  const { rows, days } = approvedParts(db, p.terms_json, now, [...PAYMENT_KINDS]);
+  const { rows, days, before } = approvedParts(db, p.terms_json, now, [...PAYMENT_KINDS], seen.rows);
+  if (before) return [];
   const parts = rows.filter((r) => !signedAsAsked(r)).flatMap((r) => {
-    try {
-      const x = read(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>);
-      return x ? [{ who: x.who, ref: String(x.t.invoice_no ?? r.proposal_id).replace(/\s+/g, " ").slice(0, 40), cents: x.cents }] : [];
-    } catch { return []; /* unreadable terms never run: their hash check refuses them */ }
+    let x = seen.payments.get(r.proposal_id);
+    if (x === undefined) {
+      try { x = read(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>, r.proposal_id); } catch { x = null; /* unreadable terms never run: their hash check refuses them */ }
+      seen.payments.set(r.proposal_id, x);
+    }
+    return x ? [x] : [];
   });
-  const same = (a: Set<string>, b: Set<string>) => [...a].some((x) => b.has(x));
+  const same = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false; };
   return mine.map((m) => {
-    const own = mine.filter((x) => x === m || same(x.who, m.who)).map((x) => x.cents);
+    const own = mine.filter((x) => x === m || same(x.who, m.who)).map((x) => x.count), earlier = parts.filter((x) => same(x.who, m.who)).map(({ ref, count }) => ({ ref, ...count }));
     return {
-      payee: String(m.t.beneficiary_name || m.t.vendor || "").slice(0, 80), own: own.some((c) => c === null) ? null : own.reduce<number>((s, c) => s + c!, 0),
-      earlier: parts.filter((x) => same(x.who, m.who)).map(({ ref, cents }) => ({ ref, cents })), days,
+      // A firewall's call by the payee it names: its vendor starts with the server's own id (./paymentOf.ts).
+      payee: String((m.t.kind === "mcp_firewall_call" ? m.t.payee : m.t.beneficiary_name || m.t.vendor) || "").slice(0, 80), own: own.some((c) => c.cents === null) ? null : own.reduce((s, c) => s + c.cents!, 0),
+      earlier, days, mixed: [...own, ...earlier].some((c) => c.other !== undefined),
     };
   });
 }
@@ -141,28 +190,31 @@ export function totalCents(x: PayeeTotal): number | null {
 }
 
 /** The payee whose earlier payments take this one above the four-eyes threshold, or null (also with the threshold off). */
-function splitOver(db: DB, p: { kind: string; terms_json: string }, threshold: string, now: Date): PayeeTotal | null {
+function splitOver(db: DB, p: { kind: string; terms_json: string }, threshold: string, now: Date, seen?: EarlierRead): PayeeTotal | null {
   if (threshold === "") return null;
-  return payeeTotals(db, p, now, (r) => cosigned(r.approver)).find((x) => {
+  return payeeTotals(db, p, now, (r) => cosigned(r.approver), seen).find((x) => {
     const sum = totalCents(x);
     return x.earlier.length > 0 && (sum === null || sum > toCents(threshold));
   }) ?? null;
 }
 
 const WORDS = {
-  en: { some: (n: number) => (n === 1 ? "1 earlier payment" : `${n} earlier payments`), money: (c: number) => `EUR ${fromCents(c).replace(/\B(?=(\d{3})+\.)/g, ",")}`, none: "no amount in euros" },
-  nl: { some: (n: number) => (n === 1 ? "1 eerdere betaling" : `${n} eerdere betalingen`), money: (c: number) => `EUR ${fromCents(c).replace(".", ",").replace(/\B(?=(\d{3})+,)/g, ".")}`, none: "geen bedrag in euro" },
+  en: { some: (n: number) => (n === 1 ? "1 earlier payment" : `${n} earlier payments`), money: (c: number, cur = "EUR ") => `${cur}${fromCents(c).replace(/\B(?=(\d{3})+\.)/g, ",")}`, none: "no amount in euros", mixed: ", other currencies counted as euros," },
+  nl: { some: (n: number) => (n === 1 ? "1 eerdere betaling" : `${n} eerdere betalingen`), money: (c: number, cur = "EUR ") => `${cur}${fromCents(c).replace(".", ",").replace(/\B(?=(\d{3})+,)/g, ".")}`, none: "geen bedrag in euro", mixed: ", andere valuta geteld als euro," },
 } as const;
 /** At most this many earlier payments are named; the count is always whole. */
 const NAMED = 5;
-const listed = (x: PayeeTotal, lang: "en" | "nl") => x.earlier.slice(0, NAMED).map((e) => `${e.ref} ${e.cents === null ? WORDS[lang].none : WORDS[lang].money(e.cents)}`).join(", ") + (x.earlier.length > NAMED ? ", …" : "");
+const listed = (x: PayeeTotal, lang: "en" | "nl") => x.earlier.slice(0, NAMED).map((e) => `${e.ref} ${e.cents === null ? WORDS[lang].none : WORDS[lang].money(e.cents, e.other === undefined ? undefined : `${e.other} `)}`).join(", ") + (x.earlier.length > NAMED ? ", …" : "");
+
+/** The total in words: in euros, or as bare numbers where another currency's are counted in it. */
+const totalWords = (x: PayeeTotal, sum: number, lang: "en" | "nl") => (x.mixed ? `${WORDS[lang].money(sum, "")}${WORDS[lang].mixed}` : `${WORDS[lang].money(sum)},`);
 
 /** Why a payment needs two people because of the earlier ones to its payee, in words for a refusal; null when that is not why. */
-export function splitWhy(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), now = new Date()): string | null {
-  const v = value(FOUR_EYES_KEY), x = splitOver(db, p, v, now);
+export function splitWhy(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), seen?: EarlierRead): string | null {
+  const v = value(FOUR_EYES_KEY), x = splitOver(db, p, v, now, seen);
   if (!x) return null;
   const w = WORDS.en, sum = totalCents(x);
-  return `with ${w.some(x.earlier.length)} to ${x.payee} in the last ${x.days} days (${listed(x, "en")}) it ${sum === null ? "has no total in euros, so it counts as" : `comes to ${w.money(sum)},`} above the ${w.money(toCents(v))} one person may approve`;
+  return `with ${w.some(x.earlier.length)} to ${x.payee} in the last ${x.days} days (${listed(x, "en")}) it ${sum === null ? "has no total in euros, so it counts as" : `comes to ${totalWords(x, sum, "en")}`} above the ${w.money(toCents(v))} one person may approve`;
 }
 
 /** The same for the screen the payment is signed on, in the reader's language: the earlier payments, the total, and what is asked. */
@@ -171,7 +223,7 @@ export function splitWarning(db: DB, p: { kind: string; terms_json: string }, la
   const v = policyValue(db, FOUR_EYES_KEY), x = splitOver(db, p, v, now);
   if (!x) return null;
   const w = WORDS.nl, sum = totalCents(x), most = `de ${w.money(toCents(v))} die één persoon mag goedkeuren`;
-  return `Samen met ${w.some(x.earlier.length)} aan ${x.payee} in de laatste ${x.days} dagen (${listed(x, "nl")}) ${sum === null ? `is er geen totaal in euro; dat telt als meer dan ${most}` : `is dit ${w.money(sum)}, meer dan ${most}`}. Twee mensen moeten tekenen.`;
+  return `Samen met ${w.some(x.earlier.length)} aan ${x.payee} in de laatste ${x.days} dagen (${listed(x, "nl")}) ${sum === null ? `is er geen totaal in euro; dat telt als meer dan ${most}` : `is dit ${totalWords(x, sum, "nl")} meer dan ${most}`}. Twee mensen moeten tekenen.`;
 }
 
 /** An approval two different people gave (decide() joins their approvals with " + "). */
@@ -208,20 +260,25 @@ function lineEurCents(kind: string, terms: PaymentTerms): number | null {
   return null;
 }
 
-/** `value`: the policy to read the threshold from; the one in force unless the simulator replays a proposed one (src/policy/simulate.ts). */
-export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date()): boolean {
+/**
+ * `value`: the policy to read the threshold from; the one in force unless the simulator replays a proposed one
+ * (src/policy/simulate.ts). `parts: false`: without the earlier payments to its payees, for a payment that ran or whose
+ * payout may be out (./signedApproval.ts): they were counted before it began, and it is looked up now, not judged again.
+ */
+export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), o: { parts?: boolean; seen?: EarlierRead } = {}): boolean {
   // Block 1: the account's owners are two passkeys with a threshold of two; Purser asks for both as the chain will.
   if (p.kind === "owners_execute") return true;
   // Segregation of duties (src/policy/policySod.ts): a policy change that loosens above the CFO's threshold for it.
   if (p.kind === "policy_change" && sodChanges(db, p.terms_json, now).length > 0) return true;
   const v = value(FOUR_EYES_KEY);
   // With the earlier payments to a payee of it that one person approved (24 Dec 2026: a bill cut into parts).
-  if (splitOver(db, p, v, now)) return true;
+  if (o.parts !== false && splitOver(db, p, v, now, o.seen)) return true;
   // A batch needs two people when any of its lines would on its own (one Face ID never approves what needs two), and
   // when its lines together are above the threshold (red team 6: three lines under it, EUR 4,617.20 in all, one person).
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
-    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now))) return true;
+    // The payees' totals above were the whole batch's, so no line is weighed with the earlier payments once more.
+    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now, { parts: false }))) return true;
     if (v === "") return false;
     let sum = 0;
     for (const l of lines) {

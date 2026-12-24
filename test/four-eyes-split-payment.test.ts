@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
-import { approveWithinLimit, beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
-import { fourEyes, splitWarning } from "../src/policy/fourEyes.js";
+import { approveWithinLimit, beginExecution, createProposal, finishExecution, nextProposalId } from "../src/policy/approvals.js";
+import { earlierRead, fourEyes, splitWarning } from "../src/policy/fourEyes.js";
 import { ensureSecondChannelTables, secondChannelNeeded } from "../src/policy/secondChannel.js";
 import { secondKeyReasons } from "../src/policy/secondKey.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
@@ -19,7 +19,7 @@ import { approveSigned, testPasskey } from "./support/signedApproval.js";
 const NOW = new Date("2026-12-24T10:00:00Z");
 const DAY = 86_400_000;
 const set = (db: DB, key: string, value: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, NOW.toISOString());
-interface To { vendor?: string; ben?: string; last4?: string; kind?: string; currency?: string; at?: Date }
+interface To { vendor?: string; ben?: string; last4?: string; kind?: string; currency?: string; at?: Date; action?: boolean }
 
 function world(settings: Record<string, string> = { "approval.four_eyes_eur": "10000.00" }) {
   const db = openDb(":memory:");
@@ -29,7 +29,7 @@ function world(settings: Record<string, string> = { "approval.four_eyes_eur": "1
   const terms = (amount: string, o: To = {}) => {
     const at = o.at ?? NOW, vendor = o.vendor ?? "Kiel GmbH", id = nextProposalId(db);
     return { schema: TERMS_SCHEMA, kind: o.kind ?? "invoice_payment", proposal_id: id, expires_at: new Date(at.getTime() + 7_200_000).toISOString().replace(/\.\d{3}Z$/, "Z"), amount, currency: o.currency ?? "EUR",
-      vendor, beneficiary_name: vendor, beneficiary_id: o.ben ?? "ben_kiel", iban_last4: o.last4 ?? "3000", bic: "COBADEFFXXX", invoice_no: `INV-${id}` } as unknown as Terms;
+      ...(o.action ? {} : { vendor, beneficiary_name: vendor, beneficiary_id: o.ben ?? "ben_kiel", iban_last4: o.last4 ?? "3000", bic: "COBADEFFXXX" }), invoice_no: `INV-${id}`, transfer_request_id: `rq-${id}`, ...(o.action ? { action: "money_out", payee: vendor, upstream_sha256: "a".repeat(64) } : {}) } as unknown as Terms;
   };
   const pay = (amount: string, o: To = {}) => createProposal(db, { terms: terms(amount, o), createdBy: "treasury" }, o.at ?? NOW).proposal_id;
   const batch = (ids: string[]) => {
@@ -103,10 +103,44 @@ describe("four eyes and one bill cut into parts", () => {
     expect(sign(pay("6000.00", { vendor: "Bakker BV", ben: "ben_4", last4: "1111" }))).toBe("APPROVED");
   });
 
-  it("a part whose terms state no euro value counts as over; on every rail; only within the window", () => {
+  it("a small bill in dollars holds nothing: an invoice without a euro value counts by its own number, as one alone does", () => {
+    const { db, pay, sign } = world(), us = { vendor: "US Inc", ben: "ben_us", last4: "7777" };
+    expect(sign(pay("20.00", { currency: "USD", ...us }))).toBe("APPROVED");
+    expect(sign(pay("20.00", us))).toBe("APPROVED");
+    expect(sign(pay("35.00", { currency: "USD", ...us }))).toBe("APPROVED");
+    // Its number still counts: the parts of a large one need two people, in the words of their own currency.
+    const big = pay("9950.00", { currency: "USD", ...us });
+    expect(splitWarning(db, row(db, big), "en", NOW)).toBe("With 3 earlier payments to US Inc in the last 27 days (INV-P-0001 USD 20.00, INV-P-0002 EUR 20.00, INV-P-0003 USD 35.00) it comes to 10,025.00, other currencies counted as euros, above the EUR 10,000.00 one person may approve. Two people must sign.");
+    expect(splitWarning(db, row(db, big), "nl", NOW)).toBe("Samen met 3 eerdere betalingen aan US Inc in de laatste 27 dagen (INV-P-0001 USD 20,00, INV-P-0002 EUR 20,00, INV-P-0003 USD 35,00) is dit 10.025,00, andere valuta geteld als euro, meer dan de EUR 10.000,00 die één persoon mag goedkeuren. Twee mensen moeten tekenen.");
+    expect(sign(big)).toBe("PENDING_APPROVAL");
+  });
+
+  it("a payment on another rail that states no euro value still counts as over", () => {
+    const w = world({}), us = { vendor: "US Inc", ben: "ben_us", last4: "7777" };
+    expect(w.sign(w.pay("20.00", { currency: "USD", kind: "supplier_payment", ...us }))).toBe("APPROVED");
+    set(w.db, "approval.four_eyes_eur", "10000.00");
+    expect(w.sign(w.pay("20.00", us))).toBe("PENDING_APPROVAL");
+  });
+
+  it("a part whose time ran out counts while its payout may be out, and no longer once nothing of it is out", () => {
     const { db, pay, sign } = world();
-    expect(sign(pay("20.00", { currency: "USD", vendor: "US Inc", ben: "ben_us", last4: "7777" }))).toBe("APPROVED");
-    expect(sign(pay("20.00", { vendor: "US Inc", ben: "ben_us", last4: "7777" }))).toBe("PENDING_APPROVAL");
+    const a = pay("6000.00"), late = new Date(NOW.getTime() + 7_300_000);
+    expect(sign(a)).toBe("APPROVED");
+    beginExecution(db, a, () => {}, NOW);
+    db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES (?, 'Kiel GmbH', '6000.00', 'EUR', '2026-12-31', 'i', 'b', 'd', 'x')").run(`INV-${a}`);
+    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (?, ?, '6000.00', 'EUR', 'SWIFT', '0.00', 'SUBMITTING', 'h', ?)").run(`rq-${a}`, `INV-${a}`, NOW.toISOString());
+    finishExecution(db, a, "FAILED", { error: "the answer was lost" }, NOW);
+    expect(() => beginExecution(db, a, () => {}, late)).toThrow(/expired/);
+    expect(row(db, a).status).toBe("EXPIRED");
+    const b = pay("6000.00", { at: late });
+    expect(sign(b, "carla", late)).toBe("PENDING_APPROVAL");
+    expect(sign(b, "tom", late)).toBe("APPROVED");
+    db.prepare("UPDATE transfers SET status = 'CANCELLED'").run();
+    expect(sign(pay("6000.00", { at: late }), "carla", late)).toBe("APPROVED");
+  });
+
+  it("on every rail; only within the window", () => {
+    const { db, pay, sign } = world();
     const old = new Date(NOW.getTime() - 28 * DAY);
     expect(sign(pay("9000.00", { at: old }), "carla", old)).toBe("APPROVED");
     expect(sign(pay("9000.00"))).toBe("APPROVED");
@@ -121,6 +155,14 @@ describe("four eyes and one bill cut into parts", () => {
     expect(sign(pay("9800.00"))).toBe("APPROVED");
     const out = approveWithinLimit(db, { proposalId: pay("300.00"), limit: { currency: "EUR", amount: "500.00" }, rule: "test", agent: "payer" }, NOW);
     expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/needs two people's approval \(four eyes: with 1 earlier payment to Kiel GmbH/) });
+  });
+
+  it("one reading of the ledger answers for every payment that waits as a reading for each does", () => {
+    const { db, pay, sign } = world(), other = { vendor: "Bakker BV", ben: "ben_4", last4: "1111" };
+    sign(pay("6000.00"));
+    const wait = [pay("5000.00"), pay("3000.00"), pay("9000.00", other), pay("100.00", { currency: "USD" })], seen = earlierRead();
+    expect(wait.map((id) => fourEyes(db, row(db, id), undefined, NOW, { seen }))).toEqual(wait.map((id) => fourEyes(db, row(db, id), undefined, NOW)));
+    expect(wait.map((id) => fourEyes(db, row(db, id), undefined, NOW, { seen }))).toEqual([true, false, false, false]);
   });
 
   it("with the threshold off nothing changes, and a single payment under it needs one person", () => {
@@ -167,5 +209,11 @@ describe("what the screen says before Face ID", () => {
     sign(a);
     expect(splitWarning(db, row(db, b), "en", NOW)).toBe("With 1 earlier payment to Kiel GmbH in the last 27 days (INV-P-0001 EUR 4,000.00) it comes to EUR 11,000.00, above the EUR 10,000.00 one person may approve. Two people must sign.");
     expect(splitWarning(db, row(db, b), "nl", NOW)).toBe("Samen met 1 eerdere betaling aan Kiel GmbH in de laatste 27 dagen (INV-P-0001 EUR 4.000,00) is dit EUR 11.000,00, meer dan de EUR 10.000,00 die één persoon mag goedkeuren. Twee mensen moeten tekenen.");
+  });
+
+  it("a call the MCP firewall holds is shown by its payee's own name", () => {
+    const { db, pay, sign } = world(), call = { kind: "mcp_firewall_call", action: true, vendor: "Acme Office Supplies BV" };
+    sign(pay("6000.00", call));
+    expect(splitWarning(db, row(db, pay("6000.00", call)), "en", NOW)).toMatch(/^With 1 earlier payment to Acme Office Supplies BV in the last 27 days/);
   });
 });

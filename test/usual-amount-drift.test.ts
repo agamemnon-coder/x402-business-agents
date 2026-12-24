@@ -28,6 +28,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { setSetting } from "../src/world/settings.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { standInBank } from "./support/standInBank.js";
+import { asBefore } from "./support/beforeEarlierCounted.js";
 import { parserOnly } from "./support/supplierWorld.js";
 
 const NOW = new Date("2026-11-30T10:00:00Z");
@@ -154,6 +155,18 @@ describe("a supplier paid under another beneficiary id is still that supplier", 
     expect(anomalyReasons(db, p, NOW)).toEqual(expect.arrayContaining([expect.stringMatching(/unusual amount: over 3x/)]));
     // Within the multiple nothing is asked for the amount.
     expect(JSON.parse(filed(db, { amount: "250.00" }).terms_json)).not.toHaveProperty("two_people");
+  });
+
+  it("a payment approved before the wider history was read is not judged by it; one approved since is", () => {
+    const db = history();
+    setSetting(db, "human", "approval.two_people_multiple", "off");
+    const p = filed(db, {}), id = (JSON.parse(p.terms_json) as { proposal_id: string }).proposal_id;
+    const sha = (db.prepare("SELECT terms_sha256 AS s FROM proposals WHERE proposal_id = ?").get(id) as { s: string }).s;
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: sha.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
+    setSetting(db, "human", "approval.two_people_multiple", "3");
+    expect(twoPeopleReason(db, p, undefined, NOW)).toMatchObject({ usual: "100.00" });
+    asBefore(db);
+    expect(twoPeopleReason(db, p, undefined, NOW)).toBeNull();
   });
 
   it("the new-payee rules still go by the id: a new payee with an old one's name is new", () => {

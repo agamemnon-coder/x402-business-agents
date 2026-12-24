@@ -132,7 +132,11 @@ it is set, these proposals need the Face ID of **two different people**, each wi
 - a payment to a supplier above the threshold, on any rail, together with the earlier payments to the same supplier that
   one person approved within the split window (27 days, or the company's own): one bill cut into parts is still one.
   The same supplier is the same payee on file, the same account or the same name. A batch's lines count one by one. Parts
-  that two people signed do not count again. A payment in a currency without a euro value counts as above;
+  that two people signed do not count again. An invoice in another currency without a euro value counts by its own
+  number (USD 20.00 as 20.00), as one alone does; any other payment without a euro value counts as above. A payment whose
+  time ran out still counts while its transfer may be at the bank. The rule began on 24 December 2026: an approval from
+  before it stands on what it needed then, and a payment that ran, or may have left, is looked up and never judged again
+  (`test/four-eyes-split-before.test.ts`);
 - an outside agent's card with a monthly limit above it;
 - a currency conversion above it, valued in euros (what it buys or may sell in EUR; a conversion between two other
   currencies always counts as above), together with the other conversions to the same currency that one person
