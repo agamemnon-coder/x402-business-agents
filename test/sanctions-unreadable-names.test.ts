@@ -16,7 +16,11 @@ const NOW = new Date("2026-12-21T10:00:00Z");
 const LIST: SanctionsDataset = {
   schema: SANCTIONS_SCHEMA, version: "EU 2026-12-20 fixture", built_at: "2026-12-20T09:00:00.000Z",
   sources: [{ list: "EU", url: "https://example.test/eu.xml", generated_at: "2026-12-20T08:00:00.000Z", fetched_at: "2026-12-20T09:00:00.000Z", sha256: "0".repeat(64), bytes: 1, entries: 1 }],
-  entries: [{ id: "EU.9001.01", list: "EU", type: "entity", names: ["Zarnovia Heavy Industries LLC"], countries: [] }],
+  entries: [
+    { id: "EU.9001.01", list: "EU", type: "entity", names: ["Zarnovia Heavy Industries LLC"], countries: [] },
+    { id: "EU.9002.01", list: "EU", type: "person", names: ["Igor Petrovich HATKA"], countries: [] },
+    { id: "EU.9003.01", list: "EU", type: "entity", names: ["COCO Trading LLC", "HATKA"], countries: [] },
+  ],
 };
 afterEach(() => { useSanctionsList(null); });
 
@@ -33,6 +37,20 @@ const UNREADABLE: [string, string][] = [
   ["a Latin word with Cyrillic look-alikes in it", "Zаrnоviа Heаvy Industriеs".replace("Industriеs", "Induѕtries")],
   ["look-alikes that read as other letters", "Aсme Рrecision"],
   ["an invisible character inside a word", "Zar\u200bnovia Heavy Industries"],
+  // Each of these looks like a listed name and read as another one, or as two words.
+  ["a whole word in Cyrillic look-alikes beside Latin words", "Igor Petrovich НАТКА"],
+  ["a look-alike word first", "СОСО Trading LLC"],
+  ["ordinary Cyrillic beside a Latin word", "Щукин Trading"],
+  ["a whole name of look-alikes", "НАТКА"],
+  ["a whole name of look-alikes but its legal form", "ООО «НАТКА»"],
+  ["a braille blank inside a word", "HAT\u2800KA"],
+  ["a private-use character inside a word", "H\uE000ATKA"],
+  ["a control character inside a word", "HAT\u0007KA"],
+  ["a character no Unicode version names", "HAT\u0378KA"],
+  ["a hair space inside a word", "HAT\u200AKA"],
+  ["a symbol in place of a letter", "H\u2206TKA"],
+  ["a sign in place of a letter", "HATK@"],
+  ["a trade mark sign", "Hatka™"],
   ["nothing left but marks", "--- ***"],
   ["nothing left after reading", "ъь"],
 ];
@@ -63,6 +81,20 @@ describe("a payee name the sanctions check cannot read", () => {
     expect(() => beginExecution(db, "P-0002", () => {}, NOW)).toThrow(/sanctions_hold: .*could not be compared/);
   });
 
+  // The two routes an outside reading showed on 24 Dec 2026: the eye reads a listed name, the check read another.
+  it.each([["a word in look-alikes", "Igor Petrovich НАТКА"], ["a name in look-alikes", "СОСО Trading LLC"], ["an invisible braille blank", "HAT\u2800KA"], ["a private-use character", "H\uE000ATKA"]])("%s: not approved by code, not begun on code's approval", (_, name) => {
+    useSanctionsList(LIST);
+    const db = world();
+    file(db, "P-0003", name);
+    expect(alone(db, "P-0003")).toMatchObject({ ok: false, code: "sanctions" });
+    expect(() => beginExecution(db, "P-0003", () => {}, NOW)).toThrow();
+    useSanctionsList(null);
+    file(db, "P-0004", name);
+    expect(alone(db, "P-0004")).toEqual({ ok: true });
+    useSanctionsList(LIST);
+    expect(() => beginExecution(db, "P-0004", () => {}, NOW)).toThrow(/sanctions_hold: .*could not be compared/);
+  });
+
   it("an agent's own payment to it is held too", () => {
     useSanctionsList(LIST);
     expect(sanctionsSpendRefusal(world(), { agent: "payer", ref: "S-1", payeeName: "Βιομηχανία", cents: 100 }, NOW)).toMatch(/^sanctions_hold: .*could not be compared/);
@@ -79,7 +111,8 @@ describe("a payee name the sanctions check cannot read", () => {
 });
 
 describe("ordinary European names stay clear", () => {
-  it.each(["Société Générale S.A.", "Groß & Söhne GmbH", "Łódź Spółka Sp. z o.o.", "Ørsted A/S", "Đorđević d.o.o.", "Işık Şirketi A.Ş.", "İstanbul Çelik", "Þór Æðelstan ehf", "Dvořák s.r.o.", "Ħal Għaxaq Ltd", "O’Brien's B.V.", "Müller-Lüdenscheidt", "Роснефтьгаз Щукин", "Київ Їжа", "Sámi Eŋgá", "Əliyev MMC", "7Seas (NL) B.V.", "Coöperatie 't Hofje U.A.", "Decomposé Cafe\u0301"])("%s", (name) => {
+  it.each(["Société Générale S.A.", "Groß & Söhne GmbH", "Łódź Spółka Sp. z o.o.", "Ørsted A/S", "Đorđević d.o.o.", "Işık Şirketi A.Ş.", "İstanbul Çelik", "Þór Æðelstan ehf", "Dvořák s.r.o.", "Ħal Għaxaq Ltd", "O’Brien's B.V.", "Müller-Lüdenscheidt", "Роснефтьгаз Щукин", "Київ Їжа", "Sámi Eŋgá", "Əliyev MMC", "7Seas (NL) B.V.", "Coöperatie 't Hofje U.A.", "Decomposé Cafe\u0301",
+    "ООО «Щукин и Ко»", "Ірина Шевченко", "АО Ромашка", "Smith, Jones & Co. (Holdings) Ltd", "“Alfa” – Beta/Gamma + Delta: No. 1", "Non\u00a0Breaking B.V.", "Jean\u2011Luc D‘Arc"])("%s", (name) => {
     useSanctionsList(LIST);
     expect(screenName(name, 0.88, NOW)).toMatchObject({ result: "clear", hits: [], unreadable: null });
   });

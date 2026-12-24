@@ -63,19 +63,35 @@ export function nameTokens(name: string): string[] {
   return kept.length ? kept : words;
 }
 
+/** Cyrillic letters this file reads whose capital or small form has the shape of a Latin letter. */
+const LOOKS_LATIN = /^[авеёгкмнорстухьії]+$/;
+/** The marks an ordinary company or person's name is written with. Anything else may stand for a letter, or for nothing. */
+const ORDINARY = /[\p{L}\p{M}\p{N} \u00a0&+'‘’`´ʹʻʼʾʿ.,:;\-‐‑–—/()"“”„«»]/u;
+
 /**
  * Why screening cannot read this name in full, in words, or null (an outside reading, 24 Dec 2026): what it cannot read
- * it cannot compare, so such a name is never clear (./screen.ts). A Latin word with a Cyrillic letter in it reads as
- * another name than the eye sees ("Aсme" as "asme"), and an invisible character splits a word in two.
+ * it cannot compare, so such a name is never clear (./screen.ts). Three ways a name reads as another than the eye sees:
+ *   - a character that is no letter, digit or ordinary mark, seen or unseen, splits a word in two;
+ *   - Latin and Cyrillic in one name: a word in Cyrillic look-alikes beside Latin words is transliterated ("СОСО Trading"
+ *     as "soso trading"). Any such mix is held, not only look-alikes: it is rare, and a person tells it apart at a glance;
+ *   - a name whose every word, legal forms aside, is look-alikes only: it may be either script. One word with a letter
+ *     only Cyrillic has shows the script, and the name reads as Cyrillic.
  */
 export function unreadableName(name: string): string | null {
-  if (/\p{Cf}/u.test(name)) return "it has an invisible character in it";
-  const words = name.normalize("NFKC").replace(APOSTROPHES, "").split(/[^\p{L}\p{M}\p{N}]+/u);
-  if (words.some((w) => /\p{Script=Latin}/u.test(w) && /\p{Script=Cyrillic}/u.test(w))) return "a word in it mixes Latin and Cyrillic letters that look alike";
+  const odd = [...name].find((ch) => !ORDINARY.test(ch));
+  if (odd && /[\p{C}\p{Z}\u2800]/u.test(odd)) return `it has an invisible or unknown character in it (${codePoint(odd)})`;
+  // Said by its code point only: these words go into records and screens.
+  if (odd) return `it has a sign in it that is no letter, digit or ordinary mark (${codePoint(odd)})`;
+  if (/\p{Script=Latin}/u.test(name) && /\p{Script=Cyrillic}/u.test(name)) return "it mixes Latin and Cyrillic letters, which can look alike";
   const read = latin(name).replace(APOSTROPHES, "");
   if (/(?![a-z0-9])[\p{L}\p{M}\p{N}]/u.test(read)) return "it has letters the check cannot read";
-  return /[a-z0-9]/.test(read) ? null : "it has no letters to compare";
+  if (!/[a-z0-9]/.test(read)) return "it has no letters to compare";
+  const words = name.normalize("NFKC").toLowerCase().replace(APOSTROPHES, "").split(/[^\p{L}]+/u).filter(Boolean);
+  const own = words.filter((w) => !LEGAL_FORMS.has(latin(w)));
+  return (own.length ? own : words).some((w) => !LOOKS_LATIN.test(w)) || !words.length ? null : "every letter in it is a Cyrillic one that looks like a Latin one";
 }
+
+const codePoint = (ch: string): string => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** A name in one comparable string: its tokens, in order, one space apart. */
 export function normaliseName(name: string): string {
