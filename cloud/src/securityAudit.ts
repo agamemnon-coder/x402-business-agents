@@ -18,7 +18,7 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "honeytokenIds"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
@@ -167,7 +167,10 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
     try { const body = await res.clone().json() as { error?: unknown; code?: unknown }; if (typeof body.error === "string") detail.reason = body.error; } catch { /* not JSON */ }
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
-  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail };
+  // An id of the reserved shape that the operator did plant (HONEYTOKEN_IDS) is told apart from a made-up one.
+  const planted = audit.honeytoken && (env.honeytokenIds ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? audit.honeytoken : null;
+  if (planted) detail.planted = true;
+  const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail, ...(planted ? { planted } : {}) };
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));

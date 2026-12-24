@@ -178,11 +178,40 @@ describe("what strangers together can write into the relay's log", () => {
     for (let i = 0; i < 400; i++) await r.fetch(req("/api/snapshot", { view: "not-the-link", ip: `10.${i >> 8}.${i & 255}.9` }));
     expect(rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_HOUR);
     expect(rows("log.suppressed").map((x) => JSON.parse(x.detail_json))).toEqual([{ of: "auth.failure", from: t0.toISOString() }]);
-    expect(rows("alarm.raised")).toHaveLength(1);
+    expect(rows("alarm.raised").map((x) => JSON.parse(x.detail_json).rule)).toEqual(["auth_failures", "log_suppressed"]);
     // The CFO's link without a session: refused, and written, from a network the flood came from too.
     const view = await viewKeyForWeek(TOKEN, t0);
     expect((await r.fetch(req("/api/policy", { method: "POST", view, body: {}, ip: "10.0.0.9" }))).status).toBe(401);
     expect(rows("auth.failure").at(-1)).toMatchObject({ route: "POST /api/policy", ip: "10.0.0.0/24" });
     expect(rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_HOUR + 1);
+  });
+
+  it("slowly used up, they still raise an alarm, and a network not seen that day still gets its row", async () => {
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    let now = new Date("2026-11-05T00:00:30Z");
+    const { r, rows } = relay({ now: () => now });
+    const knock = (net: number) => r.fetch(req("/api/snapshot", { view: "not-the-link", ip: `10.0.${net}.9` }));
+    for (let i = 0; i < 480; i++, now = new Date(now.getTime() + 60_000)) await knock(i % 48);
+    expect(new Set(rows("alarm.raised").map((x) => JSON.parse(x.detail_json).rule))).toEqual(new Set(["log_suppressed"]));
+    await knock(99);
+    expect(rows("auth.failure").at(-1)).toMatchObject({ ip: "10.0.99.0/24" });
+  });
+
+  it("a day is told and old counters go without any runner's sync", async () => {
+    for (const m of ["log", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation(() => {});
+    let now = new Date("2026-11-05T10:00:00Z");
+    const { r, db, rows } = relay({ now: () => now });
+    for (let day = 0; day < 4; day++, now = new Date(now.getTime() + 86_400_000)) for (let i = 0; i < 100; i++) await r.fetch(req("/api/snapshot", { view: "not-the-link", ip: `10.0.${i}.9` }));
+    const told = rows("log.suppressed").map((x) => JSON.parse(x.detail_json) as { day?: string; suppressed?: number }).filter((d) => d.suppressed);
+    expect(told).toEqual(["2026-11-05", "2026-11-06", "2026-11-07"].map((day) => ({ of: "auth.failure", day, suppressed: 100 - STRANGER_ROWS_PER_HOUR })));
+    expect((db.prepare("SELECT MIN(win) AS w FROM sec_counts").get() as { w: number }).w).toBeGreaterThanOrEqual(Date.parse("2026-11-06T00:00:00Z") / 1000);
+  });
+
+  it("keeps an address the relay does not have as one fixed word, whatever its length", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { r, rows } = relay();
+    await r.fetch(req(`/api/${"x".repeat(5_000)}`, { view: "not-the-link" }));
+    await r.fetch(req("/api/tickets/abc", { view: "not-the-link" }));
+    expect(rows("auth.failure").map((x) => x.route)).toEqual(["GET /api/{unknown}", "GET /api/tickets/{id}"]);
   });
 });

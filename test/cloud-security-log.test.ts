@@ -10,6 +10,12 @@ import { cleanDetail, truncatedIp, alarmRules, STRANGER_KINDS, STRANGER_NETWORK_
 import { readFileSync } from "node:fs";
 import { pruneSecurityLog, readSecurityLog, recordSecurityEvent, SECURITY_LOG_SCHEMA } from "../cloud/src/securityLog.js";
 import { purgeExpired } from "../cloud/src/privacy.js";
+import { DEMO_API_KEY } from "../cloud/src/auth.js";
+import { tenantEvents } from "../cloud/src/guard.js";
+import { runtimeSignals } from "../cloud/src/securitySignals.js";
+import { TenantDb } from "../cloud/src/tenant.js";
+import { runDetectors } from "../src/guard/detectors.js";
+import { signalSeverity } from "../src/sentinel/runtime.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 type Row = { seq: number; at: string; kind: string; tenant_id: string | null; actor: string | null; ip: string; route: string | null; status: number | null; detail_json: string };
@@ -224,20 +230,23 @@ describe("what strangers together can write (rows that stay a year)", () => {
   it("a day of it stops at the day's cap, and the daily job says how many were left out, once", { timeout: 30_000 }, async () => {
     midnight();
     let sent = 0;
-    for (let h = 0; h < 24; h++, later(3_600_000)) for (let i = 0; i < 100; i++, sent++) await event({}, i);
+    for (let h = 0; h < 24; h++, later(3_600_000)) for (let i = 0; i < 100; i++, sent++) await event({}, h * 100 + i);
     expect(await rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_DAY);
     later(3 * 3_600_000);
     await purgeExpired(c.env.sql, c.env.blobs, c.clock.now);
     await pruneSecurityLog(c.env.sql, c.clock.now);
     await pruneSecurityLog(c.env.sql, c.clock.now);
     const told = (await rows("log.suppressed")).map((r) => JSON.parse(r.detail_json) as Record<string, unknown>).filter((d) => "suppressed" in d);
-    expect(told).toEqual([{ of: "auth.failure", by: "strangers", day: "2026-12-24", suppressed: sent - STRANGER_ROWS_PER_DAY }]);
+    expect(told).toEqual([{ of: "auth.failure", by: "strangers", day: "2026-12-24", suppressed: sent - STRANGER_ROWS_PER_DAY, first: expect.stringContaining("10.0.60.0/24 GET /v1/me; ") as string }]);
     await event({});
     expect(await rows("auth.failure")).toHaveLength(STRANGER_ROWS_PER_DAY + 1);
   });
 
   it("a flood never drops a signed-in company's own rows, from the same network or another", async () => {
+    const b = await c.tenant("bravo");
     for (const kind of STRANGER_KINDS) for (let i = 0; i < 100; i++) await event({ kind }, i);
+    // More than a minute's rows from the company's own network, by strangers and by another company's person.
+    for (const kind of STRANGER_KINDS) for (let i = 0; i < 40; i++) { await event({ kind }); await event({ kind, tenant: b.id, actor: b.owner }); }
     const before = (await rows()).length;
     for (const kind of STRANGER_KINDS) await event({ kind, tenant: t.id, actor: t.owner, status: 403 });
     const own = (await rows()).slice(before);
@@ -280,5 +289,96 @@ describe("what strangers together can write (rows that stay a year)", () => {
     expect((await rows("data.access")).at(-1)).toMatchObject({ tenant_id: t.id });
     const log = await readSecurityLog(c.env.sql, { kind: "log.suppressed" }, c.clock.now);
     expect(log.items).toMatchObject([{ tenant_id: null, detail: { of: "data.access", by: "test companies" } }]);
+  });
+
+  /** The shared rows of a kind used up without any ten minutes reaching the auth_failures alarm. */
+  const useUp = async (x: Parameters<typeof event>[0], hours = 8) => { for (let i = 0; i < hours * 60; i++, later(60_000)) await event(x, i % 4); };
+  const alarms = async () => (await rows("alarm.raised")).map((r) => JSON.parse(r.detail_json) as Record<string, unknown>);
+
+  it("a full log never blinds Sentinel Guard: a burst on a company's own passkey is still a critical finding", { timeout: 60_000 }, async () => {
+    midnight();
+    await useUp({ kind: "passkey.failure", tenant: t.id });
+    later(2 * 3_600_000);
+    const credential = t.ownerPasskey.credential_id.slice(0, 12);
+    for (let i = 0; i < 30; i++, later(10_000)) await event({ kind: "passkey.failure", tenant: t.id, detail: { credential_id: credential } }, 9);
+    const found = runDetectors(await tenantEvents(c.env.sql, t.id, c.clock.now), c.clock.now).filter((f) => f.kind === "signature-burst");
+    expect(found.map((f) => [f.subject.credential ?? null, f.severity]).sort()).toEqual([[credential, "critical"], [null, "critical"]].sort());
+    // Another company's events hold none of it, and a passkey that is not the company's makes no counter of its own.
+    const b = await c.tenant("bravo");
+    expect((await tenantEvents(c.env.sql, b.id, c.clock.now)).filter((e) => e.kind === "passkey.failure")).toEqual([]);
+    for (let i = 0; i < 20; i++) await event({ kind: "passkey.failure", tenant: t.id, detail: { credential_id: `made-up-${1000 + i}` } }, 9);
+    expect(JSON.stringify(await c.env.sql.all("SELECT bucket FROM rate_hits WHERE bucket LIKE 'seclog-missed%'"))).not.toContain("made-up");
+  });
+
+  it("shared rows used up slowly still raise an alarm, and a network not seen that day still gets its row", { timeout: 60_000 }, async () => {
+    midnight();
+    await useUp({});
+    expect(new Set((await alarms()).map((a) => a.rule))).toEqual(new Set(["log_suppressed"]));
+    expect((await alarms())[0]).toMatchObject({ of: "auth.failure", by: "strangers" });
+    later(2 * 3_600_000);
+    const before = (await alarms()).length;
+    await event({ detail: { key_id: "kREVOKED00000", reason: "this API key was revoked" } }, 77);
+    expect((await rows("auth.failure")).at(-1)).toMatchObject({ ip: "10.0.77.0/24" });
+    expect((await rows("auth.failure")).at(-1)!.detail_json).toContain("kREVOKED00000");
+    expect(await alarms()).toHaveLength(before + 1);
+    // What gets no row is named in the day's count.
+    await event({ detail: { key_id: "kREVOKED00001" } }, 77);
+    later(24 * 3_600_000);
+    await pruneSecurityLog(c.env.sql, c.clock.now);
+    expect(JSON.parse((await rows("log.suppressed")).at(-1)!.detail_json).first).toContain("10.0.77.0/24 GET /v1/me kREVOKED00001");
+  });
+
+  it("a planted honeytoken has rows and an alarm of its own, whatever made-up ones did", async () => {
+    const planted = "kHONEYplanted";
+    const id = planted.slice(0, 13), key = (k: string) => `pck_${k}_${"A".repeat(43)}`;
+    c.env.honeytokenIds = `kHONEY0000000, ${id}`;
+    c.env.rate = { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 };
+    for (let i = 0; i < 80; i++) await c.req("GET", "/v1/me", { key: key(`kHONEY${1_000_000 + i}`), headers: from(`10.0.${i}.9`) });
+    expect((await rows("honeytoken.used"))).toHaveLength(STRANGER_ROWS_PER_HOUR);
+    expect((await c.req("GET", "/v1/me", { key: key(id), headers: from("10.0.1.9") })).status).toBe(401);
+    expect(JSON.parse((await rows("honeytoken.used")).at(-1)!.detail_json)).toMatchObject({ honeytoken_id: id, planted: true });
+    expect((await alarms()).filter((a) => a.rule === "honeytoken").map((a) => [a.honeytoken_id, a.planted])).toEqual([["kHONEY1000000", undefined], [id, "yes"]]);
+  });
+
+  it("the company's own signals count what got no row: the severity is the attack's, not the cap's", async () => {
+    for (let i = 0; i < 300; i++, later(10_000)) await event({ kind: "passkey.failure", tenant: t.id }, i % 30);
+    const signals = async (hours: number) => (await runtimeSignals(c.env.sql, new TenantDb(c.env.sql, t.id), t.id, c.clock.now, hours)).signals.failed_passkey_attempts;
+    const s = await signals(24);
+    expect(s.count).toBe(300);
+    expect(signalSeverity("failed_passkey_attempts", s)).toBe("high");
+    expect(c.clock.now.getTime() - Date.parse(s.last_at!)).toBeLessThan(90_000);
+    // Once the daily job has told it and the counters are gone, the week still counts it, once.
+    for (let d = 0; d < 2; d++) { later(24 * 3_600_000); await purgeExpired(c.env.sql, c.env.blobs, c.clock.now); await pruneSecurityLog(c.env.sql, c.clock.now); }
+    expect((await signals(24 * 7)).count).toBe(300);
+    expect((await signals(24)).count).toBe(0);
+  });
+
+  it("guests, the demo company's public key and its reads share one cap, and hide nothing of a real company", { timeout: 60_000 }, async () => {
+    c.env.rate = { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 };
+    for (let i = 0; i < 90; i++) {
+      const headers = from(`10.0.${i}.9`);
+      expect((await c.req("POST", "/v1/auth/guest", { headers })).status).toBe(200);
+      expect((await c.req("GET", "/v1/payments", { key: DEMO_API_KEY, headers })).status).toBe(200);
+    }
+    expect(await rows("auth.success")).toHaveLength(STRANGER_ROWS_PER_HOUR);
+    expect(await rows("data.access")).toHaveLength(STRANGER_ROWS_PER_HOUR);
+    expect((await rows("log.suppressed")).map((r) => JSON.parse(r.detail_json).by)).toEqual(["demo visitors", "demo visitors"]);
+    expect(await alarms()).toEqual([]);
+    expect((await c.req("GET", "/v1/payments", { key: t.key, headers: from("10.0.1.9") })).status).toBe(200);
+    expect((await rows("data.access")).at(-1)).toMatchObject({ tenant_id: t.id });
+  });
+
+  it("the count of what was left out survives a missed job and a database that fails halfway: told once", async () => {
+    for (let i = 0; i < 200; i++) await event({}, i);
+    later(2 * 24 * 3_600_000);
+    await purgeExpired(c.env.sql, c.env.blobs, c.clock.now);
+    const told = async () => (await rows("log.suppressed")).map((r) => JSON.parse(r.detail_json) as { suppressed?: number }).filter((d) => d.suppressed);
+    await c.env.sql.run("CREATE TRIGGER failing BEFORE INSERT ON security_log BEGIN SELECT RAISE(ABORT, 'D1 timeout'); END");
+    await pruneSecurityLog(c.env.sql, c.clock.now);
+    await c.env.sql.run("DROP TRIGGER failing");
+    expect(await told()).toEqual([]);
+    await pruneSecurityLog(c.env.sql, c.clock.now);
+    await pruneSecurityLog(c.env.sql, c.clock.now);
+    expect(await told()).toMatchObject([{ of: "auth.failure", suppressed: 200 - STRANGER_ROWS_PER_HOUR }]);
   });
 });

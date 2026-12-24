@@ -33,7 +33,7 @@ import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
-import { recordSecurityEvent } from "./securityLog.js";
+import { missedEvents, recordSecurityEvent } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -43,6 +43,8 @@ export const GUARD_WINDOW_HOURS = 24;
 /** Companies read per pass at most, the most recently active first. */
 export const GUARD_TENANTS_MAX = 200;
 export const GUARD_ROWS_MAX = 2000;
+/** Of one minute's counted events of one kind and passkey, how many a detector is given: the most any burst threshold asks (src/guard/detectors.ts). */
+export const GUARD_MISSED_PER_COUNT = 25;
 
 /** The guard's tables: every row carries its company's id, and every statement below names it. */
 export const GUARD_SCHEMA = [
@@ -81,6 +83,14 @@ export async function tenantEvents(sql: Sql, tenantId: string, now: Date, hours 
   try {
     for (const r of await sql.all<{ seq: number; at: string; kind: string; detail_json: string }>("SELECT seq, at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? ORDER BY seq DESC LIMIT ?", [tenantId, since, GUARD_ROWS_MAX])) {
       const e = securityLogEvent(tenantId, r); if (e) out.push(e);
+    }
+    // Those past the log's cap on strangers, from their counters: a full log never blinds a detector (./securityLog.ts).
+    let left = GUARD_ROWS_MAX;
+    for (const m of await missedEvents(sql, tenantId, since)) {
+      for (let i = 0; i < Math.min(m.n, GUARD_MISSED_PER_COUNT) && left > 0; i++, left--) {
+        const e = securityLogEvent(tenantId, { seq: 0, at: m.at, kind: m.kind, detail_json: JSON.stringify({ credential_id: m.credential }) });
+        if (e) out.push({ ...e, id: `seclog-missed:${Date.parse(m.at) / 60_000}:${m.kind}:${m.credential ?? "none"}:${i}` });
+      }
     }
   } catch { /* no security log yet */ }
   for (const r of await db.select<{ id: string; at: string; kind: string; detail_json: string }>("security_events", { at: { op: ">=", v: since } }, { order: ["at"], desc: true, limit: GUARD_ROWS_MAX })) {
