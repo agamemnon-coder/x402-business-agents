@@ -54,6 +54,7 @@ import { documentText } from "./docText.js";
 import { looksLikeXml } from "./peppol.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
+import { metaObject } from "../lib/metaObject.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanRefusal, type ScanResult } from "./scan.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
@@ -216,7 +217,8 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
 
 /**
  * `resumeUnread`: a document filed but never read (its process stopped between filing it and storing its invoice) is
- * read now instead of being called a duplicate (the autopilot, src/ap/autopilot.ts). One document never gets two
+ * read now instead of being called a duplicate (the autopilot, src/ap/autopilot.ts; what comes from a connected folder or
+ * mailbox, each PDF of a mail too). What was kept with it stays, and what is new is added (keepWith). One document never gets two
  * invoices: ap_invoices.doc_sha256 is unique.
  * `readAgain`: a document whose invoice is notReadYet is read once more (the cloud engine's alarm, src/engine/host.ts
  * readAgain), after so many tries, so many of them out of time. It goes through everything here as a new one does and keeps its number. It counts as received now: a copy
@@ -226,6 +228,15 @@ export const MAX_EMAIL_ATTACHMENTS = 20;
  * it still cannot be read, the invoice stays as it is.
  */
 export interface IngestOptions { resumeUnread?: boolean; readAgain?: { tries: number; timedOut: number; person?: true } }
+
+/**
+ * A document whose reading stopped, brought again: its record gets what it did not have (the folder it came from), and
+ * loses nothing. One that cannot be read is left as it is, since that holds the bill (src/policy/fetchedBill.ts).
+ */
+function keepWith(db: DB, sha: string, more: Record<string, string> | undefined): void {
+  const kept = metaObject((db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { meta_json: string | null }).meta_json);
+  if (kept && more) db.prepare("UPDATE ap_documents SET meta_json = ? WHERE sha256 = ?").run(JSON.stringify({ ...more, ...kept }), sha);
+}
 
 /** Whether an invoice is a document nobody could read and nobody typed: what a person may have read again, or type. */
 export const unreadYet = (db: DB, inv: ApInvoiceRow | null): boolean => inv?.status === "needs_review" && inv.doc_kind === "unread" && !inv.proposal_id && !correctionOf(db, inv.id);
@@ -241,7 +252,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   if (isEml(doc)) {
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
     if (depth > 0) throw new Error(`${doc.filename} is an e-mail inside an e-mail; it is not opened (forward its PDF instead); nothing was filed`);
-    return { kind: "email", results: await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source) };
+    return { kind: "email", results: await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, opts.resumeUnread ? { resumeUnread: true } : {}) };
   }
   // A Peppol UBL invoice or credit note (src/ap/peppol.ts): read strictly from its XML, its business rules checked; one
   // that cannot be read as UBL is refused before anything is filed.
@@ -357,11 +368,14 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail ?? ""]) }), text.length, now.toISOString());
   } else {
+    if (opts.resumeUnread) keepWith(db, sha, meta);
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
     if (code) keepCollects(db, sha, { from: "einvoice", says: code });
     notePrinted(db, sha, [text, doc.mail ?? ""]);
   }
+  const wasSent = known && opts.resumeUnread ? metaObject((db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(sha) as { meta_json: string | null }).meta_json)?.sender_auth : undefined;
+  const heldSender = typeof wasSent === "string" ? wasSent : undefined;
   // On record as this mail's notice, so the same mail read again is not a new one (src/policy/debitHold.ts).
   for (const c of told) noteCollects(db, sha, c, message, now);
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
@@ -410,7 +424,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     const findings = c ? codeFindings(c).map((f): Finding => (notRead && f.code === "no_text" ? { ...f, not_read: notRead } : f)) : [...notAnInvoice(cls.kind).findings];
     if (aiHold && readFully) findings.push(aiHoldFinding(aiHold));
     if (scan && readFully) findings.push(scanFinding(scan));
-    const sent = senderFinding(meta?.sender_auth);
+    // Read after a stop: what was kept about its sender the first time holds too.
+    const sent = senderFinding(meta?.sender_auth) ?? senderFinding(heldSender);
     if (sent) findings.push(sent);
     const unseen = hiddenFinding(hidden);
     if (unseen) findings.push(unseen);
@@ -583,13 +598,14 @@ async function endedHolds(db: DB, deps: Pick<InboxDeps, "now" | "sink"> & { read
 }
 
 /** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
-export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions } = {}): Promise<IngestResult[]> {
+export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; resumeUnread?: boolean } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
   const auth = meta.sender_auth !== undefined ? { mail_auth: meta.sender_auth } : mailAuthRecord(raw, opts.mailAuth ?? mailAuthOptions());
   const results: IngestResult[] = [];
+  let stopped: unknown = null;
   const taken = mail.attachments.slice(0, MAX_EMAIL_ATTACHMENTS);
   // The audit rows (which go to Purser Cloud) name the sender by the domain only; the document's own record keeps the
   // whole sender, on the runner (ap_documents.meta_json). Nothing reads the sender back from the audit.
@@ -605,13 +621,17 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       results.push(await ingestDocument(db, deps, {
         bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: `${mail.from}\n\n${mail.subject}\n\n${mail.text}`, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
-      }, 1));
+      }, 1, opts.resumeUnread ? { resumeUnread: true } : {}));
     } catch (e) {
       // The place it is kept in has no key now (22 Dec 2026): not a refusal of the attachment, the whole e-mail is taken again later.
       if (e instanceof DocUnopenable) throw e;
+      // Whoever brings this mail again until all of it is in (a connected mailbox): one that was filed and whose reading
+      // stopped is no refusal. The others go first; then the mail is taken again, and only what is not read yet is read.
+      if (opts.resumeUnread && !(e as Error).message.includes("nothing was filed")) { stopped ??= e; continue; }
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
     }
   }
+  if (stopped) throw stopped;
   if (results.length === 0) audit(db, "system", "ap.email_without_pdf", null, { from: sender, subject: mail.subject.slice(0, 200) });
   return results;
 }

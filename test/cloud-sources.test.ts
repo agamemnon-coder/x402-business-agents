@@ -7,6 +7,7 @@ import { lookIntoSources, LOOK, safeName, SENDER_WORDS, subjectOf } from "../clo
 import { granted, sourcesOf, SOURCES, type SourcesEnv } from "../cloud/src/sources/providers.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { eicarForTests } from "../src/lib/fileScan.js";
+import { chaos } from "../src/policy/saga.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeProviders, type FakeFile, type P } from "./fakes/billSources.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -440,7 +441,7 @@ describe("sign-in ends, limits, leaving", () => {
   it("disconnected while a file is under way: it is not filed; the tokens are gone at once and ended at the provider", async () => {
     await connect(A, "dropbox");
     f.files.dropbox = [await file("dropbox", 1), await file("dropbox", 2)];
-    f.before.push(async (u) => { if (u.pathname.endsWith("/download")) { f.before.length = 0; expect((await as(A, "DELETE", "/v1/sources/dropbox")).json).toMatchObject({ disconnected: true, revoked_at_provider: true, note: null }); f.live.add([...f.live][0] ?? "x"); } return null; });
+    f.before.push(async (u) => { if (u.pathname.endsWith("/download")) { f.before.length = 0; expect((await as(A, "DELETE", "/v1/sources/dropbox")).json).toEqual({ disconnected: true, note: expect.stringContaining("Dropbox account") as string }); f.live.add([...f.live][0] ?? "x"); } return null; });
     expect(await look()).toMatchObject({ taken: 0 });
     expect(await row(A, "dropbox")).toBeNull();
     expect(await invoices(A)).toHaveLength(0);
@@ -562,6 +563,57 @@ describe("one bad file stops nothing", () => {
 });
 
 describe("an outage loses no bill", () => {
+  /** The engine stops right after a document is filed and before it is read: once, or as often as said. */
+  const stops = (times: number, skip = 0) => { chaos.at = (point) => { if (point === "ap.ingest:filed" && skip-- <= 0 && times-- > 0) throw new Error("the engine stopped"); }; };
+  afterEach(() => { chaos.at = null; });
+  const origin = async () => JSON.stringify((await invoices(A)).map((x) => (x as { origin?: { via: string } }).origin?.via));
+
+  it("the engine stopped between filing a document and reading it: the next look reads it, once, still from the folder", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1)];
+    stops(2);
+    for (let i = 0; i < 2; i++) { expect(await look()).toMatchObject({ taken: 0 }); expect(await rows(A)).toMatchObject([{ state: "taking" }]); expect(await invoices(A)).toHaveLength(0); later(11); }
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await rows(A)).toMatchObject([{ state: "filed", invoice_id: (await invoices(A))[0]!.id }]);
+    expect(await invoices(A)).toHaveLength(1);
+    expect(await origin()).toBe('["gdrive"]');
+    later(11); expect(await look()).toMatchObject({ taken: 0 });
+    expect(await invoices(A)).toHaveLength(1);
+  });
+
+  it("the same for a mail: the bill whose reading stopped is read, the one already filed is not filed twice", async () => {
+    await connect(A, "gmail");
+    const two = mail(await bill(1)).toString().replace("--b1--", ["--b1", 'Content-Type: application/pdf; name="second.pdf"', "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="second.pdf"', "", Buffer.from(await bill(2)).toString("base64").replace(/(.{76})/g, "$1\r\n"), "--b1--"].join("\r\n"));
+    f.files.gmail = [await file("gmail", 1, { bytes: Buffer.from(two) })];
+    stops(1, 1);
+    expect(await look()).toMatchObject({ taken: 0 });
+    expect(await invoices(A)).toHaveLength(1);
+    expect(await rows(A)).toMatchObject([{ state: "taking", misses: 1 }]);
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await invoices(A)).toHaveLength(2);
+    expect(await origin()).toBe('["gmail","gmail"]');
+    expect(await rows(A)).toMatchObject([{ state: "filed", note: null }]);
+    for (const x of await invoices(A)) expect(x.findings!.map((y) => y.code)).toContain("sender_unverified");
+  });
+
+  it("a mail that was filed before the Worker went away names its invoice, and is no mail without one", async () => {
+    await connect(A, "gmail");
+    f.files.gmail = [await file("gmail", 1)];
+    await look({ engine: engineWith(async (r, d) => { await r.upload(d); throw new Error("the Worker went away"); }) });
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1, refused: 0 });
+    expect(await rows(A)).toMatchObject([{ state: "filed", invoice_id: (await invoices(A))[0]!.id }]);
+    expect(await invoices(A)).toHaveLength(1);
+  });
+
+  it("an engine that knows the file and has no invoice for it: never closed as filed", async () => {
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 1)];
+    expect(await look({ engine: engineWith(async () => ({ kind: "duplicate_document", sha256: "a".repeat(64), invoice: null })) })).toMatchObject({ taken: 0 });
+    expect(await rows(A)).toMatchObject([{ state: "taking", misses: 1 }]);
+  });
+
   it("423, 408, 409 and 5xx count as no try of the file: hours later it comes in", async () => {
     await connect(A, "gdrive");
     f.files.gdrive = [await file("gdrive", 1)];
@@ -617,6 +669,35 @@ describe("an outage loses no bill", () => {
     } finally { cap.files = was; }
   });
 
+  it("so many bytes and so many refused names a day, too: what is over waits for the next", async () => {
+    await connect(A, "gdrive"); await connect(A, "dropbox");
+    c.clock.now = new Date(`${c.clock.now.toISOString().slice(0, 10)}T10:00:00Z`);
+    A.session = await freshSession(A);
+    expect(LOOK.perDay).toEqual({ files: 500, bytes: 500 * 1024 * 1024, unread: 2000 });
+    const cap = LOOK.perDay as { bytes: number; unread: number }, was = { ...cap };
+    f.files.gdrive = [await file("gdrive", 1), await file("gdrive", 2)];
+    f.files.dropbox = [1, 2].map((n) => ({ id: `id:doc${n}`, name: `notes-${n}.docx`, bytes: Buffer.from("x") }));
+    cap.bytes = 10; cap.unread = 1;
+    try {
+      expect(await look()).toMatchObject({ taken: 1, refused: 1 });
+      for (const p of ["gdrive", "dropbox"] as const) expect(await row(A, p)).toMatchObject({ problem: "daily" });
+      later(61);
+      expect(await look()).toMatchObject({ taken: 0, refused: 0 });
+      expect(f.contentCalls()).toHaveLength(1);
+      expect((await rows(A)).filter((r) => r.state === "taking").map((r) => r.attempts)).toEqual([0, 0]);
+      later(24 * 60);
+      expect(await look()).toMatchObject({ taken: 1, refused: 1 });
+    } finally { Object.assign(cap, was); }
+  });
+
+  it("a name far too long is cut, and does not take the page with it", async () => {
+    await connect(A, "gdrive"); await connect(A, "onedrive"); await connect(A, "dropbox"); await connect(A, "outlook");
+    const long = `${"x".repeat(9000)}.docx`;
+    for (const [i, p] of (["gdrive", "onedrive", "dropbox"] as const).entries()) f.files[p] = [{ id: FILE_ID[p](90), name: long, bytes: Buffer.from("x") }, await file(p, i + 1)];
+    f.files.outlook = [{ ...(await file("outlook", 9)), name: long }];
+    expect(await look()).toMatchObject({ taken: 4, failed: 0 });
+  });
+
   it("OneDrive working out a file's hash later does not make a file left alone new", async () => {
     f.files.onedrive = [await file("onedrive", 1, { hashed: false })];
     await connect(A, "onedrive");
@@ -631,30 +712,68 @@ describe("an outage loses no bill", () => {
 describe("whose access ends at the provider", () => {
   const off = async (t: TestTenant, p: P) => (await as(t, "DELETE", `/v1/sources/${p}`)).json;
 
-  it("the same Google account in two companies, and for Drive and Gmail: only the last one out ends it, and neither learns of the other", async () => {
-    f.account = "one";
+  it("the same Google account in two companies, and for Drive and Gmail: only the last one out ends it, and each answer is word for word the same", async () => {
     await connect(A, "gdrive"); await connect(B, "gdrive"); await connect(B, "gmail");
     // Gmail's address and Drive's name one account ("One@" and "one@").
-    const said = await off(A, "gdrive");
-    expect(said).toMatchObject({ disconnected: true, revoked_at_provider: false });
-    expect(JSON.stringify(said)).not.toMatch(/beta|another company|other compan/i);
-    expect(await off(B, "gdrive")).toMatchObject({ revoked_at_provider: false });
+    const said = [await off(A, "gdrive"), await off(B, "gdrive")];
     expect(f.revoked).toHaveLength(0);
-    expect(await off(B, "gmail")).toMatchObject({ revoked_at_provider: true });
+    said.push(await off(B, "gmail"));
     expect(f.revoked).toHaveLength(1);
+    for (const x of said) expect(x).toEqual({ disconnected: true, note: "Purser holds no access any more. Also remove Purser from the apps in your Google account." });
   });
 
   it("another person's account is no reason to keep it; an account that cannot be told is", async () => {
     await connect(B, "gdrive");
     f.account = "two";
     await connect(A, "gdrive");
-    expect(await off(A, "gdrive")).toMatchObject({ revoked_at_provider: true });
+    await off(A, "gdrive");
+    expect(f.revoked).toHaveLength(1);
     f.noEmail = true;
     await connect(A, "gdrive");
-    expect(await off(A, "gdrive")).toMatchObject({ revoked_at_provider: false });
+    await off(A, "gdrive");
+    expect(f.revoked).toHaveLength(1);
     f.noEmail = false;
     // Neither key nor account can be read from a row.
     for (const r of await c.env.sql.all<{ account_key: string }>("SELECT account_key FROM bill_sources")) expect(r.account_key).toMatch(/^[0-9a-f]{12}:[\w-]{43}$/);
+  });
+
+  it("a row without the account's hash, or with one made with an older key, keeps the others' grants only until its token is renewed", async () => {
+    for (const old of [null, `${"0".repeat(12)}:${"A".repeat(43)}`]) {
+      f.account = "one"; await connect(B, "gdrive");
+      await c.env.sql.run("UPDATE bill_sources SET account_key = ? WHERE tenant_id = ?", [old, B.id]);
+      f.account = "two"; await connect(A, "gdrive");
+      const n = f.revoked.length;
+      await off(A, "gdrive");
+      expect(f.revoked).toHaveLength(n);
+      f.account = "one"; f.live.clear(); later(6); await look();
+      expect((await row(B, "gdrive"))!.account_key).toMatch(/^(?!0{12})[0-9a-f]{12}:/);
+      f.account = "two"; await connect(A, "gdrive"); await off(A, "gdrive");
+      expect(f.revoked).toHaveLength(n + 1);
+    }
+  });
+
+  for (const [how, gone] of [
+    ["deactivated", (id: string) => c.env.sql.run("INSERT OR REPLACE INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, updated_at) VALUES (?, ?, '2026-12-24', 'x', '2026-12-24')", [A.id, id])],
+    ["given another role", (id: string) => c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [id])],
+    ["erased", (id: string) => c.env.sql.run("UPDATE users SET erased_at = '2026-12-24' WHERE id = ?", [id])],
+    ["in a company that closed", () => c.env.sql.run("UPDATE tenants SET closed_at = '2026-12-24' WHERE id = ?", [A.id])],
+  ] as const) it(`${how} while the provider still answers the sign-in: nothing is connected, and the new grant ends`, async () => {
+    const { finishSource } = await import("../cloud/src/sources/store.js");
+    const back = await begin(A, "gdrive");
+    f.before.push(async (u) => { if (u.pathname.endsWith("/about")) { f.before.length = 0; await gone(A.owner); } return null; });
+    await expect(finishSource(c.env.sql, A.id, A.owner, "gdrive", c.env.sources!, back, c.clock.now)).rejects.toMatchObject({ code: "not_owner" });
+    expect(await row(A, "gdrive")).toBeNull();
+    expect(f.revoked).toHaveLength(1);
+  });
+
+  it("a sign-in that comes too late leaves a connection that was stopped as it is", async () => {
+    await connect(A, "gdrive");
+    const { finishSource } = await import("../cloud/src/sources/store.js");
+    const back = await begin(A, "gdrive");
+    await c.env.sql.run("UPDATE bill_sources SET status = 'again', access_sealed = NULL, refresh_sealed = NULL", []);
+    await c.env.sql.run("UPDATE users SET role = 'viewer' WHERE id = ?", [A.owner]);
+    await expect(finishSource(c.env.sql, A.id, A.owner, "gdrive", c.env.sources!, back, c.clock.now)).rejects.toMatchObject({ code: "not_owner" });
+    expect(await row(A, "gdrive")).toMatchObject({ status: "again", refresh_sealed: null });
   });
 
   it("a second sign-in without the read box ticked does not end the connection that stands", async () => {
@@ -716,16 +835,6 @@ describe("a bill from a folder is never paid alone", () => {
     const inv = (await invoices(A)).find((x) => x.id === id);
     expect(JSON.stringify(inv)).toContain('"origin":{"via":"dropbox","name":"Dropbox","folder":"Bills"}');
   });
-});
-
-it("the cron looks after the freeze check, and the Worker is off without its settings", () => {
-  const w = readFileSync("cloud/src/worker.ts", "utf8");
-  expect(w).toContain("if (!frozen) { await drip(); await sources(); } return; }");
-  // On the daily one it comes after every other job, the sweep of deleted files included, and never during a freeze.
-  const daily = w.slice(w.indexOf("if (!frozen) { await drip(); await sources(); } return; }"));
-  expect(daily.lastIndexOf("await sources();")).toBeGreaterThan(daily.indexOf('"blob_sweep_failed"'));
-  expect(daily.indexOf('"daily_jobs_frozen"')).toBeGreaterThan(0);
-  expect(daily.lastIndexOf("await sources();")).toBeGreaterThan(daily.indexOf('"daily_jobs_frozen"'));
 });
 
 describe("the console's card", () => {

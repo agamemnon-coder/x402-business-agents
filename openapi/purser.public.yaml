@@ -11130,7 +11130,7 @@ paths:
       operationId: disconnectBillSource
       tags:
         - Company
-      summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too, unless the same account still serves another connection; then the note says how to end it there. The bills already taken in stay. Every owner is told."
+      summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access where they can be, and the note, always the same, says how to remove Purser there yourself. The bills already taken in stay. Every owner is told."
       parameters:
         - name: provider
           in: path

@@ -112,13 +112,13 @@ export function sourcesRoutes<C extends SourcesCtx>(kit: SourcesKit<C>): Sources
       await tell(c, "source.file_again", { source: SOURCES[p].name });
       return json(200, { again: true });
     }) },
-    { method: "DELETE", path: "/v1/sources/{provider}", summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too, unless the same account still serves another connection; then the note says how to end it there. The bills already taken in stay. Every owner is told.", need: "admin", run: run(async (c) => {
+    { method: "DELETE", path: "/v1/sources/{provider}", summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access where they can be, and the note, always the same, says how to remove Purser there yourself. The bills already taken in stay. Every owner is told.", need: "admin", run: run(async (c) => {
       const p = providerOf(c);
       owner(c);
       const done = await disconnectSource(c.env.sql, c.caller!.tenantId, p, c.env.sources, c.now);
       if (done.disconnected) await tell(c, "source.disconnected", { source: SOURCES[p].name });
       const name = SOURCES[p].app === "microsoft" ? "Microsoft" : SOURCES[p].app === "google" ? "Google" : "Dropbox";
-      return json(200, { ...done, note: done.disconnected && !done.revoked_at_provider ? `Purser holds no access any more. Also remove Purser from the apps in your ${name} account.` : null });
+      return json(200, { ...done, note: done.disconnected ? `Purser holds no access any more. Also remove Purser from the apps in your ${name} account.` : null });
     }) },
   ];
 }

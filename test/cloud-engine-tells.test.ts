@@ -352,6 +352,23 @@ describe("a crash and the freeze", () => {
     expect(four()).toEqual([1, 1, 1, 1]);
   });
 
+  it("a note that throws each time is tried ten times and given up, and keeps no other waiting", async () => {
+    await chosen(t.id);
+    await (await engine(t.id, { tell: crashed })).propose();
+    const bad = async () => c.env.sql.first<{ status: string; attempts: number }>("SELECT status, attempts FROM alert_deliveries WHERE id = 'ad_bad'");
+    await c.env.sql.run("INSERT INTO invoices (tenant_id, id, status, updated_at, body_json, body_sha256) SELECT tenant_id, 'AP-BAD', 'waiting_cfo', updated_at, '{broken', body_sha256 FROM invoices WHERE tenant_id = ? LIMIT 1", [t.id]).catch(async () => {
+      // The table has more columns that must be there: copy a row whole, then break it.
+      const r = (await c.env.sql.first<Record<string, string | number | null>>("SELECT * FROM invoices WHERE tenant_id = ? LIMIT 1", [t.id]))!, row = { ...r, id: "AP-BAD", status: "waiting_cfo", body_json: "{broken" }, k = Object.keys(row);
+      await c.env.sql.run(`INSERT INTO invoices (${k.join(", ")}) VALUES (${k.map(() => "?").join(", ")})`, Object.values(row));
+    });
+    await c.env.sql.run("INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, created_at, updated_at) VALUES (?, 'ad_bad', 'approval.needed|AP-BAD|P-1|2026-01-01T00:00:00Z', 'AP-BAD', 'event', 'event.note', 'n', 'sending', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')", [t.id]);
+    expect(await tellOpenNotes(env(), later(5))).toEqual({ notes: 2 });
+    expect(four()).toEqual([1, 1, 1, 1]);
+    expect(await bad()).toEqual({ status: "sending", attempts: 1 });
+    for (let i = 0; i < 12; i++) await tellOpenNotes(env(), later(10 + i));
+    expect(await bad()).toEqual({ status: "failed", attempts: 10 });
+  });
+
   it("is told when the payment changed meanwhile but still waits under the same proposal; not under another, nor twice", async () => {
     await chosen(t.id);
     const { invoice } = await (await engine(t.id, { tell: crashed })).propose();

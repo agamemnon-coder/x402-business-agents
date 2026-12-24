@@ -270,6 +270,8 @@ export interface UploadResult {
   kind: string; sha256: string; invoice: InvoiceView | null;
   /** How many invoices the upload filed (an e-mail's attachments each); absent on an older engine: one at most. */
   filed?: number;
+  /** Of an e-mail: the invoices on file already for PDFs in it, which an earlier try filed. */
+  already?: string[];
   /**
    * 17 Nov: an invoice ready to pay inside the agent's limit: its financial context and code's cash check (src/ap/cashCheck.ts),
    * read from the company's ledger and bank now. outcome hold: the agent does not pay it alone, and nothing is sent.
@@ -706,6 +708,8 @@ function checkSent(stored: Record<string, unknown>, sent: Record<string, unknown
 const firstInvoice = (r: IngestResult): ApInvoiceRow | null =>
   r.kind === "invoice" ? r.invoice : r.kind === "email" ? r.results.map(firstInvoice).find((i) => i !== null) ?? null : null;
 /** Every invoice an ingest filed (an e-mail's attachments each). */
+/** The invoices an e-mail's PDFs had already. */
+const knownInvoices = (r: IngestResult): string[] => (r.kind === "email" ? r.results.flatMap((x) => (x.kind === "duplicate_document" && x.invoice_id ? [x.invoice_id] : [])) : []);
 const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
   r.kind === "invoice" ? [r.invoice] : r.kind === "email" ? r.results.flatMap(allInvoices) : [];
 
@@ -1001,7 +1005,8 @@ export class EngineHost {
    * `origin`: the folder or mailbox Purser fetched it from (src/lib/billOrigin.ts), kept with the document: such a bill is never paid alone (src/policy/fetchedBill.ts).
    */
   upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; origin?: BillOrigin }): Promise<UploadResult> {
-    return this.act(() => this.ingest(doc));
+    // From a folder or mailbox it is brought again until it has its invoice: one filed whose reading stopped is read now.
+    return this.act(() => this.ingest(doc, doc.origin ? { resumeUnread: true } : {}));
   }
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
@@ -1044,7 +1049,7 @@ export class EngineHost {
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
     // counts invoices counts each of them, not the e-mail once.
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...(cash ? { cash } : {}) };
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...((ids) => (ids.length ? { already: ids } : {}))(knownInvoices(out)), ...(cash ? { cash } : {}) };
   }
 
   /**

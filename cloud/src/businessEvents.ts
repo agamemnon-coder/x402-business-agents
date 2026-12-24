@@ -207,6 +207,13 @@ async function writeNote(db: TenantDb, type: BusinessEvent["type"], about: strin
 
 /** Tells what a crash or a freeze left untold, if it is still so: the same status, and the same proposal or ledger entry. */
 async function tellNote(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise<void> {
+  try { await tellNoteOnce(env, db, n, now); } catch (e) {
+    // It threw before its try was counted: counted here, so one bad note ends, and the others get their turn.
+    failed(db.tenantId, "events.tell_failed", e);
+    await db.apply([db.update("alert_deliveries", { id: n.id, status: "sending" }, { status: n.attempts + 1 >= NOTE_TRIES ? "failed" : "sending", attempts: n.attempts + 1, updated_at: now.toISOString() })]);
+  }
+}
+async function tellNoteOnce(env: TellEnv, db: TenantDb, n: Note, now: Date): Promise<void> {
   const type = n.event_key.slice(0, n.event_key.indexOf("|")), rest = n.event_key.slice(type.length + n.invoice_id.length + 2), cut = rest.lastIndexOf("|");
   const which = rest.slice(0, cut), moment = rest.slice(cut + 1);
   let events: BusinessEvent[] = [];

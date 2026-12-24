@@ -5,7 +5,7 @@
 // A token reaches this file only as a TokenSource: a function the caller made from the environment or secret config
 // (tokenSourceFromEnv in ./oauth.ts). Nothing here logs.
 
-import type { z } from "zod";
+import { z } from "zod";
 
 export type Fetch = typeof fetch;
 /** Gives a current access token (refreshing it when the source can). */
@@ -13,6 +13,9 @@ export type TokenSource = () => Promise<string>;
 
 /** "refused": the provider answered a 4xx of another kind (its status says which); "redirect": Purser does not go where the answer leads. */
 export type WorkplaceErrorKind = "auth" | "rate_limited" | "not_found" | "server" | "network" | "invalid" | "too_large" | "config" | "refused" | "redirect";
+
+/** Someone else's words in a listing: an over-long one is cut, so one entry does not take the whole page with it. */
+export const words = (max: number) => z.string().transform((s) => s.slice(0, max));
 
 export class WorkplaceError extends Error {
   constructor(readonly kind: WorkplaceErrorKind, message: string, readonly status?: number) {

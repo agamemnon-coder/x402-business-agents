@@ -17,7 +17,7 @@
 
 import { z } from "zod";
 import { GRAPH_API, GRAPH_DOWNLOAD_HOSTS, GRAPH_ID, graphId, nextOf } from "./graphCalls.js";
-import { callBytes, callJson, clean, decodeBase64, safeId, WorkplaceError, type CallOptions } from "./http.js";
+import { callBytes, callJson, clean, decodeBase64, safeId, words, WorkplaceError, type CallOptions } from "./http.js";
 
 export type ReadCall = Pick<CallOptions, "token" | "fetch">;
 /**
@@ -46,7 +46,7 @@ const noSuch = (what: string) => new WorkplaceError("not_found", `${what} is not
 const DRIVE = "https://www.googleapis.com/drive/v3";
 const DRIVE_FOLDER = "application/vnd.google-apps.folder";
 export const DRIVE_ID = /^[A-Za-z0-9_-]{5,200}$/;
-const DriveFile = z.object({ id: z.string().max(256), name: z.string().max(4096), mimeType: z.string().max(255), size: z.string().regex(/^\d{1,15}$/).optional(), md5Checksum: z.string().max(64).optional(), modifiedTime: z.string().max(40).optional(), trashed: z.boolean().optional() });
+const DriveFile = z.object({ id: z.string().max(256), name: words(4096), mimeType: words(255), size: z.string().regex(/^\d{1,15}$/).optional(), md5Checksum: z.string().max(64).optional(), modifiedTime: z.string().max(40).optional(), trashed: z.boolean().optional() });
 const DriveList = z.object({ nextPageToken: z.string().max(4096).optional(), files: z.array(DriveFile).max(1000).optional() });
 /** A list's page asks for shared drives' folders too. */
 const SHARED = { supportsAllDrives: "true", includeItemsFromAllDrives: "true" };
@@ -98,7 +98,7 @@ export const driveAccount = async (o: ReadCall): Promise<{ id: string; email: st
 // ---- Gmail: one label --------------------------------------------------------------------------------------------------
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
-const Label = z.object({ id: z.string().max(256), name: z.string().max(1024), type: z.string().max(40).optional() });
+const Label = z.object({ id: z.string().max(256), name: words(1024), type: z.string().max(40).optional() });
 
 export async function gmailLabels(o: ReadCall): Promise<FolderChoice[]> {
   const l = await callJson(`${GMAIL}/labels`, z.object({ labels: z.array(Label).max(10_000).optional() }), o);
@@ -136,8 +136,8 @@ export const gmailAccount = async (o: ReadCall): Promise<string> => (await callJ
 // ---- OneDrive and SharePoint -------------------------------------------------------------------------------------------
 
 const Item = z.object({
-  id: z.string().max(512), name: z.string().max(4096), size: z.number().int().nonnegative().optional(), cTag: z.string().max(1024).optional(),
-  file: z.object({ mimeType: z.string().max(255).nullable().optional() }).passthrough().optional(),
+  id: z.string().max(512), name: words(4096), size: z.number().int().nonnegative().optional(), cTag: z.string().max(1024).optional(),
+  file: z.object({ mimeType: words(255).nullable().optional() }).passthrough().optional(),
   folder: z.object({ childCount: z.number().optional() }).passthrough().optional(), parentReference: z.object({ driveId: z.string().max(512).optional() }).passthrough().optional(),
 });
 const Items = z.object({ value: z.array(Item).max(1000), "@odata.nextLink": z.string().max(8192).optional() });
@@ -202,13 +202,13 @@ export function sharePointSite(pasted: string): { host: string; path: string } {
 export async function siteLibraries(o: ReadCall, pasted: string): Promise<FolderChoice[]> {
   const { host, path } = sharePointSite(pasted);
   const site = await callJson(`${GRAPH_API}/sites/${host}:${path}?$select=id`, z.object({ id: z.string().regex(/^[A-Za-z0-9.,-]{1,300}$/) }), o);
-  const drives = await callJson(`${GRAPH_API}/sites/${encodeURIComponent(site.id)}/drives?$select=id,name`, z.object({ value: z.array(z.object({ id: z.string().max(512), name: z.string().max(1024) })).max(1000) }), o);
+  const drives = await callJson(`${GRAPH_API}/sites/${encodeURIComponent(site.id)}/drives?$select=id,name`, z.object({ value: z.array(z.object({ id: z.string().max(512), name: words(1024) })).max(1000) }), o);
   return drives.value.slice(0, MAX_CHOICES).map((d) => { const ref = `${d.id}|root`; driveItemRef(ref); return { ref, name: clean(d.name), inside: true }; });
 }
 
 // ---- Outlook: one mail folder ------------------------------------------------------------------------------------------
 
-const MailFolder = z.object({ id: z.string().max(512), displayName: z.string().max(1024), childFolderCount: z.number().int().optional() });
+const MailFolder = z.object({ id: z.string().max(512), displayName: words(1024), childFolderCount: z.number().int().optional() });
 /** Ids that stay the same when a person moves the message (graph/outlook-immutable-id): a moved message is not new. */
 const IMMUTABLE = { prefer: 'IdType="ImmutableId"' };
 
@@ -224,7 +224,7 @@ export async function mailFolder(o: ReadCall, ref: string): Promise<FolderChoice
 }
 
 export async function listMailFolder(o: ReadCall, ref: string): Promise<ListedFile[]> {
-  const Page = z.object({ value: z.array(z.object({ id: z.string().max(512), subject: z.string().max(4096).nullable().optional() })).max(1000), "@odata.nextLink": z.string().max(8192).optional() });
+  const Page = z.object({ value: z.array(z.object({ id: z.string().max(512), subject: words(4096).nullable().optional() })).max(1000), "@odata.nextLink": z.string().max(8192).optional() });
   const out: ListedFile[] = [];
   let url: string | undefined = `${GRAPH_API}/me/mailFolders/${graphId("the mail folder id", ref)}/messages?${new URLSearchParams({ $select: "id,subject", $top: "1000" })}`;
   for (let n = 0; url; n++) {

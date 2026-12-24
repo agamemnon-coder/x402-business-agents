@@ -207,6 +207,24 @@ describe("the daily job", () => {
     expect(lines.join("\n")).toMatch(/event_notes/);
   });
 
+  it("looks into the connected folders after every other job, on both crons, and not during the platform freeze", async () => {
+    const asked: string[] = [], real = d1(), DB = { ...real, prepare: (q: string) => { asked.push(q); return real.prepare(q); } } as typeof real;
+    const b = bindings({ DB: DB as never, ENGINE: { idFromName: (n: string) => n, get: () => ({ call: async () => ({ ok: true, value: null }) }) } as never, ENGINE_MODE, OAUTH_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"),
+      PURSER_BILL_SOURCES: "dropbox", SOURCES_DROPBOX_CLIENT_ID: "d", SOURCES_DROPBOX_CLIENT_SECRET: "not-a-secret" });
+    for (const k of ["log", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation(() => undefined);
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    const run = async (cron: string) => { asked.length = 0; await worker.scheduled({ cron }, b); return asked.map((q) => /FROM bill_sources s JOIN tenants/.test(q)); };
+    for (const cron of ["*/5 * * * *", "0 3 * * *"]) {
+      const looked = await run(cron);
+      expect(looked.filter(Boolean), cron).toHaveLength(1);
+      expect(looked.length, cron).toBeGreaterThan(5);
+      expect(looked.at(-1), cron).toBe(true);
+    }
+    real.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
+    real.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
+    for (const cron of ["*/5 * * * *", "0 3 * * *"]) expect((await run(cron)).filter(Boolean), cron).toHaveLength(0);
+  });
+
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
     const b = bindings();
     const errors: string[] = [];

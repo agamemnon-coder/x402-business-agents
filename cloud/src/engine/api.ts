@@ -77,7 +77,7 @@ export interface EngineApi {
   /** The treasury's test money, floors and payees on the stand-in bank; safe to repeat. */
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; origin?: BillOrigin }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number }>;
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; origin?: BillOrigin }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; already?: string[] }>;
   invoices(): Promise<InvoiceView[]>;
   invoice(id: string): Promise<InvoiceView | null>;
   /** Files the invoice's payment for approval; a reason not to comes back in the engine's words, and no proposal is made. */

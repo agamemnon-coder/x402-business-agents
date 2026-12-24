@@ -8,15 +8,16 @@
 
 import type { DB } from "../db/open.js";
 import { BILL_SOURCES, SOURCE_NAMES, type BillSource } from "../lib/billOrigin.js";
+import { metaObject } from "../lib/metaObject.js";
 import { paidInvoices } from "./paidInvoices.js";
 
 export interface FetchedFrom { via: BillSource; name: string; folder: string }
 type Kept = FetchedFrom | "unreadable" | null;
 
 function originIn(metaJson: string | null | undefined): Kept {
-  let meta: Record<string, unknown>;
-  try { meta = JSON.parse(metaJson || "{}") as Record<string, unknown>; } catch { return "unreadable"; }
-  const via = BILL_SOURCES.find((s) => s === meta?.via);
+  const meta = metaObject(metaJson);
+  if (!meta) return "unreadable";
+  const via = BILL_SOURCES.find((s) => s === meta.via);
   return via ? { via, name: SOURCE_NAMES[via], folder: typeof meta.folder === "string" ? meta.folder.slice(0, 200) : "" } : null;
 }
 const keptWith = (db: DB, docSha: string): Kept => originIn((db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined)?.meta_json);

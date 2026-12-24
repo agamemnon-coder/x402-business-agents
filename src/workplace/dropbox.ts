@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 import { invoiceLike } from "./fileTypes.js";
-import { call, callBytes, callJson, clean, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
+import { call, callBytes, callJson, clean, words, WorkplaceError, type Fetch, type TokenSource } from "./http.js";
 import type { FetchedFile, PollResult, SkippedFile } from "./inbox.js";
 import { MAX_CHOICES, MAX_LISTED, NotAFolder, tooMany, type FolderChoice, type ListedFile, type ReadCall } from "./listing.js";
 
@@ -26,7 +26,7 @@ export const DROPBOX_REF = /^(?:\/|id:[A-Za-z0-9_-]{1,200})$/;
 const FILE_ID = /^id:[A-Za-z0-9_-]{1,200}$/;
 
 const Entry = z.object({
-  ".tag": z.string().max(40), name: z.string().max(4096), id: z.string().max(300).optional(), rev: z.string().max(200).optional(),
+  ".tag": z.string().max(40), name: words(4096), id: z.string().max(300).optional(), rev: z.string().max(200).optional(),
   size: z.number().int().nonnegative().optional(), content_hash: z.string().max(200).nullable().optional(), is_downloadable: z.boolean().optional(),
 });
 const Page = z.object({ entries: z.array(Entry).max(5000), cursor: z.string().max(8192), has_more: z.boolean() });

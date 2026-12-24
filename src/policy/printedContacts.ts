@@ -9,6 +9,7 @@ import { ibanSha } from "../agents/invoice.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { metaObject } from "../lib/metaObject.js";
 
 /**
  * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
@@ -76,15 +77,15 @@ export function printedMeta(texts: readonly string[]): Record<string, string> {
   return { ...(digits ? { [DIGITS]: digits.slice(0, MAX_DIGITS) } : {}), ...(addresses ? { [ADDRESSES]: addresses.slice(0, MAX_DIGITS) } : {}) };
 }
 
-type Meta = Record<string, unknown>;
-const metaOf = (json: string | null | undefined): Meta => { try { return JSON.parse(json || "{}") as Meta; } catch { return {}; } };
 
 /** A document filed again by another mail: what that mail prints is added. */
 export function notePrinted(db: DB, docSha: string, texts: readonly string[]): void {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   const more = printedMeta(texts);
   if (!row || !Object.keys(more).length) return;
-  const meta = metaOf(row.meta_json);
+  const meta = metaObject(row.meta_json);
+  // Unreadable: left as it is, which holds the bill; a new record here would say nothing is wrong with it.
+  if (!meta) return;
   let changed = false;
   for (const [k, v] of Object.entries(more)) {
     const had = typeof meta[k] === "string" ? (meta[k] as string) : "";
@@ -97,7 +98,8 @@ export function notePrinted(db: DB, docSha: string, texts: readonly string[]): v
 /** A document's record without what it prints: for the readers of its other words. */
 export function withoutPrinted(metaJson: string | null): string {
   if (!metaJson?.includes('"printed_')) return metaJson ?? "";
-  const meta = metaOf(metaJson);
+  const meta = metaObject(metaJson);
+  if (!meta) return metaJson;
   delete meta[DIGITS];
   delete meta[ADDRESSES];
   return JSON.stringify(meta);
@@ -126,12 +128,12 @@ export function printedWith(db: DB, change: { source: string | null; vendor: str
   const src = change.source ?? "";
   const rows = db.prepare(`SELECT i.id, i.doc_sha256 AS doc, i.reading_json, i.findings_json, i.review_note, d.received_at AS at, d.meta_json, (i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ?) AS own FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256
     WHERE i.id = ? OR i.invoice_no = ? OR i.doc_sha256 = ? OR i.vendor = ? ORDER BY d.received_at, i.id`).all(src, src, src, src, src, src, change.vendor) as { id: string; doc: string; reading_json: string | null; findings_json: string | null; review_note: string | null; at: string; meta_json: string | null; own: number }[];
-  const carries = (json: string | null): boolean => { const iban = metaOf(json).iban; return typeof iban === "string" && !!iban && ibanSha(iban) === change.accountSha256; };
+  const carries = (json: string | null): boolean => { const iban = metaObject(json)?.iban; return typeof iban === "string" && !!iban && ibanSha(iban) === change.accountSha256; };
   return rows.filter((r) => r.own || carries(r.reading_json)).map((r) => {
-    const m = metaOf(r.meta_json), more = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
+    const known = metaObject(r.meta_json), m = known ?? {}, more = alsoRead(db, r), kept = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : "");
     return {
       id: r.id, at: r.at, digits: [kept(DIGITS), ...more.map(documentDigits)].filter(Boolean).join(" "), addresses: [kept(ADDRESSES), ...more.flatMap(addressesIn)].filter(Boolean).join(" "),
-      ...(kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
+      ...(!known || kept(DIGITS).length >= MAX_DIGITS || kept(ADDRESSES).length >= MAX_DIGITS ? { cut: true as const } : {}),
     };
   });
 }

@@ -10,6 +10,9 @@ import { CLOSE_DAYS, closesOn, runPilotEnds, WARN_DAYS, type PilotEndEnv } from 
 import { claimRead, claudeReadsView, OWN_RESERVED, PILOT_CLAUDE_READS } from "../cloud/src/pilotReads.js";
 import { extendPilotWindow, OWN_CHANNELS, pilotWindow } from "../cloud/src/pilotWindow.js";
 import { OFFBOARD_GRACE_DAYS, purgeExpired } from "../cloud/src/privacy.js";
+import { sourcesOf } from "../cloud/src/sources/providers.js";
+import { finishSource, startSource } from "../cloud/src/sources/store.js";
+import { FakeProviders } from "./fakes/billSources.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const DAY = 86_400_000;
@@ -73,6 +76,18 @@ describe("the notices", () => {
 });
 
 describe("the close", () => {
+  it("a connected folder goes with it, and its access is ended at the provider, unless another company's connection stands on it", async () => {
+    const f = new FakeProviders(), sources = { ...sourcesOf({ ORIGIN: "https://cloud.test", OAUTH_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), PURSER_BILL_SOURCES: "gdrive,dropbox", SOURCES_GOOGLE_CLIENT_ID: "g", SOURCES_GOOGLE_CLIENT_SECRET: "not-a-secret", SOURCES_DROPBOX_CLIENT_ID: "d", SOURCES_DROPBOX_CLIENT_SECRET: "not-a-secret" })!, fetch: f.fetch };
+    const connect = async (t: TestTenant, provider: "gdrive" | "dropbox") => finishSource(c.env.sql, t.id, t.owner, provider, sources, f.consent((await startSource(c.env.sql, t.id, t.owner, provider, sources, c.clock.now)).url), c.clock.now);
+    await connect(p, "gdrive"); await connect(p, "dropbox"); await connect(other, "gdrive");
+    await run(25); await run(30);
+    expect(await runPilotEnds({ ...env(), sources }, at(30 + CLOSE_DAYS))).toMatchObject({ closed: 1 });
+    // Dropbox's: Google's would end the other company's too.
+    expect(f.revoked).toHaveLength(1);
+    expect(f.calls.filter((x) => /revoke$/.test(x.url)).map((x) => new URL(x.url).host)).toEqual(["api.dropboxapi.com"]);
+    expect(await c.env.sql.all("SELECT tenant_id, provider FROM bill_sources", [])).toEqual([{ tenant_id: other.id, provider: "gdrive" }]);
+  });
+
   it(`${CLOSE_DAYS} days after the owners were told: sign-ins, passkeys and keys go, the books wait out the grace period`, async () => {
     await run(25); await run(30);
     expect(await run(30 + CLOSE_DAYS - 1)).toMatchObject({ closed: 0 });

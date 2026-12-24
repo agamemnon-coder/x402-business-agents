@@ -331,15 +331,20 @@ async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, 
       logEvent("warn", "bill_source_not_filed", { tenant: r.tenant_id, provider: r.provider, error: redact(words).slice(0, 200) }, now);
       return missed("filing");
     }
-    const invoice = (out.invoice as { id?: unknown } | null)?.id, done = { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: typeof invoice === "string" ? invoice : null };
-    if (out.kind === "duplicate_document" || (mail && !out.invoice)) {
+    const own = (out.invoice as { id?: unknown } | null)?.id, invoice = typeof own === "string" ? own : (out.already?.[0] ?? null);
+    const done = { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: invoice };
+    const twice = out.kind === "duplicate_document" || (mail && !own && invoice !== null);
+    if (twice || (mail && !invoice)) {
       await back();
+      // Known, but never read: the engine reads such a file when it is brought again, so it is no bill yet.
+      if (twice && !invoice) return missed("filing");
       // A second try after a crash finds its own first: that one is filed, and counted then.
-      if (out.kind === "duplicate_document" && (attempts > 1 || missesBefore > 0)) { await end("filed", done); return "taken"; }
-      if (out.kind === "duplicate_document") { await end("duplicate", { ...done, note: "Purser had this file already" }); return "duplicate"; }
+      if (twice && (attempts > 1 || missesBefore > 0)) { await end("filed", done); return "taken"; }
+      if (twice) { await end("duplicate", { ...done, note: "Purser had this file already" }); return "duplicate"; }
       await end("refused", { ...done, note: "no invoice in this e-mail" });
       return "refused";
     }
+    if (!invoice) { await back(); return missed("filing"); }
     await end("filed", done);
     const extra = mail ? Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS) - 1) : 0;
     for (let i = 0; i < extra; i++) { try { await reserveIntake(sql, r.tenant_id, channel, now); } catch { break; } }

@@ -104,7 +104,20 @@ const aad = (tenantId: string, p: BillSource, field: "access" | "refresh") => aa
 async function accountKey(env: SourcesEnv, p: BillSource, wide: string | null): Promise<string | null> {
   if (SOURCES[p].app === "microsoft" || !wide) return null;
   const secret = `bill-source-account|${env.tokenKey}`;
-  return `${(await sha256Hex(secret)).slice(0, 12)}:${await hmacB64u(secret, `${SOURCES[p].app}|${wide}`)}`;
+  // The key's name, not a part of the hash: the hash itself stays whole.
+  const name = (await sha256Hex(secret)).slice(0, 12);
+  return `${name}:${await hmacB64u(secret, `${SOURCES[p].app}|${wide}`)}`;
+}
+/**
+ * A row without that hash, or with one made with an older key, keeps every grant of the provider in use. The account is
+ * not kept, so changing the key cannot make the hash again; the provider is asked once more when a token is renewed.
+ */
+async function nameAccount(sql: Sql, env: SourcesEnv, r: SourceRow, t: WorkplaceTokens): Promise<void> {
+  if (SOURCES[r.provider].app === "microsoft" || r.account_key?.startsWith((await accountKey(env, r.provider, "-"))!.slice(0, 13))) return;
+  try {
+    const key = await accountKey(env, r.provider, (await SOURCES[r.provider].account({ token: async () => t.accessToken, fetch: env.fetch }, t)).wide);
+    if (key) await sql.run("UPDATE bill_sources SET account_key = ? WHERE tenant_id = ? AND provider = ? AND id = ?", [key, r.tenant_id, r.provider, r.id]);
+  } catch { /* at the next renewal */ }
 }
 async function stillUsed(sql: Sql, p: BillSource, key: string | null): Promise<boolean> {
   const same = (Object.keys(SOURCES) as BillSource[]).filter((x) => SOURCES[x].app === SOURCES[p].app), of = `provider IN (${same.map(() => "?").join(", ")}) AND refresh_sealed IS NOT NULL`;
@@ -160,15 +173,19 @@ export async function finishSource(sql: Sql, tenantId: string, userId: string, p
   const was = await sourceRow(sql, tenantId, p), kept = !!was?.folder_ref && was.account_sha256 === accountSha;
   const before = was ? await heldGrants(sql, env, tenantId).then((l) => l.filter((h) => h.provider === p)) : [];
   const v = [randomToken(12), t.scope, accountSha, key, await seal(sql, env, tenantId, t.accessToken, aad(tenantId, p, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null, await seal(sql, env, tenantId, t.refreshToken, aad(tenantId, p, "refresh"))];
-  await sql.run(`INSERT INTO bill_sources (tenant_id, provider, id, status, scope, account_sha256, account_key, access_sealed, access_expires_at, refresh_sealed, connected_by, connected_at, updated_at)
-    VALUES (?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // Whether this owner still has access, and the company is open, is in the write itself: the provider took its time, and
+  // whoever was deactivated, given another role or erased meanwhile (../people.ts, ../privacy.ts) connects nothing.
+  const { changes } = await sql.run(`INSERT INTO bill_sources (tenant_id, provider, id, status, scope, account_sha256, account_key, access_sealed, access_expires_at, refresh_sealed, connected_by, connected_at, updated_at)
+    SELECT ?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND t.closed_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM people_access pa WHERE pa.tenant_id = ? AND pa.user_id = ? AND pa.deactivated_at IS NOT NULL)
     ON CONFLICT (tenant_id, provider) DO UPDATE SET id = excluded.id, status = 'connected', scope = excluded.scope, account_key = excluded.account_key, access_sealed = excluded.access_sealed, access_expires_at = excluded.access_expires_at,
       refresh_sealed = excluded.refresh_sealed, refreshing_until = 0, connected_by = excluded.connected_by, connected_at = excluded.connected_at, updated_at = excluded.updated_at,
       folder_ref = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.folder_ref END,
       folder_name = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.folder_name END,
       baseline_json = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.baseline_json ELSE '[]' END,
       account_sha256 = excluded.account_sha256, settled = NULL, next_look_at = 0, looking_until = 0, failures = 0, problem = NULL, told = NULL`,
-  [tenantId, p, ...v, userId, iso, iso]);
+  [tenantId, p, ...v, userId, iso, iso, tenantId, userId, tenantId, userId]);
+  if (changes !== 1) return drop("not_owner", "only an owner who still has access connects a folder or mailbox; nothing is stored");
   // The sign-in this one replaces, of another account: its access ends too, unless something still stands on it.
   await letGo(sql, env, before);
   logEvent("info", "bill_source_connected", { tenant: tenantId, provider: p }, now);
@@ -208,6 +225,7 @@ export async function sourceToken(sql: Sql, env: SourcesEnv, tenantId: string, p
   const saved = await sql.run("UPDATE bill_sources SET access_sealed = ?, access_expires_at = ?, refresh_sealed = ?, refreshing_until = 0, updated_at = ? WHERE tenant_id = ? AND provider = ? AND id = ? AND refreshing_until = ?",
     [await seal(sql, env, tenantId, t.accessToken, aad(tenantId, p, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null, t.refreshToken ? await seal(sql, env, tenantId, t.refreshToken, aad(tenantId, p, "refresh")) : r.refresh_sealed, now.toISOString(), tenantId, p, id, mine]);
   if (saved.changes !== 1) throw new SourcesRefused(409, "changed", "the connection changed meanwhile");
+  await nameAccount(sql, env, r, t);
   return t.accessToken;
 }
 
@@ -269,13 +287,14 @@ export async function retryFile(sql: Sql, tenantId: string, p: BillSource, file:
 }
 
 /** Disconnects: the connection and its tokens go at once, whatever the provider answers. What was filed stays filed. */
-export async function disconnectSource(sql: Sql, tenantId: string, p: BillSource, env: SourcesEnv | undefined, now: Date): Promise<{ disconnected: boolean; revoked_at_provider: boolean }> {
+export async function disconnectSource(sql: Sql, tenantId: string, p: BillSource, env: SourcesEnv | undefined, now: Date): Promise<{ disconnected: boolean }> {
   const r = await sourceRow(sql, tenantId, p);
   await sql.run("DELETE FROM bill_source_states WHERE tenant_id = ? AND provider = ?", [tenantId, p]);
-  if (!r) return { disconnected: false, revoked_at_provider: false };
+  if (!r) return { disconnected: false };
   const held = (await heldGrants(sql, env, tenantId)).filter((h) => h.provider === p);
   await sql.run("DELETE FROM bill_sources WHERE tenant_id = ? AND provider = ?", [tenantId, p]);
+  // Whether it was ended there stays in the log: not ended would hint that someone else's connection uses the account.
   const revoked = await letGo(sql, env, held);
   logEvent("info", "bill_source_disconnected", { tenant: tenantId, provider: p, revoked }, now);
-  return { disconnected: true, revoked_at_provider: revoked };
+  return { disconnected: true };
 }

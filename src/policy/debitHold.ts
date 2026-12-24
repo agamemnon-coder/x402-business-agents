@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
+import { metaObject } from "../lib/metaObject.js";
 import { paidInvoices, type PaidInvoices } from "./paidInvoices.js";
 import { DIRECT_DEBIT_SAYS, type Collects } from "./directDebit.js";
 
@@ -34,8 +35,9 @@ export const collectsMeta = (all: readonly Collects[]): Record<string, string> =
 export function keepCollects(db: DB, docSha: string, c: Collects, later = false): boolean {
   const row = db.prepare("SELECT meta_json FROM ap_documents WHERE sha256 = ?").get(docSha) as { meta_json: string | null } | undefined;
   if (!row) return false;
-  let meta: Record<string, unknown>;
-  try { meta = JSON.parse(row.meta_json || "{}") as Record<string, unknown>; } catch { meta = {}; }
+  const meta = metaObject(row.meta_json);
+  // Unreadable already holds the bill (collectsIn below); a new record in its place would take that hold off.
+  if (!meta) return false;
   const says = c.says.slice(0, 200), had = meta[META[c.from]];
   if (had === says || (typeof had === "string" && !later)) return false;
   meta[META[c.from]] = says;
@@ -64,8 +66,8 @@ export const latestNotice = (db: DB, invoiceId: string): number =>
 
 const UNREADABLE = "what is kept with it cannot be read, so whether its supplier collects it is not known";
 const collectsIn = (metaJson: string | null | undefined): Collects | null => {
-  let meta: Record<string, unknown>;
-  try { meta = JSON.parse(metaJson || "{}") as Record<string, unknown>; } catch { return { from: "mail", says: UNREADABLE }; }
+  const meta = metaObject(metaJson);
+  if (!meta) return { from: "mail", says: UNREADABLE };
   for (const from of ["einvoice", "mail"] as const) { const says = meta[META[from]]; if (typeof says === "string" && says) return { from, says }; }
   return null;
 };

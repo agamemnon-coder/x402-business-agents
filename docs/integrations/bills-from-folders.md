@@ -34,10 +34,9 @@ Files that were already there stay out, unless you tick "Also take in what is al
   could not deliver is tried for three days. Then the owners are told, once, and can press **Try again**.
 - If the provider does not answer, Purser waits longer each time (5 minutes, up to 6 hours). If the permission has ended,
   the owners are told once and the card says to sign in again.
-- **Disconnect** removes the tokens. Purser also ends the permission at Google and Dropbox; Microsoft has no call for it,
-  so remove Purser from your Microsoft account's apps yourself. If the same account still serves another connection,
-  Purser ends nothing there, because Google would end them all; the card then says how to do it yourself. The bills
-  already in Purser stay.
+- **Disconnect** removes the tokens at once. Purser also asks Google or Dropbox to end the permission where that ends no
+  other connection of the same account; Microsoft has no call for it. So always remove Purser from the apps in your own
+  account there too, as the card says. The bills already in Purser stay.
 - When the person who connected it is deactivated, gets another role or is erased, Purser stops reading and tells the
   other owners. One of them signs in again.
 
