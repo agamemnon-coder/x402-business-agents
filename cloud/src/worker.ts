@@ -11,6 +11,7 @@ import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
+import { pruneSpentStates } from "./spentStates.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { fieldKeyring, resealAll } from "./sealedFields.js";
 import { asSealedFiles, cloudBlobs } from "./sealedFiles.js";
@@ -506,10 +507,15 @@ export default {
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
-    await edge("purge_failed", () => purgeExpired(env.sql, env.blobs, new Date(), env.engine));
+    // What this run deleted, as counts and nothing else: the one line that shows the deletion happened, and on which day.
+    const deleted = { companies: null as number | null, exports: null as number | null, spent_states: null as number | null };
+    await edge("purge_failed", async () => { deleted.companies = (await purgeExpired(env.sql, env.blobs, new Date(), env.engine)).length; });
     await pilotEnds();
     // Staged exports past their day lose their parts (a request for the company does the same on its way).
-    await edge("exports_sweep_failed", () => sweepExports(env.sql, env.blobs, new Date()));
+    await edge("exports_sweep_failed", async () => { deleted.exports = await sweepExports(env.sql, env.blobs, new Date()); });
+    // Sign-ins and connections nobody finished (./spentStates.ts).
+    await edge("spent_states_prune_failed", async () => { deleted.spent_states = await pruneSpentStates(env.sql, new Date()); });
+    logEvent(Object.values(deleted).includes(null) ? "error" : "info", "retention_run", deleted);
     // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep.
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.

@@ -201,6 +201,36 @@ describe("the daily job", () => {
     expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
   });
 
+  it("deletes every sign-in and connection nobody finished, keeps one still under way, and says in counts what it deleted (GDPR Art. 5(1)(e))", async () => {
+    const b = bindings();
+    const lines: string[] = [];
+    for (const m of ["log", "info", "warn", "error"] as const) vi.spyOn(console, m).mockImplementation((line: unknown) => { lines.push(String(line)); });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    const old = Date.now() - 2 * 3_600_000, live = Date.now() + 5 * 60_000;
+    for (const [id, at] of [["old", old], ["live", live]] as const) {
+      b.DB.db.prepare("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at) VALUES (?, 'link', 't_acme01', 'u_canary', 'google', 'n', 'v', 'b', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_states (state_sha256, tenant_id, provider, user_id, expires_at) VALUES (?, 't_acme01', 'moneybird', 'u_canary', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_codes (code_sha256, tenant_id, key_id, client_id_sha256, redirect_uri, code_challenge, expires_at) VALUES (?, 't_acme01', 'k', 'c', 'r', 'x', ?)").run(id, at);
+      b.DB.db.prepare("INSERT INTO oauth_consents (token_sha256, expires_at) VALUES (?, ?)").run(id, at);
+    }
+    await worker.scheduled({}, b);
+    for (const [t, key] of [["oidc_states", "state_sha256"], ["oauth_states", "state_sha256"], ["oauth_codes", "code_sha256"], ["oauth_consents", "token_sha256"]] as const) {
+      expect(b.DB.db.prepare(`SELECT ${key} AS id FROM ${t}`).all(), t).toEqual([{ id: "live" }]);
+    }
+    const run = lines.filter((l) => l.includes("retention_run"));
+    expect(run).toHaveLength(1);
+    expect(JSON.parse(run[0]!)).toMatchObject({ event: "retention_run", companies: 0, exports: 0, spent_states: 4 });
+    expect(run[0]).not.toMatch(/t_acme01|u_canary/);
+    // One table gone: the other three are still cleared, and the run says it was not whole.
+    b.DB.db.prepare("INSERT INTO oauth_consents (token_sha256, expires_at) VALUES ('old2', ?)").run(old);
+    b.DB.db.exec("DROP TABLE oidc_states; CREATE VIEW oidc_states AS SELECT 1 AS nope");
+    lines.length = 0;
+    await worker.scheduled({}, b);
+    expect(b.DB.db.prepare("SELECT token_sha256 AS id FROM oauth_consents").all()).toEqual([{ id: "live" }]);
+    expect(lines.join("\n")).toMatch(/spent_states_prune_failed/);
+    expect(JSON.parse(lines.find((l) => l.includes("retention_run"))!)).toMatchObject({ level: "error", spent_states: null });
+  });
+
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
     const b = bindings();
     const errors: string[] = [];
