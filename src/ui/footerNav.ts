@@ -16,7 +16,7 @@ export interface FooterColumn { id: string; title: string; links: readonly [href
 
 export const FOOTER_COLUMNS: readonly FooterColumn[] = [
   { id: "product", title: "Product", links: [["/home", "Home"], ["/business", "For companies"], [PURSER_CLOUD_URL, "Purser Cloud"], ["/books", "Books"]] },
-  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/bank-check", "The bank's check"], ["/runs", "Runs"]] },
+  { id: "proof", title: "Proof and trust", links: [["/proof", "Proof"], ["/security", "Security"], ["/trust", "Trust"], ["/status", "Status"], ["/security#not-finished", "What isn't finished"], ["/verify", "Verify a receipt"], ["/bank-check", "The bank's check"], ["/fraud-test", "The fraud test"], ["/runs", "Runs"]] },
   { id: "partners", title: "Built on", links: [["/airwallex", "Airwallex"], ["/alta", "Alta"], ["/visa", "Visa"], ["/claude", "Claude"], ["/connections", "All connections"], ["/partners/airwallex", "For Airwallex"]] },
   { id: "developers", title: "Developers", links: [["/docs", "Docs"], ["/for-agents", "For AI agents"], ["/try/full", "The full demo"], ["/llms.txt", "llms.txt"], ["/.well-known/agent-card.json", "Agent card"], ["/.well-known/mcp.json", "MCP card"], [REPO_URL, "GitHub"]] },
   { id: "legal", title: "Legal", links: [["/legal", "Legal"], ["/privacy", "Privacy"], ["/subprocessors", "Subprocessors"], ["/retention", "Data retention"], ["/incidents", "Incidents"], ["/acceptable-use", "Acceptable use"], ["/responsible-disclosure", "Responsible disclosure"], ["/cookies", "Cookies"], ["/.well-known/security.txt", "security.txt"]] },
@@ -30,7 +30,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
 const NL_TITLES: Readonly<Record<string, string>> = { product: "Product", proof: "Bewijs en vertrouwen", partners: "Gebouwd op", developers: "Ontwikkelaars", legal: "Juridisch", company: "Bedrijf" };
 export const FOOTER_NL: Readonly<Record<string, string>> = {
   "/home": "Start", "/business": "Voor bedrijven", "/books": "Boeken", "/proof": "Bewijs", "/security": "Beveiliging", "/trust": "Vertrouwen", "/status": "Status", "/security#not-finished": "Wat nog niet af is",
-  "/verify": "Controleer een bon", "/bank-check": "De controle van de bank", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
+  "/verify": "Controleer een bon", "/bank-check": "De controle van de bank", "/fraud-test": "De fraudetest", "/runs": "Runs", "/connections": "Alle koppelingen", "/partners/airwallex": "Voor Airwallex", "/docs": "Documentatie", "/for-agents": "Voor AI-agenten", "/try/full": "De volledige demo",
   "/legal": "Juridisch", "/privacy": "Privacy", "/subprocessors": "Subverwerkers", "/retention": "Bewaartermijnen", "/incidents": "Incidenten", "/acceptable-use": "Toegestaan gebruik", "/responsible-disclosure": "Kwetsbaarheid melden",
   "/cookies": "Cookies", "/press": "Pers", "/pilot": "Probeer je facturen", "/pilot-scope": "Wat de pilot omvat", "/business#pilot": "Vraag een pilot aan",
 };

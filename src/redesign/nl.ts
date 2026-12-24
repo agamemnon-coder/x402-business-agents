@@ -6,7 +6,8 @@
 // behind the header (./netGround.ts), as /press and /trust; the rest of the page only links.
 import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
-import { AWARDS, AWARDS_RECORD, PRESS_PATH } from "./awards.js";
+import { NL_PRESS_PATH } from "./press.js";
+import { AWARDS, AWARDS_RECORD } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
 import { NL_PATH } from "../lib/seo.js";
 
@@ -80,7 +81,7 @@ export function nlPage(): string {
 <ul class="nl-steps">${NL_STEPS.map((s) => `<li class="sk-card"><h3><span class="i">${icon(s.icon, 18)}</span>${esc(s.title)}</h3><p>${esc(s.line)}</p></li>`).join("")}</ul></section>
 <section class="nl-sec" aria-labelledby="nl-awards">${headHtml(`${a.awards.length} prijzen op de ${a.event}`, "", "nl-awards")}
 <div class="sk-card nl-card"><p class="nl-p">${esc(`${a.awards.join(", ")}: samen $ ${a.prize_usd.toLocaleString("nl-NL")}, het meeste prijzengeld van de ${a.winning_teams} winnende teams. Bekendgemaakt door Airwallex op ${DATE(a.source.published)}; de jury kwam van ${a.judges_from.join(", ")}.`)}</p>
-<p class="nl-p"><a href="${PRESS_PATH}">${esc("Pers en feiten (Engels)")}</a> · <a href="${esc(a.source.url)}">${esc("De bekendmaking van Airwallex")}</a></p></div></section>
+<p class="nl-p"><a href="${NL_PRESS_PATH}">${esc("Pers en feiten")}</a> · <a href="${esc(a.source.url)}">${esc("De bekendmaking van Airwallex")}</a></p></div></section>
 <section class="nl-sec" aria-labelledby="nl-pilot">${headHtml("Een gratis pilot van 30 dagen", "", "nl-pilot")}
 <div class="sk-card nl-card"><p class="nl-p">${esc(`In de Airwallex-sandbox, met testgeld. Je stuurt je naam en zakelijk e-mailadres; binnen ${PILOT_REPLY_WORKING_DAYS} werkdagen antwoordt een persoon. Daarna stelt de CFO een passkey in. Boven de limiet beslist altijd een mens.`)}</p>
 <p class="nl-p"><a class="btn primary" href="/business#pilot">${icon("rocket", 18)}${esc("Vraag een pilot aan")}</a></p></div></section>

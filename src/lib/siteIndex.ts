@@ -35,6 +35,9 @@ export const INDEXABLE_PATHS: readonly string[] = [
   "/connections",
   // 24 Dec 2026: the bank's own check, by hand (src/redesign/bankCheck.ts).
   "/bank-check",
+  // 24 Dec 2026: the fraud test with its mistakes (src/redesign/fraudTest.ts, docs/evals/series.json).
+  "/fraud-test",
+  "/nl/pers",
   // 16 Dec 2026: the buyer's privacy and security questions (src/redesign/trust.ts).
   "/trust",
   // 21 Dec 2026: the legal pages (src/redesign/legal.ts), each built from its compliance record, and the public policies

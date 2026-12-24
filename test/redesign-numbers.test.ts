@@ -25,7 +25,7 @@ import { attackName, redTeamRun } from "../src/redesign/redTeamRecord.js";
 import { esc } from "../src/redesign/ui.js";
 import { apiTrail } from "../src/airwallex/apiTrail.js";
 /** Where the Visa Award is a fact read from the record of Airwallex's announcement (src/redesign/awards.ts): /press, /nl (21 Dec 2026) and llms.txt's "Awards:" line. */
-const AWARD_FACT_PAGES = ["press", "nl", "llms", "home", "business"];
+const AWARD_FACT_PAGES = ["press", "nlPress", "nl", "llms", "home", "business"];
 /** /visa's first screen names the award it won (22 Dec 2026), from the same record; the rest of that page may not. */
 const VISA_AWARD_WON = `<p class="po-a">Visa Award <span>${AWARDS.event}</span></p>`;
 

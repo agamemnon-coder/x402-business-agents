@@ -105,6 +105,10 @@ export interface Pages {
   press?: string;
   /** /bank-check, the bank's own check by hand (src/redesign/bankCheck.ts); absent in older bundles. */
   bankCheck?: string;
+  /** /fraud-test, the blind rounds with their mistakes (src/redesign/fraudTest.ts); absent in older bundles. */
+  fraudTest?: string;
+  /** /nl/pers, the press page in Dutch (src/redesign/press.ts); absent in older bundles. */
+  nlPress?: string;
   /** /trust, a buyer's privacy and security questions (src/redesign/trust.ts); absent in older bundles. */
   trust?: string;
   /**
@@ -184,7 +188,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; bankCheck?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; bankCheck?: string; fraudTest?: string; nlPress?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -426,6 +430,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/bank-check" && pages.bankCheck && pages.csp.bankCheck) return page(pages.bankCheck, pages.csp.bankCheck);
+  if (path === "/nl/pers" && pages.nlPress && pages.csp.nlPress) return page(pages.nlPress, pages.csp.nlPress);
+  if (path === "/fraud-test" && pages.fraudTest && pages.csp.fraudTest) return page(pages.fraudTest, pages.csp.fraudTest);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
   // The legal pages (src/redesign/legal.ts, src/lib/legalEntity.ts LEGAL_ROUTES): the agreements only with a legal
   // entity; without one, not ours (404).
