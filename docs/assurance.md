@@ -6,7 +6,7 @@
 
 **Each promise Purser makes about money, argued with the code that enforces it, its tests, its CI job and its record.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Thirteen money invariants, each with its code, tests, CI job and record](https://img.shields.io/badge/money_invariants-13_%C2%B7_code%2C_tests%2C_CI_job%2C_record-007f78?style=flat-square&labelColor=0b1c2c)](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record)&nbsp;[![Every link, function and CI job named here checked by test/assurance.test.ts](https://img.shields.io/badge/links_and_functions-checked_by_test%2Fassurance.test.ts-007f78?style=flat-square&labelColor=0b1c2c)](../test/assurance.test.ts)&nbsp;[![No outside audit or penetration test](https://img.shields.io/badge/outside_audit-none_%C2%B7_no_pen_test-46596a?style=flat-square&labelColor=0b1c2c)](#the-rest-of-the-assurance-case)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Fourteen money invariants, each with its code, tests, CI job and record](https://img.shields.io/badge/money_invariants-14_%C2%B7_code%2C_tests%2C_CI_job%2C_record-007f78?style=flat-square&labelColor=0b1c2c)](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record)&nbsp;[![Every link, function and CI job named here checked by test/assurance.test.ts](https://img.shields.io/badge/links_and_functions-checked_by_test%2Fassurance.test.ts-007f78?style=flat-square&labelColor=0b1c2c)](../test/assurance.test.ts)&nbsp;[![No outside audit or penetration test](https://img.shields.io/badge/outside_audit-none_%C2%B7_no_pen_test-46596a?style=flat-square&labelColor=0b1c2c)](#the-rest-of-the-assurance-case)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [The invariants](#assurance-case-each-invariant-the-code-that-holds-it-its-tests-and-the-record) · [The rest of the case](#the-rest-of-the-assurance-case) · [Controls matrix](controls-matrix.md) · [Security](security.md) · [Zero trust](zero-trust.md)
 
@@ -60,7 +60,8 @@ flowchart TB
   G --> I11["A held invoice:<br/>carrying on only<br/>ends the hold"]
   G --> I12["A payment file the bank<br/>has is not handed<br/>out again"]
   G --> I13["A payee that is frozen:<br/>not signed for,<br/>gets no money"]
-  I1 & I2 & I3 & I4 & I5 & I6 & I7 & I8 & I9 & I10 & I11 & I12 & I13 --> E["Each: the function that enforces it,<br/>its tests, the CI job, the record"]
+  G --> I14["Before anybody signs,<br/>a person can say no<br/>or take it back"]
+  I1 & I2 & I3 & I4 & I5 & I6 & I7 & I8 & I9 & I10 & I11 & I12 & I13 & I14 --> E["Each: the function that enforces it,<br/>its tests, the CI job, the record"]
   E -.-> NO["Not argued: an outside audit<br/>or a penetration test"]
   classDef purser fill:#5996f9,stroke:#246bdd,color:#ffffff
   classDef ok fill:#10b981,stroke:#047857,color:#111827
