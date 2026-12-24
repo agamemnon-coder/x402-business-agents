@@ -140,7 +140,7 @@ export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: strin
   const kind = typeof t.kind === "string" ? t.kind : p.kind;
   // With the earlier payments to the same payee within the split window that had no second confirmation (24 Dec 2026);
   // not for one whose payout may be out: they were counted before it was sent, and it is looked up now.
-  if (!(typeof t.proposal_id === "string" && payoutUnderWay(db, t.proposal_id)) && payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
+  if (!(typeof t.proposal_id === "string" && payoutUnderWay(db, t.proposal_id, { mine: true })) && payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
   if (kind === BATCH_KIND) {
     const lines = Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
     let sum = 0;

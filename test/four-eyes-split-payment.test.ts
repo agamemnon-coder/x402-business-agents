@@ -128,7 +128,7 @@ describe("four eyes and one bill cut into parts", () => {
     expect(sign(a)).toBe("APPROVED");
     beginExecution(db, a, () => {}, NOW);
     db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, doc_sha256, status) VALUES (?, 'Kiel GmbH', '6000.00', 'EUR', '2026-12-31', 'i', 'b', 'd', 'x')").run(`INV-${a}`);
-    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (?, ?, '6000.00', 'EUR', 'SWIFT', '0.00', 'SUBMITTING', 'h', ?)").run(`rq-${a}`, `INV-${a}`, NOW.toISOString());
+    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (?, ?, '6000.00', 'EUR', 'SWIFT', '0.00', 'SUBMITTING', ?, ?)").run(`rq-${a}`, `INV-${a}`, row(db, a).terms_sha256, NOW.toISOString());
     finishExecution(db, a, "FAILED", { error: "the answer was lost" }, NOW);
     expect(() => beginExecution(db, a, () => {}, late)).toThrow(/expired/);
     expect(row(db, a).status).toBe("EXPIRED");

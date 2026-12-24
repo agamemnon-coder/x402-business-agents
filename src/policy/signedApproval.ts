@@ -252,23 +252,24 @@ const NOTHING_OUT = ["CANCELLED", "FAILED", "RETURNED", "REFUNDED"];
  * lines') that is not in a state that sent nothing (NOTHING_OUT) counts. Such a payment is treated like one that is
  * EXECUTING: a key that stops does not send it back (src/engine/host.ts voidSignedBy), and its signatures stand for its
  * retry, which adopts exactly that payout and, with the signer's key stopped, never sends it again (signerStopped).
- * `own`: only a row under the payment's own request id, not a replacement of it (resumeRefusal).
+ * `own`: only a row under the payment's own request id, not a replacement of it (resumeRefusal). `mine`: only a row
+ * written for these very terms: a bill filed again carries the request id of the first time (src/payouts/requestId.ts).
  */
-export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean } = {}): string | null {
-  const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
+export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean; mine?: boolean } = {}): string | null {
+  const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
   if (!p) return null;
   const rid = (json: string): string | null => {
     try { const r = (JSON.parse(json) as { transfer_request_id?: unknown }).transfer_request_id; return typeof r === "string" && r ? r : null; } catch { return null; }
   };
-  const ids = [rid(p.terms_json)];
+  const ids = [{ id: rid(p.terms_json), sha: p.terms_sha256 }];
   if (p.kind === BATCH_KIND) {
-    for (const l of db.prepare("SELECT l.terms_json FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string }[]) ids.push(rid(l.terms_json));
+    for (const l of db.prepare("SELECT l.terms_json, l.terms_sha256 FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string; terms_sha256: string }[]) ids.push({ id: rid(l.terms_json), sha: l.terms_sha256 });
   }
   const marks = NOTHING_OUT.map(() => "?").join(", ");
-  const row = db.prepare(`SELECT request_id FROM transfers WHERE (request_id = ?${o.own ? "" : " OR replaces_request_id = ?"}) AND status NOT IN (${marks}) ORDER BY rowid LIMIT 1`);
-  for (const id of ids) {
+  const row = db.prepare(`SELECT request_id FROM transfers WHERE (request_id = ?${o.own ? "" : " OR replaces_request_id = ?"})${o.mine ? " AND approval_sha256 = ?" : ""} AND status NOT IN (${marks}) ORDER BY rowid LIMIT 1`);
+  for (const { id, sha } of ids) {
     if (!id) continue;
-    const r = row.get(id, ...(o.own ? [] : [id]), ...NOTHING_OUT) as { request_id: string } | undefined;
+    const r = row.get(id, ...(o.own ? [] : [id]), ...(o.mine ? [sha] : []), ...NOTHING_OUT) as { request_id: string } | undefined;
     if (r) return r.request_id;
   }
   return null;

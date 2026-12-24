@@ -21,6 +21,7 @@ import { policyValue } from "./rules.js";
 import { payoutUnderWay } from "./signedApproval.js";
 import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
+import { replacementRequestId } from "../payouts/requestId.js";
 import { twoPeopleReason } from "./usualAmount.js";
 
 export const FOUR_EYES_KEY = "approval.four_eyes_eur";
@@ -84,14 +85,15 @@ export function approvedBeforeParts(db: DB, proposalId: string): boolean {
   return r !== undefined && r.counted === null;
 }
 
-/** An approved proposal that may be a part of the one asked about. */
-export interface Part { proposal_id: string; kind: string; terms_json: string; approver: string }
+/** An approved proposal that may be a part of the one asked about. `payout`: the one payout it may still make or has made (payoutOf). */
+export interface Part { proposal_id: string; kind: string; terms_json: string; approver: string; payout?: string | null }
 interface Approved { rows: Part[]; days: number; before: boolean }
 
 /**
  * The proposals of these kinds approved within the split window before the one these terms are, in the order they were
  * approved (see fxPartsEurCents for the clock). A line of a batch is approved under its own id, so it is here itself. One
- * whose time ran out, or that went back for a new signature, still counts while its payout may be out (payoutUnderWay).
+ * whose time ran out, or that went back for a new signature, still counts while its own payout may be out, and one that
+ * can never pay any more does not (payoutOf).
  * `before`: these terms were themselves approved before the earlier payments were counted (approvedBeforeParts).
  */
 function approvedParts(db: DB, termsJson: string, now: Date, kinds: readonly string[], seen?: Map<string, Approved>): Approved {
@@ -103,14 +105,51 @@ function approvedParts(db: DB, termsJson: string, now: Date, kinds: readonly str
   // Nothing of a proposal that waits is among the approved, so for all that wait the rows are the same.
   const key = mine ? null : `${since} ${until} ${kinds.join(" ")}`, known = key === null ? undefined : seen?.get(key);
   if (known) return known;
-  const rows = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, p.status, a.approver FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
+  const rows = db.prepare(`SELECT p.proposal_id, p.kind, p.terms_json, p.status, a.approver, a.approved_sha256 FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id
     WHERE p.kind IN (${kinds.map(() => "?").join(", ")}) AND a.decision = 'APPROVED' AND a.created_at >= ? AND a.created_at <= ? AND p.proposal_id != ?
       AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED', 'EXPIRED', 'NEEDS_REAPPROVAL') AND (? IS NULL OR a.rowid < ?) ORDER BY a.rowid`)
-    .all(...kinds, since, until, self, mine?.r ?? null, mine?.r ?? null) as (Part & { status: string })[];
-  const out = (r: Part & { status: string }) => (r.status !== "EXPIRED" && r.status !== "NEEDS_REAPPROVAL") || payoutUnderWay(db, r.proposal_id) !== null;
-  const found = { rows: rows.filter(out), days, before: mine !== undefined && approvedBeforeParts(db, self) };
+    .all(...kinds, since, until, self, mine?.r ?? null, mine?.r ?? null) as (Part & { status: string; approved_sha256: string })[];
+  const found = { rows: rows.flatMap((r) => { const x = payoutOf(db, r); return x ? [{ ...r, payout: x.payout }] : []; }), days, before: mine !== undefined && approvedBeforeParts(db, self) };
   if (key !== null) seen?.set(key, found);
   return found;
+}
+
+/** The rails that send under a payment's request id, where at most one payout exists per id (src/payouts/requestId.ts). */
+const SENT_BY_ID: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
+/** The one payout a payment's terms name, or null on a rail that does not send by it: a bill filed again names the same one. */
+function payoutId(kind: string, termsJson: string): string | null {
+  if (!SENT_BY_ID.has(kind)) return null;
+  try { const r = (JSON.parse(termsJson) as { transfer_request_id?: unknown }).transfer_request_id; return typeof r === "string" && r ? r : null; } catch { return null; }
+}
+
+/**
+ * The payout an approved payment made or may still make, by its request id (null: none is named), or null when it can
+ * make none any more. One whose time ran out or that was closed: only while its own payout may be out. Else, by the
+ * payout row under its request id: written for other terms, that payout is another payment's and this one never sends
+ * beside it (src/agents/euroBill.ts otherPayoutForBill); closed (CANCELLED), nothing is sent under that id again, and all
+ * that is left is its one replacement, under the next id (src/executors/replaceFailed.ts), unless that is spent too.
+ */
+function payoutOf(db: DB, r: Part & { status: string; approved_sha256: string }): { payout: string | null } | null {
+  const id = payoutId(r.kind, r.terms_json);
+  if ((r.status === "EXPIRED" || r.status === "NEEDS_REAPPROVAL") && payoutUnderWay(db, r.proposal_id, { mine: true }) === null) return null;
+  if (id === null) return { payout: null };
+  const read = (x: string) => db.prepare("SELECT transfer_id, status, replaces_request_id, approval_sha256 FROM transfers WHERE request_id = ?").get(x) as { transfer_id: string | null; status: string; replaces_request_id: string | null; approval_sha256: string } | undefined;
+  const row = read(id);
+  if (row && row.approval_sha256 !== r.approved_sha256 && r.status !== "EXECUTING" && r.status !== "EXECUTED") return null;
+  if (row?.status !== "CANCELLED") return { payout: id };
+  const next = replacementRequestId(id), after = read(next);
+  return (after ? after.replaces_request_id === id && after.status !== "CANCELLED" : row.transfer_id !== null) ? { payout: next } : null;
+}
+
+/** One bill counts once: of the payments that name the same payout, of which at most one can pay, the largest. */
+function oncePerPayout<T extends Counted & { payout: string | null }>(xs: T[]): T[] {
+  const at = new Map<string, number>(), out: T[] = [];
+  for (const x of xs) {
+    const i = x.payout === null ? undefined : at.get(x.payout);
+    if (i === undefined) { if (x.payout !== null) at.set(x.payout, out.length); out.push(x); }
+    else if (out[i]!.cents !== null && (x.cents === null || x.cents > out[i]!.cents!)) out[i] = x;
+  }
+  return out;
 }
 
 /**
@@ -153,6 +192,7 @@ function payeeSignals(db: DB, t: Record<string, unknown>, names: Map<string, str
  * For each payee a payment or a batch pays: its own euros, and the earlier payments to that payee within the split window
  * that were approved without what a rule asks (`signedAsAsked`: two people, two keys, a second confirmation). The same
  * payee is the same beneficiary OR the same account OR the same name, on any rail: too much is asked, never too little.
+ * One bill counts once: an earlier filing of it that names the same payout as this one is not an earlier payment.
  * Nothing for a kind that pays no supplier, nor for a payment approved before 24 Dec 2026 (approvedBeforeParts).
  */
 export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now: Date, signedAsAsked: (part: Part) => boolean, seen: EarlierRead = earlierRead()): PayeeTotal[] {
@@ -165,17 +205,18 @@ export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now
   if (!mine.length) return [];
   const { rows, days, before } = approvedParts(db, p.terms_json, now, [...PAYMENT_KINDS], seen.rows);
   if (before) return [];
-  const parts = rows.filter((r) => !signedAsAsked(r)).flatMap((r) => {
+  const mineNow = new Set(lines.map((l) => payoutId(l.kind, JSON.stringify(l.terms))));
+  const parts = rows.filter((r) => (r.payout == null || !mineNow.has(r.payout)) && !signedAsAsked(r)).flatMap((r) => {
     let x = seen.payments.get(r.proposal_id);
     if (x === undefined) {
       try { x = read(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>, r.proposal_id); } catch { x = null; /* unreadable terms never run: their hash check refuses them */ }
       seen.payments.set(r.proposal_id, x);
     }
-    return x ? [x] : [];
+    return x ? [{ ...x, payout: r.payout ?? null }] : [];
   });
   const same = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false; };
   return mine.map((m) => {
-    const own = mine.filter((x) => x === m || same(x.who, m.who)).map((x) => x.count), earlier = parts.filter((x) => same(x.who, m.who)).map(({ ref, count }) => ({ ref, ...count }));
+    const own = mine.filter((x) => x === m || same(x.who, m.who)).map((x) => x.count), earlier = oncePerPayout(parts.filter((x) => same(x.who, m.who)).map(({ ref, count, payout }) => ({ ref, ...count, payout }))).map(({ payout: _, ...e }) => e);
     return {
       // A firewall's call by the payee it names: its vendor starts with the server's own id (./paymentOf.ts).
       payee: String((m.t.kind === "mcp_firewall_call" ? m.t.payee : m.t.beneficiary_name || m.t.vendor) || "").slice(0, 80), own: own.some((c) => c.cents === null) ? null : own.reduce((s, c) => s + c.cents!, 0),
