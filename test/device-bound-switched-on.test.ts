@@ -4,6 +4,7 @@
 // key. Before, it stood APPROVED, unable to run or be signed again, until someone cancelled it or its terms expired. Left alone: what a
 // device-bound key signed, a payment that is executing, and a FAILED one whose payout may be out.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NL_EXACT } from "../cloud/src/consoleNl.js";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { useDocStore } from "../src/ap/docStore.js";
 import { syncPayments } from "../src/ap/pay.js";
@@ -13,7 +14,8 @@ import { standInBank } from "../src/engine/standInBank.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { beginExecution } from "../src/policy/approvals.js";
-import { NOT_DEVICE_BOUND } from "../src/policy/deviceBound.js";
+import { deviceBoundOn, NOT_DEVICE_BOUND } from "../src/policy/deviceBound.js";
+import { NO_DEVICE_BOUND_KEY, SYNCED_VOUCHES_NOT } from "../src/policy/deviceBoundWords.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import type { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -222,5 +224,86 @@ describe.each([["the setting is switched on", switchOn], ["the key is revoked", 
     expect([invoiceStatus(w, w.invoice), invoiceStatus(w, two)]).toEqual(["waiting_cfo", "waiting_cfo"]);
     expect(sentBack(w)).toEqual([]);
     expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([converting, 0]);
+  });
+});
+
+/** A new device-bound key for `person`, vouched for as `grant` says (an endorsement by one of the active keys, or the host's word). */
+async function addKey(w: World, who: { label: string; person: string }, grant: { by?: FakeAuthenticator; cosigned?: { by: string }; recovered?: { by: string } }) {
+  const fresh = new FakeAuthenticator("platform", { deviceBound: true });
+  const s = await w.host.passkeyStart(undefined, { person: who.person });
+  const { by, ...word } = grant;
+  const out = await w.host.passkeyFinish({ code: s.code, credential: fresh.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), ...who, coolingOffMs: 0, ...word,
+    ...(by ? { endorsement: sign(by, endorsementChallenge(fresh.credentialId, fresh.spkiSha256)) } : {}) });
+  return { fresh, out };
+}
+const CARLA = { label: "Carla CFO", person: "u_carla" };
+const keys = (w: World) => (w.db.prepare("SELECT COUNT(*) AS n FROM passkeys WHERE status = 'ACTIVE'").get() as { n: number }).n;
+/** Carla holds her synced phone passkey only. */
+async function onlySynced(): Promise<World> {
+  const w = await world();
+  expect(await w.host.revokeKey({ credential_id: w.bound.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
+  return w;
+}
+
+describe("vouching for a new key while device-bound approval keys are required", () => {
+  it("a synced key vouches for no new key; the device-bound key beside it does", async () => {
+    const w = await world();
+    await switchOn(w);
+    const refused = await addKey(w, CARLA, { by: w.synced });
+    expect(refused.out).toMatchObject({ ok: false, code: "endorsement_refused", reason: expect.stringContaining(SYNCED_VOUCHES_NOT) as string });
+    expect(keys(w)).toBe(2);
+    expect((await addKey(w, CARLA, { by: w.bound })).out).toMatchObject({ ok: true, how: "endorsed" });
+  });
+
+  it("also one that signs with its flag off: its enrolment says synced", async () => {
+    const w = await world();
+    await switchOn(w);
+    const fresh = new FakeAuthenticator("platform", { deviceBound: true }), s = await w.host.passkeyStart(undefined, { person: "u_carla" }), n = (signed.get(w.synced) ?? 0) + 1;
+    signed.set(w.synced, n);
+    const out = await w.host.passkeyFinish({ code: s.code, credential: fresh.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), ...CARLA,
+      endorsement: w.synced.sign({ challenge: endorsementChallenge(fresh.credentialId, fresh.spkiSha256), origin: ORIGIN, rpId: RP, counter: n, backupEligible: false }) });
+    expect(out).toMatchObject({ ok: false, code: "endorsement_refused" });
+    expect(keys(w)).toBe(2);
+  });
+
+  it("with the setting off a synced key vouches as before", async () => {
+    const w = await world();
+    expect((await addKey(w, CARLA, { by: w.synced })).out).toMatchObject({ ok: true, how: "endorsed" });
+  });
+
+  it.each([["a second owner's co-signature", { cosigned: { by: "Dirk Owner" } }, "cosigned"], ["an account recovery", { recovered: { by: "two platform admins" } }, "recovery"]] as const)(
+    "who has only a synced key gets a device-bound one through %s, and approves with it", async (_name, grant, how) => {
+      const w = await onlySynced();
+      // As a company that switched it on before the rule below.
+      set(w, "approval.device_bound", "on");
+      expect((await addKey(w, CARLA, { by: w.synced })).out).toMatchObject({ ok: false, code: "endorsement_refused" });
+      const { fresh, out } = await addKey(w, CARLA, grant);
+      expect(out).toMatchObject({ ok: true, how });
+      const p = await ask(w);
+      expect((await approve(w, w.synced, p)).status).toBe("refused");
+      expect((await approve(w, fresh, p)).status).toBe("approved");
+    });
+});
+
+describe("switching it on while no active approval key is device-bound", () => {
+  it("is refused in plain words, in English and Dutch: nobody could approve anything any more, nor switch it off", async () => {
+    const w = await onlySynced();
+    const change = () => proposePolicyChange(w.db, { changes: [{ key: "approval.device_bound", to: "on" }], reason: "strict" }, "human");
+    expect(change).toThrow(NO_DEVICE_BOUND_KEY.en);
+    expect(NL_EXACT[NO_DEVICE_BOUND_KEY.en]).toBe(NO_DEVICE_BOUND_KEY.nl);
+    expect(w.db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+    // The way in: her synced key vouches for a device-bound one while the setting is still off.
+    const { fresh, out } = await addKey(w, CARLA, { by: w.synced });
+    expect(out).toMatchObject({ ok: true });
+    await switchTo(w, "on", fresh);
+  });
+
+  it("is asked again when the change runs: the device-bound key was dropped since it was proposed", async () => {
+    const w = await world();
+    const p = proposePolicyChange(w.db, { changes: [{ key: "approval.device_bound", to: "on" }], reason: "strict" }, "human");
+    expect(await w.host.revokeKey({ credential_id: w.bound.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
+    await approve(w, w.synced, { id: p.proposal_id, terms_sha256: p.terms_sha256 });
+    expect(statusOf(w, p.proposal_id)).not.toBe("EXECUTED");
+    expect(deviceBoundOn(w.db)).toBe(false);
   });
 });

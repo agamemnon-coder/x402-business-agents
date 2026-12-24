@@ -8,7 +8,7 @@ import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
-import { DEVICE_BOUND_KEY } from "../policy/deviceBound.js";
+import { DEVICE_BOUND_KEY, deviceBoundSwitchRefusal } from "../policy/deviceBound.js";
 import { sodChanges } from "../policy/policySod.js";
 import { sendBackSynced } from "../policy/sendBack.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
@@ -73,6 +73,9 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
     const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
     if (both) throw new Error(both);
+    // Never on while only synced keys approve: nobody could approve anything after it, nor switch it off.
+    const none = c.key === DEVICE_BOUND_KEY ? deviceBoundSwitchRefusal(db, c.to) : null;
+    if (none) throw new Error(none);
   }
 }
 

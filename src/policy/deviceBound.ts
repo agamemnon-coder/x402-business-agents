@@ -16,7 +16,9 @@
 
 import { decodeAttestationObject, isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
-import { aaguidList } from "./deviceBoundWords.js";
+import { sealRefusal } from "../passkey/seal.js";
+import type { PasskeyRow } from "../passkey/ledger.js";
+import { aaguidList, NO_DEVICE_BOUND_KEY } from "./deviceBoundWords.js";
 import { policyValue } from "./rules.js";
 
 export const DEVICE_BOUND_KEY = "approval.device_bound";
@@ -64,6 +66,18 @@ function onceSignedAsSynced(db: DB, credentialId: string): boolean {
 export function deviceBoundRefusal(db: DB, key: EnrolledKey, signedAsSynced: boolean): string | null {
   if (!deviceBoundOn(db)) return null;
   return signedAsSynced || (enrolledAsSynced(key.registration_json) ?? onceSignedAsSynced(db, key.credential_id)) ? NOT_DEVICE_BOUND : null;
+}
+
+/**
+ * Why approval.device_bound may not be set to `to` now, or null (24 Dec 2026). Once it is on, a synced key approves
+ * nothing and vouches for no new key, so with synced keys only nobody could approve again, nor switch it off: a company
+ * with one owner would be left with an account recovery alone. So it goes on only while an active approval key says it
+ * stays on its device; a key whose enrolment cannot be read says nothing.
+ */
+export function deviceBoundSwitchRefusal(db: DB, to: string): string | null {
+  if (to !== "on" || deviceBoundOn(db)) return null;
+  const active = db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE'").all() as PasskeyRow[];
+  return active.some((k) => enrolledAsSynced(k.registration_json) === false && !onceSignedAsSynced(db, k.credential_id) && !sealRefusal(db, k)) ? null : NO_DEVICE_BOUND_KEY.en;
 }
 
 /** Why a new key may not be enrolled under the policy, or null. */

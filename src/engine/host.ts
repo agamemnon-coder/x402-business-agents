@@ -33,6 +33,8 @@ import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
 import { directDebitRefusal, directDebitWarnings, heldBills, heldThrough, latestNotice, type Held } from "../policy/debitHold.js";
 import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
+import { deviceBoundRefusal } from "../policy/deviceBound.js";
+import { SYNCED_VOUCHES_NOT } from "../policy/deviceBoundWords.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
@@ -2081,6 +2083,9 @@ export class EngineHost {
       if (cooling) return { refused: `The key that signed for the new one is itself in its cooling-off until ${cooling.until}: it cannot vouch for another key yet` };
       const v = await verifyApprovalSignature(a.endorsement as AuthenticationResponseJSON, endorsementHash(newId, spki), pk);
       if (!v.ok) return { refused: "The signature for the new key does not verify: it must be an active approval key's signature over the new key's id and public-key hash" };
+      // A synced key approves nothing where the company requires device-bound keys, so it lets no other key in either (24 Dec
+      // 2026). The other ways stay open: a second owner's co-signature, and an account recovery.
+      if (deviceBoundRefusal(db, pk, v.backupEligible)) return { refused: SYNCED_VOUCHES_NOT };
       // The write decides (src/passkey/counter.ts): a key revoked, or a counter used, while the signature was checked vouches for nothing.
       if (takeCounter(db, "passkeys", pk.credential_id, v.newCounter)) return { refused: "The key that signed for the new one was revoked or used again meanwhile: sign once more with an active approval key of this company" };
       return { how: "endorsed", by: pk.credential_id.slice(0, 8) };
