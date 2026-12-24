@@ -14,7 +14,7 @@ export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean
 export interface Facts {
   supplier: string; invoiceNo: string; date: string; due: string; currency: string;
   subtotal: string; tax: string; total: string;
-  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; vat: VatOn[]; kvk: KvkOn[];
+  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; /** The line where another invoice starts, when the file holds more than one. */ second?: number | undefined; vat: VatOn[]; kvk: KvkOn[];
 }
 
 const G_ACCOUNT = /\bg[\s-]?(rek|rekening|account)\b/i;
@@ -24,6 +24,8 @@ const YOURS = new RegExp(`(?:afgeschreven|ge[ïi]ncasseerd|ge[ïi]nd|incasseren|
 /** The same, with the words for a direct debit earlier in the sentence: "se cargará el 29 de diciembre en su cuenta ES…". */
 const YOUR_ACCOUNT = new RegExp(`(?:\\b(?:uw|jouw|your|ihrem|ihr|ihres|votre|su|sua|vostro|tw[óo]j|twojego|deres|din|ditt)|pa[ńn]stwa)\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer)?\\s*(?:iban|nr\\.?)?\\s*[:(]?\\s*$`, "iu");
 const DEBITED = /(?<!\p{L})(?:afgeschreven|ge[ïi]ncasseerd|afschrijven|incasseren|debited?|collected?|charged|afgehouden|domicili[ëe]ring|direct debit|(?:sepa-?)?lastschrift|incasso|abgebucht|eingezogen|abbuchen|pr[ée]lev[ée]\p{L}*|d[ée]bit[ée]\p{L}*|cargar[áa]n?|domiciliad\p{L}*|debitad\p{L}*|addebitat\p{L}*|pobran\p{L}*|tr[æe]kkes|trukket|dras)(?!\p{L})[^.!?]{0,90}$/iu;
+/** "Wij incasseren op 28 december van NL20…": the supplier takes it, and this is where from. */
+const TAKES = /(?<!\p{L})(?:(?:wij|we) (?:zullen |will )?(?:\p{L}+ ){0,3}?(?:incasseren|innen|schrijven|collect|debit|take)|(?:wir|nous|on) (?:\p{L}+ ){0,3}?(?:ziehen|buchen|einziehen|abbuchen|pr[ée]l[èe]ver\p{L}*))(?!\p{L})[^.!?;]{0,60}\s(?:van|from|von|sur|de)\s*$/iu;
 const NOT_DEBITED = /\b(niet|not|nicht|pas|no|non|n[ãa]o)\b[^.]{0,40}$/i;
 /** The number is said to be an old one: directly before it, or directly after it. */
 const OLD_BEFORE = new RegExp(`\\b(?:oude|vorige|voormalige|old|former|previous|alte[sn]?|bisherige[sn]?|ancien(?:ne)?|antigu[oa]|vecchi[oa]|antig[oa])\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer|\\s?(?:number|no\\.?|nr\\.?))?\\s*(?:iban|is|was|nr\\.?)?\\s*[:(]?\\s*$`, "i");
@@ -68,7 +70,7 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
       if (out.some((x) => x.iban === iban)) return;
       const before = written.slice(Math.max(0, at - 90), at), after = written.slice(end, end + 60), above = lines[line - 1] ?? "";
       const lead = before.trim() ? before : `${above} `;
-      const yours = (YOURS.test(lead) || (YOUR_ACCOUNT.test(lead) && DEBITED.test(lead))) && !NOT_DEBITED.test(lead.replace(YOURS, ""));
+      const yours = (YOURS.test(lead) || TAKES.test(lead) || (YOUR_ACCOUNT.test(lead) && DEBITED.test(lead))) && !NOT_DEBITED.test(lead.replace(YOURS, ""));
       out.push({ iban, ok, line, g: G_ACCOUNT.test(written) || (G_ACCOUNT.test(above) && !/\d{6}/.test(above)), old: OLD_BEFORE.test(before) || OLD_AFTER.test(after), ...(yours ? { yours: true } : {}) });
     };
     for (const m of l.matchAll(/(?<![A-Z0-9])(?=[A-Z]{2}\d{2})/g)) {
@@ -206,11 +208,25 @@ const TITLE_DATE = /^(?:factuur|rekening|(?:tax |sales )?invoice|rechnung|factur
 /** The date at the head of a letter: "Utrecht, 20 november 2026". */
 const LETTER_DATE = /^\p{Lu}[\p{L} .'-]{1,30}(?:,? [A-Z0-9 ]{4,9})?, (?:den |le |li |de )?((?:\d{1,2}|\p{L}{3,10} \d{1,2},?)[ ./-][^\n]{4,20})$/mu;
 
+const NUMBERED = /(?<!\p{L})(?:(?:factuur|rechnungs?|faktura?)[\s-]?(?:nummer|nr)|(?:invoice|facture|factura|fattura|fatura) ?(?:number|no|nr|num[ée]ro|n[°º]))\.?\s*[:#]?\s*((?=\S*\d)[A-Z0-9][\w/.-]{2,24})/iu;
+const NAMES_ANOTHER = /vervang|eerder|vorige|oude|verwijz|betreft|previous|earlier|replac|original|refer|credit|korrektur|ersetz|remplac|sustituy|rettific/i;
+/** A number, a total, then another number and a total again: a second invoice under the first. */
+function secondIn(lines: readonly string[], rows: readonly { text: string; line: number }[]): number | undefined {
+  const totals = rows.filter((r) => labelled(plainLabel(r.text).trim())?.kind === "total").map((r) => r.line);
+  let first = "", at = 0;
+  for (const [i, l] of lines.entries()) {
+    const no = NAMES_ANOTHER.test(l) ? "" : NUMBERED.exec(l)?.[1]?.replace(/[.,]+$/, "").toUpperCase() ?? "";
+    if (!no) continue;
+    if (!first) { first = no; at = i; } else if (no !== first && totals.some((t) => t >= at && t < i) && totals.some((t) => t > i)) return i;
+  }
+  return undefined;
+}
+
 /** The facts of one document. `also`: the same text in another order (a PDF's own), read for what the first lacks. `seller`: the name above the registration in its own column. */
 export function factsOf(written: readonly string[], also = "", seller = ""): Facts {
   // Any dash as "-", so a number printed with a long dash is read whole.
   const lines = written.map((l) => l.replace(/[\u2010-\u2015\u2212]/g, "-"));
-  const text = lines.map((l) => plainDates(l)).join("\n"), rows = amountRows(lines).map((r) => r.text), read = rows.map(plainLabel);
+  const text = lines.map((l) => plainDates(l)).join("\n"), numbered = amountRows(lines), rows = numbered.map((r) => r.text), read = rows.map(plainLabel), second = secondIn(lines, numbered);
   const first = parseApFallback(read.join("\n")), table = parseApFallback(tableLines(rows).join("\n")), other: ApReading | null = also ? parseApFallback(also.split("\n").map(plainLabel).join("\n")) : null;
   const pick = (k: "invoice_no" | "issue_date" | "due_date" | "currency" | "subtotal" | "tax" | "total") => first[k] || table[k] || other?.[k] || "";
   // Two columns on one line ("Voorbeeld Drukwerk B.V.   Aan: Bakkerij De Molen"): the supplier is one of them.
@@ -233,6 +249,6 @@ export function factsOf(written: readonly string[], also = "", seller = ""): Fac
   return {
     supplier: company, invoiceNo, date: pick("issue_date") || (dated ? readDate(dated) : ""), due: pick("due_date") || (dueText ? readDate(dueText) : ""), currency: pick("currency"),
     subtotal, tax: split ? (both / 100).toFixed(2) : pick("tax"), total,
-    accounts: accountsIn(lines), domestic: DOMESTIC.test(lines.join("\n")), british: britishIn(lines.join("\n")), holder, vat, kvk,
+    accounts: accountsIn(lines), domestic: DOMESTIC.test(lines.join("\n")), british: britishIn(lines.join("\n")), holder, vat, kvk, ...(second === undefined ? {} : { second }),
   };
 }

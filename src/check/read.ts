@@ -8,7 +8,7 @@ import { receiveStructured } from "../ap/structured.js";
 import { ibanValid } from "../ap/reading.js";
 import { factsOf, type AccountOn, type Facts } from "./facts.js";
 import { vatId } from "./ids.js";
-import { coveredText, notesOn, type OverlayPage } from "./overlay.js";
+import { notesOn, whatLiesOver, type Over, type OverlayPage } from "./overlay.js";
 import { TooBig, checkBudget, withinMemory } from "./pdfBudget.js";
 
 export const LIMITS = { bytes: 10 * 1024 * 1024, pages: 20, unpacked: 48 * 1024 * 1024, chars: 120_000, lines: 1500, imagePixels: 50_000_000 } as const;
@@ -16,7 +16,7 @@ export const LIMITS = { bytes: 10 * 1024 * 1024, pages: 20, unpacked: 48 * 1024 
 export type Refusal = "too_large" | "too_many_pages" | "too_big_inside" | "locked" | "broken" | "not_an_invoice_file" | "photo" | "empty" | "scan" | "too_much_text" | "xml_refused" | "too_slow" | "no_reader";
 export class Refused extends Error { constructor(readonly why: Refusal) { super(why); } }
 
-export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean; /** Lines a picture lies over, and lines that are a note or a filled field: see overlay.ts. */ covered?: Marked[]; notes?: Marked[] }
+export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean; /** Lines a picture lies over, and lines that are a note or a filled field: see overlay.ts. */ covered?: Marked[]; notes?: Marked[]; /** Pages of which hardly anything was read, though something is drawn on them. */ unread?: number[] }
 export interface Marked { line: number; text: string }
 
 /** What this file uses of pdf.js (the site's own copy, /assets/pdfjs.mjs). */
@@ -54,30 +54,36 @@ const tidy = (lines: string[]) => {
 async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
   // No eval, no fonts of the file loaded, no address to fetch anything from.
   const task = lib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, enableXfa: false, maxImageSize: LIMITS.imagePixels, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0 });
+  const squeeze = (s: string) => s.replace(/\s+/g, "");
   try {
     let doc: PdfDoc;
     try { doc = await task.promise; } catch (e) { throw new Refused((e as { name?: string } | null)?.name === "PasswordException" ? "locked" : "broken"); }
     if (doc.numPages > LIMITS.pages) throw new Refused("too_many_pages");
     let scan: Awaited<ReturnType<typeof scanPdfText>>, rows: string[], seller = "";
-    const under: string[] = [], onTop: string[] = [];
+    const under: string[] = [], onTop: string[] = [], unread: number[] = [];
+    let hidden: Awaited<ReturnType<typeof scanPdfText>>["hidden"], pages: string[][];
     try {
       scan = await scanPdfText({ getResolvedPDFJS: async () => lib, extractText: plainText } as unknown as PdfLib, doc);
-      ({ rows, seller } = await rowsOf(doc, scan.hidden));
-      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p); under.push(...await coveredText(page, lib.OPS)); onTop.push(...await notesOn(page)); }
+      const over: Over[] = [];
+      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), o = await whatLiesOver(page, lib.OPS); over.push(o); if (o.wordless || o.lost || !scan.scanned) unread.push(p); onTop.push(...await notesOn(page)); }
+      // "Covered" there goes by a shape's outer box; here by the shape itself: a frame around the page covers nothing.
+      hidden = scan.hidden.filter((h) => h.why !== "covered" || over[h.page - 1]!.lost || over[h.page - 1]!.covered.some((t) => squeeze(t).startsWith(squeeze(h.text))));
+      under.push(...over.flatMap((o, k) => o.covered.filter((t) => !hidden.some((h) => h.page === k + 1 && squeeze(t).startsWith(squeeze(h.text))))));
+      ({ pages, seller } = await rowsOf(doc, hidden)); rows = pages.flat();
     } catch { throw new Refused("broken"); }
     if (scan.text.length > LIMITS.chars * 2) throw new Refused("too_much_text");
-    const squeeze = (s: string) => s.replace(/\s+/g, "");
     // A hidden run that could not be taken out of the rows (split in the file otherwise than drawn): then the text the
     // product's own walk left without it, in the file's order.
     const left = squeeze(rows.join("\n"));
-    const lines = tidy(scan.hidden.some((h) => squeeze(h.text).length > 3 && left.includes(squeeze(h.text)) && !squeeze(scan.text).includes(squeeze(h.text))) ? scan.text.split("\n") : rows);
+    const lines = tidy(hidden.some((h) => squeeze(h.text).length > 3 && left.includes(squeeze(h.text)) && !squeeze(scan.text).includes(squeeze(h.text))) ? scan.text.split("\n") : rows);
     // Notes and filled fields stand on the paper as their own lines, below the page's text: they are read like it.
     const notes: Marked[] = [];
     if (onTop.length) lines.push("");
     for (const text of onTop.slice(0, 40)) { notes.push({ line: text ? lines.length : -1, text: text.replace(/\s+/g, " ") }); if (text) lines.push(...tidy(text.split(/[\r\n]+/))); }
     if (squeeze(lines.join("")).length < 20) throw new Refused("scan");
     const covered = under.slice(0, 200).map((text) => ({ text, line: lines.findIndex((l) => squeeze(l).includes(squeeze(text))) }));
-    return { kind: "pdf", lines, facts: factsOf(lines, [scan.text, ...onTop].join("\n"), seller), hidden: scan.hidden, pages: doc.numPages, layered: scan.layered, covered, notes };
+    const facts = factsOf(lines, [scan.text, ...onTop].join("\n"), seller), second = facts.second ?? secondInvoice(pages, lines);
+    return { kind: "pdf", lines, facts: { ...facts, ...(second === undefined ? {} : { second }) }, hidden, unread, pages: doc.numPages, layered: scan.layered, covered, notes };
   } finally { await task.destroy().catch(() => {}); }
 }
 
@@ -89,14 +95,15 @@ async function plainText(pdf: unknown): Promise<{ text: string; totalPages: numb
 }
 
 /** The pages as rows, as a person reads them: what stands on one height is one line, left to right, columns two spaces apart. */
-async function rowsOf(doc: PdfDoc, hidden: readonly { page: number; text: string }[]): Promise<{ rows: string[]; seller: string }> {
+async function rowsOf(doc: PdfDoc, hidden: readonly { page: number; text: string }[]): Promise<{ pages: string[][]; seller: string }> {
   let seller = "";
   const squeeze = (s: string) => s.replace(/\s+/g, "");
-  const out: string[] = [];
+  const pages: string[][] = [];
   for (let p = 1; p <= doc.numPages; p++) {
+    const out: string[] = []; pages.push(out);
     const unseen = new Set(hidden.filter((h) => h.page === p).map((h) => squeeze(h.text)));
-    const items = (await (await doc.getPage(p)).getTextContent()).items.filter((i) => i.str && i.str.trim() && !unseen.has(squeeze(i.str)))
-      .map((i) => ({ s: i.str!, x: i.transform[4] ?? 0, y: i.transform[5] ?? 0, w: i.width, h: Math.abs(i.transform[3] ?? 0) || i.height || 10 }))
+    const written = (await (await doc.getPage(p)).getTextContent()).items.filter((i) => i.str && i.str.trim() && !unseen.has(squeeze(i.str))), turn = turned(written);
+    const items = written.map((i) => { const [, , c = 0, d = 0, x = 0, y = 0] = i.transform; return { s: i.str!, x: x * turn.cos + y * turn.sin, y: y * turn.cos - x * turn.sin, w: i.width, h: Math.hypot(c, d) || i.height || 10 }; })
       .sort((a, b) => b.y - a.y || a.x - b.x);
     const rows: { y: number; h: number; items: typeof items }[] = [];
     for (const part of sideBySide(items)) for (const [k, it] of part.entries()) {
@@ -119,7 +126,25 @@ async function rowsOf(doc: PdfDoc, hidden: readonly { page: number; text: string
     out.push("");
     if (p === 1) seller = sellerInColumn(cells);
   }
-  return { rows: out, seller };
+  return { pages, seller };
+}
+
+/** Which way most of a page's text runs, in quarter turns: a page stored on its side is read along its own lines. */
+function turned(items: readonly PdfItem[]): { cos: number; sin: number } {
+  const n = [0, 0, 0, 0];
+  for (const i of items) n[(Math.round(Math.atan2(i.transform[1] ?? 0, i.transform[0] ?? 1) / (Math.PI / 2)) + 4) % 4]! += i.str!.length;
+  const q = n.indexOf(Math.max(...n));
+  return { cos: [1, 0, -1, 0][q]!, sin: [0, 1, 0, -1][q]! };
+}
+
+/** The line where another invoice starts, when a later page is an invoice of its own: another number that names nothing on the first, or other sums with their own subtotal and VAT. */
+function secondInvoice(pages: readonly string[][], lines: readonly string[]): number | undefined {
+  if (pages.length < 2) return undefined;
+  const own = pages.map((rows, k) => ({ k, text: rows.join("\n"), f: factsOf(rows) })).filter(({ f }) => f.total && (f.invoiceNo || (f.subtotal && f.tax))), a = own[0];
+  const b = own.slice(1).find(({ text, f }) => (f.invoiceNo && a!.f.invoiceNo && f.invoiceNo !== a!.f.invoiceNo && !text.includes(a!.f.invoiceNo)) || (f.total !== a!.f.total && [f, a!.f].every((x) => x.subtotal && x.tax)));
+  if (!b) return undefined;
+  let before = pages.slice(0, b.k).flat().filter((l) => l.trim()).length;
+  return lines.findIndex((l) => !!l.trim() && before-- === 0);
 }
 
 interface Placed { s: string; x: number; y: number; w: number; h: number }
@@ -175,7 +200,7 @@ function readXml(bytes: Uint8Array): Paper {
   const accounts: AccountOn[] = ibans.map((iban) => ({ iban: iban.slice(0, 40), ok: ibanValid(iban), line: at(iban), g: false, old: false }));
   // The file's own fields are exact: they win over what the words read as.
   return { kind: "xml", lines, hidden: [], pages: 1, layered: false, facts: {
-    ...f, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: inv.issueDate, due: inv.dueDate, currency: inv.currency,
+    ...f, second: undefined, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: inv.issueDate, due: inv.dueDate, currency: inv.currency,
     subtotal: r.reading.subtotal, tax: r.reading.tax, total: r.reading.total, holder: inv.payments.find((p) => p.accountName)?.accountName ?? "",
     accounts: [...accounts, ...f.accounts.filter((a) => !ibans.includes(a.iban))], domestic: f.domestic || paid.length > ibans.length,
     vat: inv.seller.vatId ? [{ ...vatId(inv.seller.vatId), line: at(inv.seller.vatId), customer: false }] : f.vat,

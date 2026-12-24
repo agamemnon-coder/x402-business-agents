@@ -1,7 +1,8 @@
-// The free invoice check: what lies on top of a PDF's page. A person sees a picture, a note or a filled field; the text
-// underneath is what a program reads. This file finds the letters a later picture covers, and the notes and field values
-// that are no part of the page's own text. It draws nothing and runs nothing. What it can not see is text inside a
-// picture: the page says so.
+// The free invoice check: what lies on top of a PDF's page. A person sees a picture, a coloured shape, a note or a
+// filled field; the text underneath is what a program reads. This file finds the letters that something drawn later
+// covers, the notes and field values that are no part of the page's own text, and the pages that hold a drawing and
+// hardly a word. It draws nothing and runs nothing. What it can not see is text inside a picture, and not every way to
+// cover something: the page says so.
 
 type M = [number, number, number, number, number, number];
 interface Glyph { unicode?: string; width?: number }
@@ -11,7 +12,7 @@ interface Store { has(id: string): boolean; get(id: string): unknown }
 export interface OverlayPage { getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getAnnotations?(): Promise<Note[]>; objs?: Store; commonObjs?: Store }
 
 const mul = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
-const MAX_COMPARE = 4_000_000;
+const MAX_COMPARE = 20_000_000;
 
 /** Whether a picture is opaque at a point of its own square (0 to 1, from the lower left). A picture without its own see-through layer is, everywhere. */
 function solid(im: Image | null, u: number, v: number): boolean {
@@ -20,31 +21,107 @@ function solid(im: Image | null, u: number, v: number): boolean {
   return (im.data[(y * im.width + x) * 4 + 3] ?? 255) > 200;
 }
 
-/** The runs of text of which a later picture covers three letters or more, as they are written. */
-export async function coveredText(page: OverlayPage, OPS: Record<string, number>): Promise<string[]> {
+/** A path as closed rings of points on the page, and how it is filled. */
+interface Shape { rings: number[][]; evenOdd: boolean; box: [number, number, number, number]; size: number }
+/** The edges a drawing is cut to: the innermost, and the one around it. Shared, so ten thousand of them stay ten thousand. */
+interface Clip { shape: Shape; up: Clip | null; size: number }
+const cutTo = (up: Clip | null, shape: Shape): Clip => ({ shape, up, size: (up?.size ?? 0) + shape.size + 1 });
+const inClip = (c: Clip | null, p: Point): boolean => { for (let k = c; k; k = k.up) if (!insideOf(k.shape, p)) return false; return true; };
+interface Point { x: number; y: number; h: number; s: string }
+/** Something opaque drawn at `at`: whether it is there at a point, and how much work asking is. */
+interface Cover { at: number; box: [number, number, number, number]; cost: number; clip: Clip | null; on(p: Point): boolean }
+const EVERYWHERE: [number, number, number, number] = [-Infinity, -Infinity, Infinity, Infinity];
+
+/** pdf.js writes a path as one row of numbers: 0 move, 1 line, 2 curve, 3 short curve, 4 close. */
+function shapeOf(path: ArrayLike<number> | null | undefined, m: M, evenOdd: boolean): Shape {
+  const rings: number[][] = [], box: Shape["box"] = [Infinity, Infinity, -Infinity, -Infinity];
+  let ring: number[] = [], x = 0, y = 0, size = 0;
+  const put = (px: number, py: number) => { const u = px * m[0] + py * m[2] + m[4], v = px * m[1] + py * m[3] + m[5]; ring.push(u, v); size++; x = px; y = py; box[0] = Math.min(box[0], u); box[1] = Math.min(box[1], v); box[2] = Math.max(box[2], u); box[3] = Math.max(box[3], v); };
+  const p = path ?? [];
+  for (let i = 0; i < p.length;) {
+    const op = p[i++]!;
+    if (op === 0) { if (ring.length) rings.push(ring); ring = []; put(p[i]!, p[i + 1]!); i += 2; }
+    else if (op === 1) { put(p[i]!, p[i + 1]!); i += 2; }
+    else if (op === 2 || op === 3) {
+      const [ax, ay, bx, by, cx, cy] = op === 2 ? [p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!, p[i + 4]!, p[i + 5]!] : [x, y, p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!], x0 = x, y0 = y;
+      for (let k = 1; k <= 6; k++) { const t = k / 6, r = 1 - t; put(r * r * r * x0 + 3 * r * r * t * ax + 3 * r * t * t * bx + t * t * t * cx, r * r * r * y0 + 3 * r * r * t * ay + 3 * r * t * t * by + t * t * t * cy); }
+      i += op === 2 ? 6 : 4;
+    } else if (op === 4) { if (ring.length > 1) ring.push(ring[0]!, ring[1]!); } else break;
+  }
+  if (ring.length) rings.push(ring);
+  return { rings, evenOdd, box, size };
+}
+const within = (b: readonly number[], p: Point, by = 0) => p.x >= b[0]! - by && p.x <= b[2]! + by && p.y >= b[1]! - by && p.y <= b[3]! + by;
+function insideOf(s: Shape, p: Point): boolean {
+  if (!within(s.box, p)) return false;
+  let wind = 0, cross = 0;
+  for (const r of s.rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const ax = r[j]!, ay = r[j + 1]!, bx = r[i]!, by = r[i + 1]!;
+    if ((ay > p.y) !== (by > p.y) && p.x < ((bx - ax) * (p.y - ay)) / (by - ay) + ax) { cross++; wind += by > ay ? 1 : -1; }
+  }
+  return s.evenOdd ? cross % 2 === 1 : wind !== 0;
+}
+/** On a drawn line that is thick beside the letter: a line under or through a word is none. */
+function strokedOver(s: Shape, width: number, p: Point): boolean {
+  if (width < p.h * 0.45 || !within(s.box, p, width / 2)) return false;
+  return s.rings.some((r) => { for (let i = 2; i < r.length; i += 2) { const ax = r[i - 2]!, ay = r[i - 1]!, dx = r[i]! - ax, dy = r[i + 1]! - ay, n = dx * dx + dy * dy, t = n ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / n)) : 0; if (Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy) <= width / 2) return true; } return false; });
+}
+
+export interface Over { /** The runs of text of which something drawn later covers a figure, or three letters or more, as they are written. */ covered: string[]; /** The page holds a picture or a drawing, and hardly a word. */ wordless: boolean; /** Too much is drawn on it to follow. */ lost: boolean }
+export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number>): Promise<Over> {
   const ops = await page.getOperatorList();
   const id: M = [1, 0, 0, 1, 0, 0];
-  let s = { ctm: id, alpha: 1, mode: 0, size: 0, leading: 0, chars: 0, words: 0, wide: 1 }, tm: M = id, line: M = id;
-  const stack: (typeof s)[] = [], images: { inv: M; im: Image | null; at: number }[] = [], runs: { text: string; at: number; points: { x: number; y: number; s: string }[] }[] = [];
+  let s = { ctm: id, alpha: 1, lines: 1, group: 1, clear: false, thick: 1, clip: null as Clip | null, mode: 0, size: 0, leading: 0, chars: 0, words: 0, wide: 1 }, tm: M = id, line: M = id, cut: "" | "clip" | "eoClip" = "", note = 0, pictures = 0, paths = 0;
+  const stack: (typeof s)[] = [], covers: Cover[] = [], runs: { text: string; at: number; points: Point[]; box: [number, number, number, number] }[] = [];
   const found = (name: unknown): Image | null => { try { const n = String(name), store = n.startsWith("g_") ? page.commonObjs : page.objs; return store?.has(n) ? (store.get(n) as Image) : null; } catch { return null; } };
+  const opaque = (a: number) => !s.clear && a * s.group >= 0.95;
   const picture = (im: Image | null, at: number) => {
     const m = s.ctm, d = m[0] * m[3] - m[1] * m[2];
-    if (Math.abs(d) < 1e-6 || s.alpha < 0.95) return;
-    images.push({ inv: [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d], im, at });
+    pictures++;
+    if (Math.abs(d) < 1e-6 || !opaque(s.alpha)) return;
+    const inv: M = [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d], xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
+    covers.push({ at, cost: 1, clip: s.clip, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], on: (p) => { const u = p.x * inv[0] + p.y * inv[2] + inv[4], v = p.x * inv[1] + p.y * inv[3] + inv[5]; return u >= 0 && u <= 1 && v >= 0 && v <= 1 && solid(im, u, v); } });
   };
+  const set = (...names: string[]) => new Set(names.map((n) => OPS[n]));
+  const FILLS = set("fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"), EVEN = set("eoFill", "eoFillStroke", "closeEOFillStroke"), STROKES = set("stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke");
   const next = (x: number, y: number) => { line = mul([1, 0, 0, 1, x, y], line); tm = line; };
   ops.fnArray.forEach((fn, i) => {
     const a = ops.argsArray[i] ?? [];
-    if (fn === OPS.save || fn === OPS.paintFormXObjectBegin) {
+    // What a note draws is the note's (notesOn), not the page's.
+    if (fn === OPS.beginAnnotation) { note++; return; }
+    if (fn === OPS.endAnnotation) { note--; return; }
+    if (note > 0) return;
+    if (fn === OPS.save || fn === OPS.paintFormXObjectBegin || fn === OPS.beginGroup) {
       stack.push({ ...s });
-      const m = fn === OPS.paintFormXObjectBegin ? (a[0] as ArrayLike<number> | null) : null;
+      if (fn === OPS.beginGroup) { const g = a[0] as { smask?: unknown } | undefined; s.group = g?.smask ? 0 : s.group * (s.clear ? 0 : s.alpha); s.alpha = s.lines = 1; s.clear = false; }
+      const m = fn === OPS.paintFormXObjectBegin ? (a[0] as ArrayLike<number> | null) : null, b = fn === OPS.paintFormXObjectBegin ? (a[1] as ArrayLike<number> | null) : null;
       if (m?.length === 6) s.ctm = mul(Array.from(m) as M, s.ctm);
-    } else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd) s = stack.pop() ?? s;
+      if (b?.length === 4) s.clip = cutTo(s.clip, shapeOf([0, b[0]!, b[1]!, 1, b[2]!, b[1]!, 1, b[2]!, b[3]!, 1, b[0]!, b[3]!, 4], s.ctm, false));
+    } else if (fn === OPS.restore || fn === OPS.paintFormXObjectEnd || fn === OPS.endGroup) s = stack.pop() ?? s;
     else if (fn === OPS.transform) s.ctm = mul(a as unknown as M, s.ctm);
-    else if (fn === OPS.setGState) { for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) if (k === "ca" && typeof v === "number") s.alpha = v; }
+    else if (fn === OPS.setGState) for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) {
+      if (k === "ca" && typeof v === "number") s.alpha = v; else if (k === "CA" && typeof v === "number") s.lines = v; else if (k === "LW" && typeof v === "number") s.thick = v;
+      else if (k === "BM") s.clear = v !== "source-over"; else if (k === "SMask" && v) s.clear = true;
+    }
+    else if (fn === OPS.setLineWidth) s.thick = a[0] as number;
+    else if (fn === OPS.clip) cut = "clip"; else if (fn === OPS.eoClip) cut = "eoClip";
+    else if (fn === OPS.constructPath) {
+      const op = a[0] as number, fills = FILLS.has(op) && opaque(s.alpha), draws = STROKES.has(op) && opaque(s.lines);
+      if (FILLS.has(op) || STROKES.has(op)) paths++;
+      if (fills || draws || cut) {
+        const shape = shapeOf((a[1] as ArrayLike<number>[] | null)?.[0], s.ctm, EVEN.has(op)), width = s.thick * Math.sqrt(Math.abs(s.ctm[0] * s.ctm[3] - s.ctm[1] * s.ctm[2]));
+        if (fills) covers.push({ at: i, box: shape.box, cost: shape.size, clip: s.clip, on: (p) => insideOf(shape, p) });
+        if (draws && width >= 2) covers.push({ at: i, box: [shape.box[0] - width, shape.box[1] - width, shape.box[2] + width, shape.box[3] + width], cost: shape.size, clip: s.clip, on: (p) => strokedOver(shape, width, p) });
+        if (cut) s.clip = cutTo(s.clip, { ...shape, evenOdd: cut === "eoClip" });
+      }
+      cut = "";
+    }
+    else if (fn === OPS.shadingFill) { if (opaque(s.alpha)) covers.push({ at: i, box: EVERYWHERE, cost: 1, clip: s.clip, on: () => true }); }
     else if (fn === OPS.paintImageXObject) picture(found(a[0]), i);
     else if (fn === OPS.paintInlineImageXObject) picture(a[0] as Image, i);
     else if (fn === OPS.paintSolidColorImageMask) picture(null, i);
+    // A stencil or a repeated picture: there, but not known where it is see-through.
+    else if (fn === OPS.paintImageMaskXObject || fn === OPS.paintImageXObjectRepeat || fn === OPS.paintImageMaskXObjectRepeat || fn === OPS.paintImageMaskXObjectGroup || fn === OPS.paintInlineImageXObjectGroup) pictures++;
     else if (fn === OPS.beginText) tm = line = id;
     else if (fn === OPS.setTextMatrix) { const m = (Array.isArray(a[0]) || ArrayBuffer.isView(a[0]) ? a[0] : a) as ArrayLike<number>; tm = line = Array.from(m).slice(0, 6) as M; }
     else if (fn === OPS.moveText) next(a[0] as number, a[1] as number);
@@ -57,7 +134,7 @@ export async function coveredText(page: OverlayPage, OPS: Record<string, number>
     else if (fn === OPS.setHScale) s.wide = (a[0] as number) / 100;
     else if (fn === OPS.setTextRenderingMode) s.mode = a[0] as number;
     else if (fn === OPS.showText) {
-      const points: { x: number; y: number; s: string }[] = [];
+      const points: Point[] = [];
       let text = "";
       for (const g of (a[0] as (Glyph | number | null)[]) ?? []) {
         let step = 0;
@@ -65,37 +142,38 @@ export async function coveredText(page: OverlayPage, OPS: Record<string, number>
         else if (g) {
           const w = ((g.width ?? 500) / 1000) * s.size * s.wide, m = mul([1, 0, 0, 1, w / 2, s.size * 0.3], mul(tm, s.ctm));
           text += g.unicode ?? "";
-          if (g.unicode?.trim()) points.push({ x: m[4], y: m[5], s: g.unicode });
+          if (g.unicode?.trim()) points.push({ x: m[4], y: m[5], h: Math.abs(s.size) * Math.hypot(m[2], m[3]), s: g.unicode });
           step = w + (s.chars + (g.unicode === " " ? s.words : 0)) * s.wide;
         }
         tm = mul([1, 0, 0, 1, step, 0], tm);
       }
       // The invisible mode is a scan's own text layer: another question (Paper.layered).
-      if (points.length && s.mode !== 3 && s.mode !== 7) runs.push({ text, at: i, points });
+      if (points.length && s.mode !== 3 && s.mode !== 7) { const xs = points.map((p) => p.x), ys = points.map((p) => p.y); runs.push({ text, at: i, points, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); }
     }
   });
-  let left = MAX_COMPARE;
-  const out: string[] = [];
+  let left = MAX_COMPARE, lost = false;
+  const covered: string[] = [];
   for (const r of runs) {
-    const over = images.filter((im) => im.at > r.at);
-    if ((left -= over.length * r.points.length) < 0) break;
-    const hit = r.points.filter((p) => over.some(({ inv, im }) => {
-      const u = p.x * inv[0] + p.y * inv[2] + inv[4], v = p.x * inv[1] + p.y * inv[3] + inv[5];
-      return u >= 0 && u <= 1 && v >= 0 && v <= 1 && solid(im, u, v);
-    }));
-    if (hit.length >= Math.min(3, r.points.length)) out.push(r.text.replace(/\s+/g, " ").trim());
+    // Latest first, so one look at the last things drawn is enough for most.
+    const over: Cover[] = [];
+    for (let k = covers.length - 1; k >= 0 && covers[k]!.at > r.at; k--) { left--; const b = covers[k]!.box; if (b[0] <= r.box[2] && b[2] >= r.box[0] && b[1] <= r.box[3] && b[3] >= r.box[1]) { over.push(covers[k]!); left -= (covers[k]!.cost + (covers[k]!.clip?.size ?? 0)) * r.points.length; } if (left < 0) break; }
+    if (left < 0) { lost = true; break; }
+    const hit = r.points.filter((p) => over.some((c) => c.on(p) && inClip(c.clip, p)));
+    if (hit.length >= Math.min(3, r.points.length) || hit.some((p) => /\d/.test(p.s))) covered.push(r.text.replace(/\s+/g, " ").trim());
   }
-  return out;
+  return { covered, lost, wordless: runs.reduce((n, r) => n + r.points.length, 0) < 20 && (pictures > 0 || paths > 40) };
 }
 
-/** What a note, a stamp or a filled field says on the page. A stamp without words of its own gives "". Hidden ones, links and signatures are left out. */
+/** Marks that lie on the page as a drawing, whatever they say. */
+const DRAWN = /^(?:Stamp|Square|Circle|Polygon|PolyLine|Line|Ink|Redact|StrikeOut)$/;
+/** What a note, a stamp or a filled field says on the page. One without words of its own gives "". Hidden ones, links and signatures are left out. */
 export async function notesOn(page: OverlayPage): Promise<string[]> {
   const out: string[] = [];
   for (const n of (await page.getAnnotations?.()) ?? []) {
     if ((n.annotationFlags ?? 0) & 0b100010) continue;
     const said = (n.contentsObj?.str || n.textContent?.join(" ") || "").trim();
-    if (n.subtype === "FreeText" ? said : n.subtype === "Stamp") out.push(said);
-    else if (n.subtype === "Widget" && (n.fieldType === "Tx" || n.fieldType === "Ch")) { const v = [n.fieldValue].flat().filter((x): x is string => typeof x === "string").join(" ").trim(); if (v) out.push(v); }
+    if (n.subtype === "Widget") { if (n.fieldType === "Tx" || n.fieldType === "Ch") { const v = [n.fieldValue].flat().filter((x): x is string => typeof x === "string").join(" ").trim(); if (v) out.push(v); } }
+    else if (n.subtype !== "Link" && n.subtype !== "Popup" && (said || DRAWN.test(n.subtype ?? ""))) out.push(said);
   }
   return out.map((t) => t.slice(0, 2000));
 }

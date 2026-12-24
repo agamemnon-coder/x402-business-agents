@@ -27,7 +27,7 @@ const CHANGE = word("nieuwe?|gewijzigde?|wijzig(?:t|en|ing|ingen)?|veranderde?|v
   + "|nov[oa]s?|mudou|mud[áa]mos|alterad[oa]s?|altera[çc][ãa]o|atualizad[oa]s?|antig[oa]|encerrad[oa]|doravante"
   + "|now(?:y|e|ego|ym|a)|zmieni(?:ł|ła|ło|ony|one)|zmian(?:a|ie|ę)|star(?:y|ego)|zamkni[ęe]t[ye]|od teraz"
   + "|nye?|nytt?|[æe]ndret|[ää]ndra[td]e?|[åa]ndrat|endret|skiftet|bytt|gamle|gamla|lukket|st[æe]ngt|avslutat|fremover|fram[öo]ver");
-const NOT_CHANGED = /(?<![\p{L}])(ongewijzigd|onveranderd|(?:heb(?:ben)?|krijgen) g[eé][eé]n (?:nieuwe?|gewijzigde?)|reste(?:nt)? (?:le|la|les) m[êe]mes?|blij(?:ft|ven) (?:hetzelfde|dezelfde|gelijk)|bleib(?:t|en) (?:gleich|dieselbe)|(?:de samme|the same) (?:som|as)|beze zm[ěe]ny|niets? (?:ge)?(?:wijzigd|veranderd|wijzigt|verandert)|unchanged|not (?:been )?changed?|nothing (?:has )?changed|nichts ge[äa]ndert|remains? the same|unver[äa]ndert|nicht ge[äa]ndert|inchang[ée]e?s?|n['’](?:ont|a) pas (?:[ée]t[ée] )?chang[ée]|n[ãa]o (?:mud|foram? alterad)\p{L}*|non (?:sono|[èe]) (?:cambiat|variat)\p{L}*|no han cambiado|nie (?:uleg|zmieni)\p{L}*(?: zmianie)?|ikke [æe]ndret|(?:er|har) ikke (?:blitt )?(?:endret|[æe]ndret)|har inte [äa]ndrats|inte [äa]ndrats|(?:haben|hat) sich nicht ge[äa]ndert|sin cambios|no ha cambiado|invariat[oaie]|inalterad[oa]s?|bez zmian|u[æa]ndret|uendret|of[öo]r[äa]ndra[dt]e?)(?![\p{L}])/iu;
+const NOT_CHANGED = /(?<![\p{L}])(ongewijzigd|(?:hetzelfde|dezelfde|gelijk) gebleven|(?:stayed|remained|stays) the same|gleich geblieben|rest[ée]e?s? (?:le|la|les) m[êe]mes?|onveranderd|(?:heb(?:ben)?|krijgen) g[eé][eé]n (?:nieuwe?|gewijzigde?)|reste(?:nt)? (?:le|la|les) m[êe]mes?|blij(?:ft|ven) (?:hetzelfde|dezelfde|gelijk)|bleib(?:t|en) (?:gleich|dieselbe)|(?:de samme|the same) (?:som|as)|beze zm[ěe]ny|niets? (?:ge)?(?:wijzigd|veranderd|wijzigt|verandert)|unchanged|not (?:been )?changed?|nothing (?:has )?changed|nichts ge[äa]ndert|remains? the same|unver[äa]ndert|nicht ge[äa]ndert|inchang[ée]e?s?|n['’](?:ont|a) pas (?:[ée]t[ée] )?chang[ée]|n[ãa]o (?:mud|foram? alterad)\p{L}*|non (?:sono|[èe]) (?:cambiat|variat)\p{L}*|no han cambiado|nie (?:uleg|zmieni)\p{L}*(?: zmianie)?|ikke [æe]ndret|(?:er|har) ikke (?:blitt )?(?:endret|[æe]ndret)|har inte [äa]ndrats|inte [äa]ndrats|(?:haben|hat) sich nicht ge[äa]ndert|sin cambios|no ha cambiado|invariat[oaie]|inalterad[oa]s?|bez zmian|u[æa]ndret|uendret|of[öo]r[äa]ndra[dt]e?)(?![\p{L}])/iu;
 /** The reader's own account ("bij wijziging van uw rekeningnummer"), and an account that is no bank's ("your new account"). */
 const YOUR_OWN = /\b(?:uw|jouw|je|your|ihre?[nmrs]?|votre|vos|su|sus|vostr[oaie]|suas?|seus?|twoje(?:go)?)\s+(?:eigen\s+|own\s+|new\s+|nieuwe\s+)?(?:bank)?\s?(?:rekening(?:nummer)?|gegevens|account|iban|kontoverbindung|bankverbindung|konto|compte|rib|cuenta|conto|conta|konta)\b/i;
 const OURS = /(?<!\p{L})(?:ons|onze|our|unser(?:e|en|em|er)?|notre|nos|nuestr[oa]s?|nostr[oaie]|noss[oa]s?|nasz(?:ego|e|a)?|vores|vor|v[åa]r[ta]?)\s+(?:\p{L}+\s+)?(?:bank|rekening|account|iban|konto|compte|coordonn|cuenta|conto|conta|rachun|rib)/iu;
@@ -37,12 +37,28 @@ const NO_BANK_ACCOUNT = /\baccount\s?(?:manager|team|executive|representative)s?
 
 /** The sentences of a line: a full stop ends one, a stop inside a date, a number or an abbreviation does not. */
 const sentences = (l: string) => l.split(/(?<=[^\d\s.]{3}[.!?;])\s+|\s{2,}(?=[\p{Lu}])/u);
+/** "Bij uw bank": where the reader pays from, not an account that changed. */
+const YOUR_BANK = /(?<!\p{L})(?:uw|jouw|je|your|ihrer?|votre|su|vostra|tua|twoim)\s+(?:eigen\s+|own\s+)?(?:bank|banque|banco|banca|banku)(?:app|pas)?(?!\p{L})/giu;
+/** Where a sentence turns to something else: "…, daarom …", "…: …", "…, alleen …". */
+const TURNS = /[:;]\s+|,?\s+(?=(?:daarom|dus|vandaar|maar|echter|toch|wel|alleen|enkel|therefore|so|but|however|hence|yet|only|daher|deshalb|aber|jedoch|nur|donc|mais|seule?|pero|solo|per[òo]|mas|ale|dlatego|men)(?!\p{L}))/iu;
+const STATED = /(?<!\p{L})(?:is|zijn|werd|werden|has|have|was|were|hat|haben|ist|wurden?|est|sont|a|ont|ha|han|[ée]|son|sono|foi|er|har|blev)(?!\p{L})/iu, THAT = /(?<!\p{L})(?:dat|that|dass|daß|que|che|[żz]e|att|at|om|over|about|als|if|wenn|si|se)(?!\p{L})/iu;
+const NEVER = /(?<!\p{L})(?:nooit|never|niemals|jamais|nunca|mai|nigdy|aldrig)(?!\p{L})/iu;
+/** "Ons rekeningnummer niet", after "ons adres is hetzelfde gebleven". */
+const CONTRAST = /(?<!\p{L})(?:ons|onze|our)\s+(?:bank)?\s?(?:rekening\p{L}*|gegevens|account(?: number)?|iban)\s+(?:wel|niet|not|does|did|has|have)\s*[.!]?\s*$/iu;
+const names = (s: string) => ACCOUNT.test(s) && CHANGE.test(s) && !(YOUR_OWN.test(s) && !OURS.test(s) && !PRINTS_ONE.test(s));
 /** Whether a line says that the account to pay to is another one than before. */
 export function saysChanged(line: string): boolean {
   const all = sentences(line.slice(0, 600));
   return all.some((written, i) => {
-    const s = written.replace(THE_BILL, " ").replace(NO_BANK_ACCOUNT, " ");
-    return ACCOUNT.test(s) && CHANGE.test(s) && !NOT_CHANGED.test(s) && !WARNING.test(s) && !aboutOne(s, all[i + 1] ?? "") && !(YOUR_OWN.test(s) && !OURS.test(s) && !/\b[A-Z]{2}\d{2}[ A-Z0-9]{10}/.test(s));
+    const s = written.replace(THE_BILL, " ").replace(NO_BANK_ACCOUNT, " ").replace(YOUR_BANK, " "), calms = (x: string) => NOT_CHANGED.test(x) || WARNING.test(x);
+    if (aboutOne(s, all[i + 1] ?? "")) return false;
+    if (!calms(s)) return names(s);
+    // A reassurance speaks for its own part of the sentence only.
+    let after = false;
+    return s.split(TURNS).some((part) => {
+      if (calms(part)) { after = true; return part.split(/,\s+/).some((x) => !calms(x) && ((names(x) && OURS.test(x) && STATED.test(x) && !THAT.test(x)) || CONTRAST.test(x))); }
+      return CONTRAST.test(part) || (names(part) && !IF_TOLD.test(part) && (after ? !NEVER.test(part) : OURS.test(part) && STATED.test(part) && !THAT.test(part)));
+    });
   });
 }
 
@@ -64,11 +80,15 @@ const DAY = "(?:maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|feest
 /** The same with the day first: "op vrijdag niet telefonisch bereikbaar". */
 const DAYS = new RegExp(`\\b${DAY}\\b[^.!?]{0,30}\\b(?:niet|not|nicht|pas|gesloten|closed|geschlossen)\\b`, "iu");
 const LATE = /^\s*(?:bij|indien|wanneer|als|na|zonder|if|in case|in the event|after|late|for late|wenn|bei|falls|nach|en cas|si|tout retard|pass[ée]|in caso|se|em caso|caso|w przypadku|ved|vid|f[øo]r sen|bij gebreke)\b[^!?]{0,220}\b(?:rente|interest|zinsen|verzug|verzugszinsen|incasso\w*|kosten|costs?|charges?|fees?|geb[üu]hr\w*|p[ée]nalit[ée]s?|int[ée]r[êe]ts?|retard|indemnit[ée]|intereses|mora|interessi|juros|odsetki|rente[rn]?|gebyr|dr[öo]jsm[åa]lsr[äa]nta|suspend\w*|opgeschort|verschuldigd|due)\b/iu;
+/** The doorbell: "bel niet aan maar klop". */
+const DOORBELL = /\bbel(?:t u|len)?\s+(?:a\.?u\.?b\.?\s+)?niet aan(?=\s+maar\b|\s*[.,!?]|\s*$)|\bniet aanbellen\b/giu;
+/** "…, alleen ons adres is gewijzigd": what did change is no account. */
+const ONLY_ELSE = /,?\s*\b(?:alleen|enkel|only|just)\s+(?:ons|onze|our|the|het|de)\s+(?:(?:post|bezoek|e-?mail)?-?\s?adres|(?:postal |visiting |e-?mail )?address|(?:bedrijfs|handels)?naam|(?:company |trade )?name|logo|huisstijl)\s+(?:is|has|werd|was)\s+(?:been\s+)?(?:ge\p{L}+|ver\p{L}+|changed|new|nieuw)(?=\s*[.!]|\s*$)/giu;
 const TAKEN_BACK = /^[^.!?]{0,40}\b(?:retour\w*|returns?|refunds?|umtausch|r[üu]ckgabe|remboursement|reembolso|rimborso)\b[^.!?]{0,80}/iu;
 /** A supplier's own warning: "we will never tell you about a change by e-mail". */
 const WARNING = /(?<!\p{L})(?:communiqu|inform|annon[cç]|meld|send|teil|geven|comunic)\p{L}*\s+(?:\p{L}+\s+){0,3}?(?:jamais|nooit|niemals|nunca|mai|nigdy|aldrig|never)(?!\p{L})|(?<!\p{L})(?:never|nooit|niemals|nie|jamais|nunca|mai|aldrig|aldri|nigdy)\s+(?!meer|again|mehr|plus)(?:\p{L}+\s+){0,3}?(?:tell|inform|notify|announce|send|communicate|change|ask|per|via|by|par|por|mitteilen|[äa]ndern|melden|doorgeven|wijzigen|vragen|bitten|demander\p{L}*|communiqu\p{L}*|comunic\p{L}*|modific\p{L}*|informu\p{L}*|zmieni\p{L}*|meddele|[æeäa]ndr\p{L}*)(?!\p{L})/iu;
 export const saysNotChanged = (line: string): boolean => NOT_CHANGED.test(line) || WARNING.test(line);
-export const ordinary = (line: string): string => line.split(/(?<=[^\d\s]{2}[.!?])\s+/).map((s) => (HOURS.test(s) || DAYS.test(s) || LATE.test(s) || WARNING.test(s) || TAKEN_BACK.test(s) ? " " : s)).join(" ").trim();
+export const ordinary = (line: string): string => line.replace(DOORBELL, " ").replace(ONLY_ELSE, "").split(/(?<=[^\d\s]{2}[.!?])\s+/).map((s) => (HOURS.test(s) || DAYS.test(s) || LATE.test(s) || WARNING.test(s) || TAKEN_BACK.test(s) ? " " : s)).join(" ").trim();
 
 /** Whether the paper calls itself a credit note, or a reminder: as its heading or the name of its number, not somewhere in a sentence. */
 const TITLE = (names: string) => new RegExp(`^\\s*(?:(?:eerste|tweede|derde|laatste|1e|2e|3e|first|second|third|final|friendly|vriendelijke|letzte|erste|zweite|\\d\\.)\\s+)?(?:${names})(?:\\s*(?:nr|no|nummer|number|n°|date|datum)?[\\s.:#-]*[\\p{L}]{0,5}[-/.]?\\d[\\p{L}\\d/.-]*)?\\s*$`, "iu");
@@ -85,7 +105,11 @@ const ACCEPT = "(?:akkoord|overeenkomst|opdracht|inschrijving|verleng\\p{L}*|aan
 const OFFERS = [new RegExp(`(?<!\\p{L})(?:overeenkomst|vertrag|contract|contrat|contrato|contratto|umowa|aftale|avtal)(?!\\p{L})[^.!?]{0,50}(?<!\\p{L})(?:door|met|mit|durch|by|with|on|upon|en|avec|par|con|com|ved|genom|przez)\\s+(?:\\p{L}+\\s+){0,2}?${PAY}`, "iu"),
   new RegExp(`(?<!\\p{L})(?:door|met|zonder|without|ohne|sans|sin|senza|sem|bez|mit|durch|by|with|on|upon|en|avec|par|al|con|com|ao|przez|dokonuj[ąa]c|ved|genom)\\s+(?:\\p{L}+\\s+){0,3}?${PAY}[^.!?]{0,70}(?<!\\p{L})${ACCEPT}(?!\\p{L})`, "iu"),
   /(?<!\p{L})(?:es|dit|deze|onderhavig\p{L}*|this|dies\p{L}*|ce|cet|cette|ceci|est[ea]|questa?|esta|to|niniejsz\p{L}*|dette|denne|detta)(?!\p{L})[^.!?]{0,40}(?<!\p{L})(?:is|betreft|handelt sich um|ist|est|es|[ée]|[èe]|jest|er|[äa]r|stanowi)(?!\p{L})[^.!?]{0,25}(?<!\p{L})(?:geen factuur|voorstel|aanbieding|aanbod|offerte|not an? (?:invoice|bill)|offer|solicitation|(?:keine|kein) rechnung|angebot|offre|proposition|pas une facture|oferta|propuesta|offerta|proposta|ofert[ąa]|tilbud|erbjudande)(?!\p{L})/iu];
-export const isOffer = (line: string): boolean => OFFERS.some((re) => re.test(line.slice(0, 600)));
+const TERMS = /(?<!\p{L})(?:(?:algemene |onze |leverings?|betalings?)+voorwaarden|(?:general |our |standard )*terms(?: and conditions| of (?:sale|delivery|payment))?|(?:allgemeinen? )?gesch[äa]ftsbedingungen|agb|conditions g[ée]n[ée]rales|condiciones generales|condizioni generali|condi[çc][õo]es gerais)(?!\p{L})/iu;
+const BINDS = /(?<!\p{L})(?:overeenkomst|contract|vertrag|contrat|contrato|contratto|umow|avtal|aftale|abonn|abo(?!\p{L})|inschrijving|registrat|vermelding|listing|eintrag|verleng|renew|subscri|opdracht|order|auftrag|aanbod|aanbieding|offer|angebot|jaar|year|jahr|maand|month)/iu;
+/** Agreeing to the ordinary small print of a sale by paying it is no offer; agreeing to a contract is, whatever terms stand beside it. */
+export const withoutTerms = (line: string): string => sentences(line).map((s) => (TERMS.test(s) && !BINDS.test(s) ? " " : s)).join(" ");
+export const isOffer = (line: string): boolean => { const l = withoutTerms(line.slice(0, 600)); return OFFERS.some((re) => re.test(l)); };
 
 const NOT_A_BANK = "(?:gift\\s?cards?|cadeau\\s?(?:kaart|bon)\\p{L}*|geschenk(?:karte|gutschein)\\p{L}*|cartes?[ -]cadeaux?|tarjetas?(?: de)? regalo|(?:carte|buoni) regalo|cart(?:[ãa]o|[õo]es)[ -](?:presente|oferta)|kart\\p{L}* podarunkow\\p{L}*|gavekort|presentkort|crypto\\p{L}*|krypto\\p{L}*|criptomoned\\p{L}*|bitcoins?|btc|usdt|usdc|ethereum|stablecoins?|western union|moneygram)";
 const BUY = "(?:buy|purchase|settle|koop|aanschaffen|kaufen|besorgen|achet\\p{L}*|compr\\p{L}*|acquist\\p{L}*|kup\\p{L}*|k[øo]b|k[öo]p)";

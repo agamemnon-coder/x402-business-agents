@@ -9,7 +9,7 @@ import { assessAgainst, namesACompany, sameName } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { URGENT, fold } from "../policy/multilingual.js";
 import { mixedScriptWord } from "../policy/scripts.js";
-import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged } from "./change.js";
+import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged, withoutTerms } from "./change.js";
 import { printed, type Facts } from "./facts.js";
 import { inVies } from "./ids.js";
 import { amountRows, plainDates, plainLabel } from "./labels.js";
@@ -19,7 +19,7 @@ import { countryName, dateWords, ibanWords, moneyWords, wordsFor, type FindingCo
 
 /** `line` is the index in the document's lines, or -1 for a finding about no one line. `ask`: look at this before paying. */
 export interface Finding extends Words { code: FindingCode; line: number; ask: boolean }
-export interface CheckInput { lines: readonly string[]; facts: Facts; hidden?: readonly { text: string }[]; covered?: readonly Marked[]; notes?: readonly Marked[]; lang: Lang; today: string; typed?: boolean }
+export interface CheckInput { lines: readonly string[]; facts: Facts; hidden?: readonly { text: string }[]; covered?: readonly Marked[]; notes?: readonly Marked[]; unread?: readonly number[]; lang: Lang; today: string; typed?: boolean }
 
 /** The findings that are worth knowing, not worth stopping for. */
 const MILD = new Set<FindingCode>(["speed", "due_past", "missing", "reminder", "same_amount", "other_supplier", "totals_differ", "lines_sum", "account_same", "sum_unread"]);
@@ -27,7 +27,7 @@ const MILD = new Set<FindingCode>(["speed", "due_past", "missing", "reminder", "
 const NO_BANK = /wallet|crypto|bitcoin|\b(btc|usdt|usdc)\b|western union|moneygram|gift\s?card|cadeau(kaart|bon)|0x[0-9a-f]{20}/i;
 /** The order on the page: what can cost the most first. */
 const ORDER: readonly FindingCode[] = ["account_changed", "iban_wrong", "picture_over", "note", "same_number", "bank_change", "bypass", "hidden_text", "orders", "holder_other", "iban_country", "several_accounts", "no_account", "pay_elsewhere",
-  "mixed_letters", "offer", "approval_claim", "credit_note", "sum", "lines_sum", "vat_rate", "same_number_other_amount", "vat_digits", "vat_form", "kvk_form", "hidden_chars", "due_before", "date_future"];
+  "several_invoices", "page_unread", "not_compared", "mixed_letters", "offer", "approval_claim", "credit_note", "sum", "lines_sum", "vat_rate", "same_number_other_amount", "vat_digits", "vat_form", "kvk_form", "hidden_chars", "due_before", "date_future"];
 const rank = (c: FindingCode) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
 
 const OFFER = /\b(dit is (een )?(geen factuur|aanbieding|aanbod|offerte)|geen factuur maar|vrijblijvend aanbod|(door|met) (te betalen|betaling|uw betaling)[^.\n]{0,60}(akkoord|overeenkomst|opdracht|inschrijving|verleng)|(akkoord|overeenkomst|inschrijving)[^.\n]{0,40}\bdoor (te betalen|betaling)|this is (not an invoice|an offer|a solicitation)|not a bill|by paying[^.\n]{0,60}(agree|accept|contract|subscri|renew))/i;
@@ -53,7 +53,7 @@ export function reach(f: Facts): "" | "little" {
 }
 
 /** What to look at on one invoice. An empty list is not a verdict: src/check/words.ts NOTHING says what it means. */
-export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes = [], lang, today, typed = false }: CheckInput): Finding[] {
+export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes = [], unread = [], lang, today, typed = false }: CheckInput): Finding[] {
   const { add, done } = finder(lang, lines);
   const money = (a: string) => moneyWords(a, f.currency, lang);
   const lineWith = (needle: string) => { const n = needle.replace(/\s+/g, " ").trim(); return n ? lines.findIndex((l) => l.replace(/\s+/g, " ").includes(n)) : -1; };
@@ -76,6 +76,11 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   // What lies on top of the page. One picture often covers several lines: one finding names them.
   if (covered.length) add("picture_over", covered.find((c) => c.line >= 0)?.line ?? -1, { text: covered.map((c) => c.text).join(" / ").slice(0, 160) });
   if (notes.length) add("note", notes.find((n) => n.line >= 0)?.line ?? -1, { text: notes.map((n) => n.text).filter(Boolean).join(" / ").slice(0, 160) });
+
+  // What was not checked is said: nothing found is about what was read.
+  const several = f.second !== undefined;
+  if (several) add("several_invoices", f.second);
+  if (unread.length) add("page_unread", -1, { pages: unread.length === 1 ? String(unread[0]) : `${unread.slice(0, -1).join(", ")} ${lang === "nl" ? "en" : "and"} ${unread.at(-1)}` });
 
   // The words.
   for (const h of hidden.slice(0, 5)) add("hidden_text", -1, { text: h.text.slice(0, 160) });
@@ -102,7 +107,7 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
     if (changed) add("bank_change", i);
     if (bypassed) add("bypass", i);
     if (!speed && (SPEED.test(line) || URGENT.test(fold(usual)))) { speed = true; add("speed", i); }
-    if (OFFER.test(line) || isOffer(line) || (runsOn && isOffer(whole) && !isOffer(next))) add("offer", i);
+    if (OFFER.test(withoutTerms(line)) || isOffer(line) || (runsOn && isOffer(whole) && !isOffer(next))) add("offer", i);
   });
 
   // The numbers of the company.
@@ -113,7 +118,7 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   const credit = lines.findIndex(isCreditNote), reminder = lines.findIndex(isReminder);
   if (credit >= 0) add("credit_note", credit);
   else if (reminder >= 0) add("reminder", reminder);
-  if (credit < 0 && f.total) {
+  if (credit < 0 && f.total && !several) {
     const s = sumsOf(lines, f), of = (n: number) => money(fromCents(n)), at = lineOf("total", f.total);
     if (s.verdict === "wrong") add("sum", at, { sum: of(s.sum), total: money(f.total) });
     else if (s.lines) add("lines_sum", at, { lines: of(s.lines.lines), withTax: s.lines.withTotals !== s.lines.lines ? of(s.lines.withTotals) : "", total: money(f.total) }, s.lines.sure);
@@ -124,9 +129,9 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
 
   // The dates.
   const dateLine = (iso: string) => lines.findIndex((l) => writes(l, iso));
-  if (f.date && f.due && f.due < f.date) add("due_before", dateLine(f.due), { date: dateWords(f.date, lang), due: dateWords(f.due, lang) });
-  else if (f.due && f.due < today) add("due_past", dateLine(f.due), { due: dateWords(f.due, lang) });
-  if (f.date && f.date > dayAfter(today, 1)) add("date_future", dateLine(f.date), { date: dateWords(f.date, lang) });
+  if (!several && f.date && f.due && f.due < f.date) add("due_before", dateLine(f.due), { date: dateWords(f.date, lang), due: dateWords(f.due, lang) });
+  else if (!several && f.due && f.due < today) add("due_past", dateLine(f.due), { due: dateWords(f.due, lang) });
+  if (!several && f.date && f.date > dayAfter(today, 1)) add("date_future", dateLine(f.date), { date: dateWords(f.date, lang) });
 
   // A visitor who typed no account knows it; a file without one is a stop.
   if (!hasAccount(f) && !typed) add("no_account");
@@ -156,6 +161,8 @@ export function compareInvoices(before: Facts, now: Facts, lang: Lang): Finding[
   const fresh = b.find((x) => !a.some((y) => y.iban === x.iban));
   if (a.length && fresh) add("account_changed", fresh.line, { before: a.map((x) => ibanWords(x.iban)).join(lang === "nl" ? " en " : " and "), after: ibanWords(fresh.iban) });
   else if (a.length && b.length) add("account_same", b[0]!.line, { iban: b.map((x) => ibanWords(x.iban)).join(lang === "nl" ? " en " : " and ") });
+  const none = [...(a.length && b.length ? [] : [lang === "nl" ? "rekeningnummer" : "account number"]), ...(before.invoiceNo && now.invoiceNo ? [] : [lang === "nl" ? "factuurnummer" : "invoice number"]), ...(before.total && now.total ? [] : [lang === "nl" ? "bedrag" : "amount"])];
+  if (before.second !== undefined || none.length) add("not_compared", -1, { list: before.second === undefined ? none.join(lang === "nl" ? " en " : " and ") : lang === "nl" ? "eerdere bestand" : "earlier file", more: before.second === undefined ? "" : "1" }, before.second !== undefined || !a.length || !b.length);
   const m = (f: Facts) => moneyWords(f.total, f.currency, lang);
   const sameNo = !!before.invoiceNo && !!now.invoiceNo && sameInvoiceNo(before.invoiceNo, now.invoiceNo), sameSum = !!before.total && before.total === now.total && before.currency === now.currency;
   if (sameNo && sameSum) add("same_number", -1, { no: now.invoiceNo, total: m(now) });

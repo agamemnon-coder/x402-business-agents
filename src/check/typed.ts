@@ -18,7 +18,7 @@ const amount = (s: string): string => (s ? readAmount(s) ?? "" : "");
 const date = (s: string): string => (realDate(s) ? s : readDate(s));
 
 /** `of`: the file these fields put right. Its own lines stay, with their words, and the typed fields say what it reads as. */
-export function typedPaper(typed: TypedFields, lang: Lang, of?: Pick<Paper, "lines" | "hidden" | "facts" | "layered" | "covered" | "notes">): Paper {
+export function typedPaper(typed: TypedFields, lang: Lang, of?: Pick<Paper, "lines" | "hidden" | "facts" | "layered" | "covered" | "notes" | "unread">): Paper {
   const t = (k: keyof TypedFields) => String(typed[k] ?? "").normalize("NFC").replace(/[\p{Cc}]/gu, " ").trim().slice(0, k === "words" ? 4000 : 120);
   const L = LABEL[lang], lines: string[] = [];
   const put = (label: string, value: string): number => (value ? lines.push(`${label}  ${value}`) - 1 : -1);
@@ -50,8 +50,8 @@ export function typedPaper(typed: TypedFields, lang: Lang, of?: Pick<Paper, "lin
     // The field showed one of the file's accounts: that one is put right. Every other the file prints stays on it.
     const typedIban = facts.accounts[0]?.iban, had = of.facts.accounts, shownBefore = had.find((a) => !a.yours) ?? had[0];
     const others = typedIban && had.some((a) => a.iban === typedIban) ? had.filter((a) => a.iban !== typedIban) : had.filter((a) => a !== shownBefore);
-    return { kind: "typed", lines: [...of.lines], hidden: [...of.hidden], pages: 1, layered: of.layered, ...(of.covered ? { covered: of.covered } : {}), ...(of.notes ? { notes: of.notes } : {}), facts: {
-      ...facts, currency: of.facts.currency, ...(of.facts.domestic ? { domestic: true } : {}), accounts: [...facts.accounts.map((a) => ({ ...a, line: at2(a.iban) })), ...others], vat: facts.vat.map((v) => ({ ...v, line: at2(vat) })), kvk: facts.kvk.map((k) => ({ ...k, line: at2(k.no) })) } };
+    return { kind: "typed", lines: [...of.lines], hidden: [...of.hidden], pages: 1, layered: of.layered, ...(of.covered ? { covered: of.covered } : {}), ...(of.notes ? { notes: of.notes } : {}), ...(of.unread ? { unread: of.unread } : {}), facts: {
+      ...facts, currency: of.facts.currency, ...(of.facts.domestic ? { domestic: true } : {}), ...(of.facts.second === undefined ? {} : { second: of.facts.second }), accounts: [...facts.accounts.map((a) => ({ ...a, line: at2(a.iban) })), ...others], vat: facts.vat.map((v) => ({ ...v, line: at2(vat) })), kvk: facts.kvk.map((k) => ({ ...k, line: at2(k.no) })) } };
   }
   return { kind: "typed", lines, facts, hidden: [], pages: 1, layered: false };
 }
