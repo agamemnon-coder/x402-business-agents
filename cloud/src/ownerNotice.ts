@@ -86,6 +86,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "alert.target_confirmed": "A new alert target was confirmed by a second owner",
   "webhook.set": "The company's signed webhook was set or changed",
   "webhook.removed": "The company's signed webhook was removed",
+  "feed_link.created": "A secret link to read what is due was made, for a calendar or a spreadsheet",
+  "feed_link.revoked": "A secret link for a calendar or a spreadsheet was stopped",
   "chat_hook.set": "A Slack or Teams webhook was set or changed",
   "chat_hook.removed": "A Slack or Teams webhook was removed",
   "security.step_up_on": "Ask again before sensitive changes was switched on",

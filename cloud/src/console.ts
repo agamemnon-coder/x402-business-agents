@@ -64,6 +64,7 @@ import { HELD_JS } from "./consoleHeld.js";
 import { SIGN_CARD_JS } from "./consoleSignCard.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
+import { FEEDS_JS } from "./consoleFeeds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
@@ -2074,7 +2075,7 @@ async function securityCard(){
 // POSTs its business events and alerts there, signed (x-purser-signature); the secret is shown once. Only its host is
 // shown here. 21 Nov: "Your connections" listed it with no way to set it in the console.
 async function webhookCard(){
-  const card=el('div','card panel hook');card.id='webhook';const body=el('div','');const out=el('div','');out.setAttribute('role','status');
+  const card=el('div','card panel hook');card.id='webhook';const body=el('div','');const past=el('div','');const out=el('div','');out.setAttribute('role','status');
   async function draw(){
     const h=await api('/v1/webhook');
     const url=el('input','field');url.type='url';url.maxLength=500;url.autocomplete='off';url.placeholder='https://…';url.id='hook-url';
@@ -2089,8 +2090,16 @@ async function webhookCard(){
     body.replaceChildren(el('p','',[el('span','pill'+(st[0]?' '+st[0]:''),st[1]),host?el('span','mono',' · '+host):null,h.last_status?el('span','sub',' · '+t('cs.hook.last',{status:String(h.last_status)})):null]),
       el('div','form-row',[fld(t('cs.hook.url'),url),el('div','',[save]),...acts]));
     url.setAttribute('aria-label',t('cs.hook.url'));
+    if(!h.url){past.replaceChildren();return}
+    // A test event, and the last deliveries (./consoleFeeds.ts): an event the receiver did not take is sent again by itself.
+    const arrived=(r)=>out.replaceChildren(r.delivered?note(t('cs.hook.test_ok'),'ok'):note(t('cs.hook.test_failed',{status:String(r.status)}),'bad'));
+    const test=btn(t('cs.chat.test'),'','zap');test.id='hook-test';
+    test.onclick=async()=>{test.disabled=true;try{const r=await api('/v1/webhook/test',{method:'POST'});await draw();arrived(r)}catch(e){if(!(e instanceof Expired)){test.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
+    const again=async(d,b)=>{b.disabled=true;try{const r=await api('/v1/webhook/deliveries/'+encodeURIComponent(d.id)+'/again',{method:'POST'});await draw();arrived(r)}catch(e){if(!(e instanceof Expired)){b.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};
+    const rows=(await api('/v1/webhook/deliveries')).deliveries||[];
+    past.replaceChildren(el('div','row2',[test]),el('h3','',t('cs.hook.d.title')),deliveriesList(rows,again));
   }
-  card.replaceChildren(el('h2','',t('cs.hook.title')),el('p','',t('cs.hook.lede')),body,out,note(t('cs.hook.keeps')));
+  card.replaceChildren(el('h2','',t('cs.hook.title')),el('p','',t('cs.hook.lede')),body,out,past,note(t('cs.hook.keeps')));
   try{await draw()}catch(e){if(!(e instanceof Expired))body.replaceChildren(note(e.message,'bad'))}
   return card;
 }
@@ -2326,7 +2335,7 @@ async function settingsView(q){
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
 // 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
 // (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it.
-const CX_FORMS=['claude','webhook','chat','alerts','connect','integrations','awx','own-bank'];
+const CX_FORMS=['claude','webhook','chat','alerts','feeds','connect','integrations','awx','own-bank'];
 async function connectionsView(q,one){const onPage=running();
   const at0=q&&q.get&&q.get('at');
   if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}
@@ -2344,6 +2353,7 @@ async function connectionsView(q,one){const onPage=running();
   const hook=one==='webhook'&&may?await webhookCard():null;
   const alerts=one==='alerts'&&may?await alertsCard():null;
   const chat=one==='chat'&&may?await chatCard():null;
+  const feeds=one==='feeds'&&may?await feedsCard():null;
   // The company's own bank account: the same card as Settings, for its own row under Your bank.
   const ownCard=one==='own-bank'?await ownAccountCard(m):null;
   // A card's button: only where this console really does it, for someone who may.
@@ -2359,7 +2369,7 @@ async function connectionsView(q,one){const onPage=running();
     mcp:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),claude:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),'awx-codemode':()=>to('claude'),
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
-    webhook:()=>may?to('webhook'):null,
+    webhook:()=>may?to('webhook'):null,'calendar-link':()=>may?to('feeds'):null,'sheet-link':()=>may?to('feeds'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
@@ -2371,7 +2381,7 @@ async function connectionsView(q,one){const onPage=running();
   // One form, in its own view.
   if(one){
     const back=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);back.href='#/connections';
-    const card={claude,webhook:hook,chat,alerts,connect:conn,integrations:owner?ints:null,awx:owner?awx:null,'own-bank':ownCard}[one];
+    const card={claude,webhook:hook,chat,alerts,feeds,connect:conn,integrations:owner?ints:null,awx:owner?awx:null,'own-bank':ownCard}[one];
     if(!card){if(!onPage())return;view().replaceChildren(back,note(t('cs.cxp.setup_sub_reader',{name:m.tenant.name})));return}
     if(!onPage())return;view().replaceChildren(back,card);
     try{if(one==='connect')await drawConn();if(one==='integrations')await drawInts();if(one==='awx')await drawAwx()}catch(e){if(e instanceof Expired)throw e;card.hidden=false;card.replaceChildren(note(e.message,'bad'))}
@@ -2933,7 +2943,7 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + FEEDS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
@@ -2953,7 +2963,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + FEEDS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

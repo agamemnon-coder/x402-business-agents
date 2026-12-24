@@ -97,6 +97,14 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/webhook` | admin | The alert webhook: URL, failures in a row, last attempt and status, when it was turned off. Never its secret. |
 | `POST /v1/webhook` | admin | Set the alert webhook (https, a public host name, port 443, no credentials); returns the signing secret once. The secret, like an alert target and a chat hook's URL, is kept sealed (`cloud/src/sealedFields.ts`); without the sealing key `OAUTH_TOKEN_KEY` these three are refused with 409. Since 30 November (security review): a session needs a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count), every owner is told, a webhook it replaces receives `webhook.replaced` first, and the new one hears nothing before `active_from` (24 hours, `ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it. |
 | `DELETE /v1/webhook` | admin | Remove the alert webhook; it receives `webhook.removed` first, and every owner is told. A session needs a fresh passkey assertion. |
+| `GET /v1/webhook/deliveries` | admin | The webhook's last 20 events: status (waiting, delivered, given_up, stopped), tries, last answer, next try. Never a body. |
+| `POST /v1/webhook/test` | admin | Send one signed `webhook.test` now: `{ delivered, status }`. At most 10 an hour. |
+| `POST /v1/webhook/deliveries/{id}/again` | admin | Send an event Purser gave up on once more, only to the webhook it was for; 409 otherwise. |
+| `GET /v1/feeds` | admin | The company's read-only links for a calendar and a spreadsheet, never their addresses ([feeds.md](integrations/feeds.md)). |
+| `POST /v1/feeds` | admin | Make a link `{ kind: sheet or calendar, with_names }`; its address is shown once. A signed-in owner with a fresh passkey assertion, never a key; every owner is told; 3 live links of a kind. |
+| `DELETE /v1/feeds/{id}` | admin | Stop a link at once. A signed-in owner with a fresh passkey assertion; every owner is told. |
+| `GET /v1/feeds/{token}/invoices.csv` | anyone | The invoice list behind a live spreadsheet link; every other link answers the same 404. |
+| `GET /v1/feeds/{token}/due.ics` | anyone | What is due behind a live calendar link (iCalendar); every other link answers the same 404. |
 | `GET /v1/evidence-sink` | admin | The company's evidence sink (30 November, `cloud/src/evidenceSink.ts`): the S3-compatible bucket outside Purser's account that receives every new audit checkpoint and every security event, one signed object each, content-addressed, never overwritten. Where it writes, objects written, the last status; never a secret. |
 | `POST /v1/evidence-sink` | admin | Set it: `{ endpoint, bucket, region, prefix, access_key_id, secret_access_key }` (put-only credentials; an Object Lock bucket in another account). Answers the objects' signing secret once; the bucket's secret is kept sealed and never answered. A signed-in owner with a fresh passkey assertion, never a key; every owner is told; it writes nothing before `active_from` unless a second owner confirms `evidence.main`. [security.md](security.md#external-evidence-sink-30-november) |
 | `DELETE /v1/evidence-sink` | admin | Remove it (what it holds stays in the bucket). A signed-in owner with a fresh passkey assertion; every owner is told. |
@@ -216,6 +224,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/me/data` | read | The signed-in person's own data (GDPR Arts. 15 and 20, 21 Dec 2026, `cloud/src/privacy.ts` `personalDataOf`): their account, access, linked sign-in accounts, passkeys (ids and dates, never a key), sessions and the security events their own actions wrote (the newest 500), as a JSON download. The company's books are the company's (an owner's `GET /v1/export`). Sessions only; this company's rows only. |
 | `POST /v1/me/name` | read | Correct the signed-in person's own display name (GDPR Art. 16): `{ "display_name": "…" }`. Never an erased person, never under a legal hold. Sessions only. |
 | `GET /v1/invoices` | read | Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor). |
+| `GET /v1/invoices.csv` | read | The invoices as CSV, at most 10,000, without account numbers. A read key as Bearer, or as the password of Basic authentication (Excel). |
 | `GET /v1/invoices/{id}` | read | One invoice, with its earlier versions. |
 | `GET /v1/invoices/{id}/document` | read | The invoice's document, as received. |
 | `GET /v1/vendors` | read | Suppliers; paginated. |

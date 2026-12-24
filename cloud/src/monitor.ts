@@ -1,20 +1,19 @@
 // Monitoring (go-live hardening): the cloud's own health for an uptime monitor, a company's status for its owners, the
 // runner's health as it reports it, and the company's alert webhook: alert events POSTed to a URL an owner sets,
-// signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row. The
-// signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
+// signed with HMAC-SHA256, tried three times at once and then again for a day and a half (./webhookOutbox.ts), capped
+// per hour and turned off after twenty failures in a row. The signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
 import { z } from "zod";
-import { WEBHOOK_PQ_HEADER, webhookPqHeader } from "../../src/crypto/compositeSig.js";
 import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
 import { randomToken } from "./crypto.js";
-import { companySigner } from "./pqSigning.js";
 import { egressAllowed, egressProblem } from "./egress.js";
 import { logEvent } from "./log.js";
 import { MAIL_QUOTA } from "./mail.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
+import { eventIdOf, eventStands, firstTryDone, hookRef, postOnce, prune, signedHeaders, stopWaiting, taken, writeEvent } from "./webhookOutbox.js";
 
 export class MonitorRefused extends Error {}
 
@@ -111,7 +110,7 @@ export async function setWebhook(sql: Sql, tenantId: string, url: string, by: st
   const had = await db.one("webhooks", { id: "main" });
   if (had) await notify(sql, tenantId, "webhook.replaced", { by, at: now.toISOString(), new_host: new URL(clean).hostname, note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
   const activeFrom = await startActivation(sql, tenantId, "webhook.main", by, now, o.delayHours ?? TARGET_ACTIVATION_HOURS);
-  await db.apply([had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row })]);
+  await db.apply([had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row }), stopWaiting(db)]);
   logEvent("info", "webhook.set", { tenant: tenantId, host: new URL(clean).hostname });
   return { url: clean, secret, active_from: activeFrom };
 }
@@ -123,7 +122,7 @@ export async function removeWebhook(sql: Sql, tenantId: string, o: { by?: string
   const now = o.now ?? new Date();
   await notify(sql, tenantId, "webhook.removed", { by: o.by ?? "", at: now.toISOString(), note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
   await dropActivation(sql, tenantId, "webhook.main");
-  await db.apply([db.delete("webhooks", { id: "main" })]);
+  await db.apply([db.delete("webhooks", { id: "main" }), stopWaiting(db)]);
   return true;
 }
 
@@ -135,14 +134,11 @@ export async function webhookOf(sql: Sql, tenantId: string): Promise<Record<stri
   return { url, created_at, consecutive_failures, last_attempt_at, last_status, disabled_at };
 }
 
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(message)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /**
  * One event to the company's webhook, if it has a live one and the hourly cap allows: up to three attempts, a 2xx ends
- * it. The receiver checks x-purser-signature "t=<unix seconds>,v1=<HMAC-SHA256 hex of `${t}.${body}`>" under its secret.
+ * it. An event the receiver did not take waits in the outbox and is sent again by the five-minute job (./webhookOutbox.ts),
+ * except the farewells, a test, and the forwarded security events (./evidenceSink.ts sends those again itself).
+ * The receiver checks x-purser-signature "t=<unix seconds>,v1=<HMAC-SHA256 hex of `${t}.${body}`>" under its secret.
  */
 async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?: Alert; data?: Record<string, string> }, now: Date, out: Outbound | undefined, retryDelayMs: number, cap: HookCap = {}): Promise<boolean> {
   const db = new TenantDb(sql, tenantId);
@@ -150,7 +146,8 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   if (!h || h.disabled_at || !out) return false;
   // A new or changed webhook hears nothing until its activation ends (./activation.ts); the farewell to the one being
   // replaced or removed goes out before its row changes.
-  if (event.type !== "webhook.replaced" && event.type !== "webhook.removed" && (await pendingUntil(sql, tenantId, "webhook.main", now))) return false;
+  const farewell = event.type === "webhook.replaced" || event.type === "webhook.removed";
+  if (!farewell && (await pendingUntil(sql, tenantId, "webhook.main", now))) return false;
   // Checked again before each call: an address stored before the rule, or written past it, is never called (./egress.ts).
   if (!egressAllowed(h.url)) {
     logEvent("warn", "webhook.refused_address", { tenant: tenantId, type: event.type });
@@ -163,29 +160,30 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
     logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: event.type });
     return false;
   }
+  const keep = !farewell && !cap.bucket;
+  // Offered before (a push sent again, an engine that restarted): one event, one id, one chain of tries. True when it arrived.
+  const own = keep ? await eventIdOf(tenantId, event.type, event.data) : null;
+  const stands = own ? await eventStands(db, own) : null;
+  if (stands) return stands === "delivered";
   if (!(await withinRate(sql, `${cap.bucket ?? "hook"}:${tenantId}`, now, { windowSec: 3600, max: cap.max ?? HOOK_EVENTS_PER_HOUR }))) {
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;
   }
-  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
-  const t = Math.floor(now.getTime() / 1000);
-  // Beside the HMAC (12 Dec 2026; docs/security/post-quantum.md): ML-DSA-65 by the company's webhook key (./pqSigning.ts)
-  // over the same `${t}.${body}`, published at GET /v1/pq/keys. A receiver may check either; without the signing secret
-  // the header is left out, never filled with anything weaker.
-  const pq = companySigner(tenantId, "webhook");
-  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}`, ...(pq ? { [WEBHOOK_PQ_HEADER]: webhookPqHeader(pq, t, body) } : {}) };
+  const id = own ?? `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
+  const body = JSON.stringify({ id, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
+  if (keep && !(await writeEvent(db, { id, type: event.type, body, ref: await hookRef(secret) }, now))) return false;
+  const headers = await signedHeaders(tenantId, secret, body, now);
   let status = 0;
   for (let attempt = 1; attempt <= HOOK_ATTEMPTS; attempt++) {
-    try {
-      const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(5000) : undefined;
-      status = (await out(h.url, { method: "POST", headers, body, redirect: "manual", ...(signal ? { signal } : {}) })).status;
-    } catch { status = 0; }
-    if (status >= 200 && status < 300) break;
+    status = await postOnce(out, h.url, headers, body);
+    if (taken(status)) break;
     if (attempt < HOOK_ATTEMPTS && retryDelayMs > 0) await new Promise((r) => setTimeout(r, retryDelayMs * attempt));
   }
-  const ok = status >= 200 && status < 300;
+  const ok = taken(status);
   const failures = ok ? 0 : h.consecutive_failures + 1;
-  await db.apply([db.update("webhooks", { id: "main" }, { consecutive_failures: failures, last_attempt_at: now.toISOString(), last_status: status, ...(failures >= HOOK_OFF_AFTER ? { disabled_at: now.toISOString() } : {}) })]);
+  await db.apply([db.update("webhooks", { id: "main" }, { consecutive_failures: failures, last_attempt_at: now.toISOString(), last_status: status, ...(failures >= HOOK_OFF_AFTER ? { disabled_at: now.toISOString() } : {}) }),
+    ...(keep ? [firstTryDone(db, id, status)] : []), ...(failures >= HOOK_OFF_AFTER ? [stopWaiting(db)] : [])]);
+  if (keep) await prune(db);
   logEvent(ok ? "info" : "warn", "webhook.delivery", { tenant: tenantId, type: event.type, code: event.alert?.code ?? null, status, failures, ...(failures >= HOOK_OFF_AFTER ? { disabled: true } : {}) });
   return ok;
 }
@@ -196,6 +194,30 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
  */
 export async function notify(sql: Sql, tenantId: string, type: string, data: Record<string, string>, now: Date, out: Outbound | undefined, retryDelayMs = 500, cap: HookCap = {}): Promise<boolean> {
   return deliver(sql, tenantId, { type, data }, now, out, retryDelayMs, cap);
+}
+
+/** Tests an owner sends in an hour. */
+export const HOOK_TESTS_PER_HOUR = 10;
+
+/**
+ * The owner's "Send a test": one signed webhook.test event, now, so they see it arrive and can try their check of the
+ * signature. It holds nothing of the company, so it goes out before the webhook's wait is over too; it is not sent
+ * again. A test that arrives switches a webhook that was off back on.
+ */
+export async function testWebhook(sql: Sql, tenantId: string, now: Date, out: Outbound | undefined): Promise<{ delivered: boolean; status: number }> {
+  const db = new TenantDb(sql, tenantId);
+  const h = await db.one<{ url: string; secret: string; created_at: string }>("webhooks", { id: "main" });
+  if (!h) throw new MonitorRefused("no webhook is set");
+  if (!out || !egressAllowed(h.url)) throw new MonitorRefused("this webhook's address may not be called");
+  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret, sql);
+  if (secret === null) throw new MonitorRefused("the webhook's secret does not open here; set the webhook again");
+  if (!(await withinRate(sql, `hooktest:${tenantId}`, now, { windowSec: 3600, max: HOOK_TESTS_PER_HOUR }))) throw new MonitorRefused(`at most ${HOOK_TESTS_PER_HOUR} tests an hour`);
+  const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: "webhook.test", created_at: now.toISOString(), data: { note: "a test from Purser; nothing happened" } });
+  const status = await postOnce(out, h.url, await signedHeaders(tenantId, secret, body, now), body);
+  const delivered = taken(status);
+  await db.apply([db.update("webhooks", { id: "main", created_at: h.created_at }, { last_attempt_at: now.toISOString(), last_status: status, ...(delivered ? { consecutive_failures: 0, disabled_at: null } : {}) })]);
+  logEvent(delivered ? "info" : "warn", "webhook.test", { tenant: tenantId, status }, now);
+  return { delivered, status };
 }
 
 /**

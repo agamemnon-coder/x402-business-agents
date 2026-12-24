@@ -184,6 +184,20 @@ else { seen = { size: r.head.size, root: r.head.root }; console.log(r.keys.filte
 `pins` is `{ logId, ed25519, mlDsa65 }`, taken from `log_id` and `public_keys` the first time. `checkInclusion` checks
 one entry with its proof. See [docs/security/key-transparency.md](../../docs/security/key-transparency.md).
 
+## Check a webhook
+
+In the version after the one now on npm. It throws a `WebhookError` (`no_signature`, `bad_signature`, `too_old`,
+`bad_body`) unless Purser signed this body in the last five minutes:
+
+```ts
+import { verifyWebhook } from "purser-client";
+
+const event = await verifyWebhook({ rawBody, signature: request.headers.get("x-purser-signature"), secret });
+if (await alreadyHandled(event.id)) return new Response("seen"); // Purser sends an event again until it gets a 2xx
+```
+
+Give it the raw body, before any JSON parsing. An event is a reason to look: read the invoice or proposal again.
+
 ## Notes
 
 - `baseUrl` must be https (http only for localhost). The key is sent as `Authorization: Bearer` and never logged.
