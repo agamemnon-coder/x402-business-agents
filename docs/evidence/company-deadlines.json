@@ -612,6 +612,28 @@
       "source": "docs/compliance/third-parties.json"
     },
     {
+      "id": "proof:deletion-drill",
+      "kind": "proof",
+      "title": {
+        "en": "Practise deleting a company again",
+        "nl": "Oefen het verwijderen van een bedrijf opnieuw"
+      },
+      "due": "2027-06-25",
+      "when": "Last on 2026-12-24; good for 183 days; npm run drill:deletion -- record",
+      "source": "docs/evidence/deletion-drill.json"
+    },
+    {
+      "id": "proof:key-drill",
+      "kind": "proof",
+      "title": {
+        "en": "Practise replacing a key again",
+        "nl": "Oefen het vervangen van een sleutel opnieuw"
+      },
+      "due": "2027-06-25",
+      "when": "Last on 2026-12-24; good for 183 days; npm run drill:keys -- record",
+      "source": "docs/evidence/key-drill.json"
+    },
+    {
       "id": "law:2027-06-30",
       "kind": "law",
       "title": {
