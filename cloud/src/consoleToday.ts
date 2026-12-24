@@ -143,7 +143,7 @@ function todayTop(m,items,H,o){
   // A sandbox company (23 Dec 2026, the owner: "make sure the homepage looks clean with nice functional graphs"): its first steps
   // while they go on, at most three rows of each kind, and four figures under what needs this person.
   const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,most=box?3:6;if(way)out.push(way);const end=pilotEndLine(o.pilot);if(end)out.push(end);
-  if(!way&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
+  if(!way&&!over&&!items.length&&!m.demo){const b=el('a','btn primary',td('empty_b'));b.href='#/invoices';out.push(el('div','card rows td-first',[el('div','row-s',[tdMark('receipt'),el('div','',[el('b','',td('empty_h')),el('span','m',td('empty_p'))]),b])]))}
   // What the heading counts, each group under its own name and with every one of it on the page or its number on the link:
   // to sign first, then held, then ready to send.
   // Held after the decision: no alert channel could tell what was signed (the approver lets it go on the invoice's page), or the guard stopped it (an owner decides in the security centre).

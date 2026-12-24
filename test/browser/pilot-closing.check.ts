@@ -120,7 +120,7 @@ try {
   ok(await page.locator("#pc-panel .note-bad").count() === 1, "no address, nothing is sent");
   await look(page, "3-go-on", true);
   await page.check("#pc-reach-phone"); await page.fill("#pc-contact", "+31 20 555 01 23"); await page.fill("#pc-suits", "Tuesday after two"); await page.fill("#pc-question", "Can our bookkeeper join?");
-  await page.click("#pc-send"); await page.waitForSelector("#pc-panel h3"); ok(/calls you himself/.test(await text(page, "#pc-panel")) && /You asked to go on/.test(await text(page, ".pc-asked")), "Max has it, and the page says so");
+  await page.click("#pc-send"); await page.waitForSelector("#pc-panel h3"); ok(/calls you himself/.test(await text(page, "#pc-panel")) && /you asked to go on/.test(await text(page, ".pc-asked")), "Max has it, and the page says so");
   await look(page, "4-sent");
   await page.click("#pc-stop"); await look(page, "5-stop", true);
   ok(/earliest/.test(await text(page, ".pc-stop")) && await page.locator(".pc-stop a[href='#/settings?at=offboarding']").count() === 1, `stopping says both ways (${await text(page, ".pc-stop")})`);
@@ -148,7 +148,7 @@ try {
   ok((await env.sql.all("SELECT 1 FROM pilot_next WHERE tenant_id = ?", [b.id])).length === 0, "a look around without a passkey sends nothing until there is one");
   await two.page.check("#privacy-ok"); await two.page.click("#pk-first"); await two.page.waitForSelector("#pc-panel h3", { timeout: 30_000 });
   await endsIn(b.id, -2); await open(two.page, "/closing", "#pc-next"); ok(await two.page.locator("#pc-tries").count() === 0, "after the end nothing is offered that no longer works"); await look(two.page, "11-little-over", true);
-  await open(two.page, "/overview", "#td-end"); await look(two.page, "11b-home-over-nl", true);
+  await open(two.page, "/overview", "#td-end"); ok(await two.page.locator(".td-first, .startc").count() === 0, "after the end Home asks for no first invoice"); await look(two.page, "11b-home-over-nl", true);
 
   // What the platform's owner reads, by hand and nothing sent.
   const o = await person(); await o.page.goto(`${ORIGIN}/#/platform`); await o.page.waitForSelector("#pf-token"); await o.page.fill("#pf-token", admin.key); await o.page.press("#pf-token", "Enter");
@@ -157,7 +157,10 @@ try {
   const list = await text(o.page, "#pilot-ends"); ok(/they want to go on/.test(list) && /\+31 20 555 01 23/.test(list), `the owner reads who asked and how to reach them (${list.slice(0, 400)})`);
   await o.page.click("#pc-end-pilot-een summary"); ok(/^(Hi|Hoi) Sam,/.test(await o.page.inputValue("#pc-end-pilot-een textarea")), "with a text to send by hand"); await look(o.page, "12-owner", true);
   const asked = await o.page.locator("#pc-end-pilot-een .pc-reqs li:not(.done)").count(); await o.page.click("#pc-end-pilot-een .pc-reqs li:not(.done) .btn");
-  await o.page.waitForFunction(`document.querySelectorAll("#pc-end-pilot-een .pc-reqs li:not(.done)").length < ${asked}`, undefined, { timeout: 20_000 }); ok(true, "one tick, and it leaves the list");
+  // (Counted from here: the page's Trusted Types refuse a function made from text.)
+  const stillOpen = () => o.page.locator("#pc-end-pilot-een .pc-reqs li:not(.done)").count(); let left = asked;
+  for (let i = 0; i < 80 && left >= asked; i++) { await o.page.waitForTimeout(250); left = await stillOpen(); }
+  ok(left === asked - 1, "one tick, and it leaves the list");
   ok(errors.length + two.errors.length + o.errors.length === 0, `no page logs an error ${[...errors, ...two.errors, ...o.errors].join(" | ").slice(0, 400)}`);
 } catch (e) { failed++; console.log("FAIL ", String(e).slice(0, 600), "|", seen.join(" | ").slice(0, 900)); if (shots) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: join(shots, "failed.png"), fullPage: true }).catch(() => undefined);
 } finally {

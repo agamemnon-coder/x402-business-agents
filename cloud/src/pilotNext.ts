@@ -119,8 +119,9 @@ const line = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").repl
  * The text a person sends to a company by hand: made by this code from the company's own state, in its language. Counts
  * and days only: no supplier, no amount, no price and no promise. Nothing here sends it.
  */
-export function followUp(o: { lang: "en" | "nl"; to: string; company: string; closing: Closing; asked: "go_on" | "talk" | null }): { subject: string; text: string } {
+export function followUp(o: { lang: "en" | "nl"; to: string; company: string; closing: Closing; asked: "go_on" | "talk" | null; suits?: string }): { subject: string; text: string } {
   const { lang, closing: c } = o, d = c.dates, nl = lang === "nl", to = line(o.to, 40).split(" ")[0] ?? "", company = line(o.company, 80), over = d.phase === "over", n = c.own.total, bad = c.own.stopped;
+  const suits = line(o.suits ?? "", 120);
   const h = c.hours_minutes === null ? null : savedHeadline(c.hours_minutes, lang), hours = h && `${h.figure} ${h.unit}`.trim();
   const ends = day(d.ends_on, lang), out: string[] = [];
   if (nl) {
@@ -128,7 +129,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     if (c.little) out.push("Er is nog weinig geprobeerd. Dat geeft niet, maar het is te weinig om Purser op te beoordelen.");
     else out.push([n ? `Er gingen ${n} eigen ${n === 1 ? "factuur" : "facturen"} in${bad ? `. Bij ${bad} zag Purser mogelijke fraude of een dubbele factuur` : ""}.` : "Er gingen nog geen eigen facturen in.",
       hours ? `Op oefenfacturen scheelt Purser je ongeveer ${hours} per maand. Op je eigen facturen is dat nog niet gemeten.` : ""].filter(Boolean).join(" "));
-    out.push(o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?"
+    out.push(o.asked && suits ? `Je vroeg om ${o.asked === "go_on" ? "verder te gaan" : "een gesprek"}. Je schreef wanneer het uitkomt: ${suits}. Past dat nog?` : o.asked === "go_on" ? "Je vroeg om verder te gaan. Wanneer komt het uit om dat samen door te nemen?" : o.asked === "talk" ? "Je vroeg om een gesprek. Wanneer komt het uit?"
       : c.little ? "Zullen we er samen tien minuten naar kijken, met één factuur van jullie zelf? Of wil je liever stoppen? Allebei prima." : "Zullen we tien minuten praten over hoe je verder wilt? Of wil je liever stoppen? Allebei prima.");
     if (over && d.closes_on) out.push(`Hoor ik niets, dan sluit Purser op ${day(d.closes_on, lang)} jullie account en verwijdert het de gegevens 30 dagen later. Je overzicht staat tot die tijd in Purser, op Home.`);
     else if (!over) out.push("Je overzicht staat in Purser, op Home.");
@@ -138,7 +139,7 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     if (c.little) out.push("Not much was tried yet. That is fine, but it is too little to judge Purser on.");
     else out.push([n ? `${n} of your own invoices went in${bad ? `. In ${bad} Purser saw possible fraud or a double bill` : ""}.` : "None of your own invoices went in yet.",
       hours ? `On practice invoices Purser saves you about ${hours} a month. On your own invoices that is not measured yet.` : ""].filter(Boolean).join(" "));
-    out.push(o.asked === "go_on" ? "You asked to go on. When suits you to go through it together?" : o.asked === "talk" ? "You asked to talk. When suits you?"
+    out.push(o.asked && suits ? `You asked to ${o.asked === "go_on" ? "go on" : "talk"}. You wrote when it suits you: ${suits}. Does that still work?` : o.asked === "go_on" ? "You asked to go on. When suits you to go through it together?" : o.asked === "talk" ? "You asked to talk. When suits you?"
       : c.little ? "Shall we look at it together for ten minutes, with one invoice of your own? Or would you rather stop? Both are fine." : "Shall we talk for ten minutes about what you want next? Or would you rather stop? Both are fine.");
     if (over && d.closes_on) out.push(`If I hear nothing, Purser closes your account on ${day(d.closes_on, lang)} and deletes its data 30 days later. Until then your report is in Purser, on Home.`);
     else if (!over) out.push("Your report is in Purser, on Home.");
@@ -160,11 +161,13 @@ export async function pilotEnds(sql: Sql, now: Date) {
     const asks = await asksOf(db), answers = await readAnswers(db);
     if (dates.phase === "running" && !asks.length && !answers) continue;
     const closing = (await closingOf(sql, t.id, now, { open: false }))!, open = asks.filter((a) => !a.handled_at), lang = t.language === "nl" ? "nl" : "en";
+    // The text answers the same request as the line above it: going on first, then the newest.
+    const first = open.find((a) => a.kind === "go_on") ?? open[0];
     items.push({
       tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, own: closing.own.total, practice: closing.practice.total, little: closing.little,
       todo: todoOf(open, asks.length > 0, dates),
       requests: await Promise.all(asks.slice(0, 10).map(async (a) => ({ id: a.id, kind: a.kind, want: a.want, reach: a.reach, contact: await openFieldOrNull("pilot_next", t.id, a.id, a.contact, sql), suits: a.suits, question: a.question, at: a.at, handled_at: a.handled_at }))),
-      answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closing, asked: open[0]?.kind ?? null }),
+      answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closing, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
     });
   }
   // Who asked comes first, the oldest question on top; then the ends, the nearest first.

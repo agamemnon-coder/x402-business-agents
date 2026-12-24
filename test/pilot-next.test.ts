@@ -181,6 +181,9 @@ describe("the figures and the text a person sends", () => {
     expect(en).toContain("On practice invoices Purser saves you about 19 hours a month. On your own invoices that is not measured yet.");
     expect(en).toContain("Or would you rather stop? Both are fine."); expect(en).toContain("closes your account on 17 January 2027 and deletes its data 30 days later");
     expect(followUp({ lang: "nl", to: "Sam", company: "B", closing: C(), asked: "go_on" }).text).toContain("Je vroeg om verder te gaan.");
+    // Who said when it suits them is not asked again; what they typed stays one line of text.
+    const said = followUp({ lang: "en", to: "Sam", company: "B", closing: C(), asked: "go_on", suits: "Tuesday\nafter two" }).text;
+    expect(said).toContain("You asked to go on. You wrote when it suits you: Tuesday after two."); expect(said).not.toContain("When suits you");
   });
 
   it("names the one next thing: who asked first, then who could not be told, then the text", async () => {

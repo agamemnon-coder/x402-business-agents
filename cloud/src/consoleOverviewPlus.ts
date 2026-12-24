@@ -198,7 +198,7 @@ async function overviewNext(){
   // The menu's count beside Invoices is the heading's own number (a mark in CSS: the menu's words stay the page names).
   navCount(m,pilot&&pilot.ended==='days'?[]:items,H&&H.stands);
   // A company with nothing in it yet: its first steps right under the header (cloud/src/consoleUi.ts startCard).
-  const first=!items.length&&!m.demo&&typeof startCard==='function'?startCard(m):null;
+  const first=!items.length&&!m.demo&&!(pilot&&pilot.ended)&&typeof startCard==='function'?startCard(m):null;
   // 11 Dec (Max: "widgets you arrange yourself, as Apple does; show more of what someone looks at"): each row of the
   // Overview is a widget (wgDefs below) the person shows, hides and orders; unarranged, the ones they open most rise.
   const more=D&&days.length?el('div','ov-row ov-r66 ov-more',[cardLink(dcard('opw',t('cs.op.weeks_title'),t('cs.op.weeks_sub',{cur:cur(C),date:dday(D.since)}),opWeeks(D,Math.round(wide?full/2-60:full-40))),'#/transactions',sw('to_tx')),cardLink(dcard('ops',t('cs.op.sup_title'),t('cs.op.sup_sub'),opSuppliers()),'#/transactions',sw('to_tx'))]):null;
