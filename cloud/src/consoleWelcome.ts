@@ -177,7 +177,7 @@ function wlLanes(){
   return {el:box,set(items,H,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
-    const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
+    const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):['ready','waiting_cfo'].includes(i.status)&&(billOpen(i)&&!TD_ON.includes(at[i.id])||at[i.id]==='unfinished')?td('at_unfinished'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
     box.replaceChildren(...DEF.map(([k,icon,w])=>{const xs=L[k],rows=xs.slice(0,4).map((i)=>{const fresh=!first&&!seen.has(i.id),paid=i.status==='paid';
         const a=el('a','wl-row'+(fresh?' in':''),[el('span','wl-rm',[el('b','',String(i.vendor||i.id)),el('span','wl-why'+(paid?' ok':''),[busy&&busy.has(i.id)?el('i','wl-dot'):paid?ic('check'):null,says(k,i)])]),el('span','num',maI(i))]);
         a.href='#/invoices/'+encodeURIComponent(i.id);if(k==='stop')a.onclick=()=>wlMark('held');return a});

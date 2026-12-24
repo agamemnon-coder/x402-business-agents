@@ -96,6 +96,7 @@ const openHold=(i,x,p)=>['needs_review','needs_vendor','blocked'].includes(i.sta
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. What was
  *  signed, sent and paid is the thread's answer (th, ./consoleTrace.ts threadOf), never decided a second time here. */
 function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin});const s=i.status,n=threadStop(th),[,,sign,paid]=th.steps,open=s==='waiting_cfo'&&!twin,ag=open&&p?ppAgain(p.again):'',way=open?wayOf(p,eng):null;
+  if(th.open&&paid==='unknown')return tcw('p_unknown');
   // What no second try gets past, or nobody knows yet, goes before why it stands still.
   if(ag&&!ag.startsWith('unsent'))return pmw(ag);
   if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');

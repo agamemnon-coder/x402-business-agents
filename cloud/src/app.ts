@@ -20,6 +20,7 @@ import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, Idempot
 import { tellEveryOwner } from "./ownerNotice.js";
 import { consolePages, setConsolePages } from "./consolePages.js";
 import { accessReview, accessReviewCsv, cfosBesides, changeRole, deactivatePerson, lastCfo, PersonRefused, precheckPersonChange, reactivatePerson, withAccess } from "./people.js";
+import { withUnsettled } from "./billState.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
@@ -1681,8 +1682,8 @@ export const ROUTES: Route[] = [
     return json(200, out);
   } },
 
-  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => json(200, await listInvoices(db(c), c.url.searchParams)) },
-  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, r) : notFound("invoice"); } },
+  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withUnsettled(db(c), p.items as { id: string }[]) }); } },
+  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withUnsettled(db(c), [r as { id: string }]))[0]) : notFound("invoice"); } },
   { method: "GET", path: "/v1/invoices/{id}/document", summary: "The invoice's document, as received.", need: "read", run: async (c) => {
     const d = await invoiceDocument(db(c), c.params[0]!);
     const bytes = d && (await c.env.blobs.get(d.blob_key));

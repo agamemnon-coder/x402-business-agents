@@ -21,6 +21,8 @@ export const API_SCHEMAS: Record<string, Schema> = {
     properties: {
       id: { type: "string", description: "Like AP-0004" }, version: { type: "integer" },
       vendor: S, invoice_no: S, due_date: { type: "string", description: "YYYY-MM-DD" }, currency: S, total: { type: "string", description: "A decimal amount, like 1309.00" }, status: S,
+      unsettled: { type: "array", description: "The payment requests of this invoice that may have paid it, or whose state is not known. Empty: none of them did. Not on a paid invoice.",
+        items: { type: "object", required: ["proposal_id", "why"], properties: { proposal_id: S, why: { type: "string", enum: ["sent", "another", "unread"] } } } },
     },
   },
   InvoiceDetail: {

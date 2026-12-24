@@ -28,14 +28,14 @@ const page = (nl = false): Page => runInNewContext(
    ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${FIX_JS};${UI_JS};${TRACE_JS};${SECURITY_TOP_JS};({payState,threadOf,happenedOf,whyOf,moneyIn,homeCount,wayRows,fileRows,securityTopOf})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const P = page(), H = "a".repeat(64);
-const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], ...o });
+const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "ready", findings: [], unsettled: [], ...o });
 
 describe("where the money is, in one sentence", () => {
   it("a sent payment is not a paid one, and an approved one waits", () => {
     expect(P.payState(inv({ status: "paid", paid_at: "2026-12-21T21:53:00Z" }), null, false, "simulated")).toMatch(/^Paid on .*stand-in bank inside Purser\.$/);
     const i = inv({ status: "waiting_cfo", proposal_id: "P-1" }), p = { id: "P-1", status: "EXECUTED" }, row = { direction: "out", moved: false, status: "SENT", invoice: { ap_id: i.id }, approval: { proposal_id: "P-1" } };
     const sent = P.payState(i, p, false, null, {}, P.threadOf(i, row, { pr: p }));
-    expect(P.payState(i, p), "without its row nobody knows").toMatch(/^It is not known yet/);
+    expect(P.payState(i, p), "without its row nobody knows").toMatch(/^Unknown\. Look at the bank/);
     expect(sent).toMatch(/Sent, waiting for the bank/);
     expect(sent).not.toMatch(/\bPaid\b/);
     expect(P.payState(inv({ status: "waiting_cfo" }), { status: "PENDING_APPROVAL" })).not.toMatch(/Sent|Paid/);
@@ -72,7 +72,7 @@ describe("where the money is, in one sentence", () => {
     expect(at({ ...sig, status: "EXECUTED" }), "its row was not read").toEqual(["done", "unknown"]);
     const sent = { direction: "out", moved: false, status: "SENT", invoice: { ap_id: i.id }, approval: { proposal_id: "P-1" } };
     expect(P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } }).steps.slice(2, 4)).toEqual(["done", "bank"]);
-    expect([says(P, sig), says(P, { ...sig, status: "EXECUTED" }), P.payState(i, { ...sig, status: "EXECUTED" }, false, null, {}, P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } })), says(P, { ...sig, kind: "bank_file_payment" })]).toEqual(["Signed. It waits before it is sent.", expect.stringMatching(/^It is not known yet/), expect.stringMatching(/Sent, waiting for the bank/), "Signed. Its file is made when the cancel window ends."]);
+    expect([says(P, sig), says(P, { ...sig, status: "EXECUTED" }), P.payState(i, { ...sig, status: "EXECUTED" }, false, null, {}, P.threadOf(i, sent, { pr: { ...sig, status: "EXECUTED" } })), says(P, { ...sig, kind: "bank_file_payment" })]).toEqual(["Signed. It waits before it is sent.", expect.stringMatching(/^Unknown\. Look at the bank/), expect.stringMatching(/Sent, waiting for the bank/), "Signed. Its file is made when the cancel window ends."]);
   });
   it("a refusal on a Dutch page is in Dutch, or says that its reason stands in English", () => {
     const r = (refused: string) => ({ currency: "EUR", funding: { balance: "1.00", floor: "0" }, rail: { method: "SWIFT" }, rule: {}, refused });

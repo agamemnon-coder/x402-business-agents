@@ -54,7 +54,7 @@ const say = (NL: boolean) => {
   const lang = NL ? "nl" : "en";
   const { payState } = runInNewContext(`${I18N_JS};const readIsAi=()=>false;const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';${OWN_BANK_JS};${TODAY_JS};${OPS_JS};${PAYMENT_JS};${HELD_JS};${TRACE_JS};({payState})`,
     { L: { lang, m: MESSAGES[lang], data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) }) as { payState(i: object, p: object | null): string };
-  const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [] }, { status: "APPROVED", again });
+  const top = (again: Again) => payState({ id: "AP-1", status: "waiting_cfo", currency: "EUR", total: "1.00", findings: [], unsettled: [] }, { status: "APPROVED", again });
   return { opsAgain, top, all: (a: Again, bank: string | null = "simulated") => { const v = opsAgain(a, true, bank)!; return [top(a), v.h, v.by, v.b, v.why, v.who].filter(Boolean).join(" "); } };
 };
 const EN = say(false), NL = say(true);
@@ -91,7 +91,7 @@ describe("what the payment's page says of an approved payment that did not go th
     for (const L of [EN, NL]) { expect(L.all(a)).not.toMatch(PAY_AGAIN); expect(L.opsAgain(a, true)!.go).toBeNull(); }
     expect(EN.opsAgain(a, true)!.b).toMatch(/do not pay the invoice a second time/);
     expect(NL.opsAgain(a, true)!.b).toMatch(/betaal de factuur niet nog een keer/);
-    expect(EN.top(a)).toBe("Not sent. Another payment for this invoice exists.");
+    expect(EN.top(a)).toBe("Unknown. Look at the bank before you pay this another way.");
   });
   const UNCHECKED = { en: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", nl: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw." };
   it("stopped because the look-up for another payment gave no answer: those words and Try again, and no other way to pay it", () => {
@@ -201,12 +201,12 @@ describe("what the payment's page says of an approved payment that did not go th
       expect(NL.opsAgain({ state: "unknown" }, true, bank)!.b).toMatch(/ziet niet bij welke bank/);
     }
     for (const bank of ["simulated", "airwallex", null]) expect(b(bank).go).toBeNull();
-    expect(EN.top({ state: "unknown" })).toBe("The bank has not answered yet.");
+    expect(EN.top({ state: "unknown" })).toBe("Unknown. Look at the bank before you pay this another way.");
   });
   it("mismatch: the bank did answer, and it is not this payment; a person looks", () => {
     const a = { state: "mismatch" };
-    expect(EN.top(a)).toBe("The bank answered, and it does not match this payment.");
-    expect(NL.top(a)).toBe("De bank antwoordde, en het klopt niet met deze betaling.");
+    expect(EN.top(a)).toBe("Unknown. Look at the bank before you pay this another way.");
+    expect(NL.top(a)).toBe("Onbekend. Kijk bij de bank voor je dit op een andere manier betaalt.");
     for (const L of [EN, NL]) expect(L.all(a)).not.toMatch(/not answered|no answer|nog niet geantwoord|geen antwoord/);
     expect(EN.opsAgain(a, true)).toMatchObject({ go: null, h: OPS_WORDS.en.mis_h, b: expect.stringMatching(/Nothing more is sent.*contact Purser/) });
   });

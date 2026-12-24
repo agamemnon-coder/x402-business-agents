@@ -6,6 +6,7 @@
 // estimated: a week with no payment is a week with none, and a company with no payment has no total.
 
 import { heldByChecks, holdingFindings, type Checked } from "./pilotFigures.js";
+import { unsettledOf } from "./billState.js";
 import type { TenantDb } from "./tenant.js";
 
 const DAY = 86_400_000;
@@ -38,7 +39,8 @@ interface Paid { id: string; at: string; payee: string; amount: string; currency
  *   no_channel   signed, and held: no alert channel could tell what was signed. The approver lets it go once more
  *   guard        held by Sentinel Guard: an owner decides in the security centre
  *   blocked      decided, and a check refused it before it began (src/policy/blocked.ts; `check`: which). Nothing was paid
- *   unfinished   sending it failed, or its answer was lost: whether it left is not certain
+ *   unfinished   a payment of this invoice may be out, and nobody knows: sending it failed, its answer was lost, or another
+ *                request of the invoice may have paid it (./billState.ts)
  */
 export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished";
 export interface Standing { stand: Stand; check?: string }
@@ -84,7 +86,12 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
   const of = await seenOf(db, [...pids.keys()]);
   // A line of a signed batch is told, held, stopped and let go with its batch, whose rows carry the batch's own id.
   const batches = await seenOf(db, [...new Set([...of.values()].map((s) => s.batch).filter((b): b is string => !!b))]);
-  for (const [p, s] of of) {
+  const open = await unsettledOf(db, [...pids].map(([p, id]) => ({ id, status: "waiting_cfo", proposal_id: p })));
+  for (const [p, id] of pids) {
+    const u = open.get(id)!, s = of.get(p), decided = !!s && (s.signed || s.alone || s.run);
+    // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began.
+    if (u.some((x) => x.why === "another" || x.why === "sent" && (x.proposal_id !== p || !decided))) { out.set(id, { stand: "unfinished" }); continue; }
+    if (!s) continue;
     if (!s.signed && !s.alone && !s.run) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
     const stand: Stand = left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
@@ -134,6 +141,7 @@ export async function homeFigures(db: TenantDb, now: Date) {
       terms_sha256: HEX.test(h) ? h : null, signatures: by === "signed" && a.method === "passkey" ? (pq.has(`${str(a.proposal_id)}|${h}`) ? "passkey,pq" : "passkey") : null };
   });
   const half = new Set<string>(), stands = [...await paymentStands(db, waiting, half)];
+  for (const [id, x] of stands) if (x.stand === "unfinished") delete terms[id];
   const sum = (k: "alone" | "signed" | "alone_cents" | "signed_cents") => weeks.reduce((x, w) => x + w[k], 0);
   return {
     currency, from: start, as_of: now.toISOString(), weeks, totals: { alone: sum("alone"), alone_cents: sum("alone_cents"), signed: sum("signed"), signed_cents: sum("signed_cents") },

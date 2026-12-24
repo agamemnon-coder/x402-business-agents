@@ -13,7 +13,7 @@ const at = (l: "en" | "nl") => runPage<(i: object, rows: object[], o: object, h:
     return {head:payState(i,o.pr||null,!!o.held,null,null,p),steps:p.steps,by:p.by,word:threadWord(p,i),chip:waitChip(i).textContent,pass:!openHold(i,x,o.pr||null),rows:happenedOf(i,evs,{...x,proposal:o.pr||null})}}`,
   { origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": l, "purser.cloud.session": JSON.stringify({ token: "t", exp: Date.now() + 3_600_000, slug: "acme" }) } });
 const L = { en: at("en"), nl: at("nl") };
-const inv = (status: string, o: object = {}) => ({ id: "AP-1", status, vendor: "Bergtex", invoice_no: "BTX-1", currency: "EUR", total: "10.00", received_at: DAY(1), findings: [], proposal_id: "P-1", status_words: "Waits for the CFO's Face ID", ...o });
+const inv = (status: string, o: object = {}) => ({ id: "AP-1", status, vendor: "Bergtex", invoice_no: "BTX-1", currency: "EUR", total: "10.00", received_at: DAY(1), findings: [], proposal_id: "P-1", status_words: "Waits for the CFO's Face ID", unsettled: [], ...o });
 const row = (status: string) => ({ id: "t1", at: DAY(4), direction: "out", amount: "10.00", currency: "EUR", moved: status === "PAID" || status === "SENT", status, invoice: { ap_id: "AP-1" }, approval: { required: true, decision: "APPROVED", method: "passkey", proposal_id: "P-1", terms_sha256: SHA, approved_at: DAY(3) }, booking: { entry_ids: [], booked: null }, proof: null });
 const pr = (status: string, signed: boolean, o: object = {}) => ({ id: "P-1", status, terms_sha256: SHA, ...(signed ? { signed_note: { amount: "10.00" } } : {}), ...o });
 const say = (l: "en" | "nl", i: object, rows: object[] = [], o: object = {}, h: object = {}, evs: object[] | null = null, x: object = {}) => L[l](i, rows, o, h, evs, x);
@@ -27,6 +27,8 @@ const CLAIM = {
   back: /sent the money back|stuurde het geld terug/i,
   signed: /^signed|^getekend/i,
 };
+
+const UE = "Unknown. Look at the bank before you pay this another way.", UN = "Onbekend. Kijk bij de bank voor je dit op een andere manier betaalt.";
 
 describe("the head line, the thread and the lists", () => {
   for (const l of ["en", "nl"] as const) it(`say the same for every state (${l})`, () => {
@@ -43,15 +45,38 @@ describe("the head line, the thread and the lists", () => {
         if (is("back") !== (paid === "back")) wrong("came back");
         if (is("nothing") && paid !== "next") wrong("nothing is paid");
         if (is("signed") && !(sign === "done" && got.by === "you")) wrong("signed");
-        if (paid === "unknown" && sign === "done" && !/not known yet|nog niet bekend/i.test(got.head)) wrong("unknown, and the head says something else");
+        if (paid === "unknown" && sign === "done" && ![UE, UN].includes(got.head)) wrong("unknown, and the head says something else");
         if (/face id/i.test(got.word)) wrong("a list's word that waits for Face ID");
       }
     expect(seen).toBeGreaterThan(5000); expect([bad.length, ...bad.slice(0, 8)]).toEqual([0]);
   });
+  it("another request may have paid it, or this one after its time: head, thread and both lists say unknown", () => {
+    const bad: string[] = []; let seen = 0;
+    const AGAIN = [null, { state: "unknown" }, { state: "mismatch" }, { state: "expired" }, { state: "not_started" }, ...["stopped", "dead"].flatMap((state) => ["eur_floor", "payee_changed", "quote", "terms_changed", "already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"].map((check) => ({ state, check, by: "person" })))];
+    const OPEN = [[], undefined, [{ proposal_id: "P-1", why: "unread" }], [{ proposal_id: "P-1", why: "sent" }], [{ proposal_id: "P-0", why: "sent" }], [{ proposal_id: "P-0", why: "another" }]];
+    for (const l of ["en", "nl"] as const) for (const p of [null, "PENDING_APPROVAL", "APPROVED", "EXECUTING", "FAILED", "EXPIRED", "SUPERSEDED", "REJECTED"]) for (const again of p ? AGAIN : [null]) for (const unsettled of OPEN) for (const x of [null, "SENT", "PAID", "FAILED"]) for (const s of ["ready", "waiting_cfo", "needs_review", "rejected"]) for (const home of [{ terms: { "AP-1": SHA } }, { terms: { "AP-1": SHA }, half: ["AP-1"] }, {}]) {
+      if (s === "ready" && p) continue; seen++;
+      const o = p ? { pr: pr(p, p !== "PENDING_APPROVAL" && p !== "REJECTED", again ? { again } : {}) } : { asks: !!home.terms };
+      const got = say(l, inv(s, { unsettled, ...(s === "ready" ? { proposal_id: null } : {}) }), x ? [row(x)] : [], o, home), paid = got.steps[3], word = l === "en" ? "Unknown" : "Onbekend";
+      const other = again && "check" in again && again.state === "dead" && ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"].includes(again.check!);
+      const open = !unsettled || unsettled.some((q) => !(p && q.why === "unread")) || other || again && ["unknown", "mismatch"].includes(again.state);
+      if (!open) continue;
+      const wrong = (why: string) => bad.push(`${why}: ${p} ${JSON.stringify(again)} ${JSON.stringify(unsettled)}, row ${x}, ${s} -> ${got.steps.join(" ")} | ${got.word} | ${got.chip} | ${got.head}`);
+      if (["next", "failed", "back"].includes(paid!) || got.steps[2] === "wait") wrong("the thread");
+      if (paid === "unknown" && got.head !== (l === "en" ? UE : UN)) wrong("the head");
+      if (paid === "unknown" && got.word !== word) wrong("the supplier's list");
+      if (!unsettled || unsettled.some((q) => q.why !== "unread")) if (got.chip !== word) wrong("the invoices' list");
+    }
+    expect(seen).toBeGreaterThan(5000); expect([bad.length, ...bad.slice(0, 8)]).toEqual([0]);
+  });
+  it("a file for the company's own bank keeps its own exact state; another request beside it does not", () => {
+    const at = (q: string) => say("en", inv("waiting_cfo", { own_bank: { state: "filed" }, unsettled: [{ proposal_id: q, why: "sent" }] }), [], { pr: pr("EXECUTED", true, { kind: "bank_file_payment" }) });
+    expect(at("P-1").head).toMatch(/file/i); expect(at("P-1").word).toMatch(/file/i); expect([at("P-0").head, at("P-0").word, at("P-0").steps[3]]).toEqual([UE, "Unknown", "unknown"]);
+  });
   it("without this payment's row nothing is said to be sent, and a file that was never made is not ready", () => {
     for (const status of ["EXECUTING", "EXECUTED"]) for (const kind of ["invoice_payment", "bank_file_payment"]) {
       const i = inv("waiting_cfo"), o = { pr: pr(status, true, { kind }) };
-      expect([say("en", i, [], o).head, say("nl", i, [], o).head]).toEqual(["It is not known yet whether this was paid. Do not pay it again.", "Het is nog niet bekend of dit betaald is. Betaal het niet opnieuw."]);
+      expect([say("en", i, [], o).head, say("nl", i, [], o).head]).toEqual([UE, UN]);
     }
     expect(say("en", inv("waiting_cfo"), [row("SENT")], { pr: pr("EXECUTED", true) }).head).toBe("Sent, waiting for the bank.");
   });

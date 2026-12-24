@@ -1110,7 +1110,7 @@ const rowHead=()=>el('div','row th',[el('span','',t('supplier')),el('span','',t(
 // Not in it, and no terms there that ask for a signature (or an engine that does not answer): nobody here knows.
 let HOME_AT={stands:{},terms:{},half:[]};
 const readStands=async(items)=>{const h=items.some((i)=>i.status==='waiting_cfo')?await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}):null;HOME_AT={stands:h&&h.stands||{},terms:h&&h.terms||{},half:h&&h.half||[]}};
-const waitsAt=(i)=>HOME_AT.stands[i.id]||(ENG.down||!HOME_AT.terms[i.id]?'unknown':HOME_AT.half.includes(i.id)?'half':'');
+const waitsAt=(i)=>billOpen(i)?'unknown':HOME_AT.stands[i.id]||(ENG.down||!HOME_AT.terms[i.id]?'unknown':HOME_AT.half.includes(i.id)?'half':'');
 const standChip=(s)=>el('span','st',[ic(['blocked','unfinished'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
 const waitChip=(i)=>{const s=waitsAt(i);return !s?chip(i.status,i.status_words):s==='unknown'||s==='half'?el('span','st',[ic('clock'),thw()[s]]):standChip(s)};
 function invoiceRow(i){
@@ -1119,8 +1119,8 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
   // Why it is not paid, and what a person does about it; nothing where nothing is left to do.
-  const w=why(i);const st=i.status,[y,nxt]=st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))?'':td('n_sign')]:['paid','bank_file'].includes(st)?['','']:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
-  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
+  const w=why(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))?'':td('n_sign')]:['paid','bank_file'].includes(st)?['','']:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 // Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list.
 let BOOKED={};

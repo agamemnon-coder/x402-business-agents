@@ -87,6 +87,23 @@ components:
           description: "A decimal amount, like 1309.00"
         status:
           type: string
+        unsettled:
+          type: array
+          description: "The payment requests of this invoice that may have paid it, or whose state is not known. Empty: none of them did. Not on a paid invoice."
+          items:
+            type: object
+            required:
+              - proposal_id
+              - why
+            properties:
+              proposal_id:
+                type: string
+              why:
+                type: string
+                enum:
+                  - sent
+                  - another
+                  - unread
     InvoiceDetail:
       allOf:
         - $ref: "#/components/schemas/Invoice"
