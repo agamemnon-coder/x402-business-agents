@@ -30,6 +30,8 @@ const itself = (r: { l: string; amounts: Found[]; amount: string }): boolean => 
 
 /** "PVM 21 %  259,64": a rate, and that rate of what stands before it. */
 const isRateOf = (l: string, tax: number, base: number): boolean => { const r = /(\d{1,2}(?:[.,]\d{1,2})?)\s?%/.exec(l); return !!r && tax > 0 && near(Math.round((base * Number(r[1]!.replace(",", "."))) / 100), tax, 2); };
+/** A row of a table of rates: a rate, what it is of, and the tax, with hardly a word. */
+const isRateRow = (r: { l: string; w: string; amounts: Found[] }): boolean => r.amounts.length > 1 && !/\p{L}{3}/u.test(r.w) && r.amounts.some((b, i) => r.amounts.slice(i + 1).some((t) => isRateOf(r.l, cents(t.amount)!, cents(b.amount)!)));
 /** The running sum at the foot of a page and at the head of the next: no line of its own. */
 const CARRIED = /(?<!\p{L})(?:transporteren|over te brengen|overbrengen|carried (?:forward|over)|brought forward|c\/f|b\/f|[üu]bertrag|[àa] reporter|suma y sigue|suma anterior|a riportare|riporto|a transportar|do przeniesienia|z przeniesienia|(?:at )?overf[øo]r\p{L}*)(?!\p{L})/iu;
 /** A subtotal and a total no label names, found because the amounts themselves add up: the lines make the first, with the tax they make the second. */
@@ -66,7 +68,11 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
     let runs = new Set([cents(priced[begin]!.amount)!]);
     const nextRuns = (values: Iterable<number>) => { runs = new Set([...values].slice(0, 128)); };
     verdict = "ok";
-    for (const r of priced.slice(begin + 1, end)) {
+    // A table of rates ("21%  500,00  105,00") says the tax again, or it is the tax: never one row of it and not another.
+    const block = priced.slice(begin + 1, end), taxed = block.some((r) => r.kind === "tax" && !isRateRow(r)), known = new Set(priced.slice(begin, end).filter((r) => r.kind !== null && !isRateRow(r)).map((r) => r.amount));
+    for (const r of block) {
+      if (isRateRow(r)) { if (!taxed) nextRuns([...runs].map((x) => x + cents(r.amounts.at(-1)!.amount)!)); continue; }
+      if (r.kind === null && !/\p{L}{2}/u.test(r.w) && r.amounts.every((a) => known.has(a.amount))) continue;
       const v = cents(r.amount)!, off = OFF.test(r.w) || minus(r.l, r.amounts.at(-1)!);
       if (r.kind === "total") { if (![...runs].some((x) => near(x, v, 2))) { return { verdict: "wrong", sum: [...runs][0]!, ...(rate ? { rate } : {}) }; } nextRuns([v]); continue; }
       if (r.kind === "subtotal") { nextRuns([...runs].some((x) => near(x, v, 2)) ? [v] : [...runs, v]); continue; }
