@@ -421,7 +421,7 @@ describe("a payee whose name has no Latin letter cannot be frozen, and the owner
   const GREEK = "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03a5\u03c6\u03ac\u03c3\u03bc\u03b1\u03c4\u03b1", CYRILLIC = "\u0422\u043a\u0430\u043d\u0438";
   const pass = async (events: GuardEvent[]) => {
     const { port, calls } = fakePort(), told: string[] = [];
-    await guardPass({ ...port, alertOwners: async (_t, _a, f) => { told.push(f.summary); } }, events, NOW);
+    await guardPass({ ...port, alertOwners: async (_t, _a, fs) => { told.push(...fs.map((f) => f.summary)); } }, events, NOW);
     return { calls, told };
   };
   it.each([

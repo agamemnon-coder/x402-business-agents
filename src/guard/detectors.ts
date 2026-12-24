@@ -77,6 +77,7 @@ function level(n: number, t: readonly (readonly [number, GuardSeverity])[]): Gua
 
 const has = (list: readonly string[], kind: string) => list.includes(kind);
 const newest = (es: readonly GuardEvent[]) => es.reduce((a, e) => (e.at > a ? e.at : a), es[0]!.at);
+const oldest = (es: readonly GuardEvent[]) => es.reduce((a, e) => (e.at < a ? e.at : a), es[0]!.at);
 const uniq = <T>(xs: (T | null | undefined)[]): T[] => [...new Set(xs.filter((x): x is T => x !== null && x !== undefined))];
 
 function finding(kind: FindingKind, tenant: string, key: string, severity: GuardSeverity, es: readonly GuardEvent[], subject: GuardFinding["subject"], summary: string): GuardFinding {
@@ -84,7 +85,7 @@ function finding(kind: FindingKind, tenant: string, key: string, severity: Guard
   return {
     id: `${kind}:${tenant}:${key}`, kind, tenant, severity, at: newest(es),
     subject: { ...subject, ...(proposals.length && !subject.proposals ? { proposals: proposals.slice(0, 20) } : {}) },
-    count: es.length, evidence: es.map((e) => e.id).slice(0, 50), summary, synthetic: es.every((e) => e.synthetic),
+    count: es.length, evidence: es.map((e) => e.id).slice(0, 50), summary, since: oldest(es), synthetic: es.every((e) => e.synthetic),
   };
 }
 
@@ -133,6 +134,13 @@ const payments = (es: readonly GuardEvent[]): number => new Set(es.map((e) => e.
 const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string) =>
   all.filter((e) => has(SIGNALS.payment, e.kind) && who(e) === payee && e.at >= since && Date.parse(e.at) - Date.parse(since) <= FOLLOW_MS);
 
+/** Minutes from the last change before the first of these payments to that payment. */
+function followed(f: GuardFinding, changes: readonly GuardEvent[], pays: readonly GuardEvent[]): GuardFinding {
+  if (!pays.length) return f;
+  const first = oldest(pays), before = changes.filter((e) => e.at <= first);
+  return before.length ? { ...f, paid_after_min: Math.round((Date.parse(first) - Date.parse(newest(before))) / MIN) } : f;
+}
+
 const newPayee: Detector = (tenant, all) => {
   const out: GuardFinding[] = [];
   for (const [payee, xs] of groupBy(all.filter((e) => has(SIGNALS.newPayee, e.kind)), who)) {
@@ -140,8 +148,8 @@ const newPayee: Detector = (tenant, all) => {
     const pays = paymentsAfter(all, payee, first);
     const changed = all.some((e) => has(SIGNALS.bankChange, e.kind) && who(e) === payee);
     const s: GuardSeverity = pays.length && changed ? "critical" : pays.length ? "high" : "low";
-    out.push(orUnfrozen(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
-      `payee ${inWords(payee)} added${pays.length ? `, ${payments(pays)} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), [payee]));
+    out.push(orUnfrozen(followed(finding("new-payee", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `payee ${inWords(payee)} added${pays.length ? `, ${payments(pays)} payment(s) to it within a day` : ""}${changed ? ", and its bank details changed" : ""}`), xs, pays), [payee]));
   }
   return out;
 };
@@ -152,8 +160,8 @@ const bankDetailsChange: Detector = (tenant, all) => {
     const first = xs.reduce((a, e) => (e.at < a ? e.at : a), xs[0]!.at);
     const pays = paymentsAfter(all, payee, first);
     const s: GuardSeverity = pays.length ? (xs.length > 1 ? "critical" : "high") : "medium";
-    out.push(orUnfrozen(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
-      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${payments(pays)} payment(s) to it within a day` : ""}`), [payee]));
+    out.push(orUnfrozen(followed(finding("bank-details-change", tenant, `payee:${payee}`, s, [...xs, ...pays], { ...subjectOf(payee), proposals: uniq(pays.map((p) => p.proposal)) },
+      `bank details of payee ${inWords(payee)} changed ${xs.length} time(s)${pays.length ? `, then ${payments(pays)} payment(s) to it within a day` : ""}`), xs, pays), [payee]));
   }
   return out;
 };
@@ -218,8 +226,8 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
     const pays = payees.flatMap((p) => paymentsAfter(all, p, c.at));
     const s = pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone;
     const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
-    out.push(orUnfrozen(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
-      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${payments(pays)} payment(s) to it` : ""} within a day: ${words}`), payees));
+    out.push(orUnfrozen(followed(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
+      `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${payments(pays)} payment(s) to it` : ""} within a day: ${words}`), changes, pays), payees));
   }
   return out;
 };

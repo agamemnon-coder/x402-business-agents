@@ -135,6 +135,10 @@ export interface GuardFinding {
   evidence: string[];
   /** Code's words: a template with counts and ids, never a supplier's or a model's text. */
   summary: string;
+  /** The oldest event behind it: when it began. What the owners read of the ledger is counted from here (cloud/src/guard.ts). */
+  since?: string;
+  /** Whole minutes between the change it is about and the first payment that followed; absent when none did. */
+  paid_after_min?: number;
   /** A payee behind it cannot be frozen (its name has no key): the owners are told in an alert of its own. */
   unfrozen?: true;
   /** Built from the daily canary's synthetic events only. */
@@ -156,6 +160,9 @@ export interface PlannedAction {
   /** The detector finding that supports it: always one, of this company, of a matching kind and severity. */
   finding: string;
   why: string;
+  /** The severity of that finding, and when it began: set by the pass for the adapter to keep. */
+  severity?: GuardSeverity;
+  since?: string;
   /** "detector": code's playbook; "triage": the model asked for it and a finding supports it. */
   from: "detector" | "triage";
 }

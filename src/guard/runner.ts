@@ -22,7 +22,7 @@ import { onRandomnessFailure } from "../crypto/random.js";
 import { onPqDisagreement } from "../crypto/pqVerify.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "./guard.js";
 import { guardModel, TRIAGE_TOOL, TriageAnswer, type TriageAsk } from "./triage.js";
-import { toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
+import { atLeast, toGuardEvent, type GuardAction, type GuardEvent } from "./types.js";
 import type { PauseOutcome } from "./guard.js";
 import { ALARM_PAUSE_TRIGGERS, armAlarmPause, recordAlarmPauseExpiries, type AlarmIn, type AlarmTrigger } from "../policy/alarmPause.js";
 import { alarmPauseNotice, notifyOwner, type OwnerNotify } from "../ops/alarmNotice.js";
@@ -35,11 +35,16 @@ export const GUARD_EVERY_MS = 5 * 60_000;
 export const RUNNER_WINDOW_HOURS = 24;
 
 const TABLES = [
-  "CREATE TABLE IF NOT EXISTS guard_actions (id TEXT PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, setting TEXT, why TEXT NOT NULL, origin TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS guard_actions (id TEXT PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, setting TEXT, why TEXT NOT NULL, origin TEXT NOT NULL, severity TEXT, told INTEGER, tries INTEGER)",
   "CREATE TABLE IF NOT EXISTS guard_incidents (id TEXT PRIMARY KEY, at TEXT NOT NULL, finding TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS guard_canaries (at TEXT PRIMARY KEY, detected INTEGER NOT NULL, note TEXT NOT NULL)",
 ];
-export function guardTables(db: DB): void { for (const s of TABLES) db.prepare(s).run(); }
+export function guardTables(db: DB): void {
+  for (const s of TABLES) db.prepare(s).run();
+  // A ledger from before 24 Dec has the table without these.
+  const has = new Set((db.prepare("PRAGMA table_info(guard_actions)").all() as { name: string }[]).map((c) => c.name));
+  for (const c of ["severity TEXT", "told INTEGER", "tries INTEGER"]) if (!has.has(c.split(" ")[0]!)) db.exec(`ALTER TABLE guard_actions ADD COLUMN ${c}`);
+}
 
 /** The audit log's rows of the window, as guard events: only typed fields, nothing of a payload's free text (./events.ts). */
 export function runnerEvents(db: DB, now: Date, hours = RUNNER_WINDOW_HOURS, tenant = RUNNER_TENANT): GuardEvent[] {
@@ -61,10 +66,14 @@ const settingOf = (action: GuardAction, target: string): string | null =>
  * limit (then the emergency stop is proposed by the guard). Audited either way (src/policy/alarmPause.ts, src/ops/alarmNotice.ts).
  */
 export async function armAndNotify(db: DB, a: AlarmIn, now: Date, notify?: OwnerNotify): Promise<PauseOutcome> {
+  return (await arm(db, a, now, notify)).outcome;
+}
+/** The same, with how many of the owner's channels took the notice (null: none is set, or there was no notice). */
+async function arm(db: DB, a: AlarmIn, now: Date, notify?: OwnerNotify): Promise<{ outcome: PauseOutcome; told: number | null }> {
   const r = armAlarmPause(db, a, now);
-  if (r.outcome === "armed") await notifyOwner(db, notify, alarmPauseNotice({ what: "armed", pause: r.pause }), r.pause.id, now);
-  if (r.outcome === "limited") await notifyOwner(db, notify, alarmPauseNotice({ what: "limited", trigger: a.trigger, reason: a.reason, armed_24h: r.armed_24h, window_ends: r.window_ends }), a.trigger, now);
-  return r.outcome;
+  const n = r.outcome === "armed" ? await notifyOwner(db, notify, alarmPauseNotice({ what: "armed", pause: r.pause }), r.pause.id, now)
+    : r.outcome === "limited" ? await notifyOwner(db, notify, alarmPauseNotice({ what: "limited", trigger: a.trigger, reason: a.reason, armed_24h: r.armed_24h, window_ends: r.window_ends }), a.trigger, now) : null;
+  return { outcome: r.outcome, told: n && notify ? n.filter((d) => d.ok).length : null };
 }
 
 /** Records the pauses that ended by itself since the last look, and tells the owner payments may run again. */
@@ -81,22 +90,22 @@ export async function settleAlarmPauses(db: DB, now: Date, notify?: OwnerNotify)
 export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string, why: string) => Promise<void>; notify?: OwnerNotify } = { now: () => new Date() }): GuardPort {
   guardTables(db);
   let n = 0;
-  const record = (a: { action: GuardAction; target: string; finding: string; why: string; from: string }) => {
+  const record = (a: { action: GuardAction; target: string; finding: string; why: string; from: string; severity?: string | undefined }, told: number | null = null) => {
     const now = o.now();
     const id = `ga_${now.getTime().toString(36)}_${(n++).toString(36)}`;
-    db.prepare("INSERT INTO guard_actions (id, at, action, target, finding, setting, why, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, now.toISOString(), a.action, a.target, a.finding, settingOf(a.action, a.target), a.why.slice(0, 500), a.from);
+    db.prepare("INSERT INTO guard_actions (id, at, action, target, finding, setting, why, origin, severity, told, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)").run(id, now.toISOString(), a.action, a.target, a.finding, settingOf(a.action, a.target), a.why.slice(0, 500), a.from, a.severity ?? null, told);
   };
-  const restrict = async (action: GuardAction, target: string, a: { finding: string; why: string; from: string }) => {
+  const restrict = async (action: GuardAction, target: string, a: { finding: string; why: string; from: string; severity?: string | undefined }) => {
     setOn(db, settingOf(action, target)!, o.now());
-    record({ action, target, finding: a.finding, why: a.why, from: a.from });
+    record({ action, target, finding: a.finding, why: a.why, from: a.from, severity: a.severity });
   };
   return {
     async recent(_tenant, since) {
-      const rows = db.prepare("SELECT a.id, a.at, a.action, a.target, a.finding, a.setting FROM guard_actions a LEFT JOIN settings s ON s.key = a.setting WHERE a.at >= ? OR s.value = 'on' OR s.updated_at >= ? ORDER BY a.at").all(since, since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null }[];
+      const rows = db.prepare("SELECT a.id, a.at, a.action, a.target, a.finding, a.setting, a.severity, a.told, a.tries FROM guard_actions a LEFT JOIN settings s ON s.key = a.setting WHERE a.at >= ? OR s.value = 'on' OR s.updated_at >= ? ORDER BY a.at").all(since, since) as { id: string; at: string; action: GuardAction; target: string; finding: string; setting: string | null; severity: ActionRecord["severity"] & string | null; told: number | null; tries: number | null }[];
       return rows.map((r): ActionRecord => {
         const s = r.setting ? db.prepare("SELECT value, updated_at FROM settings WHERE key = ?").get(r.setting) as { value: string; updated_at: string } | undefined : undefined, on = s?.value === "on";
         // Off again: the CFO's signed policy change lifted it, when the setting was written last.
-        return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done" };
+        return { ...(r.setting && !on ? { undone_at: s?.updated_at ?? null } : {}), id: r.id, action: r.action, target: r.target, finding: r.finding, at: r.at, status: r.setting ? (on ? "active" : "undone") : "done", severity: r.severity, told: r.told, tries: r.tries };
       });
     },
     async proposalWaiting() {
@@ -106,10 +115,22 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
     pauseAgent: (_t, agent, a) => restrict("pause_agent", agent, a),
     freezePayee: (_t, payee, a) => restrict("freeze_payee", payee, a),
     requireStepUp: (_t, a) => restrict("require_step_up", a.target, a),
-    async alertOwners(_t, a, f) {
-      record({ action: "alert_owners", target: a.target, finding: a.finding, why: a.why, from: a.from });
-      audit(db, "purser-guard", "guard.alert", f.id.slice(0, 200), { severity: f.severity, kind: f.kind, why: a.why.slice(0, 300) }, o.now());
-      await o.alert?.(`Sentinel Guard: ${f.kind} (${f.severity})`, a.why).catch(() => undefined);
+    async alertOwners(_t, a, fs) {
+      const now = o.now(), title = `Sentinel Guard: ${fs.map((f) => `${f.kind} (${f.severity})`).join(", ")}`.slice(0, 250);
+      // How many channels took it: the CLI's webhook, and for a high or critical finding the owner's own channels. With
+      // neither set nobody can be told: not known, as before 24 Dec, so it is not tried again and again.
+      const to: Promise<number>[] = [];
+      if (o.alert) to.push(o.alert(title, a.why).then(() => 1));
+      if (o.notify && fs.some((f) => atLeast(f.severity, "high"))) {
+        to.push(o.notify({ key: `guard:${a.finding.slice(0, 120)}:${now.toISOString()}`, kind: "alert", subject: `Purser: ${title}`, text: a.why }, now).then((ds) => ds.filter((d) => d.ok).length));
+      }
+      const got = await Promise.all(to.map((p) => p.catch(() => 0))), told = got.length ? got.reduce((x, y) => x + y, 0) : null;
+      for (const f of fs) {
+        const again = db.prepare("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE action = 'alert_owners' AND finding = ? AND told = 0").run(told, now.toISOString(), f.severity, f.id.slice(0, 200));
+        if (!again.changes) record({ action: "alert_owners", target: a.target, finding: f.id.slice(0, 200), why: f.summary, from: a.from, severity: f.severity }, told);
+        audit(db, "purser-guard", "guard.alert", f.id.slice(0, 200), { severity: f.severity, kind: f.kind, why: f.summary.slice(0, 300), told }, now);
+      }
+      return told === null ? undefined : { told };
     },
     async openIncident(_t, a, f, t) {
       record({ action: "open_incident", target: a.target, finding: a.finding, why: a.why, from: a.from });
@@ -124,7 +145,10 @@ export function runnerPort(db: DB, o: { now: () => Date; alert?: (title: string,
     async pausePayments(_t, f) {
       // The alarm pause (src/policy/alarmPause.ts): at most an hour, never the stop; the owner told at once.
       if (!Object.hasOwn(ALARM_PAUSE_TRIGGERS, f.kind)) return "unavailable";
-      return armAndNotify(db, { trigger: f.kind as AlarmTrigger, alarm_at: f.alarm_at ?? f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`, by: "purser-guard" }, o.now(), o.notify);
+      const r = await arm(db, { trigger: f.kind as AlarmTrigger, alarm_at: f.alarm_at ?? f.at, finding: f.id, reason: `Sentinel Guard: ${f.summary}`, by: "purser-guard" }, o.now(), o.notify);
+      // That notice told the finding too; when no channel took it the pass tells it again (./guard.ts untold).
+      if (r.told !== null) record({ action: "alert_owners", target: "alarm_pause", finding: f.id.slice(0, 200), why: f.summary, from: "detector", severity: f.severity }, r.told);
+      return r.outcome;
     },
     async log(e: GuardLogEntry, now: Date) {
       const row = audit(db, "purser-guard", e.kind, (e.target ?? e.tenant).slice(0, 200), { action: e.action, finding: e.finding, why: e.why.slice(0, 500), from: e.from ?? null }, now);

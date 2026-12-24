@@ -25,14 +25,17 @@ import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
-import { GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
+import { SIGNALS } from "../../src/guard/detectors.js";
+import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
-import { dispatchGuardAlert, type AlertProviders } from "./alerts.js";
+import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { ENGINE_FROZEN, ownerMessage, shownName, type Lang, type Paid, type Stopped, type WordFacts } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
+import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
@@ -46,7 +49,7 @@ export const GUARD_ROWS_MAX = 2000;
 
 /** The guard's tables: every row carries its company's id, and every statement below names it. */
 export const GUARD_SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, PRIMARY KEY (tenant_id, id))",
+  "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, severity TEXT, since TEXT, told INTEGER, tries INTEGER, PRIMARY KEY (tenant_id, id))",
   "CREATE INDEX IF NOT EXISTS guard_actions_active ON guard_actions (tenant_id, status, action)",
   "CREATE TABLE IF NOT EXISTS guard_incidents (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, finding TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (tenant_id, id))",
   "CREATE TABLE IF NOT EXISTS guard_proposals (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'dismissed')), decided_by TEXT, decided_at TEXT, PRIMARY KEY (tenant_id, id))",
@@ -55,7 +58,20 @@ export const GUARD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS guard_canaries (tenant_id TEXT NOT NULL, at TEXT NOT NULL, detected INTEGER NOT NULL, note TEXT NOT NULL, PRIMARY KEY (tenant_id, at))",
 ];
 
-export const guardTables = oncePerDb(GUARD_SCHEMA);
+/** Columns added after the tables were first made (24 Dec): a database from before gets them here, once. */
+const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"] };
+const createTables = oncePerDb(GUARD_SCHEMA), upToDate = new WeakSet<Sql>();
+export async function guardTables(sql: Sql): Promise<void> {
+  await createTables(sql);
+  if (upToDate.has(sql)) return;
+  for (const [table, cols] of Object.entries(ADDED)) {
+    try { await sql.first(`SELECT ${cols.map((c) => c.split(" ")[0]).join(", ")} FROM ${table} LIMIT 1`); } catch {
+      // Two isolates at once: the second finds the column there.
+      for (const c of cols) try { await sql.run(`ALTER TABLE ${table} ADD COLUMN ${c}`); } catch (e) { if (!/duplicate column/i.test(String((e as Error)?.message))) throw e; }
+    }
+  }
+  upToDate.add(sql);
+}
 
 const GENESIS = "0".repeat(64);
 const newId = (p: string) => `${p}_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -113,9 +129,6 @@ async function inEngine(env: GuardCloudEnv, tenant: string, payee: string, on: b
   if (!r.ok) throw new Error(`the engine did not ${what} the payee: ${r.reason}`);
 }
 
-/** The finding of a row made because the engine held the payee frozen and no row said so. */
-const ENGINE_FROZEN = "engine-frozen";
-
 /**
  * An active row for every payee the engine holds frozen (`frozen`, its keys) that has none (22 Dec): undone and then the
  * engine restored to before the undo, a restart between the undo's two steps, or a row that could not be written after the
@@ -166,15 +179,105 @@ export async function guardLogIntact(sql: Sql, tenantId: string): Promise<boolea
   return true;
 }
 
+// --- Telling the owners ------------------------------------------------------------------------------------------------
+
+const languageOf = async (sql: Sql, tenantId: string): Promise<Lang> => ((await sql.first<{ language: string | null }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "en" ? "en" : "nl");
+const timeOf = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
+
+/**
+ * One message to the company's alert targets and, with `owners`, to every owner's own e-mail address (./ownerNotice.ts).
+ * Answers how many people or channels took it: an owner whose address is also a target counts once. Never throws.
+ */
+async function tell(env: GuardCloudEnv, tenantId: string, m: { key: string; finding: GuardFinding; subject: string; text: string; owners: boolean }, now: Date): Promise<number> {
+  const { sql } = env, reached: string[] = [];
+  try {
+    const ds = await dispatchGuardAlert({ sql, tenantId, now, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" }, { key: m.key, finding: m.finding.id, subject: m.subject, text: m.text });
+    for (const d of ds) if (d.status === "sent") reached.push(`${d.channel}:${d.target}`);
+    // Sent by a pass that stopped before it wrote that down.
+    if (ds.some((d) => d.status === "duplicate")) for (const r of await new TenantDb(sql, tenantId).select<{ channel: string; target_mask: string }>("alert_deliveries", { event_key: `guard.alert|${m.key}`, status: "sent" })) reached.push(`${r.channel}:${r.target_mask}`);
+  } catch (e) { logEvent("warn", "guard_alert_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+  if (m.owners) {
+    const r = await tellEveryOwner(env, tenantId, { kind: "guard.alert", actor: "purser-guard", detail: { finding: m.finding.kind, severity: m.finding.severity }, hook: "guard.alert", say: noLinks(m.text) }, now);
+    for (const e of r.emails) if (e.status === "sent" && !reached.includes(`email:${e.to}`)) reached.push(`email:${e.to}`);
+  }
+  return reached.length;
+}
+
+/** What went on in the company since `since`, from its own audit rows: payments approved (by a person, or by code within the limit) and sent. Null when they cannot be read. */
+export async function paymentsSince(sql: Sql, tenantId: string, sinces: readonly string[]): Promise<(Paid | null)[]> {
+  if (!sinces.length) return [];
+  const db = new TenantDb(sql, tenantId);
+  try {
+    const rows = await db.select<{ ts: string; event: string; subject: string | null }>("audit_rows", { event: { in: [...LEDGER_EVENTS] }, ts: { op: ">=", v: sinces.reduce((a, b) => (b < a ? b : a)) } }, { order: ["seq"], limit: 5000 });
+    // A signed policy or supplier change is an approval too, and no payment.
+    const other = new Set<string>(), ids = [...new Set(rows.map((r) => r.subject).filter((x): x is string => !!x))];
+    for (let i = 0; i < ids.length; i += 60) {
+      for (const r of await db.select<{ subject: string; payload_json: string }>("audit_rows", { event: "proposal.created", subject: { in: ids.slice(i, i + 60) } })) if (/"kind":"(policy_change|payee_change|payee_add|notary_enrolment|partner_notary_enrolment)"/.test(r.payload_json)) other.add(r.subject);
+    }
+    return sinces.map((since) => {
+      const approved = new Set<string>(), sent = new Set<string>();
+      for (const r of rows) {
+        if (r.ts < since || !r.subject || other.has(r.subject)) continue;
+        if (r.event === "proposal.approved" || r.event === "proposal.within_limit") approved.add(r.subject);
+        else if (r.event === "proposal.executing" || r.event === "proposal.executed") sent.add(r.subject);
+        // Stopped before it left, or it came back: not sent.
+        else sent.delete(r.subject);
+      }
+      return { approved: approved.size, sent: sent.size };
+    });
+  } catch (e) { logEvent("warn", "guard_ledger_read_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); return sinces.map(() => null); }
+}
+const LEDGER_EVENTS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "execution.blocked"] as const;
+
+/** The company's own names for these payee keys, from its newest audit rows, as they may be shown; a key without one shows as itself. */
+async function payeeNames(sql: Sql, tenantId: string, keys: readonly string[]): Promise<(key: string) => string> {
+  const names = new Map<string, string>();
+  if (keys.length) try {
+    const rows = await new TenantDb(sql, tenantId).select<{ payload_json: string }>("audit_rows", { event: { in: ["proposal.created", ...SIGNALS.newPayee, ...SIGNALS.bankChange] } }, { order: ["seq"], desc: true, limit: 500 });
+    for (const r of rows) {
+      let p: Record<string, unknown> = {};
+      try { p = (JSON.parse(r.payload_json) ?? {}) as Record<string, unknown>; } catch { continue; }
+      for (const n of [p.vendor, p.payee, ...(Array.isArray(p.payees) ? p.payees : [])]) {
+        const k = typeof n === "string" ? payeeKey(n) : null;
+        if (k && keys.includes(k) && !names.has(k)) names.set(k, shownName(n as string, noLinks));
+      }
+    }
+  } catch { /* the key itself is shown */ }
+  return (k) => names.get(k) || k;
+}
+
+type Standing = { id: string; action: string; target: string; finding: string; why: string };
+const standing = (sql: Sql, tenantId: string) => sql.all<Standing>("SELECT id, action, target, finding, why FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [tenantId]);
+/** The rows as the third line says them. */
+function stoppedBy(rows: readonly Standing[], name: (key: string) => string): Stopped {
+  const of = (a: string) => [...new Set(rows.filter((r) => r.action === a).map((r) => r.target))];
+  const pause = rows.find((r) => r.action === "alarm_pause"), until = pause && /until (\d{4}-\d\d-\d\dT\d\d:\d\d)/.exec(pause.why)?.[1];
+  return { freeze: of("freeze_payee").map(name), hold: of("hold_payment").length, pause: of("pause_agent"), step: of("require_step_up").length > 0, allUntil: until ? timeOf(until) : null };
+}
+/** The number a summary of code's begins with, and the countries it names (src/guard/detectors.ts). */
+const numberIn = (summary: string) => { const m = /^(\d+) /.exec(summary); return m ? Number(m[1]) : null; };
+const countriesIn = (summary: string) => /\(([A-Z]{2}(?:, [A-Z]{2})+)\)/.exec(summary)?.[1]?.split(", ") ?? [];
+
+/** What the owners' words are filled in with: the finding, what stands stopped for it, and what the ledger says went on. */
+async function factsOf(sql: Sql, tenantId: string, fs: readonly GuardFinding[], now: Date): Promise<WordFacts[]> {
+  const rows = await standing(sql, tenantId), name = await payeeNames(sql, tenantId, fs.flatMap((f) => f.subject.payee ?? []));
+  const paid = await paymentsSince(sql, tenantId, fs.map((f) => f.since ?? now.toISOString()));
+  return fs.map((f, i): WordFacts => {
+    const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && r.target === f.subject.payee) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
+    return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? name(f.subject.payee) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
+      paidAfter: f.paid_after_min !== undefined, minutes: f.paid_after_min ?? null, stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
+  });
+}
+
 export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()): GuardPort {
   const { sql } = env;
-  const restrict = async (tenant: string, action: GuardAction, target: string, a: { finding: string; why: string; from: string }, now: Date, status: "active" | "done" = "active") => {
-    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status]);
+  const restrict = async (tenant: string, action: GuardAction, target: string, a: { finding: string; why: string; from: string; severity?: string; since?: string }, now: Date, status: "active" | "done" = "active", told: number | null = null) => {
+    await sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status, severity, since, told, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+      [tenant, newId("ga"), now.toISOString(), action, target.slice(0, 120), a.finding.slice(0, 200), a.why.slice(0, 500), a.from, status, a.severity ?? null, a.since ?? null, told]);
   };
   return {
     async recent(tenant, since) {
-      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
+      return sql.all<ActionRecord>("SELECT id, action, target, finding, status, at, undone_at, severity, told, tries FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active' OR undone_at >= ?) ORDER BY at", [tenant, since, since]);
     },
     async proposalWaiting(tenant) {
       return !!(await sql.first("SELECT 1 FROM guard_proposals WHERE tenant_id = ? AND status = 'waiting'", [tenant]));
@@ -194,14 +297,19 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       await restrict(t, "freeze_payee", payee, a, now());
     },
     requireStepUp: (t, a) => restrict(t, "require_step_up", t, a, now()),
-    async alertOwners(t, a, f) {
-      const clock = now();
-      await restrict(t, "alert_owners", a.target, a, clock, "done");
-      const text = [`Sentinel Guard found ${f.kind} (${f.severity}) in your company.`, f.summary, "Nothing was approved or paid. Open Purser Cloud, Security, to see what the guard did; undoing any of it takes your passkey."].join("\n");
-      try {
-        await dispatchGuardAlert({ sql, tenantId: t, now: clock, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" },
-          { key: `${f.id}|${clock.toISOString().slice(0, 10)}`, finding: f.id, subject: `Purser security: ${f.kind} (${f.severity})`, text });
-      } catch (e) { logEvent("warn", "guard_alert_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+    async alertOwners(t, a, fs, o) {
+      const clock = now(), lang = await languageOf(sql, t);
+      const m = ownerMessage(await factsOf(sql, t, fs, clock), lang, { capped: o?.capped ?? 0 });
+      // The try this is, in the key: a target the last try did not reach is asked again, one it did is never asked twice.
+      const before = await sql.first<{ tries: number | null }>("SELECT MAX(tries) AS tries FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND told = 0", [t, fs[0]!.id.slice(0, 200)]);
+      const what = (await sha256Hex(fs.map((f) => `${f.id}|${f.severity}`).sort().join("\n"))).slice(0, 24);
+      const told = await tell(env, t, { key: `${what}|${clock.toISOString().slice(0, 10)}|${(before?.tries ?? 0) + 1}`, finding: fs[0]!, ...m, owners: fs.some((f) => atLeast(f.severity, "high")) }, clock);
+      // After the sending, so the record is what came of it: one row for each finding, the same row when it is tried again.
+      for (const f of fs) {
+        const again = await sql.run("UPDATE guard_actions SET told = ?, tries = tries + 1, at = ?, severity = ? WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND told = 0", [told, clock.toISOString(), f.severity, t, f.id.slice(0, 200)]);
+        if (!again.changes) await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
+      }
+      return { told };
     },
     async openIncident(t, a, f, tri) {
       const clock = now();
@@ -223,21 +331,22 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
       try { r = await e.alarmPause({ op: "arm", trigger: f.kind, alarm_at: alarmAt, finding: f.id, reason: `Sentinel Guard: ${f.summary}`.slice(0, 300) }); } catch { return "unavailable"; }
       if (!r.ok || r.outcome === "lifted" || r.outcome === "not_standing") return "unavailable";
       if (r.outcome === "armed" || r.outcome === "limited") {
-        const text = r.outcome === "armed"
-          ? [`A critical alarm (${f.kind}) paused every payment of your company automatically, until ${r.until ?? "an hour from now"} at the latest.`, f.summary,
-            "It ends by itself. To lift it earlier: Purser Cloud, Security, undo the alarm pause with your passkey. Sentinel Guard also proposes to stop all payments: only you decide that."].join("\n")
-          : [`A critical alarm (${f.kind}): ${f.summary}`, "Payments were already paused automatically three times in the last 24 hours, the most allowed, so nothing was paused this time.",
-            "Stopping all payments is proposed for your decision: Purser Cloud, Security. It works at once; starting them again takes a passkey."].join("\n");
-        // Once per pause, and once per limit window (the engine's window end): the alert's key is idempotent.
+        // Once per pause, and once per limit window (the engine's window end): the row of the message says it was sent.
         const key = r.outcome === "armed" ? `alarm_pause|armed|${r.pause_id ?? alarmAt}` : `alarm_pause|limited|${r.until ?? alarmAt}`;
         try {
-          await dispatchGuardAlert({ sql, tenantId: t, now: clock, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" },
-            { key, finding: f.id, subject: r.outcome === "armed" ? "Purser security: every payment paused by a critical alarm" : "Purser security: critical alarm, payments NOT paused (daily limit)", text });
+          if (!(await sql.first("SELECT 1 FROM guard_actions WHERE tenant_id = ? AND action = 'alert_owners' AND target = ?", [t, key.slice(0, 120)]))) {
+            const [facts] = await factsOf(sql, t, [f], clock), lang = await languageOf(sql, t);
+            if (r.outcome === "armed") facts!.stopped.allUntil = timeOf(r.until ?? new Date(clock.getTime() + 3_600_000).toISOString()); else facts!.stopped.limited = true;
+            const m = ownerMessage([facts!], lang, r.outcome === "armed" ? { allStopped: true } : { notStopped: true });
+            const told = await tell(env, t, { key, finding: f, ...m, owners: true }, clock);
+            // This message told the finding too: with nobody reached the pass tells it again (src/guard/guard.ts untold).
+            await restrict(t, "alert_owners", key, { finding: f.id, why: f.summary, from: "detector", severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
+          }
         } catch (x) { logEvent("warn", "guard_alert_failed", { tenant: t, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
       }
       // The row an owner undoes; after the alert, so a failed insert never keeps the owner from being told.
       if (r.outcome === "armed" && r.pause_id) {
-        try { await restrict(t, "alarm_pause" as GuardAction, r.pause_id, { finding: f.id, why: `every payment paused until ${r.until ?? "an hour from now"} (${f.kind})`, from: "detector" }, clock); }
+        try { await restrict(t, "alarm_pause" as GuardAction, r.pause_id, { finding: f.id, why: `every payment paused until ${r.until ?? "an hour from now"} (${f.kind})`, from: "detector", severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock); }
         catch (x) { logEvent("error", "guard_alarm_pause_row_failed", { tenant: t, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }); }
       }
       return r.outcome;
