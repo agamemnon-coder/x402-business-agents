@@ -66,9 +66,11 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   page.
 - The inbox may file an invoice as "other" when it calls itself a huurnota or a declaratie. The Finder compares it when it
   names itself an invoice in its heading and its amounts prove each other. That changes nothing in the inbox, and it is
-  never told as one to pay. The inbox did not check such a paper's account or sender, so what rests on one is only said to
-  "look like" it and stays out of the amount; a forged one could still hide a missing month here, but moves no money. A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared,
-  whatever it was filed as.
+  never told as one to pay. The inbox did not check such a paper's account or sender, so what may rest on one is only said to
+  "look like" it and stays out of the amount. One paper mailed in a supplier's name can so turn that supplier's findings
+  into maybes; rejecting it undoes that, but for a missing month, where a rejected paper still counts as one that came. It
+  hides no price rise between filed invoices, but it could hide a missing month here. It moves no money.
+- A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared, whatever it was filed as.
 
 ## What it misses
 

@@ -88,6 +88,38 @@ describe("over one company's ledger", () => {
     expect(await of()).toEqual([["price_up", true, false]]);
   });
 
+  describe("a paper the inbox filed as other, beside a supplier's filed invoices", () => {
+    /** The kinds found, each with whether it is only a maybe because of such a paper. */
+    const maybes = async (db: DB) => (await finderRun(db, new Date(NOW))).found.map((f) => [f.kind, f.unsure.includes("not_filed")]);
+    const paper = (o: Parameters<typeof bill>[0]) => bill(o).replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
+    /** Its day and money as set here: the inbox reads neither from a paper it files as other. */
+    const other = (db: DB, set: string) => db.prepare(`UPDATE ap_invoices SET ${set} WHERE doc_kind = 'other'`).run();
+
+    it.each(["rejected", "blocked"])("%s: a missing invoice that rests on it stays a maybe", async (status) => {
+      const { db } = await ledger([...RISE.slice(0, 10), paper({ no: "X-1", day: "2026-12-03", what: "Internet abonnement december 2026", cents: 11200 })]);
+      other(db, `status = '${status}', issue_date = '2026-12-03', received_at = '2026-12-03T09:00:00Z'`);
+      expect(await maybes(db)).toEqual(expect.arrayContaining([["missing", true], ["price_up", false]]));
+    });
+    it("one dated after today, or in other money, is not compared and makes nothing a maybe", async () => {
+      const { db } = await ledger([...RISE, paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
+      other(db, "issue_date = '2026-12-10'"); expect(await maybes(db)).toEqual([["price_up", true]]);
+      other(db, "issue_date = '2027-03-10'"); expect(await maybes(db)).toEqual([["price_up", false]]);
+      other(db, "issue_date = '2026-12-10', currency = 'USD'"); expect(await maybes(db)).toEqual([["price_up", false]]);
+    });
+    it("a period billed twice on two filed invoices stays certain", async () => {
+      const again = bill({ no: "TL-3000", day: "2026-11-20", what: "Internet abonnement november 2026", cents: 11200 });
+      const { db } = await ledger([...RISE, again, paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
+      other(db, "issue_date = '2026-12-10'");
+      db.prepare("UPDATE ap_invoices SET findings_json = '[]', status = 'paid' WHERE doc_kind = 'invoice'").run();
+      expect(await maybes(db)).toEqual(expect.arrayContaining([["twice", false], ["price_up", true]]));
+    });
+    it("at a lower price hides no rise between the filed invoices: it is still told, as a maybe", async () => {
+      const { db } = await ledger([...RISE, paper({ no: "X-1", day: "2026-12-15", what: "Internet abonnement december 2026", cents: 9000 })]);
+      other(db, "issue_date = '2026-12-15'");
+      expect(await maybes(db)).toEqual([["price_up", true]]);
+    });
+  });
+
   it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
     const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
     const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");

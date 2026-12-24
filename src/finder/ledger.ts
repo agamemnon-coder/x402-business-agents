@@ -167,11 +167,19 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
     const from = f.kind === "credit" ? f.invoices[0]?.date : f.kind === "missing" && f.detail.month ? `${f.detail.month}-01` : undefined, who = new Set(f.invoices.map((x) => plain(byId.get(x.id)!)));
     return !!from && unread.some(([name, came]) => who.has(name) && came >= addDays(from, f.kind === "credit" ? -120 : -45) && (f.kind === "credit" || came <= addDays(from, 31 * (f.detail.step ?? 1) + 62)));
   };
-  // The inbox did not check a paper it filed as "other" (its account, its sender): all that is found with a supplier who
-  // has one among those compared only "looks like" it, for a finding rests on more invoices than the few it lists.
-  const unfiled = new Set(some.docs.filter((d) => d.state !== "out" && byId.get(d.id)?.doc_kind === "other").map((d) => d.supplier));
-  const loose = (f: Found): Found => ([f.vendor, f.other ?? ""].some((v) => unfiled.has(skeleton(v))) ? { ...f, unsure: [...f.unsure, "not_filed"] } : f);
-  result.found = all.found.filter((f) => !explained(f)).map(loose); result.reading.unread = all.found.length - result.found.length;
+  // The inbox did not check a paper it filed as "other" (its account, its sender): what may rest on one only "looks like"
+  // it. A finding over a supplier's whole row rests on more invoices than it lists, so there any such paper compared in
+  // that row counts; for a missing month a rejected one too, for it did arrive. What was not compared changes nothing.
+  const filed = (d: Doc) => byId.get(d.id)?.doc_kind !== "other", others = some.docs.filter((d) => !filed(d) && d.issue <= today && d.supplier), row = (supplier: string, currency: string) => `${supplier}|${currency}`;
+  const came = new Set(others.map((d) => row(d.supplier, d.currency))), stands = new Set(others.filter((d) => d.state !== "out").map((d) => row(d.supplier, d.currency)));
+  // A discount and a thing billed twice (once, not year after year) rest on the invoices they list, and on no other.
+  const listed = (f: Found) => f.kind === "early_discount" || (f.kind === "twice" && f.basis === "once");
+  const maybe = (f: Found) => (listed(f) ? f.invoices.some((x) => byId.get(x.id)?.doc_kind === "other") : [f.vendor, f.other ?? ""].some((v) => v && (f.kind === "missing" ? came : stands).has(row(skeleton(v), f.currency))));
+  // Nor does such a paper hide a rise between filed invoices (a lower price after it): that is told all the same, as a maybe.
+  const alone = stands.size ? compare(some.docs.filter(filed), today) : null, risen = new Set(all.found.filter((f) => f.kind === "price_up").flatMap((f) => f.claims.map((c) => `${f.currency}|${c.id}`)));
+  const found = [...all.found, ...(alone?.found ?? []).filter((f) => f.kind === "price_up" && !f.claims.some((c) => risen.has(`${f.currency}|${c.id}`)))];
+  result.reading.cut ||= alone?.cut ?? false;
+  result.found = found.filter((f) => !explained(f)).map((f): Found => (maybe(f) ? { ...f, unsure: [...f.unsure, "not_filed"] } : f)); result.reading.unread = found.length - result.found.length;
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);
   me.last = { of: same, result };
   return told(result);
