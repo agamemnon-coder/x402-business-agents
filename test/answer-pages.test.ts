@@ -123,8 +123,8 @@ describe("the answer pages", () => {
 
   it("the pages on 'may AI pay' name strong authentication, the licence and, in Dutch, the article of Dutch law; and that Purser holds no licence", () => {
     const en = md("may-ai-pay-your-invoices").replace(/\s+/g, " "), nl = md("mag-ai-agent-facturen-betalen").replace(/\s+/g, " ");
-    for (const w of ["Article 97", "may need a licence", "Purser holds no licence"]) expect(en, w).toContain(w);
-    for (const w of ["artikel 97", "een vergunning nodig hebben", "artikel 7:522 BW", "Purser heeft geen vergunning"]) expect(nl, w).toContain(w);
+    for (const w of ["Article 97", "may need a licence", "Purser holds no licence", "Whether Purser needs one before real money moves is still for a lawyer to say."]) expect(en, w).toContain(w);
+    for (const w of ["artikel 97", "een vergunning nodig hebben", "artikel 7:522 BW", "Purser heeft geen vergunning", "Of Purser er een nodig heeft voordat er echt geld omgaat, moet een jurist nog beoordelen."]) expect(nl, w).toContain(w);
   });
 
   it("where a page says the call-back is on by default, it says for whom, that the CFO can switch it off, and that the demo and the trial have it off", () => {

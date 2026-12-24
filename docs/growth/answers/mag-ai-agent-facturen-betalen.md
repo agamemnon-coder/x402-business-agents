@@ -77,6 +77,8 @@ betalen](ai-agent-facturen-veilig-betalen.md).
   ([de controle vlak voor de betaling](../../../src/policy/signedApproval.ts)).
 - Geen AI-model kan in jouw plaats goedkeuren ([wat Purser garandeert, met de tests, in het Engels](../../assurance.md)).
 
-Purser heeft geen vergunning als betaaldienst ([hoe wij de regel lezen, in het Engels](../../compliance/psd2-sca.md)). Alleen
-testgeld: Purser heeft nog geen klanten ([bedrijfsmodel, in het Engels](../../business/model.md)), en geen extern bedrijf
-heeft het getest.
+Purser heeft geen vergunning als betaaldienst ([hoe wij de regel lezen, in het Engels](../../compliance/psd2-sca.md)). Of
+Purser er een nodig heeft voordat er echt geld omgaat, moet een jurist nog beoordelen.
+
+Alleen testgeld: Purser heeft nog geen klanten ([bedrijfsmodel, in het Engels](../../business/model.md)), en geen extern
+bedrijf heeft het getest.

@@ -31,7 +31,7 @@ blijven vragen. Bel eerst meteen je bank, doe aangifte, en zoek dan uit hoe het 
   leverancier. De rechtbank vond dat zij had moeten twijfelen: een Nederlandse leverancier vroeg opeens om een Spaanse rekening.
   Bellen naar een bekend nummer had gekund. De webwinkel moest alsnog 745.624 euro betalen, plus rente en kosten
   ([rechtbank Midden-Nederland, 14 april 2021](https://uitspraken.rechtspraak.nl/details?id=ECLI:NL:RBMNE:2021:1528)). Dit is de
-  uitspraak van de eerste rechter.
+  uitspraak van de eerste rechter. Een uitspraak in hoger beroep hebben wij niet gevonden (24 december 2026).
 - **De koper die niet nog een keer hoefde te betalen.** In de zaak bij de Hoge Raad kwam de valse factuur van het juiste
   e-mailadres van de verkopende groep. Die groep gebruikte per bestelling een ander rekeningnummer. En de verkoper stuurde pas
   na enkele weken een herinnering, toen de betaling niet meer terug kon. Het gerechtshof rekende het daarom de verkoper toe, en

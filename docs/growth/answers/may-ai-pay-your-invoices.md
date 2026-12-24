@@ -91,7 +91,9 @@ A "yes" by e-mail is weak proof: a mailbox can be taken over, and the message ma
 - Each decision stands in a log with a chain of fingerprints, so a changed line shows
   ([what Purser guarantees, with the tests](../../assurance.md)).
 
-Purser holds no licence as a payment service ([how we read the rule](../../compliance/psd2-sca.md)). How the steps work in
-code is in [how AI agents pay supplier invoices safely](ai-agents-pay-supplier-invoices-safely.md).
+Purser holds no licence as a payment service ([how we read the rule](../../compliance/psd2-sca.md)). Whether Purser needs one
+before real money moves is still for a lawyer to say.
+
+How the steps work in code is in [how AI agents pay supplier invoices safely](ai-agents-pay-supplier-invoices-safely.md).
 
 Test money only: Purser has no customers yet ([business model](../../business/model.md)), and no outside firm has tested it.
