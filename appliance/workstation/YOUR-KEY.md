@@ -50,6 +50,8 @@ Without a spare key **and** without the paper there is no way back. That is why 
 
 ## Check list: 15 minutes on the real ThinkPad
 
+**Is this your only laptop? Do [the first try](FIRST-TRY.md) first.** It has only the steps that can not change how you sign in.
+
 You need: the laptop on its charger, two **normal** FIDO2 keys, pen and paper, the disk password. Back up what you can not miss. Stop at the first step that shows something else, and use *Go back*.
 
 | | Do | You should see | Go back |
