@@ -332,7 +332,10 @@ describe("recording the agreement", () => {
     const ok = await put(c, T.id, A.session, A.sessionUp);
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
     expect(ok.json).toMatchObject({ replaced: null, agreement: { version: "0.2", language: "en", texts: BINDING.agreements["0.2"].en, signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", recorded_by: "platform:agreement-admin" } });
-    // The same upload goes in now, and only this company's: another without a record is still refused.
+    // Version 0.2 is a draft with open notes: recorded, and still closed (test/pilot-gate-records.test.ts).
+    expect((await upload(T.session)).json.code).toBe("agreement_draft");
+    // With a final text the same upload goes in, and only this company's: another without a record is still refused.
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
     const up = await upload(T.session);
     expect(up.status, JSON.stringify(up.json).slice(0, 300)).toBe(200);
     expect(await invoices(T)).toBe(1);
@@ -340,7 +343,7 @@ describe("recording the agreement", () => {
 
     // Audited: the version and the day, never who signed. A new record replaces the old one and says which.
     const again = await put(c, T.id, A.session, A.sessionUp, { ...signed, language: "nl" });
-    expect(again.json).toMatchObject({ replaced: "0.2", agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
+    expect(again.json).toMatchObject({ replaced: "1.0", agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
     const events = await c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'pilot.agreement_recorded' ORDER BY at, id", [T.id]);
     expect(events).toHaveLength(2);
     expect(events.map((e) => e.actor)).toEqual(["platform:agreement-admin", "platform:agreement-admin"]);
@@ -360,9 +363,9 @@ describe("recording the agreement", () => {
     expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "1.1", language: null, texts: null });
     await c.env.sql.run("UPDATE pilot_agreement SET version = '0.2', recorded_at = '2026-12-30T00:00:00.000Z' WHERE tenant_id = ?", [T.id]);
     expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "0.2", language: null, texts: null });
-    // Nor does a missing table of texts close the gate, and a record from before them says so: nothing is made up.
+    // A record from before the texts says so: nothing is made up, and what is not known to be final opens nothing.
     await c.env.sql.run("ALTER TABLE pilot_agreement_texts RENAME TO texts_away");
-    expect(await ownInvoicesState(c.env.sql, T.id, c.clock.now)).toBe("open");
+    expect(await ownInvoicesState(c.env.sql, T.id, c.clock.now)).toBe("agreement_draft");
     expect((await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } })).json).toMatchObject({ agreement: { language: null, texts: null } });
 
     await c.env.sql.run("ALTER TABLE texts_away RENAME TO pilot_agreement_texts");

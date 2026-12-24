@@ -22,6 +22,7 @@
 import { z } from "zod";
 import BINDING from "../../docs/compliance/binding-texts.json" with { type: "json" };
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
+import { type GateCode, isGateCode } from "../../src/compliance/gateCodes.js";
 import { kybKeepUntil } from "../../src/compliance/kyb.js";
 import { transferCheckOld, transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
 import { randomToken } from "./crypto.js";
@@ -48,7 +49,8 @@ export const AgreementBody = z.object({
 }).strict();
 export type AgreementBody = z.infer<typeof AgreementBody>;
 
-interface AcceptedText { doc: string; version: string; sha256: string }
+/** draft: its document control says so; counsel_open: the notes in it that are still open for a lawyer. */
+interface AcceptedText { doc: string; version: string; sha256: string; draft?: boolean; counsel_open?: number }
 const COMMITTED: Readonly<Record<string, Readonly<Record<AgreementBody["language"], readonly AcceptedText[]>>>> = BINDING.agreements;
 
 /** Each text accepted with this version of the agreement in this language, with its committed SHA-256; refused when none is committed. */
@@ -58,26 +60,34 @@ export function acceptedTexts(version: string, language: AgreementBody["language
   return texts;
 }
 
+/** Whether these texts are not all final: one is a draft, has an open note, or does not say; none at all is not final either. */
+const notFinal = (texts: readonly AcceptedText[] | null | undefined): boolean => !texts?.length || !texts.every((t) => t.draft === false && t.counsel_open === 0);
+/** Whether the committed file calls this version, in this language, a draft; one it does not hold counts as one. */
+export const isDraftVersion = (version: string, language: AgreementBody["language"]): boolean => notFinal(Object.hasOwn(COMMITTED, version) ? COMMITTED[version]![language] : null);
+
 /** language and texts are null for a record without its texts (made before migration 0085, or by a version that does not keep them). */
-export interface AgreementRow { version: string; language: string | null; texts: readonly AcceptedText[] | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
+export interface AgreementRow { version: string; language: AgreementBody["language"] | null; texts: readonly AcceptedText[] | null; /** Whether a text of it was not final when it was recorded, or is not now; null: no text on record. */ draft: boolean | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
 
 const missingTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
 
 /** The language and texts kept with exactly this record: never those of one it replaced. */
-async function textsOf(sql: Sql, tenantId: string, r: { version: string; recorded_at: string }): Promise<Pick<AgreementRow, "language" | "texts">> {
+async function textsOf(sql: Sql, tenantId: string, r: { version: string; recorded_at: string }): Promise<Pick<AgreementRow, "language" | "texts" | "draft">> {
   try {
-    const t = await sql.first<{ language: string; texts_json: string }>("SELECT language, texts_json FROM pilot_agreement_texts WHERE tenant_id = ? AND version = ? AND recorded_at = ?", [tenantId, r.version, r.recorded_at]);
-    if (t) return { language: t.language, texts: JSON.parse(t.texts_json) as AcceptedText[] };
+    const t = await sql.first<{ language: AgreementBody["language"]; texts_json: string }>("SELECT language, texts_json FROM pilot_agreement_texts WHERE tenant_id = ? AND version = ? AND recorded_at = ?", [tenantId, r.version, r.recorded_at]);
+    if (t) {
+      const texts = JSON.parse(t.texts_json) as AcceptedText[];
+      return { language: t.language, texts, draft: notFinal(texts) || (Object.hasOwn(COMMITTED, r.version) && isDraftVersion(r.version, t.language)) };
+    }
   } catch (e) {
     if (!missingTable(e)) throw e;
   }
-  return { language: null, texts: null };
+  return { language: null, texts: null, draft: null };
 }
 
 /** The company's recorded agreement, or null (none, or a database without the table). Any other failure is thrown. */
 export async function agreementOf(sql: Sql, tenantId: string): Promise<AgreementRow | null> {
   try {
-    const r = await sql.first<Omit<AgreementRow, "texts" | "language">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+    const r = await sql.first<Omit<AgreementRow, "texts" | "language" | "draft">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
     return r && { ...r, ...(await textsOf(sql, tenantId, r)) };
   } catch (e) {
     if (missingTable(e)) return null;
@@ -105,7 +115,7 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
   if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
   const texts = acceptedTexts(b.version, b.language);
   const was = await agreementOf(sql, tenantId);
-  const r: AgreementRow = { version: b.version, language: b.language, texts, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
+  const r: AgreementRow = { version: b.version, language: b.language, texts, draft: notFinal(texts), signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
   await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
       recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
@@ -135,6 +145,7 @@ export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
 // ---- The gate ---------------------------------------------------------------------------------------------------------
 
 export const AGREEMENT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded your signed pilot agreement. Nothing was taken in. Send the signed agreement to your contact at Purser, who records it; until then you can work with practice invoices.";
+export const AGREEMENT_DRAFT = "Your own invoices cannot come in yet: Purser has no final text on record for the pilot agreement you signed; it is a draft, or has open points. Nothing was taken in. Purser finishes the text and asks you to sign it; until then you can work with practice invoices.";
 export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
 
 /** The register's row ids the gate asks for, and when. */
@@ -163,7 +174,7 @@ export type TransferRows = ReadonlyMap<string, TransferRow | undefined>;
 const DEPLOYED: TransferRows = new Map((REGISTER.providers as { id: string; transfer?: TransferRow }[]).map((p) => [p.id, p.transfer]));
 
 /** What stands in the way of a company's own invoices, or "open": for its own pages (GET /v1/me, the pilot's steps). */
-type OwnInvoices = "open" | "agreement_missing" | "transfer_record_missing";
+type OwnInvoices = "open" | GateCode;
 
 interface GateState { state: OwnInvoices; provider?: TouchingService; gaps?: string[]; old: { provider: TouchingService; checked: string }[] }
 
@@ -171,7 +182,10 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   // Not asked: the demo company, and the public trial's and the pilot in 5 minutes' companies (t_try_). Those can bring a
   // visitor's own files with no agreement recorded (docs/pilot/agreement-gate.md, "Not asked here"): the owner's decision.
   if (isDemoTenant(tenantId) || isTryTenant(tenantId)) return { state: "open", old: [] };
-  if (!(await agreementOf(sql, tenantId))) return { state: "agreement_missing", old: [] };
+  const agreement = await agreementOf(sql, tenantId);
+  if (!agreement) return { state: "agreement_missing", old: [] };
+  // Final only when the record says so: a record without its texts is not known to be, so it is closed.
+  if (agreement.draft !== false) return { state: "agreement_draft", old: [] };
   const old: GateState["old"] = [];
   for (const id of await servicesTouching(sql, tenantId)) {
     const row = rows.get(id), gaps = transferGaps(row);
@@ -189,15 +203,16 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   const g = await gateState(sql, tenantId, now, rows);
   for (const o of g.old) logEvent("warn", "transfer_check_old", o, now);
   if (g.state === "agreement_missing") throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
+  if (g.state === "agreement_draft") throw new PilotRefused(403, "agreement_draft", AGREEMENT_DRAFT);
   if (g.state === "transfer_record_missing") {
     logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: g.provider!, missing: g.gaps!.join(", ") }, now);
     throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);
   }
 }
 
-type GateRefusal = PilotRefused & { code: Exclude<OwnInvoices, "open"> };
+type GateRefusal = PilotRefused & { code: GateCode };
 /** Whether a refusal is this gate's: it stands until a person records something, so a queued e-mail waits and is not retried. */
-export const isGateRefusal = (e: unknown): e is GateRefusal => e instanceof PilotRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+export const isGateRefusal = (e: unknown): e is GateRefusal => e instanceof PilotRefused && isGateCode(e.code);
 
 /**
  * The gate's refusal, or null while it is open: for a place that then does less instead of nothing (./ask/routes.ts

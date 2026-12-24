@@ -16,6 +16,7 @@
 // the server cannot take is a JSON-RPC error whose data carries the same code. docs/mcp.md lists them.
 
 import { z } from "zod";
+import type { GateCode } from "../../../src/compliance/gateCodes.js";
 import { ruleDraftOf, type AskKind } from "../../../src/headless/terms.js";
 import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
@@ -62,7 +63,7 @@ export interface McpCtx {
 }
 
 /** What an ask tool's call made: the ask (terms, SHA-256, signing link), or why nothing was proposed. */
-export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused" | "agreement_missing" | "transfer_record_missing"; message: string };
+export type AskOutcome = { ok: true; ask: { id: string; kind: string; status: string; terms_sha256: string; signing_link: string; executed: false } } | { ok: false; code: "invalid_arguments" | "rate_limited" | "refused" | GateCode; message: string };
 
 type Json = Record<string, unknown>;
 /** A resource a result points to (MCP resource_link, 2025-06-18 and later): the client may read it with resources/read. */
@@ -103,6 +104,7 @@ export const ERROR_CODES = {
   needs_submit_token: "The tool submits a test invoice; only a submit-only token of a sandbox company has it. It never approves or pays.",
   sandbox_only: "Test invoices are submitted to a sandbox or pilot company only, with a published test IBAN; nothing was filed.",
   agreement_missing: "Purser has not recorded this company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser.",
+  agreement_draft: "Purser has no final text on record for the pilot agreement this company signed, so none of its own invoices are taken in; nothing was filed. Purser finishes the text and has it signed.",
   transfer_record_missing: "Purser's own record of a service that would handle the invoice is not complete, so none are taken in; nothing was filed. Purser finishes it.",
   invoice_quota: "The company's monthly invoice quota is used; nothing was filed. The platform owner can raise it.",
   rate_limited: "Too many submissions with this token in the last minute; wait a minute. Nothing was filed.",
@@ -633,7 +635,7 @@ function submitInputSchema(): Json {
 
 /** What submit_invoice answers: the invoice as Purser's checks left it, and that nothing was approved or paid. */
 export type SubmitOutcome = { ok: true; invoice: { id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; findings: { code: string; message: string }[] } | null; kind: string }
-  | { ok: false; code: "sandbox_only" | "agreement_missing" | "transfer_record_missing" | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
+  | { ok: false; code: "sandbox_only" | GateCode | "invoice_quota" | "rate_limited" | "invalid_arguments"; message: string };
 
 const SUBMIT_TOOLS: Tool[] = [
   {

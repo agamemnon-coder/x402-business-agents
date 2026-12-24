@@ -1,0 +1,113 @@
+// What the agreement gate asks beside the signed agreement (24 Dec 2026; docs/pilot/agreement-gate.md): the refusals
+// first. Each condition closes the way in for a company's own invoices by itself, with its own code and words; practice
+// invoices stay possible; nothing already here is hidden or deleted.
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newAdminKey } from "../cloud/src/adminKeys.js";
+import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
+import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
+import { NL_EXACT } from "../cloud/src/consoleNl.js";
+import { AGREEMENT_DRAFT, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
+import { GATE_CODES } from "../src/compliance/gateCodes.js";
+import { bindingTexts } from "../src/redesign/legal.js";
+import { softPasskey } from "../src/metal/softPasskey.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf } from "./fakes/pdf.js";
+import { signInAssertion, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { FINAL_TEXT, recordTestAgreement } from "./support/pilotAgreement.js";
+
+let c: TestCloud, pdf: Buffer, A: { key: string; keyUp: string; session: string; sessionUp: string };
+beforeAll(async () => { c = testCloud({ engine: true }); pdf = await pdfOf(EN); A = await person("gate-records-admin"); }, 120_000);
+afterAll(() => c.close());
+
+const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+const upload = (t: TestTenant) => c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "invoice.pdf", mime: "application/pdf", base64: pdf.toString("base64") } });
+const invoices = async (t: TestTenant) => (await c.env.engine!(t.id).invoices()).length;
+const state = (t: TestTenant) => ownInvoicesState(c.env.sql, t.id, c.clock.now);
+const admin = (method: string, path: string, body?: unknown, key = A.session, up: string | null = A.sessionUp) =>
+  c.req(method, path, { key, ...(body === undefined ? {} : { body }), ...(up ? { headers: { [ADMIN_STEP_UP_HEADER]: up } } : {}) });
+/** Refused with this code, in words, and nothing was filed; practice still works. */
+async function closed(t: TestTenant, code: string, words: RegExp) {
+  const had = await invoices(t), r = await upload(t);
+  expect([r.status, r.json.code], JSON.stringify(r.json).slice(0, 300)).toEqual([403, code]);
+  expect(r.json.error).toMatch(words);
+  expect(r.json.error).toMatch(/Nothing was taken in\..*practice invoices/);
+  expect(await invoices(t)).toBe(had);
+  expect((await c.req("GET", "/v1/me", { key: t.session })).json.own_invoices).toBe(code);
+}
+async function person(id: string) {
+  const k = await newAdminKey({ id, scopes: ["tenants", "recovery", "read", "try"], days: 30, now: c.clock.now });
+  c.env.adminKeys = [c.env.adminKeys, k.entry].filter(Boolean).join(",");
+  const pk = softPasskey(), credential_id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url"), p = { pk, credential_id };
+  const xy = (h: string) => Buffer.from(h.slice(2), "hex").toString("base64url");
+  const reg = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "register" } });
+  expect((await c.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.json.challenge_id, credential_id, x: xy(pk.key.qx), y: xy(pk.key.qy), assertion: signInAssertion(p, reg.json.challenge as string) } })).status).toBe(201);
+  const ch = await c.req("POST", "/v1/admin/passkey/challenge", { key: k.key, body: { purpose: "step-up" } });
+  const up = await c.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: ch.json.challenge_id, credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+  const si = await c.req("POST", "/v1/admin/signin/challenge", {});
+  const s = await c.req("POST", "/v1/admin/signin", { body: { challenge_id: si.json.challenge_id, credential_id, assertion: signInAssertion(p, si.json.challenge as string) } });
+  return { key: k.key, keyUp: up.json.step_up as string, session: s.json.session as string, sessionUp: s.json.step_up as string };
+}
+
+describe("a draft text opens nothing", () => {
+  it("a version marked as a draft, or with open notes for a lawyer, is recorded and still refuses real invoices; practice works", async () => {
+    const T = await c.tenant("rec-draft", { pilot: true, agreement: false });
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
+    const r = await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed);
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    expect(r.json.agreement).toMatchObject({ version: "0.2", draft: true });
+    await closed(T, "agreement_draft", /draft/);
+    expect((await c.req("POST", "/v1/sandbox/generate", { key: T.session, body: { pack: "mixed", n: 1, seed: "draft" } })).status).toBe(201);
+  }, 60_000);
+
+  it("a record without its texts, or with no word on whether they were final, is closed too", async () => {
+    const T = await c.tenant("rec-unknown", { bare: true });
+    expect(await state(T)).toBe("open");
+    await c.env.sql.run("UPDATE pilot_agreement_texts SET texts_json = ? WHERE tenant_id = ?", [JSON.stringify([{ ...FINAL_TEXT[0], draft: true }]), T.id]);
+    expect(await state(T)).toBe("agreement_draft");
+    // An open note, a text that does not say, and no text at all are not final either.
+    for (const texts of [[{ ...FINAL_TEXT[0], counsel_open: 1 }], [{ ...FINAL_TEXT[0], draft: undefined }], [FINAL_TEXT[0], { ...FINAL_TEXT[0], counsel_open: undefined }], []]) {
+      await c.env.sql.run("UPDATE pilot_agreement_texts SET texts_json = ? WHERE tenant_id = ?", [JSON.stringify(texts), T.id]);
+      expect(await state(T), JSON.stringify(texts)).toBe("agreement_draft");
+    }
+    await c.env.sql.run("UPDATE pilot_agreement_texts SET texts_json = ?, recorded_at = 'another' WHERE tenant_id = ?", [JSON.stringify(FINAL_TEXT), T.id]);
+    expect((await agreementOf(c.env.sql, T.id))!.draft).toBeNull();
+    expect(await state(T)).toBe("agreement_draft");
+    // A version the committed file still calls a draft is closed whatever its row says.
+    await c.env.sql.run("UPDATE pilot_agreement_texts SET version = '0.2', recorded_at = (SELECT recorded_at FROM pilot_agreement WHERE tenant_id = ?) WHERE tenant_id = ?", [T.id, T.id]);
+    await c.env.sql.run("UPDATE pilot_agreement SET version = '0.2' WHERE tenant_id = ?", [T.id]);
+    expect(await state(T)).toBe("agreement_draft");
+  });
+
+  it("the committed file says per text what the text itself says: its draft mark and its open notes; a text that says nothing counts as a draft", () => {
+    const file = JSON.parse(readFileSync("docs/compliance/binding-texts.json", "utf8")) as { agreements: Record<string, Record<"en" | "nl", { doc: string; draft?: boolean; counsel_open?: number }[]>> };
+    for (const l of ["en", "nl"] as const) {
+      const now = bindingTexts(l), was = file.agreements[now.version]![l];
+      for (const t of now.texts) expect(was.find((w) => w.doc === t.doc), t.doc).toMatchObject({ draft: t.draft, counsel_open: t.counsel_open });
+      expect(isDraftVersion(now.version, l)).toBe(now.texts.some((t) => t.draft || t.counsel_open > 0));
+      const noted = bindingTexts(l, (d) => readFileSync(d, "utf8").replace(/ \(draft\)| \(concept\)/, "").replace(/\*Counsel: open[^*]*\*/g, ""));
+      expect(noted.texts.map((t) => [t.draft, t.counsel_open])).toEqual(noted.texts.map(() => [false, 0]));
+    }
+    expect(isDraftVersion("9.9", "en")).toBe(true);
+    // Nothing says a lawyer read it: no text's own control table does, and the page's words say it is a draft.
+    expect(isDraftVersion("0.2", "en")).toBe(true);
+    expect(isDraftVersion("0.2", "nl")).toBe(true);
+  });
+});
+
+describe("every refusal of the gate is known everywhere", () => {
+  const page = (nl: boolean) => new Function("NL", `${AGREEMENT_JS}\nreturn { agClosed, agGate };`)(nl) as { agClosed: (m: unknown) => boolean; agGate: (m: unknown, k: string) => string };
+  it("the company's pages say each one, in English and Dutch, and open is the only answer that is not closed", () => {
+    for (const nl of [false, true]) for (const code of GATE_CODES) {
+      expect(page(nl).agClosed({ own_invoices: code }), code).toBe(true);
+      expect(page(nl).agGate({ own_invoices: code }, "g_page"), code).not.toMatch(/g_why|\{why\}/);
+      expect(AGREEMENT_WORDS[nl ? "nl" : "en"]).toHaveProperty(`g_why_${code}`);
+    }
+    expect(page(false).agClosed({ own_invoices: "open" })).toBe(false);
+    expect(page(false).agClosed({ own_invoices: "a_new_reason" })).toBe(true);
+  });
+  it("says it in Dutch too", () => {
+    for (const s of [AGREEMENT_DRAFT]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
+  });
+});

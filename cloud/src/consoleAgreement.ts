@@ -11,6 +11,8 @@ export const AGREEMENT_WORDS = {
     confirm: "I have the signed agreement.", save: "Record",
     e_missing: "Fill in: {field}.", e_confirm: "Tick that you have the signed agreement.", e_person: "Sign out and sign in again with Face ID: only a person records an agreement, never a key.",
     g_why_agreement_missing: "Purser first records your signed agreement: send it to your contact at Purser.",
+    g_why_agreement_draft: "Purser first finishes the text of the pilot agreement and asks you to sign it. The text on record is a draft or has open points.",
+    g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
     g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
     g_mail: "This address takes no invoices yet: mail to it goes back to the sender. {why} Give it to suppliers after that.",
@@ -21,6 +23,8 @@ export const AGREEMENT_WORDS = {
     confirm: "Ik heb de getekende overeenkomst.", save: "Leg vast",
     e_missing: "Vul in: {field}.", e_confirm: "Vink aan dat je de getekende overeenkomst hebt.", e_person: "Log uit en log weer in met Face ID: alleen een mens legt een overeenkomst vast, nooit een sleutel.",
     g_why_agreement_missing: "Purser legt eerst je getekende overeenkomst vast: stuur die naar je contactpersoon bij Purser.",
+    g_why_agreement_draft: "Purser maakt eerst de tekst van de pilotovereenkomst af en vraagt je die te tekenen. De tekst die is vastgelegd is een concept of heeft open punten.",
+    g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
     g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
     g_mail: "Dit adres neemt nog geen facturen aan: mail gaat terug naar de afzender. {why} Geef het daarna pas aan leveranciers.",
@@ -34,8 +38,8 @@ export const AGREEMENT_JS = String.raw`
 const AG_W=` + json(AGREEMENT_WORDS) + String.raw`;
 const agw=(k,v)=>{let s=AG_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 /** Whether the company's own invoices are still refused (GET /v1/me own_invoices), and that in words: g_page or g_mail. */
-const agClosed=(m)=>!!m&&(m.own_invoices==='agreement_missing'||m.own_invoices==='transfer_record_missing');
-const agGate=(m,k)=>agw(k,{why:agw('g_why_'+m.own_invoices)});
+const agClosed=(m)=>!!m&&(m.own_invoices!=null&&m.own_invoices!=='open');
+const agGate=(m,k)=>agw(k,{why:agw(AG_W.en['g_why_'+m.own_invoices]?'g_why_'+m.own_invoices:'g_why_other')});
 /** The company's mail address: for suppliers when invoices are taken in, and otherwise with the reason why not yet. */
 const agMail=(m,cls)=>{const line=(w)=>el('p','inbox'+(cls?' '+cls:''),[ic('mail'),w,el('b','mono',m.inbox)]);
   return agClosed(m)?el('div','',[line(agw('g_addr')),note(agGate(m,'g_mail'),'warn')]):line(t('cs.mail_to'))};

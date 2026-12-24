@@ -251,6 +251,7 @@ Every error carries one stable code, so a client can branch on the code and show
 | `needs_submit_token` | `-32602`, or tool result | The tool submits a test invoice; only a sandbox company's submit-only token has it |
 | `sandbox_only` | tool result | Test invoices go to a sandbox or pilot company only; nothing was filed |
 | `agreement_missing` | tool result | Purser has not recorded the company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser |
+| `agreement_draft` | tool result | Purser has no final text on record for the agreement the company signed; nothing was filed. Purser finishes the text and has it signed |
 | `transfer_record_missing` | tool result | Purser's own record of a service that would handle the invoice is not complete; nothing was filed. This is for Purser to finish |
 | `invoice_quota` | tool result | The company's monthly invoice quota is used; nothing was filed |
 | `rate_limited` | tool result | Too many submissions with this token in the last minute; nothing was filed |
