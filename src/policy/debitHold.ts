@@ -135,6 +135,21 @@ export function everCollected(db: DB, proposalId: string): boolean {
   return all.some((h) => pays(paid, h));
 }
 
+/**
+ * Why nothing new may be sent on this approval, or null: it was given before a person released a bill this pays and its
+ * supplier collects. The release closes what was signed before it (src/ap/inbox.ts recordRelease), except a payment that
+ * may have reached the bank: that one is still looked up, and the executors ask here before they send anything new.
+ */
+export function signedBeforeRelease(db: DB, proposalId: string): string | null {
+  const signed = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { created_at: string } | undefined;
+  if (!signed) return null;
+  const all = collectedBills(db).filter((h) => h.released);
+  if (!all.length) return null;
+  const paid = paidInvoices(db, proposalId);
+  const later = all.find((h) => pays(paid, h) && Date.parse(debitRelease(db, h.id)?.at ?? "") > Date.parse(signed.created_at));
+  return later ? `${proposalId} was signed before a person released invoice ${later.id}, which its supplier said it collects: nothing new is sent on it, the CFO signs it again with that known` : null;
+}
+
 /** The payments not begun yet that this held bill holds, those of its other copies, of bank files and of batches included. */
 export function paymentsHeldBy(db: DB, invoiceId: string): string[] {
   const h = heldBills(db).find((x) => x.id === invoiceId);

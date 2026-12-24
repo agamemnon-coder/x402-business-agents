@@ -2283,8 +2283,8 @@ export class EngineHost {
    * signature rows stay on record, the invoice can be filed again and someone whose key is active signs it. One that is
    * executing is left alone (the money may be moving), and so is one that FAILED with a payout that may have gone out
    * (should-fix 3: a lost answer left its row SUBMITTING; src/policy/signedApproval.ts payoutUnderWay), whose retry or
-   * the reconciliation adopts exactly that payout. The same, while its time lasts, for one whose conversion may
-   * have been made at the bank (conversionUnderWay). One transaction, which the caller's revoke joins (a nested one).
+   * the reconciliation adopts exactly that payout. The same for one whose conversion the bank has
+   * not answered for (src/policy/conversions.ts): the sync asks it, without this signature. One transaction, which the caller's revoke joins (a nested one).
    * Answers the proposals closed.
    */
   private voidSignedBy(credentialIds: string[], why: string, now: Date): string[] {

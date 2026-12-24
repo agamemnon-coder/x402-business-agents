@@ -24,6 +24,7 @@ import { checkInvoice, ibanSha, type Invoice } from "./invoice.js";
 import { bankCountries } from "../policy/corridorRule.js";
 import { corridorRefusalFor } from "../policy/rules.js";
 import { eurInFlightCents } from "../policy/available.js";
+import { billOf, convertRefusal, unansweredRefusal } from "../policy/conversions.js";
 import { checkpoint } from "../policy/saga.js";
 import { referenceProblem } from "../payouts/routes.js";
 import { invoiceFeeReserveCents, invoiceRail, planInvoiceOnRail } from "../payouts/sepa.js";
@@ -231,8 +232,8 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
 }
 
 // The duplicate check's invoice key lives in src/lib/invoiceKey.ts (the hub gate needs it without this module's imports).
-import { invoiceKey, negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
-export { invoiceKey };
+import { invoiceKey, negotiatedOriginal, partyOf, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+export { invoiceKey, partyOf };
 
 /**
  * Another live payout (not cancelled) for the same bill as these terms, or undefined: the same invoice however written or
@@ -246,12 +247,6 @@ export function otherPayoutForBill(db: DB, t: { transfer_request_id: string; inv
   const mine = { no: t.invoice_no, party: { ...partyOf(db, t.invoice_no), ...(t.vendor ? { vendor: t.vendor } : {}) }, original: negotiationOf(t)?.original_invoice_no ?? negotiatedOriginal(db, t.invoice_no) };
   return (db.prepare("SELECT invoice_no, status, request_id FROM transfers WHERE (request_id <> ? OR approval_sha256 <> ?) AND status <> 'CANCELLED'").all(t.transfer_request_id, approvalSha256) as { invoice_no: string; status: string; request_id: string }[])
     .find((r) => r.request_id === t.transfer_request_id || sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
-}
-
-/** Who the payment ledger says an invoice number is from: its invoices row's supplier and account hash, if any. */
-export function partyOf(db: DB, invoiceNo: string): LedgerParty {
-  const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
-  return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
 }
 
 /**
@@ -401,7 +396,14 @@ export async function proposeInvoicePayment(
   }
   let quote: Quote | null = null;
   let usdAfter = s.usdAvailableCents;
+  const bill = billOf(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, who.accountSha256);
   if (plan.kind === "convert_shortfall") {
+    // One conversion per bill (src/policy/conversions.ts): what an earlier payment of it converted, or may have, first.
+    const converting = await convertRefusal(db, rail, bill, now);
+    if (converting) {
+      audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: converting }, now);
+      return { kind: "escalated", reason: converting };
+    }
     // The market's current rate first: context for judging the binding quote, which is what the CFO approves.
     // A rate or quote Airwallex refuses (unconfigured_client_fee on a newly activated account, forbidden before it is
     // ACTIVE, a lost answer: a quote moves nothing) is an escalation with nothing moved, not a crash (contract tests).
@@ -494,7 +496,7 @@ export async function proposeInvoicePayment(
   // another run (the CFO's `npm run licence`, the agent's plan_invoice) while this one waited for Airwallex is seen here.
   let proposal: ProposalRow;
   try {
-    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, { vendor: inv.vendor, accountSha256: ibanSha(inv.iban) }), assignId: true }, now);
+    const file = () => createProposal(db, { terms, createdBy: "treasury", evidence: terms.evidence, guard: (tx) => invoiceAlreadyHandled(tx, inv.invoice_no, now, undefined, { vendor: inv.vendor, accountSha256: ibanSha(inv.iban) }) ?? (quote ? unansweredRefusal(tx, bill) : null), assignId: true }, now);
     // The proposal records who started it (proposal.created): the gate's origin when it gave one.
     proposal = origin ? withOrigin(origin, file) : file();
   } catch (e) {

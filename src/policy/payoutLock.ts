@@ -37,19 +37,6 @@ export function releasePayout(db: DB, key: string): void {
   db.prepare("UPDATE payout_reservations SET status = 'RELEASED', updated_at = ? WHERE key = ? AND status = 'HELD'").run(new Date().toISOString(), key);
 }
 
-/**
- * Whether a FAILED payment, or a line of this batch, has a conversion whose answer was lost, while its time lasts: the
- * step is STARTED and its money is still held under the conversion's own request id, so the bank may have made it. Only
- * that payment's own re-run looks it up. Until its time is over it is not closed (src/policy/sendBack.ts) and its invoice
- * is not offered again (src/ap/pay.ts): a new payment would convert a second time.
- */
-export function conversionUnderWay(db: DB, proposalId: string, now: Date): boolean {
-  return (db.prepare(`SELECT p.expires_at FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key
-    JOIN proposals p ON p.proposal_id = r.proposal_id
-    WHERE (r.proposal_id = @id OR r.proposal_id IN (SELECT proposal_id FROM batch_lines WHERE batch_id = @id)) AND r.status = 'HELD' AND m.status = 'STARTED' AND p.status = 'FAILED'`)
-    .all({ id: proposalId }) as { expires_at: string }[]).some((r) => Date.parse(r.expires_at) > now.getTime());
-}
-
 /** What executing payments hold in this currency (one payment's own holds can be left out). */
 export function heldPayoutCents(db: DB, currency: string, exceptProposalId?: string): number {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'payout_reservations'").get()) return 0;

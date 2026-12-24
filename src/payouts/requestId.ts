@@ -35,12 +35,14 @@
 // failed payout (src/executors/replaceFailed.ts) and open-banking payments (src/openBanking/pis.ts), which do not look
 // ahead. Payouts planned before 30 Nov carry random ids. A conversion's request id
 // stays random per plan: it moves money only between the company's own balances, and keying it to the bill would let a
-// later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check).
+// later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check). A bill is
+// still converted for once: no plan converts while an earlier conversion of the same bill has no answer or its money is
+// not in yet (src/policy/conversions.ts), and one that was made is in the balance the next plan pays from.
 
 import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { invoiceKeyLoose, ledgerParts, negotiatedOriginal, partyOf, sameBill } from "../lib/invoiceKey.js";
 import { skeleton } from "../policy/fraudCore.js";
 
 /** A UUID in version 5's shape (SHA-256, version and variant bits set): what Airwallex takes as a request_id. */
@@ -113,11 +115,6 @@ function billKey(b: PayoutBill): string {
   const p = ledgerParts(b.negotiation?.original_invoice_no ?? b.invoice_no);
   return `${skeleton(p.vendor ?? b.vendor)}\n${invoiceKeyLoose(p.no)}`;
 }
-
-const partyOf = (db: DB, invoiceNo: string): LedgerParty => {
-  const r = db.prepare("SELECT vendor, iban_sha256 FROM invoices WHERE invoice_no = ?").get(invoiceNo) as { vendor: string; iban_sha256: string } | undefined;
-  return r ? { vendor: r.vendor, accountSha256: r.iban_sha256 } : {};
-};
 
 /** How many of this bill's payouts the ledger holds closed (CANCELLED): the attempt the next payout is. */
 export function closedAttempts(db: DB, b: PayoutBill): number {

@@ -200,7 +200,7 @@ async function loseTheConversion(w: World, run: () => Promise<unknown>) {
   expect(w.bank.transfers).toHaveLength(0);
 }
 const invoiceStatus = (w: World, id: string) => (w.db.prepare("SELECT status FROM ap_invoices WHERE id = ?").get(id) as { status: string }).status;
-const sync = (w: World, now = new Date()) => syncPayments(w.db, { now: () => now });
+const sync = (w: World, now = new Date(), asks = false) => syncPayments(w.db, { now: () => now, ...(asks ? { rail: w.bank } : {}) });
 const switchOn = (w: World) => switchTo(w, "on", w.bound);
 /** Her phone is lost: she drops the key on it and keeps the device-bound one. */
 const revoke = async (w: World) => { expect(await w.host.revokeKey({ credential_id: w.synced.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true, voided: [] }); };
@@ -217,9 +217,13 @@ describe.each([["the setting is switched on", switchOn], ["the key is revoked", 
     await w.host.retry(p.id);
     expect(sentBack(w)).toEqual([]);
     expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([1, 0]);
-    // Once its time is over the sync closes it, and the invoice does not wait for good.
-    await sync(w, new Date(Date.now() + 48 * 3600_000));
+    // Its time being over is no answer. Once the bank gives one, the sync closes it and the invoice does not wait for good.
+    const later = new Date(Date.now() + 48 * 3600_000);
+    await sync(w, later);
+    expect([statusOf(w, p.id), invoiceStatus(w, w.invoice)]).toEqual(["FAILED", "waiting_cfo"]);
+    await sync(w, later, true);
     expect([statusOf(w, p.id), invoiceStatus(w, w.invoice)]).toEqual(["NEEDS_REAPPROVAL", "ready"]);
+    expect(w.db.prepare("SELECT status FROM fx_conversions").all()).toEqual([{ status: "SETTLED" }]);
   });
 
   it("the same for the lines of a batch, and for the batch", async () => {
@@ -236,6 +240,9 @@ describe.each([["the setting is switched on", switchOn], ["the key is revoked", 
     expect([statusOf(w, b.proposal.id), ...lines.map((l) => statusOf(w, l))]).toEqual(["FAILED", "FAILED", "FAILED"]);
     expect([invoiceStatus(w, w.invoice), invoiceStatus(w, two)]).toEqual(["waiting_cfo", "waiting_cfo"]);
     expect(sentBack(w)).toEqual([]);
+    expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([converting, 0]);
+    await sync(w, new Date(Date.now() + 48 * 3600_000), true);
+    expect([invoiceStatus(w, w.invoice), invoiceStatus(w, two)]).toEqual(["ready", "ready"]);
     expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([converting, 0]);
   });
 });

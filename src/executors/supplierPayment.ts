@@ -22,7 +22,10 @@ import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
 import { canaryHoldWords } from "../policy/canary.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
+import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
+import { signedBeforeRelease } from "../policy/debitHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
+import { convertOnce } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
@@ -92,6 +95,9 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       if (row) return;
       const c = t.conversion;
       const pending = c && !converted(db, c.request_id);
+      // One conversion per bill (src/policy/conversions.ts): another payment of it may have converted already.
+      const converting = pending ? unansweredRefusal(db, billOf(db, t), proposalId) : null;
+      if (converting) throw new Error(converting);
       if (c && pending && begun("conversion")) return; // its outcome is unknown: the step looks it up before anything else
       if (c && pending) {
         if (Date.parse(c.valid_to) - 30_000 <= now().getTime()) throw new Error(`quote ${c.quote_id} expired at ${c.valid_to}; approval void`);
@@ -120,29 +126,24 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
         const done = converted(db, c.request_id);
         if (done) return { conversionId: done.conversion_id, buyAmountCents: toCents(done.buy_amount), sellAmountCents: toCents(done.sell_amount), status: done.status, adopted: false };
         db.prepare("UPDATE fx_quotes SET used_by_conversion = ? WHERE quote_id = ? AND (used_by_conversion IS NULL OR used_by_conversion = ?)").run(c.request_id, c.quote_id, c.request_id);
-        const found = retry ? await rail.findConversionByRequestId(c.request_id) : undefined;
-        if (found) return { conversionId: found.conversionId, buyAmountCents: found.buyAmountCents, sellAmountCents: found.sellAmountCents, status: found.status, adopted: true };
-        if (retry) {
-          // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
-          await exclusive(db, async () => {
-            const fresh = await rail.balancesAll();
-            if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
-            hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
-          });
-        }
-        // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
-        refuseIfHeld(db, terms, sha, "conversion", false, now());
-        try {
-          const made = await rail.createConversionAny({
+        return convertOnce(db, {
+          proposalId, requestId: c.request_id, validTo: c.valid_to, retry, now,
+          find: () => rail.findConversionByRequestId(c.request_id),
+          before: async (again) => {
+            // Nothing under its request_id: the conversion is made now, so its floor is checked again on fresh balances.
+            if (again) await exclusive(db, async () => {
+              const fresh = await rail.balancesAll();
+              if (freeCents(db, fresh, c.sell_currency, undefined, proposalId) - toCents(c.sell_amount) < 0) throw new Error(`${c.sell_currency} would now drop under its floor; a new proposal is needed`);
+              hold(db, proposalId, c.request_id, c.sell_currency, toCents(c.sell_amount));
+            });
+            // Nothing converted yet: a hold set since the execution began (the emergency stop, a pause, a revocation) stops it.
+            refuseIfHeld(db, terms, sha, "conversion", false, now());
+          },
+          create: () => rail.createConversionAny({
             requestId: c.request_id, approvalSha256: sha,
             quote: { quoteId: c.quote_id, buyCurrency: c.buy_currency, sellCurrency: c.sell_currency, buyAmountCents: toCents(c.buy_amount), sellAmountCents: toCents(c.sell_amount), clientRate: c.client_rate, validFrom: "", validTo: c.valid_to },
-          });
-          return { conversionId: made.conversionId, buyAmountCents: made.buyAmountCents, sellAmountCents: made.sellAmountCents, status: made.status, adopted: false };
-        } catch (e) {
-          // Refused outright: nothing was converted. A lost answer keeps the hold: Airwallex may have converted it.
-          if (!(e instanceof AirwallexAmbiguous)) release(db, c.request_id);
-          throw e;
-        }
+          }),
+        });
       }, now);
       // Recorded, and the hold moved onto the balance it is now in, before any other payment reads the balances.
       await exclusive(db, () => db.transaction(() => {
@@ -153,6 +154,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
             { quote_id: c.quote_id, request_id: c.request_id, buy: `${c.buy_currency} ${fromCents(conv.buyAmountCents)}`, sell: `${c.sell_currency} ${fromCents(conv.sellAmountCents)}`, approval_sha256: sha });
         }
         release(db, c.request_id);
+        answered(db, proposalId, now());
         if (!transferRow(db, terms)) hold(db, proposalId, terms.transfer_request_id, terms.currency, payoutCents(terms));
       }).immediate());
       conversionId = conv.conversionId;
@@ -171,6 +173,8 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
   } catch (err) {
     // The payout's hold goes: a payout written is counted by its own row from then on; one never written moves nothing.
     release(db, terms.transfer_request_id);
+    // The conversion's hold too, unless it was sent and the bank has not answered (src/policy/conversions.ts).
+    if (terms.conversion && !conversionUnanswered(db, proposalId)) release(db, terms.conversion.request_id);
     finishExecution(db, proposalId, (err as { code?: string }).code === "expired_quote" ? "NEEDS_REAPPROVAL" : "FAILED", { error: (err as Error).message });
     throw err;
   }
@@ -219,7 +223,9 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
   // nothing new on an approval that does not stand.
   const sealed = submitSealRefusal(db, t, sha);
   // Sentinel Guard (src/policy/guardHold.ts): a hold or a frozen payee set since the execution began.
-  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id);
+  const held = sealed ?? holdReason(db, t, at) ?? guardHoldRefusal(db, t.proposal_id, t) ?? invoiceRefusal(db, t.proposal_id) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, t.proposal_id, t, at) ?? signerStopped(db, t.proposal_id)
+    // Signed before a person released the bill its supplier collects: only what an earlier run sent is still looked up.
+    ?? (before === "conversion" || closeRow ? signedBeforeRelease(db, t.proposal_id) : null);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
