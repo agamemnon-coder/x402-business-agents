@@ -64,8 +64,8 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   page.
 - What is found, its euros and its currency come only from papers the inbox filed as an invoice or a credit note. Any other
   paper from that supplier can only turn a finding into "looks like", and the page names that paper.
-- That doubt is raised for a missing month (a paper printed or received around it), a bill paid twice (a paper after the
-  second one: it may be the credit), an unused credit, a renewal, a price rise and an overlap. So one paper mailed in
+- That doubt is raised for a missing month (a paper printed or received around it), a bill paid twice (a paper from the
+  first one on: it may be the credit), an unused credit, a renewal, a price rise and an overlap. So one paper mailed in
   a supplier's name can make those maybes; rejecting it undoes that for a rise and an overlap.
 - A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared, whatever it was filed as.
 
