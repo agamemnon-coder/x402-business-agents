@@ -49,7 +49,7 @@ export const INDEXABLE_PATHS: readonly string[] = [
 const INDEXABLE = new Set(INDEXABLE_PATHS);
 
 /**
- * May this answer be indexed? Only a public page's own path, and "/" only without a query: "/?…" is the CFO's dashboard
+ * May this answer be indexed? Only a public page's own path, and "/" only as Home: "/?recorded" and the like are the CFO's dashboard
  * (worker/src/core.ts pageResponse). Anything else (a phone page, a test world, an API, an asset) is not.
  */
 export function isIndexable(path: string, search = ""): boolean {
@@ -57,12 +57,12 @@ export function isIndexable(path: string, search = ""): boolean {
   return path !== "/" || isHomeQuery(search);
 }
 
-/**
- * Whether "/" with this query is Home: none, or only the keys a link to the site carries (the tour, where a visitor came
- * from). Any other query on "/" is the CFO's dashboard.
- */
+/** The keys a link to the site carries (the tour, where a visitor came from): what an old /home address keeps. */
 const VISITOR_KEY = /^(tour|ref|utm_[a-z_]{1,20}|gclid|gbraid|wbraid|fbclid|msclkid|li_fat_id)$/;
-export const isHomeQuery = (search: string): boolean => [...new URLSearchParams(search).keys()].every((k) => VISITOR_KEY.test(k));
+/** The CFO's dashboard's own keys (src/dashboard/page.html). */
+const DASHBOARD_KEY = /^(recorded|autonomy|signin|dashboard|books|agents|disputes|present)$/;
+/** Whether "/" with this query is Home: always, unless the query has one of the dashboard's own keys. A key nobody here knows is a visitor's (a newsletter, an ad, a new tracker). */
+export const isHomeQuery = (search: string): boolean => ![...new URLSearchParams(search).keys()].some((k) => DASHBOARD_KEY.test(k));
 /** Where /home goes: Home, with a visitor's own keys and no others, so an old link never opens the dashboard. */
 export function homeAddress(search = ""): string {
   const q = new URLSearchParams([...new URLSearchParams(search)].filter(([k]) => VISITOR_KEY.test(k))).toString();
