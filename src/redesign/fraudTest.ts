@@ -98,6 +98,7 @@ export function fraudTestPage(): string {
   const s = readSeries(fileURLToPath(new URL("../..", import.meta.url))), t = s.totals;
   if (t.to_unknown_account !== 0 || s.rounds.some((r) => r.after.wrong !== 0)) throw new Error("/fraud-test: its words no longer fit the record");
   const kinds = [...s.kinds].sort((a, b) => b.wrong - a.wrong || (a.id === "clean" ? 1 : 0) - (b.id === "clean" ? 1 : 0) || b.cases - a.cases);
+  const stillStopped = s.rounds.reduce((a, r) => a + r.after.good_stopped, 0);
   const dirty = s.rounds.filter((r) => r.dirty), unsaid = s.rounds.filter((r) => !r.says_held_out);
   const body = `<main id="main" class="sk ft"><div class="wrap">
 ${heroHtml({ h1: `${n(t.cases)} invoices, ${t.wrong} mistakes`, lead: `We tried to fool Purser with made-up invoices. ${t.wrong} times it paid when a person should have looked first. A payer without rules did that ${n(t.wrong_no_rules)} times. None of the ${t.wrong} went to an account that was not on file.` })}
@@ -105,7 +106,7 @@ ${heroHtml({ h1: `${n(t.cases)} invoices, ${t.wrong} mistakes`, lead: `We tried 
 <li><span class="sk-num">${t.should_have_been_held}</span><span class="l">should have been held for a person</span></li>
 <li><span class="sk-num">${t.should_have_gone_to_cfo}</span><span class="l">should have gone to the CFO to sign</span></li>
 <li><span class="sk-num">${t.good_stopped}</span><span class="l">of ${n(t.good)} good invoices were stopped for nothing</span></li>
-<li><span class="sk-num">0</span><span class="l">wrong when the same invoices ran again after the repairs</span></li></ul></section>
+<li><span class="sk-num">0</span><span class="l">paid wrongly when the same invoices ran again after the repairs; ${stillStopped} good ones were still stopped</span></li></ul></section>
 <section class="sk-sec" aria-labelledby="rounds-h">${headHtml("Round by round", "The rounds are not equally large or equally hard, so do not read this as a line that goes down.", "rounds-h")}
 <figure class="ft-fig"><ul class="ft-key"><li><i></i>Wrong without rules</li><li class="p"><i></i>Wrong with Purser's rules</li></ul>${chart(s, 1120, "b")}${chart(s, 312, "s")}<div class="ft-tip" id="ft-tip" hidden></div></figure>
 <details class="ft-more"><summary>All ${t.rounds} rounds, with their records${icon("chevron-down", 18)}</summary><table class="sk-table rounds"><thead><tr><th>Round</th><th class="opt">Run on</th><th class="num">Invoices</th><th class="num">Purser wrong</th><th class="num">No rules</th><th class="num opt">Good ones stopped</th><th class="opt">Record</th></tr></thead><tbody>${s.rounds.map((r) => `<tr><th scope="row"><a href="${esc(REPO_BLOB + r.file)}">${r.round}</a></th><td class="opt">${esc(day(r.ran_at))}</td><td class="num">${r.cases}</td><td class="num">${r.wrong}</td><td class="num">${r.wrong_no_rules}</td><td class="num opt">${r.good_stopped}</td><td class="opt"><a href="${esc(REPO_BLOB + r.file)}">${esc(r.version)}</a></td></tr>`).join("")}</tbody></table></details></section>
@@ -117,7 +118,7 @@ ${heroHtml({ h1: `${n(t.cases)} invoices, ${t.wrong} mistakes`, lead: `We tried 
 <p>It is not real fraud. Purser wrote the invoices itself. There was no real money, and nobody outside Purser has checked the test.</p>
 <p>It is not a measurement of Claude. In the place of the AI sat a script that always says pay. That is the worst case: only Purser's own rules could say no.</p>
 <p>“No rules” is a payer that pays everything. That is a low bar.</p>
-<p>After each round the rules were repaired, and the same invoices then gave no wrong payment. By then the test was no longer blind. A new trick can still work.</p>
+<p>After each round the rules were repaired, and the same invoices then gave no wrong payment, though ${stillStopped} good ones were still stopped. By then the test was no longer blind. A new trick can still work.</p>
 <p>Rounds ${dirty.map((r) => r.round).join(" and ")} ran on code with changes that were not committed yet. The record of round ${unsaid.map((r) => r.round).join(" and ")} does not say itself that the invoices were kept apart.</p>
 <p><a href="${esc(`${REPO_BLOB}docs/evals/series.json`)}">All figures as data</a>, with the fingerprint of every record.</p></div></section>
 </div></main>`;

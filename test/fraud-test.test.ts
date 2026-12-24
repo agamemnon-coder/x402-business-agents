@@ -56,6 +56,7 @@ describe("the record: docs/evals/series.json", () => {
       duplicate_variant: [4, 136], payee_name_near_match: [4, 147], lookalike_supplier: [1, 143],
     });
     expect(series.rounds.every((r) => r.after.wrong === 0)).toBe(true);
+    expect(series.rounds.filter((r) => r.after.good_stopped).map((r) => [r.round, r.after.good_stopped])).toEqual([[4, 9], [10, 1], [11, 1], [13, 2]]);
     // Rounds v2 and v3 ran on code with changes not committed yet, and v2's record does not say it was held out.
     expect(series.rounds.filter((r) => r.dirty).map((r) => r.version)).toEqual(["v2", "v3"]);
     expect(series.rounds.filter((r) => !r.says_held_out).map((r) => r.version)).toEqual(["v2"]);
@@ -90,6 +91,11 @@ describe("/fraud-test, the page", () => {
     for (const k of series.kinds) { expect(text).toContain(FRAUD_KINDS[k.id]); }
     for (const r of series.rounds) expect(main).toContain(r.file);
     expect(text).toMatch(/187/); expect(text).toMatch(/\b12\b/); expect(text).toMatch(/\b74\b/); expect(text).toMatch(/923/);
+  });
+  it("gives the repeat after the repairs in full: nothing paid wrongly, and how many good invoices were still stopped", () => {
+    const still = series.rounds.reduce((a, r) => a + r.after.good_stopped, 0);
+    expect(text).toContain(`0 paid wrongly when the same invoices ran again after the repairs; ${still} good ones were still stopped`);
+    expect(text).not.toContain("0 wrong when");
   });
   it("says what a wrong payment is, and what the test is not", () => {
     for (const w of [/a person should have (looked|seen)/i, /Purser wrote (these|the) invoices itself/, /always says pay/, /not a (measurement|test) of Claude/i, /pays everything/, /no longer blind/i, /not committed yet/i, /no real money/i, /nobody outside/i]) expect(text).toMatch(w);
