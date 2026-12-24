@@ -85,9 +85,9 @@ async function exitView(){const onPage=running();
   const who=await me().catch(()=>null);
   const pr=btn(xrw('print'),'','download');pr.onclick=()=>window.print();
   const top=head(xrw('h'),xrw('lede'),[pr]);
-  if(!P.pilot){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,stateBox('info','info',xrw('h'),xrw('not'),[])]));return}
+  if(!P.pilot){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,still('book',xrw('not'))]));return}
   // Invoices put in before the 30-day programme is started are measured too (16 Dec 2026): empty only when there are none.
-  if(!P.started&&!(P.checks&&P.checks.all&&P.checks.all.invoices>0)){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,stateBox('info','clock',xrw('h'),xrw('not_started'),[])]));return}
+  if(!P.started&&!(P.checks&&P.checks.all&&P.checks.all.invoices>0)){if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,still('book',xrw('not_started'))]));return}
   // The agreement with the company's own decisions: optional, its absence leaves the section out.
   let D=null;try{D=(await api('/v1/shadow/decisions')).summary}catch(e){if(e instanceof Expired)return}
   const R=P.claude.reads,T=P.time_saved,A=T.assumption,C=P.checks,F=P.fraud,G=T.groups;
@@ -109,7 +109,7 @@ async function exitView(){const onPage=running();
   // Your invoices and the practice ones, side by side: handled, held for review, stopped, time measured, time saved.
   const gcol=(g)=>G[g],cell=(v,sub)=>el('td','r num',[String(v),sub?el('span','vx-sub',sub):null]);
   const grow=(label,f)=>el('tr','',[el('th','',label),...['yours','practice'].map((g)=>f(g))]);
-  const groups=el('section','vx-card rise',[el('h2','',xrw('g_h')),el('div','scroll',el('table','table vx-table vx-checks',[
+  const groups=el('section','flat rise',[el('h2','',xrw('g_h')),el('div','scroll',el('table','table vx-table vx-checks',[
     el('thead','',el('tr','',[el('th','',''),el('th','r',vfw('yours')),el('th','r',vfw('practice'))])),
     el('tbody','',[grow(vfw('invoices'),(g)=>cell(gcol(g).invoices_handled)),
       grow(vfw('held_for_review'),(g)=>cell(C[g].held_for_review)),
@@ -119,27 +119,28 @@ async function exitView(){const onPage=running();
     el('p','xr-assume',[vxPill(xrw('assumption'),'warn'),' ',xrw('baseline',{m:A.manual_minutes_per_invoice,label:A.label})])]);
   // The amounts, your invoices and the practice ones apart: invoiced, stopped (never paid), paid on test money.
   const mrow=(label,k)=>el('tr','',[el('th','',label),...['yours','practice'].map((g)=>el('td','r num',xrMoney(M[g][k])))]);
-  const money=M?el('section','vx-card rise',[el('h2','',xrw('money_h')),el('div','scroll',el('table','table vx-table vx-checks',[
+  const money=M?el('section','flat rise',[el('h2','',xrw('money_h')),el('div','scroll',el('table','table vx-table vx-checks',[
     el('thead','',el('tr','',[el('th','',''),el('th','r',vfw('yours')),el('th','r',vfw('practice'))])),
     el('tbody','',[mrow(xrw('m_invoiced'),'invoiced'),mrow(xrw('m_stopped'),'stopped'),mrow(xrw('m_paid'),'paid')])])),
     el('p','vx-fine',xrw('m_note')),M.all.unreadable?el('p','vx-fine',xrw('m_unread',{n:M.all.unreadable})):null]):null;
+  // With no planted case there is nothing to follow one by one: the next table says what the checks stopped.
   // Every fraud case: what stopped it, or exactly why it was not stopped; a miss is named, a paid one too.
   const lines=XR_OUTCOMES.filter((k)=>F.outcomes[k]).map((k)=>el('li',k==='passed'||k==='paid'?'xr-miss':'',xrw('o_'+k+(F.outcomes[k]===1?'_1':''),{n:F.outcomes[k]})));
-  const fraud=el('section','vx-card rise',[el('h2','',xrw('fraud_h')),el('p','vx-fine',xrw('fraud_lede')),F.sent?null:el('p','vx-fine',xrw('fraud_none')),
+  const fraud=!(F.sent||F.not_released||F.cases.length)?null:el('section','flat rise',[el('h2','',xrw('fraud_h')),el('p','vx-fine',xrw('fraud_lede')),F.sent?null:el('p','vx-fine',xrw('fraud_none')),
     F.sent?vxBar([[F.outcomes.stopped,'ok'],[F.outcomes.held_other+F.outcomes.rejected+F.outcomes.same_document+F.outcomes.refused+F.outcomes.no_original,'quiet'],[F.missed,'warn']],xrw('k_fraud_s',{sent:F.sent})):null,
     el('ul','xr-outcomes',lines),F.not_released?el('p','vx-fine',xrw('not_released',{n:F.not_released})):null,F.sent&&!F.paid?el('p','vx-fine',xrw('no_miss')):null,
     F.cases.length?el('details','xr-cases',[el('summary','',xrw('fraud_h')),el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',xrw('case')),el('th','',xrw('scenario')),el('th','',xrw('invoice')),el('th','',xrw('outcome'))])),
       el('tbody','',F.cases.map((x)=>el('tr','',[el('td','num',String(x.seq+1)),el('td','',x.scenario.replace(/_/g,' ')),el('td','',x.invoice_id?vxLink(x.invoice_id,x.invoice_id):'–'),el('td','',x.words)])))]))]):null]);
   const codes=Object.entries(C.all.by_code||{}).sort((a,b)=>b[1]-a[1]);
-  const stopped=el('section','vx-card rise',[el('h2','',xrw('stopped_h')),vxChecks(C),codes.length?el('p','vx-fine',vfw('by_code')):null,codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('span','',checkName(c)),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
+  const stopped=el('section','flat rise',[el('h2','',xrw('stopped_h')),vxChecks(C),codes.length?el('p','vx-fine',vfw('by_code')):null,codes.length?el('ul','xr-codes',codes.map(([c,n])=>el('li','',[el('span','',checkName(c)),el('b','num',String(n))]))):el('p','vx-fine',xrw('stopped_none'))]);
   // The agreement, per group: only where a person decided; the rest are counted apart and never as agreement.
   const agreeLine=(g,s)=>{const n=s.agree+s.differs;return n?el('p','',xrw('agree',{g:vfw(g),a:s.agree,n,d:s.differs})):el('p','vx-fine',xrw('agree_none',{g:vfw(g)}))};
-  const agree=D?el('section','vx-card rise',[el('h2','',xrw('agree_h')),agreeLine('yours',D.groups.yours),agreeLine('practice',D.groups.practice),
+  const agree=D?el('section','flat rise',[el('h2','',xrw('agree_h')),agreeLine('yours',D.groups.yours),agreeLine('practice',D.groups.practice),
     D.agree+D.differs?vxBar([[D.agree,'ok'],[D.differs,'warn']],xrw('agree',{g:vfw('all'),a:D.agree,n:D.agree+D.differs,d:D.differs})):null,
     D.pending?el('p','vx-fine',xrw('pending',{p:D.pending})):null,D.unverified?el('p','vx-fine',xrw('unverified',{u:D.unverified})):null]):null;
-  const method=el('section','vx-card rise xr-method',[el('h2','',xrw('method_h')),el('p','vx-fine',T.measured.how+'.'),el('p','vx-fine',T.how+'.'),
-    el('p','vx-fine',A.what+'.'),el('p','vx-fine',xrw('same')),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))]);
-  if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,el('section','vx-card rise xr-sheet',[meta,figs]),groups,money,fraud,stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(P.period?P.period.as_of:new Date().toISOString())}))]));
+  const method=el('section','flat rise xr-method',[el('details','xr-cases',[el('summary','',xrw('method_h')),el('p','vx-fine',T.measured.how+'.'),el('p','vx-fine',T.how+'.'),
+    el('p','vx-fine',A.what+'.'),el('p','vx-fine',xrw('same')),el('p','vx-fine',xrw('approval')),el('p','vx-fine',xrw('test'))])]);
+  if(!onPage())return;view().replaceChildren(el('div','vx xr',[top,el('section','vx-card rise xr-sheet',[meta,figs]),groups,money,fraud,stopped,agree,method,el('p','vx-fine xr-made',xrw('made',{at:stamp(P.period?P.period.as_of:new Date().toISOString())}))].filter(Boolean)));
   riseIn();
 }
 `;
@@ -148,7 +149,7 @@ export const EXIT_CSS = `
 .xr-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 18px; font-size: 13px; }
 .xr-meta dt { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); align-self: center; }
 .xr-meta dd { margin: 0; color: var(--text); }
-.xr-figs { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); row-gap: 18px; }
+.xr-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 18px; } @media (max-width: 1100px) { .xr-figs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 .xr-assume { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .xr-codes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .xr-codes li { display: flex; gap: 8px; align-items: baseline; } .xr-codes b { font-weight: 300; font-size: 18px; }
@@ -157,9 +158,10 @@ export const EXIT_CSS = `
 @media print {
   body:has(.xr) { background: #fff !important; color: #111 !important; }
   body:has(.xr) .btabs, body:has(.xr) #subnav, body:has(.xr) .sandboxbar, body:has(.xr) #pask-fab, body:has(.xr) .sessbar, body:has(.xr) .head .tools, body:has(.xr) #crumbs { display: none !important; }
+  .xr .flat { break-inside: avoid; border-color: #ccc !important; }
   .xr .vx-card { border: 1px solid #ccc !important; background: #fff !important; break-inside: avoid; }
   .xr .vx-v { color: #111 !important; } .xr .vx-l, .xr .vx-s, .xr .vx-fine { color: #444 !important; }
   .xr .rise { opacity: 1 !important; transform: none !important; }
-  .xr details.xr-cases > :not(summary) { display: block !important; }
+  .xr details.xr-cases > :not(summary) { display: block !important; } .xr details.xr-cases::details-content { content-visibility: visible !important; display: block !important; }
 }
 `;
