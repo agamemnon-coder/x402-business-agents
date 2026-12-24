@@ -1991,6 +1991,9 @@ async function ownKeyBox(){
     kids.push(el('div','row2',[chk]));
   }
   kids.push(msg);box.replaceChildren(...kids);return box}
+// The amount above which two people sign, from the policy as the engine answered it; an answer that did not come says nothing.
+function fourEyesSaid(area){for(const g of (area&&area.groups)||[])for(const s of g.settings||[])if(s.key==='approval.four_eyes_eur')
+  return s.value===''?t('cs.sec.four_eyes_off'):t('cs.sec.four_eyes_on',{amount:ma('EUR',s.value)});return null}
 // Security (13 Nov): "Ask again before sensitive changes" (on by default since 5 Dec; switching it asks for the passkey), and with
 // the engine, a security key as a second key and the CFO's rule for high-risk payments, a policy change signed with Face ID.
 async function securityCard(){
@@ -2007,8 +2010,8 @@ async function securityCard(){
   if(fr){const line=el('p','',t(fr.state==='partly'&&fr.waiting===null?'cs.fe.partly_uncounted':'cs.fe.'+fr.state,{n:fr.state==='partly'?fr.waiting:fr.unopenable}));line.id='files-at-rest';line.dataset.state=fr.state;
     const lines=[line];if(fr.state==='encrypted'||fr.state==='partly')lines.push(el('p','sub',t('cs.fe.note')));
     if(fr.state==='unopenable'||fr.state==='key_missing')line.className='note-bad';kids.push(...lines)}
-  // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
-  if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
+  // Four eyes as it stands (on by default above EUR 10,000.00, A2, 5 Dec): the CFO's own amount, or that it is off.
+  if(CFG.engine){const area=await api('/v1/engine/policy/security').catch((e)=>{if(e instanceof Expired)throw e;return null}),said=fourEyesSaid(area);if(said)kids.push(el('p','sub',said))}
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the
   // passkey (the route asks a fresh assertion, and api() asks for it) or refuses it.
   const changes=await api('/v1/changes').catch(()=>({items:[]}));
