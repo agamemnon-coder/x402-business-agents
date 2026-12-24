@@ -13,6 +13,8 @@
     "cloud/src/entry.ts",
     "cloud/scripts/**/*.ts",
     "worker/src/index.ts",
+    // The free invoice check's worker for the browser and its stand-in for zod: bundled by esbuild (src/check/bundle.ts).
+    "src/check/{worker,noSchemas}.ts",
     // The tests, their helpers, and the stand-in runner test/runner-stop-real.test.ts spawns by its path.
     "test/**/*.test.ts",
     "test/browser/**/*.ts",
