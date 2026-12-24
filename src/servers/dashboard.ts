@@ -80,7 +80,7 @@ import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
 import { invoiceCheckPage } from "../redesign/invoiceCheckPage.js";
 import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
-import { checkWorkerSource } from "../check/bundle.js";
+import { checkWorkerSource, withCheckWorker } from "../check/bundle.js";
 import { CHECK_PATHS } from "../lib/seo.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
@@ -694,7 +694,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   for (const lang of ["nl", "en"] as const) {
     app.get(CHECK_PATHS[lang], (_req, res) => {
       res.setHeader("Content-Security-Policy", CHECK_PAGES[lang].csp);
-      res.type("html").send(CHECK_PAGES[lang].page);
+      res.type("html").send(withCheckWorker(CHECK_PAGES[lang].page));
     });
   }
   app.get(CHECK_WORKER_PATH, (req, res) => {

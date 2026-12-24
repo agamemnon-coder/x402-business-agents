@@ -1,0 +1,91 @@
+// The free invoice check's page script (src/redesign/invoiceCheckJs.ts), run against a small stand-in for the page: what a
+// visitor is told when the quiet warm-up fails, when a second file is refused, and when almost nothing was read; and how
+// the pages and the worker are served (24 Dec 2026, after two readers). No network, no browser.
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+import { startJudge } from "../src/cli/judge.js";
+import { CHECK_WORKER_PATH, PDFJS_PATH } from "../src/check/bundlePaths.js";
+import { homeAddress, isHomeQuery, isIndexable } from "../src/lib/siteIndex.js";
+import { INVOICE_CHECK_JS } from "../src/redesign/invoiceCheckJs.js";
+import { CHECK_TEXT } from "../src/redesign/invoiceCheckText.js";
+import { buildPages } from "../src/relay/assets.js";
+import { pageResponse } from "../worker/src/core.js";
+
+const pages = buildPages(), get = (path: string) => pageResponse(new Request(`https://relay.example.test${path}`), pages)!;
+const T = CHECK_TEXT.en;
+
+interface El { id: string; textContent: string; className: string; hidden: boolean; children: El[]; elements: Record<string, { value: string; focus(): void }>; on: Record<string, (e: unknown) => void>; scrolled: number; [k: string]: unknown }
+function el(id = ""): El {
+  const e: El = { id, textContent: "", className: "", hidden: true, children: [], elements: { supplier: { value: "", focus() {} }, iban: { value: "", focus() {} } }, on: {}, scrolled: 0, files: [], childNodes: [], value: "" };
+  const put = (...x: El[]) => { e.children.push(...x); };
+  return Object.assign(e, { classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, removeAttribute() {}, appendChild: put, append: put, replaceChildren: (...x: El[]) => { e.children = x; }, cloneNode: () => el(), focus() {}, click() {}, reset() {}, scrollIntoView: () => { e.scrolled++; }, addEventListener: (k: string, f: (x: unknown) => void) => { e.on[k] = f; } });
+}
+const said = (e: El): string => [e.textContent, ...e.children.map(said)].join(" ");
+/** The page with its script running: `sent` is what the worker got, `reply` answers it. */
+async function visit() {
+  const data = /<script type="application\/json" id="run-data">([\s\S]*?)<\/script>/.exec(pages.check!.en.page)?.[1] ?? /id="run-data"[^>]*>([\s\S]*?)<\/script>/.exec(pages.check!.en.page)![1]!;
+  const byId = new Map<string, El>(), $ = (id: string) => { if (!byId.has(id)) byId.set(id, el(id)); return byId.get(id)!; };
+  $("run-data").textContent = data;
+  const sent: { id: number; [k: string]: unknown }[] = []; const workers: { onmessage?: (e: unknown) => void }[] = [], load: (() => void)[] = [], made: string[] = [];
+  class Worker { onmessage?: (e: unknown) => void; constructor(url: string) { made.push(url); workers.push(this); } postMessage(m: { id: number }) { sent.push(m); } terminate() {} }
+  runInNewContext(INVOICE_CHECK_JS, { document: { getElementById: $, createElement: () => el(), documentElement: el(), body: el(), addEventListener() {} }, window: { addEventListener: (_k: string, f: () => void) => load.push(f), requestIdleCallback: (f: () => void) => f() }, navigator: {}, Worker, setTimeout: () => 0, clearTimeout() {}, Intl, Date, JSON, String, Array, Object, Number });
+  load.forEach((f) => f());
+  const reply = (m: object) => workers.at(-1)!.onmessage!({ data: m }), choose = async (input: string, size = 10) => { $(input).files = [{ size, arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }]; $(input).on.change!({}); await new Promise((r) => setTimeout(r, 0)); };
+  return { $, sent, made, reply, choose };
+}
+const paper = (kind = "pdf") => ({ kind, lines: ["A"], layered: false, facts: { currency: "EUR" } });
+const answer = (id: number, o: object = {}) => ({ id, ok: true, paper: paper(), findings: [], rows: [], typed: {}, little: false, asked: false, ...o });
+
+describe("what the page tells a visitor", () => {
+  it("nothing, when the warm-up fails and no file was chosen (9)", async () => {
+    const p = await visit();
+    expect(p.sent).toHaveLength(1);
+    p.reply({ id: p.sent[0]!.id, ok: false, why: "no_reader" });
+    expect(p.$("ic-say").textContent).toBe(""); expect(p.$("ic-say").scrolled).toBe(0);
+  });
+  it("that a reader which did not load is our fault, not the file's (9)", async () => {
+    const p = await visit(); await p.choose("ic-file"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "no_reader" });
+    expect(p.$("ic-say").textContent).toBe(T.refusals.no_reader); expect(T.refusals.no_reader).toContain("not your file's fault");
+  });
+  it("only about the second file, when that one is refused (13)", async () => {
+    const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
+    expect(said(p.$("ic-head"))).toContain(T.nothing);
+    await p.choose("ic-file"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "scan" });
+    expect(said(p.$("ic-head")).trim()).toBe(""); expect(p.$("ic-more").hidden).toBe(true); expect(p.$("ic-say").textContent).toBe(T.refusals.scan);
+    p.$("ic-form").elements = [{ name: "iban", value: "NL91 ABNA 0417 1643 00" }] as never; p.$("ic-form").on.submit!({ preventDefault() {} });
+    expect(p.sent.at(-1)).toHaveProperty("fields"); expect(p.sent.at(-1)!.of).toBeUndefined();
+  });
+  it("that the earlier invoice was not laid beside it, and keeps the first one's result", async () => {
+    const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
+    await p.choose("ic-older"); expect(p.sent.at(-1)).toHaveProperty("current"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "photo" });
+    expect(p.$("ic-say").textContent).toBe(`${T.older} ${T.refusals.photo}`); expect(said(p.$("ic-head"))).toContain(T.nothing);
+  });
+  it("that almost nothing was read, never that nothing was found (7)", async () => {
+    const p = await visit(); await p.choose("ic-file");
+    p.reply(answer(p.sent.at(-1)!.id, { little: true, findings: [{ code: "no_account", line: -1, ask: true, title: "t", why: "w", now: "n" }] }));
+    expect(said(p.$("ic-head"))).toContain("We could not read this as an invoice, so we checked almost nothing."); expect(said(p.$("ic-head"))).not.toContain("found nothing");
+    expect(CHECK_TEXT.nl.little).toBe("We konden dit niet als factuur lezen, dus we keken bijna niets na.");
+    for (const l of ["nl", "en"] as const) expect(CHECK_TEXT[l].blind.items.join(" ")).toMatch(/Tekst in een plaatje|Text inside a picture/);
+  });
+});
+
+describe("how it is served", () => {
+  it("the page asks for exactly its own worker, which then keeps for a year; without the version it is asked for each time (17)", async () => {
+    const p = await visit(), address = p.made[0]!;
+    expect(address).toMatch(/^\/assets\/invoice-check\.mjs\?v=[0-9a-f]{12}$/);
+    expect(get(address).headers.get("cache-control")).toContain("immutable");
+    expect(get(CHECK_WORKER_PATH).headers.get("cache-control")).toBe("no-cache"); expect(get(`${CHECK_WORKER_PATH}?v=000000000000`).headers.get("cache-control")).toBe("no-cache");
+  });
+  it("any key but the dashboard's own is a visitor's, and gets Home (15)", async () => {
+    for (const q of ["?mc_cid=1", "?hsa_acc=2&x", "?lang=nl", "?utm_id=3", "?_gl=1", "?foo"]) { expect(isHomeQuery(q), q).toBe(true); expect(isIndexable("/", q), q).toBe(true); expect(await get(`/${q}`).text(), q).toBe(await get("/").text()); }
+    for (const q of ["recorded", "autonomy", "signin", "dashboard", "books", "agents", "disputes", "present"]) { expect(isHomeQuery(`?utm_id=1&${q}`), q).toBe(false); expect(get(`/?${q}`).headers.get("x-robots-tag"), q).toContain("noindex"); }
+    expect(homeAddress("?dashboard&ref=x")).toBe("/?ref=x");
+  });
+  it("the offline copy has the check too (16)", async () => {
+    const judge = await startJudge(0), base = judge.url;
+    try {
+      for (const path of ["/check", "/nl/factuur-check"]) { const r = await fetch(new URL(path, base)); expect(r.status, path).toBe(200); expect(await r.text()).toContain('id="ic-sheet"'); expect(r.headers.get("content-security-policy")).toContain("connect-src 'none'"); }
+      for (const path of [CHECK_WORKER_PATH, PDFJS_PATH]) { const r = await fetch(new URL(path, base)); expect(r.status, path).toBe(200); expect(r.headers.get("content-type")).toContain("javascript"); await r.arrayBuffer(); }
+    } finally { judge.server.closeAllConnections(); await new Promise((r) => judge.server.close(r)); }
+  });
+});

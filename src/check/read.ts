@@ -5,21 +5,24 @@
 import { scanPdfText, type PdfLib } from "../ap/pdfHidden.js";
 import { PeppolRefused, looksLikeXml, type PeppolResult } from "../ap/peppol.js";
 import { receiveStructured } from "../ap/structured.js";
-import { factsOf, type Facts } from "./facts.js";
+import { ibanValid } from "../ap/reading.js";
+import { factsOf, type AccountOn, type Facts } from "./facts.js";
 import { vatId } from "./ids.js";
-import { TooBig, checkBudget } from "./pdfBudget.js";
+import { coveredText, notesOn, type OverlayPage } from "./overlay.js";
+import { TooBig, checkBudget, withinMemory } from "./pdfBudget.js";
 
 export const LIMITS = { bytes: 10 * 1024 * 1024, pages: 20, unpacked: 48 * 1024 * 1024, chars: 120_000, lines: 1500, imagePixels: 50_000_000 } as const;
 /** Why a file gives nothing to check. The page has a calm sentence for each. */
-export type Refusal = "too_large" | "too_many_pages" | "too_big_inside" | "locked" | "broken" | "not_an_invoice_file" | "photo" | "empty" | "scan" | "too_much_text" | "xml_refused" | "too_slow";
+export type Refusal = "too_large" | "too_many_pages" | "too_big_inside" | "locked" | "broken" | "not_an_invoice_file" | "photo" | "empty" | "scan" | "too_much_text" | "xml_refused" | "too_slow" | "no_reader";
 export class Refused extends Error { constructor(readonly why: Refusal) { super(why); } }
 
-export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean }
+export interface Paper { kind: "pdf" | "xml" | "typed"; lines: string[]; facts: Facts; hidden: { text: string }[]; pages: number; /** The page is a picture with a text layer: what was read may not be what is seen. */ layered: boolean; /** Lines a picture lies over, and lines that are a note or a filled field: see overlay.ts. */ covered?: Marked[]; notes?: Marked[] }
+export interface Marked { line: number; text: string }
 
 /** What this file uses of pdf.js (the site's own copy, /assets/pdfjs.mjs). */
 export interface PdfJs { getDocument(o: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> }; OPS: Record<string, number> }
 interface PdfItem { str?: string; hasEOL?: boolean; transform: number[]; width: number; height: number }
-interface PdfDoc { numPages: number; getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfItem[] }> }> }
+interface PdfDoc { numPages: number; getPage(n: number): Promise<{ getTextContent(): Promise<{ items: PdfItem[] }> } & OverlayPage> }
 
 const starts = (b: Uint8Array, ...head: number[]) => head.every((x, i) => b[i] === x);
 function isPdf(b: Uint8Array): boolean {
@@ -34,8 +37,11 @@ export async function readFile(bytes: Uint8Array, pdfjs: () => Promise<PdfJs>): 
   if (looksLikeXml(bytes)) return readXml(bytes);
   if (isPhoto(bytes)) throw new Refused("photo");
   if (!isPdf(bytes)) throw new Refused("not_an_invoice_file");
-  try { await checkBudget(bytes, LIMITS.unpacked); } catch (e) { throw new Refused(e instanceof TooBig ? "too_big_inside" : "broken"); }
-  return readPdf(bytes, await pdfjs());
+  try { checkBudget(bytes, LIMITS.unpacked); } catch (e) { throw new Refused(e instanceof TooBig ? "too_big_inside" : "broken"); }
+  let lib: PdfJs;
+  // The reader itself did not load: that is this site's failure, never the file's.
+  try { lib = await pdfjs(); } catch { throw new Refused("no_reader"); }
+  try { return await withinMemory(() => readPdf(bytes, lib)); } catch (e) { throw e instanceof TooBig ? new Refused("too_big_inside") : e; }
 }
 
 const tidy = (lines: string[]) => {
@@ -47,15 +53,17 @@ const tidy = (lines: string[]) => {
 
 async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
   // No eval, no fonts of the file loaded, no address to fetch anything from.
-  const task = lib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, enableXfa: false, maxImageSize: LIMITS.imagePixels, verbosity: 0 });
+  const task = lib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, enableXfa: false, maxImageSize: LIMITS.imagePixels, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, verbosity: 0 });
   try {
     let doc: PdfDoc;
     try { doc = await task.promise; } catch (e) { throw new Refused((e as { name?: string } | null)?.name === "PasswordException" ? "locked" : "broken"); }
     if (doc.numPages > LIMITS.pages) throw new Refused("too_many_pages");
     let scan: Awaited<ReturnType<typeof scanPdfText>>, rows: string[], seller = "";
+    const under: string[] = [], onTop: string[] = [];
     try {
       scan = await scanPdfText({ getResolvedPDFJS: async () => lib, extractText: plainText } as unknown as PdfLib, doc);
       ({ rows, seller } = await rowsOf(doc, scan.hidden));
+      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p); under.push(...await coveredText(page, lib.OPS)); onTop.push(...await notesOn(page)); }
     } catch { throw new Refused("broken"); }
     if (scan.text.length > LIMITS.chars * 2) throw new Refused("too_much_text");
     const squeeze = (s: string) => s.replace(/\s+/g, "");
@@ -63,8 +71,13 @@ async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
     // product's own walk left without it, in the file's order.
     const left = squeeze(rows.join("\n"));
     const lines = tidy(scan.hidden.some((h) => squeeze(h.text).length > 3 && left.includes(squeeze(h.text)) && !squeeze(scan.text).includes(squeeze(h.text))) ? scan.text.split("\n") : rows);
+    // Notes and filled fields stand on the paper as their own lines, below the page's text: they are read like it.
+    const notes: Marked[] = [];
+    if (onTop.length) lines.push("");
+    for (const text of onTop.slice(0, 40)) { notes.push({ line: text ? lines.length : -1, text: text.replace(/\s+/g, " ") }); if (text) lines.push(...tidy(text.split(/[\r\n]+/))); }
     if (squeeze(lines.join("")).length < 20) throw new Refused("scan");
-    return { kind: "pdf", lines, facts: factsOf(lines, scan.text, seller), hidden: scan.hidden, pages: doc.numPages, layered: scan.layered };
+    const covered = under.slice(0, 200).map((text) => ({ text, line: lines.findIndex((l) => squeeze(l).includes(squeeze(text))) }));
+    return { kind: "pdf", lines, facts: factsOf(lines, [scan.text, ...onTop].join("\n"), seller), hidden: scan.hidden, pages: doc.numPages, layered: scan.layered, covered, notes };
   } finally { await task.destroy().catch(() => {}); }
 }
 
@@ -86,14 +99,14 @@ async function rowsOf(doc: PdfDoc, hidden: readonly { page: number; text: string
       .map((i) => ({ s: i.str!, x: i.transform[4] ?? 0, y: i.transform[5] ?? 0, w: i.width, h: Math.abs(i.transform[3] ?? 0) || i.height || 10 }))
       .sort((a, b) => b.y - a.y || a.x - b.x);
     const rows: { y: number; h: number; items: typeof items }[] = [];
-    for (const it of items) {
-      const row = rows.at(-1);
+    for (const part of sideBySide(items)) for (const [k, it] of part.entries()) {
+      const row = k ? rows.at(-1) : undefined;
       if (row && Math.abs(row.y - it.y) <= Math.min(row.h, it.h) * 0.4) row.items.push(it);
       else rows.push({ y: it.y, h: it.h, items: [it] });
     }
     const cells: Cell[] = [];
     rows.forEach((row, k) => {
-      if (k && rows[k - 1]!.y - row.y > row.h * 2.2) out.push("");
+      if (k && Math.abs(rows[k - 1]!.y - row.y) > row.h * 2.2) out.push("");
       let line = "", end = 0;
       for (const it of row.items.sort((a, b) => a.x - b.x)) {
         const gap = it.x - end;
@@ -107,6 +120,34 @@ async function rowsOf(doc: PdfDoc, hidden: readonly { page: number; text: string
     if (p === 1) seller = sellerInColumn(cells);
   }
   return { rows: out, seller };
+}
+
+interface Placed { s: string; x: number; y: number; w: number; h: number }
+/** A page whose text stands in two blocks beside each other, each with lines at its own heights (an address strip beside the table): the blocks one after the other, so no line is made of two. A table's columns share their heights and stay rows. */
+function sideBySide<T extends Placed>(items: readonly T[]): T[][] {
+  if (items.length < 12 || items.length > 4000) return [[...items]];
+  let best: { from: number; to: number; x: number; score: number } | null = null;
+  for (const x of [...new Set(items.map((i) => Math.round(i.x)))].slice(0, 80)) {
+    let from = 0;
+    for (let k = 0; k <= items.length; k++) {
+      const it = items[k];
+      if (it && !(it.x < x - 2 && it.x + it.w > x - 6)) continue;
+      const band = items.slice(from, k), left = band.filter((i) => i.x < x - 2), right = band.filter((i) => i.x >= x - 2);
+      const heights = (a: readonly T[]) => a.filter((i, n) => !n || a[n - 1]!.y - i.y > i.h * 0.4);
+      const l = heights(left), r = heights(right);
+      if (l.length >= 6 && r.length >= 6) {
+        // Both ways: a column of amounts is short beside the text, and yet each of its lines stands beside one. Three such lines in a row are a table.
+        const beside = (a: readonly T[], b: readonly T[]) => a.map((i) => b.some((o) => Math.abs(o.y - i.y) < 0.7));
+        const a = beside(l, r), b = beside(r, l), share = (x: boolean[]) => x.filter(Boolean).length / x.length, level = Math.max(share(a), share(b)), score = band.length * (1 - level);
+        if ([a, b].some((x) => x.some((_, n) => x[n] && x[n + 1] && x[n + 2]))) { from = k + 1; continue; }
+        if (level < 0.4 && (!best || score > best.score)) best = { from, to: k, x, score };
+      }
+      from = k + 1;
+    }
+  }
+  if (!best) return [[...items]];
+  const { from, to, x } = best, band = items.slice(from, to);
+  return [items.slice(0, from), band.filter((i) => i.x < x - 2), band.filter((i) => i.x >= x - 2), items.slice(to)].filter((p) => p.length);
 }
 
 interface Cell { x: number; y: number; h: number; s: string }
@@ -124,13 +165,19 @@ function sellerInColumn(cells: readonly Cell[]): string {
 function readXml(bytes: Uint8Array): Paper {
   let r: PeppolResult;
   try { r = receiveStructured(bytes); } catch (e) { throw new Refused(e instanceof PeppolRefused ? "xml_refused" : "broken"); }
-  const inv = r.invoice, f = factsOf(r.text.split("\n"));
-  const lines = tidy(r.text.split("\n"));
+  const inv = r.invoice;
+  // What was paid before, on its own line above the total: without it the paper would not add up.
+  const paidBefore = /^-?\d/.test(inv.totals.prepaid) && Number(inv.totals.prepaid) ? `Paid before ${inv.currency} ${Number(inv.totals.prepaid).toFixed(2)}` : "";
+  const lines = tidy(r.text.split("\n").flatMap((l) => (paidBefore && l.startsWith("Total due ") ? [paidBefore, l] : [l]))), f = factsOf(lines);
   const at = (needle: string) => lines.findIndex((l) => l.replace(/\s/g, "").includes(needle.replace(/\s/g, "")));
+  // What stands in the payment field is the account to pay to, whatever it looks like; one without an IBAN's form is a country's own number.
+  const paid = [...new Set(inv.payments.map((p) => p.account.toUpperCase()).filter(Boolean))], ibans = paid.filter((a) => /^[A-Z]{2}\d{2}/.test(a));
+  const accounts: AccountOn[] = ibans.map((iban) => ({ iban: iban.slice(0, 40), ok: ibanValid(iban), line: at(iban), g: false, old: false }));
   // The file's own fields are exact: they win over what the words read as.
   return { kind: "xml", lines, hidden: [], pages: 1, layered: false, facts: {
     ...f, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: inv.issueDate, due: inv.dueDate, currency: inv.currency,
     subtotal: r.reading.subtotal, tax: r.reading.tax, total: r.reading.total, holder: inv.payments.find((p) => p.accountName)?.accountName ?? "",
+    accounts: [...accounts, ...f.accounts.filter((a) => !ibans.includes(a.iban))], domestic: f.domestic || paid.length > ibans.length,
     vat: inv.seller.vatId ? [{ ...vatId(inv.seller.vatId), line: at(inv.seller.vatId), customer: false }] : f.vat,
   } };
 }

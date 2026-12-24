@@ -1,0 +1,67 @@
+// The free invoice check: the labels suppliers print in other languages, as the product's parser knows them. A line that
+// starts with one ("Sous-total", "Rechnungs-Nr.", "Fecha de emisión") is read under the English word; the paper on the
+// page keeps the supplier's own. Pure, and only for reading: no line is changed in what the visitor sees.
+import { amountsOn, labelled } from "../ap/reading.js";
+
+const END = "(?![\\p{L}\\p{N}])";
+const start = (words: string) => new RegExp(`^\\s*(?:${words})${END}[\\s:#.]*`, "iu");
+const INVOICE_NO = start("num[ée]ro (?:de (?:la )?)?(?:facture|factura|fatura|fattura)|n[°ºo]\\.?\\s*(?:de |da )?(?:la )?(?:facture|factura|fatura|fattura)|nr\\.?\\s*(?:fattura|faktury)|numer faktury|(?:facture|factura|fatura|fattura|faktura)(?:\\s+vat)?\\s*(?:n[°ºor]*|num[ée]ro|numero)?[.°º]*|faktura-?\\s?(?:nummer|nr)\\.?|rechnungs?-?\\s?(?:nummer|nr)\\.?|beleg-?\\s?(?:nummer|nr)\\.?|(?:factuur|nota)-?\\s?(?:nummer|nr)\\.?|(?:tax )?invoice\\s*(?:no|number|nr|ref(?:erence)?|#)\\.?");
+const DUE = start("date due|payment due|(?:date )?d[ée]lai de paiement|data de vencimento|(?:date )?(?:d['’]\\s?)?[ée]ch[ée]ance|date limite(?: de paiement)?|[àa] payer (?:avant|pour) le|(?:fecha de )?vencimiento|(?:data (?:di )?)?scadenza|(?:data de )?vencimento|termin p[łl]atno[śs]ci|(?:betalings)?frist|forfalds?-?(?:dato)?|f[öo]rfallo-?dato?u?m?|f[äa]llig(?:keit(?:sdatum)?)?(?: am| bis)?|zahlbar bis(?: zum)?|zu zahlen bis|verval-?\\s?(?:datum)?|uiterste betaaldatum|te betalen (?:voor|vóór|uiterlijk)|betalen (?:voor|vóór)|(?:payment )?due(?: date| by)?|pay by");
+const DATE = start("date (?:de (?:la )?)?(?:facture|facturation)|date d['’]\\s?[ée]mission|date|fecha(?: de)?(?: la)?(?: factura| emisi[óo]n| expedici[óo]n)?|data(?: d[aei]l?l?a?)?(?: fattura| fatura| emiss[ãa]o| emissione| documento| wystawienia| emiss[ãa]o)?|fakturadat(?:o|um)|dato|rechnungsdatum|belegdatum|factuur-?\\s?datum|datum|invoice date|date of issue|issued?(?: on| date)?");
+const SUBTOTAL = start("(?:total|valor|montante) il[íi]quido|sous-?\\s?total(?: h\\.?t\\.?)?|(?:total|montant)\\s+(?:net\\s+)?h\\.?t\\.?(?:va)?\\.?|total (?:hors tva|sin iva|sem iva)|base (?:imponible|tribut[áa]vel|imposable)|(?:totale )?imponibile|subtotal|razem netto|suma netto|warto[śs][ćc] netto|bel[øo]b (?:ekskl|eks)\\.? moms|(?:i alt|total|subtotal|summa|sum|delsumma|delsum) (?:ekskl|eks|exkl|ex|excl)\\.? (?:moms|mva)|delsumm?a?|netto-?\\s?(?:betrag|summe|bedrag|totaal|belopp|bel[øo]p|bel[øo]b)?|summe netto|gesamt netto|zwischensumme|(?:totaal)?bedrag (?:excl|exclusief)\\.?(?: btw)?|(?:total|totaal|amount) (?:excl|exclusief|excluding|ex|before)\\.?(?: btw| vat)?|net (?:amount|total)");
+const TAX = start("(?:montant |total )?t\\.?v\\.?a\\.?|(?:cuota |totale |importo |total |valor )?i\\.?v\\.?a\\.?|(?:heraf |total |utg[åa]ende )?moms|mva|merverdiavgift|podatek(?: vat)?|kwota vat|imposta|(?:zzgl\\.?|zuz[üu]glich|\\+) (?:mwst|ust|umsatzsteuer)\\.?|mehrwertsteuer|umsatzsteuer|(?:totaal )?btw(?:-?bedrag)?|vat(?: amount)?");
+/** What is left to pay, after a deposit or on top of the total: it wins over a total. */
+const TO_PAY = start("net [àa] payer|(?:montant |total |reste |solde )?[àa] payer|total a pagar|(?:resto |saldo |importe |valor |queda |falta )?(?:por|a) pagar|(?:totale |netto |saldo |resta )?da pagare|netto a pagare|(?:kwota |razem |pozosta[łl]o )?do zap[łl]aty|(?:i alt |bel[øo]b |rest )?(?:at|[åa]) betale|(?:summa |kvar )?att betala|(?:nog |totaal|bedrag|restant |restbedrag )?\\s?te (?:betalen|voldoen)(?: bedrag)?|restbedrag|(?:nog )?openstaand bedrag|verschuldigd bedrag|(?:noch |rest )?zu (?:zahlen|[üu]berweisen)(?:der betrag)?|(?:rest|zahl)betrag|noch offen|offener betrag|(?:left|remaining|balance|amount|total|still) (?:to pay|payable|due)|balance|outstanding(?: amount| balance)?");
+const TOTAL_DUE = start("(?:montant )?total ttc|total (?:tvac|factura|fatura|do documento|documento|con iva|com iva)|importe total|totale(?: documento| fattura)?|razem(?: brutto)?|warto[śs][ćc] brutto|(?:i alt|total|summa|sum) (?:inkl|incl)\\.? (?:moms|mva)|bel[øo]b i alt|(?:factuur|eind)-?totaal|(?:totaal)?bedrag (?:incl|inclusief)\\.?(?: btw)?|rechnungs(?:betrag|summe)|gesamt(?:betrag|summe)?(?: brutto)?|brutto(?:betrag|summe)?|end(?:betrag|summe)|(?:total|totaal|amount) (?:incl|including|inclusief|with)\\.?(?: btw| vat)?");
+
+const MONTHS = [["janvier", "enero", "gennaio", "janeiro", "stycznia", "januari", "januar"], ["février", "fevrier", "febrero", "febbraio", "fevereiro", "lutego", "februari", "februar"], ["mars", "marzo", "março", "marca", "marts", "maart"], ["avril", "abril", "aprile", "kwietnia", "april"], ["mai", "mayo", "maggio", "maio", "maja", "maj", "mei"], ["juin", "junio", "giugno", "junho", "czerwca", "juni"],
+  ["juillet", "julio", "luglio", "julho", "lipca", "juli"], ["août", "aout", "agosto", "sierpnia", "augusti", "august", "augustus"], ["septembre", "septiembre", "settembre", "setembro", "września", "september"], ["octobre", "octubre", "ottobre", "outubro", "października", "oktober"], ["novembre", "noviembre", "novembro", "listopada", "november"], ["décembre", "decembre", "diciembre", "dicembre", "dezembro", "grudnia", "desember", "december", "dezember"]];
+const MONTH = new Map(MONTHS.flatMap((names, i) => names.map((n) => [n, i + 1] as const)));
+const WORDY = /(?<!\d)(\d{1,2})(?:er|[.º°])?\s+(?:de\s+)?([\p{L}]{3,12})\.?\s+(?:de\s+)?(\d{4})(?!\d)/gu;
+/** Dates in words, or with the year first or in two digits, as day-month-year in figures. */
+export const plainDates = (l: string): string => l.replace(WORDY, (all, d: string, m: string, y: string) => { const n = MONTH.get(m.toLowerCase()); return n ? `${d}-${n}-${y}` : all; })
+  .replace(/(?<!\d)(20\d{2})[./](\d{1,2})[./](\d{1,2})(?!\d)/g, "$3-$2-$1").replace(/(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{2})(?![\d./-]*\d)/g, "$1-$3-20$4");
+
+/** Tax printed as part of the total, not on top of it. */
+export const INCLUDED = /^\s*(?:waarvan|inbegrepen|inclusief|incl\.?|darin(?: enthalten(?:e)?)?|enthaltene?|inkl\.?|dont|di cui|w tym|heraf|varav|herav|of which|includes?|including|included|incluye|inclu[íi]d[oa])\b[^\d]{0,30}(?:btw|vat|mwst|ust|tva|iva|moms|mva)/i;
+
+/** One line under the label the parser knows. */
+export function plainLabel(written: string): string {
+  // A round amount with a dash for its cents ("€ 7,-") as the parser reads it.
+  const l = written.replace(/(\d)([.,])(?:-{1,2})(?![\d\p{L}])/gu, "$1$200");
+  const amount = amountsOn(l).length > 0;
+  if (amount) {
+    if (INCLUDED.test(l)) return `VAT ${l.replace(/\p{L}/gu, " ")}`;
+    // "21% btw", "zzgl. 19% MwSt.": the word first, then the rate.
+    const rate = /^\s*(?:zzgl\.?|zuz[üu]glich|plus|add|\+)?\s*(\d{1,2}(?:[.,]\d+)?\s?%)\s+(?:btw|b\.t\.w\.|vat|mwst\.?|ust\.?|umsatzsteuer|t\.?v\.?a\.?|i\.?v\.?a\.?|moms|mva)(?![\p{L}])\.?/iu.exec(l);
+    if (rate) return `VAT ${rate[1]} ${l.slice(rate[0].length)}`;
+    for (const [re, word] of [[SUBTOTAL, "Subtotal"], [TO_PAY, "Balance due"], [TOTAL_DUE, "Total"], [TAX, "VAT"]] as const) { const m = re.exec(l); if (m) return `${word}: ${l.slice(m[0].length).replace(/^\(?(?:excl|incl|ex|exkl|inkl)[\p{L}.]*\s*(?:btw|vat|mwst|ust|tva|iva|moms)\.?\)?\s*:?/iu, "")}`; }
+    return l;
+  }
+  if (!/\d/.test(l)) return l;
+  const dated = plainDates(l);
+  for (const [re, word] of [[DUE, "Due date"], [DATE, "Invoice date"]] as const) { const m = re.exec(dated); if (m && /^[^\d]{0,12}\d{1,4}[-./ ]/.test(dated.slice(m[0].length))) return `${word}: ${dated.slice(m[0].length)}`; }
+  const no = INVOICE_NO.exec(l);
+  if (no && /^[A-Z]{0,6}[\p{L}\d/.-]*\d/iu.test(l.slice(no[0].length)) && !/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(l.slice(no[0].length))) return `Invoice number: ${l.slice(no[0].length)}`;
+  return dated;
+}
+
+/** The cells of a line: two spaces, or a dash, a dot or a bar between spaces, end one. */
+export const cellsOf = (l: string): string[] => l.trim().split(/ {2,}| [-\u2013\u00b7|] /).map((c) => c.trim());
+/** The lines with every row of amounts under a row of labels ("Subtotaal  Btw 21%  Totaal", then three amounts) as labelled lines of its own, each with the line it came from. */
+export function amountRows(lines: readonly string[]): { text: string; line: number }[] {
+  const out: { text: string; line: number }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const heads = lines[i]!.trim().split(/ {2,}/), values = (lines[i + 1] ?? "").trim().split(/ {2,}/), known = (h: string) => { const k = labelled(plainLabel(`${h}  1,00`).trim())?.kind; return k ?? null; };
+    if (heads.length > 1 && heads.length === values.length && values.every((v) => v.length < 24 && amountsOn(plainLabel(v)).length === 1) && heads.some((h) => known(h) === "total")) { heads.forEach((h, k) => out.push({ text: `${h}  ${values[k]!}`, line: i + 1 })); i++; }
+    else out.push({ text: lines[i]!, line: i });
+  }
+  return out;
+}
+
+/** What a label alone in a table's heading is. */
+export function headOf(cell: string): "Invoice number" | "Invoice date" | "Due date" | "" {
+  const whole = (re: RegExp) => re.exec(cell)?.[0].length === cell.length;
+  return whole(DUE) ? "Due date" : whole(DATE) ? "Invoice date" : whole(INVOICE_NO) ? "Invoice number" : "";
+}
+export const kindOf = (l: string) => labelled(l.trim());

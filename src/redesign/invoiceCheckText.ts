@@ -1,13 +1,14 @@
 // The words of the free invoice check's two pages (/nl/factuur-check and /check, src/redesign/invoiceCheckPage.ts), each a true
 // sentence about what the check does. The findings' own words are in src/check/findingWords.ts.
 import { LIMITS, type Refusal } from "../check/read.js";
+import { DIGIT_COUNTRIES } from "../check/ids.js";
 import { NOTHING, type Lang } from "../check/words.js";
 import type { TYPED } from "../check/typed.js";
 
 type Field = (typeof TYPED)[number];
 export interface CheckText {
   title: string; description: string; h1: string; lead: string; photos: string; legal: string; pick: string; type: string; drop: string; example: string; exampleMark: string; privacy: string; ready: string; noScript: string; busy: string;
-  first: (n: number) => string; also: string; nothing: string; nothingFirst: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
+  first: (n: number) => string; also: string; nothing: string; nothingFirst: string; little: string; littleTyped: string; littleToo: string; older: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
   form: { h: string; p: string; go: string; labels: Record<Field, string>; hints: Partial<Record<Field, string>>; wrong: string };
   refusals: Record<Refusal | "no_worker", string>;
   call: { h: string; p: string; print: string; rows: string[]; prefilled: Record<"supplier" | "no" | "total" | "iban", string>; rule: string };
@@ -25,6 +26,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     privacy: "Je factuur blijft op je eigen apparaat. Deze pagina stuurt hem nergens heen.", ready: "Alles is geladen. Je kunt nu zelfs je internet uitzetten en dan pas je factuur kiezen.",
     noScript: "Zonder JavaScript kan deze pagina je factuur niet lezen. Het terugbelformulier hieronder kun je wel afdrukken.", busy: "We lezen je factuur",
     first: (n) => `${n} ${n === 1 ? "ding" : "dingen"} om naar te kijken. Bel de leverancier voor je betaalt.`, also: "Ook goed om te weten", nothing: NOTHING.nl, nothingFirst: "We vonden niets waar je voor moet stoppen. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
+    little: "We konden dit niet als factuur lezen, dus we keken bijna niets na.", littleTyped: "Je vulde weinig in, dus we keken weinig na.", littleToo: "We konden maar een klein deel van deze factuur lezen. De rest keken we niet na.", older: "De eerdere factuur konden we er niet naast leggen. Wat hieronder staat gaat alleen over de eerste.",
     layered: "Deze PDF is een scan met tekst eronder. Wij lazen die tekst. Vergelijk hem met wat je ziet.",
     read: "Dit lazen we", none: "niet gevonden", fix: "Verbeter wat niet klopt", compare: "Leg er een eerdere factuur naast", compareWhy: "Kies een factuur van dezelfde leverancier die je al betaald hebt. We vergelijken het rekeningnummer, het factuurnummer en het bedrag.",
     again: "Kijk een andere factuur na", print: "Druk dit af", checkedOn: "Nagekeken op", lineOf: "Op de factuur:", skipped: "regels overgeslagen", hiddenLines: "Je factuur",
@@ -44,6 +46,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       too_much_text: "Hier staat veel meer tekst in dan op een factuur. Bewaar alleen de factuur zelf als PDF en probeer die.",
       xml_refused: "Dit bestand is geen e-factuur die we kunnen lezen. We lezen UBL (Peppol) en KSeF. Heb je er een PDF van, probeer die dan.",
       too_slow: "Dit duurde te lang, dus we zijn gestopt. Typ de gegevens over, dan kijken we daar naar.",
+      no_reader: "Ons deel dat PDF's leest is niet geladen. Dat ligt niet aan je bestand. Probeer het nog een keer, of typ de gegevens over.",
       no_worker: "Je browser laat deze controle niet toe. Probeer het in een andere browser, of gebruik het terugbelformulier hieronder.",
     },
     call: { h: "Bel terug, en schrijf op wie je sprak", p: "Dit is de controle die telt. Bel een nummer dat je al had: uit je eigen administratie, een oud contract of een eerdere factuur.", print: "Druk het formulier af",
@@ -53,6 +56,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "Een gehackte mailbox. Dan komt een perfecte kopie van het echte adres, met alleen een ander rekeningnummer. Daar is op papier niets aan te zien.",
       "Van wie de rekening echt is. Dat weet alleen de bank. Lees daarom de naamcontrole bij het betalen.",
       "Of een nummer bij dit bedrijf hoort. We kijken alleen of het nummer goed is opgebouwd en vragen het bij geen register na.",
+      "Tekst in een plaatje. Staat het rekeningnummer in een logo of een foto, dan lezen we het niet.",
       "Of je dit hebt besteld, gekregen of al betaald." ] },
     how: { h: "Zo werkt deze controle", p: [
       "De factuurcontrole van Purser is gratis en werkt zonder account. Je kiest een PDF of een e-factuur (UBL), of je typt de gegevens over. Je browser leest het bestand zelf en controleert het met vaste regels, zonder AI-model.",
@@ -60,9 +64,9 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "De controle zegt nooit dat een factuur echt is. Ze laat zien waar je naar moet kijken. Terugbellen op een nummer dat je al had blijft nodig." ],
       listHead: "Dit kijken we na", list: [
         "Rekeningnummer: kloppen de controlecijfers, uit welk land komt het, staat er meer dan één op, en op wiens naam.",
-        "Btw-nummer en KvK-nummer: is de vorm goed. Bij Nederlandse, Belgische en Duitse btw-nummers ook de cijfers.",
+        `Btw-nummer en KvK-nummer: is de vorm goed. Bij btw-nummers uit ${DIGIT_COUNTRIES.length} landen, waaronder Nederland, België en Duitsland, ook de cijfers.`,
         "Bedragen: zijn de regels, het subtotaal en de btw samen het totaal.", "Datums: ligt de vervaldatum na de factuurdatum, en is hij al voorbij.",
-        "Tekst: verborgen tekst in de PDF, een nieuw rekeningnummer, haast, of een vraag om niet te bellen.",
+        "Tekst: verborgen tekst in de PDF, een plaatje of notitie over de tekst, een nieuw rekeningnummer, haast, of een vraag om niet te bellen.",
         "Soort: is het wel een factuur, of een aanbod, een herinnering of een creditnota.",
         "Met een eerdere factuur ernaast: is de rekening veranderd, en is dit dezelfde factuur nog een keer." ] },
     paid: { h: "Al betaald, en nu twijfel je?", p: "Bel meteen je bank, op het nummer op je bankpas of in je bankapp. Hoe eerder je belt, hoe meer kans dat het geld nog tegen te houden is. Bewaar de factuur en de e-mail.", report: "Meld het bij de Fraudehelpdesk" },
@@ -85,6 +89,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     privacy: "Your invoice stays on your own device. This page sends it nowhere.", ready: "Everything is loaded. You can even switch off your internet now and only then choose your invoice.",
     noScript: "Without JavaScript this page cannot read your invoice. You can still print the call-back form below.", busy: "Reading your invoice",
     first: (n) => `${n} ${n === 1 ? "thing" : "things"} to look at. Call the supplier before you pay.`, also: "Also good to know", nothing: NOTHING.en, nothingFirst: "We found nothing to stop for. That does not prove it is real. Call the supplier on a number you already had.",
+    little: "We could not read this as an invoice, so we checked almost nothing.", littleTyped: "You filled in little, so we checked little.", littleToo: "We could read only a small part of this invoice. We did not check the rest.", older: "We could not lay the earlier invoice beside it. What stands below is about the first one only.",
     layered: "This PDF is a scan with text underneath. We read that text. Compare it with what you see.",
     read: "This is what we read", none: "not found", fix: "Correct what is wrong", compare: "Lay an earlier invoice beside it", compareWhy: "Choose an invoice from the same supplier that you already paid. We compare the account number, the invoice number and the amount.",
     again: "Check another invoice", print: "Print this", checkedOn: "Checked on", lineOf: "On the invoice:", skipped: "lines left out", hiddenLines: "Your invoice",
@@ -104,6 +109,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       too_much_text: "This holds far more text than an invoice does. Save only the invoice itself as a PDF and try that.",
       xml_refused: "This file is not an e-invoice we can read. We read UBL (Peppol) and KSeF. If you have it as a PDF, try that.",
       too_slow: "This took too long, so we stopped. Type the details and we look at those.",
+      no_reader: "Our part that reads PDFs did not load. That is not your file's fault. Try again, or type the details.",
       no_worker: "Your browser does not allow this check. Try another browser, or use the call-back form below.",
     },
     call: { h: "Call back, and write down who you spoke to", p: "This is the check that counts. Call a number you already had: from your own books, an old contract or an earlier invoice.", print: "Print the form",
@@ -113,6 +119,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "A hacked mailbox. Then a perfect copy comes from the real address, with only another account number. Nothing on paper shows it.",
       "Whose account it really is. Only the bank knows. So read your bank's name check when you pay.",
       "Whether a number belongs to this company. We only look whether the number is built right and ask no register.",
+      "Text inside a picture. If the account number is in a logo or a photo, we do not read it.",
       "Whether you ordered this, received it or already paid it." ] },
     how: { h: "How this check works", p: [
       "Purser's invoice check is free and works without an account. You choose a PDF or an e-invoice (UBL), or type the details. Your browser reads the file itself and checks it with fixed rules, without an AI model.",
@@ -120,9 +127,9 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "The check never says that an invoice is real. It shows what to look at. Calling back on a number you already had stays necessary." ],
       listHead: "What we look at", list: [
         "Account number: do its check digits fit, which country is it from, is there more than one, and in whose name.",
-        "VAT number and Dutch KvK number: is the form right. For Dutch, Belgian and German VAT numbers the digits too.",
+        `VAT number and Dutch KvK number: is the form right. For VAT numbers from ${DIGIT_COUNTRIES.length} countries, the Netherlands, Belgium and Germany among them, the digits too.`,
         "Amounts: do the lines, the subtotal and the VAT make the total.", "Dates: is the due date after the invoice date, and has it passed.",
-        "Text: hidden text in the PDF, a new account number, pressure, or a request not to call.",
+        "Text: hidden text in the PDF, a picture or note over the text, a new account number, pressure, or a request not to call.",
         "Kind: is it an invoice at all, or an offer, a reminder or a credit note.",
         "With an earlier invoice beside it: did the account change, and is this the same invoice again." ] },
     paid: { h: "Already paid, and now in doubt?", p: "Call your bank at once, on the number on your bank card or in your bank's app. The sooner you call, the better the chance the money can still be stopped. Keep the invoice and the e-mail.", report: "In the Netherlands, report it to the Fraudehelpdesk" },

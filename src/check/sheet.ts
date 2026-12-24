@@ -22,7 +22,7 @@ export function sheetRows(lines: readonly string[], facts: Pick<Facts, "total">,
     if (!l.trim()) return;
     if (i >= SHEET_ROWS && !near(i)) { skipped++; return; }
     if (skipped) { out.push({ left: [], right: "", kind: "gap", marks: [], skipped }); skipped = 0; }
-    let left = l.trim().slice(0, 400).split(/ {2,}/), right = "";
+    let left = l.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 400).split(/ {2,}/), right = "";
     if (left.length > 1 && AMOUNT.test(left.at(-1)!) && /[.,€$£]/.test(left.at(-1)!)) right = left.pop()!;
     else if (left.length === 1) { const m = TAIL.exec(left[0]!); if (m) { left = [m[1]!]; right = m[2]!; } }
     out.push({ left, right, kind: i === first ? "name" : i === totalAt ? "total" : "", marks: marks.get(i) ?? [] });

@@ -1,7 +1,9 @@
 // The free invoice check's worker as one file for the browser, built from src/check/worker.ts when the site's pages are
 // built (src/relay/assets.ts) or when a local server is first asked for it. Not committed: it holds the product's own
 // checks, and a copy in the repository would be old the day one of them changes.
+import { createHash } from "node:crypto";
 import { buildSync } from "esbuild";
+import { CHECK_WORKER_PATH } from "./bundlePaths.js";
 
 let built: string | null = null;
 export function checkWorkerSource(): string {
@@ -12,3 +14,7 @@ export function checkWorkerSource(): string {
     alias: { zod: "./src/check/noSchemas.ts" },
   }).outputFiles[0]!.text);
 }
+/** The first 12 hex digits of the SHA-256 of the worker's bytes (as src/ui/assetVersions.ts does for the other files). */
+export const checkWorkerVersion = (): string => createHash("sha256").update(checkWorkerSource()).digest("hex").slice(0, 12);
+/** A check page that asks for exactly this worker: a page and a worker of two builds never meet in a browser's cache. The address is in the page's data, not in its script, so the policy's hash stays. */
+export const withCheckWorker = (html: string): string => html.replace(`"worker":"${CHECK_WORKER_PATH}"`, () => `"worker":"${CHECK_WORKER_PATH}?v=${checkWorkerVersion()}"`);

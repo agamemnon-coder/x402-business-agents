@@ -439,7 +439,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // worker's own policy lets it load pdf.js from this site (passed on from Purser Cloud, ./tryEngine.ts) and reach nothing else.
   if (pages.check && path === CHECK_PATHS.nl) return page(pages.check.nl.page, pages.check.nl.csp);
   if (pages.check && path === CHECK_PATHS.en) return page(pages.check.en.page, pages.check.en.csp);
-  if (pages.check && path === CHECK_WORKER_PATH) return new Response(pages.check.worker, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "content-security-policy": checkWorkerCsp(url.origin) } });
+  if (pages.check && path === CHECK_WORKER_PATH) return new Response(pages.check.worker, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": cacheFor(path) === IMMUTABLE_CACHE ? IMMUTABLE_CACHE : "no-cache", "content-security-policy": checkWorkerCsp(url.origin) } });
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.

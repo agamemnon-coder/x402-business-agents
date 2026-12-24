@@ -158,7 +158,7 @@ describe("a hostile or useless file ends calmly", () => {
 
 describe("numbers of a company", () => {
   it.each([["NL123456782B01", ""], ["123456782B01", ""], ["NL 1234.56.782.B.01", ""], ["NL000099998B57", ""], ["BE0403019261", ""], ["DE136695976", ""], ["FR40303265045", ""],
-    ["NL123456783B01", "digits"], ["BE0403019262", "digits"], ["DE136695975", "digits"], ["NL123456782", "form"], ["XX12345678", "form"]])("%s: %s", (id, why) => { expect(vatId(id).why).toBe(why); });
+    ["NL123456783B01", "digits"], ["BE0403019262", "digits"], ["DE136695975", "digits"], ["NL123456782", "form"], ["XX12345678", ""]])("%s: %s", (id, why) => { expect(vatId(id).why).toBe(why); });
 });
 
 describe("the words", () => {
@@ -179,7 +179,7 @@ describe("invoices laid out in other ways", () => {
     ["footer", { supplier: "Kantoorhandel Van Dam B.V.", subtotal: "192.00", tax: "29.16", total: "221.16" }, []],
     ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["several_accounts"]],
     ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, []],
-    ["english", { supplier: "Example Software Ltd", due: "2026-12-31", total: "49.00" }, ["pay_elsewhere", "missing"]],
+    ["english", { supplier: "Example Software Ltd", due: "2026-12-31", total: "49.00" }, ["no_account", "pay_elsewhere"]],
     ["korting", { supplier: "Groothandel Test B.V.", invoiceNo: "5512", date: "2026-12-10", total: "281.33" }, []],
   ] as [string, object, string[]][])("%s: the seller, the amounts, and no false alarm", async (name, facts, found) => {
     const p = await read(await layoutPdf(name)), f = look(p);

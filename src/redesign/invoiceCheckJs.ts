@@ -2,20 +2,19 @@
 // worker (src/check/worker.ts) and writes the answer into the page. Every word goes in as text (textContent), never as
 // markup; the page's policy allows no connection. The worker is stopped when a file takes too long and started again.
 import { LIMITS } from "../check/read.js";
-import { CHECK_WORKER_PATH } from "../check/bundlePaths.js";
 
 export const CHECK_MS = 12_000;
 
 export const INVOICE_CHECK_JS = `(function () {
   var T = JSON.parse(document.getElementById('run-data').textContent), $ = function (id) { return document.getElementById(id); };
   var root = $('ic'), sheet = $('ic-sheet'), out = $('ic-out'), say = $('ic-say'), form = $('ic-form'), file = $('ic-file'), older = $('ic-older');
-  var example = sheet.cloneNode(true), worker = null, busy = 0, asked = 0, timer = 0, now = null, base = null;
+  var example = sheet.cloneNode(true), worker = null, busy = 0, asked = 0, timer = 0, now = null, base = null, beside = false;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function stop() { if (worker) worker.terminate(); worker = null; clearTimeout(timer); }
   function start() {
     if (worker) return worker;
-    worker = new Worker('${CHECK_WORKER_PATH}', { type: 'module', name: 'invoice-check' });
+    worker = new Worker(T.worker, { type: 'module', name: 'invoice-check' });
     worker.onmessage = function (e) {
       if (e.data.ready) { $('ic-ready').textContent = T.ready; return; }
       if (e.data.id !== busy) return;
@@ -33,16 +32,20 @@ export const INVOICE_CHECK_JS = `(function () {
   }
   function refuse(why) {
     root.removeAttribute('aria-busy');
-    say.textContent = T.refusals[why] || T.refusals.broken; say.className = 'ic-say on';
+    // Our own reader did not load: a fresh worker asks for it again.
+    if (why === 'no_reader') stop();
+    say.textContent = (now && beside ? T.older + ' ' : '') + (T.refusals[why] || T.refusals.broken); say.className = 'ic-say on';
     if (why !== 'no_worker' && !now) openForm();
     say.scrollIntoView({ block: 'center' });
   }
   function openForm() { form.hidden = false; $('ic-type').setAttribute('aria-expanded', 'true'); }
-  function take(f, beside) {
+  function take(f, older) {
     if (!f) return;
+    // Another invoice: what was found on the one before goes first, so its verdict and its fields never stand beside this one.
+    beside = !!older && !!now; if (!beside && now) clear();
     say.className = 'ic-say';
     if (f.size > ${LIMITS.bytes}) { refuse('too_large'); return; }
-    f.arrayBuffer().then(function (b) { ask(beside && now ? { bytes: b, current: now.paper } : { bytes: b }, [b]); }, function () { refuse('broken'); });
+    f.arrayBuffer().then(function (b) { ask(beside ? { bytes: b, current: now.paper } : { bytes: b }, [b]); }, function () { refuse('broken'); });
   }
   function rows(list) {
     var box = el('div', 'ic-rows');
@@ -66,12 +69,15 @@ export const INVOICE_CHECK_JS = `(function () {
   }
   function list(from, all, lines) { var o = el('ol', 'ic-list'); from.forEach(function (f) { o.appendChild(item(f, all.indexOf(f), lines)); }); return o; }
   function show(a) {
+    beside = false;
     now = a; if (a.paper.kind !== 'typed') base = a.paper; say.textContent = ''; say.className = 'ic-say'; form.hidden = true; $('ic-type').setAttribute('aria-expanded', 'false');
     var first = a.findings.filter(function (f) { return f.ask; }), also = a.findings.filter(function (f) { return !f.ask; }), lines = a.paper.lines;
     out.replaceChildren();
-    var h = el('h2', 'ic-h', first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : also.length ? T.nothingFirst : T.nothing);
+    var some = first.some(function (f) { return f.code !== 'no_account'; });
+    var h = el('h2', 'ic-h', a.little && !some ? (a.asked ? T.littleTyped : T.little) : first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : also.length ? T.nothingFirst : T.nothing);
     if (!first.length) h.className = 'ic-h ic-none';
     h.tabIndex = -1; $('ic-head').replaceChildren(h);
+    if (a.little && some && !a.asked) out.appendChild(el('p', 'ic-soft', T.littleToo));
     if (a.paper.layered) out.appendChild(el('p', 'ic-soft', T.layered));
     if (first.length) out.appendChild(list(first, a.findings, lines));
     if (also.length) { out.appendChild(el('h2', 'ic-h2', T.also)); out.appendChild(list(also, a.findings, lines)); }
@@ -90,10 +96,12 @@ export const INVOICE_CHECK_JS = `(function () {
     return v;
   }
   function again() {
+    clear(); $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
+  }
+  function clear() {
     now = base = null; form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
     sheet.replaceChildren.apply(sheet, Array.prototype.slice.call(example.cloneNode(true).childNodes)); sheet.classList.add('ex'); $('ic-cap').hidden = false;
     ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = ''; });
-    $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
   }
   function print(what) { document.body.setAttribute('data-print', what); window.print(); }
 
@@ -110,14 +118,15 @@ export const INVOICE_CHECK_JS = `(function () {
   form.addEventListener('submit', function (e) {
     e.preventDefault(); var f = {}; Array.prototype.forEach.call(form.elements, function (i) { if (i.name && i.value.trim()) f[i.name] = i.value; });
     if (!f.iban && !f.vat && !f.total) { $('ic-wrong').textContent = T.wrong; form.elements.iban.focus(); return; }
-    $('ic-wrong').textContent = ''; ask(now ? { fields: f, of: base || undefined } : { fields: f });
+    $('ic-wrong').textContent = ''; beside = false; ask(now ? { fields: f, of: base || undefined } : { fields: f });
   });
   var depth = 0;
   document.addEventListener('dragenter', function (e) { e.preventDefault(); depth++; root.classList.add('over'); });
   document.addEventListener('dragleave', function () { if (--depth <= 0) { depth = 0; root.classList.remove('over'); } });
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
   document.addEventListener('drop', function (e) { e.preventDefault(); depth = 0; root.classList.remove('over'); take(e.dataTransfer && e.dataTransfer.files[0]); });
+  // The warm-up has an id of its own: when it fails, a visitor who chose nothing hears nothing.
   // The rest of the check's own files, once the page stands still: from then on it works without a connection.
-  function warm() { if (navigator.connection && navigator.connection.saveData) return; try { start().postMessage({ id: 0, warm: true, lang: T.lang, today: '' }); } catch (x) { stop(); } }
+  function warm() { if (navigator.connection && navigator.connection.saveData) return; try { start().postMessage({ id: -1, warm: true, lang: T.lang, today: '' }); } catch (x) { stop(); } }
   window.addEventListener('load', function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1500); })(warm, { timeout: 4000 }); });
 })();`;
