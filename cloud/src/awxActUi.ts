@@ -127,14 +127,19 @@ async function awxSign(p){
   const allow=myAllow(eng,mine);
   await pqWraps();
   const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));
+  // What is on file for each supplier, read again (./everyone.ts signSay): a batch whose card was not drawn is not signed.
+  const moved=await BATCH_SAY.get(p).again();if(moved)throw new Error(moved);
   const c=await approvalCredential(p,allow,legged,pqExt());
   return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
 // What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds
 // for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when
-// this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed.
-function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null);
-  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
-    no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
+// this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the
+// supplier's account on file, and the button waits for it, as on the payment card.
+const BATCH_SAY=new WeakMap();
+function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p);let say=null;
+  if(!no&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
+  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
+    say,no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 // On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.

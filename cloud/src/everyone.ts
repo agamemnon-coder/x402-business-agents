@@ -19,7 +19,7 @@ export const EVERYONE_WORDS = {
     pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.",
     file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_wait: "Checking the account on file.", file_changed: "This press signed nothing. What is on file for this supplier's account has just changed. Read it again, and press again if you agree.", file_lost: "This press signed nothing. The number on file could not be read just now. Press again if you want to sign without it.", file_short: "On file: {account}",
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
-    batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
+    batch_one: "You sign 1 payment.", batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
     other_way: "No Face ID? Your device then asks for a fingerprint or its PIN. Another phone or a security key works too, once it holds your passkey.",
     easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
@@ -28,7 +28,7 @@ export const EVERYONE_WORDS = {
     pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.",
     file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_wait: "De bekende rekening wordt nagekeken.", file_changed: "Met deze druk is niets getekend. Wat er van de rekening van deze leverancier bekend is, is zojuist veranderd. Lees het opnieuw en druk opnieuw als je akkoord bent.", file_lost: "Met deze druk is niets getekend. Het bekende nummer kon nu niet worden gelezen. Druk opnieuw als je zonder dat nummer wilt tekenen.", file_short: "Bekend: {account}",
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
-    batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
+    batch_one: "Je tekent 1 betaling.", batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
     other_way: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
     easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}", acts: "Wat je kunt doen",
@@ -79,7 +79,7 @@ function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(
     return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,raw:acct,account:typeof acct==='string'?sayAccount(acct,lang):null}},none=()=>{const s=sayw(lang,'file_error');return {see:s,say:s}},fileOf=(p,i)=>!p.account?null:x.file?sayFile(p.raw,x.file[i],lang):none();
   if(t.kind==='payment_batch'){const ls=(Array.isArray(t.lines)?t.lines:[]).map((l)=>of(l&&l.terms)),sums=Object.keys(t.totals||{}).sort().map((c)=>sayAmount(c,t.totals[c],lang));
     if(!ls.length||ls.some((l)=>!l.amount||!l.payee)||!sums.length||sums.some((s)=>!s))return [];
-    put('batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
+    put(ls.length===1?'batch_one':'batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
     ls.forEach((l,i)=>{const s=sayw(lang,'line',{i:i+1,amount:l.amount,payee:l.payee});const f=fileOf(l,i);out.push({see:s+(l.account?' '+l.account.see:'')+(f?' '+f.see:''),say:s+(l.account?' '+l.account.say:'')+(f?' '+f.say:'')})})}
   else{const p=of(t);if(!p.amount||!p.payee)return [];
     put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);const f=fileOf(p,0);if(f)out.push({see:f.see,say:f.say})}
@@ -150,7 +150,8 @@ function keepFocus(root){
 
 /**
  * The block at the button that signs: signSay(terms, button, more) puts the payment's sentences (SAY_JS) before it, for a
- * screen reader always, in sight in Easy reading and while they are read aloud. more: due, h (the heading's tag),
+ * screen reader always, in sight in Easy reading and while they are read aloud. more: due, id (when a page may
+ * have two), h (the heading's tag),
  * file (the account on file for each payment, src/engine/payeeOnFile.ts), slots (fileSlots: where it is shown beside the
  * payee), apart (the two buttons are not in the block but in box.tools, for the card's title line), again (reads {terms,
  * file} once more). terms: the terms, or a promise of {terms, file}: until it is in, or for 8 seconds, the button waits.
@@ -174,8 +175,8 @@ function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error'
   const eye=evEl('span','',x.short);eye.setAttribute('aria-hidden','true');s.dataset.state=x.state;s.replaceChildren(eye,evEl('span','vh',' '+x.say))}
 // The signed last four of each payment, as sayTerms reads them.
 const signedEnds=(t)=>(t.kind==='payment_batch'?(t.lines||[]).map((l)=>l&&l.terms):[t]).map((p)=>{const c=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:p;return c?c.account||c.iban_last4:null});
-function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id='sign-say';
-  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
+function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id=(more&&more.id)||'sign-say';
+  const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id=box.id+'-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
   const row=evEl('div','ev-row');row.append(read,easyBtn());if(more&&more.apart){row.append(why);box.tools=row}box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,...(box.tools?[]:[row,why]));let lines=[];
   let shown=null,last=null;const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=shown=file||null;last=tm;lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};

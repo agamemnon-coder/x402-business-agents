@@ -209,7 +209,7 @@ function statementLine(db: DB, amount: string): void {
 // --- The pages, by their own script over the plainest of documents --------------------------------------------------------
 class Node { kids: (Node | string)[] = []; dataset: T = {}; hidden = false; id = ""; onclick: unknown = null; constructor(readonly tag: string, readonly cls = "") {}
   append(...k: (Node | string)[]) { this.kids.push(...k); } setAttribute() { /* not read here */ } get classList() { return { add: () => undefined }; }
-  replaceChildren(...k: (Node | string)[]) { this.kids = k; } get childNodes() { return this.kids; }
+  replaceChildren(...k: (Node | string)[]) { this.kids = k; } querySelectorAll(q: string): Node[] { return this.all(q.slice(1)); } get childNodes() { return this.kids; }
   get text(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.text)).join(" "); }
   all(cls: string): Node[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [...(k.cls.split(" ").includes(cls) ? [k] : []), ...k.all(cls)])); } }
 const el = (tag: string, cls?: string, kids?: unknown) => { const e = new Node(tag, cls ?? ""); for (const k of [kids].flat(9)) if (k !== null && k !== undefined && k !== false) e.append(k as Node); return e; };
@@ -243,7 +243,7 @@ describe("the message to Slack or Teams", () => {
 
 describe("what stands above the button", () => {
   it("Pay all ready and Pay selected: the whole card, then the button; no button when it cannot be signed or a copy is held", () => {
-    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s) }));
+    const above = (p: ProposalView, o: object) => el("div", "", runInNewContext(`${KEY_STEP_JS};${AWX_JS};batchAbove(p,o)`, { ...dom, NL: false, L: { lang: "en" }, ME: null, S: {}, p, o, pmw: (k: string) => k, aiLine: (s: string) => el("p", "ai", s), signSay: () => el("div", "say"), signTerms: () => undefined, fileSlots: () => [] }));
     const sign = el("button", "sign", "Sign"), p = view(twenty), n = above(p, { sign, wait: el("p", "wait", "waits") });
     complete(n, p.batch_card!);
     expect(n.text.indexOf("Sign")).toBeGreaterThan(n.text.indexOf("Supplier 20 B.V."));
