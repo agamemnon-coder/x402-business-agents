@@ -297,8 +297,6 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/pilot/closing": "getPilotClosing",
   "POST /v1/pilot/next": "askAfterPilot",
   "POST /v1/pilot/answers": "answerAfterPilot",
-  "GET /v1/admin/pilot/ends": "listPilotEnds",
-  "POST /v1/admin/tenants/{id}/pilot/next/{request}/done": "closePilotRequest",
   "GET /v1/pilot/deletion/{receipt}": "getPilotDeletionReceipt",
   "GET /v1/pilot/program": "getPilotProgram",
   "POST /v1/pilot/program/start": "startPilotProgram",
