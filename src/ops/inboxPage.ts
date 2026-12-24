@@ -18,6 +18,7 @@
 //   - leave the tab open: it looks again every minute while visible, shows the count of new ones in the tab's title and,
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { esc, header, icon, page } from "../redesign/ui.js";
 import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
 import { COMPANIES_CSS, COMPANIES_HTML, COMPANIES_JS } from "./inboxCompanies.js";
@@ -449,5 +450,5 @@ export function inboxPage(): string {
   });
   const site = header(null);
   if (!html.includes(site)) throw new Error("the site's header changed: /inbox puts its own in its place");
-  return html.replace(site, () => TOP).replace("<head>", '<head><meta name="robots" content="noindex, nofollow">').replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html.replace(site, () => TOP).replace("<head>", '<head><meta name="robots" content="noindex, nofollow">'));
 }

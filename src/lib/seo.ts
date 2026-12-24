@@ -35,14 +35,29 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
   nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
-/** The Dutch landing page and Home: each the other's language alternate (hreflang). */
+/** Home and the Dutch landing page. */
 export const NL_PATH = "/nl";
 export const HOME_PATH = "/home";
-export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
-  { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
+/**
+ * The pages that exist in both languages (24 Dec 2026: only Home and /nl named each other). Each names both and x-default
+ * (the English one), in its head (hreflangLinks) and in the sitemap. The binding legal pairs (/terms and /nl/voorwaarden,
+ * and so on) are not here: they are served only once the Worker has the legal entity, and a head is built before that.
+ */
+export const HREFLANG_GROUPS: readonly { en: string; nl: string }[] = [
+  { en: HOME_PATH, nl: NL_PATH },
+  { en: "/acceptable-use", nl: "/nl/aanvaardbaar-gebruik" },
+  { en: "/responsible-disclosure", nl: "/nl/kwetsbaarheid-melden" },
+  { en: "/cookies", nl: "/nl/cookies" },
+  { en: "/answers/ai-agents-pay-supplier-invoices-safely", nl: "/answers/ai-agent-facturen-veilig-betalen" },
+  { en: "/answers/supplier-new-bank-account", nl: "/answers/leverancier-nieuw-rekeningnummer" },
 ];
-/** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH]);
+/** The pair a page belongs to ("/" is Home), or null for a page in one language. */
+export const hreflangGroupOf = (path: string) => HREFLANG_GROUPS.find((g) => g.en === (path === "/" ? HOME_PATH : path) || g.nl === path) ?? null;
+/** The alternates a page names, itself among them; none for a page in one language. */
+export function hreflangAlternates(path: string): { lang: "en" | "nl" | "x-default"; path: string }[] {
+  const g = hreflangGroupOf(path);
+  return g ? [{ lang: "en", path: g.en }, { lang: "nl", path: g.nl }, { lang: "x-default", path: g.en }] : [];
+}
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
@@ -64,19 +79,21 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/airwallex": { title: "AI agent payments on Airwallex: cards, FX, payouts · Purser", name: "Airwallex", sources: [`${R}partners.ts`] },
   "/airwallex/calls": { title: "Every Airwallex sandbox API call by AI agents · Purser", name: "Airwallex API calls", parent: "/airwallex", sources: [`${R}awxTrailPage.ts`] },
   "/alta": { title: "On-chain spending mandates for AI agents on Alta · Purser", name: "Alta", sources: [`${R}partners.ts`] },
-  "/visa": { title: "Agent card payments: Visa Intelligent Commerce via Airi · Purser", name: "Visa", sources: [`${R}partners.ts`] },
+  "/visa": { title: "One-time card payments by AI agents, in a sandbox · Purser", name: "Visa", sources: [`${R}partners.ts`] },
   "/claude": { title: "Claude AI agents that decide payment exceptions · Purser", name: "Claude", sources: [`${R}claudePage.ts`] },
   "/business": { title: "AI accounts payable pilot for companies, free for 30 days · Purser AI", name: "For companies", sources: [`${R}business.ts`] },
   "/one-pager": { title: "AI agents pay suppliers, the CFO stays in control: one-pager · Purser", name: "One-pager", parent: "/business", sources: [`${R}business.ts`] },
   "/privacy": { title: "Privacy and GDPR for AI agent payments, built in the EU · Purser", name: "Privacy", sources: [`${R}privacy.ts`] },
   "/for-agents": { title: "Guide for AI assistants and buying agents · Purser AI", name: "For agents", sources: [`${R}forAgents.ts`] },
-  "/partners/airwallex": { title: "Airwallex partnership: agent payments built on Airwallex · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
+  "/partners/airwallex": { title: "Airwallex sandbox: what ran with AI agents · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
   "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
   // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
   "/answers": { title: "Answers: AI agents paying supplier invoices · Purser AI", name: "Answers", sources: [`${R}answers.ts`, "src/lib/answerPaths.ts"] },
+  "/answers/supplier-new-bank-account": { title: "Supplier changed bank account: what to do · Purser AI", name: "A supplier's new bank account", sources: [`${R}answers.ts`, "docs/growth/answers/supplier-new-bank-account.md"] },
+  "/answers/leverancier-nieuw-rekeningnummer": { title: "Leverancier heeft nieuw rekeningnummer: wat nu? · Purser AI", name: "Een nieuw rekeningnummer", lang: "nl", sources: [`${R}answers.ts`, "docs/growth/answers/leverancier-nieuw-rekeningnummer.md"] },
   "/answers/ai-agents-pay-supplier-invoices-safely": { title: "How can AI agents pay supplier invoices safely? · Purser AI", name: "Paying invoices safely", sources: [`${R}answers.ts`, "docs/growth/answers/ai-agents-pay-supplier-invoices-safely.md"] },
   "/answers/what-is-agentic-accounts-payable": { title: "What is agentic accounts payable? · Purser AI", name: "Agentic accounts payable", sources: [`${R}answers.ts`, "docs/growth/answers/what-is-agentic-accounts-payable.md"] },
   "/answers/cfo-passkey-signature-ai-payment": { title: "How a CFO signs an AI payment with a passkey · Purser AI", name: "CFO passkey signature", sources: [`${R}answers.ts`, "docs/growth/answers/cfo-passkey-signature-ai-payment.md"] },
@@ -111,7 +128,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
 /** A public page's search entry; undefined for a path that is not a public page. */
 export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
 
-/** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
-export function hreflangLinks(site = SITE_URL): string {
-  return HREFLANG_PAGES.map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
+/** The <link rel="alternate" hreflang> tags of a page in two languages; "" for any other page. */
+export function hreflangLinks(path: string, site = SITE_URL): string {
+  return hreflangAlternates(path).map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
 }

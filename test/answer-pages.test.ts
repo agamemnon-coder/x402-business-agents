@@ -11,15 +11,22 @@ import { ANSWERS, ANSWERS_DIR, ANSWER_PATHS, answerDoc, answerPage, answerPath, 
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 
 const BASE = "https://purseragent.com";
+/** The pages of others an answer may link: each read on the day the answer says. A new source is a line here. */
+const OUTSIDE = [
+  "https://www.kvk.nl/veilig-zakendoen/controleer-je-rekening-trap-niet-in-factuurfraude/",
+  "https://www.commerzbank.de/hilfe/sicherheit-onlinebanking/payment-diversion/",
+  "https://www.ecb.europa.eu/paym/retail/instant_payments/html/instant_payments_regulation.en.html",
+  "https://www.ecb.europa.eu/press/pr/date/2025/html/ecb.pr251215~e133d9d683.en.html",
+];
 const pages = buildPages() as unknown as Pages;
 const get = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages);
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const md = (slug: string) => readFileSync(answerDoc(slug), "utf8");
 
 describe("the answer pages", () => {
-  it("are six answers, one Dutch, each a file in docs/growth/answers/", () => {
-    expect(ANSWERS).toHaveLength(6);
-    expect(ANSWERS.filter((a) => a.lang === "nl").map((a) => a.slug)).toEqual(["ai-agent-facturen-veilig-betalen"]);
+  it("are eight answers, two Dutch, each a file in docs/growth/answers/", () => {
+    expect(ANSWERS).toHaveLength(8);
+    expect(ANSWERS.filter((a) => a.lang === "nl").map((a) => a.slug)).toEqual(["leverancier-nieuw-rekeningnummer", "ai-agent-facturen-veilig-betalen"]);
     for (const a of ANSWERS) expect(existsSync(`${ANSWERS_DIR}/${a.slug}.md`), a.slug).toBe(true);
     expect(ANSWER_PATHS).toEqual(["/answers", ...ANSWERS.map((a) => `/answers/${a.slug}`)]);
   });
@@ -73,7 +80,33 @@ describe("the answer pages", () => {
     expect(await get("/answers")!.text()).toContain('hreflang="nl"');
   });
 
-  it("link only to files in this repository, to the answer pages, or to this site's own pages", async () => {
+  it("say the day the words last changed, on the page and to a search engine (Article, WebPage), never another day", async () => {
+    for (const a of ANSWERS) {
+      const m = parseAnswer(md(a.slug)), h = await get(answerPath(a.slug))!.text();
+      const day = new Intl.DateTimeFormat(a.lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(m.updated));
+      expect(text(h), a.slug).toContain(a.lang === "nl" ? `Alleen testgeld · Bijgewerkt ${day}` : `Test money only · Updated ${day}`);
+      const nodes = [...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((x) => { const j = JSON.parse(x[1]!) as Record<string, unknown>; return (Array.isArray(j) ? j : (j["@graph"] as unknown[]) ?? [j]) as Record<string, unknown>[]; });
+      const art = nodes.filter((n) => n["@type"] === "Article"), wp = nodes.find((n) => n["@type"] === "WebPage")!;
+      expect(art, a.slug).toHaveLength(1);
+      expect(art[0], a.slug).toMatchObject({ headline: m.question, inLanguage: a.lang, datePublished: m.published, dateModified: m.updated, author: { "@id": `${BASE}/#organization` }, publisher: { "@id": `${BASE}/#organization` } });
+      expect(wp.dateModified, a.slug).toBe(m.updated);
+      expect(nodes.some((n) => n["@type"] === "FAQPage"), a.slug).toBe(false); // one question, one written answer: not a list of questions
+    }
+  });
+
+  it("the two pages on a changed bank account have the same five steps, and date every fact from outside", () => {
+    for (const [slug, head, day] of [["supplier-new-bank-account", "\n## The facts, with their source\n", "24 December 2026"], ["leverancier-nieuw-rekeningnummer", "\n## De feiten", "24 december 2026"]] as const) {
+      const m = md(slug), facts = m.slice(m.indexOf(head) + 4).split("\n## ")[0]!.split(/\n(?=- )/).slice(1).map((f) => f.replace(/\s+/g, " "));
+      expect(m.match(/^\d\. \*\*/gm), slug).toHaveLength(5);
+      expect(facts.length, slug).toBeGreaterThanOrEqual(4);
+      for (const f of facts) expect({ slug, f, dated: new RegExp(`(read|gelezen)( op)? ${day}`).test(f) }).toEqual({ slug, f, dated: true });
+      for (const f of facts) expect({ slug, f, source: /same page|dezelfde pagina/.test(f) || OUTSIDE.some((u) => f.includes(u)) }).toEqual({ slug, f, source: true });
+    }
+    // Nothing the sources do not carry: the rule on a bank's refund duty (EUR-Lex did not answer that day) is not claimed.
+    for (const slug of ["supplier-new-bank-account", "leverancier-nieuw-rekeningnummer"]) expect(md(slug)).not.toMatch(/guarantee|garandeer|certified|quantum|\bpartner/i);
+  });
+
+  it("link only to files in this repository, to the answer pages, to this site's own pages, or to the sources listed here", async () => {
     const own = new Set(INDEXABLE_PATHS.map((p) => `${BASE}${p}`).concat([`${BASE}/auth.md`, `${BASE}/try`])); // /try: 302 to the live demo on Home (21 Dec 2026)
     for (const a of ANSWERS) {
       const html = await get(answerPath(a.slug))!.text();
@@ -83,7 +116,7 @@ describe("the answer pages", () => {
       for (const h of hrefs) {
         if (h.startsWith(REPO_BLOB)) expect(existsSync(h.slice(REPO_BLOB.length).split("#")[0]!), `${a.slug}: ${h}`).toBe(true);
         else if (h.startsWith("/answers/")) expect(ANSWER_PATHS, `${a.slug}: ${h}`).toContain(h);
-        else expect(own.has(h.split("#")[0]!), `${a.slug}: ${h}`).toBe(true);
+        else if (!OUTSIDE.includes(h)) expect(own.has(h.split("#")[0]!), `${a.slug}: ${h}`).toBe(true);
       }
     }
   });
@@ -107,7 +140,16 @@ describe("the answer pages", () => {
     expect(() => answerPage(ANSWERS[0]!.slug, read)).toThrow(/front matter says something-else/);
   });
 
-  it("answer 404 (no page) for a slug the build does not carry", () => {
-    for (const p of ["/answers/nope", "/answers/", "/answers/AI-AGENT-SPENDING-LIMITS"]) expect(get(p), p).toBeNull();
+  it("refuses a file without its two days, with a day that is none, updated before it was published, or with a description a search result cuts", () => {
+    const good = md(ANSWERS[0]!.slug), m = parseAnswer(good);
+    for (const bad of [good.replace(/^published:.*\n/m, ""), good.replace(/^updated:.*\n/m, ""), good.replace(/^updated:.*$/m, "updated: 24 December 2026"), good.replace(/^updated:.*$/m, "updated: 2026-13-45")]) expect(() => parseAnswer(bad)).toThrow(/YYYY-MM-DD/);
+    expect(() => parseAnswer(good.replace(/^updated:.*$/m, "updated: 2026-01-01"))).toThrow(/before it was published/);
+    expect(() => parseAnswer(good.replace(/^description:.*$/m, `description: ${"x".repeat(166)}`))).toThrow(/165/);
+    expect(m.description.length).toBeLessThanOrEqual(165);
+  });
+
+  it("answer 404 (no page) for a slug the build does not carry; a trailing slash goes to the one address", () => {
+    expect(get("/answers/")!.status).toBe(301); expect(get("/answers/")!.headers.get("location")).toBe("/answers");
+    for (const p of ["/answers/nope", "/answers/AI-AGENT-SPENDING-LIMITS"]) expect(get(p), p).toBeNull();
   });
 });

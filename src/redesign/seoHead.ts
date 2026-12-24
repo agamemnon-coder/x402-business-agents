@@ -4,7 +4,7 @@
 //
 //   <title>         the category first, the brand last (src/lib/seo.ts SEO_PAGES)
 //   canonical       <link rel="canonical"> and og:url, the page's one address (also sent as a Link header by the Worker)
-//   hreflang        Home and /nl name each other, and x-default
+//   hreflang        a page in English and Dutch names both, and x-default (src/lib/seo.ts HREFLANG_GROUPS)
 //   Markdown        <link rel="alternate" type="text/markdown"> to the page's Markdown (src/lib/htmlMarkdown.ts)
 //   JSON-LD         one block: the Organization ("Purser", also "Purser AI" and "Purser Agent"), the WebSite, the
 //                   SoftwareApplication (FinanceApplication), the page itself and its BreadcrumbList, joined by @id;
@@ -15,7 +15,7 @@
 // customer; the pages' own nodes carry what their records back.
 
 import { canonicalUrl } from "../lib/siteIndex.js";
-import { BRAND, BRAND_ALIASES, BRAND_DISAMBIGUATION, HOME_PATH, HREFLANG_PATHS, hreflangLinks, seoPage } from "../lib/seo.js";
+import { BRAND, BRAND_ALIASES, BRAND_DISAMBIGUATION, HOME_PATH, hreflangLinks, seoPage } from "../lib/seo.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { markdownPath } from "../lib/acceptMarkdown.js";
 import { contactPoints } from "./agentDiscovery.js";
@@ -62,8 +62,8 @@ const merged = (base: Node, own: Node[]) => own.reduce<Node>((acc, n) => ({ ...O
 export function seoGraph(path: string, own: Node[], o: { title: string; description: string; lang: string }, site = SITE_URL): Node[] {
   const url = canonicalUrl(path), id = ids(site);
   const of = (t: string) => own.filter((n) => typeOf(n) === t);
-  const crumb = breadcrumbNode(path, site);
-  const webPage: Node = { "@context": CTX, "@type": "WebPage", "@id": `${url}#webpage`, url, name: o.title, description: o.description, inLanguage: o.lang,
+  const crumb = breadcrumbNode(path, site), changed = of("WebPage")[0]?.dateModified; // only a page that names the day its own words changed (the answers)
+  const webPage: Node = { "@context": CTX, "@type": "WebPage", "@id": `${url}#webpage`, url, name: o.title, description: o.description, inLanguage: o.lang, ...(changed ? { dateModified: changed } : {}),
     isPartOf: { "@id": id.website }, about: { "@id": id.software }, publisher: { "@id": id.org }, ...(crumb ? { breadcrumb: { "@id": crumb["@id"] } } : {}) };
   const rest = own.filter((n) => !["Organization", "WebSite", "SoftwareApplication", "WebPage", "BreadcrumbList"].includes(String(typeOf(n))))
     .map((n) => ({ "@context": CTX, ...n, ...(typeOf(n) === "FAQPage" ? { "@id": n["@id"] ?? `${url}#faq`, url, inLanguage: n.inLanguage ?? o.lang } : {}) }));
@@ -92,8 +92,9 @@ export function withSeo(html: string, path: string, site = SITE_URL): string {
   const ogUrl = `<meta property="og:url" content="${esc(url)}">`;
   if (/<meta property="og:url" content="[^"]*">/.test(head)) head = head.replace(/<meta property="og:url" content="[^"]*">/, () => ogUrl);
   else if (/<meta property="og:description" content="[^"]*">/.test(head)) head = head.replace(/(<meta property="og:description" content="[^"]*">)/, (d) => `${d}\n${ogUrl}`);
-  // hreflang: Home and /nl name each other (and x-default, Home).
-  if (HREFLANG_PATHS.has(path) && !/hreflang=/.test(head)) head = head.replace(canon, () => `${canon}\n${hreflangLinks(site)}`);
+  // hreflang: a page in two languages names both, and x-default (the English one).
+  const alts = hreflangLinks(path, site);
+  if (alts && !/hreflang=/.test(head)) head = head.replace(canon, () => `${canon}\n${alts}`);
   // The page's Markdown, for an agent (the Worker also answers the page's own address with it to Accept: text/markdown).
   if (!/type="text\/markdown"/.test(head)) head = head.replace(canon, () => `${canon}\n<link rel="alternate" type="text/markdown" href="${esc(`${site}${markdownPath(path)}`)}" title="This page in Markdown">`);
   // JSON-LD: the page's own nodes into the one graph.

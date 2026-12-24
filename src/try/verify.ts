@@ -6,6 +6,7 @@
 // which a browser never sends to a server), and its CSP allows no connection at all (connect-src 'none'). A toggle
 // changes one field of the receipt's terms in the page, to watch the same signature fail.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
 import { RECEIPT_FORMAT, RECEIPT_MEANS, RECEIPT_TRY_WORLD } from "./receipt.js";
@@ -305,5 +306,5 @@ export function tryVerifyPage(): string {
     source: "Source: src/try/verify.ts (the checks of src/try/receipt.ts, in the browser).",
     real: ["Real: the checks run in your browser with WebCrypto, on the receipt you pick; nothing is sent to any server. A test world's receipt: nothing real moved."],
   });
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }

@@ -1,7 +1,9 @@
 ---
 slug: ai-agents-pay-supplier-invoices-safely
 lang: en
-description: How AI agents can pay supplier invoices without being able to move money on their own: code checks every proposal, the CFO signs the exact terms above a limit, and the payment runs only on those terms. With Purser's code and records.
+published: 2026-12-21
+updated: 2026-12-21
+description: Let agents propose, let code check, and let the CFO sign the exact terms above a limit. How that works, with code and test records.
 ---
 
 # How can AI agents pay supplier invoices safely?

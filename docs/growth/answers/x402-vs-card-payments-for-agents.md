@@ -1,7 +1,9 @@
 ---
 slug: x402-vs-card-payments-for-agents
 lang: en
-description: x402 or a company card for an AI agent's purchases? What each is good for, how each can be limited, and how Purser uses both under one set of limits. Test money only, with run records.
+published: 2026-12-21
+updated: 2026-12-21
+description: x402 or a card for an AI agent's purchases? What each is good for, how each is limited, and how one set of limits covers both. Test money only.
 ---
 
 # x402 vs card payments for AI agents: which should an agent use?

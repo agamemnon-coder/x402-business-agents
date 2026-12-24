@@ -6,6 +6,8 @@ export const ANSWERS_PATH = "/answers";
 
 /** The answer pages, in the order /answers lists them: each one's slug (its file and its address) and language. */
 export const ANSWERS: readonly { slug: string; lang: "en" | "nl" }[] = [
+  { slug: "supplier-new-bank-account", lang: "en" },
+  { slug: "leverancier-nieuw-rekeningnummer", lang: "nl" },
   { slug: "ai-agents-pay-supplier-invoices-safely", lang: "en" },
   { slug: "what-is-agentic-accounts-payable", lang: "en" },
   { slug: "cfo-passkey-signature-ai-payment", lang: "en" },

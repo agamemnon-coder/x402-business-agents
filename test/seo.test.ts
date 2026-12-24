@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, AI_CRAWLERS, canonicalUrl } from "../src/lib/siteIndex.js";
 import { SITEMAP_LASTMOD } from "../src/lib/sitemapLastmod.gen.js";
-import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, HREFLANG_PATHS, NL_PATH, SEO_PAGES } from "../src/lib/seo.js";
+import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, HREFLANG_GROUPS, NL_PATH, hreflangGroupOf, SEO_PAGES } from "../src/lib/seo.js";
 import { INDEXNOW_ENDPOINT, INDEXNOW_KEY_DIR, INDEXNOW_KEY_SHAPE, indexNowMeaning, indexNowRequest, readIndexNowKey, submitIndexNow } from "../src/lib/indexNow.js";
 import { withSeo } from "../src/redesign/seoHead.js";
 import { AWARDS, AWARDS_RECORD } from "../src/redesign/awards.js";
@@ -129,10 +129,10 @@ describe("every public page's head", () => {
   });
 });
 
-describe("Home and /nl: language alternates", () => {
+describe("pages in two languages: alternates", () => {
   it("each names en, nl and x-default, and the pairs are reciprocal", async () => {
     const alts = new Map<string, Map<string, string>>();
-    for (const path of HREFLANG_PATHS) {
+    for (const path of HREFLANG_GROUPS.flatMap((g) => [g.en, g.nl])) {
       const h = await html(path);
       alts.set(canonicalUrl(path), new Map([...headOf(h).matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1]!, m[2]!])));
     }
@@ -145,7 +145,7 @@ describe("Home and /nl: language alternates", () => {
     expect(alts.get(`${SITE_URL}/home`)!.get("nl")).toBe(`${SITE_URL}${NL_PATH}`);
     expect(alts.get(`${SITE_URL}${NL_PATH}`)!.get("en")).toBe(`${SITE_URL}/home`);
     // No other page carries hreflang (a one-sided alternate is an error to a search engine).
-    for (const path of INDEXABLE_PATHS.filter((p) => !HREFLANG_PATHS.has(p))) expect({ path, hreflang: /hreflang=/.test(headOf(await html(path))) }).toEqual({ path, hreflang: false });
+    for (const path of INDEXABLE_PATHS.filter((p) => p !== "/" && !hreflangGroupOf(p))) expect({ path, hreflang: /hreflang=/.test(headOf(await html(path))) }).toEqual({ path, hreflang: false });
   });
 
   it("/nl is Dutch: lang=\"nl\", its FAQ on the page and in its FAQPage, the awards from the record, test money said", async () => {
@@ -154,8 +154,9 @@ describe("Home and /nl: language alternates", () => {
     const faq = one(ldOf(h), "FAQPage");
     expect((faq.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(NL_FAQ.map(([q]) => q));
     for (const [q] of NL_FAQ) expect(h).toContain(`<h3>${q}</h3>`);
-    // (The site writes the first "Alta" of a page as "Alta (formerly Metal)", src/ui/formerly.ts.)
-    for (const a of AWARDS.awards) expect(h.replace("Alta (formerly Metal)", "Alta")).toContain(a);
+    // (The page's own words say "voorheen Metal" once, so src/ui/formerly.ts adds nothing: never the English words here.)
+    for (const a of AWARDS.awards) expect(h).toContain(a);
+    expect(h).toContain("voorheen Metal"); expect(h).not.toContain("formerly Metal");
     expect(h).toContain("Alleen testgeld");
     expect(h).toContain("niet de scheepsofficier");
   });
@@ -180,7 +181,7 @@ describe("/sitemap.xml and /robots.txt", () => {
       const entry = new RegExp(`<url><loc>${u}</loc>[\\s\\S]*?</url>`).exec(SITEMAP_XML)![0];
       for (const [lang, to] of [["en", "/home"], ["nl", NL_PATH], ["x-default", "/home"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
     }
-    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(6);
+    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(HREFLANG_GROUPS.length * 2 * 3);
   });
 
   it("keeps the AI crawlers welcome, and /nl and the IndexNow key file are not disallowed", () => {

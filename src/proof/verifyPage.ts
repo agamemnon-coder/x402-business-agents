@@ -7,6 +7,7 @@
 // of this origin). Where the worker cannot start, that half is shown NOT CHECKED, never a pass; npm run verify-bundle
 // checks it.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { webMcpJs } from "../redesign/webMcp.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
@@ -211,11 +212,11 @@ export function verifyBundlePage(samples: ProofSamples): string {
 <p class="small muted"><a href="/try/full">${icon("arrow-right", 16)}Make a payment in the live demo, then save its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
-    title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger, and the post-quantum signature when there is one. No server call.",
+    title: "Verify a payment", description: "Drop a payment's proof file and your browser checks the CFO's passkey signature, the exact terms and the ledger. Nothing is sent to a server.",
     tab: "proof", css: CSS, body, js: JS, stage: false, workers: [PQ_WORKER_PATH],
     data: { icons: iconSet(["circle-check", "octagon-x", "check", "triangle-alert"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
     source: "Source: src/proof/verifyPage.ts (the checks of src/proof/bundle.ts, in the browser).",
     real: ["Real: the checks run in your browser with WebCrypto, on the file you give; nothing is sent to any server. A test company: test money only."],
   });
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }

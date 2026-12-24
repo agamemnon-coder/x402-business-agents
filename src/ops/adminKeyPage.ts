@@ -10,6 +10,7 @@
 // key, scopes, last day: no secret) to paste into the Worker secret ADMIN_KEYS in the Cloudflare dashboard; and the
 // dashboard's steps. test/admin-key-page.test.ts runs the page's own function text and checks a key it makes signs in.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { ADMIN_KEY_MAX_DAYS, ADMIN_SCOPES, adminKeyEntry, adminKeyOf, type AdminScope } from "../../cloud/src/adminKeys.js";
 import { esc, icon, page } from "../redesign/ui.js";
 import { KIT_CSS, heroHtml } from "../redesign/siteKit.js";
@@ -206,5 +207,5 @@ ${heroHtml({ h1: "Admin key.", lead: "Made in this browser. Nothing is sent.", a
     source: "Source: src/ops/adminKeyPage.ts (the key and its entry by cloud/src/adminKeys.ts adminKeyOf, the code of npm run cloud:admin-key).",
     real: ["Real: the key is made in your browser with WebCrypto; nothing is sent to any server."],
   });
-  return html.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(html);
 }

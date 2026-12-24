@@ -21,6 +21,7 @@
 // One inline script and one inline style, hashed into the CSP like the other public pages; everything it shows from the
 // server goes in as text, never as markup.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
 import { designPartnerHtml, SIGN_PARTNER_HREF, FILM_URL } from "../config/brand.js";
@@ -1789,7 +1790,7 @@ ${scr(7, `  <h2 tabindex="-1" id="d-head">${esc(W.done.head)}</h2>
   if (foot < 0 || a < 0 || b < 0) throw new Error("/try/sign: the footer's What's real? was not found");
   const one = html.slice(0, a) + html.slice(b + "</details>".length);
   // Relative links and assets made absolute: the page answers one level down, at /try/sign.
-  return one.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  return absoluteLinks(one);
 }
 
 /** The diagram lights the part each screen is about: 1 Purser's limit and the signature it asks for; 2 and 3 the

@@ -1,7 +1,9 @@
 ---
 slug: ai-agent-facturen-veilig-betalen
 lang: nl
-description: Hoe laat je een AI-agent veilig leveranciersfacturen betalen? De agent leest en stelt voor, code controleert, boven de limiet tekent de CFO de exacte voorwaarden met een passkey. Met de code en de vastgelegde uitkomsten van Purser.
+published: 2026-12-21
+updated: 2026-12-21
+description: Laat de agent lezen en voorstellen, laat code controleren, en laat de CFO boven de limiet tekenen met een passkey. Met code en testverslagen.
 ---
 
 # Hoe laat je een AI-agent veilig facturen betalen?
