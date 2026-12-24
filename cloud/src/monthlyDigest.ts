@@ -252,11 +252,14 @@ async function waitingNow(sql: Sql, id: string, now: Date): Promise<{ n: number;
   return { n: rows.length, practice: all.length - rows.length, day: localDay(now.toISOString()), total, names: rows.sort((a, b) => (one ? (Number(b.total) || 0) - (Number(a.total) || 0) : 0) || older(a.received_at, b.received_at)).map((r) => r.vendor) };
 }
 
+const ofBank = (rows: DigestHeld[]) => ({ n: rows.length, total: sumOrNone(rows) });
 /** Their sum per currency; none at all when one of them does not read. */
 const sumOrNone = (rows: DigestHeld[]) => (rows.some((x) => !READS.test(x.amount)) ? {} : sumAmounts(rows));
+/** Paid by the own bank in a month before the report's: its statement came later, and the earlier mail could not say it. */
+const late = (d: MonthlyDigest) => d.bank.filter((x) => x.bank_day !== undefined && x.bank_day.slice(0, 7) < d.month);
 /** The month's mail (./keepsMail.ts): counts, and what was paid per currency once it is opened. */
 const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>> | undefined) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && (x.signed_by || x.how)).length, unsigned: d.paid.filter((x) => !x.how && !x.signed_by).length,
-  held: d.held.length, released: d.released, turned_down: d.turned_down, still: d.still, bank: { n: d.bank.length, total: sumOrNone(d.bank) }, sent: d.sent, way: d.way, failed: { n: d.failed.length, total: sumOrNone(d.failed) }, checked: d.checked, unread: d.paid.filter((x) => d.unread.includes(x.invoice)).map((x) => x.payee), cut: d.capped.invoices || d.capped.exports,
+  held: d.held.length, released: d.released, turned_down: d.turned_down, still: d.still, bank: ofBank(d.bank.filter((x) => !late(d).includes(x))), bank_late: ofBank(late(d)), sent: d.sent, way: d.way, failed: { n: d.failed.length, total: sumOrNone(d.failed) }, checked: d.checked, unread: d.paid.filter((x) => d.unread.includes(x.invoice)).map((x) => x.payee), cut: d.capped.invoices || d.capped.exports,
   practice: { paid: d.practice.paid.length, held: d.practice.still, failed: d.practice.failed.length, waiting: waiting?.practice ?? 0 }, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, ...(waiting ? { waiting } : {}), test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
 
 async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date): Promise<number> {

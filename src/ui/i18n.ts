@@ -4175,7 +4175,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.rec.mo.practice": "Oefenfacturen, niet in de cijfers hierboven",
   "cs.rec.mo.still": "Tegengehouden toen dit verslag werd gemaakt, sinds wanneer dan ook: {n}.",
   "cs.rec.mo.bank": "Betaald door je eigen bank",
-  "cs.rec.mo.sent": "In een bestand voor je bank, en nog niet bevestigd toen dit verslag werd gemaakt: {n}.",
+  "cs.rec.mo.sent": "In een bestand voor je bank, en niet bevestigd toen dit verslag werd gemaakt: {n}.",
   "cs.rec.mo.way": "Besloten, en onderweg toen dit verslag werd gemaakt: {n}.",
   "cs.rec.mo.checked": "Gecontroleerd en niet betaald, omdat een pilot alleen testrekeningen betaalt: {n}.",
   "cs.rec.mo.unread": "bedrag niet leesbaar, niet in het totaal",

@@ -200,6 +200,10 @@ describe("the monthly report and its mail", () => {
     const nov = await digest(t), dec = await digest(t, "2026-12"), ids = (l: { invoice: string }[]) => l.map((x) => x.invoice).sort();
     expect([ids(nov.bank), ids(nov.failed)]).toEqual([["AP-R-2"], []]); expect([ids(dec.bank), ids(dec.failed)]).toEqual([["AP-R-1", "AP-R-4"], ["AP-R-3"]]);
     expect(dec.bank.find((x) => x.invoice === "AP-R-1")).toMatchObject({ at: DEC, bank_day: "2026-11-30" }); expect(nov.bank[0]).not.toHaveProperty("bank_day");
+    // Each in one line of one mail: the one the statement brought late is not in the month's own count.
+    const first = await mailOf(t), second = await mailOf(t, new Date("2027-01-02T03:00:00Z"));
+    expect(first).toContain("Paid by your own bank: 1 · €100.00"); expect(first).not.toContain("for an earlier month");
+    expect(second).toContain("Paid by your own bank: 1 · €100.00\nRead from your bank later, for an earlier month: 1 · €100.00");
   });
   it("a month that is kept is not read again", async () => {
     const t = await firm([bill("1", "alone")]), sql = c.env.sql; await mailOf(t); const n = mails.length; let reads = 0;
