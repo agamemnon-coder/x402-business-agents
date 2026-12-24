@@ -39,6 +39,8 @@ export const NL_FAQ: readonly (readonly [string, string])[] = [
 const CSS = `${KIT_CSS}
 main.sk.pr-nl { padding-bottom: 72px; }
 .nl-sec { margin-top: 56px; }
+/* A long Dutch word breaks on a narrow phone; it does not widen the page. */
+.nl-sec h2 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .pr-nl > .wrap > .nl-sec:first-child { margin-top: 8px; }
 .nl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .nl-steps > li { padding: 20px 22px; border-radius: 18px; }

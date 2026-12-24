@@ -509,7 +509,7 @@ export function webPageLd(o: { title: string; description: string; url?: string 
   return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}),
     isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL },
     about: { "@type": "SoftwareApplication", name: "Purser", applicationCategory: "FinanceApplication", operatingSystem: "Web",
-      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Post-quantum signatures. Test money only.",
+      description: "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Beside the passkey, a second, post-quantum signature where the device can make one. Test money only.",
       url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"], subjectOf: [`${SITE_URL}/llms.txt`, `${SITE_URL}/for-agents`] },
     publisher: { "@type": "Organization", name: "Purser", url: SITE_URL, sameAs: ["https://github.com/agamemnon-coder/x402-business-agents"] } };
 }

@@ -75,6 +75,7 @@ h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.02em; }
 .btn.primary, .btn.accent { background: var(--btn-bg); color: var(--btn-ink); box-shadow: none; }
 .btn.sm { height: 46px; padding: 0 20px; font-size: 16px; }
 .btn:disabled { opacity: .55; cursor: default; }
+@media (forced-colors: active) { .btn { border: 1px solid ButtonText; } }
 :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--muted); border-radius: var(--r-sm); }
 .card { background: none; border: 1px solid var(--line); border-radius: var(--r); }
 .rows > .row { display: flex; align-items: center; gap: 20px; min-height: 76px; padding: 20px 0; }

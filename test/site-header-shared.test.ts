@@ -36,6 +36,7 @@ describe("the site's header, byte for byte as before", () => {
     // 22 Dec 2026: the stylesheet and the page anew: a darker --ok on white (AA) and the later edits of this same redesign; the footer of /business is the site's one footer, and the testnet note has its rule. Later that day the page again: the link preview's alt text says the new headline.
     // 22 Dec 2026, in the evening: the stylesheet and the page anew: one set of easings and lengths for all movement, and only transforms move.
     // 24 Dec 2026: header, menu, nav, stylesheet comment and page anew for the one button alone: "Try the demo", to /try/full.
+    // 24 Dec 2026 (the outside check): the stylesheet and the page anew: a button's edge in forced colours, and the structured data's words on the post-quantum signature.
     // 23 Dec 2026: the page anew: the tour's "Try it" leads to the full demo, that one address alone.
     expect(sha(page({ title: "T", description: "D", tab: "home", css: "", body: "<main></main>", source: "s" }).replace(MOTION_CSS, ""))).toBe(snap.pageSha256);
     // 22 Dec 2026 (Firefox in CI): the menu's scrolling box carries tabindex="-1", so Tab from the open menu lands on Home,

@@ -25,7 +25,7 @@ const CTX = "https://schema.org";
 type Node = Record<string, unknown>;
 
 /** What Purser is, in the words the site's JSON-LD has used since 12 Dec (src/redesign/ui.ts webPageLd). */
-export const SOFTWARE_DESCRIPTION = "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Post-quantum signatures. Test money only.";
+export const SOFTWARE_DESCRIPTION = "Agentic banking for a company's money out: AI agents propose payments within the CFO's limits; above a limit the CFO signs the exact terms with a passkey (Face ID). Agent passports, Know Your Agent and agent-to-agent (A2A) checks. Beside the passkey, a second, post-quantum signature where the device can make one. Test money only.";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const ids = (site: string) => ({ org: `${site}/#organization`, website: `${site}/#website`, software: `${site}/#software` });
