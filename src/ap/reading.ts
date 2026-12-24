@@ -100,13 +100,25 @@ export function realDate(s: string | null | undefined): s is string {
   return !!m && ymd(Number(m[1]), Number(m[2]), Number(m[3])) === s;
 }
 
+/** Days a two-digit year may lie before and after today: an invoice's dates are close by. */
+const SHORT_YEAR_DAYS = { past: 730, ahead: 365 };
+
 /** A written date as YYYY-MM-DD, or "": ISO, day-month-year with - . or /, or with the month in words. */
-export function readDate(text: string): string {
+export function readDate(text: string, now = new Date()): string {
   const s = text.trim().toLowerCase();
   let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
   m = /(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(s);
   if (m) return ymd(Number(m[3]), Number(m[2]), Number(m[1]));
+  // "03-12-26" (24 Dec 2026): the day first and a year close to today. "26-12-03" and "26-11-27" may start with the year:
+  // left for a person, because the duplicate checks measure from this date.
+  m = /(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{2})(?![\d]|[./-]\d)/.exec(s);
+  if (m) {
+    const near = (d: string) => { const days = (Date.parse(`${d}T00:00:00Z`) - now.getTime()) / 86_400_000; return days >= -SHORT_YEAR_DAYS.past && days <= SHORT_YEAR_DAYS.ahead; };
+    const day = Number(m[1]), month = Number(m[3]), last = Number(m[4]);
+    const read = ymd(2000 + last, month, day), other = m[2] === "-" ? ymd(2000 + day, month, last) : "";
+    return read && near(read) && !(other && other !== read && near(other)) ? read : "";
+  }
   m = /(\d{1,2})\.?\s+([a-zäéû]+)\.?\s+(\d{4})/.exec(s);
   if (m && MONTHS[m[2]!]) return ymd(Number(m[3]), MONTHS[m[2]!]!, Number(m[1]));
   m = /([a-zäéû]+)\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(s);
@@ -263,7 +275,7 @@ export type LineKind = "subtotal" | "tax" | "total";
 export interface Labelled { kind: LineKind; tier: number; amount: string; line: string; rest: string; amounts: Found[] }
 
 const NOT_LETTER = "(?![\\p{L}])";
-const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|totaal\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
+const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|(?:totaal|bedrag)\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
 const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
 /** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
 const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
@@ -625,7 +637,7 @@ export function parseApFallback(text: string): ApReading {
   // 22 Dec 2026 (the pilot walk): a credit note's own number, never the one of the invoice it credits (creditNo.ts).
   const credit = creditNumbers(text);
   const invoiceNo = credit ? credit.own :
-    firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuurnummer|factuurnr\.?|rechnungsnummer|rechnungs-?nr\.?|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
+    firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuur[\s-]*(?:nummer|nr\.?|no\.?)(?![a-z])|rechnungs?[\s-]*(?:nummer|nr\.?)(?![a-z])|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
     firstMatch(text, /^\s*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
