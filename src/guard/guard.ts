@@ -26,7 +26,7 @@ export interface GuardLogEntry {
   from?: "detector" | "triage" | "person" | "canary";
 }
 
-export interface ActionRecord { id: string; action: GuardAction; target: string; finding: string; status: "active" | "undone" | "done"; at: string; /** When a person undid it. */ undone_at?: string | null }
+export interface ActionRecord { id: string; action: GuardAction; target: string; finding: string; status: "active" | "undone" | "done" | /** A message no channel took: tried again after an hour. */ "failed"; at: string; /** When a person undid it. */ undone_at?: string | null }
 
 export interface GuardPort {
   /** This company's actions made, or undone by a person, since `since`, and those that stand (for the cap, so nothing is done twice, and so what a person undid is not done again). */
@@ -85,9 +85,9 @@ const PAUSE_WORDS: Readonly<Record<PauseOutcome, string>> = {
   seen: "this alarm was handled already",
   unavailable: "the alarm pause could not be reached: the emergency stop is proposed all the same",
 };
-/** Alerts and incidents are made again for the same finding after a day; a restriction stays until a person undoes it. */
+/** Alerts and incidents are made again for the same finding after a day, an alert that reached nobody after an hour; a restriction stays until a person undoes it. */
 const sameAs = (r: ActionRecord, a: PlannedAction, now: Date) =>
-  r.action === a.action && r.target === a.target && (TIGHTENING.has(a.action) && a.action !== "open_incident" ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now.getTime() - DAY);
+  r.action === a.action && r.target === a.target && (TIGHTENING.has(a.action) && a.action !== "open_incident" ? r.status === "active" : r.finding === a.finding && Date.parse(r.at) > now.getTime() - (r.status === "failed" ? HOUR : DAY));
 
 /** What the target of each restriction is on an event, to find the newest evidence about it. */
 const ABOUT: Partial<Record<GuardAction, (e: GuardEvent) => string | null>> = { freeze_payee: (e) => e.payee, hold_payment: (e) => e.proposal, pause_agent: (e) => e.agent };
