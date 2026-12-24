@@ -23,7 +23,7 @@ describe("the figures", () => {
   });
   it("alone saves all of it, a signature costs a minute, held and turned down save nothing, open is left out", () => {
     const s = savingsOf(told, [inv("1", "paid", { proposal: "P-1", decided: "alone" }), inv("2", "paid", { proposal: "P-2", decided: "signed" }), inv("3", "blocked", { code: "duplicate", total: "420.55" }), inv("4", "rejected"), inv("5", "ready"), inv("6", "waiting_cfo", { proposal: "P-6" }), inv("7", "paid", { proposal: "P-1", code: "possible_duplicate", level: "review", decided: "alone" })], null);
-    expect(s.seen).toEqual({ alone: 1, signed: 1, unsaid: 0, failed: 0, held: 3, open: 2, aside: 0, credits: 0, total: 7 });
+    expect(s.seen).toEqual({ alone: 1, signed: 1, unsaid: 0, failed: 0, held: 3, checked: 0, open: 2, aside: 0, credits: 0, total: 7 });
     expect(s.saved_minutes).toBe(30 + (30 - SIGN_MINUTES));
     expect(s.share).toBeCloseTo(59 / 150); expect(s.month).toEqual({ before_minutes: 1800, after_minutes: 1800 - 708, saved_minutes: 708 });
     expect(s.stopped).toEqual({ n: 1, cents: { EUR: 42_055 } });

@@ -13,7 +13,7 @@
 // before the mail is opened (PREVIEW letters); the only link is Purser's own page, behind the sign-in, and it approves
 // nothing; no picture, script or address of anybody else; a supplier's words are cleaned (./alertWords.ts) and escaped.
 import { dlpText } from "../../src/lib/dlp.js";
-import { plain } from "./alertWords.js";
+import { noLinks, plain } from "./alertWords.js";
 
 type Lang = "en" | "nl";
 /** What an inbox may show of a mail that is not opened, at most, in letters. */
@@ -23,7 +23,7 @@ export type KeepMailInput = { /** The portal's own address (or a page in it). No
   | { kind: "welcome"; ends: string; invoices: number }
   | { kind: "waits"; test_money: boolean; amount: string; currency: string; payee: string; invoice: string; /** The supplier's own number, when it is known. */ invoice_no?: string; due: string; why: string }
   | { kind: "stopped"; test_money: boolean; /** It asks for money on another account than the one on file. */ account_changed: boolean; amount: string; currency: string; payee: string; invoice: string; why: string }
-  | { kind: "monthly"; month: string; paid: number; signed: number; /** Paid, and nobody on record who decided. */ unsigned?: number; held: number; /** Sent, and then failed or came back. */ failed?: { n: number; total: Record<string, string> }; /** Nothing found, but it names a real account. */ checked?: number; /** Whose payment has an amount that does not read: in no sum. */ unread?: string[]; /** There is more than the report read. */ cut?: boolean; /** Practice invoices, in no other figure. */ practice?: { paid: number; held: number; failed: number; waiting: number }; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first (of two currencies: the longest waiting first). */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
+  | { kind: "monthly"; month: string; paid: number; signed: number; /** Paid, and nobody on record who decided. */ unsigned?: number; /** Held in the month. */ held: number; /** Held when the report was made, since whenever. */ still?: number; /** Paid by the company's own bank. */ bank?: { n: number; total: Record<string, string> }; /** In a file for that bank, not known to be paid. */ sent?: number; /** Decided, on its way. */ way?: number; /** Sent, and then failed or came back. */ failed?: { n: number; total: Record<string, string> }; /** Nothing found, but it names a real account. */ checked?: number; /** Whose payment has an amount that does not read: in no sum. */ unread?: string[]; /** There is more than the report read. */ cut?: boolean; /** Practice invoices, in no other figure. */ practice?: { paid: number; held: number; failed: number; waiting: number }; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first (of two currencies: the longest waiting first). */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
   | { kind: "ending"; ends: string }
   | { kind: "ended"; ends: string; closes: string; receipt: string }
 );
@@ -57,8 +57,9 @@ function namesOf(names: readonly string[], lang: Lang): string {
   return all.length > 3 ? `${some.join(", ")} ${lang === "en" ? "and others" : "en andere"}` : some.length > 1 ? `${some.slice(0, -1).join(", ")} ${lang === "en" ? "and" : "en"} ${some.at(-1)}` : some[0] ?? "";
 }
 
-/** The company's own name, as it is: "Fietsen.nl B.V." is a name. Anything but letters, figures and a name's own signs is cleaned as an invoice's words are. */
-const companyOf = (name: string): string => (/^(?!www\.)[\p{L}\p{M}\p{N} .,&'’()+-]{1,80}$/iu.test(name) ? dlpText("alert", name.trim()) : plain(name));
+/** The company's own name, as it is: "Fietsen.nl B.V." is a name. Anything but letters, figures and a name's own signs is cleaned as an invoice's words are; a web address is one only before a legal form. */
+const NAME_WITH_DOMAIN = /^(?:[\p{L}\p{N}&'’-]+ )?[\p{L}\p{N}-]+\.[a-z]{2,24}(?: [\p{L}\p{N}&'’-]+){0,2} (?:B\.?V|N\.?V|V\.?O\.?F|GmbH|AG|S\.?A|S\.?R\.?L|Ltd|LLC|Inc|PLC)\.?$/iu;
+const companyOf = (name: string): string => ((noLinks(name) === name || NAME_WITH_DOMAIN.test(name.trim())) && /^(?!www\.)[\p{L}\p{M}\p{N} .,&'’()+-]{1,80}$/iu.test(name) ? dlpText("alert", name.trim()) : plain(name));
 
 function letterOf(m: KeepMailInput, lang: Lang): Letter {
   const en = lang === "en", none = en ? "Nothing in this mail can approve or pay." : "Niets in deze mail kan iets goedkeuren of betalen.";
@@ -89,7 +90,8 @@ function letterOf(m: KeepMailInput, lang: Lang): Letter {
       const other = p ? ([[p.paid, en ? "paid" : "betaald"], [p.failed, en ? "failed or back" : "mislukt of terug"], [p.held, en ? "held" : "tegengehouden"], [p.waiting, en ? "waiting" : "wacht"]] as const).filter(([n]) => n > 0).map(([n, x]) => `${n} ${x}`).join(", ") : "";
       const facts: [string, string][] = [...Object.entries(m.paid_total).map(([c, v]): [string, string] => [en ? "Paid in all" : "Samen betaald", money(v, c, lang)]), ...(m.unread?.length ? [[en ? "Not in that sum" : "Niet in die som", `${m.unread.length} · ${en ? "amount does not read" : "bedrag niet leesbaar"} · ${namesOf(m.unread, lang)}`] as [string, string]] : []),
         [en ? "Paid" : "Betaald", String(m.paid)], [en ? "Of those, signed" : "Daarvan getekend", String(m.signed)], ...(m.unsigned ? [[en ? "Decision not on record" : "Besluit niet vastgelegd", String(m.unsigned)] as [string, string]] : []),
-        ...(m.failed?.n ? [[en ? "Failed or came back" : "Mislukt of teruggekomen", sums(m.failed.n, m.failed.total)] as [string, string]] : []), [en ? "Held, not paid" : "Nog tegengehouden", String(m.held)], ...(m.checked ? [[en ? "Checked, not paid in a pilot" : "Klopt, niet betaald in een pilot", String(m.checked)] as [string, string]] : []),
+        ...(m.failed?.n ? [[en ? "Failed or came back" : "Mislukt of teruggekomen", sums(m.failed.n, m.failed.total)] as [string, string]] : []), ...(m.bank?.n ? [[en ? "Paid by your own bank" : "Betaald door je eigen bank", sums(m.bank.n, m.bank.total)] as [string, string]] : []), ...(m.sent ? [[en ? "Sent to your bank, not confirmed" : "Naar je bank, nog niet bevestigd", String(m.sent)] as [string, string]] : []), ...(m.way ? [[en ? "Decided, on its way" : "Besloten, onderweg", String(m.way)] as [string, string]] : []),
+        [en ? "Held that month" : "Tegengehouden die maand", String(m.held)], ...(m.still !== undefined ? [[en ? "Still held now" : "Nu nog tegengehouden", String(m.still)] as [string, string]] : []), ...(m.checked ? [[en ? "Checked, not paid in a pilot" : "Gecontroleerd, niet betaald in een pilot", String(m.checked)] as [string, string]] : []),
         ...(m.waiting?.n ? [[en ? "Waiting to be signed" : "Wacht op handtekening", sums(m.waiting.n, m.waiting.total)] as [string, string]] : []),
         [en ? "Limits and suppliers changed" : "Grens, leverancier gewijzigd", String(m.changes)], [en ? "Exports of data" : "Exports van gegevens", m.exports === null ? (en ? "not known" : "niet bekend") : String(m.exports)],
         ...(other ? [[en ? "Practice invoices" : "Oefenfacturen", other] as [string, string]] : []),

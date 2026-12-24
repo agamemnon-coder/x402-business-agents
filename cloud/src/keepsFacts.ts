@@ -31,7 +31,7 @@
 // (./tenant.ts; invariant 4). What a supplier or a model wrote is data, parsed with zod (invariant 6).
 import { z } from "zod";
 import { bookingsOf } from "./consoleData.js";
-import { amountCents, fraudFigures, GOT_PAST, heldByChecks, holdingFindings, loadInvoices, parseJson, STOP_CODES, type Invoice } from "./pilotFigures.js";
+import { amountCents, fraudFigures, GOT_PAST, heldByChecks, holdingFindings, loadInvoices, parseJson, REAL, STOP_CODES, withoutRule, type Invoice } from "./pilotFigures.js";
 import { localDay } from "./localDay.js";
 import { PAGE, PAYMENT_EVENTS, paymentLogOf, readLog, type LogRow } from "./paymentLog.js";
 import { ON_ITS_WAY, paymentStands, type Stand } from "./portalHome.js";
@@ -64,7 +64,7 @@ export interface KeepRow {
   /** A person turned it down, by the log. */
   turned_down: boolean;
   /** Purser's checks held it, now or before. */ held: boolean;
-  /** They hold it now. */ held_now: boolean;
+  /** They hold it now, and nobody turned it down. */ held_now: boolean;
   /** When its record, or its copy's, last changed. */ changed_at: string | null;
   /** Its payment was within the limit to pay alone. */ alone: boolean;
   /** A payment of it asked for a person's signature, whatever the answer. */ signature: boolean;
@@ -134,14 +134,6 @@ export function sumOf(rows: readonly Pick<KeepRow, "cents" | "currency">[]): Sum
   return s;
 }
 
-/** The pilot's own rule, not something wrong with the invoice: it names an account that is not a test account. */
-const REAL = "sandbox_real_iban";
-/** The invoice as its checks see it without that rule: ready when nothing else held it. */
-function withoutRule(i: Invoice): Invoice {
-  if (i.status === "paid" || i.status === "rejected" || !i.findings.some((f) => f.code === REAL)) return i;
-  const rest = { ...i, status: "ready", findings: i.findings.filter((f) => f.code !== REAL) };
-  return holdingFindings(rest).length ? { ...rest, status: "needs_review" } : rest;
-}
 /** Its stop findings that nobody answered: none that a person let go. */
 const stopsLeft = (b: z.infer<typeof Body> | null | undefined, answered: ReadonlySet<string>) =>
   [...new Set((b?.findings ?? []).filter((x) => (STOP_CODES as readonly string[]).includes(x.code) && x.code !== REAL && !x.cleared && (HOLDS.has(x.level ?? "") || !answered.has(x.code))).map((x) => x.code))];
@@ -184,7 +176,7 @@ export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: 
       id: i.row.id, supplier: i.row.vendor, invoice_no: i.row.invoice_no, currency: i.row.currency, cents, received_at: i.row.received_at, due_date: b?.due_date ?? null, issue_date: b?.issue_date?.slice(0, 10) ?? null,
       paid_at: PAID.has(how) || how === "failed" ? at?.paid_at ?? null : null, how, code: how === "failed" ? null : code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
       copy_of: twin ? { invoice_no: twin.row.invoice_no, paid_at: twin.status === "paid" ? bodies.get(twin.row.id)?.paid_at ?? null : null } : null,
-      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || (paid && heldByChecks(seen)),
+      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo" && seen.status !== "rejected", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || (paid && heldByChecks(seen)),
       alone: Boolean(limitRow), signature: approved || [p, ...asked].some((x) => x && of("proposal.created", x) && !of("proposal.within_limit", x)), own_bank: bank !== undefined && bank !== null, stand: bank === "check" ? "bank_check" : stand, bounced,
       copy: copy ? { id: copy.row.id, invoice_no: copy.row.invoice_no } : null, proposal: p, asked_at: of("proposal.created", p)?.ts ?? null,
       decided: said ? { by: said.method === "policy" ? "code" : "person", name: said.by, method: said.method, at: said.at, limit: said.method === "policy" && limitRow ? Limit.safeParse(parseJson(limitRow.payload_json)).data?.limit ?? null : null } : null,

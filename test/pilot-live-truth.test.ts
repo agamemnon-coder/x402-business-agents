@@ -66,9 +66,9 @@ describe("the hours-saved statement", () => {
   });
   it("a credit note is in no count, line or sum, and is said", () => {
     expect(how("T-CREDIT")).toBeUndefined(); expect(en).not.toContain("T-CREDIT"); expect(en).toContain("1 credit note left out."); expect(nl).toContain("1 creditnota niet meegeteld.");
-    expect(saved.seen).toEqual({ alone: 1, signed: 1, unsaid: 1, failed: 2, held: 3, open: 0, aside: 2, credits: 1, total: 10 });
+    expect(saved.seen).toEqual({ alone: 1, signed: 1, unsaid: 1, failed: 2, held: 2, checked: 1, open: 0, aside: 2, credits: 1, total: 10 });
   });
-  it("a real account in a pilot is held, by the pilot's rule, and is no fraud", () => { expect(how("T-REAL")).toBe("held"); expect(en).toContain("never paid: 1 invoice"); });
+  it("a real account in a pilot was checked and not paid, by the pilot's rule, and is no fraud", () => { expect(how("T-REAL")).toBe("checked"); expect(en).toContain("never paid: 1 invoice"); });
 });
 
 describe("the statement beside the report, for the good month", () => {
@@ -77,7 +77,7 @@ describe("the statement beside the report, for the good month", () => {
     try {
       const t = await seedFirm(d, "good"), s = ((await d.req("GET", "/v1/sandbox/time", { key: t.session })).json as { savings: typeof saved }).savings;
       // 48 came in: 38 paid alone, 5 signed (one of them through its copy), 1 held and let go, 3 stopped, 1 not signed yet.
-      expect(s.seen).toEqual({ alone: 38, signed: 5, unsaid: 0, failed: 0, held: 4, open: 1, aside: 0, credits: 0, total: 48 });
+      expect(s.seen).toEqual({ alone: 38, signed: 5, unsaid: 0, failed: 0, held: 4, checked: 0, open: 1, aside: 0, credits: 0, total: 48 });
       expect(s.rows.filter((r) => r.invoice_no.includes("LE11-9034"))).toMatchObject([{ invoice_no: "LE11-9034", how: "signed" }]);
       expect(s.rows.find((r) => r.invoice_no === "F26/3308")).toMatchObject({ how: "held", saved_minutes: 0 });
       // All that came in, EUR 49,381.55, but the EUR 2,260.00 that is still open.

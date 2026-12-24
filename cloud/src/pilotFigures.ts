@@ -87,6 +87,14 @@ export interface Invoice extends Checked {
   /** The same, also when something held it again since. */ released: boolean;
   /** The invoice this is a practice copy of. */ copy_of: string | null;
 }
+/** The pilot's own rule, not something wrong with the invoice: it names an account that is not a test account. */
+export const REAL = "sandbox_real_iban";
+/** The invoice as its checks see it without that rule: ready when nothing else held it. */
+export function withoutRule(i: Invoice): Invoice {
+  if (i.status === "paid" || i.status === "rejected" || !i.findings.some((f) => f.code === REAL)) return i;
+  const rest = { ...i, status: "ready", findings: i.findings.filter((f) => f.code !== REAL) };
+  return holdingFindings(rest).length ? { ...rest, status: "needs_review" } : rest;
+}
 /** The invoices among them: credit notes are told on their own. */
 export const billsOf = (invs: readonly Invoice[]): Invoice[] => invs.filter((i) => !i.credit);
 

@@ -128,7 +128,7 @@ describe("the digest", () => {
     expect(mails.filter((m) => m.to === "owner@digest.test")).toHaveLength(1);
     // Counts and sums inside; the subject says which month and nothing else (cloud/src/keepsMail.ts).
     expect(mails[0]!.subject).toBe("Purser in november 2026");
-    expect(mails[0]!.text).toMatch(/Betaald: 1\nDaarvan getekend: 1\nNog tegengehouden: 0/);
+    expect(mails[0]!.text).toMatch(/Betaald: 1\nDaarvan getekend: 1\nTegengehouden die maand: 0\nNu nog tegengehouden: 0/);
     expect(mails[0]!.text).toContain("Samen betaald: € 10,00");
     expect(mails[0]!.text).toContain("Wacht op handtekening: 2 · € 1.240,50");
     expect(mails[0]!.text).toContain("Wacht op 2 december 2026 nog: Groot BV en Klein BV.");

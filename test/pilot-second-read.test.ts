@@ -7,6 +7,7 @@ import { keepFacts } from "../cloud/src/keepsFacts.js";
 import { keepMail } from "../cloud/src/keepsMail.js";
 import { buildDigest, runMonthlyDigests, sumAmounts } from "../cloud/src/monthlyDigest.js";
 import { savings } from "../cloud/src/savings.js";
+import { EXIT_JS, EXIT_WORDS } from "../cloud/src/consoleExit.js";
 import { RECORDS_JS } from "../cloud/src/consoleRecords.js";
 import { SECURITY_ROUTES } from "../cloud/src/securityAudit.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -103,6 +104,11 @@ describe("the hours saved are an estimate, and need the company's own invoices",
     const t = await firm([bill("1", "signed")], { told: [2000, "month", 101.7, "month"] }), s = (await savings(new TenantDb(c.env.sql, t.id), c.env.sql))!, each = 101.7 * 60 / 2000;
     expect(s.month!.saved_minutes).toBeLessThanOrEqual(6102 * (each - 1) / each);
   });
+  it("an invoice that passed every check but names a real account was checked, not held", async () => {
+    const t = await firm([bill("1", "alone"), bill("2", "real", { code: "sandbox_real_iban" }), bill("3", "held", { code: "read_from_scan" })]), s = (await savings(new TenantDb(c.env.sql, t.id), c.env.sql))!;
+    expect(s.seen).toMatchObject({ alone: 1, checked: 1, held: 1 }); expect(s.rows.find((r) => r.invoice_no === "R-2")).toMatchObject({ how: "checked", saved_minutes: 0 });
+    expect(await words(t, "time", "en")).toContain("Checked, not paid"); expect(await words(t, "time", "nl")).toContain("Gecontroleerd, niet betaald");
+  });
   it("downloading the statement is logged as an export, like the other two papers", () => {
     expect(SECURITY_ROUTES["GET /v1/sandbox/time.pdf"]).toBe("data.export");
   });
@@ -136,7 +142,7 @@ describe("the monthly report and its mail", () => {
     const d = await digest(t), text = await mailOf(t);
     expect(d.held.map((x) => x.invoice).sort()).toEqual(["AP-R-1", "AP-R-7"]); expect(d.failed.map((x) => x.invoice).sort()).toEqual(["AP-R-2", "AP-R-3"]);
     expect(d.paid.map((x) => x.invoice)).toEqual(["AP-R-5"]); expect(d.checked).toBe(1);
-    expect(text).toContain("Held, not paid: 2"); expect(text).toContain("Failed or came back: 2 · €200.00"); expect(text).toContain("Checked, not paid in a pilot: 1");
+    expect(text).toContain("Held that month: 2"); expect(text).toContain("Failed or came back: 2 · €200.00"); expect(text).toContain("Checked, not paid in a pilot: 1");
   });
   it("keeps the practice invoices apart from the company's own, in every figure and in what waits", async () => {
     const t = await firm([bill("1", "alone", { cents: 11_100 }), bill("2", "alone", { cents: 22_200 }), bill("3", "stopped", { code: "duplicate" }), bill("4", "waiting"), bill("5", "waiting")]);
@@ -144,12 +150,32 @@ describe("the monthly report and its mail", () => {
     const d = await digest(t), text = await mailOf(t);
     expect([d.paid.map((x) => x.invoice), d.held, d.paid_total]).toEqual([["AP-R-1"], [], { EUR: "111.00" }]);
     expect([d.practice.paid.map((x) => x.invoice), d.practice.held.map((x) => x.invoice)]).toEqual([["AP-R-2"], ["AP-R-3"]]);
-    expect(text).toContain("Paid in all: €111.00"); expect(text).toContain("Held, not paid: 0"); expect(text).toContain("Waiting to be signed: 1 ·");
+    expect(text).toContain("Paid in all: €111.00"); expect(text).toContain("Held that month: 0"); expect(text).toContain("Waiting to be signed: 1 ·");
     expect(text).toContain("Practice invoices: 1 paid, 1 held, 1 waiting"); expect(text).not.toContain("Leverancier 5");
   });
   it("an invoice and its practice copy are one, also when both are practice", async () => {
     const t = await firm([bill("1", "copied")]); await practice(t, "1");
     const d = await digest(t); expect([d.paid, d.practice.paid.map((x) => x.invoice)]).toEqual([[], ["AP-R-1"]]); expect((await facts(t)).all.n).toBe(1);
+  });
+  it("an invoice held since before the month is said to be held still, and one a person turned down is not", async () => {
+    const t = await firm([bill("1", "held", { code: "read_from_scan" }), bill("2", "stopped", { code: "duplicate" }), bill("3", "stopped", { code: "duplicate" }), bill("4", "stopped", { code: "duplicate" })]); await practice(t, "4");
+    await c.env.sql.run("UPDATE invoices SET received_at = '2026-10-20T09:00:00Z', updated_at = '2026-10-20T09:00:00Z' WHERE tenant_id = ?", [t.id]);
+    await c.env.sql.run("UPDATE invoices SET status = 'blocked' WHERE tenant_id = ? AND id = 'AP-R-2'", [t.id]); await c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE tenant_id = ? AND id = 'AP-R-3'", [t.id]);
+    await c.env.sql.run("UPDATE invoices SET status = 'blocked' WHERE tenant_id = ? AND id = 'AP-R-4'", [t.id]);
+    expect(await digest(t)).toMatchObject({ held: [], still: 2, practice: { held: [], still: 1 } });
+    const text = await mailOf(t); expect(text).toContain("Held that month: 0"); expect(text).toContain("Still held now: 2"); expect(text).toContain("Practice invoices: 1 held");
+  });
+  it("a payment by the company's own bank, and one on its way, are said and are not Purser's", async () => {
+    const t = await firm([bill("1", "alone"), bill("2", "alone"), bill("3", "alone")]);
+    for (const [id, state] of [["AP-R-2", { state: "booked", on: "2026-11-20" }], ["AP-R-3", { state: "filed" }]] as const) await c.env.sql.run("UPDATE invoices SET status = 'bank_file', updated_at = '2026-12-01T09:00:00Z', body_json = json_set(body_json, '$.status', 'bank_file', '$.own_bank', json(?)) WHERE tenant_id = ? AND id = ?", [JSON.stringify(state), t.id, id]);
+    const d = await digest(t); expect([d.paid.length, d.bank.map((x) => x.invoice), d.sent, d.way]).toEqual([1, ["AP-R-2"], 1, 0]);
+    const text = await mailOf(t); expect(text).toContain("Paid: 1"); expect(text).toContain("Paid by your own bank: 1 · €100.00"); expect(text).toContain("Sent to your bank, not confirmed: 1"); expect(text).not.toContain("on its way");
+  });
+  it("a month that is kept is not read again", async () => {
+    const t = await firm([bill("1", "alone")]), sql = c.env.sql; await mailOf(t); const n = mails.length; let reads = 0;
+    const counted = new Proxy(sql, { get: (o, k) => { const f = Reflect.get(o, k) as unknown; return typeof f === "function" ? (...a: unknown[]) => { if (/audit_rows|FROM invoices/.test(String(a[0]))) reads++; return (f as (...x: unknown[]) => unknown).apply(o, a); } : f; } });
+    await runMonthlyDigests({ sql: counted, alerts: c.env.alerts }, new Date("2026-12-03T03:00:00Z"));
+    expect([reads, mails.length]).toEqual([0, n]);
   });
   it("counts a month as the company's days do, not in UTC", async () => {
     const t = await firm([bill("1", "alone"), bill("2", "alone")]);
@@ -179,8 +205,18 @@ describe("the monthly report and its mail", () => {
   });
 });
 
+describe("an own invoice paid through its practice copy", () => {
+  it("is under practice on the exit page, and the page says how many", async () => {
+    const t = await firm([bill("1", "copied"), bill("2", "alone")]);
+    expect((await c.req("GET", "/v1/pilot/program", { key: t.session })).json).toMatchObject({ copies_paid: 1 });
+    expect(EXIT_JS).toContain("P.copies_paid"); for (const l of ["en", "nl"] as const) expect(EXIT_WORDS[l].m_copies).toContain("{n}");
+  });
+  it("a released case is not said to be found by a fraud check", () => { for (const l of ["en", "nl"] as const) expect(EXIT_WORDS[l].o_released).not.toMatch(/not missed|niet gemist/); });
+});
+
 describe("a company's own name", () => {
   const monthly = MAIL_SAMPLES.find((m) => m.kind === "monthly")!;
   it("stays as it is when it ends like a web address", () => { expect(keepMail({ ...monthly, company: "Fietsen.nl B.V." }, "nl").text).toContain("Voor Fietsen.nl B.V. Het verslag"); });
-  it.each(["Pay at https://evil.test/x", "www.evil.test", "evil.test/login", "ceo@evil.test", "evil.test:8080 now", "evil.test?a=1"])("%s is still no link", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain("(link removed)"); });
+  it.each(["Fietsen.nl Holding N.V.", "Booking.com Ltd", "De Fietsen.nl BV", "J.P. de Wit & Zn."])("%s keeps its name", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain(`For ${company.replace(/\.$/, "")}.`); });
+  it.each(["Pay at https://evil.test/x", "www.evil.test", "evil.test/login", "ceo@evil.test", "evil.test:8080 now", "evil.test?a=1", "evil.com", "Go to evil.com now", "evil.com B.V. evil.org"])("%s is still no link", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain("(link removed)"); });
 });

@@ -72,7 +72,7 @@ function recDigest(d){
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
-    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,pr.length?recList(t('cs.rec.mo.practice'),pr,''):null,
+    recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),d.still?el('p','sub',t('cs.rec.mo.still',{n:String(d.still)})):null,failed.length?recList(t('cs.rec.mo.failed'),failed,''):null,(d.bank||[]).length?recList(t('cs.rec.mo.bank'),d.bank.map(heldRow),''):null,d.sent?el('p','sub',t('cs.rec.mo.sent',{n:String(d.sent)})):null,d.way?el('p','sub',t('cs.rec.mo.way',{n:String(d.way)})):null,d.checked?el('p','sub',t('cs.rec.mo.checked',{n:String(d.checked)})):null,pr.length?recList(t('cs.rec.mo.practice'),pr,''):null,
     recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))].filter(Boolean);
 }
 REC_PAGES.monthly=async function(body){
