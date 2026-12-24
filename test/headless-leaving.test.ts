@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveAskMail, slackCommand, teamsMessage } from "../cloud/src/headless/channels.js";
 import { pushWaiting } from "../cloud/src/headless/push.js";
 import { closeTenant, eraseUser } from "../cloud/src/privacy.js";
-import { addPerson, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, a: TestTenant, b: TestTenant, cfo: TestPerson;
 const TEAM = "T0NORTHWIND";
@@ -105,7 +105,7 @@ describe("a company that is closed", () => {
   it("answers nothing in Slack, in Teams, by ask mail or on an auditor's link, also when it was closed before this and its rows are still there", async () => {
     await device(cfo.session, "cfo-phone");
     expect((await link(a.session, "slack", TEAM)).status).toBe(201);
-    const audit = await c.req("POST", "/v1/headless/auditor-links", { key: a.session, body: { days: 7, label: "Audit" } });
+    const audit = await c.req("POST", "/v1/headless/auditor-links", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { days: 7, label: "Audit" } });
     const path = new URL(audit.json.url as string).pathname;
     const mail = { to: "northwind+asks@asks.test", from: "ap@supplier.example", raw: new TextEncoder().encode("From: ap@supplier.example\r\nTo: northwind+asks@asks.test\r\n\r\npay") };
     const asks = { sql: c.env.sql, origin: "https://cloud.test", mailDomain: "asks.test" };

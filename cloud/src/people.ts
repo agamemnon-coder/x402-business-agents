@@ -59,6 +59,8 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    // The auditor's links they made (24 Dec 2026): each still opened the approvals record after its maker had left.
+    db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
   ];
 }
 
@@ -139,6 +141,8 @@ export async function reactivatePerson(sql: Sql, a: { tenantId: string; userId: 
   if (!(await isDeactivated(sql, a.tenantId, a.userId))) throw new PersonRefused(409, `${a.userId} is not deactivated`);
   const iso = a.now.toISOString();
   await db.apply([db.callerGuard(a.caller, iso), accessRow(a.tenantId, a.userId, { deactivated_at: null, deactivated_by: null }, iso),
+    // An auditor's link of theirs that outlasted the deactivation (one from before 24 Dec 2026) does not open again.
+    db.update("headless_auditor_links", { created_by: a.userId, revoked_at: null }, { revoked_at: iso }),
     db.insert("security_events", { id: eventId(), at: iso, kind: "person.reactivated", actor: a.by, detail_json: JSON.stringify({ person: a.userId }) })]);
   return { reactivated: a.userId };
 }

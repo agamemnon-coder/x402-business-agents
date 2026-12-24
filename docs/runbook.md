@@ -614,7 +614,7 @@ Someone else got into a company's account (a stolen phone with an unlocked passk
 2. **No owner can sign in:** owner recovery (next section).
 3. **Stop everything for the company** (last resort, the owners' own decision): `POST /v1/close` ends all access at
    once and keeps the records for the retention period. Its engine pays nothing more, also not a payment that was signed
-   and waits in its cancel window; a payout already sent is still looked up. It cannot be undone from the API. Not yet exercised outside
+   and waits in its cancel window; a payout already sent is still looked up. Every owner is told by e-mail. It cannot be undone from the API. Not yet exercised outside
    the tests (`test/cloud-retention.test.ts`).
 
 Purser Cloud moves no real money. Its hands-on deployment runs the engine on test money and a simulated bank. A compromised cloud account cannot pay anyone real; real payments still need the CFO's

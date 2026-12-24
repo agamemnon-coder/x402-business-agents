@@ -42,7 +42,7 @@ export interface EngineStatus {
   mode: "test_money";
   passkey: { credential_id: string; label: string } | null;
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
-  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null }[];
+  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null; /** When it was added. */ enrolled_at?: string }[];
   /** Whether an approval also needs a post-quantum key: switched on, and in force once one is bound (src/engine/host.ts). */
   require_hybrid?: { on: boolean; enforced: boolean };
   /** The active security keys (the second key of high-risk payments) and whose each is (null: nobody on record). */

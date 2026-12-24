@@ -10,7 +10,8 @@ their own passkey. AP clerk: invoices and call-backs, never approves or changes 
 - Remove a leaver the same day: Settings → People → **Deactivate**. Their sessions and API keys stop at once, their
   open invites are cancelled, they cannot sign in, and their approval keys are revoked: what they approved that has not
   been paid goes back for a new signature. **Reactivate** lets them sign in again with their passkeys; the keys revoked
-  then stay revoked, and an approver enrols a new approval key. Erase a person only when their data must go.
+  then stay revoked, and an approver enrols a new approval key. This is also the way when your only CFO lost their phone
+  and has no second key: deactivate, reactivate, and then confirm their new key; it waits 72 hours. Erase a person only when their data must go.
 - Change a role in the People table (the role list on their row). Their sessions end and the API keys behind them are
   revoked, and so are their approval keys, also when they become the CFO: they enrol a new one, which another
   approver vouches for and which cools off. Deactivating the CFO does not let an owner approve: nobody approves until the

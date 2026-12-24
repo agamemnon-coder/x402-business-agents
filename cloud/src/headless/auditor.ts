@@ -6,15 +6,16 @@
 // The link: /v1/headless/audit/{token}, token = "<company id>.<link id>." HMAC-SHA256 (base64url) over "<company id>.<link
 // id>" with a key derived from the session secret for this purpose only (short enough for the router's 120 characters).
 // It names the company and the link's row; the row must exist in that
-// company, be unexpired and unrevoked: a token for another company, an altered one or an old one shows nothing. Every
+// company, be unexpired and unrevoked, and whoever made it must still be an active owner or CFO: a token for another company, an altered one or an old one shows nothing. Every
 // read goes through the tenant-scoped data layer of the company the verified token names (invariant 4).
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { askCanonical, type AskKind } from "../../../src/headless/terms.js";
 import type { Caller } from "../auth.js";
+import { isDeactivated } from "../people.js";
 import type { Sql } from "../store.js";
-import { TenantDb } from "../tenant.js";
+import { TenantDb, WriteConflict } from "../tenant.js";
 import { HeadlessRefused, type AskRow } from "./asks.js";
 import { delegationChallenge, type DelegationRow } from "./delegation.js";
 
@@ -29,7 +30,12 @@ export async function makeAuditLink(sql: Sql, caller: Caller | null, b: z.infer<
   const db = new TenantDb(sql, caller.tenantId);
   const id = `al_${randomBytes(12).toString("hex")}`;
   const expires = new Date(a.now.getTime() + b.days * 86_400_000).toISOString();
-  await db.apply([db.insert("headless_auditor_links", { id, label: b.label, created_by: caller.user, created_at: a.now.toISOString(), expires_at: expires, revoked_at: null })]);
+  try {
+    await db.apply([db.callerGuard(caller, a.now.toISOString()), db.insert("headless_auditor_links", { id, label: b.label, created_by: caller.user, created_at: a.now.toISOString(), expires_at: expires, revoked_at: null })]);
+  } catch (e) {
+    if (e instanceof WriteConflict) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, makes an auditor's link; this sign-in is no longer valid");
+    throw e;
+  }
   const payload = `${caller.tenantId}.${id}`;
   const token = `${payload}.${sign(a.secret, payload)}`;
   return { id, label: b.label, expires_at: expires, url: `${a.origin}/v1/headless/audit/${token}`, note: "read only; shown once; anyone with the link reads this company's approvals record until it ends or is revoked" };
@@ -42,6 +48,21 @@ export async function revokeAuditLink(sql: Sql, caller: Caller | null, id: strin
   return { id, status: "revoked" };
 }
 
+/** Whether whoever made a link is no active owner or CFO any more: their link opens nothing then. */
+async function makerLeft(sql: Sql, tenantId: string, id: string): Promise<boolean> {
+  const maker = await new TenantDb(sql, tenantId).one<{ role: string; erased_at: string | null }>("users", { id });
+  return !maker || !!maker.erased_at || (maker.role !== "owner" && maker.role !== "cfo") || (await isDeactivated(sql, tenantId, id));
+}
+
+/** Every auditor's link of the company, newest first, for an owner or the CFO: whose it is and when it ends. The url is shown once and is not kept. */
+export async function listAuditLinks(sql: Sql, caller: Caller | null, now: Date) {
+  if (!caller || caller.kind !== "session" || (caller.role !== "owner" && caller.role !== "cfo")) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, reads the auditors' links");
+  const rows = await new TenantDb(sql, caller.tenantId).select<{ id: string; label: string; created_by: string; created_at: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", {}, { order: ["created_at"], desc: true, limit: 200 });
+  const left = new Map<string, boolean>();
+  for (const id of new Set(rows.map((r) => r.created_by))) left.set(id, await makerLeft(sql, caller.tenantId, id));
+  return { links: rows.map((r) => ({ id: r.id, label: r.label, made_by: r.created_by, made_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, status: r.revoked_at ? "revoked" : Date.parse(r.expires_at) <= now.getTime() ? "expired" : left.get(r.created_by) ? "ended" : "active" })) };
+}
+
 /** The company a token names, once its signature, its row, its end and its revocation are checked; else 404 (nothing told). */
 async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date): Promise<{ tenantId: string; link: { id: string; label: string; expires_at: string } }> {
   const gone = () => new HeadlessRefused(404, "not_found", "this auditor's link is not valid (altered, ended or revoked)");
@@ -51,8 +72,11 @@ async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date)
   if (want.length !== got.length || !timingSafeEqual(want, got)) throw gone();
   const p = { t: m[1]!, l: m[2]! };
   const db = new TenantDb(sql, p.t);
-  const row = await db.one<{ id: string; label: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", { id: p.l });
+  const row = await db.one<{ id: string; label: string; expires_at: string; revoked_at: string | null; created_by: string }>("headless_auditor_links", { id: p.l });
   if (!row || row.revoked_at || Date.parse(row.expires_at) <= now.getTime()) throw gone();
+  // Read here too, not only ended when the maker leaves (../people.ts endAccess): a link from before that rule, or one
+  // written at the very moment its maker was deactivated or given another role, opens nothing either.
+  if (await makerLeft(sql, p.t, row.created_by)) throw gone();
   // A closed company answers no one: its auditor reads the export the company took.
   if (!(await sql.first<{ id: string }>("SELECT id FROM tenants WHERE id = ? AND closed_at IS NULL", [p.t]))) throw gone();
   return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: row.expires_at } };

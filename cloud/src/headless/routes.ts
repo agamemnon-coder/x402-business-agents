@@ -15,7 +15,7 @@ import { accountingStatus } from "./accounting.js";
 import { guardGate } from "../guard.js";
 import { pilotPrecheck } from "../pilot.js";
 import { askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
-import { AuditLinkBody, auditView, makeAuditLink, revokeAuditLink } from "./auditor.js";
+import { AuditLinkBody, auditView, listAuditLinks, makeAuditLink, revokeAuditLink } from "./auditor.js";
 import { answerIntent, intentFor, linkedCompany, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
 import { delegationView, draftDelegation, DraftBody, issueDelegation, IssueBody, revokeDelegation, type DelegationRow } from "./delegation.js";
 import { KybBody, kybView, saveKyb } from "./kyb.js";
@@ -50,6 +50,8 @@ export interface HeadlessKit<C extends HeadlessCtx> {
   stopped(c: C, tenantId: string): Promise<string | null>;
   freshPasskey(c: C): Promise<boolean>;
   displayName(c: C, user: string): Promise<string>;
+  /** Tells every owner and writes the security event (cloud/src/app.ts tellOwners). */
+  tellOwners(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
 }
 export interface HeadlessRoute<C extends HeadlessCtx> { method: "GET" | "POST"; path: string; summary: string; need: "public" | "read" | "propose" | "approve" | "admin"; run: (c: C) => Promise<Response> }
 
@@ -169,8 +171,17 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     { method: "POST", path: "/v1/headless/delegations", summary: "The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). ", need: "approve", run: go(async (c) => issueDelegation(c.db!, c.caller, await kit.body(c, IssueBody, 16_000), c.env, c.now), 201) },
     { method: "POST", path: "/v1/headless/delegations/{id}/revoke", summary: "An owner or the CFO, signed in, revokes a delegation for good; the deputy is refused from then on.", need: "read", run: go(async (c) => revokeDelegation(c.db!, c.caller, c.params[0] ?? "", c.now)) },
     // ---- Auditor --------------------------------------------------------------------------------------------------------
-    { method: "POST", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, makes an auditor's read-only link: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row.", need: "read", run: go(async (c) => makeAuditLink(c.env.sql, c.caller, await kit.body(c, AuditLinkBody, 1_000), { secret: c.env.sessionSecret, origin: c.env.origin, now: c.now }), 201) },
-    { method: "POST", path: "/v1/headless/auditor-links/{id}/revoke", summary: "An owner or the CFO, signed in, ends an auditor's link at once.", need: "read", run: go(async (c) => revokeAuditLink(c.env.sql, c.caller, c.params[0] ?? "", c.now)) },
+    { method: "POST", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, makes an auditor's read-only link, with a fresh passkey assertion: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row. Every owner is told, without the url. It ends when its maker is deactivated, erased or given another role.", need: "read", run: go(async (c) => {
+      const link = await makeAuditLink(c.env.sql, c.caller, await kit.body(c, AuditLinkBody, 1_000), { secret: c.env.sessionSecret, origin: c.env.origin, now: c.now });
+      await kit.tellOwners(c, "auditor_link.made", { link: link.id, label: link.label, ends: link.expires_at });
+      return link;
+    }, 201) },
+    { method: "GET", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, reads the company's auditors' links: each one's label, who made it, when it ends, and whether it is active, expired, revoked or ended (whoever made it is no active owner or CFO any more). Never a url: that is shown once.", need: "read", run: go(async (c) => listAuditLinks(c.env.sql, c.caller, c.now)) },
+    { method: "POST", path: "/v1/headless/auditor-links/{id}/revoke", summary: "An owner or the CFO, signed in, ends an auditor's link at once, whoever made it. Every owner is told.", need: "read", run: go(async (c) => {
+      const ended = await revokeAuditLink(c.env.sql, c.caller, c.params[0] ?? "", c.now);
+      await kit.tellOwners(c, "auditor_link.revoked", { link: ended.id });
+      return ended;
+    }) },
     { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, public passkey to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
       if (!(await withinRate(c.env.sql, `audit-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");
       return auditView(c.env.sql, c.env.sessionSecret, c.params[0] ?? "", c.now);

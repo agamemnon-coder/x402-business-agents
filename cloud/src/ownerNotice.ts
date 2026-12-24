@@ -7,7 +7,11 @@
 //   - an e-mail to each owner who has an address, through the alert e-mail provider when one is set (./alerts.ts), each
 //     with its own idempotency key; not only to whoever made the change;
 //   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
-//     is told when their authentication factor changes, not only the owners), through the same provider.
+//     is told when their authentication factor changes, not only the owners), through the same provider;
+//   - for a new approval key, an e-mail to everyone else who holds one (`approvers`, 24 Dec 2026): a CFO is no owner,
+//     and is the one who knows whether a second CFO was agreed.
+// A person who was deactivated gets none of it (24 Dec 2026): they left, and the notices are the company's. The one
+// exception is the notice of their own deactivation.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";
@@ -23,6 +27,7 @@ export interface OwnerNoticeEnv { sql: Sql; outbound?: Outbound | undefined; ret
 const NEXT = "If you did not expect it, sign in to Purser Cloud and look at Settings: remove the passkey, the key or the linked account there. A new or recovered approval key approves nothing before its cooling-off ends.";
 /** What an owner does when a notice surprises them, where it is not NEXT. */
 const NOTICE_NEXT: Record<string, string> = {
+  "auditor_link.made": "If you did not expect it, sign in to Purser Cloud and end the link (GET /v1/headless/auditor-links lists them, POST /v1/headless/auditor-links/{id}/revoke ends one): until then whoever has it reads the company's approvals record.",
   "payments.stopped": "Was this not you? Sign in to Purser Cloud, open Settings, Your sessions, and sign out every other session. Whoever stopped them can only stop payments: starting again needs an approval passkey.",
 };
 
@@ -63,6 +68,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "recovery.completed": "An owner recovery was completed",
   "recovery.cancelled": "An owner recovery was cancelled from inside the company",
   "key.created": "An API key was created",
+  "auditor_link.made": "A read-only link to the approvals record was made for an outside auditor",
+  "auditor_link.revoked": "An outside auditor's link was ended",
+  "company.closed": "Your company's account was closed",
   "person.deactivated": "A person was deactivated: their sessions and keys stopped",
   "person.reactivated": "A deactivated person was reactivated",
   "person.role_changed": "A person's role was changed: their sessions and keys stopped",
@@ -117,16 +125,19 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** People who hold an approval key: told by e-mail too, when they are no owner. */ approvers?: string[]; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
-    const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
+    const gone = new Set((await t.select<{ user_id: string }>("people_access", { deactivated_at: { op: "<>", v: "" } })).map((a) => a.user_id));
+    const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at && !gone.has(o.id));
     out.owners = owners.map((o) => o.id);
+    const asked = [...new Set(n.approvers ?? [])].filter((p) => !gone.has(p) && p !== n.person && !out.owners.includes(p));
+    const approvers = asked.length ? (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { id: { in: asked } }, { order: ["id"] })).filter((p) => !p.erased_at) : [];
     const iso = now.toISOString();
     if (n.event !== false) {
       out.event_id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
-      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
+      await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" "), ...(approvers.length ? { approvers_told: approvers.map((p) => p.id).join(" ") } : {}) }) })]);
       out.recorded = true;
     }
     const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
@@ -145,10 +156,23 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }
     }
+    if (email && approvers.length) {
+      const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
+      const whose = n.detail.person ? (await t.one<{ display_name: string }>("users", { id: n.detail.person }))?.display_name ?? n.detail.person : "someone";
+      for (const p of approvers) {
+        if (!p.email) continue;
+        let ok = false;
+        try {
+          ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:approver:${p.id}`,
+            text: `${words} for ${whose} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC.${n.detail.cooling_until ? ` It approves nothing before ${n.detail.cooling_until.slice(0, 16).replace("T", " ")} UTC.` : ""}\n\nYou get this because you hold an approval key yourself. If you did not expect another one, tell an owner of your company, and have the key stopped in Settings before then: an owner can, and so can you once your own key approves.\nThis notice approves nothing and carries no link.` })).ok;
+        } catch { ok = false; }
+        logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, approver: p.id, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, now);
+      }
+    }
     // The person whose own factor it was (ASVS V2.5.5): named by the caller, or, for a passkey, approval key or security
     // key notice, by its detail's person (a user id of this company).
     const person = n.person ?? (PERSON_TOLD.test(n.kind) ? n.detail.person ?? null : null);
-    if (person) out.person_told = await tellThePerson(t, env, { ...n, person }, out, owners.map((o) => o.id), iso);
+    if (person && (!gone.has(person) || n.kind === "person.deactivated")) out.person_told = await tellThePerson(t, env, { ...n, person }, out, owners.map((o) => o.id), iso);
   } catch (e) {
     // The security log has the request's event already; only telling the owners failed.
     logEvent("error", "security_tell_owners_failed", { kind: n.kind, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);
@@ -169,7 +193,9 @@ async function tellThePerson(t: TenantDb, env: OwnerNoticeEnv, n: { kind: string
   const email = env.alerts?.email;
   if (!email) return "no_provider";
   const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
-  const text = `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
+  const text = n.kind === "person.deactivated"
+    ? `Your access to your company on Purser Cloud was stopped at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}: your sessions and keys ended, and you get no more notices about the company.\n\nIf you did not expect it, tell another owner of your company, or Purser, at once.\nThis notice carries no link.`
+    : `${words} on your own Purser Cloud sign-in, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n\nIf you did not expect it, tell an owner of your company at once: they can remove the passkey in Settings.\nThis notice approves nothing and carries no link.`;
   let ok: boolean;
   try { ok = (await email.send({ to: p.email, subject: `[Purser] ${words}`, text, idempotencyKey: `${out.event_id ?? `${n.kind}:${iso}`}:person:${n.person}` })).ok; } catch { ok = false; }
   logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, person: n.person, to: maskTarget("email", p.email), status: ok ? "sent" : "failed" }, new Date(iso));
