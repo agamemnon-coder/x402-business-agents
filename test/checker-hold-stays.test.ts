@@ -1,13 +1,13 @@
 // 24 Dec 2026, the 19th hole of the pilot review: the Checker (Claude) held an invoice for a person, and the next check,
-// made by code alone, made it ready to pay. What Claude said stands on every later check, until Claude decides again on
-// the invoice as it is now, or a person ends exactly that reason with their passkey.
+// made by code alone, made it ready to pay. What Claude said stands on every later check, until a person changes what it was
+// about (test/checker-asked-again.test.ts) or ends exactly that reason with their passkey.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
-import { CHECKER_REJECT, CHECKER_RUNNER_MODEL, lastChecked, standingWord } from "../src/ap/checkerAgent.js";
+import { CHECKER_REJECT, CHECKER_RUNNER_MODEL, lastChecked, standingWords } from "../src/ap/checkerAgent.js";
 import { checkHeldAgain, clearReasons, correctReading, ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import { holdAsked } from "../src/ap/holdClearance.js";
 import type { Asker } from "../src/ap/read.js";
@@ -129,15 +129,14 @@ describe("paid without a person (src/ap/pay.ts payAlone reads lastChecked)", () 
 });
 
 describe("what ends it", () => {
-  it("Claude decides again on the invoice as it is now, and finds nothing wrong", async () => {
+  it("not Claude's own second answer after another bill came in (test/checker-asked-again.test.ts): a person looks", async () => {
     onFile();
     const inv = await add(says("hold"));
     await another();
     const [next] = await recheck(db, deps(says("ask_cfo", [])), [inv.id]);
-    expect(next!.status).toBe("ready");
-    expect(next!.findings.some((f) => f.code === CHECKER_HOLD)).toBe(false);
+    expect(next!.status).toBe("needs_review");
     const [after] = await recheck(db, deps(null, false), [inv.id]);
-    expect(after!.status).toBe("ready");
+    expect(after!.status).toBe("needs_review");
   });
 
   it("a person's passkey on exactly that reason: ready, and it stays so on the next check", async () => {
@@ -162,7 +161,7 @@ describe("what ends it", () => {
   it("an invoice Claude never held has no such word", async () => {
     onFile();
     const inv = await add(says("ask_cfo", []));
-    expect(standingWord(db, inv.id)).toBeNull();
+    expect(standingWords(db, inv.id)).toEqual([]);
     const [next] = await recheck(db, deps(null), [inv.id]);
     expect(next!.status).toBe("ready");
   });

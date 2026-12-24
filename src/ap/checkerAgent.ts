@@ -19,9 +19,11 @@ import { runningCommit } from "../claude/fingerprint.js";
 import { createHash } from "node:crypto";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
-import { CHECKER_HOLD } from "../lib/holdClear.js";
+import { sameParty } from "../learning/precedent.js";
+import { CHECKER_HOLD, CHECKER_REJECT } from "../lib/holdClear.js";
+import { sameName } from "../policy/fraudCore.js";
 import {
-  answerTool, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
+  ACTIONS, answerTool, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
   type ApStatus, type CheckerDecision, type CheckerToolName, type Enforced, type Finding, type InvoiceCase,
 } from "./checkerCore.js";
 
@@ -31,8 +33,7 @@ export const CHECKER_DECISION = "ap.checker_decided";
 /** The model the runner gives the Checker: the core's, chosen by the live eval (src/ap/checkerCore.ts CHECKER_MODEL). */
 export const CHECKER_RUNNER_MODEL: string = CHECKER_MODEL;
 /** The findings the agent's own stricter word adds to an invoice (a hold or a reject of one code's checks would let through). */
-export { CHECKER_HOLD };
-export const CHECKER_REJECT = "checker_reject";
+export { CHECKER_HOLD, CHECKER_REJECT };
 
 export interface CheckerOutcome {
   /** Who decided: Claude, or code's own checks when Claude was unavailable or did not decide. */
@@ -60,6 +61,8 @@ export interface CheckerOutcome {
   /** The case it was decided on (caseSha256), and whether this is that earlier decision, used again with no call (decidedBefore). */
   caseSha256?: string;
   reused?: true;
+  /** The last row of the audit chain when Claude was asked: what a person did after it is not in its answer (standingWords). */
+  askedAfter?: number;
 }
 
 /** What Purser's code makes of the always-pay script's "pay" on this case (the same enforce Claude's decision goes through). */
@@ -85,6 +88,7 @@ export const ALREADY_DECIDED = "Not recorded: your decision is already recorded,
  */
 export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], opts: CheckerOptions): Promise<CheckerOutcome> {
   let decided: CheckerDecision | null = null;
+  const askedAfter = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM audit_log").get() as { seq: number }).seq;
   const describe = new Map(checkerTools.map((t) => [t.name, t.description]));
   const tools = (Object.keys(checkerInputs) as CheckerToolName[]).map((name): AgentTool<z.ZodType> => ({
     name, description: describe.get(name)!, input: checkerInputs[name],
@@ -111,29 +115,42 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), askedAfter, script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
 }
 
+/** The Checker's lookups: every tool but its answer. */
+const LOOKUPS = (Object.keys(checkerInputs) as CheckerToolName[]).filter((name) => name !== "decide");
+
 /**
- * One case as the Checker sees it, as a hash: its instructions, its tools, the code's commit where it is known, and
- * everything its tools answer from. Left out are the day, and the number and arrival time an invoice only has once it is
- * filed: they are no reason to decide otherwise (nor is its own row among the earlier invoices), and what the day changes (late, too early) code checks every time.
+ * One case as the Checker can see it, as a hash: its instructions and tools, the code's commit where it is known, its
+ * prompt, and what each of its lookups answers. Nothing else is a reason to ask it again: another supplier's bill, a
+ * supplier it was not shown and the day are not in it (what the day changes, code checks every time), nor is the number
+ * an invoice only has once it is filed. Of the CFO's past decisions only those on this supplier count.
  */
 export function caseSha256(c: InvoiceCase, model: string = CHECKER_RUNNER_MODEL): string {
-  const same = { ...c, today: null, invoice: { ...c.invoice, id: null, receivedAt: null }, history: c.history.filter((h) => c.invoice.id === null || h.id !== c.invoice.id) };
-  return createHash("sha256").update(JSON.stringify([model, CHECKER_EFFORT, CHECKER_MAX_TURNS, CHECKER_SYSTEM, checkerTools, runningCommit(), same])).digest("hex");
+  const prompt = checkerPrompt({ ...c, today: "", invoice: { ...c.invoice, id: null }, precedents: (c.precedents ?? []).filter((p) => sameParty(p.case.counterparty, c.invoice.reading.vendor)) });
+  const answers = LOOKUPS.map((name) => answerTool(c, { name, input: {} }).text);
+  return createHash("sha256").update(JSON.stringify([model, CHECKER_EFFORT, CHECKER_MAX_TURNS, CHECKER_SYSTEM, checkerTools, runningCommit(), prompt, answers])).digest("hex");
 }
 
+/** One decision row as this file reads it. */
+interface DecisionRow { seq: number; source?: unknown; action?: unknown; reason?: unknown; agent_findings?: unknown; code_findings?: unknown; overridden_by?: unknown; outcome?: unknown; case_sha256?: unknown; asked_after?: unknown; reused?: unknown; model?: unknown; run_id?: unknown; request_ids?: unknown; origin?: unknown; precedents?: unknown }
+const decisionRows = (db: DB, invoiceId: string): DecisionRow[] =>
+  (db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq").all(CHECKER_DECISION, invoiceId) as { seq: number; payload_json: string }[]).map((r) => ({ ...(JSON.parse(r.payload_json) as Omit<DecisionRow, "seq">), seq: r.seq }));
+const strictness = (action: unknown): number => (ACTIONS as readonly unknown[]).indexOf(action);
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
+
 /**
- * Claude's last decision on this invoice when it was made on exactly this case, so nothing is asked again (24 Dec 2026:
- * every later check asked, and a hold could become "fine" on the second try). Enforced on code's findings as they are
- * now, like any other. Null when the case changed, or when Claude has not decided: code's stand-in is never reused.
+ * Claude's decision on this invoice when it was made on exactly this case, so nothing is asked again (24 Dec 2026:
+ * every later check asked, and a hold could become "fine" on the second try). Of two made at the same time the stricter
+ * one. Enforced on code's findings as they are now, like any other. Null when the case changed, or when Claude has not
+ * decided: code's stand-in is never reused.
  */
 export function decidedBefore(db: DB, invoiceId: string, c: InvoiceCase, findings: Finding[], task: string): CheckerOutcome | null {
-  const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.source') = 'claude' ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, invoiceId) as { payload_json: string } | undefined;
-  const p = row ? JSON.parse(row.payload_json) as { case_sha256?: unknown; action?: unknown; reason?: unknown; agent_findings?: unknown; model?: unknown; run_id?: unknown; request_ids?: unknown; origin?: unknown; precedents?: unknown } : null;
-  const sha = caseSha256(c), strings = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
-  if (!p || p.case_sha256 !== sha || typeof p.action !== "string" || typeof p.reason !== "string") return null;
+  const sha = caseSha256(c);
+  const p = decisionRows(db, invoiceId).filter((r) => r.source === "claude" && !r.reused && r.case_sha256 === sha && typeof r.action === "string" && typeof r.reason === "string")
+    .reduce<DecisionRow | null>((best, r) => (best && strictness(best.action) > strictness(r.action) ? best : r), null);
+  if (!p) return null;
   return enforceAgain({
     source: "claude", decision: { action: p.action, reason: p.reason, findings: strings(p.agent_findings) } as CheckerDecision,
     // Worked out below, on the findings of now.
@@ -174,62 +191,88 @@ export function wordOf(d: Pick<CheckerDecision, "action" | "reason" | "findings"
   return { action: d.action, reason: d.reason.trim().slice(0, 600) };
 }
 
+/** The word in one decision, or null. An action that is none of the four was made a hold (enforce): a word too, and it repeats nothing. */
+const wordIn = (d: { action?: unknown; reason?: unknown; findings: string[]; code: readonly Pick<Finding, "code" | "level">[]; overriddenBy?: unknown }): CheckerWord | null => {
+  const invalid = d.overriddenBy === "invalid_action";
+  return wordOf({ action: (invalid ? "hold" : d.action) as CheckerDecision["action"], reason: typeof d.reason === "string" ? d.reason : "", findings: invalid ? [] : d.findings as CheckerDecision["findings"] }, d.code);
+};
+
 /**
- * What Claude last said against this invoice, from its decision row: it stands on every later check that Claude itself
- * does not make (24 Dec 2026: such a check made a held invoice ready to pay). Code's stand-in for Claude never replaces
- * it. After a person corrected what was read, a refusal was about the values before that: it holds for a person then.
+ * After which rows of the audit chain Claude's next answer is about another bill than its earlier ones: a person corrected
+ * what was read, or a person's approval put its supplier (or the supplier's new account) on file. Nothing a supplier
+ * can send is among them, and no other bill.
  */
-export function standingWord(db: DB, invoiceId: string): CheckerWord | null {
-  const row = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? AND json_extract(payload_json, '$.source') = 'claude' ORDER BY seq DESC LIMIT 1").get(CHECKER_DECISION, invoiceId) as { seq: number; payload_json: string } | undefined;
-  if (!row) return null;
-  const p = JSON.parse(row.payload_json) as { action?: unknown; reason?: unknown; agent_findings?: unknown; code_findings?: unknown };
-  if (p.action !== "hold" && p.action !== "reject") return null;
-  const word = wordOf({
-    action: p.action, reason: typeof p.reason === "string" ? p.reason : "",
-    findings: Array.isArray(p.agent_findings) ? p.agent_findings.filter((x): x is string => typeof x === "string") : [],
-  }, Array.isArray(p.code_findings) ? (p.code_findings as Finding[]) : []);
-  if (word?.action !== "reject") return word;
-  return db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.corrected' AND subject = ? AND seq > ? LIMIT 1").get(invoiceId, row.seq) ? { ...word, action: "hold" } : word;
+function personChanged(db: DB, invoiceId: string): number[] {
+  const inv = db.prepare("SELECT vendor FROM ap_invoices WHERE id = ?").get(invoiceId) as { vendor: string } | undefined;
+  const own = db.prepare("SELECT seq FROM audit_log WHERE subject = ? AND event = 'ap.corrected'").all(invoiceId) as { seq: number }[];
+  const payees = inv?.vendor ? db.prepare("SELECT seq, json_extract(payload_json, '$.vendor') AS vendor FROM audit_log WHERE event IN ('payee.added', 'payee.changed')").all() as { seq: number; vendor: string | null }[] : [];
+  return [...own, ...payees.filter((x) => x.vendor && sameName(x.vendor, inv!.vendor))].map((x) => x.seq);
+}
+
+/**
+ * What Claude said against this invoice, every reason of it: it stands on each later check (24 Dec 2026: a check by code
+ * alone made a held invoice ready to pay, and so did a second answer of Claude's own, which another bill or the supplier's
+ * own mail could ask for). A later answer may add a reason; it takes none away, unless a person changed something before
+ * Claude was asked (personChanged). An owner's passkey ends exactly the reasons it signs (./holdClearance.ts). Code's
+ * stand-in never replaces a word. `now`: the answer of this moment, not on record yet. Null: Claude never decided here.
+ * After a person corrected what was read, a refusal was about the values before that: it holds for a person then.
+ */
+export function standingWords(db: DB, invoiceId: string, now?: CheckerOutcome | null): CheckerWord[] | null {
+  const said = decisionRows(db, invoiceId).filter((r) => r.source === "claude" && !r.reused)
+    .map((r) => ({ seq: r.seq, asked: typeof r.asked_after === "number" ? r.asked_after : r.seq, word: wordIn({ action: r.action, reason: r.reason, findings: strings(r.agent_findings), code: Array.isArray(r.code_findings) ? (r.code_findings as Finding[]) : [], overriddenBy: r.overridden_by }) }));
+  if (now?.source === "claude" && !now.reused) said.push({ seq: Infinity, asked: now.askedAfter ?? Infinity, word: wordIn({ ...now.decision, code: now.enforced.findings, overriddenBy: now.enforced.overridden_by }) });
+  if (!said.length) return null;
+  const changed = personChanged(db, invoiceId), corrected = db.prepare("SELECT MAX(seq) AS seq FROM audit_log WHERE event = 'ap.corrected' AND subject = ?").get(invoiceId) as { seq: number | null };
+  // A document that could not be read when it came in, read since: what was said of it unread is over with the first answer on its text.
+  const read = db.prepare("SELECT MAX(seq) AS seq FROM audit_log WHERE event = 'ap.received' AND subject = ? AND json_extract(payload_json, '$.read_again') = 1").get(invoiceId) as { seq: number | null };
+  let words: (CheckerWord & { seq: number })[] = [];
+  for (const s of said) {
+    words = words.filter((w) => !changed.some((at) => at > w.seq && at <= s.asked) && !(read.seq !== null && read.seq > w.seq && read.seq <= s.seq));
+    if (s.word && !words.some((w) => w.action === s.word!.action && w.reason === s.word!.reason)) words.push({ ...s.word, seq: s.seq });
+  }
+  return words.map((w): CheckerWord => ({ action: w.action === "reject" && (corrected.seq ?? 0) > w.seq ? "hold" : w.action, reason: w.reason }));
 }
 
 /**
  * The Checker's enforced outcome a payment without a person rests on (src/ap/pay.ts): the newest one, and where code only
- * stood in for Claude after Claude had said hold or reject, what Claude said. Undefined: none on record.
+ * stood in for Claude after Claude had said hold or reject, what Claude said. Of two answers on the same case (two checks
+ * at one time) the stricter one counts, whichever came last. Undefined: none on record.
  */
-export function lastChecked(db: DB, invoiceId: string): { outcome: string | null } | undefined {
-  const rows = db.prepare("SELECT json_extract(payload_json, '$.source') AS source, json_extract(payload_json, '$.action') AS action, json_extract(payload_json, '$.outcome') AS outcome FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC").all(CHECKER_DECISION, invoiceId) as { source: string | null; action: string | null; outcome: string | null }[];
-  const claude = rows.find((r) => r.source === "claude");
-  return claude && (claude.action === "hold" || claude.action === "reject") ? claude : rows[0];
+export function lastChecked(db: DB, invoiceId: string): { source: string | null; action: string | null; outcome: string | null } | undefined {
+  const rows = decisionRows(db, invoiceId).reverse(), claude = rows.find((r) => r.source === "claude");
+  const last = claude && (claude.action === "hold" || claude.action === "reject") ? claude : rows[0];
+  if (!last) return undefined;
+  const text = (x: unknown) => (typeof x === "string" ? x : null);
+  const strictest = rows.filter((r) => claude?.case_sha256 && r.source === "claude" && r.case_sha256 === claude.case_sha256).map((r) => text(r.action)).reduce((a, b) => (strictness(b) > strictness(a) ? b : a), text(last.outcome));
+  return { source: text(last.source), action: text(last.action), outcome: strictest };
 }
 
 /**
- * The agent's word as a finding beside code's own. A reject blocks. A hold makes the invoice wait for a person; beside a
- * supplier that still has to be added it is a note, so the supplier can be added first, and holds from then on. On an
- * invoice code blocks nothing is added: it stands there once the block ends.
+ * The agent's words as findings beside code's own, one for each reason. A reject blocks. A hold makes the invoice wait for
+ * a person; beside a supplier that still has to be added it is a note, so the supplier can be added first, and holds from
+ * then on. On an invoice code blocks nothing is added: it stands there once the block ends.
  */
-export function withWord(findings: readonly Finding[], w: CheckerWord | null): Finding[] {
+export function withWords(findings: readonly Finding[], words: readonly CheckerWord[]): Finding[] {
   const kept = findings.filter((f) => f.code !== CHECKER_HOLD && f.code !== CHECKER_REJECT), code = statusOf(kept);
-  if (!w || code === "blocked") return kept;
-  if (w.action === "reject") return [...kept, { code: CHECKER_REJECT, level: "block", detail: w.said ?? `the Checker agent says this must not be paid as it is: ${w.reason}` }];
-  return [...kept, { code: CHECKER_HOLD, level: code === "needs_vendor" ? "warn" : "review", detail: w.said ?? `the Checker agent holds it for a person: ${w.reason}` }];
+  if (code === "blocked") return kept;
+  return [...kept, ...words.map((w): Finding => (w.action === "reject"
+    ? { code: CHECKER_REJECT, level: "block", detail: w.said ?? `the Checker agent says this must not be paid as it is: ${w.reason}` }
+    : { code: CHECKER_HOLD, level: code === "needs_vendor" ? "warn" : "review", detail: w.said ?? `the Checker agent holds it for a person: ${w.reason}` }))];
 }
 
-/** The word as it stands on the invoice itself, for one whose decision row is not in this ledger. */
-export function wordOn(findings: readonly Finding[]): CheckerWord | null {
-  const f = findings.find((x) => x.code === CHECKER_REJECT) ?? findings.find((x) => x.code === CHECKER_HOLD);
-  return f ? { action: f.code === CHECKER_REJECT ? "reject" : "hold", reason: f.detail, said: f.detail } : null;
-}
+/** The words as they stand on the invoice itself, for one whose decision rows are not in this ledger. */
+export const wordsOn = (findings: readonly Finding[]): CheckerWord[] =>
+  findings.filter((f) => f.code === CHECKER_REJECT || f.code === CHECKER_HOLD).map((f) => ({ action: f.code === CHECKER_REJECT ? "reject" : "hold", reason: f.detail, said: f.detail }));
 
 /**
  * The invoice's status and findings after the enforced outcome. pay and ask_cfo leave code's own status (ready: enforce
  * lets neither through while a finding stops payment). A hold or a reject of the agent's own is a finding beside code's
- * (withWord), with its reason; where the agent only repeated code, code's findings say it.
+ * (withWords), with its reason; where the agent only repeated code, code's findings say it.
  * The final "rejected" stays a person's word (the payables page). Code's stand-in for Claude says nothing beside code.
  */
 export function statusAfter(enforced: Enforced, findings: Finding[], by: CheckerOutcome["source"] = "claude"): { status: ApStatus; findings: Finding[] } {
-  // An action that is none of the four was made a hold (enforce): that is a word too, and it repeats nothing.
-  const said = enforced.overridden_by === "invalid_action" ? { ...enforced.decision, action: "hold" as const, findings: [] } : enforced.decision;
-  const kept = withWord(findings, by === "claude" ? wordOf(said, enforced.findings) : null);
+  const word = by === "claude" ? wordIn({ ...enforced.decision, code: enforced.findings, overriddenBy: enforced.overridden_by }) : null;
+  const kept = withWords(findings, word ? [word] : []);
   return { status: statusOf(kept), findings: kept };
 }
 
@@ -252,8 +295,9 @@ export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, st
     ...(out.required.by ? { code_rule: out.required.by } : {}),
     task: out.task, run_id: out.provenance.run_id, request_ids: out.provenance.request_ids, origin: out.provenance.origin as Json | null,
     ...(out.run.note ? { note: out.run.note } : {}),
-    // The case Claude decided on, so an unchanged one is not asked again (decidedBefore), and whether that is this row.
-    ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.reused ? { reused: true } : {}),
+    // The case Claude decided on, so an unchanged one is not asked again (decidedBefore), what was on record when it was
+    // asked (standingWords), and whether this row is that earlier decision: used again, it counts in no figure and no alarm.
+    ...(out.source === "claude" && out.caseSha256 ? { case_sha256: out.caseSha256 } : {}), ...(out.source === "claude" && out.askedAfter !== undefined ? { asked_after: out.askedAfter } : {}), ...(out.reused ? { reused: true } : {}),
     // The always-pay script on the same case (scriptOn): what code would have done had the script decided.
     ...(out.script ? { script_outcome: out.script.outcome, script_overridden_by: out.script.overridden_by } : {}),
     // What the agent learned from: the CFO's past decisions it was given as precedent (only when Claude decided).

@@ -128,11 +128,12 @@ describe("the Checker agent decides, code enforces", () => {
     const [again] = await recheck(db, { ...deps, claude: fake([[decide("hold", reason, ["instructions_in_document"])]]) }, [inv.id]);
     expect(again!.status).toBe("needs_review");
     expect(decisions()).toHaveLength(2);
-    // Another bill came in from this supplier, so the case is a new one: the agent decides again, and code alone never releases it.
+    // Another bill came in from this supplier, so the case is a new one: the agent decides again, and a looser answer of its own releases nothing.
     await add(EN.replaceAll("BTX-2026-21", "BTX-2026-77"), null);
     const [third] = await recheck(db, { ...deps, claude: fake([[decide("ask_cfo", "Nothing is wrong with this invoice, and the CFO approves every payment.")]]) }, [inv.id]);
-    expect(third!.status).toBe("ready");
-    expect(third!.findings.some((f) => f.code === "checker_hold")).toBe(false);
+    expect(decisions().at(-1)).toMatchObject({ action: "ask_cfo" });
+    expect(third!.status).toBe("needs_review");
+    expect(third!.findings.filter((f) => f.code === "checker_hold")).toHaveLength(1);
   });
 
   it("its reject stops the invoice for good until a person looks: blocked, with its reason", async () => {

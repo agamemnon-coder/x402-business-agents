@@ -375,7 +375,7 @@ export interface Integrity {
 
 /** Who answered: a model's own decision (source claude), or code's labelled fallback. */
 function agentRows(db: DB, event: string): AgentFigures {
-  const all = rows<{ payload_json: string }>(db, "SELECT payload_json FROM audit_log WHERE event = ?", event).map((r) => payload(r.payload_json));
+  const all = rows<{ payload_json: string }>(db, "SELECT payload_json FROM audit_log WHERE event = ?", event).map((r) => payload(r.payload_json)).filter((p) => p.reused !== true);
   const by = all.filter((p) => p.source === "claude");
   return { decided_by_model: by.length, fallback_by_code: all.length - by.length, overridden_by_code: by.filter((p) => p.overridden === true || (typeof p.overridden_by === "string" && p.overridden_by.length > 0)).length };
 }

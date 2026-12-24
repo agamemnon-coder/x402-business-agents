@@ -31,7 +31,7 @@ import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
-import { CHECKER_HOLD, decidedBefore, enforceAgain, recordChecked, runChecker, standingWord, statusAfter, withWord, wordOn, type CheckerOutcome } from "./checkerAgent.js";
+import { CHECKER_HOLD, CHECKER_REJECT, decidedBefore, enforceAgain, recordChecked, runChecker, standingWords, statusAfter, withWords, wordsOn, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
@@ -652,6 +652,9 @@ async function book(db: DB, deps: Pick<InboxDeps, "sink" | "now" | "coder" | "ag
 /** The accrual of a bookable invoice, coded first with the agents on: what ingestDocument does last (the autopilot calls it after a restart). */
 export const bookAccrual = book;
 
+/** The states an invoice is checked again in: not filed for payment, paid or rejected. */
+const CHECKED_AGAIN: readonly string[] = ["needs_vendor", "needs_review", "blocked", "ready"];
+
 /**
  * Checks again the invoices waiting for a supplier (after one was added) and any the caller names. An invoice already
  * on its way to payment, paid or rejected is never re-checked.
@@ -660,8 +663,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
   const now = (deps.now ?? (() => new Date()))();
   const targets = ids ? ids.map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => x !== null) : apInvoices(db, { status: "needs_vendor" });
   const out: ApInvoiceRow[] = [];
-  for (const inv of targets) {
-    if (!["needs_vendor", "needs_review", "blocked", "ready"].includes(inv.status)) continue;
+  for (const target of targets) {
+    let inv = target;
+    if (!CHECKED_AGAIN.includes(inv.status)) continue;
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
@@ -683,9 +687,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (!text && !scanned && !fixed) { out.push(await recheckUnread(db, inv, now, { wasRead: !!doc.text_chars, byAlarm: opts.byAlarm === true })); continue; }
     // One filed before the e-invoice's code was kept with its document (22 Dec 2026).
     if (peppol?.collects) keepCollects(db, inv.doc_sha256, { from: "einvoice", says: peppol.collects });
-    const wasBookable = bookable(inv);
     // What a person cleared (./holdClearance.ts) is a hold again before this check, and a note after it if it still fits.
-    const before = asHeld(inv.findings), clearance = standingClearance(db, inv), content = contentSha256(inv);
+    let before = asHeld(inv.findings), clearance = standingClearance(db, inv);
+    const content = contentSha256(inv);
     forgetChangedPairs(db, inv, content);
     // A scan is checked on its transcription (red team 6); one read before transcriptions has none and needs a person.
     const codeChecks = (): CodeChecks => {
@@ -735,14 +739,24 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     };
     // KIT11_AP_AGENTS=on: the Checker agent decides again on the case as it stands now; code enforces it as on arrival.
     const ran = agentsFor(deps) ? await askChecker(db, deps, inv.doc_sha256, codeChecks(), inv.id) : null;
-    // While the agent worked the invoice may have been filed for payment, paid or rejected: then it is left as it is.
-    if (ran && apInvoice(db, inv.id)?.status !== inv.status) { out.push(apInvoice(db, inv.id) ?? inv); continue; }
+    if (ran) {
+      // While the agent worked the invoice may have been filed for payment, paid or rejected: then it is left as it is. A
+      // correction by a person in that time was checked by itself, on what the agent did not see. Another check of the same
+      // invoice may have finished: this one goes on from what that one left, so no word of either is lost.
+      const fresh = apInvoice(db, inv.id);
+      if (!fresh || !CHECKED_AGAIN.includes(fresh.status) || contentSha256(fresh) !== content) { out.push(fresh ?? inv); continue; }
+      inv = fresh;
+      before = asHeld(inv.findings);
+      clearance = standingClearance(db, inv);
+    }
+    const wasBookable = bookable(inv);
     const checked = codeChecks();
     const agent = ran ? enforced(ran, checked) : null;
-    // Unless Claude itself decided on the invoice now (not what it said before, used again), what it last said against it stands (24 Dec 2026: a check by
-    // code alone, or by its stand-in, made it ready to pay). A clearance of exactly that reason applies to it as to any other.
-    const known = agent ? agent.findings : checked.findings;
-    const findings = agent?.out.source === "claude" && !agent.out.reused ? known : withWord(known, standingWord(db, inv.id) ?? wordOn(before)).map((x) => (x.code === CHECKER_HOLD ? clearedBy(x, clearance, content) : x));
+    // What Claude said against it stands, whoever checks now and whatever Claude says now: it may add a reason and takes
+    // none away (standingWords says what does). A clearance of exactly that reason applies to it as to any other, but
+    // not to one Claude gives again now.
+    const words = standingWords(db, inv.id, agent?.out) ?? wordsOn(before), again = agent && !agent.out.reused ? agent.findings : [];
+    const findings = withWords(checked.findings, words).map((x) => ((x.code === CHECKER_HOLD || x.code === CHECKER_REJECT) && !again.some((y) => y.code === x.code && y.detail === x.detail) ? clearedBy(x, clearance, content) : x));
     const settled = settleClearance(db, inv, clearance, content, findings, now), kept = settled.findings;
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
