@@ -198,6 +198,11 @@ describe("the figures and the text a person sends", () => {
     expect(en).toContain("Projected from 10 practice invoices, Purser saves you about 19 hours a month. On your own invoices that is not measured yet.");
     expect(en).toContain("Or would you rather stop? Both are fine."); expect(en).toContain("closes your account on 17 January 2027 and deletes its data 30 days later");
     expect(followUp({ lang: "nl", to: "Sam", company: "B", closing: C(), asked: "go_on" }).text).toContain("Je vroeg om verder te gaan.");
+    // The subject says where the pilot stands; one that runs on is not "almost over".
+    const subject = (phase: Closing["dates"]["phase"], lang: "en" | "nl", asked: "talk" | null = "talk") => followUp({ lang, to: "Sam", company: "B", closing: C({}, { phase }), asked }).subject;
+    expect([subject("running", "en"), subject("running", "nl"), subject("running", "en", null), subject("running", "nl", null)]).toEqual(["Your question about Purser", "Je vraag over Purser", "Your Purser pilot", "Je Purser-pilot"]);
+    for (const phase of ["week", "day", "last"] as const) { expect(subject(phase, "en")).toBe("Your Purser pilot is almost over"); expect(subject(phase, "nl")).toBe("Je Purser-pilot loopt bijna af"); }
+    expect(subject("over", "en")).toBe("Your Purser pilot, and what next");
     // Who said when it suits them is not asked again; what they typed stays one line of text.
     const said = followUp({ lang: "en", to: "Sam", company: "B", closing: C(), asked: "go_on", suits: "Tuesday\nafter two" }).text;
     expect(said).toContain("You asked to go on. You wrote when it suits you: Tuesday after two."); expect(said).not.toContain("When suits you");

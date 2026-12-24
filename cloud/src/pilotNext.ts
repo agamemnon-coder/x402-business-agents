@@ -159,7 +159,10 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
     else if (!over) out.push("Your report is in Purser, on Home.");
     out.push("Best,\nMax");
   }
-  return { subject: nl ? (over ? "Je Purser-pilot, en hoe nu verder" : "Je Purser-pilot loopt bijna af") : over ? "Your Purser pilot, and what next" : "Your Purser pilot is almost over", text: out.join("\n\n") };
+  // One that runs on is not almost over: its subject is the question, or only the pilot.
+  const subject = over ? (nl ? "Je Purser-pilot, en hoe nu verder" : "Your Purser pilot, and what next") : d.phase !== "running" ? (nl ? "Je Purser-pilot loopt bijna af" : "Your Purser pilot is almost over")
+    : o.asked ? (nl ? "Je vraag over Purser" : "Your question about Purser") : nl ? "Je Purser-pilot" : "Your Purser pilot";
+  return { subject, text: out.join("\n\n") };
 }
 
 type PilotRow = { id: string; slug: string; name: string; language: string | null; closed_at: string | null; owner: string | null };
