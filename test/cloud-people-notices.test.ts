@@ -92,6 +92,9 @@ describe("an outside auditor's link whose maker has left", () => {
     expect((await c.env.sql.first<{ revoked_at: string | null }>("SELECT revoked_at FROM headless_auditor_links WHERE tenant_id = ? AND created_by = ?", [t.id, second.id]))!.revoked_at).toBeNull();
     expect(await open(url)).toBe(404);
     expect(await open(mine)).toBe(200);
+    // The list says so too: only the link that opens reads as active.
+    const links = (await c.req("GET", "/v1/headless/auditor-links", { key: t.session })).json.links as { made_by: string; status: string }[];
+    expect(Object.fromEntries(links.map((l) => [l.made_by, l.status]))).toEqual({ [second.id]: "ended", [t.owner]: "active" });
   });
 
   it("does not come back with its maker: a reactivation ends what their deactivation did not", async () => {

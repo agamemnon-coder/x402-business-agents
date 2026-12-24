@@ -176,7 +176,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       await kit.tellOwners(c, "auditor_link.made", { link: link.id, label: link.label, ends: link.expires_at });
       return link;
     }, 201) },
-    { method: "GET", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, reads the company's auditors' links: each one's label, who made it, when it ends, and whether it is active, expired or revoked. Never a url: that is shown once.", need: "read", run: go(async (c) => listAuditLinks(c.env.sql, c.caller, c.now)) },
+    { method: "GET", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, reads the company's auditors' links: each one's label, who made it, when it ends, and whether it is active, expired, revoked or ended (whoever made it is no active owner or CFO any more). Never a url: that is shown once.", need: "read", run: go(async (c) => listAuditLinks(c.env.sql, c.caller, c.now)) },
     { method: "POST", path: "/v1/headless/auditor-links/{id}/revoke", summary: "An owner or the CFO, signed in, ends an auditor's link at once, whoever made it. Every owner is told.", need: "read", run: go(async (c) => {
       const ended = await revokeAuditLink(c.env.sql, c.caller, c.params[0] ?? "", c.now);
       await kit.tellOwners(c, "auditor_link.revoked", { link: ended.id });

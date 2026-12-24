@@ -48,11 +48,19 @@ export async function revokeAuditLink(sql: Sql, caller: Caller | null, id: strin
   return { id, status: "revoked" };
 }
 
+/** Whether whoever made a link is no active owner or CFO any more: their link opens nothing then. */
+async function makerLeft(sql: Sql, tenantId: string, id: string): Promise<boolean> {
+  const maker = await new TenantDb(sql, tenantId).one<{ role: string; erased_at: string | null }>("users", { id });
+  return !maker || !!maker.erased_at || (maker.role !== "owner" && maker.role !== "cfo") || (await isDeactivated(sql, tenantId, id));
+}
+
 /** Every auditor's link of the company, newest first, for an owner or the CFO: whose it is and when it ends. The url is shown once and is not kept. */
 export async function listAuditLinks(sql: Sql, caller: Caller | null, now: Date) {
   if (!caller || caller.kind !== "session" || (caller.role !== "owner" && caller.role !== "cfo")) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, reads the auditors' links");
   const rows = await new TenantDb(sql, caller.tenantId).select<{ id: string; label: string; created_by: string; created_at: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", {}, { order: ["created_at"], desc: true, limit: 200 });
-  return { links: rows.map((r) => ({ id: r.id, label: r.label, made_by: r.created_by, made_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, status: r.revoked_at ? "revoked" : Date.parse(r.expires_at) <= now.getTime() ? "expired" : "active" })) };
+  const left = new Map<string, boolean>();
+  for (const id of new Set(rows.map((r) => r.created_by))) left.set(id, await makerLeft(sql, caller.tenantId, id));
+  return { links: rows.map((r) => ({ id: r.id, label: r.label, made_by: r.created_by, made_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, status: r.revoked_at ? "revoked" : Date.parse(r.expires_at) <= now.getTime() ? "expired" : left.get(r.created_by) ? "ended" : "active" })) };
 }
 
 /** The company a token names, once its signature, its row, its end and its revocation are checked; else 404 (nothing told). */
@@ -68,8 +76,7 @@ async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date)
   if (!row || row.revoked_at || Date.parse(row.expires_at) <= now.getTime()) throw gone();
   // Read here too, not only ended when the maker leaves (../people.ts endAccess): a link from before that rule, or one
   // written at the very moment its maker was deactivated or given another role, opens nothing either.
-  const maker = await db.one<{ role: string; erased_at: string | null }>("users", { id: row.created_by });
-  if (!maker || maker.erased_at || (maker.role !== "owner" && maker.role !== "cfo") || (await isDeactivated(sql, p.t, row.created_by))) throw gone();
+  if (await makerLeft(sql, p.t, row.created_by)) throw gone();
   // A closed company answers no one: its auditor reads the export the company took.
   if (!(await sql.first<{ id: string }>("SELECT id FROM tenants WHERE id = ? AND closed_at IS NULL", [p.t]))) throw gone();
   return { tenantId: p.t, link: { id: row.id, label: row.label, expires_at: row.expires_at } };
