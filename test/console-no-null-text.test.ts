@@ -31,8 +31,10 @@ describe("the console writes no 'null' into a page", () => {
   it("no replaceChildren, append, prepend, after or before gets a null, a cond ? x : null or a cond && x", () => {
     expect(nullTexts()).toEqual([]);
   });
-  it("the Invoices totals and the Pay selected panel spread their optional parts instead", () => {
+  it("the Invoices totals and the batch card spread their optional parts instead", () => {
     expect(src).toContain("totals.replaceChildren(line,...(ct.skipped?[el('p','sub',t('cs.il.skipped',{n:ct.skipped}))]:[]));");
-    expect(src).toContain("...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]");
+    expect(src).toContain("...(st?[...(extra||[]),batchTable(ids,r,st,rows),batchHash(p)]");
+    // What stands above that table is optional too: every empty part is dropped before it is handed over.
+    expect(src).toContain("a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));");
   });
 });
