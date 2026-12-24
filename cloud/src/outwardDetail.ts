@@ -11,6 +11,7 @@ const NEVER = new Set(["vendor", "account", "account_ending", "account_last4", "
 const ALSO: Readonly<Record<string, readonly string[]>> = {
   "own_account.set": ["name"],
   "callback.refused": ["reason"],
+  "accountant_key.added": ["label"], "accountant_key.mismatch": ["label"], "accountant_key.checked": ["label"], "accountant_key.removed": ["label"],
   "mail.forwarding_confirmation": ["code"],
 };
 

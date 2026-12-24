@@ -16,7 +16,7 @@ import { concat, hex, SealedOutError, sha256, utf8 } from "./bytes.js";
 export const KEM_ID = "x25519+ml-kem-1024";
 // @noble/post-quantum carries its own copy of @noble/curves and @noble/hashes, whose types name ArrayBuffer where the copy
 // here says ArrayBufferLike: the same functions, so only their types are told apart.
-const kem = /* @__PURE__ */ createKitchenSink("purser.sealed-export/kem/x25519+ml-kem-1024/v1", ml_kem1024, _ecdhKem(x25519 as unknown as Parameters<typeof _ecdhKem>[0]), shake256 as unknown as Parameters<typeof createKitchenSink>[3], nobleSha256);
+const kem = /* @__PURE__ */ createKitchenSink("purser.sealed-export/kem/x25519+ml-kem-1024/v1", ml_kem1024, _ecdhKem(x25519 as unknown as Parameters<typeof _ecdhKem>[0]), shake256 as unknown as Parameters<typeof createKitchenSink>[3], nobleSha256 as unknown as Parameters<typeof createKitchenSink>[4]);
 export const KEM_SEED = 32, KEM_PUBLIC = 1600, KEM_ENC = 1600;
 
 export const kemPublic = (seed: Uint8Array): Uint8Array => kem.keygen(seed).publicKey;

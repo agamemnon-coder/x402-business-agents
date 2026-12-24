@@ -119,6 +119,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
+| Add an accountant's key (24 Dec; a signed-in owner, with a fresh passkey check) | `POST /v1/accountant-keys` | yes | yes | no | no | no | no | none (session only) |
+| Say an accountant's key was checked by phone (24 Dec; the same) | `POST /v1/accountant-keys/{id}/check` | yes | yes | no | no | no | no | none (session only) |
 | Close the company | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |

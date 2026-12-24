@@ -8,7 +8,7 @@
 // no two paths that differ only in case. A pack with any of these is refused whole; so is one whose bytes do not hash
 // to its index, or that is a byte longer or shorter than its index says.
 
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { concat, json, readU32, SealedOutError, sha256Hex, u32, utf8, type Bytes } from "./bytes.js";
 
 const MAGIC = utf8("purser.sealed-export-pack/v1\n");

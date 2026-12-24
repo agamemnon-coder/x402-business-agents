@@ -72,7 +72,7 @@ describe("a company's own sealed export", () => {
   it("refuses a header that asks for a faster or an endless key derivation, another format, or a second spelling", async () => {
     for (const n of [1, 600_000, 2_000_000_000]) expect(await code(openOwn(reheader(own, (h) => { h.ways[0]!.iterations = n; }), { passphrase: PASS }))).toBe("malformed");
     expect(await code(openOwn(reheader(own, (h) => { h.format = "purser.sealed-export/v0"; }), { passkey: prf }))).toBe("malformed");
-    expect(await code(openOwn(reheader(own, (h) => ({ bytes: h.bytes, ...h })), { passkey: prf }))).toBe("malformed");
+    expect(await code(openOwn(reheader(own, (h) => { const { bytes, ...rest } = h; return { bytes, ...rest }; }), { passkey: prf }))).toBe("malformed");
     expect(await code(openOwn(reheader(own, (h) => { h.kind = "accountant"; }), { passkey: prf }))).toBe("malformed");
     expect(await code(openOwn(reheader(own, (h) => { h.ways = [h.ways[0]!, h.ways[0]!]; }), { passphrase: PASS }))).toBe("malformed");
   });

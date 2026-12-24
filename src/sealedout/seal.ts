@@ -19,7 +19,7 @@
 // first. What anyone who has the file can see without opening it: that it is a Purser export, its kind, day and size,
 // the passkey's id or the fingerprint of the accountant's key. No company name, no amount.
 
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { secureRandomBytes } from "../crypto/random.js";
 import { aesKey, decrypt, encrypt, hkdf } from "./aead.js";
 import { b64u, concat, fromB64u, json, readU32, same, SealedOutError, sha256, sha256Hex, u32, utf8, type Bytes } from "./bytes.js";

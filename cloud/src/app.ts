@@ -41,6 +41,7 @@ import { FileUnopenable, rekeyFiles } from "./sealedFiles.js";
 import { filesAtRest } from "./sealedFilesView.js";
 import { DekUnavailable } from "./tenantDek.js";
 import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey, tenantKeySql, useTenantKeys } from "./tenantKeys.js";
+import { AccountantKeyRefused, accountantKeys, addAccountantKey, AddBody, checkAccountantKey, CheckBody, removeAccountantKey, signForAccountant, StatementRequest } from "./accountantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
@@ -2210,7 +2211,41 @@ export const ROUTES: Route[] = [
     if (engineFailed) return err(502, `${id} is erased, but the engine could not revoke the person's approval passkey yet: erase again to finish`);
     return out ? json(200, out) : err(409, `${id} was already erased`);
   } },
-  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/accountant-keys", summary: "The accountants' public keys this company seals files for (docs/security/sealed-export.md): each with its label, fingerprint and whether a person checked it by phone; and sender_code, the code the company reads out to its accountant. A signed-in owner only.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, await accountantKeys(db(c), c.caller!.tenantId));
+  } },
+  { method: "POST", path: "/v1/accountant-keys", summary: "Add an accountant's public key: { label, public_file }. It is pending: nothing is sealed for it until a person has checked it by phone. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const k = await addAccountantKey(db(c), await body(c, AddBody, 12_000), c.caller!.principal, c.now);
+    await tellWhoHears(c, "accountant_key.added", { key_id: k.id, label: k.label }, true);
+    return json(201, k);
+  } },
+  { method: "POST", path: "/v1/accountant-keys/{id}/check", summary: "Check an accountant's key: { heard }, the 32 characters the accountant read out on the phone, compared with the key's own fingerprint. The same: the key can be used, and an earlier key under the same label is removed. Another: 409, and the key stays unusable. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const out = await checkAccountantKey(db(c), c.params[0]!, (await body(c, CheckBody, 1_000)).heard, c.caller!.principal, c.now);
+    if (!out.matches) {
+      await tellWhoHears(c, "accountant_key.mismatch", { key_id: out.key.id, label: out.key.label }, true);
+      return err(409, "that is not this key's code. Do not use this key: ask the accountant to send their public file again, and call them on a number you already know");
+    }
+    await tellWhoHears(c, "accountant_key.checked", { key_id: out.key.id, label: out.key.label, replaced: out.replaced.join(" ") || null }, true);
+    return json(200, { ...out.key, replaced: out.replaced });
+  } },
+  { method: "DELETE", path: "/v1/accountant-keys/{id}", summary: "Remove an accountant's key: nothing is sealed for it again. A file made before still opens with the accountant's own key. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    await removeAccountantKey(db(c), c.params[0]!, c.now);
+    await tellWhoHears(c, "accountant_key.removed", { key_id: c.params[0]! }, true);
+    return json(200, { removed: true });
+  } },
+  { method: "POST", path: "/v1/accountant-keys/{id}/statement", summary: "Sign the statement inside one file sealed for a checked accountant's key: { file_id, pack_sha256 }. It says which company, which file, for which key and the SHA-256 of what is in it, as the browser that made the file sent it; Ed25519 and ML-DSA-65, both. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const b = await body(c, StatementRequest, 1_000), id = c.params[0]!;
+    const t = await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]);
+    const s = await signForAccountant(db(c), { id: c.caller!.tenantId, name: t?.name ?? "" }, id, b, c.now);
+    await tellWhoHears(c, "sealed_export.signed", { key_id: id, file_id: b.file_id, pack_sha256: b.pack_sha256 }, true);
+    return json(200, { statement: s });
+  } },
+  { method: "GET", path: "/v1/export", summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a session's passkey checked again first, as for the staged export.", need: "admin", run: async (c) => {
     need(c.caller!, "read");
     return json(200, await exportTenant(c.env.sql, c.caller!.tenantId));
   } },
@@ -2663,7 +2698,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof PilotRefused) { const r = json(e.status, { error: e.message, code: e.code }); if (e.status === 429) r.headers.set("retry-after", "3600"); return r; }
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof PersonRefused) return e.code ? json(e.status, { error: e.message, code: e.code }) : err(e.status, e.message);
-    if (e instanceof ExportRefused) return err(e.status, e.message);
+    if (e instanceof ExportRefused || e instanceof AccountantKeyRefused) return err(e.status, e.message);
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
     if (e instanceof FieldKeyMissing) return err(409, e.message);

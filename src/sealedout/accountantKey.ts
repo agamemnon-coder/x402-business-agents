@@ -3,7 +3,7 @@
 //   the key file     stays with the accountant: the 32-byte secret, encrypted under the accountant's passphrase
 // Purser never sees the secret or the passphrase, and cannot make either again: lost is lost, and a new key is a new check.
 
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { secureRandomBytes } from "../crypto/random.js";
 import { aesKey, decrypt, encrypt, hkdf } from "./aead.js";
 import { b64u, fromB64u, json, SealedOutError, utf8 } from "./bytes.js";

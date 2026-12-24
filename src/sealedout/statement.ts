@@ -9,7 +9,7 @@
 
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 import { concat, fromB64u, hex, SealedOutError, sha256, utf8 } from "./bytes.js";
 
 /** Both signatures' context: src/crypto/compositeSig.ts COMPOSITE_CONTEXT.sealedExport (a test compares them). */
