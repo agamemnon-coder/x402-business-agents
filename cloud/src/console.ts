@@ -1296,7 +1296,7 @@ function proofCard(i0){
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
     // "Paid" is said once; another answer from the bank is said in its own words.
     const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
-    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
+    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t(bank==='simulated'?'cs.eng.fee_sim':'cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
     return b}
