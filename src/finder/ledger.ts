@@ -19,8 +19,8 @@ import { compare, newest, type Doc, type Found } from "./find.js";
 /** Documents read in one call; the page asks again until all are. */
 export const READ_AT_ONCE = 40;
 export interface FinderResult {
-  /** The invoices and credit notes on file, how many of them are read, and how many could not be opened, how many older ones were too many to compare, how many findings are held back because a paper that was not read may explain them (unread), and whether the words were (cut). */
-  reading: { of: number; done: number; unopened: number; older: number; unread: number; cut: boolean };
+  /** The invoices and credit notes on file, how many of them are read, and how many could not be opened, how many older ones were too many to compare, and whether the words were (cut). */
+  reading: { of: number; done: number; unopened: number; older: number; cut: boolean };
   /** Read whole: before that a comparison would miss half and call it a gap. */
   found: Found[];
 }
@@ -75,12 +75,12 @@ function stateOf(i: ApInvoiceRow, paid: ReadonlySet<string>, facts: Facts): Doc[
   if (i.status === "rejected" || i.status === "blocked") return "out";
   if (i.status === "paid" || paid.has(i.id)) return "paid";
   // Code found what the check missed: the paper calls itself an invoice, or its amounts prove each other.
-  const settled = (code: string) => HARMLESS.has(code) || (code === "not_an_invoice" && (facts.self === "invoice" || facts.bill)) || (code === "ambiguous_total" && facts.sums !== null);
+  const settled = (code: string) => HARMLESS.has(code) || (code === "not_an_invoice" && facts.self === "invoice") || (code === "ambiguous_total" && facts.sums !== null);
   return i.status === "needs_review" && !i.findings.every((f) => settled(f.code)) ? "out" : "open";
 }
 
 /** Nothing that asks for a person first: only then may a sentence say "pay". The engine adds its own holds (EngineHost.mayPay). */
-const readyToPay = (i: ApInvoiceRow) => i.doc_kind !== "other" && (i.status === "ready" || i.status === "waiting_cfo") && !i.findings.some((f) => f.code !== "new_supplier" && (f.level === "block" || f.level === "review" || f.code === "instructions_in_document" || f.code === "direct_debit"));
+const readyToPay = (i: ApInvoiceRow) => (i.status === "ready" || i.status === "waiting_cfo") && !i.findings.some((f) => f.code !== "new_supplier" && (f.level === "block" || f.level === "review" || f.code === "instructions_in_document" || f.code === "direct_debit"));
 
 export interface FinderAsk {
   /** Invoices the company says it paid, or turned down, in its own process. */
@@ -101,14 +101,14 @@ export function finderRun(db: DB, now: Date, ask: FinderAsk = {}): Promise<Finde
 }
 
 async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [], own = "", atOnce = READ_AT_ONCE, mayPay = () => true }: FinderAsk): Promise<FinderResult> {
-  // A paper the inbox filed as "other" is opened too: some invoices name themselves in words its rules do not know.
-  const today = now.toISOString().slice(0, 10), every = apInvoices(db), papers = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note" || i.doc_kind === "other");
+  // A paper the inbox filed as "other" is opened too, only to know whether it is a bill and whose: see `papers` below.
+  const today = now.toISOString().slice(0, 10), every = apInvoices(db), opened = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note" || i.doc_kind === "other");
   const kept = new Map((db.prepare("SELECT doc_sha256, basis, facts FROM ap_finder_facts").all() as { doc_sha256: string; basis: string; facts: string }[]).map((r) => [r.doc_sha256, r]));
   const facts = new Map<string, Facts>(), me = seenOf(db), start = performance.now();
   const keep = db.prepare("INSERT INTO ap_finder_facts (doc_sha256, basis, facts, read_at) VALUES (?, ?, ?, ?) ON CONFLICT (doc_sha256) DO UPDATE SET basis = excluded.basis, facts = excluded.facts, read_at = excluded.read_at");
   const busy = (sha: string) => { const b = me.later.get(sha); if (b && now.getTime() - b.at > LATER_MS) me.later.delete(sha); return (me.later.get(sha)?.n ?? 0) >= TRIES; };
   let read = 0;
-  for (const i of papers) {
+  for (const i of opened) {
     const row = kept.get(i.doc_sha256), had = stored(db, i, row);
     if (had) { facts.set(i.id, had); continue; }
     if (me.shut.has(i.doc_sha256) || busy(i.doc_sha256)) continue;
@@ -128,19 +128,17 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
       if (passing(e)) me.later.set(i.doc_sha256, { n: (me.later.get(i.doc_sha256)?.n ?? 0) + 1, at: now.getTime() }); else me.shut.add(i.doc_sha256);
     }
   }
-  const shut = papers.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256)));
-  if (facts.size + shut.length < papers.length) return { reading: { of: papers.length, done: facts.size, unopened: shut.length, older: 0, unread: 0, cut: false }, found: [] };
-  // It is compared as an invoice only when it calls itself one and its own amounts prove each other. That says nothing to
-  // the inbox: it stays filed as it was, waits for a person as it did, and is never told as one to pay (readyToPay).
-  const counts = (i: ApInvoiceRow) => { const f = facts.get(i.id); return f ? billed(i.doc_kind, f) : i.doc_kind !== "other"; }, rows = papers.filter(counts), taken = new Set(rows.map((i) => i.id));
-  const unopened = shut.filter(counts).length, reading = { of: rows.length, done: rows.length - unopened, unopened, older: 0, unread: 0, cut: false };
-  // The papers left, by the name on them and the day they came: one may be the very one that seems not to be there.
-  const plain = (i: ApInvoiceRow) => skeleton(supplierName(i.vendor, "", own)), unread = every.filter((i) => !taken.has(i.id) && i.vendor).map((i) => [plain(i), i.received_at.slice(0, 10)] as const);
+  const shut = opened.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256)));
+  if (facts.size + shut.length < opened.length) return { reading: { of: opened.length, done: facts.size, unopened: shut.length, older: 0, cut: false }, found: [] };
+  // One rule: what is found, its euros and its currency come from the invoices the inbox filed, and from nothing else. A
+  // paper it filed otherwise, or that names itself another paper, only raises a doubt about a finding (doubt, below).
+  const rows = opened.filter((i) => i.doc_kind !== "other" && facts.get(i.id)?.self !== "other"), filed = new Set(rows.map((i) => i.id)), papers = every.filter((i) => !filed.has(i.id));
+  const unopened = shut.filter((i) => filed.has(i.id)).length, reading = { of: rows.length, done: rows.length - unopened, unopened, older: 0, cut: false };
 
   const twins = new Map<string, string[]>();
   for (const t of db.prepare("SELECT invoice_id AS a, twin_id AS b FROM ap_duplicate_clearances").all() as { a: string; b: string }[]) twins.set(t.a, [...(twins.get(t.a) ?? []), t.b]);
   // The same invoices on the same day say the same: compared once. What may be paid is asked each time.
-  const same = createHash("sha256").update(JSON.stringify([today, own, [...paidElsewhere].sort(), unread, unopened, [...twins], rows.map((i) => [i.id, i.vendor, i.invoice_no, i.currency, i.status, i.doc_kind, i.credits_no, i.received_at, basisOf(i), i.findings.map((f) => f.code)])])).digest("hex");
+  const same = createHash("sha256").update(JSON.stringify([today, own, [...paidElsewhere].sort(), papers.map((i) => [i.id, i.vendor, i.currency, i.status, i.issue_date, i.received_at, facts.has(i.id)]), unopened, [...twins], rows.map((i) => [i.id, i.vendor, i.invoice_no, i.currency, i.status, i.doc_kind, i.credits_no, i.received_at, basisOf(i), i.findings.map((f) => f.code)])])).digest("hex");
   const byId = new Map(rows.map((i) => [i.id, i])), no = new Set(refused), told = (r: FinderResult): FinderResult => ({
     ...r, found: r.found.filter((f) => f.kind !== "early_discount" || f.invoices.every((x) => { const i = byId.get(x.id); return !!i && !no.has(i.id) && readyToPay(i) && mayPay(i); })),
   });
@@ -162,24 +160,23 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
   if (tries >= TRIES) return { reading: { ...reading, cut: true }, found: [] };
   keep.run(COMPARING, `${same}|${tries + 1}`, "", now.toISOString());
   const some = newest(docs), all = compare(some.docs, today), result = { reading: { ...reading, older: some.left, cut: all.cut }, found: all.found };
-  // It could be that paper: for a missing month one that came around it, for a credit one from 120 days before it. An older letter explains nothing.
-  const explained = (f: Found) => {
-    const from = f.kind === "credit" ? f.invoices[0]?.date : f.kind === "missing" && f.detail.month ? `${f.detail.month}-01` : undefined, who = new Set(f.invoices.map((x) => plain(byId.get(x.id)!)));
-    return !!from && unread.some(([name, came]) => who.has(name) && came >= addDays(from, f.kind === "credit" ? -120 : -45) && (f.kind === "credit" || came <= addDays(from, 31 * (f.detail.step ?? 1) + 62)));
+  // The papers left, by the names on them. One that is a bill by its own words and sums (`bill`) may belong to a row.
+  const left = new Map<string, { id: string; came: string; bill: string }[]>();
+  for (const i of papers) {
+    const f = facts.get(i.id), came = i.received_at.slice(0, 10), dated = /^\d{4}-\d{2}-\d{2}$/.test(i.issue_date) ? i.issue_date : came, ns = new Set(["", f?.head ?? ""].map((h) => skeleton(supplierName(i.vendor, h, own))));
+    const money = i.currency || [...ns].map((x) => said.get(x)).find(Boolean) || (f?.euro ? "EUR" : ""), bill = f && billed(i.doc_kind, f) && dated <= today && i.status !== "rejected" && i.status !== "blocked" ? money : "";
+    for (const x of ns) if (x) left.set(x, [...(left.get(x) ?? []), { id: i.id, came, bill }]);
+  }
+  for (const ps of left.values()) ps.sort((a, b) => b.came.localeCompare(a.came) || b.id.localeCompare(a.id));
+  // Which paper makes a finding a maybe: for a missing month one that came around it, for an unused credit one from 120
+  // days before it, for a renewal any that came since (it may be the cancellation), for a rise or an overlap a bill in the
+  // same money, for those rest on the supplier's whole row. The rest rests on the invoices it lists, and on nothing else.
+  const doubt = (f: Found) => {
+    const since = f.invoices[0]?.date ?? "", month1 = `${f.detail.month}-01`, row = f.kind === "price_up" || (f.kind === "twice" && f.basis === "year");
+    const fits = (p: { came: string; bill: string }) => (row ? p.bill === f.currency : f.kind === "missing" ? p.came >= addDays(month1, -45) && p.came <= addDays(month1, 31 * (f.detail.step ?? 1) + 62) : f.kind === "credit" ? p.came >= addDays(since, -120) : f.kind === "renewal" && p.came >= since);
+    return [f.vendor, f.other ?? ""].flatMap((v) => (v ? left.get(skeleton(v)) ?? [] : [])).find(fits);
   };
-  // The inbox did not check a paper it filed as "other" (its account, its sender): what may rest on one only "looks like"
-  // it. A finding over a supplier's whole row rests on more invoices than it lists, so there any such paper compared in
-  // that row counts; for a missing month a rejected one too, for it did arrive. What was not compared changes nothing.
-  const filed = (d: Doc) => byId.get(d.id)?.doc_kind !== "other", others = some.docs.filter((d) => !filed(d) && d.issue <= today && d.supplier), row = (supplier: string, currency: string) => `${supplier}|${currency}`;
-  const came = new Set(others.map((d) => row(d.supplier, d.currency))), stands = new Set(others.filter((d) => d.state !== "out").map((d) => row(d.supplier, d.currency)));
-  // A discount and a thing billed twice (once, not year after year) rest on the invoices they list, and on no other.
-  const listed = (f: Found) => f.kind === "early_discount" || (f.kind === "twice" && f.basis === "once");
-  const maybe = (f: Found) => (listed(f) ? f.invoices.some((x) => byId.get(x.id)?.doc_kind === "other") : [f.vendor, f.other ?? ""].some((v) => v && (f.kind === "missing" ? came : stands).has(row(skeleton(v), f.currency))));
-  // Nor does such a paper hide a rise between filed invoices (a lower price after it): that is told all the same, as a maybe.
-  const alone = stands.size ? compare(some.docs.filter(filed), today) : null, risen = new Set(all.found.filter((f) => f.kind === "price_up").flatMap((f) => f.claims.map((c) => `${f.currency}|${c.id}`)));
-  const found = [...all.found, ...(alone?.found ?? []).filter((f) => f.kind === "price_up" && !f.claims.some((c) => risen.has(`${f.currency}|${c.id}`)))];
-  result.reading.cut ||= alone?.cut ?? false;
-  result.found = found.filter((f) => !explained(f)).map((f): Found => (maybe(f) ? { ...f, unsure: [...f.unsure, "not_filed"] } : f)); result.reading.unread = found.length - result.found.length;
+  result.found = all.found.map((f): Found => { const p = doubt(f); return p ? { ...f, unsure: [...f.unsure, "not_filed"], paper: { id: p.id, date: p.came } } : f; });
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);
   me.last = { of: same, result };
   return told(result);

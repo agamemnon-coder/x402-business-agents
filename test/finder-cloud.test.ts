@@ -49,7 +49,7 @@ describe("over one company's ledger", () => {
   it("changes nothing but its own notes: no status, no proposal, no audit row, no supplier", async () => {
     const { db } = await ledger(RISE), before = everything(db);
     const r = await finderRun(db, new Date(NOW));
-    expect(r.reading).toEqual({ of: 12, done: 12, unopened: 0, older: 0, unread: 0, cut: false });
+    expect(r.reading).toEqual({ of: 12, done: 12, unopened: 0, older: 0, cut: false });
     expect(r.found.map((f) => [f.kind, f.cents, f.basis])).toEqual([["price_up", 14400, "year"]]);
     expect(everything(db)).toEqual(before);
   });
@@ -63,76 +63,106 @@ describe("over one company's ledger", () => {
 
   it("finds nothing until every document is read, some at a time", async () => {
     const { db } = await ledger(RISE), run = () => finderRun(db, new Date(NOW), { atOnce: 5 });
-    expect(await run()).toEqual({ reading: { of: 12, done: 5, unopened: 0, older: 0, unread: 0, cut: false }, found: [] });
+    expect(await run()).toEqual({ reading: { of: 12, done: 5, unopened: 0, older: 0, cut: false }, found: [] });
     expect((await run()).found).toEqual([]);
     expect((await run()).found).toHaveLength(1);
   });
 
-  it("compares a huurnota the inbox filed as other: only as a maybe, never one to pay, and nothing else changes", async () => {
-    const huur = (t: string) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
-    const { db } = await ledger(RISE.map((t, i) => huur(i === 11 ? t.replace("03-12-2026", "20-12-2026") + "\nBij betaling binnen 14 dagen 2% korting." : t)));
-    expect((db.prepare("SELECT DISTINCT doc_kind AS k FROM ap_invoices").all() as { k: string }[]).map((x) => x.k)).toEqual(["other"]);
-    const before = everything(db), r = await finderRun(db, new Date(NOW), {});
-    expect(r.reading.of).toBe(12);
-    expect(r.found.map((f) => [f.kind, f.cents, f.unsure.includes("not_filed")])).toEqual([["price_up", 14400, true]]);
-    expect(everything(db)).toEqual(before);
-    // Even with a status and findings that would let an invoice be paid, its kind alone keeps it from being told as one.
-    db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]'").run();
-    expect((await finderRun(db, new Date(NOW), {})).found.map((f) => f.kind)).not.toContain("early_discount");
-  });
-
-  it("a rise is only a maybe when any paper behind it was filed as other, also one the finding does not list", async () => {
-    const { db } = await ledger(RISE), of = async () => (await finderRun(db, new Date(NOW))).found.map((f) => [f.kind, f.unsure.includes("not_filed"), f.invoices.some((x) => x.no === "TL-2010")]);
-    expect(await of()).toEqual([["price_up", false, false]]);
-    db.prepare("UPDATE ap_invoices SET doc_kind = 'other' WHERE invoice_no = 'TL-2010'").run();
-    expect(await of()).toEqual([["price_up", true, false]]);
-  });
-
-  describe("a paper the inbox filed as other, beside a supplier's filed invoices", () => {
-    /** The kinds found, each with whether it is only a maybe because of such a paper. */
-    const maybes = async (db: DB) => (await finderRun(db, new Date(NOW))).found.map((f) => [f.kind, f.unsure.includes("not_filed")]);
+  describe("papers the inbox did not take for an invoice never make, change or hide a finding", () => {
+    const said = async (db: DB) => (await finderRun(db, new Date(NOW))).found;
+    /** Everything a finding says but the doubt. */
+    const bare = (fs: Awaited<ReturnType<typeof said>>) => fs.map(({ unsure: _u, paper: _p, ...f }) => f);
+    const doubted = (fs: Awaited<ReturnType<typeof said>>) => fs.map((f) => [f.kind, f.unsure.includes("not_filed"), f.paper?.date]);
     const paper = (o: Parameters<typeof bill>[0]) => bill(o).replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
+    const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
     /** Its day and money as set here: the inbox reads neither from a paper it files as other. */
     const other = (db: DB, set: string) => db.prepare(`UPDATE ap_invoices SET ${set} WHERE doc_kind = 'other'`).run();
+    const DEC = "issue_date = '2026-12-10', received_at = '2026-12-10T09:00:00Z'";
+    const internet = (no: string, day: string, cents: number, foot?: string) => bill({ no, day, what: `Internet abonnement ${NAMES[Number(day.slice(5, 7))]} 2026`, cents, ...(foot ? { foot } : {}) });
+    const internetPaper = (no: string, day: string, cents: number, foot?: string) => paper({ no, day, what: `Internet abonnement ${NAMES[Number(day.slice(5, 7))]} 2026`, cents, ...(foot ? { foot } : {}) });
 
-    it.each(["rejected", "blocked"])("%s: a missing invoice that rests on it stays a maybe", async (status) => {
-      const { db } = await ledger([...RISE.slice(0, 10), paper({ no: "X-1", day: "2026-12-03", what: "Internet abonnement december 2026", cents: 11200 })]);
-      other(db, `status = '${status}', issue_date = '2026-12-03', received_at = '2026-12-03T09:00:00Z'`);
-      expect(await maybes(db)).toEqual(expect.arrayContaining([["missing", true], ["price_up", false]]));
+    it("a row of them alone says nothing, and nothing in the ledger changes", async () => {
+      const { db } = await ledger(RISE.map((t) => t.replace("FACTUUR", "HUURNOTA").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum")));
+      expect((db.prepare("SELECT DISTINCT doc_kind AS k FROM ap_invoices").all() as { k: string }[]).map((x) => x.k)).toEqual(["other"]);
+      const before = everything(db), r = await finderRun(db, new Date(NOW));
+      expect(r).toEqual({ reading: { of: 0, done: 0, unopened: 0, older: 0, cut: false }, found: [] });
+      expect(everything(db)).toEqual(before);
     });
-    it("one dated after today, or in other money, is not compared and makes nothing a maybe", async () => {
+    it("in other money, it does not give its currency to bills that print none", async () => {
+      const june = (no: string, day: string) => internet(no, day, 10000).replace(/€ /g, "");
+      const { db } = await ledger([june("TL-1", "2026-06-03"), june("TL-2", "2026-06-20"), paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
+      db.prepare("UPDATE ap_invoices SET currency = '', status = 'paid', findings_json = '[]' WHERE doc_kind = 'invoice'").run(); other(db, `${DEC}, currency = 'USD'`);
+      expect((await said(db)).map((f) => [f.kind, f.cents, f.currency, f.unsure])).toEqual([["twice", 12100, "EUR", []]]);
+    });
+    it("two contracts with the same words keep their two rises, whatever papers name one of them", async () => {
+      const c = (k: string, to: number) => months(1, 12).map((m, i) => internet(`${k}-${m}`, `2026-${m}-03`, i < 8 ? 10000 : to, `Contractnummer: ${k}`));
+      const filed = [...c("C100", 11200), ...c("C200", 11500)], papers = ["2026-11-15", "2026-12-15"].map((d, i) => internetPaper(`X-${i}`, d, 9000, "Contractnummer: C200"));
+      const alone = await said((await ledger(filed)).db), { db } = await ledger([...filed, ...papers]);
+      expect(alone.filter((f) => f.kind === "price_up").map((f) => f.detail.to).sort()).toEqual([11200, 11500]);
+      expect(bare(await said(db))).toEqual(bare(alone));
+    });
+    it("a rise whose last bills print no currency stands beside a paper in dollars", async () => {
+      const { db } = await ledger([paper({ no: "X-0", day: "2026-12-10", what: "Modem", cents: 5000 }), ...RISE, paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
+      db.prepare("UPDATE ap_invoices SET currency = '' WHERE invoice_no IN ('TL-2008', 'TL-2009', 'TL-2010', 'TL-2011')").run(); other(db, `${DEC}, currency = 'USD'`);
+      expect(doubted(await said(db))).toEqual([["price_up", false, undefined]]);
+    });
+    it.each([["cheaper", [9500, 9500, 9500]], ["dearer", [12500]], ["much cheaper", [9000]]])("%s ones leave the rise, its key and its euros as they are, told once and as a maybe", async (_n, prices) => {
+      const alone = await said((await ledger(RISE)).db), { db } = await ledger([...RISE, ...prices.map((c, i) => internetPaper(`X-${i}`, `2026-12-1${i}`, c))]);
+      other(db, DEC);
+      const now = await said(db);
+      expect(bare(now)).toEqual(bare(alone));
+      expect(doubted(now)).toEqual([["price_up", true, "2026-12-10"]]);
+      // Turned down by a person, it raises no doubt either.
+      other(db, "status = 'rejected'"); expect(doubted(await said(db))).toEqual([["price_up", false, undefined]]);
+    });
+    it("one dated after today, in other money, or that is no bill at all, raises no doubt about a rise", async () => {
       const { db } = await ledger([...RISE, paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
-      other(db, "issue_date = '2026-12-10'"); expect(await maybes(db)).toEqual([["price_up", true]]);
-      other(db, "issue_date = '2027-03-10'"); expect(await maybes(db)).toEqual([["price_up", false]]);
-      other(db, "issue_date = '2026-12-10', currency = 'USD'"); expect(await maybes(db)).toEqual([["price_up", false]]);
+      other(db, "issue_date = '2027-03-10'"); expect(doubted(await said(db))).toEqual([["price_up", false, undefined]]);
+      other(db, "issue_date = '2026-12-10', currency = 'USD'"); expect(doubted(await said(db))).toEqual([["price_up", false, undefined]]);
+      const quote = await ledger([...RISE, letter]); expect(doubted(await said(quote.db))).toEqual([["price_up", false, undefined]]);
     });
     it("a period billed twice on two filed invoices stays certain", async () => {
-      const again = bill({ no: "TL-3000", day: "2026-11-20", what: "Internet abonnement november 2026", cents: 11200 });
-      const { db } = await ledger([...RISE, again, paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
-      other(db, "issue_date = '2026-12-10'");
-      db.prepare("UPDATE ap_invoices SET findings_json = '[]', status = 'paid' WHERE doc_kind = 'invoice'").run();
-      expect(await maybes(db)).toEqual(expect.arrayContaining([["twice", false], ["price_up", true]]));
+      const { db } = await ledger([...RISE, internet("TL-3000", "2026-11-20", 11200), paper({ no: "X-1", day: "2026-12-10", what: "Router", cents: 4000 })]);
+      other(db, DEC); db.prepare("UPDATE ap_invoices SET findings_json = '[]', status = 'paid' WHERE doc_kind = 'invoice'").run();
+      expect(doubted(await said(db))).toEqual(expect.arrayContaining([["twice", false, undefined], ["price_up", true, "2026-12-10"]]));
     });
-    it("at a lower price hides no rise between the filed invoices: it is still told, as a maybe", async () => {
-      const { db } = await ledger([...RISE, paper({ no: "X-1", day: "2026-12-15", what: "Internet abonnement december 2026", cents: 9000 })]);
-      other(db, "issue_date = '2026-12-15'");
-      expect(await maybes(db)).toEqual([["price_up", true]]);
+    it.each(["needs_review", "rejected", "blocked"])("%s: a missing invoice it may be is a maybe, and names it", async (status) => {
+      const { db } = await ledger([...RISE.slice(0, 10), internetPaper("X-1", "2026-12-03", 11200)]);
+      db.exec("UPDATE ap_invoices SET received_at = issue_date || 'T09:00:00Z' WHERE doc_kind = 'invoice'"); other(db, `status = '${status}', issue_date = '2026-12-03', received_at = '2026-12-03T09:00:00Z'`);
+      expect(doubted(await said(db))).toEqual(expect.arrayContaining([["missing", true, "2026-12-03"]]));
     });
-  });
-
-  it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
-    const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
-    const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
-    const { db } = await ledger([...RISE.filter((_, i) => i !== 5), credit, letter]);
-    db.prepare("UPDATE ap_invoices SET received_at = '2026-08-21T09:00:00Z', issue_date = '2026-08-20' WHERE invoice_no = 'TL-C1'").run();
-    const at = db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, received_at = ? WHERE total = '10.89'");
-    const kinds = async (day: string, vendor = "Testlijn Internet B.V.") => { at.run(vendor, `${day}T09:00:00Z`); const r = await finderRun(db, new Date(NOW)); return [r.found.map((f) => f.kind).sort(), r.reading.unread]; };
-    // An old letter explains neither; one from that month both; one of long after the month only the credit.
-    expect(await kinds("2025-01-10")).toEqual([["credit", "missing", "price_up"], 0]);
-    expect(await kinds("2026-06-10")).toEqual([["price_up"], 2]);
-    expect(await kinds("2026-12-10")).toEqual([["missing", "price_up"], 1]);
-    // Another supplier's letter says nothing about this one.
-    expect(await kinds("2026-06-10", "Iemand Anders B.V.")).toEqual([["credit", "missing", "price_up"], 0]);
+    it("a letter from around the time makes a missing invoice and an unused credit a maybe, and hides neither", async () => {
+      const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
+      const { db } = await ledger([...RISE.filter((_, i) => i !== 5), credit, letter]);
+      db.prepare("UPDATE ap_invoices SET received_at = '2026-08-21T09:00:00Z', issue_date = '2026-08-20' WHERE invoice_no = 'TL-C1'").run();
+      const maybe = async (day: string, vendor = "Testlijn Internet B.V.") => { db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, received_at = ? WHERE total = '10.89'").run(vendor, `${day}T09:00:00Z`); return doubted(await said(db)).filter(([, m]) => m).map(([k]) => k).sort(); };
+      // An old letter explains neither; one from that month both; one of long after the month only the credit.
+      expect(await maybe("2025-01-10")).toEqual([]);
+      expect(await maybe("2026-06-10")).toEqual(["credit", "missing"]);
+      expect(await maybe("2026-12-10")).toEqual(["credit"]);
+      expect((await said(db)).map((f) => f.kind).sort()).toEqual(["credit", "missing", "price_up"]);
+      // Another supplier's letter says nothing about this one (its own letterhead is not this supplier's either).
+      const strange = await ledger([...RISE.filter((_, i) => i !== 5), letter.replace("Testlijn Internet B.V.", "Iemand Anders B.V.")]);
+      strange.db.prepare("UPDATE ap_invoices SET received_at = '2026-06-10T09:00:00Z' WHERE doc_kind = 'other'").run();
+      expect(doubted(await said(strange.db)).filter(([, m]) => m)).toEqual([]);
+    });
+    it("a renewal stands, as a maybe that names the paper that came after it: it may be the cancellation", async () => {
+      const { db } = await ledger([bill({ no: "K-1", day: "2026-11-03", what: "Onderhoudscontract", cents: 50000, foot: "Dit contract wordt per 31-01-2027 stilzwijgend verlengd." }), letter]);
+      const at = (day: string) => other(db, `received_at = '${day}T09:00:00Z'`);
+      at("2026-10-01"); expect(doubted(await said(db))).toEqual([["renewal", false, undefined]]);
+      at("2026-12-01"); expect(doubted(await said(db))).toEqual([["renewal", true, "2026-12-01"]]);
+    });
+    it("takes no filed invoice's place among the newest that are compared", async () => {
+      const { db } = await ledger([...RISE, internetPaper("X-1", "2026-12-10", 9000)]); other(db, DEC);
+      const copy = (table: string, key: string) => {
+        const cols = (db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((c) => c.name).filter((c) => !["id", "doc_sha256", "sha256"].includes(c)).join(", ");
+        return (n: number) => { const sha = String(n).padStart(64, "0"); db.prepare(`INSERT INTO ${table} (${key}, ${cols}) SELECT ${key.split(", ").map(() => "?").join(", ")}, ${cols} FROM ${table} WHERE ${table === "ap_invoices" ? "" : "sha256 = (SELECT doc_sha256 FROM ap_invoices WHERE "}doc_kind = 'other'${table === "ap_invoices" ? "" : ")"} LIMIT 1`).run(...(key.includes("id") ? [`AP-9${n}`, sha] : [sha])); };
+      };
+      const [doc, inv] = [copy("ap_documents", "sha256"), copy("ap_invoices", "id, doc_sha256")];
+      for (let n = 100; n < 520; n++) { doc(n); inv(n); }
+      let r = await finderRun(db, new Date(NOW), { atOnce: 1000 }); for (let n = 0; n < 60 && r.reading.done + r.reading.unopened < r.reading.of; n++) r = await finderRun(db, new Date(NOW), { atOnce: 1000 });
+      expect([r.reading.of, r.reading.older, bare(r.found).map((f) => [f.kind, f.cents])]).toEqual([12, 0, [["price_up", 14400]]]);
+    });
   });
 
   it("an invoice that was turned down or stopped is no evidence, only that it arrived", async () => {
@@ -164,7 +194,7 @@ describe("over one company's ledger", () => {
     const odd = apInvoices(db).find((i) => i.invoice_no === "Z-1")!;
     docs.delete(`mem:${odd.doc_sha256}`);
     const r = await finderRun(db, new Date(NOW));
-    expect(r.reading).toEqual({ of: 13, done: 12, unopened: 1, older: 0, unread: 0, cut: false });
+    expect(r.reading).toEqual({ of: 13, done: 12, unopened: 1, older: 0, cut: false });
     expect(r.found).toHaveLength(1);
   });
 

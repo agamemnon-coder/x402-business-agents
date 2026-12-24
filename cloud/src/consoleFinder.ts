@@ -18,7 +18,7 @@ export const FINDER_WORDS = {
     none_h: "Nothing to look at", none: "Purser compared {n} invoices and credit notes and found nothing that costs you money or is missing.", left_h: "You answered everything", left: "Purser compares again with every new invoice.", few: "Purser needs a few months of invoices before it can compare them. There are {n} now.",
     top1: "One thing", topn: "{n} things", worth1: "{n} worth {sum}", worth: "{n} worth {sum}", plain: "{n} to look at", year: "{amt} a year", once: "{amt} once", and: " and ",
     lede: "Purser compared your own invoices.", ask: "Is this right?", rest1: "One more", restn: "{n} more", about: "What is in the amount", about_cut: "Not everything is compared", about_p: "An amount counts as found only after you say it is right.", unsure1: "One only looks like it, and is not in the amount.", unsuren: "{n} only look like it, and are not in the amount.",
-    reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", unread: "Not shown: {n} that may be explained by a paper Purser could not read as an invoice.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
+    reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
     g_day: "Has a last day", g_money: "Costs you money", g_paper: "Missing paper",
     confirmed: "Confirmed by you: {sum}.",
     right: "Right", wrong: "Not this one", take: "Take back", said_right: "Right. {what}", said_wrong: "Not this one. {what}", s_right: "Noted as right.", s_wrong: "Noted. It does not come back.", s_open: "Taken back.",
@@ -33,7 +33,7 @@ export const FINDER_WORDS = {
     missing: "No invoice from {vendor} for {month}.", missing_q: "No invoice from {vendor} for the period from {month}.", missing_p: "{n} others are here. You need it for the month end and the VAT return.",
     renewal_notice: "{vendor}: cancel by {by}, or it goes on.", renewal_on: "{vendor}: the contract ends or renews on {by}.", quote: "The invoice says: “{q}”",
     rests: "This rests on {n} invoices only.",
-    u_words_changed: "the words on the invoice changed too", u_two_contracts: "you may need both", u_two_suppliers: "you may use both on purpose", u_not_filed: "Purser's inbox did not take every one of these papers for an invoice", u_no_period: "the invoices name no period", u_no_invoice_named: "the credit note names no invoice that is here", u_big_step: "it is a big step for one price", u_maybe_ended: "it may simply have ended", u_irregular_use: "you do not buy it in a steady rhythm",
+    u_words_changed: "the words on the invoice changed too", u_two_contracts: "you may need both", u_two_suppliers: "you may use both on purpose", u_not_filed: "Purser's inbox did not take a paper from this supplier for an invoice, the one of {paper}", ev_paper: "The other paper", u_no_period: "the invoices name no period", u_no_invoice_named: "the credit note names no invoice that is here", u_big_step: "it is a big step for one price", u_maybe_ended: "it may simply have ended", u_irregular_use: "you do not buy it in a steady rhythm",
     m_hello: "Hello,", m_bye: "Kind regards,", m_price_s: "Question about invoice {no}", m_price: "On invoice {no} of {day} the price of \"{what}\" is {to}. Before, on invoice {no0}, it was {from}. Why did it change, and can the old price stay?",
     m_twice_s: "Billed twice: invoices {no0} and {no}", m_twice: "Invoices {no0} and {no} both bill \"{what}\". Please check this and send a credit note of {amt} if it was billed twice.",
     m_credit_s: "Credit note {no}", m_credit: "Your credit note {no} of {day} for {amt} has not been taken off any invoice. Please pay it back, or tell us which invoice you will take it off.",
@@ -45,7 +45,7 @@ export const FINDER_WORDS = {
     none_h: "Niets om naar te kijken", none: "Purser vergeleek {n} facturen en creditnota's en vond niets dat je geld kost of ontbreekt.", left_h: "Je hebt alles beantwoord", left: "Purser vergelijkt opnieuw bij elke nieuwe factuur.", few: "Purser heeft een paar maanden facturen nodig om te vergelijken. Er zijn er nu {n}.",
     top1: "Eén ding", topn: "{n} dingen", worth1: "{n} van {sum}", worth: "{n}, samen {sum}", plain: "{n} om naar te kijken", year: "{amt} per jaar", once: "{amt} eenmalig", and: " en ",
     lede: "Purser vergeleek je eigen facturen.", ask: "Klopt dit?", rest1: "Nog één", restn: "Nog {n}", about: "Wat er in het bedrag zit", about_cut: "Niet alles is vergeleken", about_p: "Een bedrag telt pas als gevonden als jij zegt dat het klopt.", unsure1: "Eén lijkt er alleen op en zit niet in het bedrag.", unsuren: "{n} lijken er alleen op en zitten niet in het bedrag.",
-    reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", unread: "Niet getoond: {n} die een papier kan verklaren dat Purser niet als factuur kon lezen.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
+    reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
     g_day: "Heeft een laatste dag", g_money: "Kost je geld", g_paper: "Ontbreekt",
     confirmed: "Door jou bevestigd: {sum}.",
     right: "Klopt", wrong: "Deze niet", take: "Terugdraaien", said_right: "Klopt. {what}", said_wrong: "Deze niet. {what}", s_right: "Genoteerd: klopt.", s_wrong: "Genoteerd. Het komt niet terug.", s_open: "Teruggedraaid.",
@@ -60,7 +60,7 @@ export const FINDER_WORDS = {
     missing: "Geen factuur van {vendor} voor {month}.", missing_q: "Geen factuur van {vendor} voor de periode vanaf {month}.", missing_p: "Er zijn er {n} andere. Je hebt hem nodig voor de maandafsluiting en de btw-aangifte.",
     renewal_notice: "{vendor}: zeg op uiterlijk {by}, anders loopt het door.", renewal_on: "{vendor}: het contract eindigt of verlengt op {by}.", quote: "De factuur zegt: “{q}”",
     rests: "Dit rust op maar {n} facturen.",
-    u_words_changed: "de woorden op de factuur veranderden ook", u_two_contracts: "misschien heb je ze allebei nodig", u_two_suppliers: "misschien gebruik je ze bewust allebei", u_not_filed: "de inbox van Purser zag niet al deze papieren voor een factuur aan", u_no_period: "de facturen noemen geen periode", u_no_invoice_named: "de creditnota noemt geen factuur die hier is", u_big_step: "het is een grote stap voor één prijs", u_maybe_ended: "misschien is het gewoon gestopt", u_irregular_use: "je koopt het niet in een vast ritme",
+    u_words_changed: "de woorden op de factuur veranderden ook", u_two_contracts: "misschien heb je ze allebei nodig", u_two_suppliers: "misschien gebruik je ze bewust allebei", u_not_filed: "de inbox van Purser zag een papier van deze leverancier niet voor een factuur aan, dat van {paper}", ev_paper: "Het andere papier", u_no_period: "de facturen noemen geen periode", u_no_invoice_named: "de creditnota noemt geen factuur die hier is", u_big_step: "het is een grote stap voor één prijs", u_maybe_ended: "misschien is het gewoon gestopt", u_irregular_use: "je koopt het niet in een vast ritme",
     m_hello: "Hallo,", m_bye: "Met vriendelijke groet,", m_price_s: "Vraag over factuur {no}", m_price: "Op factuur {no} van {day} is de prijs van \"{what}\" {to}. Eerder, op factuur {no0}, was dat {from}. Waarom is de prijs veranderd, en kan de oude prijs blijven?",
     m_twice_s: "Twee keer gefactureerd: {no0} en {no}", m_twice: "Op de facturen {no0} en {no} staat allebei \"{what}\". Wil je dit nakijken en een creditnota van {amt} sturen als het twee keer is gefactureerd?",
     m_credit_s: "Creditnota {no}", m_credit: "Jullie creditnota {no} van {day} voor {amt} is nog op geen factuur afgetrokken. Wil je het bedrag terugbetalen, of zeggen van welke factuur jullie het aftrekken?",
@@ -81,7 +81,7 @@ const fiSum=(M,f)=>(M||[]).flatMap((x)=>[x.year?fiw('year',{amt:f(x.currency,x.y
 const fiTop=(D)=>{const n=D.items.length+(D.more||0),s=fiSum(D.money.open,fiRound),w=n===1?fiw('top1'):fiw('topn',{n:tdN(n)});return s?fiw(n===1?'worth1':'worth',{n:w,sum:s}):fiw('plain',{n:w})};
 /** What a finding says: one sentence, and the lines under it. Every amount is the engine's. */
 function fiSay(f){
-  const d=f.detail||{},m=(n)=>nb(vxMoney(f.currency,n)),v={vendor:f.vendor,other:f.other||'',what:f.what||'',amt:f.cents===null?'':m(f.cents),from:d.from===undefined?'':m(d.from),to:d.to===undefined?'':m(d.to),by:f.by?fiDay(f.by):'',day:d.since?fiDay(d.since):'',month:d.month?fiMonth(d.month):'',n:d.seen||0};
+  const d=f.detail||{},m=(n)=>nb(vxMoney(f.currency,n)),v={vendor:f.vendor,other:f.other||'',what:f.what||'',amt:f.cents===null?'':m(f.cents),from:d.from===undefined?'':m(d.from),to:d.to===undefined?'':m(d.to),by:f.by?fiDay(f.by):'',day:d.since?fiDay(d.since):'',month:d.month?fiMonth(d.month):'',n:d.seen||0,paper:f.paper?fiDay(f.paper.date):''};
   let k=f.kind,p=[];
   if(k==='price_up'){p=[fiw(d.unit?'price_up_u':'price_up_p',v),d.indexed?fiw('indexed'):null]}
   else if(k==='twice'){k=f.other?'twice_two':d.variant==='overlap'?'twice_contracts':d.variant==='period'&&d.month?'twice_period':'twice_line';p=[fiw(f.other?'overlap_p':d.variant==='overlap'?'contracts_p':'twice_p',v)]}
@@ -90,7 +90,7 @@ function fiSay(f){
   else if(k==='missing'){k=d.step>1?'missing_q':k;p=[fiw('missing_p',v)]}
   else if(k==='renewal'){k=d.notice&&d.notice===f.by?'renewal_notice':'renewal_on';p=[fiw('quote',{q:d.quote})]}
   if(f.rests_on<3)p.push(fiw('rests',{n:f.rests_on}));
-  const u=f.unsure||[];if(u.length)p.push(fiw('why',{why:u.map((x)=>fiw('u_'+x)).join(fiw('and'))}));
+  const u=f.unsure||[];if(u.length)p.push(fiw('why',{why:u.map((x)=>fiw('u_'+x,v)).join(fiw('and'))}));
   const s=fiw(k,v);return{s:u.length?fiw('looks',{s}):s,p:p.filter(Boolean)}}
 /** A mail for a person to send: a text, its subject, and no address. null: there is nothing to ask a supplier. */
 function fiMail(f,company){
@@ -102,7 +102,7 @@ function fiMail(f,company){
   return x?{subject:fiw(x[0]+'_s',x[1]),body:[fiw('m_hello'),'',fiw(x[0],d.variant!=='unused'&&f.kind!=='price_up'&&d.variant!=='promised'||(f.kind==='price_up'?z:a).no?x[1]:{...x[1],no:''}).replace(/  +/g,' '),'',fiw('m_bye'),company].join('\n')}:null}
 const fiQuiet=(label)=>{const b=el('button','fi-no',label);b.type='button';return b};
 const fiFold=(label,kids)=>el('details','fi-more',[el('summary','',label),el('div','fi-in',kids)]);
-const fiEvidence=(f)=>fiFold(f.invoices.length===1?fiw('ev1'):fiw('evn',{n:f.invoices.length}),[el('ul','fi-ev',f.invoices.map((e)=>el('li','',[el('span','',[vxLink(e.id,e.no||e.id),el('span','m',fiDay(e.date)+(e.words?' · '+e.words:''))]),e.cents===null?null:el('span','amt',vxMoney(f.currency,e.cents))])))]);
+const fiEvidence=(f)=>fiFold(f.invoices.length===1?fiw('ev1'):fiw('evn',{n:f.invoices.length}),[el('ul','fi-ev',f.invoices.map((e)=>el('li','',[el('span','',[vxLink(e.id,e.no||e.id),el('span','m',fiDay(e.date)+(e.words?' · '+e.words:''))]),e.cents===null?null:el('span','amt',vxMoney(f.currency,e.cents))])).concat(f.paper?el('li','',el('span','',[vxLink(f.paper.id,fiw('ev_paper')),el('span','m',fiDay(f.paper.date))])):[]))]);
 function fiMailBox(f,company){const M=fiMail(f,company);if(!M)return null;
   const ta=el('textarea','field');ta.rows=9;ta.value=M.body;ta.setAttribute('aria-label',fiw('mail_l',{vendor:f.vendor}));
   const cp=btn(fiw('copy'),'','copy');cp.onclick=async()=>{try{await navigator.clipboard.writeText(ta.value);cp.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){ta.focus();ta.select()}};
@@ -148,11 +148,11 @@ async function finderView(){
     out.push(el('div','head',[el('div','',[el('h1','',cur?fiTop(D):fiw(nothing?(R.cut?'cut_none_h':'none_h'):'left_h')),
       el('p','lede',[cur?fiw('lede'):!nothing?fiw('left'):fiw(R.cut?'cut_none':R.of<12?'few':'none',{n:R.of}),sum?' '+fiw('confirmed',{sum}):''].join(''))])]),said);
     if(cur)out.push(sheet(cur));
-    const folds=[],left=!!(R.unopened||R.older||R.unread||(R.cut&&!nothing));
+    const folds=[],left=!!(R.unopened||R.older||(R.cut&&!nothing));
     if(rest.length)folds.push(line('fi-rest',rest.length+(D.more||0)===1?fiw('rest1'):fiw('restn',{n:tdN(rest.length+(D.more||0)).toLowerCase()}).replace(/^./,(x)=>x.toUpperCase()),[el('ul','fi-list',rest.map(other)),D.more?el('p','',fiw('more',{n:D.more})):null]));
     if(D.answered.length)folds.push(line('fi-answered',fiw('answered')+' ('+D.answered.length+')',el('ul','fi-list',D.answered.map((f)=>done(f,f.answer)))));
     const about=[cur?fiw('about_p'):null,unsure?unsure===1?fiw('unsure1'):fiw('unsuren',{n:tdN(unsure)}):null,D.quiet?D.quiet===1?fiw('quiet1'):fiw('quietn',{n:D.quiet}):null,
-      R.unopened?fiw('unopened',{n:R.unopened}):null,R.older?fiw('older',{n:R.older}):null,R.unread?fiw('unread',{n:R.unread}):null,R.cut&&!nothing?fiw('cut'):null].filter(Boolean);
+      R.unopened?fiw('unopened',{n:R.unopened}):null,R.older?fiw('older',{n:R.older}):null,R.cut&&!nothing?fiw('cut'):null].filter(Boolean);
     if(about.length)folds.push(line('fi-about',fiw(left?'about_cut':'about'),about.map((x)=>el('p','',x))));
     if(folds.length)out.push(el('div','td-folds',folds));
     page.replaceChildren(...out)}

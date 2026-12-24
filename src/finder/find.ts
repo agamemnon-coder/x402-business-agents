@@ -61,6 +61,8 @@ export interface Found {
   claims: { id: string; cents: number }[];
   detail: { from?: number; to?: number; since?: string; unit?: boolean; indexed?: boolean; variant?: "period" | "line" | "overlap" | "unused" | "promised"; month?: string; step?: number; on?: string | null; notice?: string | null; quote?: string; credited?: string; seen?: number };
   invoices: Evidence[];
+  /** The paper that raises the doubt "not_filed": one that was not taken for an invoice, and the day it came. */
+  paper?: { id: string; date: string };
 }
 
 /** A rise that costs less than this a year is not worth a person's time. */

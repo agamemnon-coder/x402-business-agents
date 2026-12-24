@@ -61,8 +61,6 @@ async function walk([w, scheme, lang]: (typeof SIZES)[number], answers: boolean)
   const p: Page = await ctx.newPage(), errors: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   p.on("pageerror", (e) => errors.push(String(e)));
-  let heldBack = 0;
-  p.on("response", (r) => { if (r.url().endsWith("/v1/finder") && r.ok()) void r.json().then((j: { reading?: { unread?: number } }) => { heldBack = j.reading?.unread ?? 0; }, () => undefined); });
   const shot = async (name: string, fullPage = false) => { await p.waitForTimeout(150); if (shots) await p.screenshot({ path: join(shots, `${name}-${w}-${scheme}-${lang}.png`), fullPage }); };
   const narrow = async (what: string) => { const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(over <= 0, `${at}: ${what} is no wider than the screen (${over})`); };
   await p.goto(`${ORIGIN}/`);
@@ -78,7 +76,6 @@ async function walk([w, scheme, lang]: (typeof SIZES)[number], answers: boolean)
   await narrow("the page"); await shot("page");
   const more = await p.locator("#fi-rest li").count(), h1 = await p.locator("h1").first().innerText();
   ok(await p.locator(".fi-now").count() === 1 && more > 0 && !(await p.locator("#fi-rest li").first().isVisible()), `${at}: one finding open, ${more} behind a closed line, under "${h1}"`);
-  ok(/Not shown: \d|Niet getoond: \d/.test(await text()) === (heldBack > 0), `${at}: says that ${heldBack} are held back`);
   ok(!/undefined|NaN|\{\w+\}|null/.test(await text()), `${at}: no empty words`);
   for (const d of await p.locator(".fi > .td-folds > details > summary").all()) await d.click();
   await narrow("every line open"); await shot("whole", true);

@@ -59,17 +59,13 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   back. After two times "Not this one" for the same kind and supplier it stops asking, and says how many it leaves out.
 - It says "pay by" only for an invoice that is ready or waits for the CFO, with nothing that holds it: no open question,
   no direct debit, no frozen supplier, no stop.
-- While a paper that names a supplier, from around that time, could not be read as an invoice, it does not say that this
-  supplier's invoice is missing or its credit unused: that paper may be the one. The page says how many it holds back.
 - A copy that Purser's own check already asks about is not asked about twice.
 - Home has one line, and only while there is something this browser has not shown yet. The search (Ctrl K) always opens the
   page.
-- The inbox may file an invoice as "other" when it calls itself a huurnota or a declaratie. The Finder compares it when it
-  names itself an invoice in its heading and its amounts prove each other. That changes nothing in the inbox, and it is
-  never told as one to pay. The inbox did not check such a paper's account or sender, so what may rest on one is only said to
-  "look like" it and stays out of the amount. One paper mailed in a supplier's name can so turn that supplier's findings
-  into maybes; rejecting it undoes that, but for a missing month, where a rejected paper still counts as one that came. It
-  hides no price rise between filed invoices, but it could hide a missing month here. It moves no money.
+- What is found, its euros and its currency come only from papers the inbox filed as an invoice or a credit note. Any other
+  paper from that supplier can only turn a finding into "looks like", and the page names that paper.
+- That doubt is raised for a missing month, an unused credit, a renewal, a price rise and an overlap. So one paper mailed in
+  a supplier's name can make those maybes; rejecting it undoes that for a rise and an overlap.
 - A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared, whatever it was filed as.
 
 ## What it misses
