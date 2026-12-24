@@ -1884,7 +1884,7 @@ async function stopCard(){
 // save are off meanwhile, with that line as their reason; what only reads (.r) and the emergency stop stay on. This only
 // spares people a refusal: the server refuses every write by itself, whatever the page shows.
 let FRZ=null,frzAt=0,frzTimer=null,frzEye=null;
-function freezeSweep(){for(const b of document.querySelectorAll('#view :is(.btn.sign,.btn.primary):not(.r):not(:disabled)')){b.disabled=true;b.dataset.frz='';b.title=t('cs.frz.why');b.setAttribute('aria-describedby','frzbar')}}
+function freezeSweep(){for(const b of document.querySelectorAll('#view :is(.btn.sign,.btn.primary,.td-go.sign):not(.r):not(:disabled)')){b.disabled=true;b.dataset.frz='';b.title=t('cs.frz.why');b.setAttribute('aria-describedby','frzbar')}}
 function freezeShow(f){FRZ=f;clearTimeout(frzTimer);const b=$('#frzbar');if(b){b.hidden=!(S&&f);b.querySelector('span').textContent=f?(f.since?t('cs.frz.bar',{when:stamp(f.since)}):t('cs.frz.bar_now')):''}
   if(S&&f){freezeSweep();if(!frzEye){frzEye=new MutationObserver(freezeSweep);frzEye.observe($('#view'),{childList:true,subtree:true})}frzTimer=setTimeout(()=>freezeAsk(true),60000)}
   else{if(frzEye){frzEye.disconnect();frzEye=null}for(const x of document.querySelectorAll('[data-frz]')){x.disabled=false;delete x.dataset.frz;x.removeAttribute('title');x.removeAttribute('aria-describedby')}}}
