@@ -209,7 +209,7 @@ export function readSkill<N extends SkillName>(data: unknown, here: readonly N[]
     return { refused: { rpc: A2A_ERRORS.invalidParams, word: "unknown_skill", message: `This address has no such skill. Its skills: ${all.join(", ")}. ${NO_SKILL_APPROVES}`, data: { skills: [...all] } } };
   }
   const r = SCHEMAS[name].safeParse({ ...(data as Record<string, unknown>), skill: name });
-  if (r.success) return { ask: r.data as SkillAsk<N> };
+  if (r.success) return { ask: r.data as unknown as SkillAsk<N> };
   const fields = fieldProblems(r.error.issues, data);
   return { refused: wrongFields(name, fields, fields[0]!.path.startsWith("invoice") && !fields[0]!.path.startsWith("invoice_") ? "invalid_invoice" : "invalid_arguments") };
 }

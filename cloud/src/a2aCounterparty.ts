@@ -471,7 +471,7 @@ async function notSentBefore(c: CounterpartyCtx, engine: EngineApi, supplier: st
  * supplier's own filed task, the same number and currency, no signature on the old payment (asked again once the row
  * stands), one open correction for an invoice. Answers the same message's own task when a copy of it was first.
  */
-async function correcting(c: CounterpartyCtx, engine: EngineApi, supplier: string, id: string, fix: { replaces: string; reason: string }, inv: z.infer<typeof SubmitInvoice>, twin: () => Promise<TaskRow | null>): Promise<TaskRow | null> {
+async function correcting(c: CounterpartyCtx, engine: EngineApi, supplier: string, id: string, fix: { replaces: string; reason: string }, inv: SubmitInvoiceIn, twin: () => Promise<TaskRow | null>): Promise<TaskRow | null> {
   const db = c.db!, no = (word: string, message: string, data?: Record<string, unknown>) => new RpcRefused(A2A_ERRORS.invalidParams, word, message, data);
   const old = await adopt(c, await ownTask(c, supplier, fix.replaces));
   if ((await openRows(db, { new_task_id: id })).some((r) => r.old_task_id === old.id)) return null;
