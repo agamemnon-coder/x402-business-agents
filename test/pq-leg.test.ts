@@ -250,6 +250,24 @@ describe("approving once a leg is bound: both signatures, or nothing", () => {
   });
 });
 
+describe("a leg's signature counts by the write that stores it (24 Dec 2026)", () => {
+  it("a leg revoked, or its counter used, after its signature was checked: nothing is stored for the approval", async () => {
+    for (const [change, why] of [["status = 'REVOKED'", /its key was revoked/], ["counter = 900", /lower than expected/]] as const) {
+      const c = await company();
+      const leg = new SoftLeg();
+      await bind(c, leg);
+      const hash = propose(c.db, "P-0001"), pq = await leg.sign({ challenge: challengeFor(hash), ...C });
+      const checked = await checkPqLeg(c.db, { keyId: c.hw.credentialId, termsSha256: hash, pq });
+      if (!checked.ok || !checked.leg) throw new Error("the leg's signature was not taken");
+      const good = checked.leg;
+      c.db.prepare(`UPDATE pq_legs SET ${change} WHERE credential_id = ?`).run(leg.id);
+      const store = c.db.transaction(() => recordPqAssertion(c.db, { proposalId: "P-0001", termsSha256: hash, leg: good, pq, counter: Math.max(1, checked.counter) }, t0));
+      expect(() => store()).toThrow(why);
+      expect(c.db.prepare("SELECT COUNT(*) AS n FROM pq_leg_assertions").get()).toEqual({ n: 0 });
+    }
+  });
+});
+
 describe("removing a leg: only with its own signature, and the requirement stays", () => {
   it("refuses another key's signature, takes its own, and then the passkey alone still approves nothing", async () => {
     const c = await company();

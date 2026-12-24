@@ -215,7 +215,7 @@ describe("an existing company (made before the default) with a post-quantum key:
     const out = await processAssertion(c.db, item("assertion", { proposal_id: "P-0002", terms_sha256: hash, credential: hw }, "P-0002"), t0);
     expect(out).toMatchObject({ status: "approved" });
     const leg = c.db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").get() as Parameters<typeof recordPqAssertion>[1]["leg"];
-    recordPqAssertion(c.db, { proposalId: "P-0002", termsSha256: hash, leg, pq: cent, counter: 0 }, t0);
+    recordPqAssertion(c.db, { proposalId: "P-0002", termsSha256: hash, leg, pq: cent, counter: leg.counter + 1 }, t0);
     expect(() => beginExecution(c.db, "P-0002", undefined, RUN_AT)).toThrow(/does not verify over the exact terms/);
     expect(status(c.db, "P-0002")).toBe("APPROVED");
   });

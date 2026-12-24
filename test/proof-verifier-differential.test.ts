@@ -66,12 +66,12 @@ function passkey(alg: Alg): Passkey {
 }
 
 /** The template re-signed by a new passkey (scheme v1, made after the switch), optionally countersigned by Purser. */
-function signedBundle(template: J, alg: Alg, purser: ProofSigner | null): J {
+function signedBundle(template: J, alg: Alg, purser: ProofSigner | null, client: J = {}): J {
   const b = clone(template);
   b.made_at = "2026-12-10T10:00:00.000Z";
   b.challenge_scheme = "v1";
   const challenge = sha(Buffer.concat([Buffer.from("purser/approve/v1"), Buffer.from(String(b.terms_sha256), "hex")]));
-  const cdj = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: b64u(challenge), origin: b.origin, crossOrigin: false }));
+  const cdj = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: b64u(challenge), origin: b.origin, crossOrigin: false, ...client }));
   const ad = Buffer.concat([sha(String(b.rp_id)), Buffer.from([0x05, 0, 0, 0, 1])]);
   const k = passkey(alg);
   const sig = k.sign(Buffer.concat([ad, sha(cdj)]));
@@ -242,6 +242,14 @@ describe("two independent proof-bundle verifiers give one verdict", () => {
       expect([a.ok, s.ok], what).toEqual([false, false]);
     }
   });
+
+  it("an approval whose client data says anything but crossOrigin false is refused by both (24 Dec 2026)", async () => {
+    for (const crossOrigin of [false, true, "true", 1, null]) {
+      const b = signedBundle(paid, "es256", null, { crossOrigin });
+      const [a, s] = [await first(b), second(b)];
+      expect({ crossOrigin, first: a.ok, second: s.ok }).toEqual({ crossOrigin, first: crossOrigin === false, second: crossOrigin === false });
+    }
+  }, 60_000);
 
   it("refusals both make: a stripped ML-DSA half, a downgrade of Purser's suite label, a foreign key, a replayed signature over other terms", async () => {
     const p = purserSigner(65);

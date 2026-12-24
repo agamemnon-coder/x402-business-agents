@@ -50,7 +50,7 @@ const night = (id: string, title: string, category: Attack["category"], go: () =
   id, title, category,
   run: async (): Promise<Run> => {
     const r = await go();
-    return { attempt: r.attempt, blocked: r.outcome === "blocked", outcome: r.outcome, defence: r.defence, evidence: r.evidence };
+    return { attempt: r.attempt, blocked: r.outcome === "blocked", outcome: r.outcome === "invalid" ? "inconclusive" : r.outcome, defence: r.defence, evidence: r.evidence };
   },
 });
 

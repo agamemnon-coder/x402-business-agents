@@ -2,7 +2,7 @@
 // and for the phone each waiting proposal's exact canonical terms (the phone hashes them itself), the pinned
 // passkey, and an open enrolment window. Nothing in it can approve or move money: no key, no code, no token.
 
-import { deviceBoundOn } from "../policy/deviceBound.js";
+import { deviceBoundOn, enrolledAsSynced } from "../policy/deviceBound.js";
 import { passkeyOwnersOn } from "../config/agents.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { signedTwoPeople, twoPeopleWhy } from "../policy/usualAmount.js";
@@ -85,8 +85,8 @@ export interface RelayState {
     proposals: RelayProposal[];
     /** Lower-case address to the name the ledger knows it by; shown beside the address, never instead of it. */
     names: Record<string, string>;
-    /** device_bound (30 Nov, src/policy/deviceBound.ts): only when on, so the relay's sign-in refuses a synced passkey too. */
-    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: { x: string; y: string } }[]; device_bound?: true };
+    /** device_bound (30 Nov, src/policy/deviceBound.ts): only when on, so the relay's sign-in refuses a synced passkey too; `synced` then marks one enrolled as such. */
+    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: { x: string; y: string }; synced?: true }[]; device_bound?: true };
     /** The CFO policy as it is now, for the phone's editor (it builds changes from these values). */
     policy: PolicyEntry[];
     /** The ledger's last audit row: signed with the rest, so the phone refuses an older set replayed (review N4). */
@@ -211,10 +211,13 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     const name = PAYEE_NAMES[a.role];
     if (name) names[a.address.toLowerCase()] = name;
   }
-  const rowsP = db.prepare("SELECT credential_id AS id, label, enrolled_at, public_key FROM passkeys WHERE status = 'ACTIVE' AND rp_id = ? ORDER BY enrolled_at")
-    .all(cfg.rpId) as { id: string; label: string; enrolled_at: string; public_key: string }[];
+  const rowsP = db.prepare("SELECT credential_id AS id, label, enrolled_at, public_key, registration_json FROM passkeys WHERE status = 'ACTIVE' AND rp_id = ? ORDER BY enrolled_at")
+    .all(cfg.rpId) as { id: string; label: string; enrolled_at: string; public_key: string; registration_json: string }[];
   // D20: with MFA on, each passkey's public key (public, never a secret) so the Worker can verify a sign-in itself.
-  const credentials = rowsP.map(({ public_key, ...c }) => {
+  // Where approval keys must be device-bound, a key enrolled as synced is marked: it does not sign in, whatever it signs later.
+  const deviceBound = deviceBoundOn(db);
+  const credentials = rowsP.map(({ public_key, registration_json, ...row }) => {
+    const c = deviceBound && enrolledAsSynced(registration_json) ? { ...row, synced: true as const } : row;
     const xy = cfg.mfa ? es256XY(public_key) : null;
     return xy ? { ...c, public_key: xy } : c;
   });
@@ -224,7 +227,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     generated_at: now.toISOString(),
     snapshot: buildSnapshot(db, now),
     approvals: {
-      proposals, names, passkey: { rp_id: cfg.rpId, credentials, ...(deviceBoundOn(db) ? { device_bound: true as const } : {}) }, policy: currentPolicy(db),
+      proposals, names, passkey: { rp_id: cfg.rpId, credentials, ...(deviceBound ? { device_bound: true as const } : {}) }, policy: currentPolicy(db),
       ledger_seq: (db.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number | null }).n ?? 0,
       language: companyLanguage(db),
     },

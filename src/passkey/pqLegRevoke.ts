@@ -16,10 +16,8 @@ export type LegRevocationHow = "own" | "veto" | "erasure" | "recovery" | "deacti
  * leg as its replacement in the same transaction). Answers whether it was active. The caller
  * writes its own audit line (each says why), unless it passes `audited`.
  */
-export function revokeLegRow(db: DB, credentialId: string, how: LegRevocationHow, now: Date, o: { counter?: number; by?: string; audited?: { actor: Actor; payload: { [k: string]: Json } }; replacedInLog?: boolean } = {}): boolean {
-  const u = o.counter === undefined
-    ? db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ? WHERE credential_id = ? AND status = 'ACTIVE'").run(now.toISOString(), credentialId)
-    : db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ?, counter = ? WHERE credential_id = ? AND status = 'ACTIVE'").run(now.toISOString(), o.counter, credentialId);
+export function revokeLegRow(db: DB, credentialId: string, how: LegRevocationHow, now: Date, o: { by?: string; audited?: { actor: Actor; payload: { [k: string]: Json } }; replacedInLog?: boolean } = {}): boolean {
+  const u = db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ? WHERE credential_id = ? AND status = 'ACTIVE'").run(now.toISOString(), credentialId);
   if (u.changes !== 1) return false;
   if (o.audited) audit(db, o.audited.actor, "pq_leg.revoked", credentialId, o.audited.payload, now);
   // A leg replaced by a new one is logged as the new one's replacement (src/keylog/hooks.ts logLegEnrolment), not here.

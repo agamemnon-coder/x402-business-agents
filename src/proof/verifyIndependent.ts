@@ -55,6 +55,8 @@ const shaHex = (data: Uint8Array | string): string => sha(data).toString("hex");
 /** base64url to bytes; null for a length that cannot be base64 (4n+1) or a character outside the alphabet. */
 const unb64 = (s: string): Buffer | null => (B64.test(s) && s.length % 4 !== 1 ? Buffer.from(s, "base64url") : null);
 const isPlainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+/** Not made inside a frame on another site: crossOrigin absent or false, nothing else (WebAuthn's client data). */
+const unframed = (cd: Record<string, unknown>): boolean => cd.crossOrigin === undefined || cd.crossOrigin === false;
 
 /** RFC 8785 for JSON values whose numbers are whole: throws on anything else. */
 function canonical(v: unknown): string {
@@ -246,7 +248,7 @@ function fileChecks(raw: unknown): IndependentCheck[] {
   const v1 = h === null ? null : shaHex(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), Buffer.from(h, "hex")]));
   const challengeOk = ch !== null && (scheme === "v1" ? ch === v1 : scheme === undefined ? ch === v1 || (h !== null && ch === h && madeBefore) : false);
   add("challenge", challengeOk);
-  add("client data", cd !== null && cd.type === "webauthn.get" && cd.origin === s.origin && cd.crossOrigin !== true);
+  add("client data", cd !== null && cd.type === "webauthn.get" && cd.origin === s.origin && unframed(cd));
 
   // 3. The authenticator data: rpIdHash, user present and verified.
   const long = ad.length >= 37;
@@ -301,7 +303,7 @@ function pqApprovalOk(b: Record<string, unknown>): boolean {
   try { cd = JSON.parse(new TextDecoder().decode(cdj)); key = isoCBOR.decodeFirst(new Uint8Array(cose)); } catch { return false; }
   if (!isPlainObject(cd) || typeof cd.challenge !== "string" || !(key instanceof Map) || key.get(1) !== 7 || ![-49, -50].includes(key.get(3) as number)) return false;
   const want = sha(Buffer.concat([Buffer.from(APPROVE_TAG, "utf8"), sha(text)]));
-  return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && cd.crossOrigin !== true
+  return unb64(cd.challenge)?.equals(want) === true && cd.type === "webauthn.get" && cd.origin === b.origin && unframed(cd)
     && ad.length >= 37 && ad.subarray(0, 32).equals(sha(b.rp_id as string)) && (ad[32]! & 0b101) === 0b101
     && passkeySignatureOk(cose, sig, Buffer.concat([ad, sha(cdj)]));
 }

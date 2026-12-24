@@ -42,6 +42,7 @@ import { personName } from "../lib/personName.js";
 import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
 import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 import { isSpcAssertion } from "../passkey/spc.js";
+import { deviceBoundRefusal, saysSynced } from "./deviceBound.js";
 import { browserConfirmRequired, BROWSER_CONFIRMED_KEY } from "./browserConfirmed.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
@@ -80,7 +81,7 @@ function named(approver: string): { people: string[]; bothKeys: number } {
  * run, even if nothing sent the proposal back (src/engine/host.ts voidSignedBy). Once a payment is EXECUTING or EXECUTED
  * its signatures stand as they were made: a resume finishes it, and verify still reads what ran as signed.
  */
-function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string, verifiedAt: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean, browserConfirmed = false): { labels: Set<string>; signers: Signer[]; problem: string | null; rows: number } {
+function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string, verifiedAt: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string; registration_json?: string }) | string | null, live: boolean, browserConfirmed = false): { labels: Set<string>; signers: Signer[]; problem: string | null; rows: number } {
   // The signed terms, so a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts).
   let terms: unknown;
   try { terms = JSON.parse(p.terms_json) as unknown; } catch { terms = null; }
@@ -108,6 +109,9 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
       else {
         const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at, terms));
         why = v.ok ? null : v.reason;
+        // A synced key signs nothing that has not run where the company requires device-bound keys (./deviceBound.ts).
+        const synced = why === null && live ? deviceBoundRefusal(db, key, saysSynced(response.response.authenticatorData)) : null;
+        if (synced) why = `signed by ${s.credential_id.slice(0, 8)}, but ${synced}`;
         // Above the company's amount (approval.browser_confirmed_eur) only a signature the browser itself confirmed counts.
         if (why === null && browserConfirmed && !isSpcAssertion(response)) why = `signed by ${s.credential_id.slice(0, 8)} without the browser's own payment confirmation (Secure Payment Confirmation), which the company requires above its amount (${BROWSER_CONFIRMED_KEY})`;
       }
@@ -160,7 +164,7 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
   if (bothKeys) {
     const sk = verifiedSigners(db, "security_key_assertions", p, signed, (cid) => {
-      try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string; status: string }) | undefined) ?? null; } catch { return null; }
+      try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string; status: string; registration_json: string }) | undefined) ?? null; } catch { return null; }
     }, live);
     // One person's two keys (./samePeople.ts sameHolder): the same account; by name, as the approval names them, only where
     // the keys have none. Everyone the approval says signed with both needs both.

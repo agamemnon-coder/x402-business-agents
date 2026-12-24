@@ -267,6 +267,15 @@ export class TenantDb {
   }
 
   /**
+   * Counts a passkey's verified signature once (24 Dec 2026): the write decides, not the read the verifier compared with.
+   * True when this request moved the counter up (or it stays 0, for an authenticator that never counts); false when
+   * another signature moved it meanwhile or the passkey is gone, and the caller then refuses.
+   */
+  async takeCounter(credentialId: string, counter: number): Promise<boolean> {
+    return (await this.change(this.update("credentials", { credential_id: credentialId, counter: counter === 0 ? 0 : { op: "<", v: counter } }, { counter }))) === 1;
+  }
+
+  /**
    * Purser's agent spend counter (money-path review, 12 Dec): in one transaction, the request's nonce under its
    * passport, then the amount added to the passport's day and month. The tables' CHECKs are the limits: a nonce seen
    * before (primary key), or a total that would pass its limit (within_day, within_month), fails the statement and

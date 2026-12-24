@@ -336,7 +336,7 @@ function pvPqApproval(b, r) {
       var ch = pvIsObj(cd) && typeof cd.challenge === "string" && /^[A-Za-z0-9_-]+$/.test(cd.challenge) ? pvB64u(cd.challenge) : null, k = x[3];
       if (!k.mlDsa || k.alg === "ML-DSA-44") return add(false, "the second key is " + k.alg + ", not ML-DSA-65 or ML-DSA-87: no post-quantum signature");
       if (!ch || pvHex(ch) !== x[0]) return add(false, k.alg + " signed other terms: its challenge is not derived from the terms hash " + pvShort(h));
-      if (cd.type !== "webauthn.get" || cd.origin !== b.origin || cd.crossOrigin === true) return add(false, "its client data is not an approval for " + b.origin);
+      if (cd.type !== "webauthn.get" || cd.origin !== b.origin || (cd.crossOrigin !== undefined && cd.crossOrigin !== false)) return add(false, "its client data is not an approval for " + b.origin);
       if (ad.length < 37 || pvHex(ad.slice(0, 32)) !== x[1]) return add(false, "it was made for another site than " + b.rp_id);
       if ((ad[32] & 5) !== 5) return add(false, "its flags do not say the user was present and verified");
       return pvMlDsa(k.mlDsa, sig, pvConcat(ad, x[2])).then(function (ok) {
@@ -477,7 +477,7 @@ function pvVerify(b) {
         : early ? "clientDataJSON.challenge is " + ch + ", the terms hash (scheme v0, made before " + PV_V1_SINCE.slice(0, 10) + ")"
         : "clientDataJSON.challenge is the raw terms hash (scheme v0), but the file was made on or after " + PV_V1_SINCE.slice(0, 10) + ", when every approval is v1")
       : "clientDataJSON.challenge is " + ch + ", not derived from the terms hash " + String(h));
-    var typeOk = pvIsObj(cd) && cd.type === "webauthn.get", originOk = pvIsObj(cd) && cd.origin === b.origin, framed = pvIsObj(cd) && cd.crossOrigin === true;
+    var typeOk = pvIsObj(cd) && cd.type === "webauthn.get", originOk = pvIsObj(cd) && cd.origin === b.origin, framed = pvIsObj(cd) && cd.crossOrigin !== undefined && cd.crossOrigin !== false;
     add("client data", typeOk && originOk && !framed, pvIsObj(cd) ? "type " + String(cd.type) + ", origin " + String(cd.origin) + (originOk ? "" : " (the file says " + b.origin + ")") + (framed ? ", inside a frame on another site" : "") : "clientDataJSON is not JSON");
     // 3. The authenticator data: its first 32 bytes are SHA-256 of the rpId; the flags say user present and verified.
     return pvShaHex(b.rp_id).then(function (rph) {

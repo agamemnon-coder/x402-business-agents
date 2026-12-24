@@ -743,8 +743,8 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeOf?
   if (!v.ok) throw new AuthError(401, `the passkey sign-in failed (${v.why})`);
   const user = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: cred.user_id });
   if (!user || user.erased_at || (await isDeactivated(sql, a.tenantId, cred.user_id))) throw new AuthError(401, "this person has no access");
-  // The counter only moves forward: of two sign-ins at once, the one with the lower counter cannot set it back.
-  await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  // The counter only moves forward, and the write decides: of two sign-ins at once with one counter, one signs in.
+  if (!(await db.takeCounter(a.credentialId, v.counter))) throw new AuthError(401, "the passkey sign-in failed (counter)");
   // Each sign-in is a listed session the person can end on its own (./sessions.ts; ASVS V3.3.4).
   await noteSignIn(sql, a.tenantId, cred.user_id, a.now);
   const sid = await recordSession(sql, { tenantId: a.tenantId, userId: cred.user_id, userAgent: a.client?.userAgent ?? null, ip: a.client?.ip ?? null, now: a.now, expiresAt: new Date(a.now.getTime() + idleMsOf(user.role)) });

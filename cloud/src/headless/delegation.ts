@@ -76,10 +76,11 @@ export async function issueDelegation(db: TenantDb, caller: Caller | null, b: z.
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: delegationChallenge(sha), origin: env.origin, rpId: env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new HeadlessRefused(403, "cfo_signature", `the passkey did not sign these exact terms (${v.why})`);
   if (await db.one("headless_delegations", { terms_sha256: sha })) throw new HeadlessRefused(409, "replayed", "this delegation was signed already");
+  if (!(await db.takeCounter(cred.credential_id, v.counter))) throw new HeadlessRefused(403, "cfo_signature", "the passkey did not sign these exact terms (counter)");
   const at = now.toISOString();
   const row: DelegationRow = { id: `dg_${randomBytes(16).toString("hex")}`, deputy_user: t.deputy, max_cents: t.max_cents, currency: t.currency, starts_at: t.starts_at, ends_at: t.ends_at,
     terms_json: canonicalJson(t), terms_sha256: sha, cfo_user: who.user, credential_id: cred.credential_id, signed_at: at, revoked_at: null, revoked_by: null };
-  await db.apply([db.insert("headless_delegations", { ...row }), db.callerGuard(who, at), db.update("credentials", { credential_id: cred.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  await db.apply([db.insert("headless_delegations", { ...row }), db.callerGuard(who, at)]);
   return delegationView(row, now);
 }
 

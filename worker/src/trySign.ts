@@ -24,6 +24,7 @@
 
 import { COMMON_HEADERS, rateKey, type Sql } from "./core.js";
 import { secureRandomBytes } from "../../src/crypto/random.js";
+import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { ATTACKS, TRICKS, TEST_ALLOWLIST, ibanSha256, runTrick, type AgentCall, type Attack } from "./trick.js";
 import { cleanAttempt, runTalk, talkCopy, talkTally, TALK_MAX, TALK_RESERVE_USD, type TalkSource } from "./talkRound.js";
 import type { InvoiceReadSource, InvoiceReadingLive } from "../../src/try/claude.js";
@@ -185,10 +186,11 @@ export async function verifyRegistration(
   exp: { challenge: string; origin: string; rpId: string },
 ): Promise<{ ok: true; key: PublicKeyXY; counter: number } | { ok: false; why: string }> {
   try {
-    const c = JSON.parse(new TextDecoder().decode(fromB64u(cred.response.clientDataJSON))) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown };
+    const c = readClientData(fromB64u(cred.response.clientDataJSON));
+    if (c === null) return { ok: false, why: "malformed" };
     if (c.type !== "webauthn.create") return { ok: false, why: "type" };
     if (c.challenge !== exp.challenge) return { ok: false, why: "challenge" };
-    if (c.origin !== exp.origin || c.crossOrigin === true) return { ok: false, why: "origin" };
+    if (c.origin !== exp.origin || isFramed(c)) return { ok: false, why: "origin" };
     const att = readCbor(fromB64u(cred.response.attestationObject)).v;
     const auth = att instanceof Map ? att.get("authData") : null;
     if (!(auth instanceof Uint8Array) || auth.length < 55) return { ok: false, why: "authenticator data" };

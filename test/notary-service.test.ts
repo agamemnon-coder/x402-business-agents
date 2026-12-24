@@ -117,6 +117,19 @@ describe("the notary's key pair", () => {
 });
 
 describe("the notary's decision", () => {
+  it("refuses a signature whose client data says anything but crossOrigin false (24 Dec 2026)", () => {
+    const n = notary();
+    const cfo = new FakeAuthenticator();
+    const e = enrolment(n.keys, [{ credential_id: cfo.credentialId, alg: "ES256", spki: spkiOf(cfo) }]);
+    expect(enrolOnConsole(n.deps, { terms: e.text, assertions: [sign(cfo, e.sha)] }, { replace: false })).toMatchObject({ ok: true });
+    const p = payment();
+    for (const crossOrigin of [true, "true", 1, null]) {
+      const framed = cfo.sign({ challenge: approveChallenge(p.sha), origin: ORIGIN, rpId: RP, counter: 1, clientData: (honest) => Buffer.from(JSON.stringify({ ...(JSON.parse(honest) as object), crossOrigin })) });
+      expect(ask(n.deps, p, [framed]).ok, JSON.stringify(crossOrigin)).toBe(false);
+    }
+    expect(ask(n.deps, p, [sign(cfo, p.sha)])).toMatchObject({ ok: true });
+  });
+
   it("co-signs a payment the CFO signed, within the window, policy and tier; the same ask again returns the same co-signature", () => {
     const n = notary();
     const cfo = new FakeAuthenticator();

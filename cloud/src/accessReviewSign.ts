@@ -145,8 +145,8 @@ export async function signOff(env: OwnerNoticeEnv, a: { tenantId: string; userId
   if ((await fingerprintOf(list)) !== fingerprint) throw new ReviewRefused(409, LIST_CHANGED, "list_changed");
   const s: SignOff = { at: iso, by: a.userId, fingerprint: fingerprint!, people: list.people.length, keys: list.keys.length, agents: list.agents.length };
   // The statement and the signature beside the row: anyone with the owner's public key can check the sign-off later.
-  await t.apply([t.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter }),
-    t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: SIGNED_KIND, actor: a.userId, detail_json: JSON.stringify({
+  if (!(await t.takeCounter(a.credentialId, v.counter))) throw new ReviewRefused(401, "the passkey's signature is not over this list (counter)", "signature");
+  await t.apply([t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: SIGNED_KIND, actor: a.userId, detail_json: JSON.stringify({
       fingerprint: s.fingerprint, people: s.people, keys: s.keys, agents: s.agents, by_name: a.name.slice(0, 80), statement, signed_at: at, credential_id: a.credentialId,
       assertion: { authenticatorData: a.assertion.authenticatorData, clientDataJSON: a.assertion.clientDataJSON, signature: a.assertion.signature },
       next_due: new Date(a.now.getTime() + REVIEW_EVERY_DAYS * DAY_MS).toISOString() }) })]);

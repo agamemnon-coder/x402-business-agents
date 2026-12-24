@@ -332,7 +332,7 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     return ch;
   }
   const record = (sql: ReturnType<typeof sqliteSql>, o: { challengeId: string; assertion: ReturnType<typeof signWith>; report?: unknown; user?: string; credential?: OwnerCredential | null; now?: Date }) =>
-    recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => undefined, origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
+    recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => true, origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
   const freshSql = async () => { const sql = sqliteSql(); await sql.exec("CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)"); await sql.exec("CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, purpose TEXT, revoked_at TEXT)"); return sql; };
 
   it("records the revocations after the owner's passkey over the report's one-time challenge; a replay is refused; the other company sees none", async () => {

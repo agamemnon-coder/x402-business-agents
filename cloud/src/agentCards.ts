@@ -370,7 +370,7 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
   if (!cred || cred.user_id !== c.principal) throw new AuthError(403, "a card action needs your own passkey");
   const v = await verifyAssertion(o.assertion, { x: cred.x, y: cred.y }, { challenge: r.challenge, origin: o.origin, rpId: o.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey check failed (${v.why})`);
-  await db.apply([db.update("credentials", { credential_id: o.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
+  if (!(await db.takeCounter(o.credentialId, v.counter))) throw new AuthError(401, "the passkey check failed (counter)");
   // The kill switch, again, at the moment of sending.
   const why = await cardsBlocked(o.sql, c.tenantId, o.gateway);
   if (why) throw new CardRefused(409, why);

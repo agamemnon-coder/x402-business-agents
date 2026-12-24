@@ -54,6 +54,7 @@ import { syncLedger } from "../ledger/feed.js";
 import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, openWindow, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
+import { takeCounter } from "../passkey/counter.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, securityKeyById, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
@@ -2079,7 +2080,8 @@ export class EngineHost {
       if (cooling) return { refused: `The key that signed for the new one is itself in its cooling-off until ${cooling.until}: it cannot vouch for another key yet` };
       const v = await verifyApprovalSignature(a.endorsement as AuthenticationResponseJSON, endorsementHash(newId, spki), pk);
       if (!v.ok) return { refused: "The signature for the new key does not verify: it must be an active approval key's signature over the new key's id and public-key hash" };
-      db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(v.newCounter, pk.credential_id, v.newCounter);
+      // The write decides (src/passkey/counter.ts): a key revoked, or a counter used, while the signature was checked vouches for nothing.
+      if (takeCounter(db, "passkeys", pk.credential_id, v.newCounter)) return { refused: "The key that signed for the new one was revoked or used again meanwhile: sign once more with an active approval key of this company" };
       return { how: "endorsed", by: pk.credential_id.slice(0, 8) };
     }
     if (a.cosigned?.by) return { how: "cosigned", by: a.cosigned.by.slice(0, 120) };

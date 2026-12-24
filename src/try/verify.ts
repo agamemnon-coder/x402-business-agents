@@ -103,7 +103,7 @@ function verifyReceiptWeb(r) {
   return (canonical === null ? Promise.resolve(null) : digest(utf8(canonical))).then(function (th) {
     if (th) { var h = hexOf(th); add("terms hash", h === r.terms_sha256, h === r.terms_sha256 ? "SHA-256 of the canonical terms is " + h : "the terms hash to " + h + ", not to the receipt's " + r.terms_sha256 + ": the terms were changed"); }
     var client = null;
-    try { var c = JSON.parse(new TextDecoder().decode(cdj)); client = isObj(c) ? c : null; } catch (e) { client = null; }
+    try { var c = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(cdj)); client = isObj(c) ? c : null; } catch (e) { client = null; }
     if (!client) add("client data", false, "the client data is not a JSON object");
     else {
       add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : "not an assertion (" + String(client.type) + ")");
@@ -119,8 +119,8 @@ function verifyReceiptWeb(r) {
           : early ? "the passkey signed a challenge equal to the terms hash"
           : "the passkey signed the raw terms hash (scheme v0), but the receipt was verified on " + dated + ", after the switch to v1 (" + V1_SINCE.slice(0, 10) + ")")
         : "the passkey signed challenge " + String(client.challenge).slice(0, 16) + "…, not one derived from the terms hash (" + v1.slice(0, 16) + "…)");
-      var origin = client.origin === r.origin && client.crossOrigin !== true;
-      add("origin", origin, origin ? "made on " + r.origin : "made on " + String(client.origin) + (client.crossOrigin === true ? " inside a frame" : "") + ", not " + r.origin);
+      var framed = client.crossOrigin !== undefined && client.crossOrigin !== false, origin = client.origin === r.origin && !framed;
+      add("origin", origin, origin ? "made on " + r.origin : "made on " + String(client.origin) + (framed ? " inside a frame" : "") + ", not " + r.origin);
     }
     var authOk = add("authenticator data", auth.length >= 37, auth.length >= 37 ? auth.length + " bytes" : "too short");
     return (authOk ? digest(utf8(r.rp_id)) : Promise.resolve(null)).then(function (rph) {

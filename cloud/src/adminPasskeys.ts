@@ -152,6 +152,12 @@ async function takeSignIn(sql: Sql, secret: string, challengeId: string, now: Da
   return bytes;
 }
 
+/** Counts an admin passkey's verified signature once: the write decides (as TenantDb.takeCounter), or the check fails. */
+async function takeAdminCounter(sql: Sql, pk: AdminPasskey, counter: number): Promise<void> {
+  const r = await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND credential_id = ? AND (counter < ? OR (counter = 0 AND ? = 0))", [counter, pk.admin_id, pk.credential_id, counter, counter]);
+  if (r.changes !== 1) throw new AdminPasskeyRefused(401, "admin_passkey_failed", "the passkey check failed (counter)");
+}
+
 /**
  * The passkey's answer to a sign-in challenge: which admin it is, checked against the admin's live ADMIN_KEYS entry
  * (`entry`: the key's SHA-256, or null when the admin has no live key), then a session and a first step-up.
@@ -163,7 +169,7 @@ export async function adminSignIn(sql: Sql, secret: string, a: { challengeId: st
   if (!pk) throw new AdminPasskeyRefused(401, "admin_passkey_unknown", "this passkey is not a platform admin's");
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
   if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
-  await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, pk.admin_id, v.counter]);
+  await takeAdminCounter(sql, pk, v.counter);
   const keySha = await a.entry(pk.admin_id);
   if (!keySha) throw new AdminPasskeyRefused(401, "admin_key_gone", `admin ${pk.admin_id} has no live admin key (removed or expired): a new key comes with a new passkey`);
   const exp = a.now.getTime() + ADMIN_SESSION_TTL_MS;
@@ -190,7 +196,7 @@ export async function adminStepUp(sql: Sql, secret: string, a: { adminId: string
   if (!sameString(pk.credential_id, a.credentialId)) throw new AdminPasskeyRefused(403, "admin_passkey_other", "a step-up needs this admin's own passkey");
   const v = await verifyAssertion(a.assertion, { x: pk.x, y: pk.y }, { challenge: await signInChallengeOf(challenge), origin: a.origin, rpId: a.rpId, lastCounter: pk.counter });
   if (!v.ok) throw new AdminPasskeyRefused(401, "admin_passkey_failed", `the passkey check failed (${v.why})`);
-  await sql.run("UPDATE platform_admin_passkeys SET counter = ? WHERE admin_id = ? AND counter <= ?", [v.counter, a.adminId, v.counter]);
+  await takeAdminCounter(sql, pk, v.counter);
   return stepUpToken(secret, a.adminId, a.authorization, a.now);
 }
 

@@ -13,6 +13,7 @@ import {
   convertAAGUIDToString, decodeAttestationObject, decodeClientDataJSON, decodeCredentialPublicKey, isoBase64URL, isoCBOR, parseAuthenticatorData,
 } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
+import { isFramed, readClientData } from "../lib/clientData.js";
 import { rejectionSha256 } from "../lib/terms.js";
 import { passkeyById, type EnrolmentWindow, type PasskeyRow } from "./ledger.js";
 import { COSE_KTY_AKP, isAkpKey, loadPasskeyMlDsa, mlDsaKeyOf } from "./mlDsa.js";
@@ -34,32 +35,21 @@ const ALGORITHMS = [-7, -257];
 // The challenge of a hash and a signature's identity live beside the synchronous re-check (src/passkey/storedSignature.ts).
 export { approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, type ChallengeRule };
 
-/** The challenge the client data carries, or null when it cannot be read. */
-function signedChallenge(clientDataJSON: string): string | null {
-  try {
-    const c = (JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8")) as { challenge?: unknown }).challenge;
-    return typeof c === "string" ? c : null;
-  } catch {
-    return null;
-  }
-}
-
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 240);
 const bytes = (b64url: string) => new Uint8Array(Buffer.from(b64url, "base64url"));
 
 export type Verified<T> = ({ ok: true } & T) | { ok: false; reason: string };
 
 /**
- * Whether the browser ran the ceremony inside a frame on another site. Our pages are never framed (CSP
- * frame-ancestors 'none'), the relay Worker refuses one, and so does the runner, which trusts nothing the relay
- * passes on: @simplewebauthn accepts crossOrigin without a topOrigin (Safari sends none), so it is checked here (A1).
+ * Why the client data is refused before anything else, or null. Unreadable (src/lib/clientData.ts): the library reads
+ * more leniently than we do, so what our parser cannot read is never handed on to it (24 Dec). Framed: the browser ran
+ * the ceremony inside a frame on another site. Our pages are never framed (CSP frame-ancestors 'none'), the relay Worker
+ * refuses one, and so does the runner, which trusts nothing the relay passes on: @simplewebauthn accepts crossOrigin
+ * without a topOrigin (Safari sends none), so it is checked here (A1).
  */
-function framed(clientDataJSON: string): boolean {
-  try {
-    return (JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8")) as { crossOrigin?: unknown }).crossOrigin === true;
-  } catch {
-    return false; // not JSON: the verifier refuses it anyway
-  }
+function clientDataRefusal(clientDataJSON: string): string | null {
+  const client = readClientData(bytes(clientDataJSON));
+  return client === null ? "ClientDataJSON cannot be read (it must be one JSON object in UTF-8)" : isFramed(client) ? FRAMED : null;
 }
 const FRAMED = "the passkey was used inside a frame on another site (cross-origin)";
 
@@ -72,14 +62,16 @@ const FRAMED = "the passkey was used inside a frame on another site (cross-origi
 export async function verifyApprovalSignature(
   response: AuthenticationResponseJSON, termsSha256: string, pk: PasskeyRow, counter = pk.counter, rule: ChallengeRule = {},
 ): Promise<Verified<{ newCounter: number; backupEligible: boolean }>> {
-  if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
+  const unfit = clientDataRefusal(response.response.clientDataJSON);
+  if (unfit) return { ok: false, reason: unfit };
   // The crypto-agility switch (src/config/cryptoAgility.ts): a passkey whose algorithm is off the list signs nothing.
   const algOff = passkeyAlgRefusal(pk.public_key);
   if (algOff) return { ok: false, reason: `the passkey's algorithm: ${algOff}` };
   let expected: string;
   try {
     const accepted = acceptedChallenges(termsSha256, rule);
-    const signed = signedChallenge(response.response.clientDataJSON);
+    const carried = readClientData(bytes(response.response.clientDataJSON))?.challenge;
+    const signed = typeof carried === "string" ? carried : null;
     if (!rule.raw && signed !== null && signed === rawChallengeFor(termsSha256) && !accepted.includes(signed)) return { ok: false, reason: v0Refusal(rule) };
     expected = signed !== null && accepted.includes(signed) ? signed : accepted[0]!;
   } catch (e) {
@@ -108,6 +100,9 @@ export async function verifyApprovalSignature(
       requireUserVerification: true,
     });
     if (!r.verified || !r.authenticationInfo.userVerified) return { ok: false, reason: "the signature does not verify" };
+    // And the execution guard's own check, now: nothing is approved here that the guard would refuse when it is paid.
+    const guard = verifyStoredSignature(response, termsSha256, pk, rule);
+    if (!guard.ok) return guard;
     // Backup eligible (BE): a synced passkey (src/policy/deviceBound.ts decides whether the company accepts one).
     return { ok: true, newCounter: r.authenticationInfo.newCounter, backupEligible: r.authenticationInfo.credentialDeviceType === "multiDevice" };
   } catch (e) {
@@ -134,7 +129,8 @@ export async function verifyEnrolmentResponse(
 async function verifyEnrolmentChecks(
   response: RegistrationResponseJSON, w: EnrolmentWindow, o: { attestation?: AttestationCheck } = {},
 ): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
-  if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
+  const unfit = clientDataRefusal(response.response.clientDataJSON);
+  if (unfit) return { ok: false, reason: unfit };
   if (newKeyKty(response) === COSE_KTY_AKP) return verifyMlDsaEnrolment(response, w, o.attestation);
   // An attestation the caller requires is checked on the ML-DSA path only: a classical key is never a post-quantum leg.
   if (o.attestation) return { ok: false, reason: "an attested post-quantum key must be an ML-DSA key (COSE AKP, RFC 9964): this one is not" };

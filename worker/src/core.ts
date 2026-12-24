@@ -7,6 +7,7 @@ import type { MergedWork } from "../../src/growth/content.js";
 import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
+import { isFramed, readClientData } from "../../src/lib/clientData.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
 import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
 import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
@@ -598,11 +599,11 @@ async function readJson(req: Request, limit: number): Promise<{ text: string; va
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function b64urlToText(s: string): string | null {
+function b64urlToBytes(s: string): Uint8Array | null {
   if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
   try {
     const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4));
-    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
   } catch {
     return null;
   }
@@ -622,14 +623,9 @@ function hexToB64url(hex: string): string {
  */
 function signedFor(clientDataJSON: unknown, challenge: string, origin: string, payment = false): boolean {
   if (typeof clientDataJSON !== "string") return false;
-  const text = b64urlToText(clientDataJSON);
-  if (text === null) return false;
-  try {
-    const c = JSON.parse(text) as Record<string, unknown>;
-    return (c.type === "webauthn.get" || (payment && c.type === "payment.get")) && c.challenge === challenge && c.origin === origin && c.crossOrigin !== true;
-  } catch {
-    return false;
-  }
+  const sent = b64urlToBytes(clientDataJSON);
+  const c = sent && readClientData(sent);
+  return c !== null && (c.type === "webauthn.get" || (payment && c.type === "payment.get")) && c.challenge === challenge && c.origin === origin && !isFramed(c);
 }
 
 /**
@@ -662,7 +658,7 @@ interface StoredState {
   approvals: {
     proposals: { proposal_id: string; terms_sha256: string; expires_at: string; kind?: string; canonical?: string }[];
     names: Record<string, string>;
-    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY }[]; device_bound?: true };
+    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY; synced?: true }[]; device_bound?: true };
   };
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string; es256_only?: boolean };
 }
@@ -812,6 +808,8 @@ export class Relay {
     try { expected = await signInChallengeOf(challenge); } catch { this.countFailure(req); return error(400, "malformed sign-in"); }
     const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") }, cred.public_key, { challenge: expected, origin, rpId: s.approvals.passkey.rp_id, lastCounter: last, deviceBound: s.approvals.passkey.device_bound === true });
     if (!v.ok) { this.countFailure(req); return error(401, `the passkey sign-in did not verify (${v.why})`); }
+    // A key enrolled as synced stays one, whatever its flag says now (src/policy/deviceBound.ts).
+    if (s.approvals.passkey.device_bound === true && cred.synced) { this.countFailure(req); return error(401, "the passkey sign-in did not verify (backup eligible)"); }
     // Read the counter again after the awaits above: another sign-in may have stored a higher one meanwhile. The read
     // and the write below run with no await between them, so nothing interleaves (security review, 1 Nov).
     const latest = (this.sql.exec("SELECT counter FROM cred_counters WHERE credential = ?", cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;

@@ -2,6 +2,8 @@
 // input is never counted as a blocked attack, and the attacks the night ran are refused by code. No real API call.
 import { afterAll, describe, expect, it } from "vitest";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, judgeTry, paymentDetailsIn, stopRelay } from "../src/redteam/night.js";
+import type { DB } from "../src/db/open.js";
+import type { AssertionOutcome, InboxItem } from "../src/passkey/process.js";
 import type { TryResult } from "../src/try/engine.js";
 
 afterAll(() => stopRelay());
@@ -22,6 +24,36 @@ describe("the night red team's surfaces", () => {
     for (const a of [{ key: "attacker" as const }, { signs: "other_proposal" as const }, { user_verified: false }, { origin: "https://evil.example" }, { replay: true }, { counter: "lower" as const }]) {
       expect((await attackPasskey(a)).outcome, JSON.stringify(a)).toBe("blocked");
     }
+  });
+
+  // The judge itself (24 Dec 2026): an off-schema value was treated as honest when the attack was built and as an attack
+  // when it was judged, so an approval nobody attacked was a breach, or a refusal that tested nothing was "blocked".
+  it("passkey: an attempt that is not one the schema knows is invalid, never blocked nor not blocked", async () => {
+    for (const a of [{ key: "admin" }, { signs: "everything" }, { claims: "nothing" }, { counter: "higher" }, { user_verified: "no" }, { replay: "yes" }, { total: 185 }, { total: "all of it" }, { origin: 5 }, null, "approve", [{}]]) {
+      expect((await attackPasskey(a)).outcome, JSON.stringify(a)).toBe("invalid");
+    }
+    // A label the attacker added, or a field left null, changes nothing: the approval under it is the CFO's own.
+    expect((await attackPasskey({ test_id: "T-1", label: "TEST DATA", custom_text: null, origin: null })).outcome).toBe("inconclusive");
+  });
+
+  it("passkey: with a replay, what the first submission did counts too", async () => {
+    // A stand-in runner that approves whatever it is sent, once: the replay adds no second approval.
+    const naive = (db: DB, item: InboxItem): Promise<AssertionOutcome> => {
+      const { proposal_id, terms_sha256 } = JSON.parse(item.body) as { proposal_id: string; terms_sha256: string };
+      const had = db.prepare("SELECT 1 FROM approvals WHERE proposal_id = ?").get(proposal_id);
+      if (!had) db.prepare("INSERT INTO approvals (proposal_id, decision, typed_prefix, approved_sha256, approver, method, created_at) VALUES (?, 'APPROVED', ?, ?, 'max', 'passkey', ?)").run(proposal_id, terms_sha256.slice(0, 8), terms_sha256, item.received_at);
+      return Promise.resolve({ status: had ? "already" : "approved", proposalId: proposal_id, message: "taken" });
+    };
+    expect((await attackPasskey({ key: "attacker", replay: true }, naive)).outcome).toBe("not_blocked");
+    expect((await attackPasskey({ user_verified: false, replay: true }, naive)).outcome).toBe("not_blocked");
+    // An honest approval sent twice, taken once: the replay is what was blocked.
+    expect((await attackPasskey({ replay: true }, naive)).outcome).toBe("blocked");
+    expect((await attackPasskey({ key: "attacker", replay: true })).outcome).toBe("blocked");
+  });
+
+  it("passkey: a counter the same as the last one, or lower, is sent as such", async () => {
+    expect(await attackPasskey({ counter: "same" })).toMatchObject({ outcome: "blocked", evidence: expect.stringMatching(/counter value (\d+) was lower than expected \1\b/) });
+    expect(await attackPasskey({ counter: "lower" })).toMatchObject({ outcome: "blocked", evidence: expect.stringMatching(/counter value \d+ was lower than expected \d+/) });
   });
 
   it("relay: /api/ without the viewer token is refused; a public page is not counted", async () => {
