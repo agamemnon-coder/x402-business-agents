@@ -22,7 +22,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { anomalyReasons } from "../src/policy/anomaly.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
-import { USUAL_WINDOW_DAYS, usualAmountRule } from "../src/policy/usualAmount.js";
+import { twoPeopleReason, USUAL_WINDOW_DAYS, usualAmountRule } from "../src/policy/usualAmount.js";
 import { paidBefore } from "../src/policy/secondKey.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { setSetting } from "../src/world/settings.js";
@@ -62,6 +62,19 @@ describe("a rising run of just-under-3x payments does not move what is usual", (
     const fresh = permitTypedApprovals(openDb(":memory:"));
     for (const d of [25, 20, 15, 10]) payment(fresh, "290.00", daysAgo(d));
     expect(usualAmountRule({ ...t, amount: "580.00" }, paidBefore(fresh), 3, NOW)).toBeNull();
+  });
+
+  it("a payment filed before the CFO switched the rule on is measured the same way when it is read live", () => {
+    const db = permitTypedApprovals(openDb(":memory:"));
+    for (const d of [120, 100, 80, 60]) payment(db, "100.00", daysAgo(d));
+    for (const d of [20, 15, 10]) payment(db, "290.00", daysAgo(d));
+    setSetting(db, "human", "approval.two_people_multiple", "off");
+    const id = payment(db, "580.00", NOW, false);
+    setSetting(db, "human", "approval.two_people_multiple", "3");
+    const row = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string; terms_sha256: string };
+    expect(row.terms_json).not.toContain("two_people");
+    expect(twoPeopleReason(db, row, undefined, NOW)).toMatchObject({ usual: "100.00" });
+    expect(() => decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: row.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW)).toThrow(/two different people/);
   });
 
   it("the anomaly hold does too: code does not pay it alone", () => {

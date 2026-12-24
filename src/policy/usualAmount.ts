@@ -28,6 +28,7 @@
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
+import { splitWhy } from "./fourEyes.js";
 import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
@@ -106,12 +107,14 @@ export function signedTwoPeople(t: { two_people?: unknown }): boolean {
  * Why a proposal needs two people for its amount: the requirement in its signed terms, else the rule read live with the
  * policy (`value`) and the payee's paid history in force; null when neither says so, or for any other kind.
  */
-export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key)): TwoPeople | true | null {
+export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), now = new Date()): TwoPeople | true | null {
   if (!USUAL_KINDS.has(p.kind)) return null;
   const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>) as (PaymentTerms & { proposal_id?: string; two_people?: unknown }) | null;
   if (!t) return null;
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
-  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value));
+  // As of its approval once it has one, as withTwoPeople reads it when it files (24 Dec: a rising run of payments, too).
+  const mine = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(String(t.proposal_id ?? "")) as { created_at: string } | undefined;
+  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value), mine ? new Date(mine.created_at) : now);
 }
 
 /** The requirement read back from terms, in its one written form. */
@@ -133,10 +136,13 @@ export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }
   return why ? { ...terms, two_people: why } : terms;
 }
 
-/** Why, in words (the confirm screen's own, src/approve/client.ts), for refusals and messages; null when not needed. */
-export function twoPeopleWhy(db: DB, p: { kind: string; terms_json: string }, value?: (key: string) => string): string | null {
-  const why = twoPeopleReason(db, p, value);
-  if (!why) return null;
+/**
+ * Why, in words (the confirm screen's own, src/approve/client.ts), for refusals and messages; null when not needed. The
+ * unusual amount first, else the earlier payments to the same payee that take it above the threshold (./fourEyes.ts).
+ */
+export function twoPeopleWhy(db: DB, p: { kind: string; terms_json: string }, value?: (key: string) => string, now = new Date()): string | null {
+  const why = twoPeopleReason(db, p, value, now);
+  if (!why) return splitWhy(db, p, value, now);
   const t = JSON.parse(p.terms_json) as Record<string, unknown>;
   return twoPeopleWords(why === true ? t : { ...t, two_people: why });
 }

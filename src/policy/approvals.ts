@@ -29,7 +29,7 @@ import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { practiceAloneRefusal, practiceLimitInForce } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
-import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
+import { twoPeopleReason, twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, resumeRefusal, WITHIN_LIMIT } from "./signedApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { notaryRefusalDetail } from "../notary/guard.js";
@@ -296,7 +296,8 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     const sod = args.decision === "APPROVED" && p.kind === "policy_change" ? sodChanges(db, p.terms_json, now) : [];
     const sodWhy = sod.length ? { threshold_eur: sodThreshold(db), loosens: sod.map((c) => ({ key: c.key, from: c.from, to: c.to, why: c.why })) } : null;
     // 30 Nov: an amount far above what the payee is usually paid (src/policy/usualAmount.ts) says why two people.
-    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p) : null;
+    // 24 Dec: so do the earlier payments to the same payee that take it above the threshold (src/policy/fourEyes.ts).
+    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p, undefined, now) : null;
     const rule = sodWhy ? "segregation of duties: this loosens the CFO policy above the threshold" : unusual ? `four eyes: ${unusual}` : "four eyes";
     if (args.decision === "APPROVED" && p.kind === "policy_change") {
       // One reading of a name on both sides (src/lib/personName.ts; red team round 2, finding B: "Carla CFO " signed
@@ -324,7 +325,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(p.proposal_id, signer.credential_id, person, approver, p.terms_sha256, signer.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
-        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
+        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { [twoPeopleReason(db, p, undefined, now) ? "unusual_amount" : "earlier_payments"]: unusual } : {}) }, now);
         return "PENDING_APPROVAL";
       }
       approver = [...signed.map((x) => x.approver), approver].join(" + ");
@@ -409,8 +410,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (decision === "not_within") {
       return no(`${String(currency)} ${String(amount)} is not within the ${args.limit.currency} ${args.limit.amount} the agent may pay alone`);
     }
-    if (fourEyes(db, p)) {
-      const unusual = twoPeopleWhy(db, p);
+    if (fourEyes(db, p, undefined, now)) {
+      const unusual = twoPeopleWhy(db, p, undefined, now);
       return no(`${p.proposal_id} needs two people's approval (four eyes${unusual ? `: ${unusual}` : ""})`);
     }
     const highRisk = secondKeyReasons(db, p, now);

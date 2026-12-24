@@ -16,7 +16,7 @@
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
-import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
+import { fxConversionEur, fxPartsEurCents, payeeTotals, supplierPaymentEur, totalCents } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { accountOf, holderByName, passkeyRevokedAt, sameHolder, type Signer } from "./samePeople.js";
 
@@ -203,15 +203,30 @@ export function paymentSecondKeyReasons(db: DB, t: PaymentTerms, now: Date, paid
   return reasonsOfPayment(db, t, now, paid, value);
 }
 
+const BOTH_KEYS = (approver: string) => /\(passkey and security key\)/.test(approver);
+
+/**
+ * A payment under the amount that reaches it with the earlier payments to the same payee within the split window that
+ * were not signed with both keys, or with a batch's other lines to that payee (24 Dec 2026: a bill cut into parts).
+ */
+function partsReason(db: DB, p: { kind: string; terms_json: string }, eur: string, now: Date): string[] {
+  if (!/^\d+\.\d{2}$/.test(eur)) return [];
+  const over = payeeTotals(db, p, now, (r) => BOTH_KEYS(r.approver)).some((x) => { const sum = totalCents(x); return sum === null || sum >= toCents(eur); });
+  return over ? [`amount at or above EUR ${eur} together with ${p.kind === "payment_batch" ? "other" : "earlier"} payments to this payee`] : [];
+}
+/** The reasons, with the parts' own only where the amount is not already one. */
+const withParts = (reasons: string[], parts: () => string[]) => (reasons.some((r) => r.startsWith("amount at or above")) ? reasons : [...parts(), ...reasons]);
+
 /** Why a proposal is high-risk; empty when it is not. A batch is high-risk when any of its lines is. */
 export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }, now = new Date()): string[] {
   if (!secondKeyOn(db)) return [];
+  const parts = () => partsReason(db, p, setting(db, SECOND_KEY_EUR), now);
   const paid = paidBefore(db);
   // A payment on any rail (PAYMENT_KINDS: an invoice or supplier payment, a bank file, a firewall call that pays) gets
   // the reasons an invoice payment gets, read from its own terms (paymentOf).
   if (PAYMENT_KINDS.has(p.kind)) {
     const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>);
-    return t ? reasonsOfPayment(db, t, now, paid) : [];
+    return t ? withParts(reasonsOfPayment(db, t, now, paid), parts) : [];
   }
   // An FX conversion (27 Nov, red team, runner finding 3): its value in euros (fxConversionEur); a pair without EUR
   // states none and counts as over, as a payment does. It has no payee, so only the amount applies.
@@ -220,15 +235,15 @@ export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }
     if (!/^\d+\.\d{2}$/.test(eur)) return [];
     const v = fxConversionEur(p.terms_json);
     // With the parts to its currency approved within the split window without the second key (red team round 2, FX split).
-    const parts = v === null ? null : fxPartsEurCents(db, p.terms_json, now, (a) => /\(passkey and security key\)/.test(a));
+    const parts = v === null ? null : fxPartsEurCents(db, p.terms_json, now, BOTH_KEYS);
     return v === null || parts === null || toCents(v) + parts >= toCents(eur) ? [`amount at or above EUR ${eur}`] : [];
   }
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
-    return [...new Set(lines.flatMap((l) => {
+    return withParts([...new Set(lines.flatMap((l) => {
       const t = PAYMENT_KINDS.has(l.kind) ? paymentOf(l.kind, l.terms as Record<string, unknown>) : null;
       return t ? reasonsOfPayment(db, t, now, paid) : [];
-    }))];
+    }))], parts);
   }
   return [];
 }

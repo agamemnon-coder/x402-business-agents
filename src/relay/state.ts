@@ -190,11 +190,11 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     } catch {
       // Unreadable terms go out as stored: the phone's own hash check fails and it refuses to sign them.
     }
-    const twoPeople = fourEyes(db, p);
+    const twoPeople = fourEyes(db, p, undefined, now);
     // 30 Nov: an amount far above what the payee is usually paid, read live because its terms do not say so (filed
     // before the rule, or before the CFO tightened it): why, in the runner's signed words. Signed terms say it themselves.
     let unusual: string | null = null;
-    try { if (twoPeople && !signedTwoPeople(JSON.parse(p.terms_json) as { two_people?: unknown })) unusual = twoPeopleWhy(db, p); } catch { /* unreadable terms: the phone refuses them */ }
+    try { if (twoPeople && !signedTwoPeople(JSON.parse(p.terms_json) as { two_people?: unknown })) unusual = twoPeopleWhy(db, p, undefined, now); } catch { /* unreadable terms: the phone refuses them */ }
     return {
       proposal_id: p.proposal_id, kind: p.kind, group, canonical, terms_sha256: p.terms_sha256, expires_at: p.expires_at,
       created_by: p.created_by, created_at: p.created_at, review: parseReview(p.explanation), warnings,

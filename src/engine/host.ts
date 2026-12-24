@@ -61,6 +61,7 @@ import { revokeLegRow, revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { markDemoLedger } from "../passkey/pqLegGuard.js";
+import { splitWarning } from "../policy/fourEyes.js";
 import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
@@ -1359,10 +1360,12 @@ export class EngineHost {
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
+    // 24 Dec 2026: the earlier payments to the same payee that make this one need a second person, and the total (src/policy/fourEyes.ts).
+    const split = (lang: "en" | "nl") => ((w) => (w ? [w] : []))(p.status === "PENDING_APPROVAL" ? splitWarning(this.deps.db, p, lang, this.now()) : null);
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...split(lang), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];

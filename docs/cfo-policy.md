@@ -129,7 +129,10 @@ a setting in *USDZ. The other asked for a total across all three cards, which no
 The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) is off by default. Once
 it is set, these proposals need the Face ID of **two different people**, each with their own passkey:
 
-- an invoice payment above the threshold;
+- a payment to a supplier above the threshold, on any rail, together with the earlier payments to the same supplier that
+  one person approved within the split window (27 days, or the company's own): one bill cut into parts is still one.
+  The same supplier is the same payee on file, the same account or the same name. A batch's lines count one by one. Parts
+  that two people signed do not count again. A payment in a currency without a euro value counts as above;
 - an outside agent's card with a monthly limit above it;
 - a currency conversion above it, valued in euros (what it buys or may sell in EUR; a conversion between two other
   currencies always counts as above), together with the other conversions to the same currency that one person
@@ -150,6 +153,10 @@ stateDiagram-v2
 
 The rules:
 
+- Before you sign, the screen names the earlier payments and the total ("With 2 earlier payments to ... it comes to EUR
+  12,000.00, above the EUR 10,000.00 one person may approve"). A supplier you pay every month can reach the threshold this
+  way too. The second key (`approval.second_key_eur`) and the second confirmation (`approval.second_channel_eur`) add up
+  the parts in the same way, each until a part had what that rule asks.
 - The first approval is kept, and the proposal waits. The phone shows "1 of 2" and who has signed so far.
 - The same person approving twice does not count. Two keys are one person on either signal: the same account (in
   Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as the four-eyes

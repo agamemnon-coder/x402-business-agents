@@ -39,7 +39,7 @@ import { assertionSha256, verifyStoredSignature, type PinnedKey } from "../passk
 import { secureTimes } from "../time/secureClock.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { signedBatchOf } from "./cooldown.js";
-import { fxConversionEur, supplierPaymentEur } from "./fourEyes.js";
+import { fxConversionEur, payeeTotals, supplierEurCents, totalCents } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { SECOND_CHANNEL_KEY } from "./paymentControlsRule.js";
 
@@ -111,18 +111,16 @@ export function confirmationChallenge(termsSha256: string, nonceHex: string): st
 
 /** One payment's value in euro cents for the threshold, or null when its terms state none (which counts as over). */
 function eurCents(kind: string, t: Record<string, unknown>): number | null {
-  const money = (v: unknown) => (typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? toCents(v) : null);
-  if (kind === "invoice_payment" || kind === "supplier_payment") {
-    const v = supplierPaymentEur(JSON.stringify(t));
-    return v === null ? null : toCents(v);
-  }
-  if (kind === "bank_file_payment") return money(t.amount);
-  if (kind === "mcp_firewall_call") return t.currency === "EUR" ? money(t.amount) : null;
   if (kind === "fx_conversion") {
     const v = fxConversionEur(JSON.stringify(t));
     return v === null ? null : toCents(v);
   }
-  return null;
+  return supplierEurCents(kind, t);
+}
+
+/** Whether a payment ran with a second confirmation, its own or its signed batch's. */
+function confirmed(db: DB, proposalId: string): boolean {
+  try { return !!db.prepare("SELECT 1 FROM second_channel_confirmations c JOIN proposals p ON p.proposal_id = c.proposal_id AND p.terms_sha256 = c.terms_sha256 WHERE c.proposal_id = ?").get(confirmedAs(db, proposalId)); } catch { return false; }
 }
 
 /** The threshold in cents, or null when the company has none (off). */
@@ -132,13 +130,15 @@ export function secondChannelThreshold(db: DB): number | null {
 }
 
 /** Whether these signed terms need a second confirmation under the company's threshold (at or above it). */
-export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: string }): boolean {
+export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: string }, now = new Date()): boolean {
   const threshold = secondChannelThreshold(db);
   if (threshold === null) return false;
   let t: Record<string, unknown>;
   try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return true; }
   // The kind the hash covers, not the column beside it.
   const kind = typeof t.kind === "string" ? t.kind : p.kind;
+  // With the earlier payments to the same payee within the split window that had no second confirmation (24 Dec 2026).
+  if (payeeTotals(db, { kind, terms_json: p.terms_json }, now, (r) => confirmed(db, r.proposal_id)).some((x) => { const sum = totalCents(x); return x.earlier.length > 0 && (sum === null || sum >= threshold); })) return true;
   if (kind === BATCH_KIND) {
     const lines = Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
     let sum = 0;
