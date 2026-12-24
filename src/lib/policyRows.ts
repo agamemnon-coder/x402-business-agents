@@ -7,10 +7,12 @@
 // Apart, with no ledger behind it, so the Worker reads its copy of the log by the same rule (cloud/src/ask/own.ts).
 // Asked by: src/lib/aloneRule.ts (the limit to pay alone), src/policy/signedPolicyValue.ts (the post-quantum settings),
 // taskMandates.ts, entities.ts, cardRaise.ts and emergencyStop.ts beside it, and companyStop in cloud/src/app.ts (the stop
-// of a company whose runner keeps the books). A new reader that lets a signed row loosen anything asks here too, and
-// compares the row's own value with the signed terms. Not asked by what only describes the log: the feeds, the monthly
-// report, and an agent's "paused" in the console (cloud/src/consoleData.ts). Held by test/policy-change-replay.test.ts,
-// test/ask-own.test.ts and test/agent-cards.test.ts.
+// of a company whose runner keeps the books). A new reader of the ledger that lets a signed row loosen anything
+// asks here too, compares the row's own value with the signed terms, and refuses a change that did not run (EXECUTED).
+// companyStop cannot compare the value: the Worker's copy of the log holds no terms (cloud/src/signedChange.ts says what
+// that leaves open). Not asked by what only describes the log: the feeds, the monthly report, and an agent's "paused" in
+// the console (cloud/src/consoleData.ts). Held by test/policy-change-replay.test.ts, test/ask-own.test.ts and
+// test/agent-cards.test.ts.
 
 /** A row of the audit log about one policy key; `event` where the rows read are not only `policy.changed`. */
 export interface PolicyRow { seq: number; event?: string; payload_json: string }

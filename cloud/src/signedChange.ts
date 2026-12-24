@@ -4,8 +4,11 @@
 // terms or the signatures, so this is what the rows alone can say: the change they name was made, signed with a passkey
 // over the same terms hash, and was running when the row was written. The engine and the runner write a change's rows
 // between its own proposal.executing and proposal.executed (src/executors/policyChange.ts), so a row added later, a copy or
-// an old change's name under another setting or value, lies outside. What it cannot see: a whole signed change made up,
-// row by row, by whoever writes the runner's ledger file. The ledger's own readers verify the signature itself.
+// an old change's name under another setting or value, lies outside. What it cannot see, of whoever writes the runner's
+// ledger file: a whole signed change made up, row by row; and, easier, a signed change that never ran, of any setting,
+// completed there. Its created and approved rows are true ones, so a proposal.executing, a row of the emergency stop with
+// "off" and a proposal.executed are enough: with no terms in the copy, the row's value is compared with nothing. The
+// ledger's own readers verify the signature itself, and compare the value with the signed terms.
 import type { TenantDb } from "./tenant.js";
 
 const obj = (json: string): Record<string, unknown> => { try { return (JSON.parse(json) ?? {}) as Record<string, unknown>; } catch { return {}; } };

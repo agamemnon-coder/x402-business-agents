@@ -222,8 +222,10 @@ An independent review found two weaknesses on the money path. Both are fixed, ea
   hours, the settings of the post-quantum key and who lifted the emergency stop. Proof: `test/policy-change-replay.test.ts`.
   Purser Cloud reads a company's emergency stop from the synced log when that company's runner keeps the books: there an
   "off" lifts it for cards and agent passports only as a passkey-signed change, at the row that change wrote while it ran
-  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no signatures: somebody who writes the
-  runner's ledger file could still make up every row of a new signed change there. Proof: `test/agent-cards.test.ts`.
+  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no terms and no signatures: somebody who
+  writes the runner's ledger file could still lift the stop there, by making up every row of a new signed change, or, with
+  less, by completing a signed change that never ran, of any setting: its created and approved rows are true ones, and the
+  copy has nothing to compare the "off" with. Proof: `test/agent-cards.test.ts`.
 
 What this did not close then, a passkey written into the database file, the outside audit closed (below).
 
