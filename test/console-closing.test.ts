@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
+import { FIGURE_WORDS } from "../cloud/src/consoleShadow.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { WANTS } from "../cloud/src/pilotNext.js";
 import { endWords } from "../cloud/src/pilotEnd.js";
@@ -52,6 +53,12 @@ describe("the closing page", () => {
     for (const nl of [false, true]) { const t = endWords("ended", nl, x); expect(t).toContain("2027-02-20"); expect(t).not.toContain("2026-12-22"); }
     for (const k of ["waits", "stop_wait_a", "d_ask"] as const) { expect(CLOSING_WORDS.en[k]).toContain("at the latest"); expect(CLOSING_WORDS.nl[k]).toMatch(/uiterlijk/); }
     expect(page).toContain("E.waits?'p_over_ask':'p_over'"); expect(CLOSING_JS).toContain("C.waits?'stop_wait_a':'stop_wait_p'"); expect(CLOSING_JS).toContain("over&&!C.waits?pcDay(d):pcw(over?'d_late':'d_early'");
+  });
+
+  it("a bill the supplier collects itself has its own line, on the page and in the checks' table, apart from fraud", () => {
+    expect(CLOSING_JS).toMatch(/\['k_collected',O\.collected\],\['k_stopped',O\.stopped\]/); expect(page).toContain("C.all.collected?[row('collected','collected_s','vx-part')]:[]");
+    expect(CLOSING_WORDS.en.k_collected).toBe("Your supplier collects this itself"); expect(FIGURE_WORDS.nl.collected).toMatch(/schrijft/);
+    for (const w of [CLOSING_WORDS.en.k_collected, CLOSING_WORDS.nl.k_collected, FIGURE_WORDS.en.collected_s, FIGURE_WORDS.nl.collected_s]) expect(w).not.toMatch(/fraud|double|dubbel/i);
   });
 
   it("Home and the messages to the owners lead to it", () => {

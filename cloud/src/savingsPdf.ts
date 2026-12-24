@@ -45,7 +45,7 @@ export const SAVINGS_PDF_WORDS = {
     sign_minute: "minute", sign_minutes: "minutes",
     own: "Your own invoices", own_sum: "{n} {invoices} put in", own_time: "Time saved on your own invoices: not measured yet.", own_none: "None of your own invoices went in.", own_line: "Your own invoices: {n}, from page {p}.",
     own_why: "A pilot pays test accounts only. You pay an invoice with a real account yourself, at your own bank.", col_found: "What Purser found",
-    f_real_account: "Nothing wrong found, real account", f_stopped: "Possible fraud or a double bill", f_held: "Held for you to check", f_paid: "Paid on test money", f_rejected: "Turned down by you", f_open: "Not finished yet",
+    f_real_account: "Nothing wrong found, real account", f_collected: "Your supplier collects this itself", f_stopped: "Possible fraud or a double bill", f_held: "Held for you to check", f_paid: "Paid on test money", f_rejected: "Turned down by you", f_open: "Not finished yet",
     page: "Page {n} of {of}", h: "h", min: "min",
   },
   nl: {
@@ -71,7 +71,7 @@ export const SAVINGS_PDF_WORDS = {
     sign_minute: "minuut", sign_minutes: "minuten",
     own: "Je eigen facturen", own_sum: "{n} {invoices} ingediend", own_time: "Tijd bespaard op je eigen facturen: nog niet gemeten.", own_none: "Je deed er geen eigen facturen in.", own_line: "Je eigen facturen: {n}, vanaf pagina {p}.",
     own_why: "Een pilot betaalt alleen testrekeningen. Een factuur met een echte rekening betaal je zelf, bij je eigen bank.", col_found: "Wat Purser vond",
-    f_real_account: "Niets mis, echte rekening", f_stopped: "Mogelijke fraude of dubbele factuur", f_held: "Voor jou om na te kijken", f_paid: "Betaald met testgeld", f_rejected: "Door jou afgewezen", f_open: "Nog niet klaar",
+    f_real_account: "Niets mis, echte rekening", f_collected: "Je leverancier schrijft dit zelf af", f_stopped: "Mogelijke fraude of dubbele factuur", f_held: "Voor jou om na te kijken", f_paid: "Betaald met testgeld", f_rejected: "Door jou afgewezen", f_open: "Nog niet klaar",
     page: "Pagina {n} van {of}", h: "u", min: "min",
   },
 } as const;

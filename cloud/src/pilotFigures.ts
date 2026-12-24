@@ -5,6 +5,8 @@
 //   held for review          an invoice Purser's checks held for a person: a finding that blocks, needs review or waits
 //                            for a new supplier, or a held status (blocked, needs_review, needs_vendor)
 //   stopped (fraud or dup.)  of those, one with a fraud or duplicate finding (STOP_CODES) that was not paid
+//   collected by supplier    of those, a bill its supplier collects itself (direct debit): not fraud, and not to be paid
+//                            as well; one that also has a fraud or duplicate finding stays stopped
 //   real account             of those, one held only because its bank account is a real one: right as it is, paid by the
 //                            company at its own bank, because a pilot pays test accounts only
 //   new supplier             of those, one that only waits for its supplier to be put on file
@@ -23,7 +25,9 @@ import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
 /** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts). */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "direct_debit", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
+export const STOP_CODES = ["duplicate", "possible_duplicate", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
+/** The finding of a bill the supplier collects by direct debit (src/policy/directDebit.ts): held so nobody pays it twice, and no fraud (24 Dec 2026). */
+export const COLLECTED_CODE = "direct_debit";
 /**
  * The finding of a pilot company's own invoice with a real bank account (src/engine/host.ts blockRealIban): a pilot pays
  * test accounts only. Nothing is wrong with such an invoice, so it is never counted as fraud (24 Dec 2026).
@@ -71,11 +75,13 @@ export const heldByChecks = (inv: Checked): boolean => holdingFindings(inv).leng
 export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
 /** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid. */
 export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
+/** Held because its supplier collects it itself; never one that also has a fraud or duplicate finding. */
+export const collectedBySupplier = (inv: Checked): boolean => inv.status !== "paid" && !stoppedAsFraud(inv) && holdingFindings(inv).some((f) => f.code === COLLECTED_CODE);
 /** Held only for its real bank account (a supplier still to be put on file changes nothing of that): never fraud. */
 export const realAccountOnly = (inv: Checked): boolean => inv.status !== "paid" && !stoppedAsFraud(inv) && inv.findings.some((f) => f.code === REAL_ACCOUNT_CODE)
   && holdingFindings(inv).every((f) => f.code === REAL_ACCOUNT_CODE || f.code === "new_supplier");
 /** Waiting only for its supplier to be put on file (a person's check, then the CFO's passkey over the payee). */
-export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && !realAccountOnly(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"));
+export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && !collectedBySupplier(inv) && !realAccountOnly(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"));
 
 // ---- The invoices, as the read model holds them ------------------------------------------------------------------------
 
@@ -107,6 +113,8 @@ export interface CheckFigures {
   held_for_review: number;
   /** Of those: stopped as possible fraud or a duplicate, not paid. */
   stopped: number;
+  /** Of those: the supplier collects it itself, so it must not be paid as well. Not fraud. */
+  collected: number;
   /** Of those: held only because the bank account is a real one; a pilot pays test accounts only. */
   real_account: number;
   /** Of those: waiting only for the supplier to be put on file. */
@@ -118,11 +126,12 @@ export interface CheckFigures {
 }
 
 function figuresOf(invs: readonly Checked[]): CheckFigures {
-  const f: CheckFigures = { invoices: invs.length, held_for_review: 0, stopped: 0, real_account: 0, new_supplier: 0, other_review: 0, by_code: {} };
+  const f: CheckFigures = { invoices: invs.length, held_for_review: 0, stopped: 0, collected: 0, real_account: 0, new_supplier: 0, other_review: 0, by_code: {} };
   for (const inv of invs) {
     if (!heldByChecks(inv)) continue;
     f.held_for_review++;
     if (stoppedAsFraud(inv)) { f.stopped++; for (const c of stopCodesOf(inv)) f.by_code[c] = (f.by_code[c] ?? 0) + 1; }
+    else if (collectedBySupplier(inv)) f.collected++;
     else if (realAccountOnly(inv)) f.real_account++;
     else if (newSupplierOnly(inv)) f.new_supplier++;
     else f.other_review++;

@@ -61,6 +61,7 @@ export const FIGURE_WORDS = {
   en: {
     invoices: "Invoices", held_for_review: "Held for review", held_for_review_s: "Purser's checks held it for a person",
     stopped: "Stopped as fraud or duplicate", stopped_s: "of those held: a fraud or duplicate finding, never paid",
+    collected: "Supplier collects it itself", collected_s: "of those held: do not pay these as well",
     real_account: "Nothing wrong, real account", real_account_s: "of those held: a pilot pays test accounts only, so you pay these at your own bank",
     new_supplier: "Waiting for a new supplier", new_supplier_s: "of those held: the supplier is not on file yet",
     other_review: "Held by other checks", yours: "Your invoices", practice: "Practice invoices", all: "All",
@@ -73,6 +74,7 @@ export const FIGURE_WORDS = {
   nl: {
     invoices: "Facturen", held_for_review: "Tegengehouden ter controle", held_for_review_s: "de controles van Purser hielden ze vast voor een persoon",
     stopped: "Tegengehouden als fraude of dubbel", stopped_s: "daarvan: een fraude- of dubbelbevinding, nooit betaald",
+    collected: "Leverancier schrijft zelf af", collected_s: "daarvan: betaal deze niet ook zelf",
     real_account: "Niets mis, echte rekening", real_account_s: "daarvan: een pilot betaalt alleen testrekeningen, dus deze betaal je bij je eigen bank",
     new_supplier: "Wacht op nieuwe leverancier", new_supplier_s: "daarvan: de leverancier is nog niet bekend",
     other_review: "Door andere controles", yours: "Je facturen", practice: "Oefenfacturen", all: "Alle",
@@ -117,7 +119,7 @@ const vfw=(k,v)=>vxw(VFW,k,v);
 function vxChecks(C){const cols=[['yours',C.yours],['practice',C.practice],['all',C.all]];
   const row=(k,sub,cls)=>el('tr',cls||'',[el('th','',[el('span','',vfw(k)),sub?el('span','vx-sub',vfw(sub)):null]),...cols.map(([,f])=>el('td','r num',String(f[k])))]);
   return el('div','scroll',[el('table','table vx-table vx-checks',[el('thead','',el('tr','',[el('th','',''),...cols.map(([g])=>el('th','r',vfw(g)))])),
-    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),...(C.all.real_account?[row('real_account','real_account_s','vx-part')]:[]),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.')])}
+    el('tbody','',[row('invoices'),row('held_for_review','held_for_review_s'),row('stopped','stopped_s','vx-part'),...(C.all.collected?[row('collected','collected_s','vx-part')]:[]),...(C.all.real_account?[row('real_account','real_account_s','vx-part')]:[]),row('new_supplier','new_supplier_s','vx-part'),row('other_review',null,'vx-part')])]),el('p','fine',vfw('yours')+': '+vfw('yours_s')+'. '+vfw('practice')+': '+vfw('practice_s')+'.')])}
 // The pilot's period in one sentence, the same on the pilot page and the report: its start, the real days since (the
 // server's clock), and where the practice schedule stands at its own pace.
 const vxPeriod=(p)=>p?vfw(p.day===1?'period_1':'period',{start:day(p.started_at),day:p.day,pace:vfw('pace_'+p.pace),s:p.schedule_day,n:p.schedule_days}):'';
