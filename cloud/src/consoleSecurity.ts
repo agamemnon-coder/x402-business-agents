@@ -20,8 +20,8 @@ export const SECURITY_TOP_WORDS = {
     p_none: "Set up a passkey for payments", p_none_p: "Without one, no payment above the limit can be signed.", p_none_b: "Set it up",
     p_one: "Add a second key", p_one_p: "If you lose your phone, you can't sign payments. A second phone or a security key fixes that.", p_one_b: "Add a key",
     p_list: "The sanctions list is out of date", p_list_p: "Payments above the limit wait until the platform's owner updates it.", p_list_b: "See suppliers",
-    p_pause: "An alarm paused every payment", p_pause_p: "It ends by itself at {until}. An owner can lift it sooner with a passkey, under What the guard did.", p_pause_b: "Look at it",
-    p_guard: "The guard waits for you", p_guard_p: "{n} proposals wait for your yes or no.", p_guard_p1: "One proposal waits for your yes or no.", p_guard_b: "Look at it",
+    p_pause: "An alarm paused every payment", p_pause_p: "It ends by itself at {until}. An owner can lift it sooner with a passkey, under What stands out.", p_pause_b: "Look at it",
+    p_guard: "The guard waits for you", p_guard_p: "{n} proposals wait for your yes or no.", p_guard_p1: "One proposal waits for your yes or no.", p_guard_b: "Look at it", p_case_b: "Look at it",
     p_tell: "Nobody outside Purser hears about a payment", p_tell_p: "Add Slack, Teams, ntfy or an e-mail address, so you notice a payment you did not sign.", p_tell_b: "Add a channel",
     p_find: "Something to look at", p_find_p: "{name}, in the last 24 hours.", p_find_b: "See it",
     f_canary_trips: "A planted test account turned up in a payment", f_canary_trips_p: "The payment was refused. Someone may be testing your defences.",
@@ -49,8 +49,8 @@ export const SECURITY_TOP_WORDS = {
     p_none: "Stel een passkey voor betalingen in", p_none_p: "Zonder passkey kan geen betaling boven de limiet getekend worden.", p_none_b: "Instellen",
     p_one: "Voeg een tweede sleutel toe", p_one_p: "Raak je je telefoon kwijt, dan kun je niet tekenen. Een tweede telefoon of een beveiligingssleutel lost dat op.", p_one_b: "Sleutel toevoegen",
     p_list: "De sanctielijst is verouderd", p_list_p: "Betalingen boven de limiet wachten tot de eigenaar van het platform hem bijwerkt.", p_list_b: "Bekijk leveranciers",
-    p_pause: "Een alarm heeft elke betaling gepauzeerd", p_pause_p: "De pauze eindigt vanzelf om {until}. Een eigenaar kan hem eerder opheffen met een passkey, onder Wat de bewaker deed.", p_pause_b: "Bekijk het",
-    p_guard: "De bewaker wacht op jou", p_guard_p: "{n} voorstellen wachten op je ja of nee.", p_guard_p1: "Eén voorstel wacht op je ja of nee.", p_guard_b: "Bekijk het",
+    p_pause: "Een alarm heeft elke betaling gepauzeerd", p_pause_p: "De pauze eindigt vanzelf om {until}. Een eigenaar kan hem eerder opheffen met een passkey, onder Wat opvalt.", p_pause_b: "Bekijk het",
+    p_guard: "De bewaker wacht op jou", p_guard_p: "{n} voorstellen wachten op je ja of nee.", p_guard_p1: "Eén voorstel wacht op je ja of nee.", p_guard_b: "Bekijk het", p_case_b: "Bekijk het",
     p_tell: "Buiten Purser hoort niemand van een betaling", p_tell_p: "Voeg Slack, Teams, ntfy of een e-mailadres toe, dan merk je een betaling die je niet tekende.", p_tell_b: "Kanaal toevoegen",
     p_find: "Iets om naar te kijken", p_find_p: "{name}, in de laatste 24 uur.", p_find_b: "Bekijk",
     f_canary_trips: "Een geplante testrekening dook op in een betaling", f_canary_trips_p: "De betaling is geweigerd. Misschien test iemand je beveiliging.",
@@ -92,6 +92,8 @@ function securityTopOf(m,o){
   else if(E&&may&&((E.continuity&&E.continuity.warnings)||[]).some((w)=>w.code==='one_key'&&m.user&&w.person===m.user.id))open.push({k:'p_one',href:'#/settings?at=security'});
   if(L&&!L.ok)open.push({k:'p_list',href:'#/suppliers'});
   if(G&&(G.proposals||[]).length)open.push({k:'p_guard',p:G.proposals.length===1?st1('p_guard_p1'):st1('p_guard_p',{n:G.proposals.length}),at:'sc-guard'});
+  // What the guard stopped and nobody looked at yet (./guardFacts.ts): never "nothing needs your attention" while a supplier or a payment stands still.
+  for(const c of ((G&&G.cases)||[]).filter((x)=>x.stops.length&&!(E&&E.alarm_pause&&x.stops.every((s)=>s.action==='alarm_pause'))).slice(0,3)){const l=NL?'nl':'en';open.push({k:'p_case',h:c.title[l],p:c.lines[l][0]+' '+c.lines[l][3],at:'sc-guard'})}
   // Who hears of a payment outside Purser: a channel that works now or waits out its first day. A fact of the set-up, not an alarm.
   if(E&&owner&&T&&!(T.targets||[]).length&&!(T.channels&&T.channels.webhook))open.push({k:'p_tell',href:'#/connections?at=alerts'});
   // Only this company's own signals count here, each by its name in words: the repository's record is the platform's work, listed further down.

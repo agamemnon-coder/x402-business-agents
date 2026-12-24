@@ -138,7 +138,10 @@ const paymentsAfter = (all: readonly GuardEvent[], payee: string, since: string)
 function followed(f: GuardFinding, changes: readonly GuardEvent[], pays: readonly GuardEvent[]): GuardFinding {
   if (!pays.length) return f;
   const first = oldest(pays), before = changes.filter((e) => e.at <= first);
-  return before.length ? { ...f, paid_after_min: Math.round((Date.parse(first) - Date.parse(newest(before))) / MIN) } : f;
+  if (!before.length) return f;
+  const min = Math.round((Date.parse(first) - Date.parse(newest(before))) / MIN);
+  // In the summary, which is what a row keeps (cloud/src/guardFacts.ts reads it back).
+  return { ...f, summary: `${f.summary}, the first after ${min} min` };
 }
 
 const newPayee: Detector = (tenant, all) => {

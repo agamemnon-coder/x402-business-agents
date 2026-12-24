@@ -25,14 +25,14 @@ import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
-import { SIGNALS } from "../../src/guard/detectors.js";
 import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
-import { ENGINE_FROZEN, ownerMessage, shownName, type Lang, type Paid, type Stopped, type WordFacts } from "./guardWords.js";
+import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
+import { ENGINE_FROZEN, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -182,7 +182,6 @@ export async function guardLogIntact(sql: Sql, tenantId: string): Promise<boolea
 // --- Telling the owners ------------------------------------------------------------------------------------------------
 
 const languageOf = async (sql: Sql, tenantId: string): Promise<Lang> => ((await sql.first<{ language: string | null }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "en" ? "en" : "nl");
-const timeOf = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
 
 /**
  * One message to the company's alert targets and, with `owners`, to every owner's own e-mail address (./ownerNotice.ts).
@@ -201,72 +200,6 @@ async function tell(env: GuardCloudEnv, tenantId: string, m: { key: string; find
     for (const e of r.emails) if (e.status === "sent" && !reached.includes(`email:${e.to}`)) reached.push(`email:${e.to}`);
   }
   return reached.length;
-}
-
-/** What went on in the company since `since`, from its own audit rows: payments approved (by a person, or by code within the limit) and sent. Null when they cannot be read. */
-export async function paymentsSince(sql: Sql, tenantId: string, sinces: readonly string[]): Promise<(Paid | null)[]> {
-  if (!sinces.length) return [];
-  const db = new TenantDb(sql, tenantId);
-  try {
-    const rows = await db.select<{ ts: string; event: string; subject: string | null }>("audit_rows", { event: { in: [...LEDGER_EVENTS] }, ts: { op: ">=", v: sinces.reduce((a, b) => (b < a ? b : a)) } }, { order: ["seq"], limit: 5000 });
-    // A signed policy or supplier change is an approval too, and no payment.
-    const other = new Set<string>(), ids = [...new Set(rows.map((r) => r.subject).filter((x): x is string => !!x))];
-    for (let i = 0; i < ids.length; i += 60) {
-      for (const r of await db.select<{ subject: string; payload_json: string }>("audit_rows", { event: "proposal.created", subject: { in: ids.slice(i, i + 60) } })) if (/"kind":"(policy_change|payee_change|payee_add|notary_enrolment|partner_notary_enrolment)"/.test(r.payload_json)) other.add(r.subject);
-    }
-    return sinces.map((since) => {
-      const approved = new Set<string>(), sent = new Set<string>();
-      for (const r of rows) {
-        if (r.ts < since || !r.subject || other.has(r.subject)) continue;
-        if (r.event === "proposal.approved" || r.event === "proposal.within_limit") approved.add(r.subject);
-        else if (r.event === "proposal.executing" || r.event === "proposal.executed") sent.add(r.subject);
-        // Stopped before it left, or it came back: not sent.
-        else sent.delete(r.subject);
-      }
-      return { approved: approved.size, sent: sent.size };
-    });
-  } catch (e) { logEvent("warn", "guard_ledger_read_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); return sinces.map(() => null); }
-}
-const LEDGER_EVENTS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "execution.blocked"] as const;
-
-/** The company's own names for these payee keys, from its newest audit rows, as they may be shown; a key without one shows as itself. */
-async function payeeNames(sql: Sql, tenantId: string, keys: readonly string[]): Promise<(key: string) => string> {
-  const names = new Map<string, string>();
-  if (keys.length) try {
-    const rows = await new TenantDb(sql, tenantId).select<{ payload_json: string }>("audit_rows", { event: { in: ["proposal.created", ...SIGNALS.newPayee, ...SIGNALS.bankChange] } }, { order: ["seq"], desc: true, limit: 500 });
-    for (const r of rows) {
-      let p: Record<string, unknown> = {};
-      try { p = (JSON.parse(r.payload_json) ?? {}) as Record<string, unknown>; } catch { continue; }
-      for (const n of [p.vendor, p.payee, ...(Array.isArray(p.payees) ? p.payees : [])]) {
-        const k = typeof n === "string" ? payeeKey(n) : null;
-        if (k && keys.includes(k) && !names.has(k)) names.set(k, shownName(n as string, noLinks));
-      }
-    }
-  } catch { /* the key itself is shown */ }
-  return (k) => names.get(k) || k;
-}
-
-type Standing = { id: string; action: string; target: string; finding: string; why: string };
-const standing = (sql: Sql, tenantId: string) => sql.all<Standing>("SELECT id, action, target, finding, why FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [tenantId]);
-/** The rows as the third line says them. */
-function stoppedBy(rows: readonly Standing[], name: (key: string) => string): Stopped {
-  const of = (a: string) => [...new Set(rows.filter((r) => r.action === a).map((r) => r.target))];
-  const pause = rows.find((r) => r.action === "alarm_pause"), until = pause && /until (\d{4}-\d\d-\d\dT\d\d:\d\d)/.exec(pause.why)?.[1];
-  return { freeze: of("freeze_payee").map(name), hold: of("hold_payment").length, pause: of("pause_agent"), step: of("require_step_up").length > 0, allUntil: until ? timeOf(until) : null };
-}
-/** The number a summary of code's begins with, and the countries it names (src/guard/detectors.ts). */
-const numberIn = (summary: string) => { const m = /^(\d+) /.exec(summary); return m ? Number(m[1]) : null; };
-const countriesIn = (summary: string) => /\(([A-Z]{2}(?:, [A-Z]{2})+)\)/.exec(summary)?.[1]?.split(", ") ?? [];
-
-/** What the owners' words are filled in with: the finding, what stands stopped for it, and what the ledger says went on. */
-async function factsOf(sql: Sql, tenantId: string, fs: readonly GuardFinding[], now: Date): Promise<WordFacts[]> {
-  const rows = await standing(sql, tenantId), name = await payeeNames(sql, tenantId, fs.flatMap((f) => f.subject.payee ?? []));
-  const paid = await paymentsSince(sql, tenantId, fs.map((f) => f.since ?? now.toISOString()));
-  return fs.map((f, i): WordFacts => {
-    const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && r.target === f.subject.payee) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
-    return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? name(f.subject.payee) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
-      paidAfter: f.paid_after_min !== undefined, minutes: f.paid_after_min ?? null, stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
-  });
 }
 
 export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()): GuardPort {
@@ -503,6 +436,8 @@ export interface GuardView {
   proposals: { id: string; at: string; kind: string; finding: string; why: string; status: string }[];
   canary: { last_at: string | null; detected: boolean | null; drift: Alarm[] };
   log_intact: boolean;
+  /** The same in the owner's words (./guardFacts.ts): one for each finding with something that still stands, or with an incident of the last seven days. */
+  cases: GuardCase[];
 }
 
 /** One company's guard, for its signed-in owner: read only. */
@@ -512,6 +447,7 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
   const history = (await sql.all<{ at: string; detected: number }>("SELECT at, detected FROM guard_canaries WHERE tenant_id = ? ORDER BY at", [CANARY_TENANT])).map((h) => ({ at: h.at, detected: h.detected === 1 }));
   const lastCanary = history.at(-1) ?? null;
   return {
+    cases: await casesOf(sql, tenantId, since),
     model: guardModel(o.modelSetting, now).model, triage: o.triage ? "on" : "off",
     incidents: await sql.all("SELECT id, at, finding, kind, severity, title, explanation, source FROM guard_incidents WHERE tenant_id = ? AND at >= ? ORDER BY at DESC LIMIT 50", [tenantId, since]),
     actions: await sql.all("SELECT id, at, action, target, finding, why, origin, status, undone_by, undone_at FROM guard_actions WHERE tenant_id = ? AND (at >= ? OR status = 'active') ORDER BY at DESC LIMIT 100", [tenantId, since]),

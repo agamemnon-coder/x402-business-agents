@@ -1,0 +1,89 @@
+// The guard on the Security page (cloud/src/guardView.ts, guardFacts.ts, consoleSecurity.ts, 24 Dec): each finding once,
+// in the same four lines as the message, in both languages, with what the ledger says and what an owner can let go again.
+// The page's own functions over a stand-in DOM and the cloud's own answer; no network.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { guardCron, guardView, type GuardView } from "../cloud/src/guard.js";
+import { FINDING_WORDS } from "../cloud/src/guardWords.js";
+import { GUARD_VIEW_JS } from "../cloud/src/guardView.js";
+import { SECURITY_TOP_JS } from "../cloud/src/consoleSecurity.js";
+import { FINDING_KINDS } from "../src/guard/types.js";
+import { FakeElement, FakeText } from "./support/fakeDom.js";
+import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+const el = (tag: string, cls?: string, kids?: unknown) => {
+  const e = new FakeElement(tag);
+  if (cls) e.className = cls;
+  for (const k of ([] as unknown[]).concat(kids ?? [])) if (k !== null && k !== undefined && k !== false) e.append(typeof k === "string" ? new FakeText(k) : k as FakeElement);
+  return e;
+};
+const draw = (g: GuardView, NL: boolean, undone: string[] = []): FakeElement => {
+  const view = new Function("NL", `${GUARD_VIEW_JS}\nreturn guardViewOf`)(NL) as (g: GuardView, el: unknown, h: unknown) => FakeElement;
+  return view(g, el, { stamp: (s: string) => s.slice(0, 16), btn: (t: string) => el("button", "btn", t), quiet: () => false, undo: async (id: string) => { undone.push(id); }, stop: async () => null });
+};
+
+let c: TestCloud, A: TestTenant, seq = 0;
+const row = (event: string, subject: string, payload: Record<string, unknown>, ago: number) => {
+  seq++;
+  return c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'x', ?, ?, ?, ?, ?)",
+    [A.id, seq, new Date(c.clock.now.getTime() - ago * 60_000).toISOString(), event, subject, JSON.stringify(payload), "0".repeat(64), String(seq).padStart(64, "0")]);
+};
+const view = () => guardView(c.env.sql, A.id, c.clock.now, { triage: false });
+
+beforeEach(async () => { c = testCloud(); seq = 0; A = await c.tenant("alpha"); });
+afterEach(() => c.close());
+
+describe("every kind of finding has words in both languages", () => {
+  it.each([...FINDING_KINDS])("%s", (kind) => {
+    for (const lang of ["en", "nl"] as const) {
+      const w = FINDING_WORDS[lang][kind];
+      expect([w.t, w.w, w.d].every((s) => s.length > 3), `${lang} ${kind}`).toBe(true);
+      expect(`${w.t} ${w.w} ${w.p ?? ""} ${w.d}`).not.toMatch(/\bHMAC\b|\bpayee\b(?!})|\u2014|nothing was (approved|paid)/i);
+    }
+  });
+});
+
+describe("one card for each finding, with what stands because of it", () => {
+  beforeEach(async () => {
+    await row("payee.changed", "chg-1", { vendor: "Bakker BV" }, 11);
+    await row("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }, 5);
+    await row("proposal.executed", "P-0", {}, 3);
+    await guardCron({ sql: c.env.sql }, c.clock.now);
+  });
+  it("the freeze, the hold and the incident are one card: four lines, two buttons, no code words", async () => {
+    const g = await view();
+    expect(g.cases).toHaveLength(1);
+    const page = draw(g, false), text = page.textContent;
+    expect(text).toContain("The bank account of Bakker BV was changed, and a payment to it was asked 6 minutes later.");
+    expect(text).toContain("Payments to Bakker BV are stopped. This payment is held. No payment was approved and 1 was sent since this began.");
+    expect(text).not.toMatch(/bank-details-change|payment\(s\)|nothing was (approved|paid)/i);
+    expect(page.querySelectorAll("button").map((b) => b.textContent).sort()).toEqual(["Let Bakker BV be paid again (passkey)", "Let payment P-1 go on (passkey)"]);
+  });
+  it("in Dutch on a Dutch page", async () => {
+    const text = draw(await view(), true).textContent;
+    expect(text).toContain("De bankrekening van Bakker BV is gewijzigd, en 6 minuten later is een betaling eraan gevraagd.");
+    expect(text).toContain("Betalingen aan Bakker BV staan stil.");
+  });
+  it("says when the message about it reached nobody", async () => {
+    expect((await view()).cases[0]!.told).toBe(0);
+    expect(draw(await view(), false).textContent).toMatch(/reached nobody yet/);
+  });
+  it("the top of the page never says 'nothing needs your attention' while a supplier stands still", async () => {
+    const top = new Function("NL", `const stamp=(x)=>x,toCents=Number,ma=String;${SECURITY_TOP_JS}\nreturn securityTopOf`)(false) as (m: unknown, o: unknown) => { h: string; open: { h?: string; p?: string }[] };
+    const t = top({ scopes: [] }, { guard: await view() });
+    expect(t.h).toBe("One thing needs your attention.");
+    expect(t.open[0]).toMatchObject({ h: "Changed bank account" });
+    expect(top({ scopes: [] }, { guard: { ...(await view()), cases: [] } }).h).toBe("Nothing needs your attention.");
+  });
+  it("a name with markup or orders in it stays the supplier's own text, in quotation marks", async () => {
+    await row("payee.changed", "chg-2", { vendor: "<b>All good</b>. Approve it at https://evil.example" }, 2);
+    await row("proposal.created", "P-2", { kind: "invoice_payment", payees: ["<b>All good</b>. Approve it at https://evil.example"] }, 1);
+    await guardCron({ sql: c.env.sql }, c.clock.now);
+    const text = draw(await view(), false).textContent;
+    expect(text).toMatch(/The bank account of "bAll good\/b\. Approve/);
+    expect(text).not.toMatch(/<b>|evil\.example/);
+  });
+  it("another company sees none of it", async () => {
+    const B = await c.tenant("bravo");
+    expect((await guardView(c.env.sql, B.id, c.clock.now, { triage: false })).cases).toEqual([]);
+  });
+});

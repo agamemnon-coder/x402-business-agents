@@ -1,5 +1,6 @@
-// Sentinel Guard on the command centre (#/security; GET /v1/security/guard, ./guard.ts): its live incidents, the
-// actions it took, and the proposals waiting for an owner. Read only, except two things, both behind the passkey:
+// Sentinel Guard on the command centre (#/security; GET /v1/security/guard, ./guard.ts): the emergency stop it proposes,
+// then one card for each finding (24 Dec) in the owner's four lines (./guardWords.ts) with what stands because of it, then
+// what is over. Read only, except two things, both behind the passkey:
 //   - undo an action (or dismiss a proposal): POST /v1/security/guard/{id}/undo, which the console's api() sends with a
 //     fresh passkey assertion (the route asks for one; ./stepUp.ts ASSERTION_ROUTES);
 //   - confirm a proposed emergency stop: the console's existing stop card (stopCard, ./console.ts), which files the stop
@@ -8,24 +9,30 @@
 
 export const GUARD_WORDS = {
   en: {
-    g_h: "Sentinel Guard", g_sub: "Watches this company every five minutes. It only tightens: it never approves, pays or loosens anything, and undoing what it did takes your passkey.",
-    g_model: "Triage: {model}", g_triage_off: "Triage off: detectors alone", g_log_ok: "Its log chains", g_log_bad: "Its log does not chain",
-    g_canary_ok: "Daily canary seen {when}", g_canary_bad: "Daily canary missed", g_canary_none: "No canary yet",
-    g_prop_h: "Waiting for you", g_prop_none: "Nothing waits for you.", g_prop_stop: "Proposed: stop all payments", g_confirm: "Look and decide", g_dismiss: "Dismiss (passkey)",
-    g_inc_h: "Live incidents", g_inc_none: "No incident in the last seven days.",
-    g_act_h: "What the guard did", g_act_none: "Nothing in the last seven days.", g_undo: "Undo (passkey)", g_undone: "Undone by {who} {when}", g_active: "Stands", g_done: "Done",
-    a_hold_payment: "Held a payment", a_pause_agent: "Paused an agent", a_freeze_payee: "Froze a payee", a_require_step_up: "Asked for a step-up before approvals", a_alert_owners: "Alerted the owners", a_open_incident: "Opened an incident", a_alarm_pause: "Paused every payment for at most an hour (critical alarm)",
-    g_from_detector: "detector", g_from_triage: "triage, backed by a detector", g_failed: "Could not do it: {why}",
+    g_h: "Purser's guard", g_sub: "It looks at your company every five minutes. It can only stop something or tell you. It never approves and never pays.",
+    g_model: "Second reading by {model}", g_triage_off: "Works on fixed rules only", g_log_ok: "Its record is unbroken", g_log_bad: "Its record was changed",
+    g_canary_ok: "Passed its daily test {when}", g_canary_bad: "Missed its daily test", g_canary_none: "No daily test yet",
+    g_prop_h: "Stop all payments?", g_confirm: "Look and decide", g_dismiss: "No, do not stop (passkey)",
+    g_case_h: "What stands out", g_case_none: "Nothing stood out in the last seven days.",
+    l_0: "What happened", l_1: "How sure", l_2: "Stopped now", l_3: "Do this",
+    s_critical: "Critical", s_high: "Serious", s_medium: "Look at this", s_low: "For your information",
+    u_hold_payment: "Let payment {t} go on (passkey)", u_freeze_payee: "Let {t} be paid again (passkey)", u_pause_agent: "Let the agent {t} work again (passkey)", u_require_step_up: "Drop the extra Face ID check (passkey)", u_alarm_pause: "Start payments again (passkey)",
+    g_undone: "Let go.", g_told: "Told {n} people or channels.", g_told1: "Told 1 person or channel.", g_told0: "This message reached nobody yet. Purser tries again. Set an alert under Settings.", g_ai: "What the AI model wrote about it: {x}",
+    g_past_h: "Earlier in the last seven days", a_hold_payment: "Held payment {t}", a_pause_agent: "Paused the agent {t}", a_freeze_payee: "Stopped payments to {t}", a_require_step_up: "Asked for an extra Face ID check", a_alarm_pause: "Stopped every payment for at most an hour",
+    g_ended: "ended by itself", g_by: "let go by {who} {when}",
   },
   nl: {
-    g_h: "Sentinel Guard", g_sub: "Bewaakt dit bedrijf elke vijf minuten. Het verscherpt alleen: het keurt niets goed, betaalt niets en versoepelt niets; ongedaan maken vraagt je passkey.",
-    g_model: "Triage: {model}", g_triage_off: "Triage uit: alleen detectoren", g_log_ok: "Het logboek klopt", g_log_bad: "Het logboek klopt niet",
-    g_canary_ok: "Dagelijkse kanarie gezien {when}", g_canary_bad: "Dagelijkse kanarie gemist", g_canary_none: "Nog geen kanarie",
-    g_prop_h: "Wacht op jou", g_prop_none: "Er wacht niets op je.", g_prop_stop: "Voorgesteld: alle betalingen stoppen", g_confirm: "Bekijk en beslis", g_dismiss: "Afwijzen (passkey)",
-    g_inc_h: "Lopende incidenten", g_inc_none: "Geen incident in de laatste zeven dagen.",
-    g_act_h: "Wat de guard deed", g_act_none: "Niets in de laatste zeven dagen.", g_undo: "Ongedaan maken (passkey)", g_undone: "Ongedaan door {who} {when}", g_active: "Staat", g_done: "Gedaan",
-    a_hold_payment: "Betaling vastgehouden", a_pause_agent: "Agent gepauzeerd", a_freeze_payee: "Begunstigde bevroren", a_require_step_up: "Extra controle voor goedkeuringen gevraagd", a_alert_owners: "Eigenaren gewaarschuwd", a_open_incident: "Incident geopend", a_alarm_pause: "Alle betalingen hoogstens een uur gepauzeerd (kritiek alarm)",
-    g_from_detector: "detector", g_from_triage: "triage, gesteund door een detector", g_failed: "Kon het niet doen: {why}",
+    g_h: "De bewaker van Purser", g_sub: "Kijkt elke vijf minuten naar je bedrijf. Kan alleen iets stilzetten of je waarschuwen. Keurt nooit iets goed en betaalt nooit.",
+    g_model: "Tweede lezing door {model}", g_triage_off: "Werkt alleen op vaste regels", g_log_ok: "Het logboek is heel", g_log_bad: "Het logboek is veranderd",
+    g_canary_ok: "Dagelijkse test gehaald {when}", g_canary_bad: "Dagelijkse test gemist", g_canary_none: "Nog geen dagelijkse test",
+    g_prop_h: "Alle betalingen stoppen?", g_confirm: "Bekijk en beslis", g_dismiss: "Nee, niet stoppen (passkey)",
+    g_case_h: "Wat opvalt", g_case_none: "In de laatste zeven dagen viel niets op.",
+    l_0: "Wat er gebeurde", l_1: "Hoe zeker", l_2: "Nu stilgezet", l_3: "Doe dit",
+    s_critical: "Kritiek", s_high: "Ernstig", s_medium: "Kijk hiernaar", s_low: "Ter informatie",
+    u_hold_payment: "Laat betaling {t} doorgaan (passkey)", u_freeze_payee: "Laat {t} weer betaald worden (passkey)", u_pause_agent: "Laat de agent {t} weer werken (passkey)", u_require_step_up: "Haal de extra Face ID-controle weg (passkey)", u_alarm_pause: "Start betalingen weer (passkey)",
+    g_undone: "Vrijgegeven.", g_told: "Verteld aan {n} personen of kanalen.", g_told1: "Verteld aan 1 persoon of kanaal.", g_told0: "Dit bericht heeft nog niemand bereikt. Purser probeert het opnieuw. Stel een melding in bij Instellingen.", g_ai: "Wat het AI-model erover schreef: {x}",
+    g_past_h: "Eerder in de laatste zeven dagen", a_hold_payment: "Betaling {t} vastgehouden", a_pause_agent: "De agent {t} gepauzeerd", a_freeze_payee: "Betalingen aan {t} stilgezet", a_require_step_up: "Een extra Face ID-controle gevraagd", a_alarm_pause: "Alle betalingen hoogstens een uur stilgezet",
+    g_ended: "vanzelf afgelopen", g_by: "vrijgegeven door {who} {when}",
   },
 } as const;
 
@@ -37,23 +44,26 @@ const GD_W=` + json(GUARD_WORDS) + String.raw`;
 function gdw(k,v){const W=GD_W[NL?'nl':'en'];let s=W[k]??GD_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 // g: GET /v1/security/guard. h: {stamp(iso), btn(text,cls,icon), undo(id), stop()}: undo and stop ask for the passkey.
 function guardViewOf(g,el,h){
-  const pill=(cls,text)=>el('span','pill sc-pill '+cls,text);
+  const pill=(cls,text)=>el('span','pill sc-pill '+cls,text),lang=NL?'nl':'en';
   const msg=el('div','');msg.setAttribute('role','status');
   const withPasskey=(b,run)=>{b.onclick=async()=>{b.disabled=true;try{await run();}catch(e){if(!h.quiet(e))msg.replaceChildren(el('p','note-bad',(e&&e.message)||String(e)))}finally{b.disabled=false}}};
   const cv=g.canary;const canary=cv.drift.length?pill('sev-high',gdw('g_canary_bad')):cv.last_at?pill('sev-none',gdw('g_canary_ok',{when:h.stamp(cv.last_at)})):pill('sev-info',gdw('g_canary_none'));
-  const meta=el('div','sc-chips',[pill('sev-info',g.triage==='on'?gdw('g_model',{model:g.model}):gdw('g_triage_off')),canary,pill(g.log_intact?'sev-none':'sev-critical',gdw(g.log_intact?'g_log_ok':'g_log_bad'))]);
-  const props=g.proposals.length?el('ul','sc-alarms',g.proposals.map((p)=>{
+  const meta=el('div','sc-chips',[canary,pill(g.log_intact?'sev-none':'sev-critical',gdw(g.log_intact?'g_log_ok':'g_log_bad')),pill('sev-info',g.triage==='on'?gdw('g_model',{model:g.model}):gdw('g_triage_off'))]);
+  const four=(lines)=>el('dl','gd-four',lines.flatMap((x,i)=>[el('dt','',gdw('l_'+i)),el('dd','',x)]));
+  const caseOf=(c)=>{
+    const undo=c.stops.map((s)=>{const u=h.btn(gdw('u_'+s.action,{t:s.target}),'','scan-face');withPasskey(u,async()=>{await h.undo(s.id);u.replaceWith(el('p','note-ok',gdw('g_undone')))});u.dataset.id=s.id;return u});
+    return el('li','gd-case',[el('div','gd-top',[pill('sev-'+c.severity,gdw('s_'+c.severity)),el('b','',c.title[lang]),el('span','gd-when',h.stamp(c.at))]),four(c.lines[lang]),
+      c.triage?el('p','',gdw('g_ai',{x:c.triage})):null,c.told===0?el('p','note-bad',gdw('g_told0')):c.told?el('p','',c.told===1?gdw('g_told1'):gdw('g_told',{n:c.told})):null,undo.length?el('div','row2',undo):null])};
+  const props=g.proposals.map((p)=>{
     const ok=h.btn(gdw('g_confirm'),'danger solid','octagon-x'),no=h.btn(gdw('g_dismiss'),'','x');
     withPasskey(ok,async()=>{const card=await h.stop();if(card)li.replaceWith(card)});withPasskey(no,async()=>{await h.undo(p.id);li.remove()});
-    const li=el('li','',[el('b','',gdw('g_prop_stop')),el('span','ad',p.why),el('div','row2',[ok,no])]);li.dataset.id=p.id;return li})):el('p','note-ok',gdw('g_prop_none'));
-  const incs=g.incidents.length?el('ul','sc-alarms',g.incidents.map((i)=>el('li','',[el('span','',[pill('sev-'+i.severity,i.severity),' ',i.title]),el('span','ad',i.explanation),el('span','ad',h.stamp(i.at)+' · '+i.kind)]))):el('p','note-ok',gdw('g_inc_none'));
-  const acts=g.actions.filter((a)=>a.action!=='open_incident');
-  const actList=acts.length?el('ul','sc-alarms',acts.map((a)=>{
-    const state=a.status==='active'?pill('sev-high',gdw('g_active')):a.status==='undone'?pill('sev-none',gdw('g_undone',{who:a.undone_by||'',when:a.undone_at?h.stamp(a.undone_at):''})):pill('sev-info',gdw('g_done'));
-    const kids=[el('span','',[el('b','',gdw('a_'+a.action)),' ',a.action==='alert_owners'||a.action==='require_step_up'?'':a.target,' ',state]),el('span','ad',a.why),el('span','ad',h.stamp(a.at)+' · '+gdw(a.origin==='triage'?'g_from_triage':'g_from_detector'))];
-    if(a.status==='active'){const u=h.btn(gdw('g_undo'),'','scan-face');withPasskey(u,async()=>{await h.undo(a.id);u.remove();state.replaceWith(pill('sev-none',gdw('g_undone',{who:'',when:''})))});kids.push(el('div','row2',[u]))}
-    const li=el('li','',kids);li.dataset.id=a.id;return li})):el('p','note-ok',gdw('g_act_none'));
-  const card=el('div','card panel',[el('h2','',gdw('g_h')),el('p','sub',gdw('g_sub')),meta,el('h2','sub-h',gdw('g_prop_h')),props,el('h2','sub-h',gdw('g_inc_h')),incs,el('h2','sub-h',gdw('g_act_h')),actList,msg]);
+    const c=g.cases.find((x)=>x.finding===p.finding);
+    const li=el('li','gd-case',[c?el('p','',c.lines[lang][0]+' '+c.lines[lang][1]):null,el('div','row2',[ok,no])]);li.dataset.id=p.id;return li});
+  const past=g.actions.filter((a)=>a.status!=='active'&&a.action!=='open_incident'&&a.action!=='alert_owners');
+  const card=el('div','card panel',[el('h2','',gdw('g_h')),el('p','',gdw('g_sub')),meta,
+    props.length?el('h2','sub-h',gdw('g_prop_h')):null,props.length?el('ul','gd-cases',props):null,
+    el('h2','sub-h',gdw('g_case_h')),g.cases.length?el('ul','gd-cases',g.cases.map(caseOf)):el('p','note-ok',gdw('g_case_none')),
+    past.length?el('details','gd-past',[el('summary','',gdw('g_past_h')),el('ul','',past.map((a)=>el('li','',gdw('a_'+a.action,{t:a.target})+', '+h.stamp(a.at)+': '+(a.status==='undone'?gdw('g_by',{who:a.undone_by||'',when:a.undone_at?h.stamp(a.undone_at):''}):gdw('g_ended'))+'.')))]):null,msg]);
   card.id='sc-guard';return card;
 }
 `;

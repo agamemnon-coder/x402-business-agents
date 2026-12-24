@@ -137,8 +137,6 @@ export interface GuardFinding {
   summary: string;
   /** The oldest event behind it: when it began. What the owners read of the ledger is counted from here (cloud/src/guard.ts). */
   since?: string;
-  /** Whole minutes between the change it is about and the first payment that followed; absent when none did. */
-  paid_after_min?: number;
   /** A payee behind it cannot be frozen (its name has no key): the owners are told in an alert of its own. */
   unfrozen?: true;
   /** Built from the daily canary's synthetic events only. */
