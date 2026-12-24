@@ -6,6 +6,7 @@
 // estimated: a week with no payment is a week with none, and a company with no payment has no total.
 
 import { heldByChecks, holdingFindings, type Checked } from "./pilotFigures.js";
+import { unsettledOf } from "./billState.js";
 import type { TenantDb } from "./tenant.js";
 
 const DAY = 86_400_000;
@@ -38,15 +39,16 @@ interface Paid { id: string; at: string; payee: string; amount: string; currency
  *   no_channel   signed, and held: no alert channel could tell what was signed. The approver lets it go once more
  *   guard        held by Sentinel Guard: an owner decides in the security centre
  *   blocked      decided, and a check refused it before it began (src/policy/blocked.ts; `check`: which). Nothing was paid
- *   unfinished   sending it failed, or its answer was lost: whether it left is not certain
+ *   unfinished   a payment of this invoice may be out, and nobody knows: sending it failed, its answer was lost, or another
+ *                request of the invoice may have paid it (./billState.ts)
  */
 export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished";
 export interface Standing { stand: Stand; check?: string }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
-const STAND_EVENTS = ["proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
+const STAND_EVENTS = ["proposal.cosigned", "proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
   "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked"];
-interface Seen { signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; check: string | null; byGuard: boolean; batch: string | null }
+interface Seen { half: boolean; signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; check: string | null; byGuard: boolean; batch: string | null }
 
 /** Rows about many proposals, some at a time: D1 takes at most 100 values in one query. */
 async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) => Promise<T[]>): Promise<T[]> {
@@ -56,12 +58,14 @@ async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) =>
 
 /** What the audit log's rows say of each proposal, in their order. */
 async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
-  const fresh = (): Seen => ({ signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
+  const fresh = (): Seen => ({ half: false, signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
   for (const { event, subject, payload_json } of await ofSubjects(ids, (subject) => db.select<{ event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject }, { order: ["seq"] }))) {
     const s = of.get(subject) ?? fresh(); of.set(subject, s);
     if (event === "guard.hold_set") s.guarded = true;
     // What was refused only because the guard held it is asked for again at once (cloud/src/engine/object.ts).
     else if (event === "guard.hold_lifted") { s.guarded = false; if (s.byGuard) { s.check = null; s.byGuard = false; } }
+    // One of the two people a payment needs: it still waits, for the second.
+    else if (event === "proposal.cosigned") s.half = true;
     else if (event === "proposal.approved") { s.signed = true; s.batch = str(sub(obj(payload_json).batch).id) || null; }
     else if (event === "proposal.within_limit") s.alone = true;
     else if (event === "payment.held_unconfirmed") s.untold = true;
@@ -75,18 +79,36 @@ async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
   return of;
 }
 
-export async function paymentStands(db: TenantDb, waiting: readonly { id: string; body_json: string }[]): Promise<Map<string, Standing>> {
+/** Where each stands; `half`, when given, gets the invoices one of two people signed: nobody decided on those yet. */
+export async function paymentStands(db: TenantDb, waiting: readonly { id: string; body_json: string }[], half?: Set<string>): Promise<Map<string, Standing>> {
   const pids = new Map<string, string>(); for (const w of waiting) { const p = str(obj(w.body_json).proposal_id); if (p) pids.set(p, w.id); }
   const out = new Map<string, Standing>(); if (!pids.size) return out;
   const of = await seenOf(db, [...pids.keys()]);
   // A line of a signed batch is told, held, stopped and let go with its batch, whose rows carry the batch's own id.
   const batches = await seenOf(db, [...new Set([...of.values()].map((s) => s.batch).filter((b): b is string => !!b))]);
-  for (const [p, s] of of) {
-    if (!s.signed && !s.alone && !s.run) continue;
+  const open = await unsettledOf(db, [...pids].map(([p, id]) => ({ id, status: "waiting_cfo", proposal_id: p })));
+  for (const [p, id] of pids) {
+    const u = open.get(id)!, s = of.get(p), decided = !!s && (s.signed || s.alone || s.run);
+    // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began. One
+    // that began and failed with no proof that nothing is out is not certain, whatever holds it since.
+    if (u.some((x) => x.why === "another" || (x.why === "sent" || x.why === "out") && (x.proposal_id !== p || !decided || s.failed))) { out.set(id, { stand: "unfinished" }); continue; }
+    if (!s) continue;
+    if (!s.signed && !s.alone && !s.run) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
     const stand: Stand = left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
       : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? "unfinished" : s.signed ? "signed" : "alone";
     out.set(pids.get(p)!, { stand, ...(stand === "blocked" ? { check: check! } : {}) });
+  }
+  return out;
+}
+
+/** The same for invoices of any status, as every answer in words needs it: one that is not paid, and does not wait for a
+ *  signature, is `unfinished` when a payment of it may be out. A file for the company's own bank says its own state. */
+export async function standsOf(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null }[]): Promise<Map<string, Standing>> {
+  const out = await paymentStands(db, items.filter((i) => i.status === "waiting_cfo").map((i) => ({ id: i.id, body_json: JSON.stringify({ proposal_id: i.proposal_id ?? null }) })));
+  const rest = items.filter((i) => i.status !== "waiting_cfo" && i.status !== "paid"), at = new Map(rest.map((i) => [i.id, i]));
+  for (const [id, u] of await unsettledOf(db, rest.map((i) => ({ id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null })))) {
+    const i = at.get(id)!; if (u.some((x) => !(i.status === "bank_file" && x.proposal_id === i.proposal_id))) out.set(id, { stand: "unfinished" });
   }
   return out;
 }
@@ -130,13 +152,14 @@ export async function homeFigures(db: TenantDb, now: Date) {
     return { id: t.id, at: t.at, payee: str(t.b.counterparty) || str(i.vendor), amount: str(t.b.amount), currency: str(t.b.currency), invoice_id: str(i.ap_id) || null, by, settled: str(t.b.status_words).startsWith("paid"),
       terms_sha256: HEX.test(h) ? h : null, signatures: by === "signed" && a.method === "passkey" ? (pq.has(`${str(a.proposal_id)}|${h}`) ? "passkey,pq" : "passkey") : null };
   });
-  const stands = [...await paymentStands(db, waiting)];
+  const half = new Set<string>(), stands = [...await paymentStands(db, waiting, half)];
+  for (const [id, x] of stands) if (x.stand === "unfinished") delete terms[id];
   const sum = (k: "alone" | "signed" | "alone_cents" | "signed_cents") => weeks.reduce((x, w) => x + w[k], 0);
   return {
     currency, from: start, as_of: now.toISOString(), weeks, totals: { alone: sum("alone"), alone_cents: sum("alone_cents"), signed: sum("signed"), signed_cents: sum("signed_cents") },
     other_currencies: [...n.keys()].filter((c) => c && c !== currency),
     held: { total: held.length, waiting: held.filter((i) => ["blocked", "needs_review", "needs_vendor"].includes(i.status)).length, paid: held.filter((i) => i.status === "paid").length, reasons: [...why.entries()].sort((a, b) => b[1] - a[1]).map(([code, count]) => ({ code, count })) },
-    terms, stands: Object.fromEntries(stands.map(([id, x]) => [id, x.stand === "signed" && files.has(id) ? "file" : x.stand])), stopped_by: Object.fromEntries(stands.flatMap(([id, x]) => (x.check ? [[id, x.check]] : []))), paid,
+    terms, half: [...half], stands: Object.fromEntries(stands.map(([id, x]) => [id, x.stand === "signed" && files.has(id) ? "file" : x.stand])), stopped_by: Object.fromEntries(stands.flatMap(([id, x]) => (x.check ? [[id, x.check]] : []))), paid,
   };
 }
 

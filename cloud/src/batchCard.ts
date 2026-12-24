@@ -10,9 +10,13 @@ export const MOVES_NOTHING: readonly string[] = Object.entries(TERMS_BINDINGS).f
 
 export const BATCH_CARD_JS = String.raw`
 const BC_W={en:{total:'Total',n:'In this batch',one:'1 payment',more:'{n} payments',invoice:'Invoice',fee:'Purser\'s fee',lines:'Every payment in this batch',
-    unseen:'This page cannot show the amount and who is paid, so there is no button to sign. Nothing is paid.',unread:'This page cannot show every payment in this batch, so there is no button to sign. Nothing is paid.'},
+    unseen:'This page cannot show the amount and who is paid, so there is no button to sign. Nothing is paid.',unread:'This page cannot show every payment in this batch, so there is no button to sign. Nothing is paid.',
+    out:'An earlier payment for this invoice is already on its way. Do not pay it again.',unknown:'An earlier payment for this invoice has no answer yet. Look at the bank before you sign.',pay_unknown:'An earlier payment for this invoice has no answer yet. Look at the bank before you pay.',
+    b_out:'An earlier payment for an invoice in this batch is already on its way. Do not sign this batch.',b_unknown:'An earlier payment for an invoice in this batch has no answer yet. Look at the bank before you sign.'},
   nl:{total:'Totaal',n:'In deze batch',one:'1 betaling',more:'{n} betalingen',invoice:'Factuur',fee:'Vergoeding van Purser',lines:'Alle betalingen in deze batch',
-    unseen:'Deze pagina kan niet laten zien hoeveel er wordt betaald en aan wie. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',unread:'Deze pagina kan niet elke betaling in deze batch laten zien. Daarom is er geen knop om te tekenen. Er wordt niets betaald.'}};
+    unseen:'Deze pagina kan niet laten zien hoeveel er wordt betaald en aan wie. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',unread:'Deze pagina kan niet elke betaling in deze batch laten zien. Daarom is er geen knop om te tekenen. Er wordt niets betaald.',
+    out:'Een eerdere betaling voor deze factuur is al onderweg. Betaal hem niet nog eens.',unknown:'Een eerdere betaling voor deze factuur heeft nog geen antwoord. Kijk bij de bank voor je tekent.',pay_unknown:'Een eerdere betaling voor deze factuur heeft nog geen antwoord. Kijk bij de bank voor je betaalt.',
+    b_out:'Een eerdere betaling voor een factuur in deze batch is al onderweg. Teken deze batch niet.',b_unknown:'Een eerdere betaling voor een factuur in deze batch heeft nog geen antwoord. Kijk bij de bank voor je tekent.'}};
 const bcw=(lang)=>BC_W[(lang||(NL?'nl':'en'))==='nl'?'nl':'en'];
 const MOVES_NOTHING=__MOVES_NOTHING__;
 /** A value a person can read: a string with something in it. Null, a number or nothing at all is not one. Pure. */
@@ -27,13 +31,19 @@ function noSign(p,lang){const f=factsIn(p,lang),fs=Array.isArray(f.facts)?f.fact
 /** The warnings that stand above the terms: for a batch only those of the whole of it, its lines carry their own. Pure. */
 function warningsOf(p,lang){const f=factsIn(p,lang),ws=f.warnings||[],c=f.batch_card;if(!c)return ws;
   return ws.slice(0,ws.length-c.lines.reduce((n,l)=>n+l.warnings.length,0)).filter((x)=>x!==c.problem)}
+/** What an earlier request of the same invoice is (./billState.ts): known to be out, not known, or '' when there is none. From the invoice's own list, pid left out. Pure. */
+const earlierIn=(u,pid)=>{const xs=(Array.isArray(u)?u:[]).filter((q)=>q.proposal_id!==pid);return xs.some((q)=>q.why==='out')?'out':xs.length?'unknown':''};
+/** The same as the engine's routes answer it with a proposal: of the whole of it, or of one line of a batch. Pure. */
+const earlierOn=(p,id)=>{const xs=(p&&p.earlier||[]).filter((x)=>!id||x.proposal_id===id).map((x)=>x.state);return xs.includes('out')?'out':xs.length?'unknown':''};
+/** That, in words beside the button: out takes the button away, not known stands above it. */
+const earlierNote=(p,at,lang)=>at?note(bcw(lang)[(p&&p.batch_card?'b_':'')+at],at==='out'?'bad':'warn'):null;
 /** Every line of a batch, all of them: who, how much, which invoice and account, and what Purser warns about for that one. */
-function batchLines(c,lang){const w=bcw(lang),ol=el('ol','bt-lines',c.lines.map((l)=>el('li','bt-line',[el('div','bt-h',[el('b','bt-who',l.payee||'?'),el('b','bt-amt',l.amount||'?')]),
-    el('p','bt-m',[l.invoice_no?w.invoice+' '+l.invoice_no+' · ':'',el('span','bt-acct',l.account||'?')]),l.fee?el('p','bt-m','+ '+w.fee+' '+l.fee):null,...l.warnings.map((x)=>note(x,'warn'))])));
+function batchLines(c,lang,p){const w=bcw(lang),ol=el('ol','bt-lines',c.lines.map((l)=>el('li','bt-line',[el('div','bt-h',[el('b','bt-who',l.payee||'?'),el('b','bt-amt',l.amount||'?')]),
+    el('p','bt-m',[l.invoice_no?w.invoice+' '+l.invoice_no+' · ':'',el('span','bt-acct',l.account||'?')]),l.fee?el('p','bt-m','+ '+w.fee+' '+l.fee):null,...l.warnings.map((x)=>note(x,'warn')),earlierNote(null,earlierOn(p,l.id||'?'),lang)])));
   ol.setAttribute('aria-label',w.lines);return ol}
 /** The batch's card: the totals, the number of payments, then every line. Null for anything that is not a batch. */
 function batchView(p,lang){const c=factsIn(p,lang).batch_card,w=bcw(lang);if(!c)return null;
-  return el('div','bt',[el('div','bt-top',[el('div','',[el('p','bt-k',w.total),...c.totals.map((x)=>el('p','bt-total',x))]),el('div','bt-n',[el('p','bt-k',w.n),el('p','bt-count',c.count===1?w.one:w.more.replace('{n}',c.count))])]),batchLines(c,lang)])}
+  return el('div','bt',[el('div','bt-top',[el('div','',[el('p','bt-k',w.total),...c.totals.map((x)=>el('p','bt-total',x))]),el('div','bt-n',[el('p','bt-k',w.n),el('p','bt-count',c.count===1?w.one:w.more.replace('{n}',c.count))])]),batchLines(c,lang,p)])}
 `.replace("__MOVES_NOTHING__", () => JSON.stringify(MOVES_NOTHING));
 
 /** Its look, on the console's and the approval page's own colours. */

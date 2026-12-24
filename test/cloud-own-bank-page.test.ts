@@ -28,7 +28,7 @@ const load = (nl: boolean): Page => runInNewContext(
    ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${TRACE_JS};({obState,obSays,payState,happenedOf,threadOf,stepSays})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const EN = load(false), NL = load(true);
-const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], ...o });
+const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], unsettled: [], ...o });
 const STATES: Own[] = [{ state: "filed" }, { state: "pending" }, { state: "booked", on: "2026-12-03" }, { state: "returned", on: "2026-12-04" }, { state: "check", flag: "amount_mismatch" }, { state: "unpaid" }];
 /** An owner recorded that the bank paid it: the only sentence that says paid, and it says whose word it is. */
 const CONFIRMED: Own = { state: "confirmed" };
@@ -105,7 +105,7 @@ describe("where a bank file stands, in one sentence", () => {
     expect(MESSAGES.en["cs.eng.you_signed"]).toBe("You signed this payment, {when}.");
   });
   it("signed and still in the cancel window: no file yet, and nothing says it was sent", () => {
-    const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED" });
+    const s = EN.payState(inv(), { kind: "bank_file_payment", status: "APPROVED", terms_sha256: "a".repeat(64), signed_note: {} });
     expect(s).toBe("Signed. Its file is made when the cancel window ends.");
     expect(EN.payState(inv(), { kind: "bank_file_payment", status: "PENDING_APPROVAL" })).toMatch(/^Waits/);
   });

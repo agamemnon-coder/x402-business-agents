@@ -14,11 +14,11 @@ export const TRACE_WORDS = {
     c_ai: "Claude read it. Purser's checks let it through.", c_done: "Purser read it. Its checks let it through.", c_person: "A person typed it in. Purser's checks let it through.", c_debit: "The supplier collects this itself", c_frozen: "Purser's guard stopped payments to this supplier", c_twin: "Another invoice has the same number and total", c_held: "{why}. Purser sends nothing new while it is held.", c_refused: "{why}.", c_closed: "This invoice is rejected. Purser does not pay it.",
     s_you: "Signed with a passkey over exactly these terms. One cent changed, and Purser refuses to pay.", s_alone: "This was inside the limit the CFO set, so nobody signed it. Purser's code let it through.", s_other: "A person approved this. Purser has no passkey signature to show for it here.", s_unknown: "Purser could not read here who approved this.",
     s_wait: "{amount} to {payee}. Nothing is paid before you sign.", s_to: "{amount} to {payee}. Nothing is paid before the person who may sign has signed.", s_half: "One of two people signed. Nothing is paid before the second one signs.", s_next: "Nobody is asked to sign now.", s_held: "Nobody can sign this while it is held.", s_over: "This request to sign is over. Nobody can sign it now.", s_refused: "The person who was asked to sign said no. Nothing was paid on this request.", w_no: "{who} said no on {when}. Nothing was paid on this request.", w_back: "{who} took the request back on {when}. Nobody is asked to sign it now.", w_sub: "Taken back", w_who: "A person",
-    p_done: "{amount} left on {day}.", p_plain: "This invoice is paid.", p_id: "The bank's own number", p_bank: "It is at the bank, or on its way there. The bank has not said yet that it is paid.", p_next: "Not paid yet.", p_back: "The money left, and the bank sent it back. The invoice is still open.", p_back_no: "The money left, and the bank sent it back.", p_failed: "This payment did not go through.", p_unknown: "It is not known yet whether this was paid. Do not pay it again.",
+    p_done: "{amount} left on {day}.", p_plain: "This invoice is paid.", p_id: "The bank's own number", p_bank: "It is at the bank, or on its way there. The bank has not said yet that it is paid.", p_next: "Not paid yet.", p_back: "The money left, and the bank sent it back. The invoice is still open.", p_back_no: "The money left, and the bank sent it back.", p_failed: "This payment did not go through.", p_unknown: "Unknown. Look at the bank before you pay this another way.",
     b_done: "{amt} is in your books.", b_fee: "{amt} is in your books. {fee} of it is the bank's fee.", b_plain: "The payment is in your books.", b_next: "The payment is not in your books yet.", b_unknown: "Purser could not read the entry of this payment here.", b_back: "This payment came back. What your books hold of it is here.",
     r_done: "Paid and proved: the bank's number, the approval and the entry belong to one payment.", r_part: "The bank gave its own number for this payment.", r_next: "There is no proof yet.", r_unknown: "Purser could not read the proof of this payment here.", r_back: "The money came back, so there is no proof that this is paid.",
     n_done: "Not done. This payment stopped before this step.", u_step: "Purser does not know this yet.", terms: "Fingerprint of the terms",
-    th: { steps: ["Invoice", "Checked", "Signed", "Paid", "Booked", "Proof"], head: "Approval", you: "You sign", to_sign: "To sign", half: "One of two signed", alone: "In your limit", held: "Held", refused: "Refused", bank: "At the bank", back: "Came back", failed: "Did not go through", unknown: "Unknown", not_yet: "Not yet", not_done: "Not done", steps_of: "The steps of this payment" },
+    th: { steps: ["Invoice", "Checked", "Signed", "Paid", "Booked", "Proof"], head: "Approval", you: "You sign", to_sign: "To sign", half: "One of two signed", alone: "In your limit", held: "Held", refused: "Refused", bank: "At the bank", back: "Came back", failed: "Did not go through", unknown: "Unknown", over: "Request over", not_yet: "Not yet", not_done: "Not done", steps_of: "The steps of this payment" },
   },
   nl: {
     entry: "Boeking {n}", entries: "Boekingen {n}", inv: "Open de factuur", all: "Alle zes stappen", rest: "Alles wat is vastgelegd",
@@ -27,11 +27,11 @@ export const TRACE_WORDS = {
     c_ai: "Claude las hem. De controles van Purser lieten hem door.", c_done: "Purser las hem. De controles lieten hem door.", c_person: "Een mens voerde hem in. De controles van Purser lieten hem door.", c_debit: "De leverancier schrijft dit zelf af", c_frozen: "De bewaker van Purser hield betalingen aan deze leverancier tegen", c_twin: "Een andere factuur heeft hetzelfde nummer en bedrag", c_held: "{why}. Zolang hij wordt tegengehouden, verstuurt Purser niets nieuws.", c_refused: "{why}.", c_closed: "Deze factuur is afgewezen. Purser betaalt hem niet.",
     s_you: "Getekend met een passkey, over precies deze gegevens. Eén cent anders, en Purser weigert te betalen.", s_alone: "Dit bleef binnen de limiet van de CFO, dus niemand tekende. De code van Purser liet hem door.", s_other: "Een mens keurde dit goed. Purser heeft er hier geen handtekening met een passkey van.", s_unknown: "Purser kon hier niet lezen wie dit goedkeurde.",
     s_wait: "{amount} aan {payee}. Er wordt niets betaald voordat jij tekent.", s_to: "{amount} aan {payee}. Er wordt niets betaald voordat iemand die mag tekenen dat doet.", s_half: "Een van de twee mensen tekende. Er wordt niets betaald voordat de tweede tekent.", s_next: "Nu is niemand gevraagd om te tekenen.", s_held: "Niemand kan dit tekenen zolang het wordt tegengehouden.", s_over: "Dit verzoek om te tekenen is voorbij. Niemand kan het nu nog tekenen.", s_refused: "Wie moest tekenen, zei nee. Op dit verzoek is niets betaald.", w_no: "{who} zei nee op {when}. Op dit verzoek is niets betaald.", w_back: "{who} nam het verzoek terug op {when}. Nu is niemand gevraagd om te tekenen.", w_sub: "Teruggenomen", w_who: "Iemand",
-    p_done: "{amount} vertrok op {day}.", p_plain: "Deze factuur is betaald.", p_id: "Het nummer van de bank", p_bank: "Hij is bij de bank, of onderweg ernaartoe. De bank heeft nog niet gezegd dat hij betaald is.", p_next: "Nog niet betaald.", p_back: "Het geld vertrok, en de bank stuurde het terug. De factuur staat nog open.", p_back_no: "Het geld vertrok, en de bank stuurde het terug.", p_failed: "Deze betaling ging niet door.", p_unknown: "Het is nog niet bekend of dit betaald is. Betaal het niet opnieuw.",
+    p_done: "{amount} vertrok op {day}.", p_plain: "Deze factuur is betaald.", p_id: "Het nummer van de bank", p_bank: "Hij is bij de bank, of onderweg ernaartoe. De bank heeft nog niet gezegd dat hij betaald is.", p_next: "Nog niet betaald.", p_back: "Het geld vertrok, en de bank stuurde het terug. De factuur staat nog open.", p_back_no: "Het geld vertrok, en de bank stuurde het terug.", p_failed: "Deze betaling ging niet door.", p_unknown: "Onbekend. Kijk bij de bank voor je dit op een andere manier betaalt.",
     b_done: "{amt} staat in je boeken.", b_fee: "{amt} staat in je boeken. Daarvan is {fee} bankkosten.", b_plain: "De betaling staat in je boeken.", b_next: "De betaling staat nog niet in je boeken.", b_unknown: "Purser kon de boeking van deze betaling hier niet lezen.", b_back: "Deze betaling kwam terug. Wat je boeken ervan bevatten, staat hier.",
     r_done: "Betaald en bewezen: het nummer van de bank, het akkoord en de boeking horen bij één betaling.", r_part: "De bank gaf een eigen nummer aan deze betaling.", r_next: "Er is nog geen bewijs.", r_unknown: "Purser kon het bewijs van deze betaling hier niet lezen.", r_back: "Het geld kwam terug, dus er is geen bewijs dat dit betaald is.",
     n_done: "Niet gedaan. Deze betaling stopte vóór deze stap.", u_step: "Purser weet dit nog niet.", terms: "Vingerafdruk van de gegevens",
-    th: { steps: ["Factuur", "Gecontroleerd", "Getekend", "Betaald", "Geboekt", "Bewijs"], head: "Akkoord", you: "Jij tekent", to_sign: "Te tekenen", half: "Een van twee getekend", alone: "Binnen je limiet", held: "Tegengehouden", refused: "Geweigerd", bank: "Bij de bank", back: "Teruggekomen", failed: "Ging niet door", unknown: "Onbekend", not_yet: "Nog niet", not_done: "Niet gedaan", steps_of: "De stappen van deze betaling" },
+    th: { steps: ["Factuur", "Gecontroleerd", "Getekend", "Betaald", "Geboekt", "Bewijs"], head: "Akkoord", you: "Jij tekent", to_sign: "Te tekenen", half: "Een van twee getekend", alone: "Binnen je limiet", held: "Tegengehouden", refused: "Geweigerd", bank: "Bij de bank", back: "Teruggekomen", failed: "Ging niet door", unknown: "Onbekend", over: "Verzoek voorbij", not_yet: "Nog niet", not_done: "Niet gedaan", steps_of: "De stappen van deze betaling" },
   },
 } as const;
 
@@ -56,11 +56,17 @@ function paidOf(i,x){if(!x)return null;const st=String(x.status),at=x.approval&&
 /** An invoice as the six steps of src/ui/threadLook.ts, each from its own record and from nothing else: the invoice's status,
  *  its row in the register (x, or null) and, where the page has them, the engine's view of its payment request (o.pr),
  *  that a check holds it (o.held), what the first screen's record says of it where the engine cannot (o.stand: who decided;
- *  o.asks: its request, and that nobody has), what a person said of the request before anybody signed (withdrawn) and whether the reader
+ *  o.asks: its request, and that nobody has; o.half: that one of two people signed it), what a person said of the request before anybody signed (withdrawn) and whether the reader
  *  may sign (o.signer). Signed and Paid are read from this request and its row before the invoice's status is: a hold or a
  *  rejection says something of the checks, never of a signature or of money. What no record says is unknown.
  *  Two states are never guessed from what is missing: "You sign" needs a request that waits, by the engine's own status, and
- *  "At the bank" the register's row of this request: a payment that began has one, so without it the row was not read. Pure. */
+ *  "At the bank" the register's row of this request: without it nobody here knows. Pure. */
+const NOT_LEFT=['expired','dead','stopped','not_started']; // the engine's own word that nothing of it left (ProposalView.again)
+/** Whether a payment of this invoice may be out, or nobody knows: from every request of it, by the server's one answer
+ *  (./billState.ts; without that answer nobody knows), and by the engine's newer word on the request it stands on. Then no
+ *  sentence says "not paid" or "waits for a signature". A request too new for the server's copy is known by the engine,
+ *  and one in a file for the company's own bank has its own exact state (own_bank). Pure. */
+const billOpen=(i,pr)=>!Array.isArray(i.unsettled)||i.unsettled.some((q)=>!(q.why==='unread'&&pr&&pr.id===q.proposal_id||['out','sent'].includes(q.why)&&i.own_bank&&q.proposal_id===i.proposal_id))||!!(pr&&pr.again&&(['unknown','mismatch'].includes(pr.again.state)||pr.again.state==='dead'&&OP_OTHER.includes(pr.again.check)));
 function threadOf(i,x,o){
   const s=i.status,pr=s!=='ready'&&o&&o.pr||null,U='unknown',N='next',D='done',a=x&&x.approval||{},st=pr?String(pr.status):'',cur=!!(pr||i.proposal_id);
   // Who said yes: a passkey over terms this record names, Purser's code within the limit, or a person in another way.
@@ -75,29 +81,30 @@ function threadOf(i,x,o){
   else if(x){sign=D;paid=paidOf(i,x);if(paid==='going')paid=going?'bank':U;if(paid!==D&&(st==='FAILED'&&paid==='bank'||pr&&pr.again&&['unknown','mismatch'].includes(pr.again.state)))paid=U}
   else if(/^PENDING/.test(st)){sign=hold||isHeld||s==='rejected'?N:'wait';more={asked:true}}
   else if(st==='REJECTED')sign='refused';
-  else if(['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(st)){sign=D;paid=st==='APPROVED'?N:U}
+  else if(['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(st)){sign=D;const at=pr.again&&pr.again.state;paid=NOT_LEFT.includes(at)||st==='APPROVED'&&!at?N:U}
   // A request that is over. Only one that new terms replaced was certainly signed by nobody; a signed batch that was cancelled
   // looks like the others from here. It did not go out only where the engine says why.
   else if(st==='SUPERSEDED')more={over:true};
-  else if(over){sign=pr.signed_note?D:U;paid=pr.again&&['expired','dead','stopped','not_started'].includes(pr.again.state)?N:U}
+  else if(over){sign=pr.signed_note?D:U;paid=pr.again&&NOT_LEFT.includes(pr.again.state)?N:U}
   else if(pr)sign=paid=U;
   else if(s==='waiting_cfo'&&o&&o.asks&&!o.stand){sign=hold?N:'wait';more={asked:true}}
   else if(s==='waiting_cfo'&&o&&o.stand){sign=['signed','file','no_channel','alone'].includes(o.stand)?D:U;paid=U;more={stand:o.stand}}
   else if(s==='waiting_cfo'||cur&&!(said&&said.as==='no')||!known)sign=paid=U;
   if(s==='rejected'&&said&&said.as==='no'&&sign!==D)sign='refused';
+  const open=s!=='paid'&&billOpen(i,pr);if(open){if(sign==='wait')sign=U;if(!['done','bank'].includes(paid))paid=U}
   const gone=sign===D||!['next','unknown'].includes(paid),back=paid==='back'||paid==='failed';
   // Blocked is held too: a call-back or a person can still free it (HELD_STATUSES in ./apWork.ts). Only a no is a refusal. A
   // payment that came back waits for a person at its own step: the checks had let it through.
   const check=s==='rejected'?(gone||sign==='refused'?D:'refused'):hold||isHeld&&!back?'held':known?D:U;
   const tail=s==='paid'&&paid===D||paid===D?(x&&x.moved?[x.booking&&(x.booking.entry_ids||[]).length?D:N,x.proof?D:N]:[U,U]):known&&!(sign===U&&paid===U)?[N,N]:[U,U];
   const signed=sign===D?who():{};
-  return {steps:[D,check,sign,paid,...tail],by:signed.by||null,sha:signed.sha||(sign==='wait'&&pr&&pr.terms_sha256)||null,part:sign==='wait'&&!!(pr&&(pr.cosigned_by||[]).length),yours:!(o&&o.signer===false),twin:hold?no||'c_twin':'',closed:s==='rejected',said,...more}}
+  return {steps:[D,check,sign,paid,...tail],by:signed.by||null,sha:signed.sha||(sign==='wait'&&pr&&pr.terms_sha256)||null,part:sign==='wait'&&!!(pr?(pr.cosigned_by||[]).length:o&&o.half),yours:!(o&&o.signer===false),twin:hold?no||'c_twin':'',closed:s==='rejected',said,...more,open}}
 /** The step that needs a person's eye before all others: money that came back, did not go through or may have left, then
  *  what waits. -1: none. */
-const threadStop=(p)=>{const m=p.steps[3];return ['back','failed'].includes(m)||m==='unknown'&&p.steps[2]==='done'?3:p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s))};
+const threadStop=(p)=>{const m=p.steps[3];return ['back','failed'].includes(m)||m==='unknown'&&(p.open||p.steps[2]==='done')?3:p.steps.findIndex((s)=>['wait','held','refused','bank'].includes(s))};
 /** This page's words for the thread, and a payment's state in one of them. */
 const thw=()=>TC_W[NL?'nl':'en'].th;
-const threadWord=(p,i)=>{if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:i.status==='waiting_cfo'&&p.steps[2]==='done'?PurserThread.name(p,2,thw()):statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
+const threadWord=(p,i)=>{if(p.open&&p.steps[3]==='unknown')return thw().unknown;if(i.own_bank&&p.steps[3]!=='done')return obState(i.own_bank);if(p.stand)return td('ls_'+p.stand);const n=threadStop(p);return n<0?(i.status!=='paid'&&p.steps.slice(2,4).includes('unknown')?thw().unknown:i.status==='waiting_cfo'&&p.over?thw().over:i.status==='waiting_cfo'&&p.steps[2]==='done'?PurserThread.name(p,2,thw()):statusWords(i.status,i.status_words)):p.steps[n]==='unknown'?thw().unknown:PurserThread.name(p,n,thw())};
 const threadLabel=(p,i)=>(i.invoice_no||i.id)+', '+ma(i.currency,i.total)+': '+PurserThread.say(p,thw());
 /** Every invoice and the newest movements, for the pages that draw many threads. whole: every invoice was read. */
 /** What the engine says of each invoice's payment request: own: it answered; of(i): {pr, held}, only for the request the
@@ -107,7 +114,7 @@ async function threadEngine(){const soft=(e)=>{if(e instanceof Expired)throw e;r
 /** The first screen's record of the payments that wait (GET /v1/home): who decided on one (stands), and what each asks a
  *  person to sign (terms). It is a copy: where an engine exists and does not answer, that nobody signed is not taken from it. */
 async function threadHome(items){if(!items.some((i)=>i.status==='waiting_cfo'))return null;const h=await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null});if(!h)return null;
-  const down=(await engineStatus().catch(()=>null))!==null||ENG.down;return (i)=>({stand:(h.stands||{})[i.id]||null,asks:!down&&!!(h.terms||{})[i.id]})}
+  const down=(await engineStatus().catch(()=>null))!==null||ENG.down;return (i)=>({stand:(h.stands||{})[i.id]||null,asks:!down&&!!(h.terms||{})[i.id],half:(h.half||[]).includes(i.id)})}
 async function threadData(){let items=[],cur=null,n=0;
   const tx=api('/v1/transactions?limit=200').catch((e)=>{if(e instanceof Expired)throw e;return null});
   do{const p=await api('/v1/invoices?limit=200'+(cur?'&cursor='+encodeURIComponent(cur):''));items=items.concat(p.items||[]);cur=p.next_cursor}while(cur&&++n<5);
@@ -145,8 +152,12 @@ function stepBody(k,i,x,p,pr,more,near){const o=stepSays(k,i,x,p,pr),out=[el('p'
  *  ([label, sentence]) by step. Each stands in the step it belongs to; the whole record is the page's last line. */
 let TH_SAID={};
 /** Only for the invoice this page shows now: a late answer about the one before says nothing here. */
-const threadSay=(id,part)=>{if(TH_SAID.id!==id)return;TH_SAID={...TH_SAID,...part};if(TH&&TH.isConnected&&TH.tell)TH.tell()};
-const TH_OF={invoice:['got','got_mail'],checked:['pass','found','cleared','held_again','st'],signed:['ask','alone','sign_anon','again','expired'],paid:['p_sent','p','fail','cancel'],booked:['booked_off']};
+const threadSay=(id,part)=>{if(TH_SAID.id!==id)return;TH_SAID={...TH_SAID,...part};if(TH&&TH.isConnected&&TH.tell)TH.tell();if(part.look&&TH_SAID.head)TH_SAID.head()};
+/** The thread of the page's own head line: what the thread read of this invoice, with the request the page holds now. null:
+ *  it is still being read, and without it the signature or the money would be a guess. */
+function threadOfHead(i,p,twin){const q=TH_SAID.id===i.id&&TH_SAID.look||null,x=q&&q.x,of=x&&x.approval&&x.approval.proposal_id,th=threadOf(i,x&&!(p&&p.id&&of&&of!==p.id)?x:null,{...(q&&q.o||{}),...(p?{pr:p}:{}),held:!!twin||!!(q&&q.o&&q.o.held)});
+  return q||!th.steps.slice(2,4).includes('unknown')?th:null}
+const TH_OF={invoice:['got','got_mail'],checked:['pass','found','cleared','held_again','st'],signed:['ask','alone','sign_anon','again','expired'],paid:['p_sent','p','fail','back_h','cancel'],booked:['booked_off']};
 /** A row saying that a person said no, took the request back or opened it again; the words are that part's own (wdw), where the page has it. */
 const isSaid=(b)=>typeof wdw==='function'&&['h_no','h_back','h_open'].some((k)=>{const z=wdw(k).split('{who}');return z.length===2&&String(b).startsWith(z[0])&&String(b).endsWith(z[1])});
 /** The step a sentence of happenedOf belongs to, by the words it was made of; null: only in the whole record. Pure. */
@@ -159,7 +170,7 @@ function stepOf(b,i){const fits=(w)=>{const z=String(w).split(/\{\w+\}/);return 
   return fits(W('sign'))?'signed':null}
 /** What a step's own sentence already says is not said again under it: that a person said no, and that it was signed with a
  *  passkey over exact terms (who signed, and when, stays). Money that came back was paid first, so its row says that. The whole record keeps each row in full. */
-const onceOnly=(r,says)=>{const W=(k)=>PP_W[NL?'nl':'en'][k];if(r.b===W('no'))return [tcw('s_refused'),tcw('c_closed')].includes(says)?null:{...r,s:''};if(r.b===W('fail')&&[tcw('p_back'),tcw('p_back_no')].includes(says))return {...r,b:thw().back};const z=W('sign').split('{who}');
+const onceOnly=(r,says)=>{const W=(k)=>PP_W[NL?'nl':'en'][k];if(r.b===W('no'))return [tcw('s_refused'),tcw('c_closed')].includes(says)?null:{...r,s:''};if([W('fail'),W('back_h')].includes(r.b)&&[tcw('p_back'),tcw('p_back_no')].includes(says))return {...r,b:thw().back};const z=W('sign').split('{who}');
   return says===tcw('s_you')&&(r.b===W('sign_anon')||r.b.startsWith(z[0])&&r.b.endsWith(z[1]))?{...r,s:''}:r};
 function stepMore(box,k,i,says,wait){const q=TH_SAID.id===i.id?TH_SAID:{},rows=(q.rows||[]).filter((r)=>stepOf(r.b,i)===k&&!(isSaid(r.b)&&String(says||'').includes(stamp(r.at)))).map((r)=>onceOnly(r,says)).filter(Boolean),more=(q[k]||[]).filter(([,s])=>!rows.some((r)=>String(r.s||'').includes(s))),ask=wait&&rows.length?rows[rows.length-1]:null,fresh=(s)=>s&&!String(says||'').includes(String(s).replace(/\.$/,''));
   box.classList.toggle('tc-in',!!ask);if(ask){box.replaceChildren(el('span','',fresh(ask.s)?' '+ask.s:''));return}
@@ -169,7 +180,7 @@ function stepMore(box,k,i,says,wait){const q=TH_SAID.id===i.id?TH_SAID:{},rows=(
 async function threadOne(id,i){const soft=(e)=>{if(e instanceof Expired)throw e;return null},rows=async(q)=>{const r=await api('/v1/transactions?limit=200'+q).catch(soft);return r&&r.items||[]};
   const [v,m,E,x0]=await Promise.all([i||api('/v1/invoices/'+encodeURIComponent(id)),me().catch(soft),threadEngine(),i&&i.paid_at?rows('&to='+String(i.paid_at).slice(0,10)):[]]);
   const mine=E.by.get(id)||null,pid=v.proposal_id||mine&&mine.proposal&&mine.proposal.id||null,x=threadRow(v,x0,pid)||threadRow(v,await rows(''),pid),got=E.eng&&pid?await noteOf(pid).catch(soft):null,pr=got||(mine&&mine.proposal&&mine.proposal.id===pid?mine.proposal:null),h=pr?null:await threadHome([v]);
-  return {i:v,x,pr:got,p:threadOf(v,x,{pr,signer:!m||(m.scopes||[]).includes('approve'),withdrawn:mine&&mine.status===v.status?mine.withdrawn:null,held:!!(mine&&mine.same_invoice&&mine.same_invoice.held),...(h?h(v):{})})}}
+  const o={pr,signer:!m||(m.scopes||[]).includes('approve'),withdrawn:mine&&mine.status===v.status?mine.withdrawn:null,held:!!(mine&&mine.same_invoice&&mine.same_invoice.held),...(h?h(v):{})};return {i:v,x,o,pr:got,p:threadOf(v,x,o)}}
 /** The step a page opens at: the one in its address, else the one that needs a person, else the last its records hold. */
 function threadAt(p,step){const n=PurserThread.KEYS.indexOf(step);if(n>=0)return n;const w=threadStop(p);return w>=0?w:p.said&&p.steps[2]==='next'||p.steps[2]==='unknown'&&p.steps[3]!=='done'?2:Math.max(0,p.steps.lastIndexOf('done'))}
 /** One invoice as its thread: six tabs over one panel, and on a narrow screen six rows that open in place. While something
@@ -185,7 +196,7 @@ async function threadCard(i,step){const c=el('section','tc','');c.id='thread';c.
     [...rows.children].forEach((li,n)=>{const [b,box]=li.children;box.append(...stepBody(K[n],i,x,p,pr,said(n,n+1)));const set=(v)=>{b.setAttribute('aria-expanded',String(v));box.hidden=!v};set(n===on);b.addEventListener('click',()=>{const v=box.hidden;set(v);if(v)to(n)})});
     const mini=el('span','pt tc-mini',''),more=el('button','tc-all',[mini,el('span','',tcw('all')),ic('chevron-down')]);more.type='button';more.setAttribute('aria-controls','thread-rows');tall.id='thread-rows';tall.classList.add('pt','tc-tall');
     const fold=(v)=>{c.dataset.open=String(v);more.setAttribute('aria-expanded',String(v))};fold(open);more.onclick=()=>fold(c.dataset.open!=='true');
-    c.tell=()=>boxes.forEach(([b,n])=>fill(b,n));c.replaceChildren(big,panel,more,tall);T.on(big,'big',p);T.on(tall,'tall',p);T.on(mini,'mini',p,T.say(p,W))};
+    c.tell=()=>boxes.forEach(([b,n])=>fill(b,n));c.replaceChildren(big,panel,more,tall);T.on(big,'big',p);T.on(tall,'tall',p);T.on(mini,'mini',p,T.say(p,W));threadSay(i.id,{look:{x,o:d.o}})};
   draw(await threadOne(i.id,i.status?i:null),step);
   // Drawn again from the records when the page says something else happened (signed, paid, booked).
   c.again=async()=>{const d=await threadOne(i.id,null).catch(()=>null);if(d&&c.isConnected)draw(d,'')};return c}
@@ -193,7 +204,7 @@ async function threadCard(i,step){const c=el('section','tc','');c.id='thread';c.
  *  invoiceView's, which calls this first and what it returns last, so that route() names a view and the portal can load it
  *  late (docs/portal-parts.md); the thread stands under its head and carries what happened, each fact in its own step. */
 function invoiceThread(id,step){const live=running();TH=null;TH_SAID={id};askContext('/invoices/'+encodeURIComponent(id));
-  const got=threadCard({id},step).catch(()=>null);return async()=>{const c=await got;if(!live()||!c)return;
+  const got=threadCard({id},step).catch(()=>null);return async()=>{const c=await got;if(!live())return;if(!c){threadSay(id,{look:{x:null,o:{}}});return}
   const v=view(),head=[...v.children].find((n)=>n.classList.contains('dhead'));if(!head)return;head.after(c);TH=c;c.tell();
   // One lifted sheet on a page: the payment that waits for this person.
   const lift=()=>{const b=$('#pay'),on=b&&(b.classList.contains('next')||b.querySelector('.btn.sign'));if(b)b.classList.toggle('lift',!!on)};lift();

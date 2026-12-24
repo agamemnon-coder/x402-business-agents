@@ -163,6 +163,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("2. a payment that came back is not paid: held, still open and overdue, in both languages", async () => {
     await state({ status: "needs_review", paid_at: "2026-11-02T10:00:00Z", due: "2026-11-01" });
+    await audit("proposal.created", "P-ASK-1", { terms_sha256: "ab".repeat(32) }); // the request it was paid on, as the record holds it
     for (const [q, yes] of [[`Is ${aId} paid?`, /held/], [`Is ${aId} betaald?`, /vastgehouden|tegengehouden/]] as const) {
       const r = await own(q);
       expect(r.text, q).not.toMatch(/It is paid|Hij is betaald/);
@@ -210,8 +211,10 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
-      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /did not finish/i, /niet afgemaakt/i, /One payment is held/],
-      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "", /signature/i, /handtekening/i, null],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
     ];
     for (const [events, stand, en, nl, waits] of cases) {
       await state({ status: "waiting_cfo" }); for (const e of events) await audit(typeof e === "string" ? e : e[0], PID, typeof e === "string" ? {} : e[1]);

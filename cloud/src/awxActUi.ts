@@ -139,10 +139,10 @@ function pressSaid(box,text){for(const n of [...box.children])if(n.dataset.press
 // this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed. Each line shows the
 // supplier's account on file, and the button waits for it, as on the payment card.
 const BATCH_SAY=new WeakMap();
-function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p);let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
-  if(!no&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),frees:mayFree,slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
+function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null),card=batchView(p),was=earlierOn(p),out=was==='out';let say=null;if(o.over&&card)ranOut([p],()=>card.isConnected,o.over);
+  if(!no&&!out&&o.sign){say=signSay(signTerms(p),o.sign,{id:'sign-say-'+p.id,again:()=>signTerms(p),frees:mayFree,slots:fileSlots([...card.querySelectorAll('.bt-line')])});BATCH_SAY.set(p,say)}
   return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,card,dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
-    say,no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
+    say,no?note(no,'bad'):earlierNote(p,was),no||out?null:o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 // On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.

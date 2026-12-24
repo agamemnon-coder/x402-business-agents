@@ -38,7 +38,7 @@ const look = (lang: "en" | "nl"): Look => runPage<Look>(html, `(i,rows,o)=>{cons
 const L = { en: look("en"), nl: look("nl") }, en = L.en;
 
 const OLD = "aa".repeat(32), NOW = "bb".repeat(32), DAY = (n: number) => `2026-12-${String(n).padStart(2, "0")}T10:00:00.000Z`;
-const inv = (status: string, o: object = {}) => ({ id: "AP-1", invoice_no: "BTX-1", vendor: "Bergtex Textil GmbH", currency: "EUR", total: "10.00", status, received_at: DAY(1), findings: [], ...o });
+const inv = (status: string, o: object = {}) => ({ id: "AP-1", invoice_no: "BTX-1", vendor: "Bergtex Textil GmbH", currency: "EUR", total: "10.00", status, received_at: DAY(1), findings: [], unsettled: [], ...o });
 /** A row of the register, as src/money/register.ts writes a payout. */
 const row = (status: string, id = "P-1", o: object = {}) => ({ id: `transfer:${id}`, moved: ["SENT", "PAID"].includes(status), direction: "out", status, currency: "EUR", amount: "10.00", at: DAY(5), invoice: { ap_id: "AP-1" },
   approval: { required: true, decision: "APPROVED", method: "passkey", proposal_id: id, terms_sha256: id === "P-1" ? OLD : NOW, approved_at: DAY(3) }, booking: { entry_ids: status === "PAID" ? [4] : [], booked: status === "PAID" ? "-10.00" : null }, proof: status === "SUBMITTING" ? null : "tr_1", reconciliation: status === "PAID" ? "matched" : "not_applicable", flags: [], ...o });
@@ -89,7 +89,7 @@ describe("a payment shown as something it is not", () => {
     const lost = at("FAILED", [row("SUBMITTING")]);
     expect(lost.p.steps.join(" ")).toBe("done held done unknown next next");
     expect([lost.stop, lost.word]).toEqual(["paid", "Unknown"]);
-    expect(lost.says.paid).toMatch(/Do not pay it again/);
+    expect(lost.says.paid).toMatch(/Look at the bank before you pay/);
     for (const g of [at("APPROVED"), lost]) { expect(g.says.signed).toMatch(SIGNED); expect(g.says.checked).not.toMatch(NOTHING); }
   });
   it("a request that a hold stands on was asked for, and cannot be signed now", () => {
@@ -149,7 +149,7 @@ describe("every combination of what the engine can hold", () => {
       if (/nobody (has been|is) asked|niemand gevraagd/i.test(all) && approved) wrong("nobody asked, over a signature");
       if (unsigned && s !== "ready" && s !== "paid" && own === null && T.signed === "done") wrong("signed while it waits");
       if (T.paid === "back" && !(was && ["FAILED", "CANCELLED", "REFUSED"].includes(String(own)))) wrong("came back, and it was never paid");
-      if (p === "FAILED" && own === "SUBMITTING" && s === "waiting_cfo" && !/do not pay it again|betaal het niet opnieuw/i.test(got.says.paid!)) wrong("a lost answer without its warning");
+      if (p === "FAILED" && own === "SUBMITTING" && s === "waiting_cfo" && !/look at the bank before you pay|kijk bij de bank voor/i.test(got.says.paid!)) wrong("a lost answer without its warning");
       const live = p !== null && s !== "ready", going = live && (p === "EXECUTING" || p === "EXECUTED");
       if (T.signed === "wait" && !(live && p === "PENDING_APPROVAL")) wrong("you sign, and no request on record waits");
       if (T.paid === "bank" && !(["IN_APPROVAL", "SCHEDULED", "PROCESSING", "SENT"].includes(String(own)) || own === "SUBMITTING" && going)) wrong("at the bank, and no record says it went");
@@ -211,7 +211,7 @@ describe("from the engine's own ledger", () => {
       const id = out.invoice.id, file = async () => { const f = await payApInvoice(db, awx, id, now()); if (f.kind !== "proposed") throw new Error(f.reason); return f.proposal.proposal_id; };
       const first = await file(); approveHere(db, first, now());
       const r = await executeInvoicePayment(db, awx, settle ? awx : null, first);
-      const told = (held = false) => { const i = publicInvoice(apInvoice(db, id)!) as { proposal_id: string | null }, p = i.proposal_id ? db.prepare("SELECT proposal_id AS id, status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(i.proposal_id) : null; return en(i, transactionRegister(db).rows, { pr: p, held }); };
+      const told = (held = false) => { const i = { ...publicInvoice(apInvoice(db, id)!), unsettled: [] } as { proposal_id: string | null }, p = i.proposal_id ? db.prepare("SELECT proposal_id AS id, status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(i.proposal_id) : null; return en(i, transactionRegister(db).rows, { pr: p, held }); };
       await then({ db, awx, id, first, transfer: r.transfer.id, sync: () => syncPayments(db, { ...deps, rail: awx }), told, file });
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
@@ -244,7 +244,7 @@ describe("at the bank and you sign each need a record of their own", () => {
     const add = async (text: string) => { const o = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename: "a.pdf", source: "upload" }); if (o.kind !== "invoice") throw new Error(o.kind); return o.invoice.id; };
     const ask = async (id: string) => { const f = await payApInvoice(db, awx, id, now()); if (f.kind !== "proposed") throw new Error(f.reason); return f.proposal.proposal_id; };
     /** The invoice's page (the engine answered) and a list that got only the read model. */
-    const look = (id: string) => { const i = publicInvoice(apInvoice(db, id)!) as { proposal_id: string | null }, p = i.proposal_id ? db.prepare("SELECT proposal_id AS id, status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(i.proposal_id) as { id: string } : null, note = p && signedNote(db, p.id), rows = transactionRegister(db).rows;
+    const look = (id: string) => { const i = { ...publicInvoice(apInvoice(db, id)!), unsettled: [] } as { proposal_id: string | null }, p = i.proposal_id ? db.prepare("SELECT proposal_id AS id, status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(i.proposal_id) as { id: string } : null, note = p && signedNote(db, p.id), rows = transactionRegister(db).rows;
       return { page: en(i, rows, { pr: p && { ...p, ...(note ? { signed_note: note } : {}) } }), list: en(i, rows, {}) }; };
     return { dir, db, awx, now, add, ask, look, sync: () => syncPayments(db, { ...deps, rail: awx }), done: () => rmSync(dir, { recursive: true, force: true }) };
   };
@@ -271,7 +271,7 @@ describe("at the bank and you sign each need a record of their own", () => {
       const rail = new Proxy(w.awx, { get: (t, k) => { const v = (t as unknown as Record<string | symbol, unknown>)[k]; if (k === "createTransfer") return async () => { sent = true; throw new Error("socket hang up"); }; return typeof v !== "function" ? v : async (...x: unknown[]) => { if (sent) throw new Error("timeout"); return (v as (...a: unknown[]) => unknown).apply(t, x); }; } });
       await expect(executeInvoicePayment(w.db, rail, null, p)).rejects.toThrow();
       expect(transactionRegister(w.db).rows.find((r) => r.invoice && r.approval.proposal_id === p)!.status).toBe("SUBMITTING");
-      for (const again of [false, true]) { if (again) await reminder(w); const { page, list } = w.look(id); expect([page.p.steps[3], list.p.steps[3], list.word]).toEqual(["unknown", "unknown", "Unknown"]); expect(page.says.paid).toMatch(/Do not pay it again/); }
+      for (const again of [false, true]) { if (again) await reminder(w); const { page, list } = w.look(id); expect([page.p.steps[3], list.p.steps[3], list.word]).toEqual(["unknown", "unknown", "Unknown"]); expect(page.says.paid).toMatch(/Look at the bank before you pay/); }
     } finally { w.done(); }
   });
   it("a line of a signed batch never asks for a signature, and a signed batch that was cancelled is not told as if nobody had signed", async () => {
@@ -300,7 +300,7 @@ describe("at the bank and you sign each need a record of their own", () => {
   it("refused inside the bank after it was sent: unknown with its row, and also when the register could not be read", async () => {
     const w = await signedOne(false); try {
       await w.awx.transitionTransfer(w.transfer, "APPROVAL_REJECTED" as Parameters<typeof w.awx.transitionTransfer>[1]); await w.sync();
-      const i = publicInvoice(apInvoice(w.db, w.id)!), p = { id: w.p, ...(w.db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(w.p) as { status: string }), signed_note: signedNote(w.db, w.p) };
+      const i = { ...publicInvoice(apInvoice(w.db, w.id)!), unsettled: [] }, p = { id: w.p, ...(w.db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(w.p) as { status: string }), signed_note: signedNote(w.db, w.p) };
       expect([(i as { status: string }).status, p.status]).toEqual(["waiting_cfo", "EXECUTED"]);
       for (const rows of [transactionRegister(w.db).rows, []]) expect(en(i, rows, { pr: p }).p.steps.slice(2, 4)).toEqual(["done", "unknown"]);
     } finally { w.done(); }

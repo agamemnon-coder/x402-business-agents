@@ -15,7 +15,7 @@ interface P { steps: string[]; by: string | null; sha: string | null; part?: boo
 const api = open<{ of(i: object, x: object | null, o?: object): P; words: { en: Record<string, unknown>; nl: Record<string, unknown> }; T: { seal(p: P): string; name(p: P, i: number, w: unknown): string } }>("({of:threadOf,words:{en:TC_W.en.th,nl:TC_W.nl.th},T:PurserThread})");
 const sha = "ab".repeat(32);
 const moved = (o: object = {}, a: object = {}) => ({ moved: true, direction: "out", invoice: { ap_id: "AP-1" }, approval: { required: true, decision: "APPROVED", method: "passkey", proposal_id: "P-1", terms_sha256: sha, ...a }, booking: { entry_ids: [4], booked: "-10.00" }, proof: "tr_1", ...o });
-const inv = (status: string, o: object = {}) => ({ id: "AP-1", status, ...o });
+const inv = (status: string, o: object = {}) => ({ id: "AP-1", status, unsettled: [], ...o });
 /** The engine has a request of it that waits for a signature. */
 const ASKED = { id: "P-1", status: "PENDING_APPROVAL", terms_sha256: sha };
 const steps = (i: object, x: object | null = null, o?: object) => api.of(i, x, o).steps.join(" ");
@@ -94,7 +94,7 @@ describe("the Suppliers page", () => {
     { name: "Bergtex Textil GmbH", on_file: true, vendor_id: "ben_2", status: "active", invoices: 3, held: 1, paid: 2, unreadable_totals: 0, listed: null, totals: [{ currency: "EUR", cents: 185000 }], last_invoice: { invoice_id: "AP-3", invoice_no: "BTX-3", received_at: "2026-12-24T10:00:00Z" } },
     { name: NAME, on_file: false, vendor_id: null, status: "not_on_file", invoices: 1, held: 1, paid: 0, unreadable_totals: 0, listed: null, totals: [], last_invoice: null },
   ];
-  const invoices = [{ id: "AP-1", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-1", status: "paid", currency: "EUR", total: "10.00", received_at: "2026-12-01T10:00:00Z" }, { id: "AP-2", vendor: "bergtex textil gmbh ", invoice_no: "BTX-2", status: "paid", currency: "EUR", total: "20.00", received_at: "2026-12-02T10:00:00Z" }, { id: "AP-3", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-3", status: "needs_review", currency: "EUR", total: "30.00", received_at: "2026-12-24T10:00:00Z" }];
+  const invoices = [{ id: "AP-1", unsettled: [], vendor: "Bergtex Textil GmbH", invoice_no: "BTX-1", status: "paid", currency: "EUR", total: "10.00", received_at: "2026-12-01T10:00:00Z" }, { id: "AP-2", unsettled: [], vendor: "bergtex textil gmbh ", invoice_no: "BTX-2", status: "paid", currency: "EUR", total: "20.00", received_at: "2026-12-02T10:00:00Z" }, { id: "AP-3", unsettled: [], vendor: "Bergtex Textil GmbH", invoice_no: "BTX-3", status: "needs_review", currency: "EUR", total: "30.00", received_at: "2026-12-24T10:00:00Z" }];
   const page = async (hash: string, lang: "en" | "nl" = "en", o: { cursor?: string } = {}) => {
     const v = open<{ view: FakeElement; to(h: string): void }>("({view:view(),to:(h)=>{location.hash=h;route()}})", lang, (_m, path) => path === "/v1/me" ? ok({ kind: "session", role: "owner", scopes: ["read", "admin"], tenant: { slug: "acme", name: "Acme", language: lang }, user: { id: "u1", display_name: "Owner" } })
       : path === "/v1/suppliers/summary" ? ok({ items, total: 2, listed: 0, more: false }) : path === "/v1/invoices" ? ok({ items: invoices, next_cursor: o.cursor ?? null }) : path === "/v1/transactions" ? ok({ items: [moved()], next_cursor: null })
@@ -180,7 +180,7 @@ describe("an invoice's own thread", () => {
     expect(await says("signed", inv("paid"), { row: moved({}, { method: "chat" }) })).not.toMatch(/signed with|passkey over/i);
     expect(await says("signed", inv("paid"), { row: null })).not.toMatch(/passkey over|nobody signed/i);
     for (const s of ["paid", "booked", "proof"]) expect(await says(s, inv("rejected")), s).toContain("stopped before");
-    expect(await says("paid", inv("waiting_cfo"), { pr: { id: "P-1", status: "FAILED", terms_sha256: sha, signed_note: {} } })).toMatch(/not known/);
+    expect(await says("paid", inv("waiting_cfo"), { pr: { id: "P-1", status: "FAILED", terms_sha256: sha, signed_note: {} } })).toMatch(/^Unknown\./);
   });
   it("leaves out of the panel a link to what stands right below it", async () => {
     for (const s of ["waiting_cfo", "blocked"]) expect(all((await card(inv(s))).panel, "a")).toEqual([]);

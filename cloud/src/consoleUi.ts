@@ -254,11 +254,11 @@ function invoiceDoc(i,entries){
     el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(fxw('credits'),i.credits_no),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
     el('div','scroll',el('table','table lines',[el('thead','',el('tr','',[el('th','',t('cs.inv.line')),el('th','r',t('cs.inv.net')),el('th','r',t('cs.inv.vat_amt'))])),tb])),tot])}
 // Why its payment was paid this way, or refused (GET /v1/invoices/{id} rationale: the payment.rationale record as stored):
-// short sentences on the page (whyOf, ./consolePayment.ts), and the runner's own full ones, with the policy's key, the hash and
+// (where the money is, the page's head says and this card does not); short sentences on the page (whyOf, ./consolePayment.ts), and the runner's own full ones, with the policy's key, the hash and
 // the account, in the fold of steps and ids (whyRecord, src/servers/rationaleWords.ts). Null before there is one.
 const whyHas=(i)=>{const w=i.rationale;return w&&w.funding&&w.rail&&w.rule?w:null};
-function whyCard(i){const why=whyHas(i);if(!why)return null;const paid=i.status==='paid',o=why.outcome,bad=o!=='executed';
-  return el('div','card panel why',[el('h2','',[pmw(bad&&!paid?'w_h_not':'w_h'),...(paid?[]:[' ',el('span','pill',pmw(o==='executed'?'w_sent':o==='failed'?'w_failed':'w_stopped'))])]),dl(whyOf(why))])}
+function whyCard(i){const why=whyHas(i);if(!why)return null;const paid=i.status==='paid'||!!i.paid_at,o=why.outcome,bad=o!=='executed';
+  return el('div','card panel why',[el('h2','',[pmw(paid?'w_h':bad?'w_h_not':'w_h_way'),...(paid||!bad?[]:[' ',el('span','pill',pmw(o==='failed'?'w_failed':'w_stopped'))])]),dl(whyOf(why))])}
 function whyRecord(i,bank){const why=whyHas(i);if(!why)return null;const ww=rationaleWords(why),W=WHY_LABELS[L.lang==='nl'?'nl':'en'];
   return el('div','card panel why-rec',[el('h2','',pmw('w_rec')),dl([[W.funding,ww.funding],[W.rail,bank==='airwallex'?ww.rail:String(ww.rail).replace(/\bAirwallex\b/g,pmw(bank==='simulated'?'w_bank':'w_bank_any'))],
     [W.rule,cap(ww.rule)+(why.rule.policy_version!=null?' · '+W.policy+why.rule.policy_version:'')],[W.approval,why.approval?cap(ww.approval)+' · '+stamp(why.approval.at):W.none],[W.replaced,cap(ww.replacement)],[W.refused,cap(ww.refused)]])])}
@@ -290,8 +290,9 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const back=wlOn()?wlBack():el('a','back',[ic('arrow-left'),' '+pmw('all')]);if(!wlOn())back.href='#/invoices';
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
-  const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
+  const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&['ready','waiting_cfo'].includes(cur0.status));
   const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
+  threadSay(id,{head:()=>{const d=top.querySelector('.dst');if(d)d.textContent=headSays(cur0,req,held(),bank,engNow);const c=$('#pay');if(c&&c.told)c.told()}});
   // What happened goes into the thread, each fact in its own step (./consoleTrace.ts), and in full behind the last line.
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!live())return;const rows=happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank});hap.replaceChildren(happenedCard(rows));threadSay(id,{rows})};
   const tellWhy=()=>{const w=whyHas(cur0),y=w&&cur0.status==='paid'?whyOf(w):null,acc=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||''));
@@ -313,7 +314,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;if(cur0.status==='paid'||!pay)(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();if(!live())return;
-  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
+  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled}):null;
   // Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
   // While nobody knows whether it was paid, "Why it was not paid" stays away.
   const whyEl=whyCard(i),stuck=mine&&pay?payAgain({write:who.scopes.includes('admin'),fresh:async()=>{engineStale();await route()}}):null;
@@ -324,8 +325,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   // Held for its account: the call, and its note (./consoleBillCall.ts). An earlier "that is not our account" goes first, for everyone.
   const denied=mine?billDenied(mine.account_denied,id,{vendor:mine.vendor,owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via&&!!(eng&&eng.my_passkey)}):null,call=mine&&mine.hold&&mine.hold.next==='callback'&&who.kind==='session'&&!who.demo&&who.scopes.some((s)=>CB_WORK.includes(s))?billCallAt(id,{owner:who.scopes.includes('admin'),key:!!(eng&&eng.my_passkey),may:who.scopes.includes('approve')||who.scopes.includes('admin')}):null;
   const kept=holdSaid(),twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:reread}):null;
-  const fs=i.findings||[];const fl=el('ul','findings');
-  if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
+  const fs=i.findings||[],shut=openHold(i,mine,req);const fl=el('ul','findings');
+  if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(shut){if(!fs.length||req&&(req.supplier_collects||req.payee_frozen))fl.append(el('li','review',[ic('triangle-alert'),el('span','',(req&&req.supplier_collects?tcw('c_debit'):req&&req.payee_frozen?tcw('c_frozen'):heldWhy(i))+'.')]))}else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   // What holds it stands in the card on top: here only what that card does not say.
   const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=fs.filter((f)=>!told.has(f.code+'\n'+f.detail));
   for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
@@ -342,7 +343,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
-  const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held();
+  const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held()&&!shut;
   stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,pay?noteAt:null,proof,whyBad?whyEl:null,clean?null:checks,pay||proof||['paid','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);

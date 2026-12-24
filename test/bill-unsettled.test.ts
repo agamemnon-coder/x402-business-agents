@@ -1,0 +1,141 @@
+// Which payment requests of an invoice may have paid it already, from every request and not only the newest
+// (cloud/src/billState.ts). The head line, the thread, the invoices' list and Home say "not paid" or "waits for a signature"
+// only when this answer is empty. Every state an older request can be in, beside a new one that waits.
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import * as here from "../cloud/src/billState.js";
+import { ownAnswer } from "../cloud/src/ask/own.js";
+import type { Caller } from "../cloud/src/auth.js";
+import { pendingApprovals, withStands } from "../cloud/src/claude/insight.js";
+import { mcpAnswer } from "../cloud/src/claude/mcp.js";
+import * as engine from "../src/policy/blocked.js";
+import { homeFigures } from "../cloud/src/portalHome.js";
+import { TenantDb, type Table } from "../cloud/src/tenant.js";
+import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+let c: TestCloud, A: TestTenant, B: TestTenant, n = 0, seq = 0;
+beforeAll(async () => { c = testCloud({}); A = await c.tenant("northwind"); B = await c.tenant("other-co"); });
+afterAll(() => c.close());
+type Ev = [event: string, subject: string, payload?: object];
+const AT = "2026-12-24T10:00:00.000Z", SHA = "ab".repeat(32);
+/** An invoice with these rows of the audit log and these payouts, as a push writes them. */
+async function bill(now: { status: string; proposal: string | null }, evs: Ev[], pays: { id: string; status: string; proposal: string }[] = []) {
+  const id = `AP-${++n}`, db = new TenantDb(c.env.sql, A.id), put = (t: Table, r: Parameters<TenantDb["insert"]>[1]) => c.env.sql.batch([db.insert(t, r)]), of = (s: string) => (s === "AP" ? id : `${s}-${n}`), body = (o: object) => ({ version: 1, body_json: JSON.stringify(o), body_sha256: SHA });
+  const pid = now.proposal && of(now.proposal);
+  await put("invoices", { id, vendor: "V", invoice_no: id, due_date: "2026-12-30", currency: "EUR", total: "10.00", status: now.status, doc_sha256: SHA, received_at: AT, updated_at: AT, ...body({ status: now.status, proposal_id: pid, due_date: "2026-12-30" }) });
+  for (const [event, s, p] of evs) { const o = { ...p } as Record<string, unknown>; if (typeof o.proposal_id === "string") o.proposal_id = of(o.proposal_id);
+    await put("audit_rows", { seq: ++seq, ts: AT, actor: "system", event, subject: of(s), payload_json: JSON.stringify(o), prev_hash: "0", row_hash: `h${seq}` }); }
+  for (const p of pays) {
+    await put("payments", { id: `${p.id}-${n}`, invoice_id: id, status: p.status, updated_at: AT, ...body({}) });
+    await put("transactions", { id: `transfer:${p.id}-${n}`, sort_key: `${AT}${n}${p.id}`, at: AT, rail: "awx", direction: "out", currency: "EUR", moved: 0, reconciliation: "none", ...body({ approval: { proposal_id: of(p.proposal) } }) });
+  }
+  const inv = { id, status: now.status, proposal_id: pid }, why = (await here.unsettledOf(db, [inv])).get(id)!.map((x) => `${x.proposal_id.split("-")[0]} ${x.why}`);
+  expect((await here.unsettledOf(new TenantDb(c.env.sql, B.id), [inv])).get(id)!.map((x) => x.why), "another company finds none of these rows").toEqual(pid ? ["unread"] : []);
+  return { id, why, home: await homeFigures(db, new Date(AT)) };
+}
+const filed = (p: string): Ev[] => [["proposal.created", p, { terms_sha256: SHA }], ["ap.status", "AP", { from: "ready", to: "waiting_cfo", proposal_id: p }]];
+const back: Ev = ["ap.status", "AP", { from: "waiting_cfo", to: "ready" }];
+const block = (check: string): Ev => ["execution.blocked", "P", { check, reason: `r ${check}` }];
+
+describe("every request of an invoice, an older one beside a new one that waits", () => {
+  const OPEN: [string, Ev[], { id: string; status: string; proposal: string }[], string[]][] = [
+    ["rejected or never signed", [["proposal.expired", "P"], back], [], []],
+    ["signed, cancelled before it ran", [["proposal.approved", "P"], ["proposal.cancelled", "P"], back], [], []],
+    ["began, then given back by the engine with nothing out", [["proposal.executing", "P"], ["proposal.failed", "P"], back], [], []],
+    ["began, and nobody said how it ended", [["proposal.executing", "P"]], [], ["P sent"]],
+    ["its answer was lost", [["proposal.executing", "P"], ["proposal.failed", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
+    ["its answer was lost, and then its time was over", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
+    ["its answer was lost, and the register has no row", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [], ["P sent"]],
+    ["at the bank, whatever the invoice says since", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "sent", proposal: "P" }], ["P out"]],
+    ["paid by the bank, and the invoice does not say so", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "paid", proposal: "P" }], ["P out"]],
+    ["refused by the bank", [["proposal.executing", "P"], ["proposal.executed", "P"]], [{ id: "r1", status: "failed", proposal: "P" }], []],
+    ["refused, and sent once more", [["proposal.executing", "P"], ["proposal.executed", "P"]], [{ id: "r1", status: "cancelled", proposal: "P" }, { id: "r2", status: "processing", proposal: "P" }], ["P out"]],
+    ["in a file for the company's own bank", [["proposal.executing", "P"], ["proposal.executed", "P", { status: "FILED" }]], [], ["P sent"]],
+    ["in a file for its own bank that a person took", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"]], [{ id: "r1", status: "filed", proposal: "P" }], ["P out"]],
+    ["in a file nobody took yet", [["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and its bank sent the money back", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.returned", "r1"]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and its bank did not pay it", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.check_cleared", "P", { answer: "not_paid" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and a person says its bank paid it", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.check_cleared", "P", { answer: "paid" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P out"]],
+    ["at the bank in a state this code does not know", [["proposal.executed", "P"]], [{ id: "r1", status: "approval_recalled", proposal: "P" }], ["P sent"]],
+    ...["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"].map((k): [string, Ev[], [], string[]] => [`a check found another payment (${k}), and it was cancelled`, [["proposal.approved", "P"], block(k), ["proposal.cancelled", "P"], back], [], ["P another"]]),
+    ["another payment was found, and a later look-up found none", [["proposal.approved", "P"], block("filed_at_own_bank"), ["execution.lookup_clear", "P", { ends: ["filed_at_own_bank"] }], back], [], []],
+    ["stopped by a check that says nothing of another payment", [["proposal.approved", "P"], block("eur_floor"), back], [], []],
+  ];
+  it.each(OPEN)("%s", async (_name, evs, pays, want) => {
+    const r = await bill({ status: "waiting_cfo", proposal: "Q" }, [...filed("P"), ...evs, ...filed("Q")], pays);
+    expect(r.why).toEqual(want);
+    // Home and all that reads its record: nobody is asked to sign over a payment that may be out.
+    expect([r.home.stands[r.id], r.home.terms[r.id]]).toEqual(want.length ? ["unfinished", undefined] : [undefined, SHA]);
+    // The same request as the newest one: nothing of it is told as waiting for a signature either.
+    const own = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ...evs.filter((e) => e !== back)], pays);
+    if (want.length) expect(own.home.stands[own.id], "told as decided").toBeDefined();
+  });
+  it("what a page says beside the button that signs: from the other requests only, the known one first", async () => {
+    const U = (why: string, proposal_id = "P-1"): here.Unsettled => ({ proposal_id, why } as here.Unsettled);
+    expect([[], [U("out", "Q")], [U("sent", "Q")]].map((u) => here.earlierOf(u, "Q"))).toEqual([null, null, null]);
+    expect((["out", "sent", "another", "unread"] as const).map((w) => here.earlierOf([U(w)], "Q"))).toEqual(["out", "unknown", "unknown", "unknown"]);
+    expect(here.earlierOf([U("unread"), U("out", "P-2"), U("sent", "Q")], "Q")).toBe("out");
+  });
+  it("the proposals a person signs carry it: one payment, and each line of a batch; another company's never", async () => {
+    const r = await bill({ status: "waiting_cfo", proposal: "Q" }, [...filed("P"), ["proposal.executed", "P"], ...filed("Q")], [{ id: "r1", status: "sent", proposal: "P" }]), q = `Q-${n}`, db = new TenantDb(c.env.sql, A.id);
+    const one = { id: q, status: "PENDING_APPROVAL" }, batch = { id: "B", status: "PENDING_APPROVAL", batch_card: { lines: [{ id: q }, { id: "other" }] } }, none = async () => [];
+    expect(await here.withEarlier(db, one, none)).toEqual({ ...one, earlier: [{ proposal_id: q, state: "out" }] });
+    expect(await here.withEarlier(db, batch, none)).toEqual({ ...batch, earlier: [{ proposal_id: q, state: "out" }] });
+    // Filed a moment ago, and not in the company's copy yet: the engine names its invoice.
+    expect(await here.withEarlier(db, { id: "new", status: "PENDING_APPROVAL" }, async () => [{ id: r.id, proposal: { id: "new" } }])).toMatchObject({ earlier: [{ proposal_id: "new", state: "out" }] });
+    expect(await here.withEarlier(db, { ...one, status: "APPROVED" }, none)).not.toHaveProperty("earlier");
+    expect(await here.withEarlier(new TenantDb(c.env.sql, B.id), one, none)).not.toHaveProperty("earlier");
+  });
+  it("uses the engine's own words", () => { expect([here.BLOCKED_EVENT, here.LOOKUP_CLEAR_EVENT, here.ANOTHER_PAYMENT]).toEqual([engine.BLOCKED_EVENT, engine.LOOKUP_CLEAR_EVENT, engine.ANOTHER_PAYMENT]); });
+  it("a request nobody read a word of is not a known one; no request at all is", async () => {
+    expect((await bill({ status: "waiting_cfo", proposal: "P" }, [])).why).toEqual(["P unread"]);
+    expect((await bill({ status: "ready", proposal: null }, [])).why).toEqual([]);
+  });
+  it("an expired request after a lost answer keeps its signature and is not over", async () => {
+    const r = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]]);
+    expect(r.home.stands[r.id]).toBe("unfinished");
+  });
+});
+
+describe("what Purser says in words, here and to another AI, over a payment that may be out", () => {
+  beforeEach(() => c.env.sql.run("DELETE FROM invoices WHERE tenant_id = ?", [A.id]));
+  const db = () => new TenantDb(c.env.sql, A.id), now = new Date("2027-01-15T10:00:00.000Z"), MAYBE = /may have been paid already|kan al betaald zijn/;
+  const ask = async (q: string, l: "en" | "nl" = "en") => (await ownAnswer({ sql: c.env.sql, tenantId: A.id, owner: true, now, origin: "https://app.example" }, q, l, null))!.text;
+  const route = async (id: string) => { const r = await mcpAnswer({ origin: "https://app.example", company: "N", demo: false, engine: {} as never, now, db: db(), caller: { tenantId: A.id, kind: "key", principal: "k", scopes: new Set(["read"]) as Caller["scopes"], user: null, purpose: "claude-propose" } },
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "route_money_out", arguments: { invoice_id: id } } }), new Headers({ "mcp-protocol-version": "2025-11-25" }));
+    return (r.body as { result: { content: { text: string }[]; structuredContent: { route: string; next_tool: string | null } } }).result; };
+  const lineOf = (text: string, id: string) => text.split("\n").find((x) => x.includes(`[${id}]`)) ?? "";
+  for (const status of ["ready", "needs_review", "rejected", "waiting_cfo"]) it(`${status}: never ready to pay, never "nothing waits", and no second one is filed`, async () => {
+    const r = await bill({ status, proposal: status === "waiting_cfo" ? "Q" : null }, [...filed("P"), ["proposal.approved", "P"], block("paid_before_restore"), ["proposal.cancelled", "P"], back, ...(status === "waiting_cfo" ? filed("Q") : [])]);
+    expect(r.why).toEqual(["P another"]);
+    for (const l of ["en", "nl"] as const) {
+      expect(await ask(l === "en" ? `Is ${r.id} paid?` : `Is ${r.id} betaald?`, l)).toMatch(MAYBE);
+      expect(lineOf(await ask(l === "en" ? "What waits for me?" : "Wat wacht op mij?", l), r.id)).toMatch(MAYBE);
+    }
+    if (status !== "rejected") expect(lineOf(await ask("Which invoices are overdue?"), r.id)).toMatch(MAYBE);
+    const [i] = await withStands(db(), [{ id: r.id, status, proposal_id: status === "waiting_cfo" ? `Q-${n}` : null }]);
+    expect(i).toMatchObject({ payment: "unfinished" }); expect(i!.status_words).toMatch(MAYBE);
+    const p = await pendingApprovals(db(), "https://app.example") as { invoices: { id: string }[]; held: { id: string; state: string }[] };
+    expect(p.invoices.some((x) => x.id === r.id)).toBe(false); expect(p.held.find((x) => x.id === r.id)).toMatchObject({ state: "unfinished" });
+    const m = await route(r.id); expect(m.structuredContent).toMatchObject({ route: "held", next_tool: "get_invoice" }); expect(m.content[0]!.text).toMatch(MAYBE); expect(m.content[0]!.text).not.toMatch(/can be filed|waits for the CFO/);
+  });
+  it("a supplier's open invoices: one that may be out is named as that, not left out and not called open", async () => {
+    const r = await bill({ status: "ready", proposal: null }, [...filed("P"), block("already_paid"), back]);
+    await c.env.sql.run("UPDATE invoices SET vendor = 'Bergtex', body_json = ? WHERE tenant_id = ? AND id = ?", [JSON.stringify({ vendor: "Bergtex", invoice_no: "BTX-9", currency: "EUR", total: "10.00", status: "ready" }), A.id, r.id]);
+    const en = await ask("What did I pay Bergtex?"), nl = await ask("Wat heb ik aan Bergtex betaald?", "nl");
+    expect(en).toMatch(/BTX-9.*may have been paid already/); expect(nl).toMatch(/BTX-9.*kan al betaald zijn/); expect(en + nl).not.toMatch(/Still open|Nog open/);
+  });
+  it("an ordinary invoice keeps its own words", async () => {
+    const r = await bill({ status: "ready", proposal: null }, []);
+    expect(await ask(`Is ${r.id} paid?`)).toMatch(/Every check passed/); expect((await route(r.id)).structuredContent).toMatchObject({ route: "propose", next_tool: "propose_invoice_payment" });
+    const f = await bill({ status: "bank_file", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }]);
+    expect((await route(f.id)).structuredContent.route).toBe("bank_file"); expect(await ask(`Is ${f.id} paid?`)).toMatch(/only your bank's statement/);
+  });
+  it("a hold of the guard does not hide an answer that was lost", async () => {
+    const lost: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], out = [{ id: "r1", status: "submitting", proposal: "P" }];
+    for (const more of [["guard.hold_set", "P"], ["payment.held_unconfirmed", "P"], block("eur_floor")] as Ev[]) {
+      const r = await bill({ status: "waiting_cfo", proposal: "P" }, [...lost, more], out);
+      expect([r.home.stands[r.id], r.home.terms[r.id], r.home.stopped_by[r.id]], more[0]).toEqual(["unfinished", undefined, undefined]);
+    }
+    const g = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["guard.hold_set", "P"]]); expect(g.home.stands[g.id]).toBe("guard");
+  });
+});
