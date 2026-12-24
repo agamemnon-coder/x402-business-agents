@@ -1642,7 +1642,7 @@ async function callbacksView(_q,flash){const onPage=running();
   const say=(text,tone)=>{msg.replaceChildren(note(text,tone))};if(flash)say(flash[0],flash[1]);
   const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
   // Waiting: the accounts a change made with no call-back open or confirmed; the contact a call-back would use.
-  const waiting=el('section','card panel',[el('h2','',t('cs.cb.waiting_h'))]);
+  const waiting=el('section','flat',[el('h2','',t('cs.cb.waiting_h'))]);
   // No number from before the change: an owner puts one on file that they found themselves, with where. The engine
   // asks again about one the bill or its mail prints, and refuses the bill or a mail as the place.
   const owner=scopes.includes('admin')&&m.kind==='session';
@@ -1668,7 +1668,7 @@ async function callbacksView(_q,flash){const onPage=running();
       w.denied?note(t('cs.cb.denied',{task:w.denied}),'bad'):null,w.by_email?note(t('cs.cb.by_email'),'warn'):null,
       el('p','',[el('b','',t('cs.cb.call_them'))]),...(w.contact?[cbContact(w.contact),el('div','row2',[start])]:w.denied?[]:[note(t(w.unreachable&&w.unreachable.length?'cs.cb.find_other':'cs.cb.find'),'warn'),...again(w),found(w)])]))}
   // Open: the call to make, then the outcome, recorded with Face ID over the statement the engine hands out.
-  const tasks=el('section','card panel',[el('h2','',t('cs.cb.tasks_h'))]);
+  const tasks=el('section','flat',[el('h2','',t('cs.cb.tasks_h'))]);
   if(!q.tasks.length)tasks.append(el('p','sub',t('cs.cb.tasks_none')));
   for(const k of q.tasks){
     const fs=el('fieldset','cbout',[el('legend','',t('cs.cb.outcome'))]);const name='cb-'+k.task_id;
@@ -1683,11 +1683,10 @@ async function callbacksView(_q,flash){const onPage=running();
       catch(e){rec.disabled=false;fail(e)}};
     tasks.append(el('div','cbrow',[el('h3','',k.vendor+' · '+k.task_id),dl([[t('cs.cb.account'),k.account,'mono'],[t('cs.cb.change'),k.change_ref],[t('cs.cb.requested'),cbWhen(k.requested_at)]]),k.contact&&k.contact.kind==='email'?note(t('cs.cb.email_only'),'warn'):null,cbContact(k.contact),fs,el('div','row2',[rec])]))}
   // Recorded: the latest outcomes, who and when.
-  const done=q.done.length?el('section','card panel',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
+  const done=q.done.length?el('section','flat',[el('h2','',t('cs.cb.done_h')),el('ul','cbdone',q.done.map((d)=>el('li','',[el('b','',d.task_id+' · '+d.vendor),' ',d.account,' · ',tk('cs.cb.o.'+d.outcome,d.outcome),' · ',cbWhen(d.recorded_at),d.person?' · '+t('cs.cb.by',{person:d.person}):''])))]):null;
   // The master data: what is on file, and (an owner) a contact added from the company's own records.
-  const contacts=el('section','card panel',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',t('cs.cb.contacts_lede')),el('p','sub',t('cs.cb.need_phone'))]);
-  if(!q.contacts.length)contacts.append(el('p','sub',t('cs.cb.contacts_none')));
-  else contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
+  const contacts=el('section','flat',[el('h2','',t('cs.cb.contacts_h')),el('p','sub',q.contacts.length?t('cs.cb.need_phone'):t('cs.cb.contacts_none')+' '+t('cs.cb.need_phone'))]);
+  if(q.contacts.length)contacts.append(el('ul','cbcontacts',q.contacts.map((c)=>el('li','',[el('b','',c.vendor+' · '+c.contact_id),' ',cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)}))]))));
   if(owner){
     const vendor=el('input','field');vendor.maxLength=200;vendor.autocomplete='off';
     const kind=el('select','field');for(const [v,k] of [['phone','cs.cb.kind_phone'],['email','cs.cb.kind_email']]){const o=el('option','',t(k));o.value=v;kind.append(o)}
@@ -1699,8 +1698,8 @@ async function callbacksView(_q,flash){const onPage=running();
       try{const r=await engineCall('/v1/engine/supplier-contacts',{method:'POST',body:Object.assign({vendor:vendor.value.trim(),kind:kind.value,value:value.value.trim(),source:source.value},ref.value.trim()?{source_ref:ref.value.trim()}:{})});
         return callbacksView(null,[t('cs.cb.added',{id:r.contact.contact_id}),'ok'])}
       catch(e){add.disabled=false;fail(e)}};
-    contacts.append(el('h3','',t('cs.cb.add_h')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add]))}
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,tasks,waiting,done,contacts].filter(Boolean));
+    contacts.append(el('details','cb-add',[el('summary','',t('cs.cb.add_h')),el('p','sub',t('cs.cb.contacts_lede')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add])]))}
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,q.tasks.length?tasks:null,q.waiting.length?waiting:null,q.tasks.length||q.waiting.length?null:still('people',t('cs.cb.none_h'),t('cs.cb.waiting_none')),done,contacts].filter(Boolean));
 }
 
 // --- Books ---------------------------------------------------------------------------------------------------------
@@ -1721,7 +1720,7 @@ function journalTable(items,empty,newest){
   tbl.append(tb);return el('div','scroll',tbl)}
 // The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports.
 function exportsCard(){
-  const box=el('div','card panel exports');const out=el('div','');out.setAttribute('role','status');
+  const box=el('section','flat exports');const out=el('div','');out.setAttribute('role','status');
   const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal']];
   const row=el('div','row2 wrap-row');
   for(const [f,k,label] of files){const b=btn(label,'','download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};row.append(b)}
