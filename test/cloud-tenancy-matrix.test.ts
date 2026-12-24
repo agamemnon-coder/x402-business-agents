@@ -82,6 +82,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/payees/", b.payee!],
       // A supplier's contact person (governance, 22 Dec 2026): an id of B's form (another company's real one: test/governance-contact-person.test.ts).
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
+      // A call about a held bill (24 Dec 2026) names the bill: B's engine invoice.
+      ["/v1/engine/bill-calls/", b.engineInvoice!],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
