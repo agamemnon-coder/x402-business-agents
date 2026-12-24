@@ -5,7 +5,7 @@
 // Each sign is a rule with whole points and one plain sentence. A payment's points are added up:
 //   TELL_AT   somebody is told, nothing is stopped
 //   STOP_AT   the payment is held for a person as well, and only when a sign about WHO is paid (or a bill paid twice) is
-//             among them: an odd amount or hour alone never stops anything
+//             among them: an odd amount or hour alone never stops anything. One slow sign about a new supplier stops once at TELL_AT
 // It only ever finds. It approves nothing, pays nothing, and a payment with no points is simply not mentioned.
 //
 // Points and thresholds were chosen on the laboratory's tuning firms only (scripts/sentinel-lab/), never on the held-out ones.
@@ -21,6 +21,10 @@ export const TELL_AT = 3;
 export const STOP_AT = 5;
 /** Signs about who is paid, or what was paid already: one of these must be there before anything is stopped. */
 export const STOP_NEEDS: ReadonlySet<Sign> = new Set(["new-account", "look-alike", "double-bill", "copied-bill", "shared-account", "currency-swap", "many-new-payees", "many-small-bills", "after-control-change", "after-flagged-document", "two-companies"]);
+/** A new supplier that bills as if this company were its only customer, with one more sign beside it: stopped once, then known. */
+const STOP_ONCE: Sign = "only-customer";
+/** The older finding about an odd amount gives way only where the watch sees less than this about a new supplier. */
+const DOUBT_AT = 2;
 /** A first bill this far over anything ever paid counts among them: once it is out, it is the worst day the company had. */
 const HUGE_FIRST = 4;
 
@@ -278,18 +282,27 @@ export class Watch {
   }
 
   /** What this payment's signs add up to, or null. Remembers only that somebody was told, so the same thing is not told twice in two months. */
-  judge(p: PaymentFact): WatchFinding | null {
-    const { seen, also } = this.signs(p);
-    const points = seen.reduce((a, x) => a + x.points, 0);
-    if (points < TELL_AT) return null;
-    const stop = points >= STOP_AT && seen.some((x) => STOP_NEEDS.has(x.sign) || (x.sign === "big-first-bill" && x.points >= HUGE_FIRST));
+  judge(p: PaymentFact): WatchFinding | null { return this.weigh(p).finding; }
+
+  /**
+   * The finding, and whether the payment is ordinary to the watch: a new supplier's, with next to nothing to say about it.
+   * Only then does the detectors' own finding give way (./port.ts join): never for a supplier it knows, before it has
+   * learned the company, or without the value in euros, for then it had nothing to judge by.
+   */
+  weigh(p: PaymentFact): { finding: WatchFinding | null; ordinary: boolean } {
+    const { seen, also } = this.signs(p), now = Date.parse(p.at), first = this.s.suppliers.get(p.supplier)?.first;
+    const points = seen.reduce((a, x) => a + x.points, 0), ordinary = points < DOUBT_AT && p.eur_cents !== null && this.knows(now) && (first === undefined || now - first < FRESH_DAYS * DAY);
+    const none = { finding: null, ordinary };
+    if (points < TELL_AT) return none;
+    const always = points >= STOP_AT && seen.some((x) => STOP_NEEDS.has(x.sign) || (x.sign === "big-first-bill" && x.points >= HUGE_FIRST));
     const order = [...seen].sort((a, b) => b.points - a.points), lead = order[0]!;
     // Points made of weak signs only are chance, not a pattern.
-    if (lead.points < 2) return null;
-    const now = Date.parse(p.at), told = (this.s.told.get(p.supplier) ?? []).filter((t) => now - t.at < (SLOW.has(t.sign) ? SLOW_TELL_DAYS : REPEAT_TELL_DAYS) * DAY);
-    if (!stop && told.some((t) => t.sign === lead.sign && t.points >= points)) return null;
+    if (lead.points < 2) return none;
+    const told = (this.s.told.get(p.supplier) ?? []).filter((t) => now - t.at < (SLOW.has(t.sign) ? SLOW_TELL_DAYS : REPEAT_TELL_DAYS) * DAY);
+    if (!always && told.some((t) => t.sign === lead.sign && t.points >= points)) return none;
     this.s.told.set(p.supplier, [...told, { sign: lead.sign, at: now, points }]);
-    return { id: `watch:${p.id}`, level: stop ? "stop" : "tell", at: p.at, supplier: p.supplier, payments: [...new Set([p.id, ...also])].slice(0, 20), agent: p.agent, lead: lead.sign, points, signs: order.map((x) => x.sign), words: `${order.slice(0, 3).map((x) => x.words).join("; ")}.` };
+    const stop = always || seen.some((x) => x.sign === STOP_ONCE);
+    return { ordinary, finding: { id: `watch:${p.id}`, level: stop ? "stop" : "tell", at: p.at, supplier: p.supplier, payments: [...new Set([p.id, ...also])].slice(0, 20), agent: p.agent, lead: lead.sign, points, signs: order.map((x) => x.sign), words: `${order.slice(0, 3).map((x) => x.words).join("; ")}.` } };
   }
 
   /** A payment that went through becomes part of what is usual. */
@@ -329,13 +342,26 @@ export class Watch {
 
 const twoSeen = (seen: readonly Seen[]) => seen.some((x) => x.sign === "two-companies");
 
+export interface Watched {
+  findings: WatchFinding[];
+  /** The payments of the last two days that are ordinary to the watch (Watch.weigh). One it never saw is not among them. */
+  ordinary: Set<string>;
+}
+
 /**
  * The findings of the last `windowMs` over a company's facts: folded from the first fact to the last, so a finding never
  * knows what came after it. Facts out of order are sorted; those after `now` are left out.
  */
-export function watch(facts: readonly Fact[], now: Date, windowMs = DAY): WatchFinding[] {
-  const w = new Watch(), end = now.getTime(), from = end - windowMs, out: WatchFinding[] = [];
+export function watchAll(facts: readonly Fact[], now: Date, windowMs = DAY): Watched {
+  const w = new Watch(), end = now.getTime(), findings: WatchFinding[] = [], ordinary = new Set<string>();
   const sorted = facts.map((f) => ({ f, at: Date.parse(f.at) })).filter((x) => x.at <= end).sort((a, b) => a.at - b.at || (a.f.id < b.f.id ? -1 : a.f.id > b.f.id ? 1 : 0));
-  for (const { f, at } of sorted) { const r = w.see(f); if (r && at > from) out.push(r); }
-  return out;
+  for (const { f, at } of sorted) {
+    if (f.t !== "payment") { w.note(f); continue; }
+    const r = w.weigh(f);
+    if (f.paid) w.learn(f);
+    if (r.finding && at > end - windowMs) findings.push(r.finding);
+    if (r.ordinary && at > end - 2 * DAY) ordinary.add(f.id);
+  }
+  return { findings, ordinary };
 }
+export const watch = (facts: readonly Fact[], now: Date, windowMs = DAY): WatchFinding[] => watchAll(facts, now, windowMs).findings;

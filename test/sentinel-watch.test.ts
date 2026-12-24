@@ -6,7 +6,7 @@ import { TIGHTENING, playbook, proposeFor } from "../src/guard/plan.js";
 import type { GuardFinding } from "../src/guard/types.js";
 import { refKey, toFact, type Fact, type FactIn, type PaymentFact } from "../src/guard/watch/facts.js";
 import { closedAfter } from "../src/guard/watch/holidays.js";
-import { join, toGuardFinding, watchFindings } from "../src/guard/watch/port.js";
+import { join, toGuardFinding, watchSeen } from "../src/guard/watch/port.js";
 import { nameLike, refLike } from "../src/guard/watch/text.js";
 import { Watch, watch } from "../src/guard/watch/watch.js";
 
@@ -76,6 +76,28 @@ describe("what it stops", () => {
   });
 });
 
+describe("a payment the watch has nothing to judge by is not ordinary", () => {
+  it("before it has learned the company, or without the value in euros", () => {
+    const first = pay(NOW, { supplier: "front-ax", cents: 900_000 }), blind = { ...pay(NOW, { supplier: "window-washer", cents: 35_000 }), currency: "USD", eur_cents: null } as PaymentFact;
+    const w = new Watch(); for (const f of year()) w.see(f);
+    expect(new Watch().weigh(first).ordinary).toBe(false); expect(w.weigh(blind).ordinary).toBe(false);
+    expect(w.weigh({ ...blind, currency: "EUR", eur_cents: 35_000 }).ordinary).toBe(true);
+  });
+});
+
+describe("a new supplier with no other customer", () => {
+  const bill = (d: number, no: number, over: Partial<PaymentFact> = {}) => pay(NOW - d * DAY, { supplier: "kade-advice", cents: 95_000, ref: `2026-${no}`, ...over });
+  it("is stopped once, with one more sign beside it, and not again for the next bill", () => {
+    const w = new Watch(); for (const f of year()) w.see(f);
+    const said = [bill(60, 101), bill(40, 102), bill(20, 103), bill(1, 104)].map((p) => w.see(p));
+    expect(said.filter((f) => f?.signs.includes("only-customer")).map((f) => f!.level)).toEqual(["stop"]);
+  });
+  it("whose numbers have gaps is not", () => {
+    const w = new Watch(); for (const f of year()) w.see(f);
+    expect([bill(60, 101), bill(40, 109), bill(20, 131), bill(1, 140)].some((p) => w.see(p)?.level === "stop")).toBe(false);
+  });
+});
+
 describe("what it must NOT stop", () => {
   const quiet: [string, () => ReturnType<typeof after>][] = [
     ["the rent, the same amount again", () => after({ supplier: "landlord", cents: 250_000, ref: "la-2025-184" })],
@@ -133,29 +155,43 @@ describe("how it looks", () => {
 });
 
 describe("the plug: only what the guard may already do", () => {
-  const facts = [...year(), pay(NOW, { supplier: "flour-mill", account: "a_other", country: "LT", cents: 95_000 })], now = new Date(NOW);
+  const facts = [...year(), pay(NOW, { supplier: "flour-mill", account: "a_other", country: "LT", cents: 95_000 })], now = new Date(NOW), found = (xs: Fact[]) => watchSeen("t1", { facts: xs, whole: true }, now).findings;
   it("a stop holds the payment and freezes the payee; a tell only tells; nothing proposes the emergency stop", () => {
-    const stop = watchFindings("t1", facts, now), actions = playbook(stop);
+    const stop = found(facts), actions = playbook(stop);
     expect(stop).toHaveLength(1);
     expect(actions.map((a) => a.action)).toEqual(expect.arrayContaining(["hold_payment", "freeze_payee", "alert_owners"]));
     expect(actions.find((a) => a.action === "freeze_payee")!.target).toBe("flour-mill");
     for (const a of actions) expect(a.action === "alert_owners" || TIGHTENING.has(a.action)).toBe(true);
-    const tell = watchFindings("t1", [...year(), pay(NOW, { supplier: "garage", cents: 900_000 })], now);
+    const tell = found([...year(), pay(NOW, { supplier: "garage", cents: 900_000 })]);
     expect(playbook(tell).map((a) => a.action).sort()).toEqual(["alert_owners", "open_incident"]);
     expect(proposeFor([...stop, ...tell])).toEqual([]);
   });
   it("a bill paid twice is held, but its honest supplier is not frozen", () => {
     const xs = [pay(NOW - DAY * 5, { supplier: "packaging", cents: 31_234, ref: "pa-2026-0144" }), pay(NOW, { supplier: "packaging", cents: 31_234, ref: "pa-2026-144" })];
-    const acts = playbook(watchFindings("t1", [...year(), ...xs], now)).map((a) => a.action);
+    const acts = playbook(found([...year(), ...xs])).map((a) => a.action);
     expect(acts).toContain("hold_payment"); expect(acts).not.toContain("freeze_payee");
   });
-  it("the detectors' critical findings and their other kinds stay; with no facts everything stays", () => {
-    const g = (kind: GuardFinding["kind"], severity: GuardFinding["severity"]): GuardFinding => ({ id: `${kind}:${severity}`, kind, tenant: "t1", severity, at: now.toISOString(), subject: {}, count: 1, evidence: [], summary: "x", synthetic: false });
-    const all = [g("bank-details-change", "critical"), g("bank-details-change", "high"), g("anomaly-score", "high"), g("new-payee", "high"), g("account-takeover", "high")], w = watch(facts, now).map((f) => toGuardFinding("t1", f));
-    expect(join(all, w).map((f) => f.id)).toEqual(["bank-details-change:critical", "account-takeover:high", ...w.map((f) => f.id)]);
-    expect(join(all, [])).toHaveLength(2);
+  const g = (kind: GuardFinding["kind"], severity: GuardFinding["severity"], proposals?: string[]): GuardFinding => ({ id: `${kind}:${severity}`, kind, tenant: "t1", severity, at: now.toISOString(), subject: proposals ? { proposals } : {}, count: 1, evidence: [], summary: "x", synthetic: false });
+  const ids = (xs: GuardFinding[]) => xs.map((f) => f.id);
+  it("the detectors' critical findings and their other kinds stay; with no facts, or a late row unread, everything stays", () => {
+    const all = [g("bank-details-change", "critical"), g("bank-details-change", "medium"), g("new-payee", "low"), g("account-takeover", "high")], w = watch(facts, now).map((f) => toGuardFinding("t1", f)), seen = { findings: w, ordinary: new Set<string>(), whole: true };
+    expect(ids(join(all, seen))).toEqual(["bank-details-change:critical", "account-takeover:high", ...ids(w)]);
     expect(join(all, null)).toEqual(all);
-    const canary = { ...g("anomaly-score", "high"), synthetic: true };
-    expect(join([canary], [])).toEqual([canary]);
+    expect(join(all, { ...seen, whole: false })).toEqual([...all, ...w]);
+    const canary = { ...g("new-payee", "high"), synthetic: true };
+    expect(join([canary], { ...seen, findings: [] })).toEqual([canary]);
+  });
+  it("a payment the detectors hold for its amount stays held, unless the watch itself finds it ordinary", () => {
+    const plain = pay(NOW, { supplier: "window-washer", cents: 35_000 }), doubt = pay(NOW, { supplier: "front-ax", cents: 95_000, country: "LT" }), old = pay(NOW, { supplier: "coffee", cents: 40_000 });
+    const seen = watchSeen("t1", { facts: [...year(), plain, doubt, old], whole: true }, now), stays = (...p: string[]) => join([g("anomaly-score", "high", p)], { ...seen, findings: [] }).length === 1;
+    expect(stays(plain.id)).toBe(false);
+    expect(stays(doubt.id)).toBe(true); // a new supplier with something odd about it
+    expect(stays(old.id)).toBe(true); // a supplier it knows: never
+    expect(stays("P-never-seen")).toBe(true);
+    expect(stays(plain.id, "P-never-seen")).toBe(true);
+    // The same for a new payee and a changed account: only a payment the watch saw and found ordinary lets them give way.
+    for (const kind of ["new-payee", "bank-details-change"] as const) for (const [p, left] of [[plain.id, 0], [doubt.id, 1], [old.id, 1], ["P-never-seen", 1]] as const) expect(join([g(kind, "high", [p])], { ...seen, findings: [] })).toHaveLength(left);
+    expect(join([g("new-payee", "high")], { ...seen, findings: [] })).toHaveLength(1);
+    expect(join([g("anomaly-score", "high")], { ...seen, findings: [] })).toHaveLength(1); // names no payment
   });
 });

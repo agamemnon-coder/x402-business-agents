@@ -20,6 +20,18 @@ export interface Laid {
   loot: Map<string, number>;
 }
 
+/** The firm with the attack in it: a bill that is only inflated stands in place of the supplier's own next bill, not beside it. */
+export function replacing(firm: Firm, laid: { facts: readonly Fact[]; loot: ReadonlyMap<string, number> }): Firm {
+  const gone = new Set<string>();
+  for (const x of laid.facts) {
+    if (x.t !== "payment" || laid.loot.get(x.id)! >= x.eur_cents!) continue;
+    // Its own bill of about that day: the first one from a week before on.
+    const own = firm.facts.find((f) => f.t === "payment" && f.supplier === x.supplier && !gone.has(f.id) && Date.parse(f.at) >= Date.parse(x.at) - 7 * DAY);
+    if (own) gone.add(own.id);
+  }
+  return gone.size ? { ...firm, facts: firm.facts.filter((f) => !gone.has(f.id)) } : firm;
+}
+
 interface Known { key: string; pays: PaymentFact[] }
 
 /** What the firm paid before `t`, by supplier. */

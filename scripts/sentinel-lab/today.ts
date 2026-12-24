@@ -77,16 +77,17 @@ export interface Said { at: number; stop: { proposals: string[]; payees: string[
 /**
  * The guard's passes over these events: one after each five minutes in which something happened (between them its window
  * only empties, and no detector finds more in less). The same finding is told once a day; a restriction on the same
- * target counts once, as the guard never takes one twice. `joined`: what is left of them beside the pattern watch.
+ * target counts once, as the guard never takes one twice. `joined`: what is left of them beside the pattern watch, given
+ * the payments it finds ordinary.
  */
-export function passes(events: readonly GuardEvent[], joined = false): Said[] {
+export function passes(events: readonly GuardEvent[], joined: ReadonlySet<string> | null = null): Said[] {
   const out: Said[] = [], told = new Map<string, number>(), done = new Map<string, number>();
   let from = 0;
   for (let i = 0; i < events.length;) {
     const now = tick(Date.parse(events[i]!.at));
     while (i < events.length && Date.parse(events[i]!.at) <= now) i++;
     while (Date.parse(events[from]!.at) < now - DAY) from++;
-    const all = runDetectors(events.slice(from, i), new Date(now)), findings = joined ? join(all, []) : all;
+    const all = runDetectors(events.slice(from, i), new Date(now)), findings = joined ? join(all, { findings: [], ordinary: joined, whole: true }) : all;
     if (!findings.length) continue;
     const plan = playbook(findings), byId = new Map(findings.map((f) => [f.id, f]));
     const stop = { proposals: [] as string[], payees: [] as string[], agents: [] as string[] }, evidence = new Set<string>();

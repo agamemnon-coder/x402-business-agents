@@ -3,7 +3,9 @@
 //
 //   npm run sentinel:lab                    run it and write docs/evidence/sentinel-lab.json (held-out firms only)
 //   npm run sentinel:lab -- --check         fail when the committed record is not what the code gives now
-//   npm run sentinel:lab -- --tune          the tuning firms, the watch only, to the screen: what the rules may be tuned on
+//   npm run sentinel:lab -- --tune          the tuning firms, to the screen: what the rules may be tuned on
+//
+// The first run of the laboratory, on other firms and with other rules, is docs/evidence/sentinel-lab-first.json: kept as it was.
 //
 // Which attack patterns are still missed is not in the record: --private <file> writes that outside the repository, for
 // the maintainers (SECURITY.md). It refuses a path inside it.
@@ -15,8 +17,9 @@ import { availableParallelism } from "node:os";
 import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ATTACKS } from "./attacks.js";
+import { onList } from "./look.js";
 import type { Guard } from "./measure.js";
-import { byKind, caught, FIRMS, GUARDS, quietness, runFirm, SEED, type FirmResult } from "./run.js";
+import { byKind, caught, FIRMS, GUARDS, quietness, runFirm, SEED, TUNE_SEED, worseKinds, type FirmResult } from "./run.js";
 import { cut, fit, judge, rowsOfFirm, score, type Row } from "./model.js";
 import { FIRM_KINDS, makeFirm } from "./world.js";
 import { TELL_AT } from "../../src/guard/watch/watch.js";
@@ -24,7 +27,7 @@ import { TELL_AT } from "../../src/guard/watch/watch.js";
 const OUT = "docs/evidence/sentinel-lab.json", self = fileURLToPath(import.meta.url), root = resolve(self, "../../..");
 const args = process.argv.slice(2), arg = (k: string) => { const i = args.indexOf(k); return i < 0 ? undefined : args[i + 1]; };
 type Split = "tune" | "held-out";
-interface Job { split: Split | "all"; messy: number; guards: readonly Guard[]; firms: number; rows?: boolean; nobody?: boolean }
+interface Job { seed: number; split: Split | "all"; messy: number; guards: readonly Guard[]; firms: number; rows?: boolean; nobody?: boolean; look?: boolean }
 interface Rows { firm: string; heldOut: boolean; rows: Row[]; months: number }
 
 const shard = arg("--shard");
@@ -32,7 +35,7 @@ if (shard) {
   const [k, n] = shard.split("/").map(Number) as [number, number], job = JSON.parse(arg("--job")!) as Job;
   const out: unknown[] = [];
   for (let i = k; i < job.firms; i += n) {
-    if (job.rows) { const f = makeFirm(SEED, i); if (job.split === "all" || f.heldOut === (job.split === "held-out")) out.push({ firm: f.id, heldOut: f.heldOut, ...rowsOfFirm(f, i, SEED) } satisfies Rows); }
+    if (job.rows) { const f = makeFirm(job.seed, i); if (job.split === "all" || f.heldOut === (job.split === "held-out")) out.push({ firm: f.id, heldOut: f.heldOut, ...rowsOfFirm(f, i, job.seed) } satisfies Rows); }
     else { const r = runFirm(i, job); if (r) out.push(r); }
   }
   process.stdout.write(JSON.stringify(out));
@@ -65,22 +68,30 @@ function contest(all: readonly Rows[], on: Split): Record<string, unknown> {
   return { fitted_on: "tuning firms", judged_on: on, weights: m.w.size, points: judge(test.rows, points, TELL_AT, test.months), learned_weights: level(test, learned) };
 }
 
+/** The monthly list: how long it is for honest firms, and how often a fraud's supplier is on it. */
+function monthly(rs: readonly FirmResult[]): Record<string, unknown> {
+  const per = rs.flatMap((r) => r.look!.shown).sort((a, b) => a - b), at = (q: number) => per[Math.floor(q * (per.length - 1))]!;
+  return { honest_rows_per_look: { mean: Math.round((per.reduce((a, b) => a + b, 0) / per.length) * 100) / 100, median: at(0.5), one_in_ten_looks_has_at_least: at(0.9) }, honest_rows_that_did_not_fit: rs.reduce((a, r) => a + r.look!.more, 0), ...onList(rs.flatMap((r) => r.look!.listed)) };
+}
+
 async function main(): Promise<void> {
   const firms = Number(arg("--firms") ?? FIRMS);
-  if (args.includes("--tune-model")) { console.log(contest(await run<Rows>({ split: "tune", messy: 1, guards: [], firms, rows: true }), "tune")); return; }
+  if (args.includes("--tune-model")) { console.log(contest(await run<Rows>({ seed: TUNE_SEED, split: "tune", messy: 1, guards: [], firms, rows: true }), "tune")); return; }
   if (args.includes("--tune")) {
-    const rs = await run({ split: "tune", messy: 1, guards: ["watch", "joined"], firms }), all = rs.flatMap((r) => r.attacks.watch);
+    const rs = await run({ seed: TUNE_SEED, split: "tune", messy: 1, guards: ["rows", "watch", "joined"], firms, look: true, nobody: args.includes("--nobody") }), all = rs.flatMap((r) => r.attacks.watch);
     console.log(`MADE-UP tuning firms: ${rs.length}`); console.log(quietness(rs, "watch"), "joined:", quietness(rs, "joined"), "first year:", quietness(rs, "first_year").false_alarms_per_firm_per_month);
     const leads: Record<string, number> = {};
     for (const r of rs) for (const [k, v] of Object.entries(r.leads)) leads[k] = (leads[k] ?? 0) + v;
     console.log("false alarms per firm per month by sign", Object.fromEntries(Object.entries(leads).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, (v / 12 / rs.length).toFixed(3)])));
     console.log("by kind of firm", Object.fromEntries(FIRM_KINDS.map((k) => [k, quietness(rs.filter((r) => r.kind === k), "watch").false_alarms_per_firm_per_month])));
-    console.log("all", caught(all), "joined", caught(rs.flatMap((r) => r.attacks.joined)));
+    console.log("all", caught(all), "joined", caught(rs.flatMap((r) => r.attacks.joined)), "kinds where joined lets more be paid than today:", worseKinds(rs, "joined", "rows"), "monthly list", monthly(rs));
     return;
   }
-  const held = await run({ split: "held-out", messy: 1, guards: GUARDS, firms }), rough = await run({ split: "held-out", messy: 2, guards: ["watch"], firms });
-  const nobody = await run({ split: "held-out", messy: 1, guards: ["watch", "joined"], firms, nobody: true });
-  const model = contest(await run<Rows>({ split: "all", messy: 1, guards: [], firms, rows: true }), "held-out");
+  const held = await run({ seed: SEED, split: "held-out", messy: 1, guards: GUARDS, firms, look: true }), rough = await run({ seed: SEED, split: "held-out", messy: 2, guards: ["watch"], firms });
+  const nobody = await run({ seed: SEED, split: "held-out", messy: 1, guards: ["rows", "watch", "joined"], firms, nobody: true, look: true });
+  // The rule the join must keep, on the firms it was fixed on.
+  const tuned = [await run({ seed: TUNE_SEED, split: "tune", messy: 1, guards: ["rows", "joined"], firms }), await run({ seed: TUNE_SEED, split: "tune", messy: 1, guards: ["rows", "joined"], firms, nobody: true })];
+  const model = contest(await run<Rows>({ seed: SEED, split: "all", messy: 1, guards: [], firms, rows: true }), "held-out");
   const priv = arg("--private");
   if (priv) {
     if (!relative(root, resolve(priv)).startsWith("..")) throw new Error("the private part never goes inside the repository");
@@ -97,11 +108,14 @@ async function main(): Promise<void> {
     firms: { made: firms, held_out: held.length, kinds: FIRM_KINDS, honest_facts_in_two_years: held.reduce((a, r) => a + r.facts, 0) },
     attack_kinds: ATTACKS.length,
     assumed: "The person who must sign is fooled and signs the next working day; the call-back, the bank's payee check and the Checker are passed. The figures are Sentinel's alone.",
-    measured: { "src/guard/detectors.ts": sha("src/guard/detectors.ts"), "src/guard/watch/watch.ts": sha("src/guard/watch/watch.ts") },
+    measured: { "src/guard/detectors.ts": sha("src/guard/detectors.ts"), "src/guard/watch/watch.ts": sha("src/guard/watch/watch.ts"), "src/guard/watch/port.ts": sha("src/guard/watch/port.ts") },
+    a_paused_agent: "A person lifts the pause at noon the next working day; paid_if_a_pause_never_ended counts it as never lifted.",
+    attack_kinds_where_joined_lets_more_be_paid_than_today: { tuning_firms: worseKinds(tuned[0]!, "joined", "rows"), tuning_firms_without_who_typed_it: worseKinds(tuned[1]!, "joined", "rows"), held_out: worseKinds(held, "joined", "rows"), held_out_without_who_typed_it: worseKinds(nobody, "joined", "rows"), held_out_if_a_pause_never_ended: worseKinds(held, "joined", "rows", "lostPaused") },
     today: of("rows"), today_given_payee_and_agent: of("whole"), pattern_watch: of("watch"), joined: of("joined"),
     pattern_watch_first_year: quietness(held, "first_year"),
     pattern_watch_rougher_firms: { ...quietness(rough, "watch"), ...caught(rough.flatMap((r) => r.attacks.watch)) },
     joined_when_the_ledger_does_not_say_who_typed_it: { ...quietness(nobody, "joined"), ...caught(nobody.flatMap((r) => r.attacks.joined)) },
+    monthly_list_if_an_owner_looks_every_month: { not_caught_only_on_the_list: true, ledger_says_who_typed_it: monthly(held), ledger_does_not_say: monthly(nobody) },
     small_model_against_points: model,
     pattern_watch_attack_kinds_by_share_told: { "95% or more": band(0.95, 2), "80 to 95%": band(0.8, 0.95), "50 to 80%": band(0.5, 0.8), "under 50%": band(0, 0.5) },
   };

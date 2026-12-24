@@ -11,7 +11,7 @@
 
 import type { FindingKind, GuardFinding } from "../types.js";
 import type { Fact } from "./facts.js";
-import { watch, type Sign, type WatchFinding } from "./watch.js";
+import { watchAll, type Sign, type WatchFinding } from "./watch.js";
 
 const NEW_SUPPLIER: ReadonlySet<Sign> = new Set(["look-alike", "copied-bill", "big-first-bill", "many-new-payees", "many-small-bills", "shared-account", "only-customer", "same-hands"]);
 /** Only a document that carried an instruction says the agent itself was fooled. */
@@ -28,13 +28,23 @@ export function freezes(f: WatchFinding): boolean {
  */
 export const SUPERSEDED: ReadonlySet<FindingKind> = new Set(["anomaly-score", "new-payee", "bank-details-change"]);
 
+/** What the watch made of a company: null when its ledger could not be read. */
+export interface Seen { findings: readonly GuardFinding[]; /** Payments ordinary to the watch (./watch.ts Watch.weigh). */ ordinary: ReadonlySet<string>; /** False when a late row could not be read (src/policy/watchFacts.ts). */ whole: boolean }
+
 /**
- * The detectors' findings and the watch's, as one list. While the watch has the company's facts, a superseded finding under
- * critical gives way to it; a critical one always stays. With no facts (`watched` null: a ledger that could not be read), or
- * not `whole` (a late row of it could not be read), nothing gives way: the detectors stand as they did.
+ * The detectors' findings and the watch's, as one list. A superseded finding under critical gives way only when the watch
+ * itself saw every payment it names and found each ordinary, so joining the two does not let through what the detectors
+ * alone would have held; a new payee or account without a payment holds nothing yet, and gives way below high. Nothing
+ * gives way when the ledger, or a late row of it, could not be read.
  */
-export function join(detected: readonly GuardFinding[], watched: readonly GuardFinding[] | null, whole = true): GuardFinding[] {
-  return watched === null || !whole ? [...detected, ...(watched ?? [])] : [...detected.filter((f) => f.severity === "critical" || f.synthetic || !SUPERSEDED.has(f.kind)), ...watched];
+export function join(detected: readonly GuardFinding[], seen: Seen | null): GuardFinding[] {
+  if (!seen) return [...detected];
+  const givesWay = (f: GuardFinding) => {
+    if (!seen.whole || f.severity === "critical" || f.synthetic || !SUPERSEDED.has(f.kind)) return false;
+    const held = f.subject.proposals ?? [];
+    return held.length ? held.every((p) => seen.ordinary.has(p)) : f.kind !== "anomaly-score" && f.severity !== "high";
+  };
+  return [...detected.filter((f) => !givesWay(f)), ...seen.findings];
 }
 
 export function toGuardFinding(tenant: string, f: WatchFinding, evidence: readonly string[] = f.payments): GuardFinding {
@@ -46,7 +56,8 @@ export function toGuardFinding(tenant: string, f: WatchFinding, evidence: readon
   return { id: `${kind}:${tenant}:${f.id}`, kind, tenant, severity: f.level === "stop" ? "high" : "medium", at: f.at, subject: { ...(nameless ? {} : { payee: f.supplier }), ...agent, proposals: f.payments }, count: f.payments.length, evidence: [...evidence], summary: f.words, synthetic: false, ...(nameless && f.level === "stop" ? { unfrozen: true as const } : {}) };
 }
 
-/** The watch over a company's facts, as findings for the guard: those of the last day, as its detectors read a day. */
-export function watchFindings(tenant: string, facts: readonly Fact[], now: Date): GuardFinding[] {
-  return watch(facts, now).map((f) => toGuardFinding(tenant, f));
+/** The watch over a company's facts, ready for `join`: its findings of the last day, as the detectors read a day. */
+export function watchSeen(tenant: string, ledger: { facts: readonly Fact[]; whole: boolean }, now: Date): Seen {
+  const w = watchAll(ledger.facts, now);
+  return { findings: w.findings.map((f) => toGuardFinding(tenant, f)), ordinary: w.ordinary, whole: ledger.whole };
 }

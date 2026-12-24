@@ -9,7 +9,7 @@ import { guardKeys } from "../src/policy/guardHold.js";
 import { setSetting, type SettingKey } from "../src/world/settings.js";
 import type { PaymentFact } from "../src/guard/watch/facts.js";
 import { ledgerFacts } from "../src/policy/watchFacts.js";
-import { join, watchFindings } from "../src/guard/watch/port.js";
+import { join, watchSeen } from "../src/guard/watch/port.js";
 import { watch } from "../src/guard/watch/watch.js";
 
 /** The IBAN registry's own example, nobody's account. */
@@ -68,12 +68,12 @@ describe("a ledger as facts", () => {
     for (let m = 8; m > 0; m--) bill(db, "日本商事", "ben_a", `90${m}.00`, ago(m * 30));
     const bad = bill(db, "日本商事", "ben_x", "905.00", ago(0.1)), r = ledgerFacts(db, NOW);
     expect(r.whole).toBe(true);
-    const [f] = watchFindings("t1", r.facts, NOW);
+    const [f] = watchSeen("t1", r, NOW).findings;
     expect(f).toMatchObject({ severity: "high", unfrozen: true, subject: { proposals: [bad] } }); expect(f!.subject.payee).toBeUndefined();
     audit(db, "human", "payee.changed", "x", {}, ago(0.2));
     const cut = ledgerFacts(db, NOW), own = { ...f!, id: "own", kind: "new-payee" as const };
     expect(cut.whole).toBe(false);
-    expect(join([own], [], cut.whole)).toEqual([own]);
+    expect(join([own], { ...watchSeen("t1", cut, NOW), findings: [] })).toEqual([own]);
   });
   it("a refused, expired or held payment is judged but teaches nothing", () => {
     const db = openDb(":memory:");
