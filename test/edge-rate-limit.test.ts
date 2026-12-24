@@ -5,7 +5,7 @@
 // the address, and the "pilot" instance receives that key in place of the address. Through the Worker's entry point,
 // with Cloudflare's runtime stood in for; no network.
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EDGE_LIMITS, MAX_TRACKED, addressKey, bucketOf, edgeLimit, resetEdgeLimits, takeToken, trackedKeys } from "../worker/src/edgeLimit.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH } from "../src/business/pilotRequest.js";
 import { stripJsonComments } from "./support/wranglerConfig.js";
@@ -38,7 +38,10 @@ const env = (ns: ReturnType<typeof namespace>, extra: Record<string, unknown> = 
 const from = (ip: string, path: string, init: RequestInit = {}) => new Request(`${SITE}${path}`, { ...init, headers: { "cf-connecting-ip": ip, ...(init.headers as Record<string, string> | undefined) } });
 const post = (ip: string, path: string) => from(ip, path, { method: "POST", body: "{}", headers: { "content-type": "application/json", origin: SITE } });
 
+// The clock stands still: a bucket fills up again as time goes by, so on a slow machine it was never empty.
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: T0 });
   resetEdgeLimits();
   for (const k of Object.keys(PAGES)) delete PAGES[k];
   Object.assign(PAGES, { home: "<p>home</p>", proof: "<p>proof</p>", markdown: { "/home": "# Home", "/proof": "# Proof" }, csp: { home: "default-src 'none'", proof: "default-src 'none'" } });
