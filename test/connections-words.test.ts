@@ -66,7 +66,7 @@ describe("the registry's words", () => {
       "bc-odoo": ["--dry-run", "Dynamics 365", "Odoo (17, 18)", "ERP_BC_CLIENT_ID", "ERP_ODOO_API_KEY", "not been tested against a live system"], "peppol-ubl": ["UBL", "BIS", "handcrafted", "official OpenPeppol examples", "no message received from the network"],
       iso20022: ["npm run iso20022", "pacs.008.001.08", "official schema", "not a message a bank sent"], "slack-teams": ["Block Kit", "Adaptive Card", "20 failed events in a row", "30 an hour", "Send a test", ...BUSINESS_EVENTS],
       inbox: ["SPF, DKIM, DMARC", "sender_unverified", "The mail domain is routed since 18 December 2026", "confirmation code", "Cloudflare Email", "Microsoft 365"], "sign-in": ["stand-in provider", "OIDC_GOOGLE_CLIENT_ID", "passkey"], alerts: ["Resend", "Twilio", "stand-in", "not yet sent live", "why it waits"],
-      workplace: ["Sheets", "viewer", "mock", "PURSER_GOOGLE_CLIENT_ID", "OneDrive"], export: ["staged JSON parts with signed links", "/v1/export", "Settings, Your data"], "peppol-network": ["Access Point", "Nothing about Peppol is live"],
+      workplace: ["Sheets", "viewer", "mock", "PURSER_GOOGLE_CLIENT_ID", "OneDrive"], "bank-statements": ["CAMT.053", "MT940", "Rabobank", "not confirmed by the bank"], "calendar-link": ["shown once", "Face ID", "SHA-256"], "sheet-link": ["IMPORTDATA", "/v1/invoices.csv", "Power Query"], "power-automate": ["purser.connector.swagger.json", "OpenAPI 2.0", "Power Automate"], export: ["staged JSON parts with signed links", "/v1/export", "Settings, Your data"], "peppol-network": ["Access Point", "Nothing about Peppol is live"],
     };
     expect(Object.keys(FACTS).sort()).toEqual(all.map((c) => c.id).sort());
     const flat = (s: string) => s.replace(/\s+/g, " ");

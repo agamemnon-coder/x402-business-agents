@@ -275,6 +275,7 @@ or Make app.
 |---|---|---|---|
 | Zapier and Make (HTTP modules) | built, not tested live | GET `https://<host>/v1/engine/invoices`, then POST `/v1/engine/invoices/{id}/pay` with a read+propose key; trigger on Purser's webhook (*Catch Hook*, *Custom webhook*). Written from the OpenAPI document; not run in Zapier or Make. | [no-code.md](no-code.md) |
 | n8n node | built, not tested live | In n8n: Settings, Community Nodes, install `n8n-nodes-purser`; credential: your cloud's URL and a read+propose key. On npm since 1 Dec; not yet tried in an n8n instance. | [n8n](../../integrations/n8n/README.md) |
+| Power Automate | built, not tested live | Import `openapi/purser.connector.swagger.json` as a custom connector, set the host, and type the key as `Bearer <key>`. | [no-code.md](no-code.md) |
 
 ## Accounting
 
@@ -303,6 +304,9 @@ or Make app.
 | Approval alerts (e-mail, Slack, Teams) | built, not tested live | Purser Cloud: Connections, Alerts. A single runner: `PURSER_SLACK_WEBHOOK_URL` or `PURSER_TEAMS_WEBHOOK_URL`, then `npm run notify:approvals`. The relay runner itself: `PURSER_NOTIFY_SLACK_WEBHOOK` or `PURSER_NOTIFY_TEAMS_WEBHOOK` ([security.md](../security.md#approval-notifications-in-slack-or-teams-face-id-kept-26-november)). | [cloud.md](../cloud.md#approval-alerts), [below](#slack-and-microsoft-teams-approval-notifications) |
 | Google Workspace and Microsoft 365 | built, not tested live | With the owner's OAuth apps: `npx tsx src/cli/workplace.ts poll gmail` (or `drive`, `outlook`, `onedrive`) files invoices through the inbox. | [workplace.md](workplace.md) |
 | Full export | live | `GET /v1/export` as an owner: every record as staged JSON parts with signed links. | [connections.md](../connections.md) |
+| Bank statement file | built, not tested live | Open a bill paid through your own bank, choose **Add your bank statement** and pick the CAMT.053, MT940 or CSV file. Read from made-up files only so far. | [bank-statements.md](bank-statements.md) |
+| Calendar | built, not tested live | Connections, **Calendar and spreadsheet**, make a calendar link, then add it in your calendar as a calendar from a URL. | [feeds.md](feeds.md) |
+| Google Sheets and Excel | built, not tested live | Connections, **Calendar and spreadsheet**, make a spreadsheet link and paste the `IMPORTDATA` line; Excel reads `/v1/invoices.csv` with a read key. | [feeds.md](feeds.md) |
 
 **Also files only (v1.7.0, format export, built, not tested live):** `npm run bank-file -- <proposal>` writes a signed payment as one SEPA pain.001.001.09 file for the company's own bank, only through the execution guard and never twice ([bank-file.md](bank-file.md)); `npm run camt053 -- <statement.xml>` reads the bank's camt.053 statement back and matches each debit to its bank file payout on the exact EndToEndId, amount, currency and IBAN, recording and flagging only ([camt053.md](camt053.md), built and tested here; no live bank connection); `npm run datev -- 2026-11` writes a month's supplier payments as a DATEV Buchungsstapel ([datev.md](datev.md)); KSeF FA(2) invoices are read from their XML like Peppol's ([peppol.md](peppol.md#ksef-fa2-invoices-v170)). No live bank, DATEV or KSeF connection.
 

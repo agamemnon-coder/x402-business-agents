@@ -350,7 +350,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections h3.cx-gh { font-size: 19px; font-weight: 600; color: var(--text); margin: 26px 0 10px; }
 #view .connections h4.cx-gh { font-size: 17px; font-weight: 600; color: var(--text); margin: 20px 0 8px; }
 #view .connections .cx-g:first-of-type > .cx-gh { margin-top: 4px; }
-#view .connections p.cx-gn { margin: -4px 0 10px; font-size: 14px; }
+#view .connections p.cx-gn { margin: -4px 0 10px; font-size: 16px; color: var(--text); }
 #view .connections ul.cx-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
 #view .connections li.cx-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
 #view .connections li.cx-row + li.cx-row { border-top: 1px solid var(--border); }
@@ -364,33 +364,33 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 38px; height: 14px; }
 #view .connections .cx-tx { display: block; min-width: 0; }
 #view .connections .cx-tx > b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-#view .connections .cx-short { color: var(--muted); font-size: 14px; }
+#view .connections .cx-short { color: var(--text); font-size: 16px; }
 /* "Details" stands on the short line; open, what it holds goes under it. */
 #view .connections details.cx-d { display: inline; } #view .connections details.cx-d[open] { display: block; }
-#view .connections details.cx-d > summary { display: inline; margin-left: 10px; font-size: 14px; color: var(--muted); cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
+#view .connections details.cx-d > summary { display: inline; margin-left: 10px; font-size: 16px; color: var(--text); cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
 #view .connections details.cx-d > summary::-webkit-details-marker { display: none; }
 #view .connections details.cx-d[open] > summary { color: var(--text); margin-left: 0; }
-#view .connections details.cx-d p { margin: 8px 0 0; font-size: 14px; color: var(--muted); max-width: 72ch; }
+#view .connections details.cx-d :is(p, ol) { margin: 8px 0 0; font-size: 16px; color: var(--text); max-width: 72ch; }
+#view .connections details.cx-d ol.cx-needs { margin-top: 4px; padding-left: 24px; list-style: decimal; } #view .connections details.cx-d ol.cx-needs li { padding: 2px 0; }
+#view .connections details.cx-d p.cx-needs { margin-top: 2px; }
 #view .connections details.cx-d p b { color: var(--text); font-weight: 600; }
 #view .connections .cx-sts { display: grid; justify-items: start; gap: 2px; }
-#view .connections .cx-st { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+#view .connections .cx-st { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: var(--text); }
 #view .connections .cx-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 #view .connections .cx-st.s-connected i, #view .connections .cx-st.s-works i { background: var(--ok); }
 #view .connections .cx-st.s-test i { background: var(--accent); }
 #view .connections .cx-st.s-built i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 #view .connections .cx-st.s-planned i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border); }
-#view .connections .cx-st.s-planned, #view .connections .cx-st.soft { color: var(--muted); }
-#view .connections .cx-st.soft { font-size: 13px; }
 #view .connections .cx-act { display: flex; justify-content: flex-end; }
 #view .connections .cx-act .btn { min-height: 36px; padding: 6px 12px; border-radius: 12px; white-space: nowrap; font-size: 14px; }
 #view .connections details.cx-fold { margin-top: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 #view .connections details.cx-fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 52px; padding: 14px 16px; cursor: pointer; list-style: none; font-weight: 600; }
 #view .connections details.cx-fold > summary::-webkit-details-marker { display: none; }
 #view .connections details.cx-fold > summary::after { content: "+"; margin-left: auto; color: var(--muted); font-weight: 400; } #view .connections details.cx-fold[open] > summary::after { content: "\2212"; }
-#view .connections details.cx-fold > summary .sub { font-weight: 400; font-size: 14px; color: var(--muted); }
+#view .connections details.cx-fold > summary .sub { font-weight: 400; font-size: 16px; color: var(--text); }
 #view .connections details.cx-fold[open] { padding: 0 16px 16px; } #view .connections details.cx-fold[open] > summary { padding: 14px 0; }
 #view .connections details.cx-fold .cx-g.sub:first-of-type > .cx-gh { margin-top: 2px; }
-#view .connections p.cx-hub { margin: 22px 0 0; font-size: 14px; }
+#view .connections p.cx-hub { margin: 22px 0 0; font-size: 16px; color: var(--text); }
 #view .connections details.cx-other { margin-top: 10px; }
 /* A set-up card's closing note keeps the normal space from the fields above it. */
 #view .card.panel > :is(p[class^="note-"]):last-child { margin-top: 16px; }

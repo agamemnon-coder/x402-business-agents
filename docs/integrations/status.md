@@ -54,9 +54,11 @@ it gets messages, unless a second owner confirms it sooner; **Send a test** for 
 |---|---|---|---|---|---|---|
 | Read API | Reads invoices, suppliers, payments, ledger | Cloud | No dated outside run | A key | Live | Right |
 | Webhooks | Signs and sends security notices and a runner's alerts; payment events only after a runner's push | Cloud | Stand-in receiver | An address; the gap above | "A payment is made or the books close", for every company | Yes |
+| Webhook retries ([connections.md](../connections.md#webhooks)) | Tries again after 5 and 30 minutes, 2, 6 and 24 hours, then stops and shows it | Cloud | Stand-in receiver | One try with a real receiver | New on 24 December 2026 | New |
 | TypeScript and Python SDKs | Read and propose. `purser-client` is on npm; Python is not on PyPI | Your code | Tested in-process | A run against a deployed cloud | Built, not tested live | Right |
 | Zapier and Make | Written recipes, no published app | Zapier or Make | None | One try each | Built, not tested live | Right |
 | n8n | A node on npm. n8n has not verified it, so it installs on self-hosted n8n only ([n8n's page](https://docs.n8n.io/integrations/community-nodes/installation/), read 24 Dec 2026) | n8n | None | One try in n8n | Built, not tested live; the hub offered a Slack brief as an afternoon's work | Yes |
+| Power Automate ([no-code.md](no-code.md)) | A file to import as a custom connector: six calls that read or propose, none that approves | Power Automate | None | One try in Power Automate | New on 24 December 2026: built, not tested live | New |
 | Full export | Every record of the company, as files | Cloud | No dated outside run | An owner's sign-in | Live | Right |
 
 ## Bookkeeping
@@ -84,6 +86,7 @@ These packages are being changed by other sessions; the rows are as the code sta
 | Peppol invoice file, and KSeF ([peppol.md](peppol.md)) | Reads the XML and checks it like a PDF | File, runner; Cloud accepts the upload, not yet tried with XML | Published examples | One real invoice | Built, not tested live | Right |
 | Peppol network | Nothing | Not built | None | An access point provider | Planned | Right |
 | ISO 20022 pacs.008 | Writes one paid invoice as a bank message. No bank sent it | File, runner | Official schema | Nothing | Format export | Right |
+| Bank statement file: CAMT.053, MT940 and some banks' CSV ([bank-statements.md](bank-statements.md)) | Shows which bills the bank booked. Refuses the CSV of bunq, Triodos and Revolut | Cloud, runner | Made-up files | One real file per bank; most CSV layouts are not confirmed by the bank | New on 24 December 2026 (CAMT.053 stood before) | New |
 
 ## Messages, mail and sign-in
 
@@ -94,6 +97,7 @@ These packages are being changed by other sessions; the rows are as the code sta
 | WhatsApp alerts | The API takes a number; the console's form does not offer it | Cloud | Stand-in | Twilio's keys and a place in the form | The hub and the owner's guide listed it as a choice | Yes |
 | Invoices by e-mail | Files the PDFs sent to the company's own address | Cloud | Stand-in. The mail domain is routed since 18 December ([cloud.md](../cloud.md)); no forwarded invoice on record | The company's address rule and its recorded agreement | "No mail domain is routed yet": too small | Yes |
 | Google Workspace and Microsoft 365 | Fetches invoices from Gmail, Drive, Outlook and OneDrive; writes a list to Sheets | Runner | Stand-in | The company's own app at Google or Microsoft | Built, not tested live | Right |
+| Calendar link, and Google Sheets and Excel ([feeds.md](feeds.md)) | Shows due bills or the invoice list, to read only, without account numbers | Cloud | Tested in-process | One try in each app | New on 24 December 2026: built, not tested live | New |
 | Sign in with Google, Microsoft, GitHub, Apple | Signs a person in to read. Approving still takes the passkey | Cloud | Stand-in | Purser's app at each | Built, not tested live | Right |
 
 ## Room for new rows
@@ -101,16 +105,10 @@ These packages are being changed by other sessions; the rows are as the code sta
 **Not on this page yet.** Add a row to the table it belongs to when the code is merged, with the label "built, not
 tested live" until a dated run is linked. Then remove its line here.
 
-<!-- NEW ROWS: bank files -->
-- Bank files: MT940 and CSV statements.
 <!-- NEW ROWS: folders and mail -->
 - Folders and mail.
 <!-- NEW ROWS: chat -->
 - Google Chat, Discord and Telegram.
-<!-- NEW ROWS: feeds -->
-- Feeds.
-<!-- NEW ROWS: webhook retries -->
-- Webhook retries.
 
 ## Facts that age
 
