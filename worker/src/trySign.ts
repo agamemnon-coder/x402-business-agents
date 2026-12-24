@@ -526,13 +526,15 @@ export class TrySignDesk {
   }
 
   /** Never throws: anything unexpected answers a fixed 500, with no exception text, stack or path in it (A1). */
-  /** Today's spend on this page's live agents (its own table), for the relay's /health; on this desk's own clock. */
   /** What the live demo spent since a UTC day, per day, and the cap of a day (for the owner's costs behind /inbox). */
   spentSince(day: string): { days: { day: string; usd: number }[]; cap: number } { return { days: this.sql.exec("SELECT day, usd FROM ts_spend WHERE day >= ?", day).toArray() as { day: string; usd: number }[], cap: AGENT_LINE_DAILY_USD }; }
-  spentToday(): { usd: number; budget_usd: number } {
-    const day = this.now().toISOString().slice(0, 10);
-    const row = (this.sql.exec("SELECT usd FROM ts_spend WHERE day = ?", day).toArray() as { usd: number }[])[0];
-    return { usd: Math.round((row?.usd ?? 0) * 10_000) / 10_000, budget_usd: AGENT_LINE_DAILY_USD };
+  /**
+   * What this page's live agents spent today and this month (its own table), for the relay's /health; on this desk's own
+   * clock. Both, since either one stops them: in a full month the day alone reads as room. Null: the counter cannot be read.
+   */
+  spentToday(): { usd: number; budget_usd: number; month_usd: number; month_budget_usd: number } | null {
+    const s = this.spentIn(this.now().toISOString().slice(0, 10)), round = (n: number) => Math.round(n * 10_000) / 10_000;
+    return s && { usd: round(s.day), budget_usd: AGENT_LINE_DAILY_USD, month_usd: round(s.month), month_budget_usd: AGENT_LINE_MONTHLY_USD };
   }
 
   async fetch(req: Request): Promise<Response> {

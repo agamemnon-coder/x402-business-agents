@@ -369,7 +369,7 @@ describe("/status: what the page says before anything is read, and without JavaS
 
   it("starts neutral: nothing in its HTML says the site is up, that no alarm stands or that a run is or is not going on", () => {
     const now = plain(card(html, "now"));
-    expect(now).toBe("Live status not read yet Live Site — Runner — Last runner sync — Alarms — Try agents today — The raw answer: /health");
+    expect(now).toBe("Live status not read yet Live Site — Runner — Last runner sync — Alarms — Try agents' spend — The raw answer: /health");
     expect(card(html, "now")).toMatch(/<article class="pc card" id="now" aria-live="polite">/);
     expect(card(html, "now")).not.toMatch(/data-tone|class="good"|class="bad"/);
     // The words a read answer brings are only in the script, never in the page's own text.
@@ -502,7 +502,10 @@ describe("/status against the relay's own logic at other times (worker/src/core.
 
   it("shows the Try page's live agents' spend of the day when /health carries it, as /health gives it", async () => {
     const quiet = { status: "recorded_demo", words: "x", runner: "off", alerts: [], checked_at: null, last_sync: null };
-    expect((await shown(html, answer(200, { ...quiet, live_agents_today: { usd: 0.1234, budget_usd: 10 } }))).agents).toBe("$0.12 of $10.00");
+    expect((await shown(html, answer(200, { ...quiet, live_agents_today: { usd: 0.1234, budget_usd: 10 } }))).agents).toBe("$0.12 of $10.00 today");
+    // The month beside the day (24 Dec 2026): in a full month the day alone reads as room, while no agent answers.
+    expect((await shown(html, answer(200, { ...quiet, live_agents_today: { usd: 0, budget_usd: 5, month_usd: 40, month_budget_usd: 40 } }))).agents).toBe("$0.00 of $5.00 today, $40.00 of $40.00 this month");
+    for (const odd of [{ month_usd: "40", month_budget_usd: 40 }, { month_usd: -1, month_budget_usd: 40 }, { month_usd: 40 }, { month_usd: 1, month_budget_usd: 0 }]) expect((await shown(html, answer(200, { ...quiet, live_agents_today: { usd: 0, budget_usd: 5, ...odd } }))).agents).toBe("$0.00 of $5.00 today");
     expect((await shown(html, answer(200, quiet))).agents).toBeNull();
     // An odd figure is left out; the rest of the answer still stands.
     for (const odd of [{ usd: "1", budget_usd: 10 }, { usd: -1, budget_usd: 10 }, { usd: 1 }, "x", { usd: 1, budget_usd: 0 }]) expect(await shown(html, answer(200, { ...quiet, live_agents_today: odd }))).toMatchObject({ tone: "quiet", agents: null });

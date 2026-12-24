@@ -667,6 +667,9 @@ interface StoredState {
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string; es256_only?: boolean };
 }
 
+/** What /try/sign's live agents spent, of the budget of the day and of the calendar month (./trySign.ts spentToday). */
+export interface LiveAgentsSpend { usd: number; budget_usd: number; month_usd: number; month_budget_usd: number }
+
 export class Relay {
   private readonly now: () => Date;
   /** The live Airwallex events feed (./awxEvents.ts): four fields of each verified webhook, the last 50. */
@@ -692,7 +695,7 @@ export class Relay {
    * push: Web Push to the CFO's phone (./webPush.ts), when the Worker has its VAPID secrets: the public key, and a sender
    * that holds the private key (the relay never does). Absent, the push routes answer 404 and nothing is sent.
    */
-  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<{ usd: number; budget_usd: number } | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
+  constructor(private readonly sql: Sql, private readonly opts: { relayToken: string; /** P04-022: the next token while it is being rotated in: a sync under either is taken. */ relayTokenNext?: string; webhookSecret?: string; now?: () => Date; mfa?: boolean; liveRun?: boolean; runnerExpected?: boolean; liveAgents?: () => Promise<LiveAgentsSpend | null>; securityAlarms?: string; push?: { publicKey: string; send: PushSend }; build?: { sha: string | null; built_at: string | null } }) {
     this.now = opts.now ?? (() => new Date());
     this.alarmRules = alarmRules(opts.securityAlarms);
     this.sql.exec("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
@@ -841,10 +844,10 @@ export class Relay {
   }
 
   /**
-   * /try/sign's live agents today: USD spent of the daily budget, from its own instance (code review, 13 Nov: its table
+   * /try/sign's live agents: USD spent of the budget of the day and of the month, from its own instance (code review, 13 Nov: its table
    * is in the "try-sign" instance, never in the relay's), or null when it cannot say.
    */
-  private async liveAgentsToday(): Promise<{ usd: number; budget_usd: number } | null> {
+  private async liveAgentsToday(): Promise<LiveAgentsSpend | null> {
     try {
       return (await this.opts.liveAgents?.()) ?? null;
     } catch {

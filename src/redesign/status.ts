@@ -129,7 +129,9 @@ export const STATUS_JS = `(function () {
   }
   function agentsOf(b) {
     var a = b.live_agents_today;
-    agents(a && typeof a === "object" && typeof a.usd === "number" && typeof a.budget_usd === "number" && isFinite(a.usd) && isFinite(a.budget_usd) && a.usd >= 0 && a.budget_usd > 0 ? "$" + a.usd.toFixed(2) + " of $" + a.budget_usd.toFixed(2) : null);
+    function of(usd, cap) { return typeof usd === "number" && typeof cap === "number" && isFinite(usd) && isFinite(cap) && usd >= 0 && cap > 0 ? "$" + usd.toFixed(2) + " of $" + cap.toFixed(2) : null; }
+    var day = a && typeof a === "object" ? of(a.usd, a.budget_usd) : null, month = day && of(a.month_usd, a.month_budget_usd);
+    agents(day && day + " today" + (month ? ", " + month + " this month" : ""));
   }
   try {
     fetch("health", { cache: "no-store", credentials: "omit" })
@@ -263,7 +265,7 @@ export function statusPage(mode: StatusMode = "hosted"): string {
   const rows = liveRuns().filter((r) => !r.partial).slice(0, STATUS_RUNS), runs = latestRuns(rows), { pill, groups } = runLabels(rows);
   const now = mode === "hosted"
     ? `<article class="pc card" id="now" aria-live="polite"><h2><span class="ic">${icon("circle-dot", 19)}</span><span id="st-head">Live status not read yet</span>${LIVE_PILL}</h2>
-    <dl class="kv">${line("Site", "st-site")}${line("Runner", "st-runner")}${line("Last runner sync", "st-sync")}${line("Alarms", "st-alarms")}${line("Try agents today", "st-agents", "st-agents-row")}</dl>
+    <dl class="kv">${line("Site", "st-site")}${line("Runner", "st-runner")}${line("Last runner sync", "st-sync")}${line("Alarms", "st-alarms")}${line("Try agents' spend", "st-agents", "st-agents-row")}</dl>
     <div class="links">${siteLink("health", "The raw answer: /health")}</div></article>`
     : `<article class="pc card" id="now"><h2><span class="ic">${icon("circle-dot", 19)}</span>No live status in this copy</h2>
     <p>It runs on your computer, with no runner behind it.</p>
