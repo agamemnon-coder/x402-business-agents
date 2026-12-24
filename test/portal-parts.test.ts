@@ -85,7 +85,8 @@ describe("what can be late", () => {
     const late = p.split.late.flatMap((f) => f.blocks);
     // Only a view itself may name one: a whole card of the shell's placed on its page, or a session opened a step further.
     const named = Object.fromEntries(late.map((b) => [b.names.join(), [...b.words].filter((w) => asks.has(w)).sort()] as const).filter(([, w]) => w.length));
-    expect(named).toEqual({ securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"] });
+    // invoiceView: the card of a "this is not our account" with its way back (cloud/src/consoleBillCall.ts), whole.
+    expect(named).toEqual({ invoiceView: ["billDenied"], securityView: ["stopCard"], settingsView: ["securityCard", "stepUp"] });
     // The same found in a script of its own: the wrapper goes to the shell, a view that signs stays there whole.
     const own = splitScript(`function route(){return [aView,bView]}\nroute();\nfunction approvalCredential(){return navigator.credentials.get({})}\nfunction wrap(){return approvalCredential()}\nfunction send(){return api('/x/approve')}\nfunction aView(){return [wrap(),send(),'${"a".repeat(3000)}']}\nfunction bView(){return approvalCredential()}`);
     expect([...own.views.keys()]).toEqual(["aView"]);

@@ -85,6 +85,9 @@ const NL: Record<string, string> = {
   "sandbox.reset": "De sandbox van het bedrijf is leeggemaakt",
   "ask.switched_on": "Ask Purser is voor het bedrijf aangezet",
   "ask.switched_off": "Ask Purser is voor het bedrijf uitgezet",
+  "bill_call.noted": "Iemand noteerde een telefoontje met een leverancier over een tegengehouden factuur",
+  "bill_call.withdrawn": "Een notitie dat een rekening niet van de leverancier is, is ingetrokken",
+  "bill_call.refused": "Een notitie van een telefoontje met een leverancier is geweigerd",
 };
 
 /** What happened, as [English, Dutch]: every notice, and the events that are written without one. */

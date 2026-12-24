@@ -189,16 +189,17 @@ async function threadCard(i,step){const c=el('section','tc','');c.id='thread';c.
   draw(await threadOne(i.id,i.status?i:null),step);
   // Drawn again from the records when the page says something else happened (signed, paid, booked).
   c.again=async()=>{const d=await threadOne(i.id,null).catch(()=>null);if(d&&c.isConnected)draw(d,'')};return c}
-/** An invoice's page (#/invoices/AP-…, and /<step> of its thread; a step nobody knows opens the invoice). The page itself is
- *  invoiceView's; the thread stands under its head and carries what happened, each fact in its own step. */
-async function invoiceThread(id,step){const live=running();TH=null;TH_SAID={id};askContext('/invoices/'+encodeURIComponent(id));
-  const got=threadCard({id},step).catch(()=>null);await invoiceView(id);const c=await got;if(!live()||!c)return;
+/** An invoice's page (#/invoices/AP-…, and /<step> of its thread; a step nobody knows opens the invoice). The page is
+ *  invoiceView's, which calls this first and what it returns last, so that route() names a view and the portal can load it
+ *  late (docs/portal-parts.md); the thread stands under its head and carries what happened, each fact in its own step. */
+function invoiceThread(id,step){const live=running();TH=null;TH_SAID={id};askContext('/invoices/'+encodeURIComponent(id));
+  const got=threadCard({id},step).catch(()=>null);return async()=>{const c=await got;if(!live()||!c)return;
   const v=view(),head=[...v.children].find((n)=>n.classList.contains('dhead'));if(!head)return;head.after(c);TH=c;c.tell();
   // One lifted sheet on a page: the payment that waits for this person.
   const lift=()=>{const b=$('#pay'),on=b&&(b.classList.contains('next')||b.querySelector('.btn.sign'));if(b)b.classList.toggle('lift',!!on)};lift();
   // The page draws its head again when something happened; only another state is worth reading the records again.
   const says=()=>{const d=v.querySelector('.dhead .dst');return d?d.textContent:''};let last=says();
-  const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}lift();const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}
+  const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}lift();const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}}
 /** On the payments' list: the way back to the invoice this movement paid. */
 `;
 
