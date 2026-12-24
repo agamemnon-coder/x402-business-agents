@@ -77,7 +77,10 @@ export async function cashPosition(db: TenantDb, now: Date, weeks = 4): Promise<
   };
 }
 
-const ENDS = new Set(["proposal.approved", "proposal.rejected", "proposal.expired", "proposal.executed", "proposal.executing", "proposal.cancelled"]);
+export const ENDS_OF_PROPOSAL: readonly string[] = ["proposal.approved", "proposal.rejected", "proposal.expired", "proposal.executed", "proposal.executing", "proposal.cancelled",
+  // 24 Dec 2026: and those a person withdrew before anybody signed, or that were closed for a new one.
+  "proposal.withdrawn", "proposal.needs_reapproval", "proposal.superseded"];
+const ENDS = new Set(ENDS_OF_PROPOSAL);
 
 /** Where a payment somebody decided on stands (../portalHome.ts), as one line for an AI client; it waits for no Face ID over its terms any more. */
 export function standWords(s: Standing): string {

@@ -95,7 +95,7 @@ function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECU
   if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
-  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
+  if(s==='rejected')return i.withdrawn&&i.withdrawn.closed?wdSaid(i.withdrawn):pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
 function detailTop(i,p,twin,bank,eng,copy){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
@@ -119,13 +119,14 @@ function happenedOf(i,evs,x){
   let paid=false;
   for(const e of evs){const f=e.fields||{},at=e.ts;
     if(e.subject===i.id){
+      const w=/^ap\.(said_no|taken_back|reopened)$/.test(e.event)?wdHappened(e):null;if(w)add(at,...w);
       if(e.event==='ap.do_not_pay')add(at,pmw('no_pay'),'','no');else if(e.event==='ap.hold_cleared')add(at,pmw('cleared'),pmw('cleared_s'));else if(e.event==='ap.hold_clearance_ended')add(at,pmw('held_again'),'',true);else if(e.event==='ap.corrected')add(at,...fixSaid(f));
       if(e.event==='ap.received'){add(at,pmw(f.source==='email'?'got_mail':'got'),read);if(['ready','waiting_cfo','paid'].includes(f.status))passed(at);else add(at,pmw('found'),heldWhy({...i,status:f.status})+'.',f.status==='blocked'?'no':true)}
       else if(e.event==='ap.status'&&f.status!=='waiting_cfo'){
         if(f.status==='paid'){if(!paid)add(at,pmw('p',{where:ppWhere(x&&x.bank)}));paid=true}
         else if(f.status==='needs_review'&&(f.from==='waiting_cfo'||f.from==='paid')){paid=false;add(at,pmw('fail'),'',true)}
         // Rejected on the invoice itself (./consoleHolds.ts); a rejected payment has its own event, below.
-        else if(f.status==='rejected'){if(!evs.some((y)=>(y.subject===i.id&&y.event==='ap.do_not_pay')||pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),'no')}
+        else if(f.status==='rejected'){if(!evs.some((y)=>(y.subject===i.id&&(y.event==='ap.do_not_pay'||y.event==='ap.said_no'&&y.ts===at))||pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),'no')}
         else add(at,pmw('st',{status:statusWords(f.status,'')}))}
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.

@@ -4,6 +4,7 @@
 // idempotent payout (src/executors/paymentBatch.ts runs them one by one). Taking a line out supersedes the batch and
 // files a new one of the rest, with a new hash, so nothing is ever approved that the CFO did not see in the list.
 
+import { filerOf, withFiler } from "../engine/filedBy.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -115,7 +116,8 @@ export function removeBatchLine(db: DB, batchId: string, lineId: string, by: str
     return lines.filter((id) => id !== lineId);
   }).immediate();
   const waiting = rest.filter((id) => lineRefusal(db, id, now) === null);
-  return waiting.length ? createBatch(db, waiting, "treasury", now) : null;
+  // The person who filed the first batch filed what is left of it (src/engine/filedBy.ts).
+  return waiting.length ? withFiler(filerOf(db, batchId), () => createBatch(db, waiting, "treasury", now)) : null;
 }
 
 /** The proof that one payment was in a signed batch: both canonical texts, so anyone can recompute the two hashes. */

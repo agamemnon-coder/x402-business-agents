@@ -30,6 +30,7 @@ import { BANK_ANSWERS } from "../../../src/lib/ownBankWords.js";
 import type { GateProposal } from "../guard.js";
 import { askBankWords, clearCheckWords, clearHoldWords, ownAccountWords, rejectionWords, releaseDebitWords, releaseWords } from "../../../src/lib/holdWords.js";
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
+import { REASON_MAX } from "../../../src/policy/withdraw.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
@@ -210,12 +211,14 @@ const OwnAccount = z.object({ name: z.string().trim().min(1).max(140).regex(/^[^
 const CheckCleared = z.object({ answer: z.enum(BANK_ANSWERS), reason: z.string().trim().min(10).max(300), ...HoldProof }).strict();
 /** What a confirmation of the company's own account is about, where another act names an invoice or a payee. */
 const OWN_ACCOUNT_TARGET = "own-account";
+/** A payment nobody signed yet: taken back by who filed it, or refused by the CFO or an owner, with their own words if they like. */
+const Withdraw = z.object({ as: z.enum(["take_back", "no"]), reason: z.string().max(REASON_MAX).optional() }).strict();
 /** Which way an invoice is paid: as usual without it, or as a file for the company's own bank. */
 const PayFrom = z.object({ from: z.enum(["own_bank"]).optional() }).strict();
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/proposals/{id}/withdraw": Withdraw, "POST /v1/engine/proposals/{id}/retry": Retry, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/invoices/{id}/pay": PayFrom,
@@ -334,6 +337,18 @@ function stopPerson(c: EngineCtx): string {
   if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person stops all payments or starts them again; a key, an agent or a model cannot");
   if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey to stop all payments");
   if (who.role !== "owner" && !hasScope(who.scopes, "approve")) throw new AuthError(403, "only an owner or whoever may sign payments stops them");
+  return who.user;
+}
+
+/** The signed-in person of this request, as who files a payment (src/engine/filedBy.ts); undefined for a key. */
+const sessionPerson = (c: EngineCtx): string | undefined => (c.caller!.kind === "session" ? c.caller!.user ?? undefined : undefined);
+/** Whether this caller may say that a payment is not made: the CFO (whoever may sign), or an owner, in their own passkey session. */
+const maySayNo = (c: EngineCtx): boolean => { const who = c.caller!; return who.kind === "session" && !!who.user && !who.via && (who.role === "owner" || hasScope(who.scopes, "approve")); };
+/** The person who withdraws or opens again, by id: never a key, an agent, a model, or an outside account's sign-in, which only reads. */
+function withdrawingPerson(c: EngineCtx): string {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person takes a payment back, says no to it or opens it again; a key, an agent or a model cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft, GitHub or Apple sign-in reads only: sign in with your passkey");
   return who.user;
 }
 
@@ -763,7 +778,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (c.env.sql) await pilotPrecheck(c.env.sql, c.caller!.tenantId, [inv.total], c.now);
       // A key is outside (an AI, a script): what it files is never paid alone, always filed for the CFO (claims review).
       const via = c.caller!.kind === "key" ? { channel: "rest" as const, key_id: c.caller!.principal } : undefined;
-      const out = await e.propose(c.params[0]!, via, choice?.from);
+      const out = await e.propose(c.params[0]!, via, choice?.from, sessionPerson(c));
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }.", need: "read", run: on(async (c, e) => {
@@ -1091,6 +1106,30 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
       return json(200, { cancelled: out.cancelled });
     }) },
+    // 24 Dec 2026 (docs/withdraw.md): before anybody signed. No passkey: it only closes, and sets nothing else free.
+    { method: "GET", path: "/v1/engine/proposals/{id}/withdraw", summary: "What the caller could do with a payment nobody signed yet: { take_back, no } as true or false, why with the reason where it is false, and proposal and payments: what is withdrawn (the batch, for a line of one) and how many payments that is. Always false for a key.", need: "read", run: on(async (c, e) => {
+      const who = c.caller!, person = who.kind === "session" && !who.via ? who.user ?? "" : "";
+      const may = await e.mayWithdraw(c.params[0]!, { by_id: person, may_refuse: maySayNo(c) });
+      return may ? json(200, { proposal: may.proposal, payments: may.payments, take_back: may.take_back === null, no: may.no === null, why: { take_back: may.take_back, no: may.no } }) : err(404, "no proposal");
+    }) },
+    { method: "POST", path: "/v1/engine/proposals/{id}/withdraw", summary: "Close a payment before anybody signed it (a signed-in person's own passkey session only; never a key, an agent or a model; no fresh passkey check, since it only stops money): { as: take_back (the person who filed it: the invoice is ready again) or no (the CFO or an owner: the invoice stays closed until one of them opens it again), reason? (at most 300 characters, kept in the audit log) }. A batch is closed with all its lines. Answers { as, by, at, again, withdrawn }; again is true when it was done before. 403 for whoever may not, 409 with the reason and the way that does work once somebody signed or anything may have left.", need: "read", run: on(async (c, e) => {
+      const user = withdrawingPerson(c), id = c.params[0]!;
+      if (!(await e.proposal(id))) return err(404, "no proposal");
+      const b = await kit.body(c, Withdraw, 2_000);
+      const out = await e.withdrawRequest(id, { as: b.as, by: await displayName(c, user), by_id: user, may_refuse: maySayNo(c), ...(b.reason ? { reason: b.reason } : {}) });
+      if (!out.ok) return json(out.code === "not_found" ? 404 : out.code === "not_yours" || out.code === "not_allowed" ? 403 : 409, { error: out.reason, code: out.code });
+      if (!out.again) await kit.tellOwners?.(c, out.as === "no" ? "payment.not_paid" : "payment.taken_back", { person: user, proposal: id, closed: out.withdrawn.join(" ") });
+      return json(200, { as: out.as, by: out.by, at: out.at, again: out.again, withdrawn: out.withdrawn });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/reopen", summary: "Open an invoice again that a person said not to pay (the CFO or an owner, in their own passkey session; never a key): it is checked from the start and nothing is filed or paid; its payment takes a new signature. Answers { invoice }. 409 for an invoice that is closed for another reason, or not closed.", need: "read", run: on(async (c, e) => {
+      const user = withdrawingPerson(c), id = c.params[0]!;
+      if (!(await e.invoice(id))) return err(404, "no invoice");
+      if (!maySayNo(c)) throw new AuthError(403, "only the CFO or an owner opens an invoice again that a person said not to pay");
+      const out = await e.reopen(id, { by: await displayName(c, user), by_id: user });
+      if (!out.ok) return json(out.code === "not_found" ? 404 : 409, { error: out.reason, code: out.code });
+      await kit.tellOwners?.(c, "invoice.reopened", { person: user, invoice: id });
+      return json(200, { invoice: out.invoice });
+    }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only, with a fresh passkey check in x-purser-step-up; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held or a channel is still being told. A key cannot release.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const rp = await e.proposal(c.params[0]!);
@@ -1152,7 +1191,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         const totals = (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => !!i).map((i) => i.total);
         await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
       }
-      const out = await e.proposeBatch(b.invoice_ids);
+      const out = await e.proposeBatch(b.invoice_ids, sessionPerson(c));
       return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },
     { method: "POST", path: "/v1/engine/deposit", summary: "Money in (a session only): { amount } up to 500.00 USD, a deposit on the bank's simulation into the company's USD account (the Airwallex sandbox's deposit simulation, or the simulated bank), recorded once and booked as a payment that names no invoice (held in suspense). Test money. Answers { deposit_id, status, amount, currency, settled }.", need: "admin", run: on(async (c, e) => {

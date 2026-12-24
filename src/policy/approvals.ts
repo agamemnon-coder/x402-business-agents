@@ -57,6 +57,8 @@ import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { recordHeldAtFiling, sanctionsAtFiling, sanctionsExecutionRefusal, sanctionsWithinLimitHold, sanctionsCreateHold, SANCTIONS_HELD, SANCTIONS_LOOKUP_ONLY } from "../compliance/sanctions/gate.js";
 import { outsideRecord } from "./outsideRecord.js";
 import { mandateChainGate } from "../ap2/gate.js";
+import { filedInside } from "../engine/filedBy.js";
+import { paysWithdrawnBill, WITHDRAWN_BEFORE, withdrawnWords } from "./saidNo.js";
 import { executionRefusal as termsV3ExecutionRefusal, filingRefusal as termsV3FilingRefusal } from "./termsV3.js";
 
 export type ProposalStatus =
@@ -95,7 +97,7 @@ function get(db: DB, id: string): ProposalRow {
 }
 
 /** Moves a proposal from one status to another; refuses any transition the state machine does not list. */
-function transition(db: DB, id: string, from: ProposalStatus, to: ProposalStatus): void {
+export function transition(db: DB, id: string, from: ProposalStatus, to: ProposalStatus): void {
   if (!ALLOWED[from].includes(to)) throw new Error(`illegal transition ${from} -> ${to} for ${id}`);
   const r = db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ? AND status = ?").run(to, id, from);
   if (r.changes !== 1) throw new Error(`${id} is no longer ${from}`);
@@ -161,7 +163,7 @@ export function createProposal(
       args.evidence === undefined ? null : JSON.stringify(args.evidence), explanation ?? null,
       terms.expires_at, now.toISOString(), policy.version,
     );
-    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
+    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}), ...filedInside() }, now);
     // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
     // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
     if (sanctions && "held" in sanctions) recordHeldAtFiling(db, terms.proposal_id, sanctions.screening, now);
@@ -241,7 +243,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
   const passkey = args.passkey && { credential_id: args.passkey.credentialId, assertion_sha256: args.passkey.assertionSha256 };
   return db.transaction((): ProposalStatus => {
     const p = args.decision === "APPROVED" ? ofSignedKind(get(db, args.proposalId)) : get(db, args.proposalId);
-    if (p.status !== "PENDING_APPROVAL") throw new Error(`${p.proposal_id} is ${p.status}, not waiting for approval`);
+    if (p.status !== "PENDING_APPROVAL") throw new Error(withdrawnWords(db, p.proposal_id) ?? `${p.proposal_id} is ${p.status}, not waiting for approval`);
     // A payment in a waiting batch is decided with its batch only: the CFO signs the list, not the line on its own.
     const inBatch = BATCHABLE.has(p.kind) ? openBatchOf(db, p.proposal_id) : null;
     if (inBatch) throw new Error(`${p.proposal_id} is in batch ${inBatch}: approve or reject the batch (or take it out of the batch first)`);
@@ -393,6 +395,8 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (debit) return no(`${p.proposal_id}: ${debit}`, "direct_debit");
     // Nor once a person released it, on this copy of the bill or on another: the CFO signs it with that known.
     if (everCollected(db, p.proposal_id)) return no(`${p.proposal_id}: its supplier said it collects this bill itself, and a person released it: the CFO signs it`, "direct_debit");
+    // 24 Dec 2026: nor one whose request a person took back, or said no to, before (./saidNo.ts): a person signs it.
+    if (paysWithdrawnBill(db, p.proposal_id)) return no(`${p.proposal_id}: ${WITHDRAWN_BEFORE}`);
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
     // Only the limit in force counts (finding 7, 20 Nov): one the CFO signed with the passkey, or a test company's

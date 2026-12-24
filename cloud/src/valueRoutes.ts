@@ -39,7 +39,7 @@ export class ValueRefused extends Error {
 }
 
 /** The audit events that are an approval or signature decision on a proposal (src/policy/approvals.ts). */
-export const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "proposal.within_limit", "approval.too_late"] as const;
+export const APPROVAL_EVENTS = ["proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "proposal.within_limit", "approval.too_late", "proposal.withdrawn"] as const;
 type ApprovalEvent = (typeof APPROVAL_EVENTS)[number];
 
 const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
@@ -49,6 +49,7 @@ const OUTCOME: Record<ApprovalEvent, { code: string; words: string }> = {
   "proposal.factor_signed": { code: "factor_signed", words: "First of two keys" },
   "proposal.within_limit": { code: "within_limit", words: "Within the limit to pay alone: approved by Purser's code, no signature needed" },
   "approval.too_late": { code: "too_late", words: "Signed after the terms expired: refused" },
+  "proposal.withdrawn": { code: "withdrawn", words: "Closed by a person before anybody signed" },
 };
 
 // ---- Parsing what the records hold ------------------------------------------------------------------------------------
@@ -57,7 +58,7 @@ const text = (max: number) => z.string().max(max);
 // Each field on its own: one that does not parse is absent, and the others still count.
 const opt = <T extends z.ZodTypeAny>(t: T) => t.optional().catch(undefined);
 const ApprovalPayload = z.object({
-  approver: opt(text(200)), method: opt(text(40)), terms_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)),
+  by: opt(text(200)), as: opt(z.enum(["take_back", "no"])), approver: opt(text(200)), method: opt(text(40)), terms_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)),
   amount: opt(z.string().regex(/^\d{1,13}(\.\d{1,2})?$/)), currency: opt(z.string().regex(/^[A-Z]{3}$/)),
   policy_version: opt(z.union([z.number().int(), z.string().max(40)])), batch: opt(z.object({ id: text(80) })),
 });
@@ -149,7 +150,7 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
   const did: Did = person.mark === "paid" ? "marked_paid" : person.mark === "would_pay" ? "marked_would_pay" : person.mark === "rejected" ? "marked_rejected"
     : person.csvPaid ? "csv_paid"
       : inv.status === "paid" ? (events.has("proposal.approved") ? "paid_signed" : events.has("proposal.within_limit") ? "paid_alone" : "paid")
-        : events.has("proposal.rejected") || person.rejectedByPerson ? "rejected"
+        : events.has("proposal.rejected") || (person.rejectedByPerson && inv.status === "rejected") ? "rejected"
           : events.has("proposal.approved") ? "signed"
             : person.released ? "released"
               : inv.status === "waiting_cfo" ? "waiting_cfo"
@@ -372,8 +373,8 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
     const cur = money && CUR.test(money.currency) ? money.currency : null;
     const o = OUTCOME[a.event as ApprovalEvent] ?? { code: "other", words: a.event };
     return {
-      seq: a.seq, at: a.ts, event: a.event, outcome: o.code, outcome_words: o.words,
-      who: clean(p?.approver ?? (a.actor === "system" ? "Purser's code" : a.actor), 200), method: p?.method ? clean(p.method, 40) : null,
+      seq: a.seq, at: a.ts, event: a.event, outcome: o.code, outcome_words: p?.as === "no" ? "A person said no to it before anybody signed" : p?.as === "take_back" ? "Taken back before anybody signed" : o.words,
+      who: clean(p?.approver ?? p?.by ?? (a.actor === "system" ? "Purser's code" : a.actor), 200), method: p?.method ? clean(p.method, 40) : null,
       proposal_id: a.subject ? clean(a.subject, 120) : null, terms_sha256: p?.terms_sha256 ?? null, policy_version: typeof p?.policy_version === "string" ? clean(p.policy_version, 40) : p?.policy_version ?? null, batch: p?.batch ? clean(p.batch.id, 80) : null,
       currency: cur, amount_cents: cur ? money?.cents ?? null : null, amount: cur && money && money.cents !== null ? fromCents(money.cents) : null, amount_source: cur && money?.cents != null ? amountSource : null,
       invoice_id: inv ? clean(inv.id, 120) : null, invoice_no: inv ? clean(inv.invoice_no, 120) : null, vendor: inv ? clean(inv.vendor, 200) : null, row_hash: a.row_hash,

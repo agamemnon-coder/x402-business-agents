@@ -131,7 +131,7 @@ export async function fileAsk(sql: Sql, caller: Caller | null, id: string, now: 
     await f.beforePay([inv!.total]);
     // An AI's ask is outside (claims review, 22 Dec 2026): filed for the CFO's Face ID, never paid alone, whatever the
     // limit; the ask's id is recorded as who asked.
-    const out = await e.propose(terms.invoice_id as string, { channel: "ask", key_id: id });
+    const out = await e.propose(terms.invoice_id as string, { channel: "ask", key_id: id }, undefined, who.user ?? undefined);
     if (!out.ok) no("engine_refused", `the engine did not file it: ${out.reason}`);
     proposal = out.ok ? out.proposal : null;
   } else if (r.kind === "pause_agent") {

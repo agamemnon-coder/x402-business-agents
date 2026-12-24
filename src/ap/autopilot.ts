@@ -10,6 +10,7 @@
 // their own acts: a person verifies a new supplier's account, the CFO signs each payment with Face ID. A payment runs
 // without the CFO only through an AloneGate, and only within its limit; the CLI passes none, so every payment waits.
 
+import { billMark, TAKEN_BACK } from "../policy/saidNo.js";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
@@ -448,7 +449,8 @@ async function invoices(ctx: Ctx): Promise<number> {
         });
       }
     }
-    if (inv.status === "ready" && inv.doc_kind === "invoice" && ctx.deps.rail) {
+    // A bill a person took back is theirs to file again (24 Dec 2026, src/policy/saidNo.ts): never the autopilot's.
+    if (inv.status === "ready" && inv.doc_kind === "invoice" && ctx.deps.rail && billMark(db, inv.id)?.event !== TAKEN_BACK) {
       const rail = ctx.deps.rail;
       moved += await step(ctx, inv.id, "plan the payment", async () => {
         const out = await payApInvoice(db, rail, inv.id, ctx.now(), ctx.deps.inbox.reader, ctx.deps.taskToken ? { taskToken: ctx.deps.taskToken } : {});
