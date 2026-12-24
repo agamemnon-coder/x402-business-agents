@@ -173,16 +173,16 @@ export async function scanPdfText(lib: PdfLib, pdf: { numPages: number; getPage(
 
 /** What a PDF holds beside the text on its pages. */
 export interface PdfBeside {
-  /** Notes and links on a page, form fields, the descriptions of pictures, bookmarks, and the file's own details (its author, its title), a line each. */
+  /** Notes and links on a page, what a note, a stamp or a signature draws there, form fields, the descriptions of pictures, bookmarks, and the file's own details (its author, its title), a line each. */
   text: string;
-  /** What it holds that nobody read: another file inside it, a page with a picture or drawing and no text, or a part that did not open. */
+  /** What it holds that nobody read: another file inside it, a page with a picture or drawing and no text, or a part that did not open (a stamp or signature that draws no word counts as one). */
   unread: ("file" | "page" | "part")[];
 }
 
 /** What is written beside the text on the pages, and what stays unread. Self-contained, as scanPdfText; never throws. */
 export async function besidePdfText(lib: PdfLib, pdf: { numPages: number; getPage(n: number): Promise<unknown> }): Promise<PdfBeside> {
   interface Doc { isPureXfa?: boolean; getMetadata(): Promise<{ info?: unknown; metadata?: { getRaw?(): unknown } | null }>; getAttachments(): Promise<object | null>; getOutline(): Promise<unknown> }
-  interface Page { getAnnotations(o: { intent: string }): Promise<Record<string, unknown>[]>; getTextContent(): Promise<{ items: { str?: string }[] }>; getOperatorList(): Promise<{ fnArray: number[] }>; getStructTree(): Promise<unknown> }
+  interface Page { getAnnotations(o: { intent: string }): Promise<Record<string, unknown>[]>; getTextContent(): Promise<{ items: { str?: string }[] }>; getOperatorList(o?: { intent: string }): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getStructTree(): Promise<unknown> }
   const MAX = 200_000, doc = pdf as unknown as Doc, lines: string[] = [], unread = new Set<"file" | "page" | "part">();
   let size = 0;
   const add = (v: unknown): void => {
@@ -208,9 +208,28 @@ export async function besidePdfText(lib: PdfLib, pdf: { numPages: number; getPag
   for (let p = 1; p <= pdf.numPages; p++) {
     await part(async () => {
       const page = (await pdf.getPage(p)) as Page;
-      for (const a of await page.getAnnotations({ intent: "any" })) {
+      const marks = await page.getAnnotations({ intent: "any" });
+      for (const a of marks) {
         if (a.subtype === "FileAttachment" || a.subtype === "RichMedia" || a.subtype === "Movie" || a.subtype === "Sound" || a.subtype === "Screen") unread.add("file");
         for (const k of ["contentsObj", "titleObj", "richText", "fieldValue", "defaultFieldValue", "alternativeText", "url", "unsafeUrl", "textContent", "buttonValue", "options", "overlaidText"]) { const v = a[k]; if (typeof v === "string") add(v); else all(v, k === "richText" ? ["value", "str"] : null); }
+      }
+      // What a mark on the page draws itself: the library hands over the words of a form field or a free text, not those of
+      // a stamp or a signature, which stand on the page as any other text.
+      if (marks.some((a) => a.hasAppearance)) {
+        const ops = await page.getOperatorList({ intent: "any" });
+        let by: Record<string, unknown> | null = null, words: string[] = [], draws = false;
+        for (let i = 0; i < ops.fnArray.length; i++) {
+          const fn = ops.fnArray[i]!, x = ops.argsArray[i] ?? [];
+          if (fn === OPS.beginAnnotation) { by = marks.find((a) => a.id === x[0]) ?? {}; words = []; draws = false; }
+          else if (by && fn === OPS.showText) words.push((Array.isArray(x[0]) ? (x[0] as unknown[]) : []).map((g) => (typeof g === "number" ? (g < -200 ? " " : "") : typeof (g as { unicode?: unknown } | null)?.unicode === "string" ? (g as { unicode: string }).unicode : "")).join(""));
+          else if (by && DRAWS.has(fn)) draws = true;
+          else if (by && fn === OPS.endAnnotation) {
+            // Where one piece ends a word may end too, or not: both ways.
+            if (words.join("").trim()) { add(words.join(" ")); if (words.length > 1) add(words.join("")); }
+            else if (draws && (by.subtype === "Stamp" || by.fieldType === "Sig")) unread.add("part");
+            by = null;
+          }
+        }
       }
       all(await page.getStructTree(), ["alt"]);
       if (!(await page.getTextContent()).items.some((it) => it.str?.trim()) && (await page.getOperatorList()).fnArray.some((f) => DRAWS.has(f))) unread.add("page");

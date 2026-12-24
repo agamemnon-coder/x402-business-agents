@@ -1,13 +1,14 @@
 // The search over the books for one person (GDPR Art. 15; src/ap/personSearch.ts), on a ledger of its own: a document
 // that could not be read whole is named as such, an e-invoice is read in full, and a large company is searched in parts.
 import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
-import { carriesFile } from "../src/ap/pdfText.js";
+import { carriesFile, lettersUnknown } from "../src/ap/pdfText.js";
 import { purserOsPdfReader } from "../src/ap/pdfTextPurserOs.js";
 import { processPdfReader } from "../src/ap/pdfTextProcess.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
-import { invoicesNaming, personMatcher } from "../src/ap/personSearch.js";
+import { garbled, invoicesNaming, personMatcher } from "../src/ap/personSearch.js";
 import { TRANSCRIPTION_MAX } from "../src/ap/scan.js";
 import { receiveStructured } from "../src/ap/structured.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -58,6 +59,13 @@ describe("where it looks", () => {
     expect(await invoicesNaming(db, "Marieke Hofstra")).toMatchObject({ found_in: ["AP-0001", "AP-0002", "AP-0003", "AP-0004"], not_opened: [] });
   });
 
+  it("a file's name in every usual way of writing one", async () => {
+    const names = ["Factuur_Marieke_Hofstra.pdf", "factuur.marieke.hofstra.pdf", "factuur+marieke+hofstra.pdf", "factuur%20marieke%20hofstra.pdf", "2026-11-Marieke-Hofstra.pdf"];
+    for (const [i, filename] of names.entries()) add(`AP-000${i + 1}`, await pdfOf("Factuur"), { filename });
+    add("AP-0009", await pdfOf("Factuur"), { filename: "Factuur_Annemarieke_Hofstra.pdf" });
+    expect(await invoicesNaming(db, "Marieke Hofstra")).toMatchObject({ found_in: names.map((_, i) => `AP-000${i + 1}`), not_opened: [] });
+  });
+
   it("in parts: each says how far it came and where the next one starts, and together they are all of them", async () => {
     for (let n = 1; n <= 5; n++) add(`AP-000${n}`, await pdfOf(n % 2 ? "Vera Smit" : "niemand"));
     const parts = [];
@@ -89,6 +97,7 @@ describe("an e-invoice: every way its words can be written", () => {
       `<cbc:Note><![CDATA[<p>T.a.v. <b>Marieke</b>&nbsp;Hof<i>stra</i><br>marieke.hofstra&#64;bergtex.test</p>]]></cbc:Note>`,
       `<cbc:Note>&lt;p&gt;Marieke&lt;br/&gt;Hofstra, ${MAIL}&lt;/p&gt;</cbc:Note>`,
       `<!-- ${NAME}, ${MAIL} -->${NOTE}`,
+      `<!-- <![CDATA[${NAME}, ${MAIL}]]> -->${NOTE}`,
       `<cbc:Note languageID="${NAME} ${MAIL}">x</cbc:Note>`,
     ];
     notes.forEach((n, i) => add(`AP-000${i + 1}`, taken(n)));
@@ -118,7 +127,7 @@ describe("a PDF: every place words can be", () => {
     add("AP-0001", await render((d) => { page(d); d.file(xml, { name: "factur-x.xml" }); }));
     add("AP-0002", await render((d) => { page(d); (d as unknown as { fileAnnotation(...a: unknown[]): void }).fileAnnotation(72, 100, 20, 20, { src: xml, name: "bijlage.xml" }); }));
     // Tied to nothing the PDF library looks at, as a Factur-X writer may do (/AF).
-    const loose = await render((d) => { page(d); const f = d.ref({ Type: "EmbeddedFile" }); f.end(xml); const s = d.ref({ Type: "Filespec", F: "x.xml", EF: { F: f } }); s.end(); });
+    const loose = await render((d) => { page(d); const f = d.ref({ Type: "EmbeddedFile" }); f.end(xml); const s = d.ref({ Type: "Filespec", F: "x.xml", EF: { F: f } }); s.end(""); });
     add("AP-0003", loose);
     add("AP-0004", await render(page));
     expect(await search(NAME)).toEqual({ found: [], shut: ["AP-0001", "AP-0002", "AP-0003"] });
@@ -172,7 +181,106 @@ describe("a PDF: every place words can be", () => {
   }, 60_000);
 });
 
+// A font of the file's own: a letter is a number in it, and only a table (ToUnicode, or the letters' names) says which
+// letter. Here the page shows every word, and `font` says how much of that table the file gives.
+type Dict = Record<string, unknown>;
+const own = (d: PDFKit.PDFDocument, words: string, font: (ref: (data: Dict, body?: string) => unknown) => Dict, y = 300, from = 1): void => {
+  const ref = (data: Dict, body?: string) => { const r = d.ref(data); r.end(body); return r; };
+  const dict = font(ref), wide = dict.Subtype === "Type0", seen = [...new Set(words)];
+  const hex = [...words].map((c) => (seen.indexOf(c) + from).toString(16).padStart(wide ? 4 : 2, "0")).join("");
+  (d.page as unknown as { fonts: Dict }).fonts[`Own${y}`] = ref(dict);
+  d.addContent(`BT /Own${y} 12 Tf 1 0 0 -1 72 ${y} Tm <${hex}> Tj ET`);
+};
+const wide = (ref: (data: Dict, body?: string) => unknown, more: Dict = {}): Dict => ({ Type: "Font", Subtype: "Type0", BaseFont: "ABCDEF+Eigen", Encoding: "Identity-H", DescendantFonts: [ref({ Type: "Font", Subtype: "CIDFontType2", BaseFont: "ABCDEF+Eigen", CIDSystemInfo: { Registry: new String("Adobe"), Ordering: new String("Identity"), Supplement: 0 }, DW: 600, FontDescriptor: ref({ Type: "FontDescriptor", FontName: "ABCDEF+Eigen", Flags: 4 }) })], ...more });
+const small = (ref: (data: Dict, body?: string) => unknown, more: Dict = {}): Dict => ({ Type: "Font", Subtype: "TrueType", BaseFont: "ABCDEF+Eigen", FirstChar: 0, LastChar: 255, Widths: Array(256).fill(600), FontDescriptor: ref({ Type: "FontDescriptor", FontName: "ABCDEF+Eigen", Flags: 4 }), ...more });
+const table = (words: string, from = 1) => `/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <ffff> endcodespacerange ${[...new Set(words)].length} beginbfchar\n${[...new Set(words)].map((c, i) => `<${(i + from).toString(16).padStart(4, "0")}> <${c.charCodeAt(0).toString(16).padStart(4, "0")}>`).join("\n")}\nendbfchar endcmap end end`;
+
+describe("a PDF whose letters say nothing to a program", () => {
+  const page = (d: PDFKit.PDFDocument) => d.fontSize(12).fillColor("black").text(`Factuur 1 Totaal EUR 100,00 ${"voor geleverde uren ".repeat(30)}`, 72, 72);
+  const LINE = `T.a.v. ${NAME}`;
+
+  it("the whole page or one line in a font without a letter table: listed as not read whole, never as not found", async () => {
+    add("AP-0001", await render((d) => { own(d, `Factuur 1 ${LINE} Totaal EUR 100,00`, (r) => wide(r)); }));
+    add("AP-0002", await render((d) => { page(d); own(d, LINE, (r) => wide(r)); }));
+    // The same with a table: read, and so found, or rightly not found.
+    add("AP-0003", await render((d) => { page(d); own(d, LINE, (r) => wide(r, { ToUnicode: r({}, table(LINE)) })); }));
+    add("AP-0004", await render((d) => { page(d); own(d, "T.a.v. iemand", (r) => wide(r, { ToUnicode: r({}, table("T.a.v. iemand")) })); }));
+    expect(await search(NAME)).toEqual({ found: ["AP-0003"], shut: ["AP-0001", "AP-0002"] });
+  });
+
+  it("also when they come out as ordinary, wrong letters, or the table is there and empty, or names letters by a number", async () => {
+    // The first letter is number 65 here, so what is read is "ABCD...": it looks like words.
+    add("AP-0001", await render((d) => { page(d); own(d, LINE, (r) => wide(r), 300, 65); }));
+    add("AP-0002", await render((d) => { page(d); own(d, LINE, (r) => small(r), 300, 65); }));
+    add("AP-0003", await render((d) => { page(d); own(d, LINE, (r) => wide(r, { ToUnicode: r({}, "begincmap endcmap") }), 300, 65); }));
+    add("AP-0004", await render((d) => { page(d); own(d, LINE, (r) => small(r, { Encoding: r({ Type: "Encoding", Differences: [65, ...[...new Set(LINE)].map((_, i) => `g${i + 1}`)] }) }), 300, 65); }));
+    add("AP-0005", await render((d) => { page(d); own(d, LINE, (r) => wide(r, { ToUnicode: "Identity-H" }), 300, 65); }));
+    // Letters named as letters: read as they are.
+    const named: Record<string, string> = { ".": "period", " ": "space" };
+    add("AP-0006", await render((d) => { page(d); own(d, LINE, (r) => small(r, { Encoding: { Type: "Encoding", Differences: [65, ...[...new Set(LINE)].map((c) => named[c] ?? c)] } }), 300, 65); }));
+    add("AP-0007", await render((d) => { page(d); own(d, "iemand", (r) => small(r, { Encoding: "WinAnsiEncoding" }), 300, 65); }));
+    expect(await search(NAME)).toEqual({ found: ["AP-0006"], shut: ["AP-0001", "AP-0002", "AP-0003", "AP-0004", "AP-0005"] });
+  });
+
+  it("the font's own words may stand in a packed part of the file, as most programs write them", () => {
+    const pack = (font: string) => { const body = deflateSync(Buffer.from(`7 0 8 ${font.length + 1} ${font} << /FontFile2 9 0 R >>`)); return Buffer.concat([Buffer.from(`%PDF-1.5\n5 0 obj\n<< /Type /ObjStm /N 2 /First 10 /Filter /FlateDecode /Length ${body.length} >>\nstream\n`), body, Buffer.from("\nendstream\nendobj\n")]); };
+    expect(lettersUnknown(pack("<< /Type /Font /Subtype /TrueType /FontDescriptor 8 0 R >>"))).toBe(true);
+    expect(lettersUnknown(pack("<< /Type /Font /Subtype /TrueType /FontDescriptor 8 0 R /Encoding /WinAnsiEncoding >>"))).toBe(false);
+    expect(lettersUnknown(pack("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"))).toBe(false);
+    // A file made to keep the reader busy is read in no time.
+    const t0 = Date.now();
+    for (const t of ["(\\(", "\\(", "< ", "<<", "/A [", "(<", "<0"]) lettersUnknown(Buffer.from(`%PDF-1.5\n1 0 obj\n${t.repeat(300_000)}`));
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  });
+
+  it("one letter that is no letter inside a word is enough; a list's dot in a symbol font is not", () => {
+    for (const t of ["Hof\uFFFDstra", "\u0001\u0002\u0003", "x \uE001 \uE002", "Mar\u019Fn Smit"]) expect(garbled(`${"Totaal EUR 100,00 ".repeat(50)}\n${t}`), JSON.stringify(t)).toBe(true);
+    for (const t of ["\uF0B7 Uren\n\uF0B7 Reis", "Marieke\tHofstra\r\n", "S\u00F8ren \u0218tefan \u0141ukasz", "\uF0FC"]) expect(garbled(t), JSON.stringify(t)).toBe(false);
+  });
+});
+
+describe("words a stamp or a signature draws on the page", () => {
+  /** A mark on the page (an annotation) that shows its own drawing. */
+  const mark = (d: PDFKit.PDFDocument, o: Dict, drawing: string, rect = [72, 400, 372, 430]) => {
+    const f = d.ref({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }); f.end("");
+    const look = d.ref({ Type: "XObject", Subtype: "Form", BBox: [0, 0, 300, 30], Resources: { Font: { F1: f } } }); look.end(drawing);
+    const a = d.ref({ Type: "Annot", Rect: rect, F: 4, AP: { N: look }, ...o }); a.end("");
+    (d.page as unknown as { annotations: unknown[] }).annotations.push(a);
+  };
+  const page = (d: PDFKit.PDFDocument) => d.fontSize(12).fillColor("black").text("Factuur 1 Totaal EUR 100,00", 72, 72);
+  const says = (t: string) => `BT /F1 12 Tf 5 10 Td (${t}) Tj ET`, SIGN = { Subtype: "Widget", FT: "Sig", T: new String("Handtekening") };
+
+  it("are read, in one piece or in more; a stamp that only draws lines is not read whole", async () => {
+    add("AP-0001", await render((d) => { page(d); mark(d, { Subtype: "Stamp" }, says(`Akkoord ${NAME} 12-11-2026`)); }));
+    add("AP-0002", await render((d) => { page(d); mark(d, SIGN, says(`Ondertekend door ${NAME}`)); }));
+    add("AP-0003", await render((d) => { page(d); mark(d, { Subtype: "Square" }, `${says("Gezien Marieke")} BT /F1 12 Tf 90 10 Td [(Hof) -20 (stra)] TJ ET`); }));
+    add("AP-0004", await render((d) => { page(d); mark(d, { Subtype: "Stamp" }, says("Betaald")); }));
+    add("AP-0005", await render((d) => { page(d); mark(d, { Subtype: "Stamp" }, "0 0 m 100 20 l 200 5 l S"); }));
+    // Printed but not shown on a screen, and a signature that shows nothing: the first is read, the second is no gap.
+    add("AP-0006", await render((d) => { page(d); mark(d, { Subtype: "Stamp", F: 36 }, says(NAME)); }));
+    add("AP-0007", await render((d) => { page(d); mark(d, { ...SIGN, F: 132 }, "", [0, 0, 0, 0]); }));
+    expect(await search(NAME)).toEqual({ found: ["AP-0001", "AP-0002", "AP-0003", "AP-0006"], shut: ["AP-0005"] });
+  });
+});
+
 describe("how a name may stand on a page", () => {
+  it("with any sign for the apostrophe, or none, on the page and in the question alike", async () => {
+    const curly = "Jan van \u2019t Hof", straight = "Jan van 't Hof";
+    const xml = (t: string) => Buffer.from(`<?xml version="1.0"?><Invoice xmlns="urn:i"><Note>${t}</Note></Invoice>`);
+    add("AP-0001", await pdfOf(`Factuur\nT.a.v. ${curly}`)); add("AP-0002", await pdfOf(`Factuur\nT.a.v. ${straight}`));
+    add("AP-0003", xml(`T.a.v. ${curly}`)); add("AP-0004", xml(`T.a.v. ${straight}`)); add("AP-0005", xml("T.a.v. Jan van &amp;rsquo;t Hof"));
+    add("AP-0006", await pdfOf("Factuur\nT.a.v. Jan van Hof"));
+    const all = ["AP-0001", "AP-0002", "AP-0003", "AP-0004", "AP-0005"];
+    for (const q of [curly, straight, "'t Hof", "\u2018t Hof", "Jan van t Hof"]) expect(await search(q), q).toEqual({ found: all, shut: [] });
+    const signs = ["'", "\u2018", "\u2019", "\u201B", "\u02BC", "\u02B9", "\u2032", "`", "\u00B4", "\u02BB", "\uFF07"];
+    for (const a of signs) for (const b of signs) for (const n of ["Sean O'Brien", "D'Ax", "s.o'brien@x.example"]) expect(personMatcher(n.replace("'", a))!(`Contact: ${n.replace("'", b)}, tel.`), JSON.stringify([n, a, b])).toBe(true);
+    expect(personMatcher("O'Brien")!("Contact: Obrienne")).toBe(false);
+  });
+
+  it("with letters that carry a stroke or stand joined, written without them", () => {
+    for (const [a, b] of [["S\u00F8ren S\u00F8rensen", "Soren Sorensen"], ["\u0141ukasz W\u00F3jcik", "Lukasz Wojcik"], ["Jan Gro\u00DF", "Jan Gross"], ["Bj\u00E6rke", "Bjaerke"]] as const) { expect(personMatcher(b)!(a), a).toBe(true); expect(personMatcher(a)!(b), b).toBe(true); }
+  });
+
   it("spaced out, broken at a line's end, with marks nobody sees; and never as a part of another word", () => {
     const m = personMatcher(NAME)!, a = personMatcher(MAIL)!;
     for (const t of ["M a r i e k e  H o f s t r a", "Marieke Hof-\nstra", "Marieke\u2060 Hof\u00ADstra", "MARIEKE\u00A0HOFSTRA", "Marieke\nHofstra"]) expect(m(t), t).toBe(true);

@@ -40,9 +40,10 @@ export interface PdfTextOptions {
 
 const mb = (n: number) => `${Math.round((n / 1024 / 1024) * 10) / 10} MB`;
 
-/** Every stream's raw bytes ("stream" EOL ... "endstream"), with the filters its dictionary names (in order). */
-function streams(buf: Buffer): { data: Buffer; filters: string[] }[] {
-  const out: { data: Buffer; filters: string[] }[] = [];
+/** Every stream's raw bytes ("stream" EOL ... "endstream"), where they stand, its dictionary, and the filters that names (in order). */
+interface Stream { data: Buffer; from: number; to: number; dict: string; id: string; filters: string[] }
+function streams(buf: Buffer): Stream[] {
+  const out: Stream[] = [];
   let i = 0;
   while ((i = buf.indexOf("stream", i, "latin1")) !== -1) {
     if (i >= 3 && buf.toString("latin1", i - 3, i) === "end") { i += 6; continue; }
@@ -56,7 +57,8 @@ function streams(buf: Buffer): { data: Buffer; filters: string[] }[] {
     const from = Math.max(0, buf.lastIndexOf("obj", i, "latin1"));
     const dict = buf.toString("latin1", from, i);
     const f = /\/Filter\s*(\[[^\]]*\]|\/[A-Za-z0-9]+)/.exec(dict)?.[1] ?? "";
-    out.push({ data: buf.subarray(s, e), filters: [...f.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]!) });
+    const id = /(\d+)\s+\d+\s*$/.exec(buf.toString("latin1", Math.max(0, from - 24), from))?.[1] ?? "";
+    out.push({ data: buf.subarray(s, e), from: s, to: e, dict, id, filters: [...f.matchAll(/\/([A-Za-z0-9]+)/g)].map((m) => m[1]!) });
     i = e + 9;
   }
   return out;
@@ -152,6 +154,79 @@ export function carriesFile(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYT
     } catch { return null; }
   }
   return says(raw, LOCKED) ? null : false;
+}
+
+/** A dictionary of the PDF: its keys, each with what follows it (a name, a reference, a dictionary, a list). */
+interface PdfDict { [key: string]: (string | PdfDict)[] }
+/** Every dictionary written in this text, those inside others too, and by its number each object that is one, or a name. */
+function dicts(text: string, objects: Map<string, PdfDict | string>, packed: boolean): PdfDict[] {
+  const all: PdfDict[] = [], open: { dict: PdfDict; key: string; list: number }[] = [];
+  // A packed part starts with its objects' numbers and places; elsewhere each object says its own ("7 0 obj").
+  const head = packed ? /^[\d\s]*/.exec(text)![0] : "", nums = head.trim().split(/\s+/), starts = new Map<number, string>();
+  for (let i = 0; packed && i + 1 < nums.length; i += 2) starts.set(Number(nums[i + 1]), nums[i]!);
+  let id = "", before: string[] = [];
+  const put = (v: string | PdfDict): void => {
+    const top = open.at(-1);
+    if (top) { if (top.key) top.dict[top.key]!.push(v); } else if (id && !objects.has(id)) objects.set(id, v);
+  };
+  for (const m of text.slice(head.length).matchAll(/<<|>>|[[\]]|\/[^\s<>[\](){}/%]*|<[0-9A-Fa-f\s]*>?|\((?:\\[\s\S]|[^\\()])*\)?|[^\s<>[\](){}/%]+/g)) {
+    const t = m[0], at = starts.get(m.index);
+    if (at !== undefined) { id = at; open.length = 0; }
+    if (t === "obj") { id = before[0] ?? ""; open.length = 0; objects.delete(id); }
+    else if (t === "<<") { const dict: PdfDict = Object.create(null) as PdfDict; all.push(dict); put(dict); open.push({ dict, key: "", list: 0 }); }
+    else if (t === ">>") open.pop();
+    else if (t === "[" || t === "]") { const top = open.at(-1); if (top) top.list += t === "[" ? 1 : -1; }
+    else if (t[0] === "/") {
+      const name = t.replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))), top = open.at(-1);
+      // After a key comes its value, which may be a name too, or a list of them.
+      if (top && top.list <= 0 && (!top.key || top.dict[top.key]!.length)) { top.key = name; top.dict[name] = []; } else put(name);
+    } else if (open.length) put(t);
+    before = [before.at(-1) ?? "", t];
+  }
+  return all;
+}
+
+/**
+ * Whether a font in the PDF does not say which letters it shows, read from the file's own objects as carriesFile: no
+ * table from its numbers to letters (ToUnicode; an empty one is none), and nothing in its encoding that says it. The page
+ * looks right and the text comes out as signs without a meaning, or as ordinary letters that are the wrong ones, which
+ * nobody can tell from the text. A table that is there and says something untrue is not seen.
+ */
+export function lettersUnknown(bytes: Uint8Array, max: number = PDF_MAX_DECODED_BYTES): boolean {
+  const raw = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), objects = new Map<string, PdfDict | string>(), tables = new Set<string>(), fonts: PdfDict[] = [];
+  let left = max, from = 0, rest = "";
+  const opened = (st: Stream): string => {
+    let data = st.data;
+    for (const f of st.filters) { if (HEX.has(f)) data = fromHex(data); else if (A85.has(f)) data = fromA85(data); else break; }
+    if (looksZlib(data)) { data = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: Math.max(1, left) }); left -= data.length; }
+    return data.toString("latin1");
+  };
+  const packed: Stream[] = [];
+  try {
+    for (const st of streams(raw)) {
+      rest += raw.toString("latin1", from, st.from); from = st.to;
+      if (/\/ObjStm\b/.test(st.dict)) packed.push(st);
+      // Only a letter table has no other use for these words; a page's content is not looked at.
+      else if (st.id && !/\/(?:Subtype|Type|Length1)\b/.test(st.dict.replace(/\/Type\s*\/CMap\b/, "")) && /\bbegin(?:bf|cid)(?:char|range)\s*</.test(opened(st))) tables.add(st.id); else tables.delete(st.id);
+    }
+    fonts.push(...dicts(rest + raw.toString("latin1", from), objects, false));
+    for (const st of packed) fonts.push(...dicts(opened(st), objects, true));
+  } catch { return true; }
+  const plain = (v: (string | PdfDict)[] | undefined): string | PdfDict | undefined => (typeof v?.[0] === "string" && /^\d+$/.test(v[0]) ? objects.get(v[0]) : v?.[0]);
+  // A letter's name says which one it is ("a", "eacute", "uni00E9"); one with a number, or a variant of its own, does not.
+  const nameless = (n: string): boolean => n !== "/.notdef" && (/\./.test(n) || (/\d/.test(n) && !/^\/(?:uni[0-9A-F]{4}|u[0-9A-F]{4,6}|afii\d+)/.test(n)));
+  return fonts.some((f) => {
+    const kind = f["/Subtype"]?.[0];
+    if (kind !== "/Type0" && kind !== "/TrueType" && kind !== "/Type1" && kind !== "/MMType1" && kind !== "/Type3") return false;
+    // Signs, not letters: the dot before a line, a tick. No name is written in them.
+    if (/Symbol|Dingbats|Wingdings|Webdings/i.test(String(f["/BaseFont"]?.[0]))) return false;
+    if (typeof f["/ToUnicode"]?.[0] === "string" && tables.has(f["/ToUnicode"][0])) return false;
+    if (kind === "/Type0") return true;
+    const says = plain(f["/Encoding"]), named = typeof says === "object" ? says["/Differences"] ?? [] : [];
+    if (named.some((n) => typeof n === "string" && n[0] === "/" && nameless(n))) return true;
+    // Without an encoding: the standard fonts have one of their own; one with a description of its own keeps it to itself.
+    return !(typeof says === "string" || named.length || (typeof says === "object" && says["/BaseEncoding"])) && (kind === "/Type3" || f["/FontDescriptor"] !== undefined);
+  });
 }
 
 // The worker's code, as plain JavaScript (it runs outside any TypeScript loader): it imports unpdf by its file URL.

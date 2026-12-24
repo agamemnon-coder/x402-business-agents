@@ -2,14 +2,15 @@
 // looks in everything Purser can read of an invoice, and names each one it could not look into whole.
 //
 //   looked in      the words on the page (a PDF's text, also what a page hides), its notes, form fields and links, the
-//                  descriptions of its pictures and the file's own details (author, title); a scan's text as Purser read
-//                  it; every value of an e-invoice, read by the parser the intake uses, its comments too; what was read and
-//                  noted of it, the file's name, and the sender and subject of the e-mail it came in
+//                  words a stamp or signature draws on it, the descriptions of its pictures and the file's own
+//                  details (author, title); a scan's text as Purser read it; every value of an e-invoice, read by the
+//                  parser the intake uses, its comments too; what was read and noted of it, the file's name, and the
+//                  sender and subject of the e-mail it came in
 //   not looked in  the rest of that e-mail; words inside a picture (SEARCHED in src/lib/personSearch.ts says so with every
 //                  answer)
 //   not opened     whatever was not read whole and does not name the person in what was: a file that does not open or could
 //                  not be read in time, another file inside it, a page with a picture or drawing and no text, a scan without
-//                  a text or with one cut short, letters that are no known letters, a page that hides text (its
+//                  a text or with one cut short, a font that does not say which letters it shows, a page that hides text (its
 //                  pieces are looked at, not what they say together with the rest). Listed, never counted as "not found"
 //
 // Reads only. The invoices are searched in parts (SEARCH_DOCS), since reading a PDF takes time: `next` is where the next
@@ -20,7 +21,7 @@ import { PERSON_SEARCH_MIN } from "../lib/personSearch.js";
 import { withoutPrinted } from "../policy/printedContacts.js";
 import { readDoc } from "./docStore.js";
 import { looksLikeXml, PEPPOL_MAX_BYTES } from "./peppol.js";
-import { carriesFile, pdfText } from "./pdfText.js";
+import { carriesFile, lettersUnknown, pdfText } from "./pdfText.js";
 import { TRANSCRIPTION_MAX } from "./scan.js";
 import { parseXmlStrict, type XmlElement, type XmlLimits } from "./xmlStrict.js";
 
@@ -40,8 +41,12 @@ export interface PersonFound {
   next: string | null;
 }
 
-/** Letters without their accents, in lower case, with every run of spaces (and a line's end as JSON writes it) as one. */
-const plain = (s: string): string => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/(\\[nrt]|\s)+/g, " ").trim();
+/** Every sign used as an apostrophe: they look the same to a person. Before NFKD, which makes a space of the last one. */
+const APOSTROPHE = /[\u2018\u2019\u201B\u02B9\u02BB\u02BC\u2032\uFF07`\u00B4]/g;
+/** Letters that Unicode does not take apart into a letter and a mark. */
+const JOINED: Record<string, string> = { ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", æ: "ae", œ: "oe", ß: "ss" };
+/** Letters without their accents, in lower case, one apostrophe, and every run of spaces (and a line's end as JSON writes it) as one. */
+const plain = (s: string): string => s.replace(APOSTROPHE, "'").normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/[øłđðþæœß]/g, (c) => JOINED[c]!).replace(/(\\[nrt]|\s)+/g, " ").trim();
 const tight = (s: string): string => s.replace(/\\[nrt]/g, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
 /**
@@ -54,14 +59,14 @@ export function personMatcher(q: string): ((text: string) => boolean) | null {
   const want = plain(q);
   if (want.replace(/[^\p{L}\p{N}]/gu, "").length < PERSON_SEARCH_MIN) return null;
   // The letters beside it are looked at, so "jan@x.nl" is not found in "marjan@x.nl", nor "Jansen" in "Janseniers". A
-  // longer one is also found spaced out or broken off at a line's end ("M a r i e k e", "Hof- stra"), an address wrapped.
-  const mail = want.includes("@"), gap = want.replace(/ /g, "").length < 5 ? "" : mail ? " ?" : "[ \\p{Pd}]*";
-  const letters = [...(gap && !mail ? want.replace(/[ \p{Pd}]/gu, "") : want)].map((ch) => (ch === " " ? " " : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  // longer one is also found spaced out or broken off at a line's end ("M a r i e k e", "Hof- stra"), or without its apostrophe ("van t Hof"), an address wrapped.
+  const mail = want.includes("@"), gap = want.replace(/ /g, "").length < 5 ? "" : mail ? " ?" : "[ '\\p{Pd}]*";
+  const letters = [...(gap && !mail ? want.replace(/[ '\p{Pd}]/gu, "") : want)].map((ch) => (ch === " " ? " " : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   const whole = new RegExp(`(^|[^\\p{L}\\p{N}${mail ? "._%+-" : ""}])${letters.join(gap)}(?![\\p{L}\\p{N}])`, "u");
   return (text) => whole.test(plain(text));
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", shy: "", szlig: "ß" };
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", shy: "", szlig: "ß", lsquo: "\u2018", rsquo: "\u2019", oslash: "ø", aelig: "æ", oelig: "œ" };
 const MARK: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", caron: "\u030C", ring: "\u030A" };
 /** Text with its &references; as letters; `whole` is false when one of them is not known. */
 function decoded(s: string): { text: string; whole: boolean } {
@@ -106,14 +111,28 @@ function xmlWords(bytes: Buffer): { texts: string[]; whole: boolean } {
     e.children.forEach(walk);
   };
   walk(root);
-  for (const m of raw.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, " ").matchAll(/<!--([\s\S]*?)-->/g)) beside.push(m[1]!);
+  // Whichever opens first holds the other: "<!--" in a CDATA block is text, a CDATA block in a comment a part of it.
+  for (const m of raw.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--([\s\S]*?)-->/g)) if (m[1]) beside.push(m[1]);
   // The values apart from the attributes, so that a first and a last name in two elements stand next to each other.
   const each = readings([...words, ...beside].join("\n"));
   return { texts: each.texts, whole: whole && each.whole };
 }
 
-/** Letters the file gives no meaning to: a tenth of them or more, and the page reads as something else than it says. */
-const garbled = (s: string): boolean => (s.match(/[\uE000-\uF8FF\uFFFD]/g)?.length ?? 0) * 10 > s.replace(/\s+/g, "").length;
+const NO_LETTER = "(?![\\t\\n\\f\\r])[\\p{Cc}\\p{Co}\\uFFFD]";
+const NO_LETTER_IN_WORD = new RegExp(`${NO_LETTER}(?:[^\\S\\n]*${NO_LETTER}|\\p{L})|\\p{L}${NO_LETTER}`, "u");
+/**
+ * Whether signs without a meaning stand where a word may be: next to a letter or to each other, however few, since one
+ * line can be the name. One alone is a list's dot or a tick from a symbol font. Also the letters that a joined "ti" or
+ * "tt" comes out as when its number is taken for a letter (U+0180 and on; no name on an invoice here has them). Pure.
+ */
+export const garbled = (s: string): boolean => /[\u0180-\u01C3\u0220-\u0225]/.test(s) || NO_LETTER_IN_WORD.test(s);
+
+/** A file's name as it stands, and with the signs that stand for a space in one ("Factuur_Marieke_Hofstra.pdf") as a space. */
+const nameWays = (s: string): string[] => {
+  let whole = s;
+  try { whole = decodeURIComponent(s); } catch { /* a % that is only a % */ }
+  return [s, whole, whole.replace(/[_.+]/g, " ")];
+};
 
 interface Row { id: string; reading_json: string; findings_json: string; review_note: string | null; path: string | null; filename: string | null; meta_json: string | null }
 
@@ -122,7 +141,7 @@ async function namedIn(db: DB, r: Row, carries: (text: string) => boolean): Prom
   // Without the numbers and addresses set apart for the call-back check: they stand on the page itself.
   let mail: string[];
   try { mail = Object.values(JSON.parse(withoutPrinted(r.meta_json) || "{}") as Record<string, unknown>).map((v) => (typeof v === "string" ? v : JSON.stringify(v))); } catch { mail = [r.meta_json ?? ""]; }
-  if ([r.reading_json, r.findings_json, r.review_note ?? "", r.filename ?? "", ...mail].some(carries)) return "yes";
+  if ([r.reading_json, r.findings_json, r.review_note ?? "", ...nameWays(r.filename ?? ""), ...mail].some(carries)) return "yes";
   // A scan's text as Purser read it; kept encrypted and it does not open, or cut at its longest: not all of it is known.
   let scan: string | null = null, whole = true;
   try { scan = readTranscription(db, db.prepare("SELECT doc_sha256, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(r.id) as { doc_sha256: string; transcription: string | null } | undefined); } catch { whole = false; }
@@ -145,8 +164,8 @@ async function namedIn(db: DB, r: Row, carries: (text: string) => boolean): Prom
     // A page without text is a scan, known only by the text Purser read of it.
     const scanned = !text.trim();
     if (scanned && !scan?.trim()) return "unknown";
-    if (!beside || !about.whole || garbled(text) || beside.unread.some((u) => u !== "page" || !scanned)) return "unknown";
-    if (carriesFile(bytes) !== false) return "unknown";
+    if (!beside || !about.whole || garbled(text) || garbled(beside.text) || beside.unread.some((u) => u !== "page" || !scanned)) return "unknown";
+    if (carriesFile(bytes) !== false || lettersUnknown(bytes)) return "unknown";
   } catch { return "unknown"; }
   return whole ? "no" : "unknown";
 }
