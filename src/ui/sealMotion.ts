@@ -322,7 +322,7 @@ const PurserMotion = (() => {
   const guests = [], join = (g) => { guests.push(g); };
   const start = () => {
     if (typeof IntersectionObserver !== "function" || quiet()) return;
-    const by = (id) => (typeof PurserSeal === "object" ? document.getElementById(id) : null), note = by("h-paper"), pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio); judge.probe();
+    const by = (id) => document.getElementById(id), note = typeof PurserSeal === "object" ? by("h-paper") : null, pic = by("g-pic"), stop = by("h-note-stop"); ratio = Math.min(2, devicePixelRatio || 1); judge = frameJudge(ratio); judge.probe();
     // Another theme: the inks are reckoned again, before anything is drawn in them.
     const other = () => { inked = null; }; if (typeof MutationObserver === "function") new MutationObserver(other).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", other);
     const demo = document.getElementById("demo"), n = note && stop && paper(note, stop), joined = guests.map((g) => g({ add, end, context, program, drop, guard, follow, sizer, pointer, ratio: () => ratio })).filter(Boolean);

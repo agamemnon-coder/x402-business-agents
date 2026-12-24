@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { DESK, PAPER_HAND, PEN_STILL } from "../ui/paper.js";
 import { versioned } from "../ui/assetVersions.js";
+import { THREAD_CSS, threadDefs, threadHtml } from "../ui/thread.js";
 import { HELD_WORDS } from "./homeDemo.js";
 import { TRY_FULL_URL, esc } from "./ui.js";
 
@@ -59,8 +60,8 @@ export function paperHtml(lang: PaperLang = "en"): string {
   const C = PAPER_COPY[lang], big = paperEuros(PAPER_BIG, lang), last = PAPER_BILLS[PAPER_BILLS.length - 1]!, fill = (s: string) => s.replace("{big}", big);
   const words = { lang, big: PAPER_BIG, real: C.short, bills: PAPER_BILLS.map((b) => [b[lang], b.cents]), sign: C.sign, waits: C.waits, paid: C.paid, alone: C.alone, signed: C.signed, pause: C.pause, play: C.play, pays: C.pays, signs: C.signs, same: C.same, off: C.off, more: C.add, back: C.back };
   const slip = (i: number) => { const b = PAPER_BILLS[i]!; return `<div class="p-slip" data-paid="${esc(C.paid)}"><b>${esc(b[lang])}</b><em>${esc(C.alone)}</em><span>${paperEuros(b.cents, lang)}</span></div>`; };
-  return `<div class="demo pp" id="demo" data-rec="${PAPER_REC}" data-paper="${esc(JSON.stringify(words))}"><canvas id="p-desk" aria-hidden="true"></canvas>
-<div class="p-stage" id="p-stage"><p class="vh">${esc(fill(C.stage))}</p><div class="p-flat" id="p-flat" aria-hidden="true">${[2, 1, 4].map(slip).join("")}<div class="p-big" id="p-big"><b>${esc(last[lang])}</b><strong>${big}</strong><em>${esc(C.waits)}</em><i>${esc(C.sign)}</i></div></div><div class="p-pen" id="p-pen" aria-hidden="true"></div>
+  return `${threadDefs()}<div class="demo pp" id="demo" data-rec="${PAPER_REC}" data-paper="${esc(JSON.stringify(words))}"><canvas id="p-desk" aria-hidden="true"></canvas>
+<div class="p-stage" id="p-stage"><p class="vh">${esc(fill(C.stage))}</p><div class="p-flat" id="p-flat" aria-hidden="true">${[2, 1, 4].map(slip).join("")}<div class="p-big" id="p-big"><b>${esc(last[lang])}</b>${threadHtml("th-bill")}<strong>${big}</strong><em>${esc(C.waits)}</em><i><svg class="p-tick" viewBox="0 0 24 20" aria-hidden="true"><path pathLength="1" d="M2 11l7 7L22 2"/></svg><span id="p-line">${esc(C.sign)}</span></i></div></div><div class="p-pen" id="p-pen" aria-hidden="true"></div>
 <button type="button" class="p-sign" id="p-sign" aria-label="${esc(fill(C.label))}" hidden></button><button type="button" class="d-pause" id="d-pause" aria-label="${esc(C.pause)}" hidden></button><a class="btn primary p-real" id="p-real" href="${TRY_FULL_URL}" hidden>${esc(C.real)}</a></div></div>`;
 }
 /** The way into the full demo, among the first screen's buttons. */
@@ -86,9 +87,10 @@ export function centHtml(lang: PaperLang = "en"): string {
 const pen = (theme: "light" | "dark") => `--p-pen: url("/assets/${versioned(PEN_STILL[theme])}");`, R = (v: number) => `calc(var(--R) * ${Number(v.toFixed(4))})`;
 // Where the nib waits, seen by the desk's camera (src/ui/paper.ts see()), for the first paint.
 const NIB = { x: .0834, y: .409 };
-export const PAPER_CSS = `
-.pp { --p-ink: #0b1c2c; --p-teal: #007f78; ${pen("light")} }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pp { ${pen("dark")} } } :root[data-theme="dark"] .pp { ${pen("dark")} }
+export const PAPER_CSS = `${THREAD_CSS}.pp { --p-ink: #0b1c2c; --p-teal: #007f78; } .pp, .th-end { ${pen("light")} }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.pp, .th-end) { ${pen("dark")} } } :root[data-theme="dark"] :is(.pp, .th-end) { ${pen("dark")} }
+/* The end of the thread: the same pen, its nib where the lines have become one. */
+.th-end { --R: 270px; } .th-end i { position: absolute; left: calc(75% - ${R(PEN_STILL.x)}); top: calc(135px - ${R(PEN_STILL.y - .062)}); width: ${R(PEN_STILL.w)}; height: ${R(PEN_STILL.h)}; background: var(--p-pen) 0 0 / 100% 100% no-repeat; } @media (max-width: 820px) { .th-end { --R: 200px; } .th-end i { left: calc(50% - ${R(PEN_STILL.x)}); } .th-end svg { width: 66.67%; top: 85px; height: 100px; } }
 .hero .pp { width: auto; margin: 0; container-type: normal; position: static; justify-self: stretch; align-self: stretch; }
 .hero.hero .wrap { min-height: min(812px, 100vh - 88px); }
 #p-desk { position: absolute; left: 0; top: -88px; width: 100%; height: calc(100% + 88px); pointer-events: none; opacity: 0; } .pp[data-live="full"] #p-desk { opacity: 1; }
@@ -97,7 +99,9 @@ export const PAPER_CSS = `
 .p-flat { position: absolute; left: 50%; top: calc(50% - var(--up)); width: 0; height: 0; transform-style: preserve-3d; transform: perspective(${R(DESK.cam)}) rotateX(${DESK.tilt}deg) rotateZ(-${DESK.turn}deg); } .pp[data-live="full"] :is(.p-flat, .p-pen) { visibility: hidden; }
 .p-big, .p-slip { position: absolute; background: #fbfdfd; color: var(--p-ink); user-select: none; -webkit-user-select: none; }
 .p-big { left: ${R(-DESK.bigW / 2)}; top: ${R(-DESK.bigH / 2)}; width: ${R(DESK.bigW)}; height: ${R(DESK.bigH)}; padding: ${R(.11)}; box-shadow: 0 1px 0 #c3d0d4, -4px 26px 44px -8px rgb(9 40 52 / .32); }
-.p-big b { display: block; font-size: ${R(.094)}; font-weight: 640; line-height: 1.5; } .p-big strong { display: block; margin: ${R(.26)} 0 0 ${R(-.01)}; font-size: ${R(.245)}; font-stretch: 112%; font-weight: 720 !important; letter-spacing: -.045em; line-height: 1.15; white-space: nowrap; } .p-big em { display: block; font-style: normal; font-weight: 640; color: var(--p-teal); font-size: ${R(.07)}; }
+.p-big b { display: block; font-size: ${R(.094)}; font-weight: 640; line-height: 1.5; } .p-big .th-bill { position: absolute; left: 0; top: ${R(.256)}; height: ${R(.17)}; }
+.p-tick { display: none; width: ${R(.075)}; height: ${R(.062)}; margin-right: ${R(.03)}; overflow: visible; vertical-align: -.02em; fill: none; stroke: var(--p-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .p-tick path { stroke-dasharray: 1; } i:has(> .done) .p-tick { display: inline-block; } @media (prefers-reduced-motion: no-preference) { i:has(> .done) .p-tick path { animation: p-tick .45s .15s cubic-bezier(.5, 0, .3, 1) both; } } @keyframes p-tick { from { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } to { stroke-dashoffset: 0; } }
+.p-big strong { display: block; margin: ${R(.26)} 0 0 ${R(-.01)}; font-size: ${R(.245)}; font-stretch: 112%; font-weight: 720 !important; letter-spacing: -.045em; line-height: 1.15; white-space: nowrap; } .p-big em { display: block; font-style: normal; font-weight: 640; color: var(--p-teal); font-size: ${R(.07)}; }
 .p-big > i { position: absolute; left: 8%; right: 8%; bottom: ${R(.13)}; border-top: 2px solid var(--p-ink); padding-top: ${R(.02)}; font-style: normal; font-weight: 640; font-size: ${R(.061)}; line-height: 1.4; color: var(--p-teal); text-align: right; } .p-big .p-dry { position: absolute; left: 7%; bottom: ${R(.06)}; width: 86%; height: ${R(.64)}; }
 .p-slip { left: ${R(-1.13 - DESK.slipW / 2)}; top: ${R(.66 - DESK.slipH / 2)}; width: ${R(DESK.slipW)}; height: ${R(DESK.slipH)}; padding: ${R(.05)} ${R(.066)}; box-shadow: 0 1px 0 #c3d0d4, -2px 9px 16px -4px rgb(9 40 52 / .26); transform: translateZ(calc(var(--z, 1) * var(--R) * .014)) rotateZ(var(--t, -9deg)); }
 .p-slip:nth-child(1) { --t: -6deg; --z: 3; } .p-slip:nth-child(2) { --t: -11deg; --z: 2; } .p-slip:nth-child(3) { --t: -8deg; }
@@ -127,7 +131,12 @@ ${PAPER_MONTH.map((c, i) => `.p-bars i:nth-child(${i + 1}) { height: ${paperHeig
 .p-light[data-fits="0"] .over strong i { color: #c42f08; } .p-light[data-fits="0"] .under strong i { opacity: .22; } .p-sheet svg { position: absolute; left: 38px; bottom: 46px; width: 290px; overflow: visible; } .p-sheet path { fill: none; stroke: #0b1c2c; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
 :root[data-theme="dark"] .p-sheet { box-shadow: none; } :root[data-theme="dark"] .p-sheet.under { background: #dfe9ed; } @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-sheet { box-shadow: none; } :root:not([data-theme="light"]) .p-sheet.under { background: #dfe9ed; } }
 @media (prefers-reduced-motion: no-preference) { .p-sheet { transition: transform 1s cubic-bezier(.3, .8, .2, 1), background-color .5s; } }
-@media (max-width: 1180px) {
+/* Between a phone and a wide window: still side by side, the desk as large as its half. */
+@media (min-width: 821px) and (max-width: 1180px) {
+  .hero.hero .wrap { grid-template-columns: minmax(0, 43fr) minmax(0, 57fr); gap: 20px; min-height: 620px; } .hero.hero .hero-t { padding-top: 56px; } .hero.hero .hero-t h1 { font-size: 5.1vw; } .hero.hero .hero-t .l { font-size: 18px; margin: 24px 0 28px; max-width: 30vw; } .p-stage { min-height: 600px; --R: 226px; --up: 34px; left: 18px; }
+}
+@media (min-width: 821px) and (max-width: 999px) { .p-stage { --R: 186px; } .hero.hero .acts { flex-direction: column; align-items: flex-start; } .hero.hero .ww { white-space: nowrap; } }
+@media (max-width: 820px) {
   /* Named rows: the desk has its room before its part of the page has come in, so nothing moves while it loads. */
   .hero.hero .wrap { min-height: 0; grid-template-rows: auto 500px; } .hero.hero h1 { grid-row: 1; } .hero.hero .pp { grid-row: 2; } .hero.hero .acts { grid-row: 3; } .hero.hero .hero-t .l { grid-row: 4; } .hero.hero .ww { grid-row: 5; } .hero.hero .award { grid-row: 6; } .hero .pp { margin: 0; } .p-stage { height: 500px; min-height: 0; --R: 216px; --up: 30px; left: 0; } .hero.hero .hero-t .l { margin: 24px 0 0; } .hero.hero .hero-t h1 { max-width: none; }
 }
@@ -136,7 +145,7 @@ ${PAPER_MONTH.map((c, i) => `.p-bars i:nth-child(${i + 1}) { height: ${paperHeig
   .p-month { height: 300px; --mh: 300px; margin-top: 32px; } .p-bars { gap: .8%; } .p-lim { font-size: 16px; } .p-grip { height: 50px; font-size: 25px; padding: 0 16px 0 13px; gap: 9px; } .p-rows { margin-top: 32px; } .p-rows summary { font-size: 18px; min-height: 64px; }
   .home #h-cent, #h-cent { font-size: min(43px, 11.4vw); } .p-cent { grid-template-columns: minmax(0, 1fr); gap: 16px; } .p-say { font-size: 21px; margin: 18px 0 20px; min-height: 1.35em; } .p-light { height: 400px; } .p-sheet { zoom: .64; }
 }
-@media (max-width: 1180px) and (max-height: 760px) { .hero.hero .wrap { grid-template-rows: auto 350px; } .p-stage { height: 350px; --R: 138px; --up: 24px; } .hero.hero .hero-t h1 { font-size: min(38px, 9.6vw); } }
+@media (max-width: 820px) and (max-height: 760px) { .hero.hero .wrap { grid-template-rows: auto 350px; } .p-stage { height: 350px; --R: 138px; --up: 24px; } .hero.hero .hero-t h1 { font-size: min(38px, 9.6vw); } }
 `;
 
 /** What a page that is not Home needs round these parts (/nl): Home has the same rules in its own style (./home.ts HOME_CSS). */
@@ -144,6 +153,6 @@ export const PAPER_PAGE_CSS = `
 .hero { position: relative; overflow-x: clip; } .hero .wrap { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 40px; align-items: start; } .hero ~ section { position: relative; z-index: 2; }
 .hero-t { position: relative; z-index: 3; padding-top: 84px; } .hero-t h1 { font-size: min(72px, 5vw); line-height: .98; margin: 0; text-wrap: balance; } .hero-t .l { font-size: 21px; line-height: 1.45; color: var(--muted); margin: 30px 0 34px; max-width: 21em; } .hero .acts { display: flex; gap: 14px; flex-wrap: wrap; }
 .part { padding: 136px 0 0; } .part h2 { font-size: 68px; line-height: .96; max-width: 13em; margin: 0; }
-@media (max-width: 1180px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } .hero-t { display: contents; } .hero-t > * { position: relative; z-index: 3; } .hero-t h1 { order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); } .hero .demo { order: 2; } .hero-t .l { order: 4; font-size: 18px; } .hero .acts { order: 3; gap: 10px; } }
+@media (max-width: 820px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } .hero-t { display: contents; } .hero-t > * { position: relative; z-index: 3; } .hero-t h1 { order: 1; padding-top: 6px; font-size: min(54px, 11.6vw); } .hero .demo { order: 2; } .hero-t .l { order: 4; font-size: 18px; } .hero .acts { order: 3; gap: 10px; } }
 @media (max-width: 820px) { .part { padding-top: 76px; } .part h2 { font-size: 43px; } }
 `;

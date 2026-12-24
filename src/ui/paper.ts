@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 import { versioned } from "./assetVersions.js";
 import { FRAME_JUDGE_JS } from "./frameJudge.js";
+import { THREAD_INKS, THREAD_JS } from "./thread.js";
 import { PEN_JS, PEN_QUILL, PLATE_SHADERS } from "./plate.js";
 
 export const PAPER_FILE = "purser-paper.js";
@@ -142,7 +143,9 @@ const DESK_JS = String.raw`  const stage = $("p-stage"), hero = root.closest(".h
   const button = () => { const [a, b, c, d] = [[-1, strip.y1], [1, strip.y1], [1, strip.y0], [-1, strip.y0]].map(([s, y]) => { const p = see(s * strip.x / 2, y); return [p[0] - g.ox, p[1] - g.oy]; });
     const dx1 = b[0] - c[0], dx2 = d[0] - c[0], dx3 = a[0] - b[0] + c[0] - d[0], dy1 = b[1] - c[1], dy2 = d[1] - c[1], dy3 = a[1] - b[1] + c[1] - d[1], E = dx1 * dy2 - dx2 * dy1, G = (dx3 * dy2 - dx2 * dy3) / E, H = (dx1 * dy3 - dx3 * dy1) / E;
     btn.style.transform = "matrix3d(" + [(b[0] - a[0] + G * b[0]) / BW, (b[1] - a[1] + G * b[1]) / BW, 0, G / BW, (d[0] - a[0] + H * d[0]) / BH, (d[1] - a[1] + H * d[1]) / BH, 0, H / BH, 0, 0, 1, 0, a[0], a[1], 0, 1].join(",") + ")"; };
-  const REST = () => onDesk(BW * .46, BH * .5), state = sheet.querySelector("em"), HANDBOX = [BW * .12, BH * .12, BW * .62, BH * .60];
+  /** Where the pen waits while a signed bill goes: beside the words, and on a phone whole inside the screen. */
+  const aside = () => (small.matches ? [.34, .28] : [.4, -.1]);
+  const REST = () => onDesk(BW * .46, BH * .5), state = sheet.querySelector("em"), line = $("p-line"), HANDBOX = [BW * .12, BH * .12, BW * .62, BH * .60];
 
   /** The light drawing: the page's own sheets. Only transform and opacity move, so the browser moves them beside the page's script. */
   const light = () => {
@@ -154,25 +157,28 @@ const DESK_JS = String.raw`  const stage = $("p-stage"), hero = root.closest(".h
     const go = () => { if (!off && !timer) timer = setTimeout(top, 2300); }; depth(); const io = new IntersectionObserver((e) => { seen = e[e.length - 1].isIntersecting; if (seen) go(); }); io.observe(flat); document.addEventListener("visibilitychange", go); go();
     return { name: "light", go, move: (at) => pen(at, false), leave: () => pen(null),
       point: (x, y, first) => { d += (first ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1); p.setAttribute("d", d); pen(onDesk(x, y), true); }, up: () => pen(REST(), false), clear: () => { d = ""; p.setAttribute("d", ""); },
-      signed: () => { const end = () => { d = ""; p.setAttribute("d", ""); state.textContent = W.waits; pen(null); setTimeout(() => penEl.classList.remove("away"), 600); hands.again(); }; state.textContent = W.signed; penEl.classList.add("away"); pen([.56, -.12], false); if (stopped) return; // with less motion the signed sheet stays
-        const go2 = () => { svg.style.opacity = "0"; const ink = svg.cloneNode(true); ink.style.opacity = "1"; ink.classList.add("on"); sheet.append(ink); const a = fly(sheet, 1700, .3); a.onfinish = () => { ink.remove(); svg.style.opacity = ""; end(); a.cancel(); sheet.animate([{ transform: "translate3d(0," + 3.4 * g.R + "px," + .4 * g.R + "px) rotateZ(-14deg)" }, { transform: "none" }], { duration: 1300, easing: "cubic-bezier(.2,.8,.2,1)" }); }; }; setTimeout(go2, 750); },
-      end: () => { off = true; clearTimeout(timer); io.disconnect(); svg.remove(); penEl.classList.remove("away"); penEl.style.transform = ""; } };
+      signed: () => { const end = () => { d = ""; p.setAttribute("d", ""); state.textContent = W.waits; line.textContent = W.sign; line.classList.remove("done"); pen(null); setTimeout(() => penEl.classList.remove("away"), 600); hands.again(); }; state.textContent = W.paid; line.textContent = W.signed; line.classList.add("done"); penEl.classList.add("away"); pen(aside(), false); if (stopped) return; // with less motion the signed sheet stays
+        const go2 = () => { svg.style.opacity = "0"; const ink = svg.cloneNode(true); ink.style.opacity = "1"; ink.classList.add("on"); sheet.append(ink); const a = fly(sheet, 1700, .3); a.onfinish = () => { ink.remove(); svg.style.opacity = ""; end(); a.cancel(); sheet.animate([{ transform: "translate3d(0," + 3.4 * g.R + "px," + .4 * g.R + "px) rotateZ(-14deg)" }, { transform: "none" }], { duration: 1300, easing: "cubic-bezier(.2,.8,.2,1)" }); }; }; setTimeout(go2, 1150); },
+      end: () => { off = true; line.textContent = W.sign; line.classList.remove("done"); clearTimeout(timer); io.disconnect(); svg.remove(); penEl.classList.remove("away"); penEl.style.transform = ""; } };
   };`;
 
 /** The full drawing, in WebGL2. */
-const GL_JS = String.raw`  const full = (gl, lighten) => {
+const GL_JS = String.raw`  const threadY = THREADY, INKS = ["INK0", "INK1", "INK2", "INK3"];
+  const full = (gl, lighten) => {
     const SLIPS = [2, 1, 4, 8, 7, 3, 5, 6, 0], CELL = [640, 418];
     const sheetOf = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.fillStyle = "#0b1c2c"; f(x); return c; };
     const type = (x, size, weight, tight) => { x.font = weight + " " + size + "px \"Mona Sans\""; x.fontStretch = tight ? "semi-expanded" : "normal"; x.letterSpacing = tight ? -size * .045 + "px" : "0px"; };
     const texture = (src, unit, mip) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); if (mip) { gl.generateMipmap(gl.TEXTURE_2D); const e = gl.getExtension("EXT_texture_filter_anisotropic"); if (e) gl.texParameteri(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 8); } return t; };
     const slips = () => sheetOf(CELL[0] * 3, CELL[1] * 3, (x) => SLIPS.forEach((b, i) => { x.save(); x.translate(i % 3 * CELL[0], Math.floor(i / 3) * CELL[1]); type(x, 52, 640); x.fillText(W.bills[b][0], 48, 92); type(x, 44, 640); x.fillStyle = "#007f78"; x.fillText(W.alone, 48, 154); x.fillStyle = "#0b1c2c"; type(x, 104, 720, true); x.fillText(eur(W.bills[b][1]), 44, 360); x.restore(); }));
-    const bigBill = (words) => sheetOf(1156, 1530, (x) => { const m = 92; type(x, 80, 640); x.fillText(W.bills[W.bills.length - 1][0], m, 164); type(x, 208, 720, true); x.fillText(eur(W.big), m - 10, 560); type(x, 60, 640); x.fillStyle = "#007f78"; x.fillText(words, m, 660); x.fillStyle = "#0b1c2c"; x.fillRect(m, 1330, 1156 - 2 * m, 4); type(x, 52, 640); x.fillStyle = "#007f78"; x.textAlign = "right"; x.fillText(W.sign, 1156 - m, 1402); });
+    const bigBill = (words, foot) => sheetOf(1156, 1530, (x) => { const m = 92, wave = x.createLinearGradient(0, 0, 1156, 0); INKS.forEach((c, i) => wave.addColorStop(i / 3, c)); x.strokeStyle = wave; x.lineWidth = 1.7; for (let i = 0; i < 20; i++) { x.beginPath(); for (let j = 0; j <= 160; j++) x.lineTo(j / 160 * 1156, 290 + .9 * threadY(j / 160, i, 20)); x.stroke(); } type(x, 80, 640); x.fillText(W.bills[W.bills.length - 1][0], m, 164); type(x, 208, 720, true); x.fillText(eur(W.big), m - 10, 560); type(x, 60, 640); x.fillStyle = "#007f78"; x.fillText(words, m, 660); x.fillStyle = "#0b1c2c"; x.fillRect(m, 1330, 1156 - 2 * m, 4); type(x, 52, 640); x.fillStyle = "#007f78"; x.textAlign = "right"; x.fillText(foot, 1156 - m, 1402); });
     const stamp = (text) => { const c = document.createElement("canvas"); c.width = 512; c.height = 160; const x = c.getContext("2d"); type(x, 104, 720, true); x.fillStyle = "#007f78"; x.textAlign = "right"; x.fillText(text, 500, 112); return c; };
     const A = program(gl, SH.sheet), B = program(gl, SH.floor), pen = PenKit.Pen.make(gl, program, PenKit.sh, PenKit.quill), empty = gl.createVertexArray(), vao = gl.createVertexArray(); let count = 0;
     { const N = 28, v = [], ix = []; for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) v.push(x / N, y / N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = y * (N + 1) + x; ix.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } count = ix.length;
       gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); }
     const IW = 1024, IH = Math.round(IW * BIGH * INK / BIGW), inkCv = document.createElement("canvas"); inkCv.width = IW; inkCv.height = IH; const ink = inkCv.getContext("2d"); let wet = false; const toInk = ([x, y]) => [(x / BIGW + .5) * IW, (1 - (y + BIGH / 2) / (BIGH * INK)) * IH];
 
+    /** The tick beside "Signed", in the pen's own ink, as far as k. */
+    const tick = (k) => { ink.font = "640 52px \"Mona Sans\""; const at = 1064 - ink.measureText(W.signed).width - 84, p = [[at, 1386], [at + 20, 1408], [at + 60, 1360]].map(([x, y]) => [x / 1156 * IW, (y / 1530 - 1 + INK) / INK * IH]); ink.lineCap = ink.lineJoin = "round"; ink.strokeStyle = "#000"; ink.lineWidth = 8; ink.beginPath(); ink.moveTo(...p[0]); const a = Math.min(1, k / .35), b = Math.max(0, (k - .35) / .65); ink.lineTo(mix(p[0][0], p[1][0], a), mix(p[0][1], p[1][1], a)); if (b) ink.lineTo(mix(p[1][0], p[2][0], b), mix(p[1][1], p[2][1], b)); ink.stroke(); wet = true; };
     const pile = [], tip = { x: 0, y: 0, h: .2, tx: 0, ty: 0, down: 0, over: 0, vx: 0 }, FLY = 1.55, EVERY = 2.3, big = { t: 0, state: "wait", mark: 0 }, judge = frameJudge(Math.min(devicePixelRatio || 1, 2));
     let serial = 0, clock = -.6, last = null, dpr = judge.ratio(), live = false, tex = null, off = false, id = 0, before = 0, seen = true, gaps = [], sum = 0, late = 0;
     const rnd = (n) => { const v = Math.sin(n * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); }, add = () => { const n = serial++; pile.unshift({ cell: n % 9, dx: (rnd(n) - .5) * .07, dy: (rnd(n + .5) - .5) * .06, r: 9 * deg + (rnd(n + .2) - .5) * .13, z: 0, fly: -1, born: 0 }); };
@@ -190,12 +196,12 @@ const GL_JS = String.raw`  const full = (gl, lighten) => {
       if (!quiet) clock += dt; if (clock > EVERY && big.state !== "go") { clock = 0; const p = pile.findLast((q) => q.fly < 0); if (p) { p.fly = 0; add(); } }
       for (const p of pile) { if (p.fly >= 0) p.fly += dt / FLY; p.born = Math.min(1, p.born + dt * 1.4); } while (pile.length && pile[pile.length - 1].fly > 1) pile.pop();
       // the big one: signed, it goes the same way; a new one comes from below
-      if (big.state !== "wait") big.t += dt; if (big.state === "signed" && big.t > .75) { big.state = quiet ? "stay" : "go"; big.t = 0; } if (big.state === "stay" && !quiet) { big.state = "go"; big.t = 0; } if (big.state === "go" && big.t > 1.7) { big.state = "come"; big.t = 0; big.mark = 0; ink.clearRect(0, 0, IW, IH); wet = true; } if (big.state === "come" && big.t > 2.1) { big.state = "wait"; hands.again(); }
+      if (big.state !== "wait") big.t += dt; if (big.state === "signed") tick(quiet ? 1 : ss(.2, .65, big.t)); if (big.state === "signed" && big.t > 1.15) { big.state = quiet ? "stay" : "go"; big.t = 0; } if (big.state === "stay" && !quiet) { big.state = "go"; big.t = 0; } if (big.state === "go" && big.t > 1.7) { big.state = "come"; big.t = 0; big.mark = 0; ink.clearRect(0, 0, IW, IH); wet = true; } if (big.state === "come" && big.t > 2.1) { big.state = "wait"; hands.again(); }
       big.mark = big.state === "come" ? 0 : near(big.mark, big.state === "wait" ? 0 : 1, 18, dt);
       const list = []; pile.forEach((p, i) => { p.z = near(p.z || .014 * (i + 1), .014 * (i + 1), 10, dt); const o = pose({ x: (small.matches ? -.58 : -1.13) + p.dx, y: (small.matches ? -1.06 : -.66) + p.dy, z: p.z, r: p.r, w: D.slipW, h: D.slipH, cell: [p.cell % 3 / 3, Math.floor(p.cell / 3) / 3, 1 / 3, 1 / 3], tex: 1, k: ss(0, 1, p.born) }); if (p.fly >= 0) { leave(o, p.fly, .35); o.mark = ss(0, .13, p.fly); } list.push(o); });
       const b = pose({ x: 0, y: 0, z: .012, r: 0, w: BIGW, h: BIGH, bend: .05, dir: 40 * deg, inked: 1, mark: big.mark, tex: 2 }); if (big.state === "go") leave(b, clamp(big.t / 1.65, 0, 1), .2); if (big.state === "come") { const k = (1 - clamp((big.t - .5) / 1.35, 0, 1)) ** 3; b.y -= 3.6 * k; b.x -= .5 * k; b.z += .5 * k; b.r = .3 * k; b.bend = .05 + .5 * k; } list.push(b);
       // the pen follows the pointer; the ink follows the pen
-      const free = big.state === "wait"; if (!tip.over && !tip.down) { const r = REST(); tip.tx = r[0]; tip.ty = r[1]; } const rate = tip.down ? 60 : 14, ox = tip.x; tip.x = near(tip.x, free ? tip.tx : .7, free ? rate : 5, dt); tip.y = near(tip.y, free ? tip.ty : -.2, free ? rate : 5, dt); tip.h = near(tip.h, tip.down ? 0 : free ? P.h - .012 : .34, tip.down ? 40 : 9, dt); tip.vx = near(tip.vx, clamp((tip.x - ox) / Math.max(dt, .004), -3, 3), 8, dt);
+      const free = big.state === "wait"; if (!tip.over && !tip.down) { const r = REST(); tip.tx = r[0]; tip.ty = r[1]; } const rate = tip.down ? 60 : 14, ox = tip.x; tip.x = near(tip.x, free ? tip.tx : aside()[0], free ? rate : 5, dt); tip.y = near(tip.y, free ? tip.ty : aside()[1], free ? rate : 5, dt); tip.h = near(tip.h, tip.down ? 0 : free ? P.h - .012 : .34, tip.down ? 40 : 9, dt); tip.vx = near(tip.vx, clamp((tip.x - ox) / Math.max(dt, .004), -3, 3), 8, dt);
       gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const view = (Q) => { gl.useProgram(Q.p); gl.uniformMatrix3fv(Q.u("M"), false, M); gl.uniform4f(Q.u("V"), g.cx * dpr, ch - g.cy * dpr, g.R * dpr, CAM); gl.uniform2f(Q.u("res"), cw, ch); gl.uniform1f(Q.u("dark"), N); };
       gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); view(B); casters(B, list); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -210,7 +216,7 @@ const GL_JS = String.raw`  const full = (gl, lighten) => {
     const pace = (ms) => { gaps.push(ms); sum += ms; if (sum < PACE.look) return; const mid = gaps.sort((a, b) => a - b)[gaps.length >> 1], most = Math.max(PACE.late, Math.min(judge.screen() || 0, PACE.beat) * 1.35); late = mid > most ? late + 1 : 0; gaps = []; sum = 0; };
     const step = (at) => { id = 0; if (off) return; const ms = before ? at - before : 16; before = at; if (live && ms < 1000) { const word = judge.see(ms); if (word === "ratio") dpr = judge.ratio(); if (word === "stop") late = PACE.looks; pace(ms); if (late >= PACE.looks && big.state === "wait" && !hands.busy()) { lighten(); return; } } let more; try { more = frame(Math.min(ms, 50) / 1000); } catch { lighten(); return; } if (more && seen && !document.hidden) id = requestAnimationFrame(step); else before = 0; };
     const go = () => { if (!id && !off && seen && !document.hidden) id = requestAnimationFrame(step); }, io = new IntersectionObserver((e) => { seen = e[e.length - 1].isIntersecting; if (seen) go(); }); io.observe(cv); document.addEventListener("visibilitychange", go); themed(go); cv.addEventListener("webglcontextlost", () => { if (!off) lighten(); });
-    judge.probe(); Promise.all(["720 40px \"Mona Sans\"", "450 40px \"Mona Sans\""].map((f) => document.fonts.load(f))).then(() => requestAnimationFrame(() => { if (off) return; tex = { slips: texture(slips(), 0, true), big: texture(bigBill(W.waits), 1, true), ink: texture(inkCv, 2, false), paid: texture(stamp(W.paid), 3, true), signed: texture(bigBill(W.signed), 4, true) }; go(); }), lighten);
+    judge.probe(); Promise.all(["720 40px \"Mona Sans\"", "450 40px \"Mona Sans\""].map((f) => document.fonts.load(f))).then(() => requestAnimationFrame(() => { if (off) return; tex = { slips: texture(slips(), 0, true), big: texture(bigBill(W.waits, W.sign), 1, true), ink: texture(inkCv, 2, false), paid: texture(stamp(W.paid), 3, true), signed: texture(bigBill(W.paid, W.signed), 4, true) }; go(); }), lighten);
     return { name: "full", go, move: (p) => { tip.over = 1; if (!tip.down) { tip.tx = p[0]; tip.ty = p[1]; } go(); }, leave: () => { tip.over = 0; go(); },
       point: (x, y, first) => { const p = onDesk(x, y), q = toInk(p); tip.down = 1; tip.tx = p[0]; tip.ty = p[1]; if (first) { tip.x = p[0]; tip.y = p[1]; tip.h = 0; last = null; ink.lineCap = ink.lineJoin = "round"; ink.strokeStyle = "#000"; }
         if (last) { const d = Math.hypot(q[0] - last[0], q[1] - last[1]); q.w = mix(last.w || 7, clamp(11.5 - d * .16, 5, 11), .35); ink.lineWidth = q.w; ink.beginPath(); ink.moveTo(last[0], last[1]); ink.lineTo(q[0], q[1]); ink.stroke(); } last = q; wet = true; go(); },
@@ -240,7 +246,7 @@ ${KIT_JS}
 ${MONTH_JS}
 ${CENT_JS}
 ${DESK_JS}
-${GL_JS}
+${GL_JS.replace("THREADY", THREAD_JS).replace(/INK([0-3])/g, (_, i: string) => THREAD_INKS.light[Number(i) as 0]!)}
 ${START_JS}
 })();
 `;
