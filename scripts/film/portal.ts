@@ -9,6 +9,7 @@ import { chromium, type Page } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { testCloud } from "../../test/support/cloud.js";
+import { termsHash } from "../../src/lib/terms.js";
 import { makePasskey, onWelcome } from "../../test/browser/pilotEnter.js";
 
 const [out = "film-shots", form = "phone", lang = "en", ...only] = process.argv.slice(2), phone = form === "phone", nl = lang === "nl";
@@ -31,7 +32,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1440, height: 900 }, deviceScaleFactor: phone ? 4 : 3, isMobile: phone, hasTouch: phone, locale: nl ? "nl-NL" : "en-GB", colorScheme: "light", reducedMotion: "reduce" });
+const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1440, height: 900 }, deviceScaleFactor: phone ? 4 : 3, isMobile: phone, hasTouch: phone, locale: nl ? "nl-NL" : "en-GB", colorScheme: process.env.FILM_NIGHT ? "dark" : "light", reducedMotion: "reduce" });
 await ctx.route((u) => !u.toString().startsWith(ORIGIN), (r) => r.abort());
 // A passkey as an ordinary phone makes it (ES256), so that the second, post-quantum key is a key of its own.
 await ctx.addInitScript(() => { const make = navigator.credentials.create.bind(navigator.credentials); navigator.credentials.create = (o) => { if (o?.publicKey) o.publicKey.pubKeyCredParams = o.publicKey.pubKeyCredParams.filter((p) => p.alg === -7); return make(o); }; });
@@ -71,7 +72,7 @@ try {
   // The big one: it waits, and then it is signed.
   await go(`invoices/${big}`, "#pay .btn"); await page.click("#pay .btn"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await page.waitForTimeout(1200);
   // The pilot's second key: signed with Face ID and a post-quantum key together, so the seal has all its lines.
-  const on = page.getByText(nl ? "Zet hem aan" : "Turn it on").first(); if (await on.count()) { await on.click(); await page.getByRole("button", { name: nl ? "Post-kwantumbescherming toevoegen" : "Add post-quantum protection" }).first().click(); await page.waitForTimeout(3000); await go(`invoices/${big}`, "#pay .btn"); await page.waitForTimeout(1200); }
+  const on = page.getByText(nl ? "Zet hem aan" : "Turn it on").first(); if (!process.env.FILM_ONE_KEY && await on.count()) { await on.click(); await page.getByRole("button", { name: nl ? "Post-kwantumbescherming toevoegen" : "Add post-quantum protection" }).first().click(); await page.waitForTimeout(3000); await go(`invoices/${big}`, "#pay .btn"); await page.waitForTimeout(1200); }
   await photo("sign");
   await go("overview", "main .card, main h1"); await photo("home");
   await go(`invoices/${big}`, "#pay .btn"); await page.waitForTimeout(800); const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click(); const s = await signed, id = /proposals\/([^/]+)\/approve/.exec(s.url())![1]!, until = (await s.json() as { cooldown_until: string }).cooldown_until; await page.waitForTimeout(2500); await photo("signed");
@@ -83,6 +84,9 @@ try {
   await page.goto(`${ORIGIN}/#/overview`); await page.reload(); await go(`invoices/${big}`, "a.back"); await page.waitForTimeout(1200); await photo("done");
   // The payment's own fingerprint: the film's pen draws the seal of exactly this payment.
   places.sha = /"terms_sha256":"([0-9a-f]{64})"/.exec(JSON.stringify((await c.req("GET", `/v1/engine/proposals/${id}`, { key, headers: { origin: ORIGIN } })).json))?.[1] ?? null; console.log("seal", places.sha);
+  // And the fingerprint of the same terms with one cent more, by the repository's own function: what a changed amount would be.
+  const kept = (await c.env.engine!(t.id).terms(id))!.terms, more = JSON.parse(JSON.stringify(kept).replaceAll(/"1850\.00"/g, '"1850.01"').replaceAll(/"185000"/g, '"185001"')) as typeof kept;
+  if (termsHash(kept) !== places.sha || JSON.stringify(more) === JSON.stringify(kept)) throw new Error("the terms do not hash to the seal, or no amount was found"); places.terms = kept; places.asked = termsHash(more); console.log("one cent more", places.asked);
   // Its note, large: the page's own element, over the whole window for one picture.
   if (!phone) { await page.evaluate(() => { const n = document.querySelector<HTMLElement>(".purser-note")!; document.body.append(n); n.classList.add("film-note"); Object.assign(n.style, { position: "fixed", left: "0", top: "0", width: "1400px", maxWidth: "none", zIndex: "99999", margin: "0" }); }); await page.waitForTimeout(2500); await page.locator(".film-note").screenshot({ path: join(out, "desk-note.png") }); await page.reload(); await page.waitForTimeout(800); }
   await go("books", "main .card:visible"); await photo("books");

@@ -1,0 +1,71 @@
+// What lies on the desk, drawn flat and very large: the bills (five ways a bill is made, and till receipts), the words set
+// in the desk, and the lines of the seal of the captured payment. desk.py puts them in the light.
+// Run: npx tsx scripts/film/desk/paper.ts <captures dir> <out dir>
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { SEAL_RINGS_JS } from "../../../src/ui/seal.js";
+
+const [shots = "film-night", out = "film-tex"] = process.argv.slice(2); mkdirSync(out, { recursive: true });
+const mona = readFileSync("src/ui/mona-sans.woff2").toString("base64"), b = await chromium.launch();
+const CSS = `@font-face{font-family:Mona;src:url(data:font/woff2;base64,${mona});font-weight:200 900;font-stretch:75% 125%}*{box-sizing:border-box;margin:0}body{width:210mm;height:297mm;background:#fff;color:#14181c;padding:17mm 18mm;font:10.2pt/1.45 Carlito;position:relative;overflow:hidden}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:2.1mm 0;border-bottom:.25mm solid #b9bfc4;vertical-align:top}th{font-weight:700;font-size:8.6pt;border-bottom:.5mm solid #14181c}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.r{text-align:right}.g{color:#4b545c}.row{display:flex;justify-content:space-between;gap:8mm}.foot{position:absolute;left:18mm;right:18mm;bottom:12mm;font-size:7.6pt;color:#4b545c;display:flex;justify-content:space-between;border-top:.25mm solid #b9bfc4;padding-top:2.5mm}.stamp{position:absolute;border:.9mm solid;border-radius:1mm;padding:1.5mm 5mm;font:700 21pt Carlito;letter-spacing:.06em;transform:rotate(-9deg);opacity:.78}`;
+const W: Record<string, string[]> = { en: ["Invoice", "Date", "Due", "Description", "Amount", "Subtotal", "VAT", "Total due", "Pay to account ending", "Bill to", "Payment terms 14 days. Please state the invoice number."], nl: ["Factuur", "Datum", "Vervaldatum", "Omschrijving", "Bedrag", "Subtotaal", "Btw 21%", "Te betalen", "Rekening eindigend op", "Aan", "Betaling binnen 14 dagen onder vermelding van het factuurnummer."], de: ["Rechnung", "Datum", "Fällig am", "Beschreibung", "Betrag", "Zwischensumme", "USt. 19%", "Gesamtbetrag", "Konto endet auf", "An", "Zahlbar innerhalb von 14 Tagen ohne Abzug."], fr: ["Facture", "Date", "Échéance", "Désignation", "Montant", "Sous-total", "TVA 20%", "Total à payer", "Compte finissant par", "À", "Paiement à 14 jours à réception de la facture."] };
+interface Bill { l: string; no: string; d: string; due: string; rows: [string, string][]; sub: string; vat: string; total: string; acct: string; from?: string }
+const rows = (o: Bill) => `<table><tr><th>${W[o.l]![3]}</th><th>${W[o.l]![4]}</th></tr>${o.rows.map(([a, v]) => `<tr><td>${a}</td><td>${v}</td></tr>`).join("")}</table>`;
+const bars = (n: number) => { let x = 0, s = ""; for (let i = 0; i < 58; i++) { const w = 1 + (n * (i + 3) * 7919 % 4); if (i % 2 === 0) s += `<rect x="${x}" width="${w}" height="40"/>`; x += w; } return `<svg viewBox="0 0 ${x} 40" preserveAspectRatio="none" style="width:58mm;height:13mm">${s}</svg>`; };
+// Big, plain, modern: the supplier the film follows. The account's last four digits stand large at the foot of the sum.
+const hero = (o: Bill) => { const w = W[o.l]!; return `<style>${CSS}body{font-family:Mona;font-size:9.4pt;font-stretch:104%}.k{font-size:8pt;color:#4b545c}</style><div class="row" style="align-items:flex-start"><div style="font:760 34pt/1 Mona;letter-spacing:-.035em">${w[0]}</div><div class="r"><b style="font-size:12pt">${o.from}</b><br><span class="g">Germany</span></div></div>
+<div class="row" style="margin-top:20mm"><div><div class="k">${w[9]}</div><b>Your company</b></div><div><div class="k">No.</div><b>${o.no}</b></div><div><div class="k">${w[1]}</div><b>${o.d}</b></div><div><div class="k">${w[2]}</div><b>${o.due}</b></div></div><div style="margin-top:12mm">${rows(o)}</div><div class="row g" style="margin-top:4mm;font-size:8pt"><span>Order 4417, delivered 21 Dec 2026<br>1 roll, 150 cm wide, undyed</span><span class="r">VAT number DE123456789<br>Reverse charge, intra-EU supply</span></div>
+<div style="position:absolute;left:0;right:0;top:155mm;text-align:center"><div style="font-size:10.5pt;font-weight:600">${w[7]}</div><div style="font:780 38pt/1.15 Mona;letter-spacing:-.045em">${o.total}</div><div style="font-size:10.5pt;font-weight:600;margin-top:4.5mm">${w[8]}</div><div style="font:780 38pt/1.15 Mona;letter-spacing:-.02em"><span id="acct">${o.acct}</span></div></div><div class="foot"><span>${w[10]}</span><span>1 / 1</span></div>`; };
+const letter = (o: Bill, extra = "") => { const w = W[o.l]!; return `<style>${CSS}body{font-family:Caladea;font-size:10pt}</style><div class="row"><div style="width:15mm;height:15mm;background:#22394d"></div><div class="r g">${w[1]}: ${o.d}<br>${w[2]}: ${o.due}<br>No. ${o.no}</div></div><div style="margin-top:24mm;font:700 27pt Caladea">${w[0]}</div><p style="margin:5mm 0 13mm" class="g">${w[9]}: Your company</p>${rows(o)}<div style="margin:9mm 0 0 80mm"><div class="row"><span>${w[5]}</span><span>${o.sub}</span></div><div class="row"><span>${w[6]}</span><span>${o.vat}</span></div><div class="row" style="border-top:.6mm double;margin-top:3mm;padding-top:3mm;font-weight:700;font-size:15pt"><span>${w[7]}</span><span>${o.total}</span></div></div><p style="margin-top:18mm">${w[8]} <b>${o.acct}</b></p>${extra}<div class="foot"><span>${w[10]}</span><span>1</span></div>`; };
+const band = (o: Bill, col: string) => { const w = W[o.l]!; return `<style>${CSS}body{padding-top:0;font-family:Inter;font-size:9pt}</style><div style="margin:0 -18mm;background:${col};color:#fff;padding:15mm 18mm;display:flex;justify-content:space-between;align-items:flex-end"><span style="font:700 30pt/1 'Inter Display',Inter">${w[0]}</span><span>${o.no}</span></div><div class="row" style="margin:12mm 0 16mm"><div><b>${w[9]}</b><br>Your company</div><div><b>${w[1]}</b><br>${o.d}</div><div><b>${w[2]}</b><br>${o.due}</div></div>${rows(o)}<div class="row" style="margin-top:12mm;background:#e9eef0;padding:7mm"><b style="font-size:13pt">${w[7]}</b><b style="font-size:23pt">${o.total}</b></div><p style="margin-top:12mm">${w[8]} <b>${o.acct}</b></p><div style="position:absolute;bottom:26mm;left:18mm">${bars(7)}</div><div class="foot"><span>${w[10]}</span><span>1/1</span></div>`; };
+const matrix = (o: Bill) => { const w = W[o.l]!, pad = (a: string, v: string) => a + ".".repeat(Math.max(3, 56 - a.length - v.length)) + v; return `<style>${CSS}body{font:700 11.2pt/1.62 FreeMono;white-space:pre;color:#2a2f45}i{position:absolute;top:0;bottom:0;width:8mm;background:radial-gradient(circle 1.9mm at 4mm 6.35mm,#b8bec2 96%,transparent) 0 0/8mm 12.7mm}</style><i style="left:0"></i><i style="right:0"></i>${w[0]!.toUpperCase()}   ${o.no}
+${w[1]}: ${o.d}      ${w[2]}: ${o.due}
+
+
+YOUR COMPANY
+
+
+${"-".repeat(56)}
+${o.rows.map(([a, v]) => pad(a, v)).join("\n")}
+${"-".repeat(56)}
+${pad(w[5]!, o.sub)}
+${pad(w[6]!, o.vat)}
+${"=".repeat(56)}
+<b>${pad(w[7]!.toUpperCase(), o.total)}</b>
+
+
+${w[8]} ${o.acct}`; };
+const till = (rows_: [string, string][], total: string, n: number) => `<style>${CSS}body{width:80mm;height:170mm;padding:7mm 6mm;font:9.6pt/1.5 'DejaVu Sans Mono';color:#30363b}b{font-size:15pt}</style><p style="text-align:center;margin-bottom:5mm">RECEIPT<br>24.11.26  17:42</p>${rows_.map(([a, v]) => `<div class="row"><span>${a}</span><span>${v}</span></div>`).join("")}<div class="row" style="border-top:.4mm dashed;margin-top:4mm;padding-top:3mm"><b>TOTAL</b><b>${total}</b></div><p style="margin:5mm 0">Card  **** 7206<br>Thank you</p>${bars(n)}`;
+const big: Bill = { l: "en", from: "Bergtex Textil GmbH", no: "BTX-2026-21", d: "24 Dec 2026", due: "7 Jan 2027", rows: [["Cotton twill, 100 m", "€1,850.00"]], sub: "€1,850.00", vat: "€0.00", total: "€1,850.00", acct: "3000" };
+const trick: Bill = { ...big, no: "BTX-2026-22", rows: [["Cotton twill, 130 m", "€2,380.00"]], sub: "€2,380.00", total: "€2,380.00", acct: "4931" };
+const stamp = (t: string, c: string, at: string) => `<div class="stamp" style="color:${c};${at}">${t}</div>`;
+const DOCS: [string, string, number, number, number][] = [
+  ["big", hero(big), 210, 297, 10], ["trick", hero(trick), 210, 297, 8],
+  ["b0", letter({ l: "nl", no: "0412", d: "2 dec 2026", due: "16 dec 2026", rows: [["Linnen, 10 m", "€ 74,38"], ["Verzending", "€ 24,79"]], sub: "€ 99,17", vat: "€ 20,83", total: "€ 120,00", acct: "7206" }), 210, 297, 4],
+  ["b1", band({ l: "de", no: "R-7731", d: "28.11.2026", due: "12.12.2026", rows: [["Nähgarn, 40 Spulen", "178,00 €"], ["Etiketten, 500 Stück", "142,00 €"], ["Versand", "26,67 €"]], sub: "346,67 €", vat: "65,87 €", total: "412,54 €", acct: "1158" }, "#16324a"), 210, 297, 4],
+  ["b2", matrix({ l: "en", no: "20931", d: "14 Nov 2026", due: "28 Nov 2026", rows: [["Stock report November", "200.00"]], sub: "200.00", vat: "40.00", total: "240.00", acct: "8463" }) + stamp("2nd notice", "#a3243b", "left:92mm;top:172mm"), 210, 297, 4],
+  ["b3", letter({ l: "fr", no: "F-1093", d: "1 déc. 2026", due: "15 déc. 2026", rows: [["Emballage, 60 cartons", "420,00 €"], ["Rubans, 20 rouleaux", "188,43 €"]], sub: "608,43 €", vat: "121,69 €", total: "730,12 €", acct: "9312" }), 210, 297, 4],
+  ["b4", band({ l: "nl", no: "61-B", d: "3 dec 2026", due: "17 dec 2026", rows: [["Onderhoud snijtafel", "€ 187,69"]], sub: "€ 187,69", vat: "€ 39,41", total: "€ 227,10", acct: "5520" }, "#30363b"), 210, 297, 4],
+  ["b5", matrix({ l: "de", no: "88120", d: "05.12.2026", due: "19.12.2026", rows: [["Kartons 40x30, 200 Stueck", "223,16"]], sub: "223,16", vat: "42,40", total: "265,56", acct: "1988" }), 210, 297, 4],
+  ["b6", letter({ l: "en", no: "5520", d: "9 Dec 2026", due: "23 Dec 2026", rows: [["Boxes, 200", "€400.00"]], sub: "€400.00", vat: "€84.00", total: "€484.00", acct: "2087" }, stamp("REMINDER", "#a3243b", "left:20mm;top:36mm")), 210, 297, 4],
+  ["r0", till([["Needles", "6.40"], ["Tape 3x", "11.85"], ["Coffee", "3.20"]], "€21.45", 5), 80, 170, 5], ["r1", till([["Parking 2h", "7.00"]], "€7.00", 11), 80, 170, 5], ["r2", till([["Diesel 41.2 l", "68.80"], ["Water", "1.95"]], "€70.75", 17), 80, 170, 5],
+];
+const MM = 96 / 25.4;
+for (const [name, html, w, h, q] of DOCS) { // pictures of one large bill are taken in strips: no browser draws one so large at once
+  const p = await b.newPage({ viewport: { width: Math.round(w * MM), height: Math.round(h * MM) }, deviceScaleFactor: q }); await p.setContent(`<!doctype html><meta charset="utf-8">${html}`); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(150);
+  await p.screenshot({ path: join(out, `${name}.png`) }); if (name === "trick") writeFileSync(join(out, "trick.json"), JSON.stringify(await p.evaluate(() => { const r = document.querySelector("#acct")!.getBoundingClientRect(); return [r.left / innerWidth, r.top / innerHeight, r.right / innerWidth, r.bottom / innerHeight]; }))); await p.close(); console.log(name);
+}
+// The words of the end, white on black: desk.py sets them into the wood as metal. Red: metal; green: the address; blue: test money.
+const MARK = `<svg viewBox="0 0 30 30" style="width:118px;height:118px;flex:none"><rect width="30" height="30" rx="9" fill="#f00"/><g transform="translate(7 7) scale(.6666667)" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g></svg>`;
+const end = await b.newPage({ viewport: { width: 2000, height: 1100 }, deviceScaleFactor: 3 });
+await end.setContent(`<!doctype html><style>@font-face{font-family:Mona;src:url(data:font/woff2;base64,${mona});font-weight:200 900;font-stretch:75% 125%}*{margin:0}body{background:#000;color:#f00;font-family:Mona;font-stretch:108%;padding:24px 0;text-align:center}</style><div style="display:flex;align-items:center;justify-content:center;gap:36px;font-size:104px;font-weight:740;letter-spacing:-.03em">${MARK}Purser</div><p style="font-size:172px;line-height:1.04;font-weight:740;letter-spacing:-.045em;margin-top:70px">AI pays your invoices.<br>Your Face ID signs<br>the big ones.</p><p style="margin-top:64px;display:flex;align-items:baseline;justify-content:center;gap:70px"><span style="color:#0f0;font-size:104px;font-weight:700;letter-spacing:-.03em">purseragent.com</span></p><p style="color:#00f;font-size:50px;font-weight:600;margin-top:22px">Pilot with test money</p>`); await end.evaluate(() => document.fonts.ready); await end.waitForTimeout(200); await end.screenshot({ path: join(out, "end.png") });
+// What the red light throws on the wrong bill: a bar over the account it asks for, and under it the account on file.
+await end.setViewportSize({ width: 1000, height: 1000 }); await end.setContent(`<!doctype html><style>@font-face{font-family:Mona;src:url(data:font/woff2;base64,${mona});font-weight:200 900;font-stretch:75% 125%}*{margin:0}body{background:#000;color:#fff;font-family:Mona;text-align:center}</style><div style="position:absolute;left:230px;width:540px;top:366px;height:236px;background:#fff"></div><div style="position:absolute;left:0;right:0;top:626px;font-size:104px;font-weight:740;letter-spacing:-.03em">On file: 3000</div>`); await end.evaluate(() => document.fonts.ready); await end.waitForTimeout(200); await end.screenshot({ path: join(out, "beam.png") });
+for (const n of ["phone-home", "phone-sign", "phone-signed"]) copyFileSync(join(shots, `${n}.png`), join(out, `${n}.png`));
+// The seal: every line of every ring, by the site's own formula, for the captured payment's fingerprint.
+const { sha } = JSON.parse(readFileSync(join(shots, "phone.json"), "utf8")) as { sha: string };
+const lines = await end.evaluate(`(() => { const TAU = Math.PI * 2; ${SEAL_RINGS_JS}
+ return rings(bytes(${JSON.stringify(sha)}), "ab").map((g) => { const line = tracer(g, 720); return { ...g, first: Array.from(line(1), (v) => +v.toFixed(5)) }; }); })()`);
+writeFileSync(join(out, "seal.json"), JSON.stringify(lines)) /* the rings' numbers, and one line to check desk.py against */; await b.close(); console.log("seal", sha.slice(0, 12)); process.exit(0);

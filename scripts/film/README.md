@@ -44,3 +44,18 @@ npx tsx scripts/film/render.ts cuts shots x > cuts.json && python3 scripts/film/
 A new look of a screen: run `portal.ts` with that screen's name, look at the still, render only the parts it is in
 (delete those `p….mkv` files and run `render.ts video` again). The places where a card stands up from its page are
 fractions of the window in `scenes.js`. Keep the output outside the repository.
+
+## The second look: one night, one table (`desk/`)
+
+The same story in a real renderer: Blender's Cycles on the processor, with real light, paper and metal. `paper.ts` draws
+the bills, the words of the end and the picture in the red light in a browser, with the site's own font; `desk.py` holds
+the materials, the lamp, the window, the phone, the pen and the seal (its lines are checked against the site's own
+formula); `shots.py` holds the shots `open`, `macro`, `refused`, `phone`, `sign`, `end` and the moving one, `lift`.
+
+```sh
+python3.13 -m venv venv && venv/bin/pip install bpy numpy scipy pillow fonttools brotli
+FILM_NIGHT=1 FILM_ONE_KEY=1 npx tsx scripts/film/portal.ts night phone
+npx tsx scripts/film/desk/paper.ts night tex
+venv/bin/python scripts/film/desk/desk.py tex open open.png --size 1920x1080 --samples 128
+venv/bin/python scripts/film/desk/desk.py tex lift frames --size 1280x720 --samples 16 --frames 15:120:1 --fps 30   # run it again to go on
+```
