@@ -100,6 +100,9 @@ await Promise.all([1440, 390].map(async (w) => {
   const { p, errors, close } = await open(w, "light"), at = `suppliers, ${w}`, rows = () => p.locator(".fr-table tbody tr").count();
   await p.goto(`${ORIGIN}/#/suppliers`); await p.reload(); await p.waitForSelector(".fr-table .fr-seal");
   const all = await rows(), tab = async () => p.evaluate(() => document.querySelector('.fr-tabs [aria-pressed="true"]')?.textContent ?? "");
+  // On a phone the table is a list without heads: nothing the keyboard can reach may be out of sight.
+  const hidden = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("#view :is(a[href], button, input, summary)")].filter((e) => { if (!e.getClientRects().length || getComputedStyle(e).visibility === "hidden") return false; const r = e.getBoundingClientRect(); for (let n = e.parentElement; n && n.id !== "view"; n = n.parentElement) { const b = n.getBoundingClientRect(), s = getComputedStyle(n); if (s.clipPath !== "none" || (s.overflow === "hidden" && (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom))) return true; } return r.width < 2 || r.height < 2; }).map((e) => e.textContent));
+  ok(hidden.length === 0, `${at}: nothing out of sight takes the focus (${hidden.join(", ")})`);
   await p.focus(".fr-find input"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
   ok(/^Held/.test(await tab()) && (await tab()).endsWith(String(await rows())) && (await rows()) > 0, `${at}: Tab and Enter choose Held (${await rows()} of ${all})`);
   ok(await p.evaluate(() => { const e = document.activeElement as HTMLElement, o = getComputedStyle(e); return e.matches(".fr-tabs button") && (o.outlineStyle !== "none" || o.boxShadow !== "none"); }), `${at}: the focus stays there, and is seen`);

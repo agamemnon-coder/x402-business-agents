@@ -31,6 +31,13 @@ describe("each step says what its own record says", () => {
     expect(steps(inv("rejected", { proposal_id: "P-1" }))).toBe("done done refused next next next");
     expect(api.of(inv("rejected", { proposal_id: "P-1" }), null).sha, "nobody signed: no pattern to break").toBeNull();
   });
+  it("a person's no, and a request taken back: neither is a signature, and a hold that stands is still a hold", () => {
+    const w = (as: string) => ({ as, by: "Ann", at: "2026-12-05T10:00:00Z", proposal_id: "P-1", closed: as === "no" });
+    expect(steps(inv("rejected"), null, { withdrawn: w("no") }), "the checks had passed: the no was at the signature").toBe("done done refused next next next");
+    expect(steps(inv("ready", { withdrawn: w("take_back") }))).toBe("done done next next next next");
+    expect(steps(inv("needs_review"), null, { withdrawn: w("take_back") })).toBe("done held next next next next");
+    expect(steps(inv("paid"), moved(), { withdrawn: w("take_back") }), "paid since").toBe("done done done done done done");
+  });
   it("paid, booked and proved, each from the register", () => {
     expect(steps(inv("paid"), moved())).toBe("done done done done done done");
     expect(steps(inv("paid"), moved({ booking: { entry_ids: [], booked: null } }))).toBe("done done done done next done");
@@ -138,6 +145,19 @@ describe("an invoice's own thread", () => {
     expect(await on(inv("paid"), { row: moved(), step: "booked" }), "its address").toBe("booked");
     expect(await on(inv("paid"), { row: moved(), step: "nonsense" }), "an address with no such step").toBe("proof");
   });
+  it("says who said no or took the request back, and when; a name is text", async () => {
+    const by = "Ann <b>de Wit</b>", w = (as: string) => ({ as, by, at: "2026-12-05T10:00:00Z", proposal_id: "P-1", closed: as === "no" });
+    const said = async (status: string, as: string, lang: "en" | "nl" = "en", by2 = by) => { const c = await card(inv(status, { withdrawn: { ...w(as), by: by2 } }), { lang }); return { ...c, text: c.panel.textContent.replace(/\u00a0/g, " "), on: c.tabs.find((b) => b.getAttribute("aria-selected") === "true")! }; };
+    const no = await said("rejected", "no"), back = await said("ready", "take_back");
+    expect(no.text).toMatch(/^Ann <b>de Wit<\/b> said no on 5 Dec 2026.*10:00.*Nothing was paid\.$/);
+    expect(back.text).toMatch(/^Ann <b>de Wit<\/b> took the request back on 5 Dec 2026.*10:00.*Nobody is asked to sign it now\.$/);
+    expect(all(back.panel, "b")).toHaveLength(0);
+    expect([back.on.dataset.step, back.on.textContent], "it opens there, and says so in a word").toEqual(["signed", "ApprovalTaken back"]);
+    expect(back.el.textContent).not.toMatch(/Nobody has been asked to sign yet/);
+    expect((await said("rejected", "no", "nl")).text).toMatch(/zei nee op 5 dec 2026.*Er is niets betaald\.$/);
+    expect((await said("ready", "take_back", "nl")).text).toMatch(/nam het verzoek terug op 5 dec 2026.*Nu is niemand gevraagd om te tekenen\.$/);
+    expect((await said("ready", "take_back", "en", "")).text, "no name on record").toMatch(/^A person took the request back/);
+  });
   it("is one tab stop of six tabs for one named panel", async () => {
     const { tabs, panel } = await card(inv("waiting_cfo"));
     expect([tabs.length, tabs.filter((b) => b.tabIndex === 0).length, new Set(tabs.map((b) => b.getAttribute("aria-controls"))).size]).toEqual([6, 1, 1]);
@@ -228,6 +248,19 @@ describe("the invoice's page says a thing once, and loses none", () => {
     const wait = box("signed", "Exactly 10 to Bergtex.", true), held = box("checked", "It is above your limit. Nothing is paid while it is held.", false);
     expect([wait.textContent, wait.classList.contains("tc-in")]).toEqual([" It is above your limit.", true]);
     expect(held.textContent).toBe("5 Dec, 10:00Purser held it");
+  });
+  it("what a person said of the request is told once in its step: a sentence of its own, not a row beside it", () => {
+    const words = "const wdw=(k)=>({h_no:'{who} said: do not pay this',h_back:'{who} took the payment request back',h_open:'{who} opened it again'})[k];globalThis.wdw=wdw;";
+    const box = open<(rows: object[], says: string) => FakeElement>("(rows,says)=>{" + words + "const b=el('div','');TH_SAID={id:'AP-1',rows};stepMore(b,'signed',{id:'AP-1'},says,false);return b}");
+    const row = (n: number, b: string) => ({ at: ts(n), b, s: "Nothing is paid.", bad: false }), when = open<string>(`stamp('${ts(5)}')`);
+    const got = box([row(3, "Ann took the payment request back"), row(4, "Ann opened it again"), row(5, "Ann took the payment request back")], `Ann took the request back on ${when}.`).textContent;
+    expect(got.match(/took the payment request back/g), "the older one stays").toHaveLength(1);
+    expect(got).toMatch(/3 Dec.*Ann opened it again/);
+  });
+  it("on a phone the steps stand open only once it is paid; before that what a person can do comes first", async () => {
+    const once = async (o: object) => (await page("en", { paid_at: null, ...o })).thread.dataset.once;
+    expect(await once({ status: "paid", paid_at: ts(7) })).toBe("true");
+    for (const o of [{ status: "ready", proposal_id: null }, { status: "ready", withdrawn: { as: "take_back", by: "Ann", at: ts(5) } }, { status: "waiting_cfo", proposal: { id: "P-1", status: "APPROVED" } }]) expect(await once(o), JSON.stringify(o)).toBe("false");
   });
   it("without an engine, the invoice as it came in stands beside what was read: no empty column, and no general note once it is paid", async () => {
     const { kids } = await page("en", {}, false), [docs, stack] = kids.find((k) => k.classList.contains("split"))!.children;
