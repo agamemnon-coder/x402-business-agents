@@ -5,6 +5,7 @@
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
+import { PAPER_BODY, PAPER_FILE, PAPER_SRI, PEN_STILL } from "../ui/paper.js";
 import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
@@ -130,6 +131,9 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
+  // Home's first screen (24 Dec 2026, src/ui/paper.ts): its script, by its hash, and the pen as a picture per theme (npx tsx scripts/paper-pen-stills.ts).
+  [PAPER_FILE]: { type: "text/javascript; charset=utf-8", body: PAPER_BODY },
+  ...Object.fromEntries([PEN_STILL.light, PEN_STILL.dark].map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // The seal of Home's live demo, in relief, and the pen (22 Dec 2026, src/ui/plate.ts), with its stills (npx tsx scripts/plate-stills.ts).
   [PLATE_FILE]: { type: "text/javascript; charset=utf-8", body: PLATE_BODY },
   ...Object.fromEntries(PLATE_STILLS.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
@@ -420,7 +424,8 @@ export const LEGAL_PAGES: Record<string, { page: string; csp: string }> = Object
 export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
-export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
+/** Its one script file is Home's first screen (src/ui/paper.ts), named by its hash. */
+export const NL_CSP = (NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE)).replace(/script-src [^;]+/, (s) => `${s} '${PAPER_SRI}'`);
 /** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
 export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */

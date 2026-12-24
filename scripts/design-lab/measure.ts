@@ -22,7 +22,7 @@ for (const d of DIRECTIONS) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } }); await p.addInitScript("globalThis.__name = (f) => f"); const cdp = await p.context().newCDPSession(p); await p.goto(`${url}/${d.name}?gl=soft`); await p.waitForTimeout(2500);
   await cdp.send("Performance.enable"); await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const cost = async () => { const m = (await cdp.send("Performance.getMetrics")).metrics; return m.find((x) => x.name === "ScriptDuration")!.value; };
-  const a = await cost(), gaps = await p.evaluate(() => new Promise<number[]>((ok) => { const g: number[] = []; let last = 0; const f = (t: number) => { if (last) g.push(t - last); last = t; if (g.length < 1 || g.reduce((x, y) => x + y, 0) < 5000) requestAnimationFrame(f); else ok(g); }; requestAnimationFrame(f); })), b = await cost(); gaps.sort((x, y) => x - y);
+  const a = await cost(), gaps = await p.evaluate<number[]>("new Promise((ok) => { const g = []; let last = 0, sum = 0; const f = (t) => { if (last) { g.push(t - last); sum += t - last; } last = t; if (sum < 5000) requestAnimationFrame(f); else ok(g); }; requestAnimationFrame(f); })"), b = await cost(); gaps.sort((x, y) => x - y);
   const mid = (v: number[]) => [...v].sort((x, y) => x - y)[v.length >> 1]!;
   console.log(d.name.padEnd(6), `script ${(raw / 1000).toFixed(0)} kB (${(zip / 1000).toFixed(0)} kB sent)`, `largest paint ${mid(paints).toFixed(0)} ms`, `shift ${Math.max(...shifts).toFixed(3)}`, `frames ${(1000 * gaps.length / gaps.reduce((x, y) => x + y, 0)).toFixed(0)}/s, slowest of 20: ${gaps[Math.floor(gaps.length * .95)]!.toFixed(0)} ms`, `script in a frame ${(1000 * (b - a) / gaps.length).toFixed(1)} ms`);
   await browser.close();
