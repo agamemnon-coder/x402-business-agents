@@ -4,7 +4,7 @@
 
 import type { JournalEntry, ObjectKind, Payment, PurchaseInvoice, Vendor } from "./model.js";
 
-export const CONNECTOR_NAMES = ["exact", "bc", "odoo", "moneybird", "eboekhouden"] as const;
+export const CONNECTOR_NAMES = ["exact", "bc", "odoo", "moneybird", "eboekhouden", "visma", "quickbooks", "afas"] as const;
 export type ConnectorName = (typeof CONNECTOR_NAMES)[number];
 
 export interface HttpRequest {
@@ -166,6 +166,8 @@ export type PaymentStatus = "unpaid" | "partial" | "paid" | "unknown";
 
 export interface ErpConnector {
   readonly name: ConnectorName;
+  /** Ask findExisting before the first send too: the package itself takes the same bill or supplier a second time. */
+  readonly looksFirst?: boolean;
   pullChartOfAccounts(): Promise<ErpAccount[]>;
   pullVendors(): Promise<ErpVendorRow[]>;
   /** The ERP's id for an object Purser may already have created there (a crash between "sent" and "recorded"), or null. */

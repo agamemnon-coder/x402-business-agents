@@ -1,4 +1,4 @@
-// npm run autopilot [-- --once] [--interval <seconds>] [--folder <dir>]... [--erp <exact|bc|odoo|moneybird|eboekhouden>]
+// npm run autopilot [-- --once] [--interval <seconds>] [--folder <dir>]... [--erp <exact|bc|odoo|moneybird|eboekhouden|visma|quickbooks|afas>]
 // npm run autopilot -- --retry <item>      a person puts an item the autopilot parked back in line
 // npm run autopilot -- --parked            lists the parked items with their reasons
 //

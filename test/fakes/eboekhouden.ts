@@ -5,27 +5,15 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ErpError, RecordingTransport, type HttpRequest, type HttpResponse } from "../../src/erp/connector.js";
-import { schemaErrors } from "./moneybird.js";
+import { shapeErrors, type Json } from "./shape.js";
 
-type Json = Record<string, unknown>;
 export const EB_SPEC = JSON.parse(readFileSync(resolve(import.meta.dirname, "../fixtures/eboekhouden/openapi-subset.json"), "utf8")) as {
   _source: { url: string; version: string; read: string };
   requests: Record<string, { schema: Json }>;
   answers: Record<string, Json>;
 };
 
-/** The file's schemas with unknown fields refused, the 1 of its example read as its enum's "1", and maxLength checked. */
-function errors(schema: Json, v: unknown, at = "$"): string[] {
-  const s: Json = schema;
-  const own = schemaErrors({ ...s, properties: undefined, items: undefined, additionalProperties: undefined }, v, at).filter(() => !(typeof v === "number" && (schema.enum as unknown[] | undefined)?.includes(String(v))));
-  if (typeof v === "string" && typeof s.maxLength === "number" && v.length > s.maxLength) own.push(`${at}: longer than ${s.maxLength}`);
-  if (Array.isArray(v)) for (const [i, x] of v.entries()) own.push(...errors(s.items as Json, x, `${at}[${i}]`));
-  else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) {
-    const p = (s.properties as Record<string, Json> | undefined)?.[k];
-    own.push(...(p ? errors(p, x, `${at}.${k}`) : [`${at}.${k}: not a field e-Boekhouden.nl knows`]));
-  }
-  return own;
-}
+const errors = (schema: Json, v: unknown) => shapeErrors("e-Boekhouden.nl", schema, v);
 
 export interface FakeRelation { id: number; type: string; code: string; name: string; vatNumber?: string; iban?: string; bic?: string; emailAddress?: string }
 interface Row { ledgerId?: number; vatCode: string; amount: number; description?: string; invoiceNumber?: string; relationId?: number; costCenterId?: number }

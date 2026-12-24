@@ -1,4 +1,4 @@
-// npm run reconcile-books -- --books <exact|bc|odoo|moneybird|eboekhouden|t0> [--json]: sets Purser's books next to the outside
+// npm run reconcile-books -- --books <exact|bc|odoo|moneybird|eboekhouden|visma|quickbooks|afas|t0> [--json]: sets Purser's books next to the outside
 // books, per document (src/accounting/reconcileBooks.ts, docs/reconcile-books.md). It only reads the outside books,
 // and only when a person runs it with that system's settings; without them it says which setting is missing (never a
 // value) and keeps nothing. The result is kept as one audit row (books.reconciled). Exit code: 0 the books agree,
@@ -17,7 +17,7 @@ import { liveConnector, missingSettings, SETTINGS } from "../erp/registry.js";
 import { ledgerItems } from "../erp/source.js";
 import { redactSecrets } from "../lib/redact.js";
 
-const USAGE = "usage: npm run reconcile-books -- --books exact|bc|odoo|moneybird|eboekhouden|t0 [--json]";
+const USAGE = "usage: npm run reconcile-books -- --books exact|bc|odoo|moneybird|eboekhouden|visma|quickbooks|afas|t0 [--json]";
 
 export interface ReconcileBooksDeps {
   db: DB;

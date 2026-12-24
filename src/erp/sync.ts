@@ -213,7 +213,7 @@ type Sent =
 async function sendOnce(c: ErpConnector, item: SyncItem, refs: RefResolver, lookFirst: boolean, progress: PushProgress & { empty(): boolean },
   o: Required<Pick<SyncOptions, "maxAttempts" | "baseDelayMs" | "sleep">>): Promise<Sent> {
   let attempts = 0;
-  let look = lookFirst;
+  let look = lookFirst || c.looksFirst === true;
   // What an object found in the ERP still misses, or null. A check the call budget refused is not an answer: it stops the run.
   const missingOf = async (found: string): Promise<string | null> => {
     if (!c.incomplete) return null;

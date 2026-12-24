@@ -20,9 +20,9 @@
 
 import { z } from "zod";
 import type { TokenProvider } from "./auth.js";
-import { ErpError, redactUrl, step, type ErpAccount, type ErpConnector, type ErpVendorRow, type HttpRequest, type PaymentStatus, type PushProgress, type RefResolver, type Transport } from "./connector.js";
+import { ErpError, step, type ErpAccount, type ErpConnector, type ErpVendorRow, type HttpRequest, type PaymentStatus, type PushProgress, type RefResolver, type Transport } from "./connector.js";
 import { amount, VAT_CODES, type JournalEntry, type ObjectKind, type Payment, type PurchaseInvoice, type VatCode, type Vendor } from "./model.js";
-import { addDays, centsOf, compact, parsed, paymentKeyId, stableKey, type PackageBill, type ReadsOpenBills } from "./packages.js";
+import { addDays, centsOf, compact, mustMatch, onlyListed, parsed, paymentKeyId, stableKey, sumCents, type PackageBill, type ReadsOpenBills } from "./packages.js";
 import { callJson, jsonMap } from "./rest.js";
 
 export const EBOEKHOUDEN_BASE_URL = "https://api.e-boekhouden.nl";
@@ -66,20 +66,11 @@ export const EBOEKHOUDEN_ENDPOINTS = [
   "GET /v1/mutation/invoice/outstanding",
   "POST /v1/mutation",
 ] as const;
-const PATTERNS = EBOEKHOUDEN_ENDPOINTS.map((e) => {
+const LIST = EBOEKHOUDEN_ENDPOINTS.map((e) => {
   const [method, path] = e.split(" ") as [string, string];
-  return { method, re: new RegExp(`^${path.replace("{id}", "\\d+")}$`) };
+  return { method, path: new RegExp(`^${path.replace("{id}", "\\d+")}$`) };
 });
-
-/** Refuses a request that would leave e-Boekhouden.nl's address or is not on the list. */
-export function eboekhoudenAllowed(method: string, url: string, baseUrl: string): void {
-  let u: URL;
-  let base: URL;
-  try { u = new URL(url); base = new URL(baseUrl); } catch { throw new ErpError("config", "the e-Boekhouden.nl address cannot be read; nothing was sent"); }
-  if (u.origin !== base.origin || !PATTERNS.some((p) => p.method === method && p.re.test(u.pathname))) {
-    throw new ErpError("unexpected", `${method} ${redactUrl(url)} is not a request Purser's e-Boekhouden.nl connector makes; nothing was sent`);
-  }
-}
+export const eboekhoudenAllowed = (method: string, url: string, baseUrl: string) => onlyListed("e-Boekhouden.nl", baseUrl, LIST, method, url);
 
 const Id = z.number().int().positive().safe();
 const Text = z.string().nullish();
@@ -239,7 +230,7 @@ export class EboekhoudenConnector implements ErpConnector, ReadsOpenBills {
     const id = await step(progress, "mutation", async () => String((await this.call(Created, "POST", "/v1/mutation", {
       type: BILL, date: inv.issueDate, ledgerId, relationId, invoiceNumber: inv.number, termOfPayment: Math.max(0, days), inExVat: "EX", description: stableKey("bill", inv.id), rows,
     })).id));
-    await this.mustMatch(id, () => this.billDifference(inv, id));
+    if (this.cfg.verify !== false) await mustMatch("e-Boekhouden.nl", id, () => this.billDifference(inv, id));
     return id;
   }
 
@@ -280,7 +271,7 @@ export class EboekhoudenConnector implements ErpConnector, ReadsOpenBills {
       type: PAYMENT, date: p.date, ledgerId: await this.ledger(p.account, "a payment", ["FIN"]), relationId: bill.relationId, inExVat: "EX", description: key,
       rows: [{ invoiceNumber: bill.invoiceNumber, relationId: bill.relationId, vatCode: "GEEN", amount: amount(p.cents) }],
     });
-    await this.mustMatch(String(id), async () => {
+    if (this.cfg.verify !== false) await mustMatch("e-Boekhouden.nl", String(id), async () => {
       const m = await this.mutation(id);
       return m.type !== PAYMENT || m.date.slice(0, 10) !== p.date || paidBy(m) !== p.cents || (m.rows ?? []).some((r) => r.invoiceNumber !== bill.invoiceNumber) ? "the payment it holds is not the one Purser sent" : null;
     });
@@ -330,14 +321,6 @@ export class EboekhoudenConnector implements ErpConnector, ReadsOpenBills {
     if (kind === "invoice") return this.billDifference(o as PurchaseInvoice, externalId);
     if (kind === "payment") return paidBy(await this.mutation(externalId)) === (o as Payment).amountCents ? null : "the payment has another amount than Purser's";
     return null;
-  }
-
-  private async mustMatch(id: string, difference: () => Promise<string | null>): Promise<void> {
-    if (this.cfg.verify === false) return;
-    let why: string | null;
-    // The write went through: a read that fails after it must not send it again.
-    try { why = await difference(); } catch (e) { why = `it could not be read back (${(e as Error).message})`; }
-    if (why) throw new ErpError("needs_review", `e-Boekhouden.nl booked ${id}, but ${why}: a person checks it there`, { externalId: id });
   }
 
   private async billDifference(inv: PurchaseInvoice, id: string): Promise<string | null> {
@@ -404,11 +387,9 @@ function numericRef(ref: string | null, what: string): number {
   return n;
 }
 
-/** The sum in cents, or null when one amount is not whole cents. */
-const sum = (xs: (number | null)[]) => xs.reduce<number | null>((s, x) => (s === null || x === null ? null : s + x), 0);
-const paidBy = (m: Mutation) => sum((m.rows ?? []).map((r) => centsOf(r.amount)));
+const paidBy = (m: Mutation) => sumCents((m.rows ?? []).map((r) => centsOf(r.amount)));
 /** Net of the rows, and the VAT the supplier charges (a reverse charge is not paid to them). */
-const totals = (m: Mutation) => ({ net: sum((m.rows ?? []).map((r) => centsOf(r.amount))), vat: sum((m.vat ?? []).filter((v) => CHARGED.has(v.vatCode ?? "")).map((v) => centsOf(v.amount))) });
+const totals = (m: Mutation) => ({ net: sumCents((m.rows ?? []).map((r) => centsOf(r.amount))), vat: sumCents((m.vat ?? []).filter((v) => CHARGED.has(v.vatCode ?? "")).map((v) => centsOf(v.amount))) });
 
 export function eboekhoudenConfigFromEnv(env: Record<string, string | undefined>): EboekhoudenConfig {
   const vat = { ...DOCUMENTED_VAT, ...jsonMap(env, "ERP_EBOEKHOUDEN_VAT_CODES", true) };

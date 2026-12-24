@@ -8,7 +8,7 @@
 
 import type { z } from "zod";
 import { sha256Hex } from "../lib/terms.js";
-import { ErpError, type ConnectorName } from "./connector.js";
+import { ErpError, redactUrl, type ConnectorName } from "./connector.js";
 import type { ErpBill, ErpBillSource } from "./master.js";
 
 /**
@@ -18,6 +18,12 @@ import type { ErpBill, ErpBillSource } from "./master.js";
  */
 export function stableKey(what: "bill" | "credit" | "payment" | "journal" | "supplier", id: string, prefix = "Purser"): string {
   return `${prefix} ${sha256Hex(`purser/books/v1/${what}/${id}`).slice(0, 24)}`;
+}
+
+/** The same key without spaces and in at most `max` characters (never under 16 hex digits), for a field that is short. */
+export function shortKey(what: Parameters<typeof stableKey>[0], id: string, prefix: string, max: number): string {
+  if (max - prefix.length < 16) throw new Error(`a key of ${max} characters is too short to be sure of`);
+  return `${prefix}${stableKey(what, id, "").trim()}`.slice(0, max);
 }
 
 /** The id a payment is known by in every package: the bank transfer's, or Purser's own when there is none. */
@@ -46,6 +52,31 @@ export const compact = (s: string | null | undefined) => (s ?? "").replace(/\s+/
 export function addDays(date: string, days: number): string {
   const t = Date.parse(`${date}T00:00:00Z`);
   return Number.isNaN(t) || !Number.isInteger(days) ? "" : new Date(t + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The sum of amounts in cents, or null when one of them is not whole cents. */
+export const sumCents = (xs: (number | null)[]) => xs.reduce<number | null>((s, x) => (s === null || x === null ? null : s + x), 0);
+
+/** Refuses a request that would leave the package's own address, or that is not on the connector's list. */
+export function onlyListed(name: string, base: string, list: readonly { method: string; path: RegExp }[], method: string, url: string): void {
+  let ok = false;
+  try {
+    const u = new URL(url);
+    const b = new URL(base);
+    const prefix = b.pathname.replace(/\/+$/, "");
+    ok = u.origin === b.origin && u.pathname.startsWith(prefix) && list.some((x) => x.method === method && x.path.test(u.pathname.slice(prefix.length)));
+  } catch { /* refused below */ }
+  if (!ok) throw new ErpError("unexpected", `${method} ${redactUrl(url)} is not a request Purser's ${name} connector makes; nothing was sent`);
+}
+
+/**
+ * Checks a write by reading it back. The write went through, so whatever goes wrong here, also a read that fails, goes
+ * to a person and never sends it again.
+ */
+export async function mustMatch(name: string, id: string, difference: () => Promise<string | null>): Promise<void> {
+  let why: string | null;
+  try { why = await difference(); } catch (e) { why = `it could not be read back (${(e as Error).message})`; }
+  if (why) throw new ErpError("needs_review", `${name} took ${id}, but ${why}: a person checks it there`, { externalId: id });
 }
 
 /** An unpaid bill as a bookkeeping package holds it. */

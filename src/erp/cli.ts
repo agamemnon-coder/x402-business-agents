@@ -1,5 +1,5 @@
 // npm run erp -- list                                   the connectors and which settings each still needs (names only)
-// npm run erp -- status [--connector exact|bc|odoo|moneybird|eboekhouden]     what was sent, what failed, what needs a correction
+// npm run erp -- status [--connector exact|bc|odoo|moneybird|eboekhouden|visma|quickbooks|afas]     what was sent, what failed, what needs a correction
 // npm run erp -- sync --connector exact --dry-run       the requests a sync would send, redacted; nothing is sent
 // npm run erp -- sync --connector exact --live          send what changed (needs the connector's settings)
 // npm run erp -- pull --connector exact --live          read the ERP's chart of accounts and suppliers
@@ -236,6 +236,6 @@ export async function runErpCli(args: string[], d: CliDeps): Promise<number> {
       d.out(`${readCallLog(resolvePath(d.env.ERP_CALL_LOG!)).length} of ${Number(d.env.ERP_CALL_BUDGET)} approved requests used`);
     }
   }
-  d.out("npm run erp -- list | status | calls | readback --connector moneybird --live | record --connector … | world --step build|recode | sync --connector exact|bc|odoo|moneybird|eboekhouden --dry-run|--live | pull --connector … --live | correct --connector … --object invoice:<id> --live | resolve --connector … --object invoice:<id> --as synced|retry --by <who> [--external-id <id>]");
+  d.out("npm run erp -- list | status | calls | readback --connector moneybird --live | record --connector … | world --step build|recode | sync --connector exact|bc|odoo|moneybird|eboekhouden|visma|quickbooks|afas --dry-run|--live | pull --connector … --live | correct --connector … --object invoice:<id> --live | resolve --connector … --object invoice:<id> --as synced|retry --by <who> [--external-id <id>]");
   return cmd ? 2 : 0;
 }
