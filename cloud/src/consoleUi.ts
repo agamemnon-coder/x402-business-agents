@@ -152,7 +152,7 @@ function t0CloseCard(){
   const c=CFG.t0Close;if(!c)return null;
   const dl=el('a','',t('cs.books.t0_download',{n:c.entries}));dl.href=c.download;dl.rel='noopener';dl.target='_blank';
   const pg=el('a','',t('cs.books.t0_page'));pg.href=c.page;pg.rel='noopener';pg.target='_blank';
-  return el('section','card panel t0close'+(c.agrees?'':' bad'),[
+  return el('section','flat t0close'+(c.agrees?'':' bad'),[
     el('h2','',[ic(c.agrees?'circle-check':'triangle-alert'),t('cs.books.t0_h')]),
     // CFO review, 14 Nov: whose books the check is of comes first (not this company's 31-entry ledger).
     el('p','sub t0lead',t('cs.books.t0_lead')),
