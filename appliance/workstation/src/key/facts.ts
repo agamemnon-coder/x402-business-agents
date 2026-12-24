@@ -46,7 +46,8 @@ export type Look = z.infer<typeof Look>;
 export const PLAIN_LOOK: Look = { sound: false, dark: false, contrast: false, reader: false, scale: 1 };
 export const KeyRecord = z.strictObject({
   v: z.literal(1), owner: z.string().regex(/^[a-z_][a-z0-9_-]{0,31}$/),
-  paper: z.strictObject({ at: At }).nullable(),
+  /** The newest paper key: when it was last typed right, and its slot, to tell it from an older one that still works. */
+  paper: z.strictObject({ at: At, slot: z.number().int().min(0).max(31) }).nullable(),
   /** On trial: a restart takes the login keys off again, until the owner unlocked with them and said to keep them. */
   login: z.strictObject({ at: At, trial: z.boolean() }).nullable(),
   disk: z.strictObject({ at: At }).nullable(),
@@ -138,8 +139,9 @@ export function yourKeyView(x: YourKeyInput): YourKeyView {
     step("try", "try", "Practise for a bad day", r ? r.practised !== null : null, { on: `Last practised on ${r?.practised?.at.slice(0, 10) ?? ""}.`, off: "Try your spare key and your paper once, while nothing is wrong." }, { on: "Practise again", off: "Practise now" }),
   ];
   if (n !== null && n > 0 && r?.login?.trial) steps.splice(2, 1, { id: "keep", flow: "keep", title: "Sign in and unlock", state: "off", say: "On trial. Lock the screen and unlock it, twice with each key. Then keep it. Can not get in? Restart: your password alone works again.", button: "Keep it" });
-  // Taking keys off the disk is asked for, never offered as the next thing to do.
-  if (x.disk && x.disk.keys > 0) steps.splice(4, 0, { id: "disk-off", flow: "disk-off", title: "Take keys off the disk", state: "off", say: "For a lost key. Your start PIN and your paper key stay.", button: "Take keys off" });
+  // A lost key that still opens the disk is the disk's next step; else taking keys off is asked for, never offered.
+  if (x.disk && x.disk.keys > 0 && r?.lost && (!r.disk || beforeLost(r, r.disk.at))) steps[3] = { id: "disk-lost", flow: "disk-off", title: "Open the disk at start", state: "off", say: "The lost key can still open the disk. Take the keys off, then add the key you have.", button: "Take keys off" };
+  else if (x.disk && x.disk.keys > 0) steps.splice(4, 0, { id: "disk-off", flow: "disk-off", title: "Take keys off the disk", state: "off", say: "For a lost key. Your start PIN and your paper key stay.", button: "Take keys off" });
   if (n !== null && n > 1) steps.push({ id: "drop", flow: "drop", title: "Is a key lost?", state: "off", say: "Keep the keys you still have, and the lost one no longer signs you in.", button: "A key is lost" });
   const plugged = x.keys === null ? null : x.keys.map((k) => { const c = k.info ? canDo(k.info) : null; return { name: k.name, ok: !!c && c.standard && c.why === null, say: c ? c.why ?? "This key can do everything on this page." : NOT_READ }; });
   const spare = n === null ? { state: "unknown" as const, say: NOT_READ } : n >= 2 ? { state: "on" as const, say: `Yes: ${n} keys can sign you in.` } : n === 1 ? { state: "wait" as const, say: "No. If you lose this key, your paper key is the only way back." } : { state: "off" as const, say: "No key signs you in yet." };

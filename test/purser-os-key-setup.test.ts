@@ -209,6 +209,39 @@ describe("the paper, the keys and the passwords stay together", () => {
     w.plugged = [a]; expect((await steps(w, new Owner([[/Practise/, YES]])).flow("try")).ok).toBe(false); expect(w.record!.lost).not.toBeNull();
     expect((await steps(w, new Owner([])).flow("drop")).ok).toBe(false);
   });
+  it("an older paper key never counts as the new one: the passwords do not move back to it, and the page is not told all is well", async () => {
+    const { w } = await locked(), { p } = await newPaper(w, [[/One more thing/, SECOND]]);
+    const v = new Owner([[/paper key/, PAPER]]); expect((await steps(w, v).flow("vault")).ok).toBe(false); expect(v.last.say[0]).toMatch(/older paper key/);
+    const c = new Owner([[/Your recovery key/, YES], [/paper key/, PAPER]]); expect((await steps(w, c).flow("paper")).ok).toBe(true); expect(c.last.say[0]).toMatch(/older paper key.*Keep this one too/); expect(w.record!.vault!.paper).toBe(false);
+    expect((await steps(w, new Owner([[/paper key/, p], [/Your passwords/, SECOND], [/older paper/, PAPER]])).flow("vault")).ok).toBe(true); expect(await opens(w, p)).toBe(true);
+    expect((await steps(w, new Owner([[/paper key/, PAPER]])).flow("vault")).ok).toBe(false); expect(await opens(w, p)).toBe(true);
+  });
+  it("a new paper after a lost key does not hide that the lost key still opens the passwords", async () => {
+    const { w, k } = await locked(); w.record = { ...w.record!, lost: { at: w.host.now().toISOString() } }; const { p } = await newPaper(w, [[/One more thing/, YES], [/Your passwords/, SECOND], [/older paper/, PAPER]]);
+    expect(w.record!.lost!.at > w.record!.vault!.at).toBe(true); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, p], [/PIN/, PIN]])).flow("vault")).ok).toBe(true);
+    w.plugged = [k]; expect((await steps(w, new Owner([[/Open/, YES]])).openVault()).ok).toBe(false);
+  });
+  it("a full disk keeps nobody out: the lost-key step and the end of a trial still take the keys off", async () => {
+    for (const how of ["lost", "trial"] as const) {
+      const w = withPaper(); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/PIN/, PIN], [/What if/, SECOND], [/paper/, PAPER]])).flow("login")).ok).toBe(true);
+      w.host.setAside = () => { throw new Error("ENOSPC"); }; if (how === "lost") w.host.record.write = () => { throw new Error("ENOSPC"); };
+      if (how === "lost") expect((await steps(w, new Owner([[/Lost your key/, YES], [/paper key/, PAPER], [/without a key/, YES]])).flow("lost")).ok).toBe(true); else expect(endTrial(w.host)).toBe(true);
+      expect(mappingsOf(w.mappings, "owner"), how).toEqual([]);
+    }
+  });
+  it("a lost key on the disk: no other key is added before the lost one is off", async () => {
+    const w = withPaper(); w.plugged = [pinned()]; expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("disk")).ok).toBe(true); w.record = { ...w.record!, lost: { at: w.host.now().toISOString() } };
+    w.plugged = [pinned()]; const o = new Owner([[/paper/, PAPER]]); expect((await steps(w, o).flow("disk")).ok).toBe(false); expect(o.last.say[0]).toMatch(/First choose Take keys off/);
+    expect((await steps(w, new Owner([[/paper/, PAPER], [/Take keys off/, YES]])).flow("disk-off")).ok).toBe(true); expect((await steps(w, new Owner([[/paper/, PAPER], [/PIN/, PIN]])).flow("disk")).ok).toBe(true);
+  });
+  it("a first PIN goes to no other key than the one that was in", async () => {
+    const w = withPaper(), a = new FakeKey(null), b = new FakeKey(null); w.plugged = [a]; expect((await steps(w, new Owner([[/Choose a PIN/, () => { w.plugged = [b]; return "123456"; }]])).flow("pin")).ok).toBe(false); expect([a.pin, b.pin]).toEqual([null, null]);
+  });
+  it("a loss is noted before the keys change, so a stop in between forgets nothing", async () => {
+    const w = withPaper(), a = pinned(), b = pinned(); w.plugged = [a];
+    expect((await steps(w, new Owner([[/PIN/, PIN], [/What if/, YES], [/in use here/, () => { w.plugged = [b]; return YES; }], [/PIN/, PIN]])).flow("login")).ok).toBe(true);
+    w.host.mappings.write = () => { throw new Error("stopped"); }; expect((await steps(w, new Owner([[/still have/, YES], [/another key here/, YES], [/paper/, PAPER]])).flow("drop")).ok).toBe(false); expect(w.record!.lost).not.toBeNull();
+  });
   it("the laptop stopped between the lock and its note: the step ends well the next time", async () => {
     const { w } = await locked(); w.record = { ...w.record!, vault: null }; expect((await steps(w, new Owner([[/paper/, PAPER]])).flow("vault")).ok).toBe(true); expect(w.record!.vault).toMatchObject({ keys: 1 });
   });

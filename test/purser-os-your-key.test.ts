@@ -1,7 +1,7 @@
 // "Your key", the page and what stands behind it (appliance/workstation/src/key/{facts,desk,open,screen,host,away}.ts,
 // ui/your-key.js, the units). Refusals first: what was not read is never guessed, a locked vault stays locked, a cancelled
 // question can not be repeated at once, nobody but the owner is answered, and nothing starts when a key comes back.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -100,17 +100,18 @@ describe("what the desktop may ask of the key", () => {
     const d = dir(), bin = dir(), log = join(bin, "log"), run = () => spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-key-tidy"), [d], { env: { PATH: `${bin}:/usr/bin:/bin` } }).status;
     for (const c of ["chvt", "systemctl"]) writeFileSync(join(bin, c), `#!/bin/sh\necho "${c} $*" >> ${log}\n`, { mode: 0o755 }); writeFileSync(join(bin, "fido2-token"), "#!/bin/sh\n", { mode: 0o755 });
     const left = () => { mkdirSync(join(d, "in-a"), { recursive: true }); writeFileSync(join(d, "in-a/pin"), "x"); writeFileSync(join(d, "from"), "2"); };
-    left(); writeFileSync(join(d, "busy"), String(process.pid)); writeFileSync(join(d, "pulled"), ""); expect(run()).toBe(0); expect(existsSync(log)).toBe(false); expect(existsSync(join(d, "in-a"))).toBe(true);
-    writeFileSync(join(d, "busy"), "999999999"); expect(run()).toBe(0); expect(readFileSync(log, "utf8").split("\n").slice(0, 3)).toEqual(["chvt 2", "systemctl stop purser-key-screen.service", "systemctl start --no-block purser-key-away.service"]); expect(readdirSync(d)).toEqual([]);
+    const living = spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)", "purser-key-setup.mjs"]);
+    left(); writeFileSync(join(d, "busy"), String(living.pid)); writeFileSync(join(d, "pulled"), ""); expect(run()).toBe(0); expect(existsSync(log)).toBe(false); expect(existsSync(join(d, "in-a"))).toBe(true);
+    living.kill(); writeFileSync(join(d, "busy"), String(process.pid)); // a number used again by another program expect(run()).toBe(0); expect(readFileSync(log, "utf8").split("\n").slice(0, 3)).toEqual(["chvt 2", "systemctl stop purser-key-screen.service", "systemctl start --no-block purser-key-away.service"]); expect(readdirSync(d)).toEqual([]);
     for (const u of ["purser-key-setup@.service", "purser-key-open@.service"]) expect(R(`usr/lib/systemd/system/${u}`), u).toMatch(/^ExecStopPost=\/usr\/libexec\/purser\/purser-key-tidy$/m);
   });
   it("the pause grows: 5 seconds, 30, then two minutes", () => {
     expect(mayAsk(null, 0)).toBe(true); for (const [k, s] of [[1, 5], [2, 30], [3, 120], [9, 120]] as const) { expect(mayAsk({ n: k, at: 0 }, s * 1000 - 1), String(k)).toBe(false); expect(mayAsk({ n: k, at: 0 }, s * 1000)).toBe(true); }
   });
-  it("one question at a time; a dead one does not block the next; only the owner's own step keeps agents going", () => {
-    const d = dir(), a = takeTurn(d, 11, () => true)!; expect(a).not.toBeNull(); expect(takeTurn(d, 12, () => true)).toBeNull();
+  it("one question at a time, until its turn is given back; only the owner's own step keeps agents going", () => {
+    const d = dir(), a = takeTurn(d, 11)!; expect(a).not.toBeNull(); expect(takeTurn(d, 12)).toBeNull();
     expect(settingUp(d, () => "/usr/bin/node\0/usr/lib/purser/workstation/purser-key-setup.mjs\0login\0")).toBe(true); expect(settingUp(d, () => "/usr/bin/node\0/usr/lib/purser/workstation/purser-key-setup.mjs\0lost\0")).toBe(false); expect(settingUp(d, () => "/usr/bin/node\0/x/purser-key-open.mjs\x000-1-1000\0")).toBe(false);
-    expect(takeTurn(d, 13, () => false)).not.toBeNull(); expect(settingUp(dir(), () => "purser-key-setup.mjs\0")).toBe(false);
+    a!(); expect(takeTurn(d, 13)).not.toBeNull(); expect(readdirSync(d)).toEqual(["busy"]); expect(settingUp(dir(), () => "purser-key-setup.mjs\0")).toBe(false);
   });
   it("the bytes are named for what they are, not for what the caller says", () => {
     const commit = Buffer.from(`tree ${"a".repeat(40)}\nauthor x\n\nFix the door\n`); expect(signedWords("git", "harmless", commit)[0]).toBe("A code change (git commit): Fix the door"); expect(signedWords("git", "a commit", Buffer.from("anything"))[0]).toBe("Something from git: without a title");
@@ -204,7 +205,11 @@ describe("wired into the image, in plain words", () => {
   });
   it("the trial ends before the sign-in screen, at each start", () => {
     expect(readFileSync(join(WS, "Containerfile"), "utf8")).toContain("purser-key-trial.service"); expect(PROGRAMS as readonly string[]).toContain("purser-key-trial"); expect(R("usr/lib/systemd/system/purser-key-trial.service")).toMatch(/^Before=display-manager\.service/m);
-    const v = yourKeyView({ now: NOW, keys: [], loginKeys: 2, disk: diskFacts(disk(), NOW), record: { ...emptyRecord("owner"), paper: { at: NOW.toISOString() }, login: { at: NOW.toISOString(), trial: true } } }); expect(v.steps.find((s) => s.id === "keep")).toMatchObject({ button: "Keep it" }); expect(v.next).toBe("keep");
+    const v = yourKeyView({ now: NOW, keys: [], loginKeys: 2, disk: diskFacts(disk(), NOW), record: { ...emptyRecord("owner"), paper: { at: NOW.toISOString(), slot: 1 }, login: { at: NOW.toISOString(), trial: true } } }); expect(v.steps.find((s) => s.id === "keep")).toMatchObject({ button: "Keep it" }); expect(v.next).toBe("keep");
+    // A lost key that still opens the disk is said, and is the next step.
+    const list = JSON.stringify({ v: 1, at: NOW.toISOString(), devices: [{ dev: "/dev/x", list: "SLOT TYPE\n   0 password\n   1 recovery\n   2 fido2\n", tokens: [] }] }), old = "2026-12-01T00:00:00.000Z", rec = { ...emptyRecord("owner"), paper: { at: old, slot: 1 }, login: { at: old, trial: false }, disk: { at: old }, lost: { at: NOW.toISOString() } };
+    const l = yourKeyView({ now: NOW, keys: [], loginKeys: 1, disk: diskFacts(list, NOW), record: rec }); expect(l.next).toBe("disk-lost"); expect(l.steps.find((s) => s.id === "disk-lost")).toMatchObject({ flow: "disk-off", state: "off" });
+    expect(yourKeyView({ now: NOW, keys: [], loginKeys: 1, disk: diskFacts(list, NOW), record: { ...rec, lost: null } }).steps.some((s) => s.id === "disk-lost")).toBe(false);
   });
   it("the page has no innerHTML, no PIN field and no Terminal; it says it never approves a payment; every call is in the registry", () => {
     const js = readFileSync(join(WS, "ui/your-key.js"), "utf8"); expect(js).not.toMatch(/innerHTML|"input"|password"|terminal/i); expect(js).toMatch(/d\.never/); expect(js).toMatch(/Ctrl, Alt and F5/);

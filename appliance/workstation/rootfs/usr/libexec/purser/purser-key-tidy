@@ -6,13 +6,14 @@ set -uo pipefail
 run="${1:-/run/purser-key}"
 if [ -e "$run/busy" ]; then
     pid="$(cat "$run/busy")"
-    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && [ -d "/proc/$pid" ]; then exit 0; fi
+    if [[ "$pid" =~ ^[1-9][0-9]*$ ]] && grep -qa "purser-key-" "/proc/$pid/cmdline" 2>/dev/null; then exit 0; fi
     from="$(cat "$run/from" 2>/dev/null)"
     [[ "$from" =~ ^[0-9]{1,2}$ ]] || from=1
     chvt "$from"
     systemctl stop purser-key-screen.service
     rm -rf "$run"/in-*
-    rm -f "$run/busy" "$run/from"
+    rm -f "$run/from" "$run"/busy.*
+    rm -f "$run/busy" # last: until here nobody else can take the turn
 fi
 if [ -e "$run/pulled" ]; then
     rm -f "$run/pulled"

@@ -39,9 +39,9 @@
         if (d.signPub) { var sg = h("div"); box.appendChild(sg); signed(sg, d); }
         box.appendChild(h("section", { cls: "yk-part" }, h("h2", { text: "If you lose your key" }), h("ol", { cls: "yk-ol" },
           h("li", { text: "Take your recovery key on paper, or your spare key." }),
-          h("li", { text: "With the spare, sign in as always, then add a new spare here." }),
+          h("li", { text: "With the spare: sign in as always, choose A key is lost on this page, and then add a new spare." }),
           h("li", { text: "Without a spare: at the sign-in screen press Ctrl, Alt and F5 together, and type the key from your paper." }),
-          h("li", { text: "Your password then signs you in without a key. Come back to this page to add a new one." }))));
+          h("li", { text: "Your password then signs you in without a key. Then come back to this page: it says what the lost key still opens, and how to stop that." }))));
         box.appendChild(part("Take the key out", [
           row("The screen locks and your agents pause", null, "Put it back and nothing starts by itself. You start your agents again."),
           row("Sound when it is your turn", d.sound === null ? "unknown" : null, d.sound ? "On: one soft tone." : "Off.", d.sound === null ? null : k.act("call.yourkey.sound", function () { k.call("yourkey.sound", { on: !d.sound }, load); }, { label: d.sound ? "Switch sound off" : "Switch sound on" })),

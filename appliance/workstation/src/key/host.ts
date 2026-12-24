@@ -64,15 +64,13 @@ export function xkbEnv(conf: string): string {
 }
 
 // --- One at a time ---------------------------------------------------------------------------------------------------------
-/** Takes the turn, or says no: two questions at once on one screen would let one hide behind the other. */
-export function takeTurn(run: string = KEY_PATHS.run, pid = process.pid, alive = (p: number) => { try { process.kill(p, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } }): (() => void) | null {
-  // The number is in the file before the file has its name, so nobody ever sees an empty one and takes it for a dead one.
+/** Takes the turn, or says no: two questions at once on one screen would let one hide behind the other. A turn left by a
+ *  dead program is not taken over: purser-key-tidy, which runs whenever such a program ends, first brings the owner back
+ *  and removes what was typed, and ends the turn last. */
+export function takeTurn(run: string = KEY_PATHS.run, pid = process.pid): (() => void) | null {
+  // The number is in the file before the file has its name, so nobody ever sees an empty one.
   const f = join(run, "busy"), mine = join(run, `busy.${pid}`); writeFileSync(mine, String(pid), { mode: 0o600 });
-  for (let i = 0; i < 2; i++) {
-    try { linkSync(mine, f); rmSync(mine, { force: true }); return () => rmSync(f, { force: true }); }
-    catch { const p = Number(textOr(f, "")); if (Number.isInteger(p) && p > 0 && alive(p)) { rmSync(mine, { force: true }); return null; } rmSync(f, { force: true }); }
-  }
-  rmSync(mine, { force: true }); return null;
+  try { linkSync(mine, f); return () => rmSync(f, { force: true }); } catch { return null; } finally { rmSync(mine, { force: true }); }
 }
 /** Is one of the owner's own set-up steps on the key screen now (they may ask to swap keys)? A question from the desktop does
  *  not count, nor does the lost-key step: a program there could keep one open. */
