@@ -724,7 +724,7 @@ describe("eval v2 gaps, closed in code", () => {
     it("a bill cut to stay under the amount two people must sign is named too, with or without a limit to pay alone", () => {
       const TWO = { policy: { aloneLimit: null, twoPeopleAbove: { currency: "EUR", amount: "1000.00" } } };
       const c = caseOf(part("860.00"), { ...TWO, history: [prior({})] });
-      expect(finding(c, "possible_split")).toMatchObject({ level: "warn", detail: "possible split invoice: with AP-0001 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 from which two people must sign, so the CFO decides" });
+      expect(finding(c, "possible_split")).toMatchObject({ level: "warn", detail: "possible split invoice: with AP-0001 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 from which two people must sign; this one alone is not above it, so one signature can be enough: compare them before you sign" });
       expect(codeRequires(c, codeFindings(c)).action).toBe("ask_cfo");
       // Alone it is above it (two people sign it anyway), together it stays under it, or it is in another currency: nothing to say.
       expect(codes(caseOf(part("1860.00"), { ...TWO, history: [prior({})] }))).not.toContain("possible_split");

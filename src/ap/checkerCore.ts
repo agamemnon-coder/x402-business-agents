@@ -683,8 +683,8 @@ function examine(c: InvoiceCase): Examined {
   // same day were each paid alone. A supplier's monthly invoices, received a month apart, still fall outside it.
   // 24 Dec 2026: the same for the amount from which two people must sign, the graver of the two and so looked at first: a
   // company with no limit to pay alone was never told of a bill cut to stay under that one.
-  const cuts = [{ limit: c.policy.twoPeopleAbove ?? null, is: "from which two people must sign" }, { limit: c.policy.aloneLimit, is: "the agent may pay alone" }];
-  for (const { limit, is } of cuts) if (limit && !f.some((x) => x.code === "possible_split") && MONEY.test(r.total) && limitRule(limit, r.currency, r.total).rule === null) {
+  const cuts = [{ limit: c.policy.twoPeopleAbove ?? null, is: "from which two people must sign", so: "this one alone is not above it, so one signature can be enough: compare them before you sign" }, { limit: c.policy.aloneLimit, is: "the agent may pay alone", so: "the CFO decides" }];
+  for (const { limit, is, so } of cuts) if (limit && !f.some((x) => x.code === "possible_split") && MONEY.test(r.total) && limitRule(limit, r.currency, r.total).rule === null) {
     const key = r.invoice_no ? invoiceKey(r.invoice_no) : null;
     const received = day(c.invoice.receivedAt ?? c.today);
     const parts = others.filter(sameParty)
@@ -696,14 +696,14 @@ function examine(c: InvoiceCase): Examined {
     // An announced second invoice for this order is a part too (eval v5), counted where its currency is the limit's.
     const announced = limit.currency === r.currency ? announcedFollowUp(read, r.currency, toCents(r.total)) : null;
     if (!(parts.length && sum > toCents(limit.amount)) && announced !== null && sum + announced > toCents(limit.amount)) {
-      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} ${is}; the CFO decides` });
+      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: it announces a separate invoice of ${money(r.currency, fromCents(announced))} for the same order, together ${money(r.currency, fromCents(sum + announced))}, above the ${money(limit.currency, limit.amount)} ${is}; ${so}` });
     }
     if (parts.length && sum > toCents(limit.amount)) {
       const shown = parts.slice(0, SPLIT_SHOWN).map((x) => `${x.id} (invoice ${x.invoiceNo || "with no number"}, ${money(x.currency, x.total)}, ${(x.issueDate || x.receivedAt).slice(0, 10)})`);
       const more = parts.length > shown.length ? [`${parts.length - shown.length} more`] : [];
       const list = [...shown, ...more];
       const named = list.length === 1 ? list[0]! : `${list.slice(0, -1).join(", ")} and ${list.at(-1)!}`;
-      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: with ${named} from the same supplier within ${win.splitDays} days, together ${money(r.currency, fromCents(sum))}, above the ${money(limit.currency, limit.amount)} ${is}, so the CFO decides` });
+      f.push({ code: "possible_split", level: "warn", detail: `possible split invoice: with ${named} from the same supplier within ${win.splitDays} days, together ${money(r.currency, fromCents(sum))}, above the ${money(limit.currency, limit.amount)} ${is}${limit === c.policy.aloneLimit ? `, so ${so}` : `; ${so}`}` });
       phrases.push(`${win.splitDays} days`);
     }
   }
