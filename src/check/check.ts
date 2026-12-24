@@ -40,7 +40,7 @@ const dayAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:0
 function finder(lang: Lang, lines: readonly string[] = []) {
   const out: Finding[] = [];
   // One kind of finding at most three times: a long document that repeats itself is no longer list.
-  const add = (code: FindingCode, line = -1, v: Values = {}) => { if (!out.some((f) => f.code === code && f.line === line) && out.filter((f) => f.code === code).length < 3) out.push({ code, line, ask: code === "pay_elsewhere" ? NO_BANK.test(lines[line] ?? "") || paysOutsideTheBank(lines[line] ?? "") : !MILD.has(code), ...wordsFor(code, lang, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))) }); };
+  const add = (code: FindingCode, line = -1, v: Values = {}, stop?: boolean) => { if (!out.some((f) => f.code === code && f.line === line) && out.filter((f) => f.code === code).length < 3) out.push({ code, line, ask: stop ?? (code === "pay_elsewhere" ? NO_BANK.test(lines[line] ?? "") || paysOutsideTheBank(lines[line] ?? "") : !MILD.has(code)), ...wordsFor(code, lang, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))) }); };
   const done = () => out.sort((a, b) => Number(b.ask) - Number(a.ask) || rank(a.code) - rank(b.code));
   return { add, done };
 }
@@ -67,8 +67,9 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   const abroad = homes.size ? good.find((a) => !homes.has(a.iban.slice(0, 2))) : undefined;
   if (abroad) add("iban_country", abroad.line, { bank: countryName(abroad.iban.slice(0, 2), lang), home: countryName([...homes][0]!, lang) });
   if (good.length > 1) add("several_accounts", good[1]!.line, { list: good.slice(0, 4).map((a) => ibanWords(a.iban)).join(lang === "nl" ? " en " : " and "), g: good.some((a) => a.g) ? "1" : "" });
+  else if ((f.british?.length ?? 0) > 1) add("several_accounts", lineWith(f.british![1]!), { list: f.british!.slice(0, 4).join(lang === "nl" ? " en " : " and "), g: "" });
   // The same name with another legal form, or a trade name beside it, is the bank's name check's to judge, not a finding.
-  if (f.holder && f.supplier && !sameName(f.holder, f.supplier) && !printed(lines, f.holder) && (namesACompany(f.supplier) || namesACompany(f.holder))) {
+  if (f.holder && (!f.supplier || !sameName(f.holder, f.supplier)) && !printed(lines, f.holder) && (f.supplier ? namesACompany(f.supplier) || namesACompany(f.holder) : !typed)) {
     add("holder_other", lineWith(f.holder), { supplier: f.supplier, holder: f.holder });
   }
 
@@ -114,10 +115,10 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   if (credit < 0 && f.total) {
     const s = sumsOf(lines, f), of = (n: number) => money(fromCents(n)), at = lineOf("total", f.total);
     if (s.verdict === "wrong") add("sum", at, { sum: of(s.sum), total: money(f.total) });
-    else if (s.lines) add("lines_sum", at, { lines: of(s.lines.lines), withTax: s.lines.withTotals !== s.lines.lines ? of(s.lines.withTotals) : "", total: money(f.total) });
+    else if (s.lines) add("lines_sum", at, { lines: of(s.lines.lines), withTax: s.lines.withTotals !== s.lines.lines ? of(s.lines.withTotals) : "", total: money(f.total) }, s.lines.sure);
     else if (s.verdict === "unread" && !(typed && !f.subtotal)) add("sum_unread", at);
     if (s.rate) add("vat_rate", s.rate.line, { rate: s.rate.rate, subtotal: of(s.rate.base), expected: of(s.rate.expected), tax: of(s.rate.tax) });
-    if (!typed && totalAmbiguity(amountRows(lines).map((r) => plainLabel(r.text)).join("\n"))) add("totals_differ", lineOf("total", f.total));
+    if (!typed && s.verdict !== "ok" && totalAmbiguity(amountRows(lines).map((r) => plainLabel(r.text)).join("\n"))) add("totals_differ", lineOf("total", f.total));
   }
 
   // The dates.

@@ -12,7 +12,7 @@ export interface Sums {
   /** "wrong": what stands between subtotal and total makes `sum`, not the total. "unread": there was nothing to add up, or not reliably. */
   verdict: "ok" | "wrong" | "unread"; sum: number;
   /** The item lines' own sum, when it is another than the total. */
-  lines?: { lines: number; withTotals: number };
+  lines?: { lines: number; withTotals: number; /** Every line down to the subtotal was read, and each is its own quantity times its price. */ sure?: boolean };
   /** A VAT line that does not fit its own rate. */
   rate?: { line: number; rate: string; base: number; expected: number; tax: number };
 }
@@ -23,12 +23,38 @@ function minus(l: string, a: Found): boolean {
   const before = l.slice(0, a.start), after = l.slice(a.end);
   return /[-\u2212\u2013]\s*(?:[€$£]|[A-Z]{3}|kr\.?)?\s*$/u.test(before) || /^\s*-(?!\s*\d)/.test(after) || (/\(\s*(?:[€$£]|[A-Z]{3})?\s*$/u.test(before) && /^\s*\)/.test(after));
 }
+/** The figures on a row, in thousandths. */
+const figures = (l: string): number[] => [...l.matchAll(/(?<![\p{L}\d.,/])\d[\d.,']*(?!\s?%|[\p{L}/\d])/gu)].map((m) => { const t = m[0].replace(/[.,']+$/, ""), d = amountsOn(t)[0]?.amount; return d ? Number(d) : /^\d+(?:[.,]\d{1,3})?$/.test(t) ? Number(t.replace(",", ".")) : NaN; }).filter((x) => x > 0);
+/** A row whose last amount is one of its figures times another. */
+const itself = (r: { l: string; amounts: Found[]; amount: string }): boolean => { const end = r.amounts.at(-1); if (!end) return false; const f = figures(r.l.slice(0, end.start)), a = Number(end.amount); return f.some((x, i) => f.some((y, j) => i < j && Math.abs(x * y - a) < 0.011)); };
+
+/** "PVM 21 %  259,64": a rate, and that rate of what stands before it. */
+const isRateOf = (l: string, tax: number, base: number): boolean => { const r = /(\d{1,2}(?:[.,]\d{1,2})?)\s?%/.exec(l); return !!r && tax > 0 && near(Math.round((base * Number(r[1]!.replace(",", "."))) / 100), tax, 2); };
+/** The running sum at the foot of a page and at the head of the next: no line of its own. */
+const CARRIED = /(?<!\p{L})(?:transporteren|over te brengen|overbrengen|carried (?:forward|over)|brought forward|c\/f|b\/f|[üu]bertrag|[àa] reporter|suma y sigue|suma anterior|a riportare|riporto|a transportar|do przeniesienia|z przeniesienia|(?:at )?overf[øo]r\p{L}*)(?!\p{L})/iu;
+/** A subtotal and a total no label names, found because the amounts themselves add up: the lines make the first, with the tax they make the second. */
+export function byArithmetic(written: readonly string[]): { subtotal: string; total: string } {
+  const rows = amountRows(written).filter((r) => !CARRIED.test(r.text)).map(({ text }) => { const l = plainLabel(text.replace(/[\u2010-\u2015\u2212]/g, "-")), amounts = amountsOn(l), k = labelled(l.trim()); return { w: text, l, amounts, kind: k?.kind ?? null, amount: k?.amount ?? amounts.at(-1)?.amount ?? "" }; }).filter((r) => r.amounts.length);
+  const v = rows.map((r) => (cents(r.amount) ?? 0) * (OFF.test(r.w) || minus(r.l, r.amounts.at(-1)!) ? -1 : 1));
+  for (let from = 0; from < Math.min(rows.length, 6); from++) {
+    let sum = 0;
+    for (let i = from; i < rows.length - 1; i++) {
+      if (i > from && sum > 0 && near(v[i]!, sum) && rows[i]!.kind !== "tax") {
+        let run = v[i]!, taxed = false;
+        for (let j = i + 1; j < Math.min(rows.length, i + 9); j++) { if (taxed && near(v[j]!, run, 2)) return { subtotal: rows[i]!.amount, total: rows[j]!.amount }; if (rows[j]!.kind === "tax" || isRateOf(rows[j]!.l, v[j]!, run)) taxed = true; run += v[j]!; }
+      }
+      if (rows[i]!.kind !== null) break;
+      sum += v[i]!;
+    }
+  }
+  return { subtotal: "", total: "" };
+}
 const RATE = /(\d{1,2}(?:[.,]\d{1,2})?)\s?%/g;
 
 export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "tax" | "total" | "currency">): Sums {
   const total = cents(f.total), sub = cents(f.subtotal), tax = cents(f.tax);
   if (total === null) return { verdict: "unread", sum: 0 };
-  const rows = amountRows(written).map(({ text: w, line }) => { const l = plainLabel(w.replace(/[\u2010-\u2015\u2212]/g, "-")), amounts = amountsOn(l); return { w, l, line, amounts, kind: labelled(l.trim())?.kind ?? null, amount: labelled(l.trim())?.amount ?? amounts.at(-1)?.amount ?? "" }; });
+  const rows = amountRows(written).filter((r) => !CARRIED.test(r.text)).map(({ text: w, line }) => { const l = plainLabel(w.replace(/[\u2010-\u2015\u2212]/g, "-")), amounts = amountsOn(l); return { w, l, line, amounts, kind: labelled(l.trim())?.kind ?? null, amount: labelled(l.trim())?.amount ?? amounts.at(-1)?.amount ?? "" }; });
   const priced = rows.filter((r) => r.amounts.length);
   const end = priced.findLastIndex((r) => r.kind === "total" && r.amount === f.total), begin = priced.slice(0, Math.max(0, end)).findIndex((r) => r.kind === "subtotal" && (!f.subtotal || r.amount === f.subtotal));
   const rate = rateOf(rows, sub, total);
@@ -44,7 +70,7 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
       if (r.kind === "subtotal") { nextRuns([...runs].some((x) => near(x, v, 2)) ? [v] : [...runs, v]); continue; }
       const step = [...runs].map((x) => x + (off ? -v : v));
       // VAT that is in the price already, a table of rates beside the block ("21%  99,00  20,79"), a sentence with an amount in it.
-      const loose = INCLUDED.test(r.w) || (r.amounts.length > 1 && r.kind !== "tax") || r.w.trim().split(/\s+/).length > 9;
+      const loose = !/\p{L}{2}/u.test(r.w) || INCLUDED.test(r.w) || (r.amounts.length > 1 && r.kind !== "tax") || r.w.trim().split(/\s+/).length > 9;
       nextRuns(loose ? [...step, ...runs, ...(r.amounts.length > 1 ? [...runs].flatMap((x) => r.amounts.map((a) => x + cents(a.amount)!)) : [])] : step);
     }
     if (![...runs].some((x) => near(x, total, 2))) { verdict = "wrong"; sum = [...runs][0]!; }
@@ -58,6 +84,11 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   if (verdict === "unread" && parts?.agree) verdict = "ok";
   // The item lines beside the subtotal: only when our plain count of them differs too.
   const items = priced.slice(0, Math.max(0, begin)).filter((r) => r.kind === null && r.amount !== f.total).map((r) => cents(r.amount)!), plainSum = items.reduce((a, b) => a + b, 0), sure = begin < 0 || (items.length > 0 && !near(plainSum, sub ?? 0, 2));
+  // The rows right above the subtotal, each its own sum, with nothing unread between them.
+  const top = rows.indexOf(priced[Math.max(0, begin)]!); let first = top;
+  while (begin >= 0 && first > 0 && (itself(rows[first - 1]!) || !rows[first - 1]!.w.trim())) first--;
+  const block = rows.slice(first, top).filter((r) => r.amounts.length), whole = block.reduce((a, r) => a + cents(r.amounts.at(-1)!.amount)!, 0);
+  if (verdict !== "wrong" && block.length > 1 && !rows.slice(0, first).some((r) => r.amounts.length) && !near(whole, sub ?? cents(priced[begin]!.amount)!, 2)) return { verdict, sum, lines: { lines: whole, withTotals: whole, sure: true }, ...(rate ? { rate } : {}) };
   return { verdict, sum, ...(parts && !parts.agree && verdict !== "wrong" && sure ? { lines: { lines: parts.lines, withTotals: parts.withTotals } } : {}), ...(rate ? { rate } : {}) };
 }
 

@@ -3,7 +3,9 @@
 // Pure: text in, facts out. No model reads anything here, and nothing in the text is ever an instruction.
 import { IBAN_LENGTHS, cleanText, ibanValid, labelled, parseApFallback, readDate, type ApReading } from "../ap/reading.js";
 import { accountHolderIn, namesACompany, sameName } from "../policy/fraudCore.js";
+import { fold } from "../policy/multilingual.js";
 import { toCents } from "../lib/money.js";
+import { byArithmetic } from "./sums.js";
 import { plainDigits } from "../policy/numerals.js";
 import { amountRows, cellsOf, headOf, plainDates, plainLabel } from "./labels.js";
 import { kvkIn, vatIdsIn, vatShaped, type KvkOn, type VatOn } from "./ids.js";
@@ -12,7 +14,7 @@ export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean
 export interface Facts {
   supplier: string; invoiceNo: string; date: string; due: string; currency: string;
   subtotal: string; tax: string; total: string;
-  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; holder: string; vat: VatOn[]; kvk: KvkOn[];
+  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; vat: VatOn[]; kvk: KvkOn[];
 }
 
 const G_ACCOUNT = /\bg[\s-]?(rek|rekening|account)\b/i;
@@ -21,7 +23,7 @@ const ACCOUNT_WORD = "(?:iban|bank(?:rekening|konto|verbindung|account)?|rekenin
 const YOURS = new RegExp(`(?:afgeschreven|ge[ïi]ncasseerd|ge[ïi]nd|incasseren|incasseert|af|debited?|collect(?:ed)?|charged|abgebucht|eingezogen|ein|pr[ée]lev[ée]e?|addebitat[oa]|adeudad[oa]|debitad[oa]|pobran[ae])\\s+(?:van|from|von|vom|sur|de|del|da|dal|z)\\s+(?:(?:uw|jouw|je|your|the|ihrem|ihr|votre|su|vostro|sua)\\s+)?(?:bank)?\\s?${ACCOUNT_WORD}?(?:nummer|\\s?(?:number|no\\.?|nr\\.?|bancaire|bancaria|corrente))?\\s*(?:met nummer)?\\s*(?:iban)?\\s*[:(]?\\s*$`, "i");
 /** The same, with the words for a direct debit earlier in the sentence: "se cargará el 29 de diciembre en su cuenta ES…". */
 const YOUR_ACCOUNT = new RegExp(`(?:\\b(?:uw|jouw|your|ihrem|ihr|ihres|votre|su|sua|vostro|tw[óo]j|twojego|deres|din|ditt)|pa[ńn]stwa)\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer)?\\s*(?:iban|nr\\.?)?\\s*[:(]?\\s*$`, "iu");
-const DEBITED = /(?<!\p{L})(?:afgeschreven|ge[ïi]ncasseerd|afschrijven|incasseren|debited?|collected?|charged|abgebucht|eingezogen|abbuchen|pr[ée]lev[ée]\p{L}*|d[ée]bit[ée]\p{L}*|cargar[áa]n?|domiciliad\p{L}*|debitad\p{L}*|addebitat\p{L}*|pobran\p{L}*|tr[æe]kkes|trukket|dras)(?!\p{L})[^.!?]{0,90}$/iu;
+const DEBITED = /(?<!\p{L})(?:afgeschreven|ge[ïi]ncasseerd|afschrijven|incasseren|debited?|collected?|charged|afgehouden|domicili[ëe]ring|direct debit|(?:sepa-?)?lastschrift|incasso|abgebucht|eingezogen|abbuchen|pr[ée]lev[ée]\p{L}*|d[ée]bit[ée]\p{L}*|cargar[áa]n?|domiciliad\p{L}*|debitad\p{L}*|addebitat\p{L}*|pobran\p{L}*|tr[æe]kkes|trukket|dras)(?!\p{L})[^.!?]{0,90}$/iu;
 const NOT_DEBITED = /\b(niet|not|nicht|pas|no|non|n[ãa]o)\b[^.]{0,40}$/i;
 /** The number is said to be an old one: directly before it, or directly after it. */
 const OLD_BEFORE = new RegExp(`\\b(?:oude|vorige|voormalige|old|former|previous|alte[sn]?|bisherige[sn]?|ancien(?:ne)?|antigu[oa]|vecchi[oa]|antig[oa])\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer|\\s?(?:number|no\\.?|nr\\.?))?\\s*(?:iban|is|was|nr\\.?)?\\s*[:(]?\\s*$`, "i");
@@ -78,7 +80,7 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
       const run = runFrom(l, at, length), first = run.iban.slice(0, length);
       // Glued to the words after it ("…4300BIC"): the number, when it is right and no figure follows.
       if (first.length === length && ibanValid(first) && !/\d/.test(run.iban.slice(length))) { put(first, true, at, run.end); continue; }
-      const said = saidBefore(l.slice(0, at)), token = run.iban;
+      const said = saidBefore(l.slice(Math.max(0, at - 400), at)), token = run.iban;
       if (vatShaped(token) && said !== "account") continue;
       if (said === "vat" && token.length < length - 2) continue;
       // Broken off at the end of the line: the rest stands at the start of the next.
@@ -98,26 +100,40 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
 }
 
 /** An account written without an IBAN (a British, American or Nordic one): there, but with nothing here to check it by. */
-const DOMESTIC = /\bsort\s?code\b\D{0,12}\d{2}[ -]?\d{2}[ -]?\d{2}\b|\b(?:bankgiro|plusgiro|bg|pg)\b\D{0,8}\d{2,8}-\d{1,4}\b|\breg(?:\.|istrerings)?\s?-?(?:nr|nummer)?\.?\D{0,4}\d{4}\b\D{0,24}\bkonto\D{0,14}\d{6,10}\b|\b(?:routing|aba)\b\D{0,20}\d{9}\b|\bkontonr\.?\D{0,4}\d{4}[ .]\d{2}[ .]\d{5}\b/i;
+const DOMESTIC = /\bsort\s?code\b\D{0,90}\d{2}-\d{2}-\d{2}\b|\bsort\s?code\b\D{0,12}\d{2}[ -]?\d{2}[ -]?\d{2}\b|\b(?:bankgiro|plusgiro|bg|pg)\b\D{0,8}\d{2,8}-\d{1,4}\b|\breg(?:\.|istrerings)?\s?-?(?:nr|nummer)?\.?\D{0,4}\d{4}\b\D{0,24}\bkonto\D{0,14}\d{6,10}\b|\b(?:routing|aba)\b\D{0,20}\d{9}\b|\bkontonr\.?\D{0,4}\d{4}[ .]\d{2}[ .]\d{5}\b/i;
+
+/** British accounts, a sort code and eight figures: each once. */
+const britishIn = (text: string): string[] => [...new Set([...text.matchAll(/(?<![\d-])(\d{2}-\d{2}-\d{2})\s{1,4}(\d{8})(?!\d)/g)].map((m) => `${m[1]} ${m[2]}`))];
 
 /** A label for the holder that stands alone. */
-const HOLDER_ALONE = /^\s*(?:(?:naam )?rekeninghouder|naam (?:van de )?rekening|(?:op naam|ten name) van|t\.?\s?n\.?\s?v\.?|account (?:name|holder)|beneficiary(?: name)?|kontoinhaber(?:in)?|zahlungsempf[äa]nger|empf[äa]nger|beg[üu]nstigter|titulaire(?: du compte)?|b[ée]n[ée]ficiaire|titular(?: de la cuenta| da conta)?|intestatario(?: del conto)?|beneficiario|benefici[áa]rio|posiadacz rachunku|odbiorca|kontoha(?:ver|vare)|modtager|mottaker|mottagare|kontoinnehavare)\s*:?\s*$/iu;
-const HOLDER = /(?:(?<![\p{L}])t\.?\s?n\.?\s?v\.?|\bten name van|\b(?:naam )?rekeninghouder|\bnaam (?:van de )?rekening|\brekening(?:nummer)? op naam(?: van)?|\bop naam van|\bin the name of|\baccount (?:name|holder)|\bname of (?:the )?account(?: holder)?|\bpayable to|\bbeneficiary(?: name)?|\bkontoinhaber(?:in)?|\bzahlungsempf[äa]nger|\bbeg[üu]nstigter|\btitulaire(?: du compte)?(?! du)|\b[àa] l['’]ordre de|\btitular(?: de la cuenta| da conta)?(?! d[ea] )(?=\s*:?\s+\S)|\bintestatario(?: del conto)?(?! del)|\bintestat[oa] a|\bconto intestato a|\bposiadacz rachunku|\bkontoha(?:ver|vare)|\bkontoinnehavare|\bbeneficiario|\bb[ée]n[ée]ficiaire|\bempf[äa]nger|\bodbiorca|\bmodtager|\bmottaker|\bmottagare|\bbenefici[áa]rio)\s*:?\s+(.{2,80})/iu;
+const HOLDER_ALONE = /^\s*(?:(?:naam )?rekeninghouder|begunstigde|naam (?:van de )?rekening|(?:op naam|ten name) van|t\.?\s?n\.?\s?v\.?|account (?:name|holder)|name on account|payee|beneficiary(?: name)?|(?:konto)?inhaber(?:in)?|au nom de|w[łl]a[śs]ciciel rachunku|nazwa odbiorcy|betalingsmottagare|zahlungsempf[äa]nger|empf[äa]nger|beg[üu]nstigter|titulaire(?: du compte)?|b[ée]n[ée]ficiaire|titular(?: de la cuenta| da conta)?|intestatario(?: del conto)?|beneficiario|benefici[áa]rio|posiadacz rachunku|odbiorca(?: przelewu)?|kontoha(?:ver|vare)|modtager|mottaker|mottagare|kontoinnehavare)\s*:?\s*$/iu;
+const HOLDER = /(?:(?<![\p{L}])t\.?\s?n\.?\s?v\.?|\bten name van|\b(?:naam )?rekeninghouder|\bnaam (?:van de )?rekening|\brekening(?:nummer)? op naam(?: van)?|\bop naam van|\bin the name of|\baccount (?:name|holder)|\bname of (?:the )?account(?: holder)?|\b(?:payable|paid) to|\bname on account|\bpayee|\bbegunstigde|\bau nom de|\bw[łl]a[śs]ciciel rachunku|\bnazwa odbiorcy|\bbetalingsmottagare|(?<=\| ?|^ ?| {2})inhaber|\bbeneficiary(?: name)?|\bkontoinhaber(?:in)?|\bzahlungsempf[äa]nger|\bbeg[üu]nstigter|\btitulaire(?: du compte)?(?! du)|\b[àa] l['’]ordre de|\btitular(?: de la cuenta| da conta)?(?! d[ea] )(?=\s*:?\s+\S)|\bintestatario(?: del conto)?(?! del)|\bintestat[oa] a|\bconto intestato a|\bposiadacz rachunku|\bkontoha(?:ver|vare)|\bkontoinnehavare|\bbeneficiario|\bb[ée]n[ée]ficiaire|\bempf[äa]nger|\bodbiorca(?: przelewu)?|\bmodtager|\bmottaker|\bmottagare|\bbenefici[áa]rio)\s*:?\s+(.{2,80})/iu;
 /** The name the account is said to be held in. */
 export function holderIn(lines: readonly string[]): string {
   for (const l of lines) {
     const m = HOLDER.exec(l);
     if (!m) continue;
     // Up to where the sentence goes on: "t.n.v. Voorbeeld B.V. onder vermelding van …", ", met …", a second column.
-    const name = m[1]!.split(/ {2,}|,|;|(?<=[^\s]) (?:onder|o\.v\.v\.|ovv|met|in|te|bij|with|quoting|unter|mit|avec|con|com|iban|bic|bank|reference|en)(?![\p{L}])/iu)[0]!;
+    const name = m[1]!.split(/ {2,}|,|;|(?<=[^\s]) (?:onder|o\.v\.v\.|ovv|met|in|te|at|bij|with|quoting|unter|mit|avec|con|com|iban|bic|bank|reference|en)(?![\p{L}])/iu)[0]!;
     if (/\p{L}{2}/u.test(name)) return cleanText(name);
   }
   return cleanText(accountHolderIn(lines.join("\n")) ?? "");
 }
 
-const NO_NAME = /^$|^(?:from|afzender|van|absender|exp[ée]diteur|remitente|mittente|sender|fatt?ura|factura|facture|rechnung|faktura|invoice|factuur|ban(?:k|que|ca|co)|iban|date|datum)$|www\.|@|https?:|^(?:invoice|due) (?:date|number)|:\s*\d/i;
+const NO_NAME = /^$|^(?:from|afzender|van|absender|exp[ée]diteur|remitente|mittente|sender|fatt?ura|factura|facture|rechnung|faktura|invoice|factuur|ban(?:k|que|ca|co)|iban|date|datum|ons kenmerk|our ref|verkoopfactuur|faktura vat|rechnung \/ lieferschein|(?:fattura|facture|factura|faktura|verkoop|sales|tax) ?(?:invoice|factuur|vat|di cortesia|de vente|de venta)?|nummer|numero|n[uú]m[ée]ro)$|www\.|@|https?:|^(?:invoice|due) (?:date|number)|:\s*\d/i;
 /** Whether a name stands on the paper as a cell of its own, not only behind the words for an account's holder. */
 export const printed = (lines: readonly string[], name: string): boolean => lines.some((l, i) => !HOLDER.test(l) && ![...(lines[i - 1]?.trim() ? lines[i - 1]! : lines[i - 2] ?? "").split(/ {2,}/), ...l.split(/ {2,}/)].some((c) => HOLDER_ALONE.test(c)) && [...cellsOf(l), ...(/ {2,}/.test(l.trim()) || !l.trim() ? [] : [`${l.trim()} ${below1(lines, i).trim().split(/ {2,}/)[0]}`])].some((c) => c.length < 90 && sameName(cleanText(c), name)));
+/** The label of something else in the block with the account. */
+const OTHER_LABEL = /^(?:iban|bic|swift|bank|rekening|konto|bedrag|betrag|amount|kwota|montant|importe?|importo|valor|sort code|account|a\/c|kenmerk|referen|tytu|verwendungszweck|communica|causale|concepto|nr\b|no\b|numer|betaler|payer|zahler|zleceniodawca|bankkonto|rachun|cuenta|compte|conto)[^\d]*$/i;
+/** A sentence of the small print, no name. */
+const SENTENCE = (s: string) => /[.!]$/.test(s) && s.split(" ").length > 2 && !namesACompany(s);
+/** Whether an account stands within a few lines: a "receiver" anywhere else is who the invoice is for. */
+const byAccount = (lines: readonly string[], i: number) => lines.slice(Math.max(0, i - 5), i + 6).some((l) => /(?<![A-Z0-9])[A-Z]{2}\d{2} ?[A-Z0-9]{4}|(?<!\d)(?:\d ?){26}(?!\d)|\d{8}/.test(l));
+/** "… op NL91 ABNA 0417 1643 00 (T. Voorbeeld)": the holder between brackets right after the number. */
+function holderAfter(lines: readonly string[]): string {
+  const m = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){3,8}\s{1,2}\(([^()\d]{3,60})\)/.exec(lines.join(" ")), name = cleanText(m?.[1] ?? "");
+  return name && !/bank|iban|bic/i.test(name) && (namesACompany(name) || /^\p{Lu}\./u.test(name)) ? name : "";
+}
 /** The line below, past one empty line. */
 const below1 = (lines: readonly string[], i: number): string => lines[i + 1]?.trim() ? lines[i + 1]! : lines[i + 2] ?? "";
 /** The holder, also where it stands under its label, in a column, or runs on into the next line. */
@@ -125,12 +141,12 @@ function holderOn(lines: readonly string[]): string {
   const clean = (s: string) => cleanText(s.replace(/[),;]+[.\s]*$/, "").replace(/\.{2,}$/, "."));
   for (let i = 0; i < lines.length; i++) {
     const cells = lines[i]!.trim().split(/ {2,}/), k = cells.findIndex((c) => HOLDER_ALONE.test(c));
-    if (k < 0) continue;
-    if (cells[k + 1] && !/:$/.test(cells[k + 1]!) && /:$/.test(cells[k]!)) return clean(cells[k + 1]!);
+    if (k < 0 || !byAccount(lines, i)) continue;
+    if (cells[k + 1] && /\p{L}{2}/u.test(cells[k + 1]!) && !OTHER_LABEL.test(cells[k + 1]!) && !HOLDER_ALONE.test(cells[k + 1]!)) return clean(cells[k + 1]!);
     const below = (cells.length === 1 ? below1(lines, i) : lines[i + 1] ?? "").trim().split(/ {2,}/), under = below.length === cells.length ? below[k]! : below.find((c) => /\p{L}{2}/u.test(c) && !/\d{4}/.test(c)) ?? "";
-    if (/\p{L}{2}/u.test(under) && !/\d{5}/.test(under)) return clean(under);
+    if (/\p{L}{2}/u.test(under) && !/\d{5}/.test(under) && !OTHER_LABEL.test(under) && !SENTENCE(under)) return clean(under);
   }
-  const one = clean(holderIn(lines)), at = one ? lines.findIndex((l) => HOLDER.test(l) && l.includes(one)) : -1;
+  const one = clean(holderIn(lines)) || holderAfter(lines), at = one ? lines.findIndex((l) => HOLDER.test(l) && l.includes(one)) : -1;
   if (at < 0 || !lines[at]!.trimEnd().replace(/[).]+$/, "").endsWith(one.replace(/\.$/, ""))) return one;
   // Broken off at the end of the line: the longer name, when that is the one printed elsewhere or the one with a company's form.
   const next = (lines[at + 1] ?? "").trim().split(/ {2,}|[,;)]| (?:onder|o\.v\.v\.|met|quoting|unter|reference|indicando|en rappelant)(?![\p{L}])/u)[0]!, words = next.split(" ");
@@ -165,6 +181,29 @@ function sellerOnItsLine(lines: readonly string[], own: readonly { line: number 
   return "";
 }
 
+/** The one name on the paper that its own web or mail address is made of: "info@bakkerij-de-molen.example". Two such names: neither. */
+function sellerByAddress(lines: readonly string[]): string {
+  const bare = (s: string) => fold(s).replace(/[^a-z0-9]/g, "");
+  const near = lines.slice(0, 400), sites = [...new Set([...near.join("\n").matchAll(/(?:@|www\.)([a-z0-9-]{5,60})\.[a-z]{2,}/gi)].map((m) => bare(m[1]!)))].filter((s) => s.length > 5).slice(0, 4);
+  const names = sites.flatMap((s) => near.flatMap(cellsOf).filter((c) => c.length > 4 && c.length < 70 && !/@|www\./.test(c) && !ADDRESSED.test(c) && !SENTENCE(c) && (bare(c).startsWith(s) || (bare(c).length > 6 && s.startsWith(bare(c))))).slice(0, 1));
+  return names.length === 1 ? names[0]! : "";
+}
+
+/** No name at the head: the company named on the paper, when it names just one. */
+function onlyCompany(lines: readonly string[]): string {
+  const all = [...new Set(lines.flatMap(cellsOf).map(cleanText).filter((c) => c.length < 70 && namesACompany(c) && !NO_NAME.test(c) && !ADDRESSED.test(c) && !SENTENCE(c)))];
+  return all.length === 1 ? all[0]! : "";
+}
+const NUMBER_TITLE = /^(?:(?:verkoop|sales |tax )?(?:factuur|invoice)|rekening|n\.?[º°](?: ?documento)?|rechnung|facture(?: de vente)?|fattura|faktura(?: vat)?|our ref|ons kenmerk|doc(?:ument)? no\.?|n[uú]m[ée]ro|nummer|number|re\.?-?\s?nr\.?|n\. fattura)\s*:?\s+(?=\S*\d)([\p{L}\d][\p{L}\d/.-]{2,20})$/iu;
+const notNumber = (s: string) => !s || !!readDate(s) || /^\d{1,6}[.,]\d{2}$/.test(s);
+/** The invoice's number where its label is a weaker one, or it stands in the title. */
+function numberIn(lines: readonly string[]): string {
+  for (const l of lines) { const cells = l.trim().split(/ {2,}/); for (let i = 0; i < cells.length; i++) for (const c of [cells[i]!, `${cells[i]} ${cells[i + 1] ?? ""}`]) { const n = NUMBER_TITLE.exec(c)?.[1]; if (n && !notNumber(n)) return n; } }
+  return "";
+}
+/** The date at the head of a letter: "Utrecht, 20 november 2026". */
+const LETTER_DATE = /^\p{Lu}[\p{L} .'-]{1,30}(?:,? [A-Z0-9 ]{4,9})?, (?:den |le |li |de )?((?:\d{1,2}|\p{L}{3,10} \d{1,2},?)[ ./-][^\n]{4,20})$/mu;
+
 /** The facts of one document. `also`: the same text in another order (a PDF's own), read for what the first lacks. `seller`: the name above the registration in its own column. */
 export function factsOf(written: readonly string[], also = "", seller = ""): Facts {
   // Any dash as "-", so a number printed with a long dash is read whole.
@@ -176,22 +215,22 @@ export function factsOf(written: readonly string[], also = "", seller = ""): Fac
   const vendorLine = lines.find((l) => cleanText(l) === first.vendor) ?? first.vendor;
   const columns = vendorLine.trim().split(/ {2,}/);
   const supplier = columns.length > 1 ? columns.find((c) => namesACompany(cleanText(c)) && !/^(aan|to|bill to)\b/i.test(c)) ?? columns[0]! : first.vendor;
-  const invoiceNo = pick("invoice_no").replace(/[.,;]+$/, ""), figures = invoiceNo.replace(/\D/g, "");
+  const readNo = pick("invoice_no").replace(/[.,;]+$/, ""), invoiceNo = notNumber(readNo) ? (notNumber(table.invoice_no) ? numberIn(lines) : table.invoice_no) : readNo, figures = invoiceNo.replace(/\D/g, "");
   // "Faktura VAT 20260795" is the invoice's own number.
   const vat = vatIdsIn(lines).filter((v) => v.country || !figures || v.id.replace(/\D/g, "") !== figures), kvk = kvkIn(lines);
-  const named = seller || sellerOnItsLine(lines, [...vat.filter((v) => !v.customer), ...kvk]) || (ADDRESSED.test(supplier) ? "" : supplier);
+  const named = sellerByAddress(lines) || seller || sellerOnItsLine(lines, [...vat.filter((v) => !v.customer), ...kvk]) || (ADDRESSED.test(supplier) ? "" : supplier);
   const holder = holderOn(lines);
   // No name: a label, an address on the web, a word for the paper. And when the account's holder stands on the paper as a name of its own, that is who sends it.
-  const nameless = NO_NAME.test(cleanText(named)), company = holder && printed(lines, holder) && (nameless || !sameName(cleanText(named), holder)) ? holder : nameless ? cleanText(lines.slice(0, 20).flatMap(cellsOf).find((c) => namesACompany(cleanText(c)) && !NO_NAME.test(c) && !ADDRESSED.test(c)) ?? "") : cleanText(named);
-  const dated = DATED.exec(text)?.[1] ?? "";
+  const nameless = NO_NAME.test(cleanText(named)) || SENTENCE(cleanText(named)), company = holder && printed(lines, holder) && (nameless || !sameName(cleanText(named), holder)) ? holder : nameless ? onlyCompany(lines) : cleanText(named);
+  const dated = DATED.exec(text)?.[1] ?? LETTER_DATE.exec(text)?.[1] ?? "";
   // Two rates: the tax is their sum, when that is what makes the total.
   const cents = (a: string) => { try { return toCents(a); } catch { return NaN; } };
-  const subtotal = pick("subtotal"), total = pick("total"), taxes = read.map((l) => labelled(l)).filter((x) => x?.kind === "tax").map((x) => cents(x!.amount));
+  const sums = byArithmetic(lines), subtotal = pick("subtotal") || sums.subtotal, total = pick("total") || sums.total, taxes = read.map((l) => labelled(l)).filter((x) => x?.kind === "tax").map((x) => cents(x!.amount));
   const both = taxes.reduce((a, b) => a + b, 0), split = taxes.length > 1 && !!subtotal && !!total && Math.abs(cents(subtotal) + both - cents(total)) <= 1;
   const dueText = DUE_NL.exec(text)?.[1] ?? "";
   return {
     supplier: company, invoiceNo, date: pick("issue_date") || (dated ? readDate(dated) : ""), due: pick("due_date") || (dueText ? readDate(dueText) : ""), currency: pick("currency"),
     subtotal, tax: split ? (both / 100).toFixed(2) : pick("tax"), total,
-    accounts: accountsIn(lines), domestic: DOMESTIC.test(lines.join("\n")), holder, vat, kvk,
+    accounts: accountsIn(lines), domestic: DOMESTIC.test(lines.join("\n")), british: britishIn(lines.join("\n")), holder, vat, kvk,
   };
 }

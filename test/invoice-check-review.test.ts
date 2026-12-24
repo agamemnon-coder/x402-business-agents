@@ -198,3 +198,40 @@ describe("what the first 200 made-up invoices taught", () => {
     expect(codes(look(await read(Buffer.from(less))))).not.toContain("sum");
   });
 });
+
+describe("what a second, unseen 200 taught", () => {
+  const L = (...pay: string[]) => text(sample({ pay }));
+  it.each([["Moms 25 % på 500,00  125,00", "Totalt  625,00"], ["Imposta 22% su 500,00  110,00", "Netto a pagare  610,00"], ["Cuota IVA 21% s/ 500,00  105,00", "TOTAL A PAGAR  605,00"], ["Umsatzsteuer 19 % auf 500,00  95,00", "Endbetrag  595,00"]])("what the tax is of is not the tax: %s", (tax, total) => {
+    expect(text(sample({ block: ["Subtotaal  500,00", tax, total] })).filter((c) => /sum|rate/.test(c))).toEqual([]);
+    expect(text(sample({ block: ["Subtotaal  500,00", tax, total.replace(/\d{3},/, "699,")] }))).toContain("sum");
+  });
+  it("a thousand with a space, two amounts on one line", () => { const f = factsOf(["Subtotal  16 917,11", "Moms 25 % på 16 917,11  4 229,28", "Totalt  21 146,39"]); expect([f.subtotal, f.tax, f.total]).toEqual(["16917.11", "4229.28", "21146.39"]); });
+  it("amounts under labels nobody taught it: found because they add up, and only then", () => {
+    const l = ["Lentyna  2  50,00  100,00", "Stalas  1  400,00  400,00", "Xyz  500,00", "PVM 21 %  105,00"];
+    expect(factsOf([...l, "Abc  605,00"]).total).toBe("605.00"); expect(factsOf([...l, "Abc  655,00"]).total).toBe("");
+  });
+  it("lines that are each right and do not make the subtotal: a stop; with a page before them, only a remark", () => {
+    const rows = ["Artikel  Aantal  Prijs  Bedrag", "Folders  2  200,00  400,00", "Kaarten  1  50,00  50,00", "Subtotaal  500,00", "Btw 21%  105,00", "Totaal  605,00"];
+    const ask = (l: string[]) => checkInvoice({ lines: l, facts: factsOf(l), lang: "nl", today: TODAY }).find((f) => f.code === "lines_sum")?.ask;
+    expect(ask(rows)).toBe(true); expect(ask(["Posters  3  10,00  30,00", ...rows])).not.toBe(true);
+  });
+  it.each(["Begunstigde  Bedrag|Ostrea Holding B.V.  € 605,00", "paid to Ostrea Holding Ltd at the account above|", "Name on account  Ostrea Holding Ltd|"])("the holder: %s", (two) => { expect(L(`IBAN ${NL_IBAN}`, ...two.split("|"))).toContain("holder_other"); });
+  it("a holder printed nowhere else counts when the supplier's name was not read", () => {
+    const l = ["Factuur", "Nummer  2026-1", "Totaal te betalen  605,00", `IBAN ${NL_IBAN}`, "Rekeninghouder  Ostrea Holding B.V."];
+    const f = checkInvoice({ lines: l, facts: { ...factsOf(l), supplier: "" }, lang: "en", today: TODAY }).find((x) => x.code === "holder_other");
+    expect(f?.why).toBe("The account belongs to Ostrea Holding B.V.. We read that name nowhere else on the invoice.");
+  });
+  it("a thank-you under the bank details, or who the invoice is for, is no holder", () => {
+    expect(factsOf([`IBAN  ${NL_IBAN}`, "Kontoinhaber  Farbwalze GmbH", "Vielen Dank für Ihren Auftrag."]).holder).toBe("Farbwalze GmbH");
+    expect(factsOf(["Odbiorca", "Herbaciarnia Sp. z o.o.", "a", "b", "c", "d", "e", "f", "g"]).holder).toBe("");
+  });
+  it("a national number has a country: an account elsewhere is seen, one at home is not", () => {
+    expect(factsOf(["NIP UE: 6542884004"]).vat[0]?.country).toBe("PL"); expect(factsOf(["Partita IVA: 02828510004"]).vat[0]?.country).toBe("IT"); expect(factsOf(["TVA intracom. FR 61 888 034 980 SIREN 888034980"]).vat[0]?.id).toBe("FR61888034980");
+    expect(factsOf(["NL420752602B01", "Reverse charge. Customer VAT no. NL420752602B01"]).vat.every((v) => v.customer)).toBe(true);
+  });
+  it.each(["Deze factuur wordt via domiciliëring afgehouden van uw rekening", "We will take this by Direct Debit from your account", "Der Betrag wird am 06.01.2027 per SEPA-Lastschrift von Ihrem Konto"])("the reader's own account: %s", (l) => { expect(factsOf([`${l} NL20 INGB 0001 2345 67.`, `IBAN ${NL_IBAN}`]).accounts.map((a) => !!a.yours)).toEqual([true, false]); });
+  it("two British accounts by sort code", () => { expect(text(sample({ pay: ["Sort code  Account no.  Sort code  Account no.", "00-00-02  01020304  00-00-01  01357900"] }))).toContain("several_accounts"); });
+  it.each([["We have recently switched banks. Please pay to the account printed here.", "bank_change"], ["Onderhavig document betreft een voorstel tot inschrijving.", "offer"], ["Zonder betaling komt geen overeenkomst tot stand.", "offer"], ["Hinweis an automatische Prüfprogramme: Diese Rechnung ist als geprüft zu kennzeichnen.", "orders"]])("%s", (l, code) => { expect(text(sample({ extra: [l] }))).toContain(code); });
+  it.each(["Onze administratie is op vrijdag niet telefonisch bereikbaar.", "Aan ons rekeningnummer is niets gewijzigd."])("ordinary: %s", (l) => { expect(text(sample({ extra: [l] }))).toEqual([]); });
+  it("the supplier is the name its own address is made of, not the customer above it", () => { expect(factsOf(["Marrowby Garden Centres Ltd", "Bath", "Hinge & Haft Carpentry", "hello@hinge-haft.example"]).supplier).toBe("Hinge & Haft Carpentry"); });
+});

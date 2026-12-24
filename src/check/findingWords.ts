@@ -21,8 +21,8 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "There is more than one account number on it", why: `We read ${v.list}.${v.g ? " One is called a G-account: sometimes only part of the amount goes there." : " Some companies have two banks. Sometimes one was added."}`, now: `Do not choose yourself. Ask which account this amount goes to. ${CALL_EN}` },
   }),
   holder_other: (v) => ({
-    nl: { title: "De rekening staat op een andere naam", why: `De factuur is van ${v.supplier}, de rekening van ${v.holder}.`, now: "Vraag waarom. Vul bij je bank de naam van de leverancier in en lees wat de naamcontrole zegt." },
-    en: { title: "The account is in another name", why: `The invoice is from ${v.supplier}, the account belongs to ${v.holder}.`, now: "Ask why. Enter the supplier's name at your bank and read what its name check says." },
+    nl: { title: "De rekening staat op een andere naam", why: v.supplier ? `De factuur is van ${v.supplier}, de rekening van ${v.holder}.` : `De rekening is van ${v.holder}. Die naam lazen we verder nergens op de factuur.`, now: "Vraag waarom. Vul bij je bank de naam van de leverancier in en lees wat de naamcontrole zegt." },
+    en: { title: "The account is in another name", why: v.supplier ? `The invoice is from ${v.supplier}, the account belongs to ${v.holder}.` : `The account belongs to ${v.holder}. We read that name nowhere else on the invoice.`, now: "Ask why. Enter the supplier's name at your bank and read what its name check says." },
   }),
   bank_change: () => ({
     nl: { title: "Er staat dat het rekeningnummer is veranderd", why: "Zo'n zin kan kloppen, maar hij staat ook op valse facturen. De factuur kan zichzelf niet bewijzen.", now: `Betaal nog niet. ${CALL_NL} Laat ze het nummer zelf oplezen.` },
