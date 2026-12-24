@@ -22,10 +22,12 @@ afterEach(() => { vi.useRealTimers(); c.close(); });
 const minutes = (n: number) => { vi.setSystemTime(Date.now() + n * 60_000); c.clock.now = new Date(); };
 const again = () => c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: [ids[1]] } });
 /** A tab of the console signed in with this session: what it posted, what it waits for, and how often it drew again. */
-function tab(session: string, down = false) {
+function tab(session: string, o: { down?: number; ahead?: number } = {}) {
+  let down = o.down ?? 0; const real = Date, ms = o.ahead ?? 0;
+  const clock = ms ? class extends real { constructor(...a: [] | [string | number]) { super(a.length ? a[0]! : real.now() + ms); } static now() { return real.now() + ms; } } as DateConstructor : Date;
   const posts: string[] = [], timers: (() => unknown)[] = [], delays: number[] = [], seen = { drawn: 0 };
-  const page = runPage<Page>(HTML, "({ranOut})", { origin: ORIGIN, meta: "purser-cloud", timers, delays, clock: Date, stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: session, exp: Date.now() + 3_600_000, slug: "ranout" }) },
-    answer: async (method, path, body) => { if (method === "POST") { posts.push(path); if (down) return { status: 503, json: { error: "down" } }; } const r = await c.req(method, path, { key: session, ...(body ? { raw: body } : {}) }); return { status: r.status, json: r.json }; } });
+  const page = runPage<Page>(HTML, "({ranOut})", { origin: ORIGIN, meta: "purser-cloud", timers, delays, clock, stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: session, exp: Date.now() + 3_600_000, slug: "ranout" }) },
+    answer: async (method, path, body) => { if (method === "POST") { posts.push(path); if (down-- > 0) return { status: 503, json: { error: "down" } }; } const r = await c.req(method, path, { key: session, ...(body ? { raw: body } : {}) }); return { status: r.status, json: r.json }; } });
   timers.length = 0; delays.length = 0;
   return { posts, seen, delays: () => delays.filter((_, n) => String(timers[n]).includes("ranOut")), waits: () => timers.filter((f) => String(f).includes("ranOut")), look: (p: Proposal = batch, live = true) => page.ranOut([null, p], () => live, () => { seen.drawn++; }) };
 }
@@ -38,9 +40,35 @@ it("past its time: refused until the page has asked once, then the other invoice
   expect(t.posts).toEqual(["/v1/engine/sync"]); expect(t.seen.drawn).toBe(1);
   expect((await again()).status).toBe(201);
 });
-it("never in a loop: the same request is asked about once, however often it is drawn, also when the answer changes nothing", async () => {
-  minutes(14.8);
-  for (const down of [false, true]) { const t = tab(A.session, down); for (let n = 0; n < 4; n++) await t.look(); expect(t.posts).toEqual(["/v1/engine/sync"]); expect(t.seen.drawn).toBe(down ? 0 : 1); }
+/** What the page still waits for, as its timers go off: a minute later each time, and at most this often. */
+async function later(t: ReturnType<typeof tab>, times: number) {
+  for (let n = 0; n < times; n++) { minutes(1); await c.req("GET", "/v1/me", { key: A.session }); const f = t.waits().at(-1); if (!f) return; await f(); await new Promise((r) => setTimeout(r, 50)); }
+}
+it("never a fourth time: a request that keeps waiting is asked about three times, a minute apart, however often it is drawn", async () => {
+  // This page thinks the time has passed; the engine knows better, whatever is asked.
+  const early = { ...batch, expires_at: new Date(Date.now() - 1000).toISOString() }, t = tab(A.session);
+  for (let n = 0; n < 4; n++) await t.look(early);
+  expect(t.posts).toEqual(["/v1/engine/sync"]); expect(t.delays().every((d) => d > 59_000 && d <= 60_000)).toBe(true);
+  await later(t, 8); for (let n = 0; n < 4; n++) await t.look(early);
+  expect(t.posts).toHaveLength(3); expect(t.seen.drawn).toBe(0);
+});
+it("a clock five seconds ahead asks too early, and again a minute later: then the invoice is filed again, and nothing more is asked", async () => {
+  minutes(10); await c.req("GET", "/v1/me", { key: A.session });
+  vi.setSystemTime(Date.parse(batch.expires_at!) - 3000); c.clock.now = new Date();
+  const t = tab(A.session, { ahead: 5000 }); await t.look();
+  expect(t.posts).toHaveLength(1); expect(t.seen.drawn).toBe(0); expect((await again()).status).toBe(409);
+  await later(t, 1); expect(t.posts).toHaveLength(2); expect(t.seen.drawn).toBe(1); expect((await again()).status).toBe(201);
+  const waiting = t.waits().length; await later(t, 3); await t.look(); expect(t.posts).toHaveLength(2); expect(t.waits()).toHaveLength(waiting);
+});
+it("a first question that fails says nothing and is asked again a minute later", async () => {
+  minutes(14.8); const t = tab(A.session, { down: 1 }); await t.look();
+  expect(t.posts).toHaveLength(1); expect(t.seen.drawn).toBe(0);
+  await later(t, 1); expect(t.posts).toHaveLength(2); expect(t.seen.drawn).toBe(1); expect((await again()).status).toBe(201);
+});
+it("the invoices of a batch, as the list has them: one question frees them, and no more is asked", async () => {
+  const items = (await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items as { id: string; proposal: Proposal }[];
+  minutes(14.8); const t = tab(A.session); for (const i of items.filter((x) => ids.includes(x.id))) await t.look(i.proposal);
+  await later(t, 4); expect((await again()).status).toBe(201); expect(t.seen.drawn).toBeGreaterThan(0); expect(t.posts.length).toBeLessThanOrEqual(2);
 });
 it("before its time nothing is asked; the page looks when that time comes, if the card still stands", async () => {
   const t = tab(A.session); await t.look(); expect(t.posts).toEqual([]); expect(t.waits()).toHaveLength(1);
