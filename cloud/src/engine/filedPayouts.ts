@@ -22,7 +22,7 @@ import type { Sql } from "../store.js";
 
 export const FILED_TABLE = "CREATE TABLE IF NOT EXISTS filed_payouts (tenant_id TEXT NOT NULL, request_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, bill_id TEXT NOT NULL, filed_at TEXT NOT NULL, made_at TEXT, PRIMARY KEY (tenant_id, request_id))";
 
-export type FiledRegister = Pick<OutsidePayouts, "filed" | "sentToAirwallex" | "keep" | "made" | "drop" | "over">;
+export type FiledRegister = Pick<OutsidePayouts, "filed" | "sentToAirwallex" | "keep" | "made" | "drop" | "over" | "otherLedger">;
 
 /**
  * One company's register. Every statement names the company. `engine.db`: the engine's ledger, whose own files are written
