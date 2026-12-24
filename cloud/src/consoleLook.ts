@@ -352,16 +352,17 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections .cx-g:first-of-type > .cx-gh { margin-top: 4px; }
 #view .connections p.cx-gn { margin: -4px 0 10px; font-size: 14px; }
 #view .connections ul.cx-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
-#view .connections li.cx-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
+#view .connections li.cx-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 216px 172px; align-items: center; gap: 4px 10px; padding: 12px 16px; }
 #view .connections li.cx-row + li.cx-row { border-top: 1px solid var(--border); }
 #view .connections li.cx-row:hover { background: var(--sunken); }
 #view .connections :is(li.cx-row, section, p.cx-none)[hidden] { display: none; }
 /* The marks stand in one column, each logo in its own proportions: a square one in a square, a wordmark on a plate wide enough to read it. */
-#view .connections li.cx-row > .cx-mark { width: 44px; height: 44px; min-width: 0; border-radius: 10px; place-self: start center; padding: 0; gap: 4px; overflow: hidden; }
-#view .connections li.cx-row > .cx-mark:is(.n2, .n3) { width: auto; min-width: 44px; padding: 0 8px; } #view .connections li.cx-row > .cx-mark.wide { width: 96px; }
+#view .connections li.cx-row > .cx-mark { width: 44px; height: 44px; min-width: 0; border-radius: 10px; place-self: start; padding: 0; gap: 4px; overflow: hidden; }
+#view .connections li.cx-row > .cx-mark:is(.n2, .n3) { width: 52px; padding: 0 4px; gap: 3px; }
+#view .connections .cx-word { display: flex; width: fit-content; padding: 3px 6px; margin: 0 0 2px -6px; border-radius: 7px; background: #fff; } #view .connections .cx-word img { width: auto; height: 13px; }
 #view .connections li.cx-row > .cx-mark.cx-logos img { width: 22px; height: 22px; }
-#view .connections li.cx-row > .cx-mark.cx-logos.n2 img { width: 22px; height: 22px; }
-#view .connections li.cx-row > .cx-mark.cx-logos.n3 img { width: 20px; height: 20px; }
+#view .connections li.cx-row > .cx-mark.cx-logos.n2 img { width: 19px; height: 19px; }
+#view .connections li.cx-row > .cx-mark.cx-logos.n3 img { width: 13px; height: 13px; }
 #view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 80px; height: 22px; }
 #view .connections .cx-tx { display: block; min-width: 0; }
 #view .connections .cx-tx > b { display: block; font-weight: 600; overflow-wrap: anywhere; }
@@ -406,9 +407,8 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 /* Purser's address for Claude is no secret and nothing refused: the plain card, not the one-time secret's. */
 #view .card.claude .once:has(> code.cmd:only-of-type) { border: 1px solid var(--border); background: var(--surface); }
 @media (max-width: 760px) {
-  #view .connections li.cx-row { grid-template-columns: 76px minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; }
+  #view .connections li.cx-row { grid-template-columns: 58px minmax(0, 1fr); gap: 6px 12px; padding: 12px 14px; }
   #view .connections li.cx-row > .cx-mark { width: 40px; height: 40px; grid-row: span 3; }
-  #view .connections li.cx-row > .cx-mark.cx-logos.wide { width: 76px; } #view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 64px; }
   #view .connections .cx-sts, #view .connections .cx-act { grid-column: 2; }
   #view .connections .cx-act { justify-content: flex-start; } #view .connections .cx-act:empty { display: none; }
   #view .connections input.cx-q { max-width: none; }

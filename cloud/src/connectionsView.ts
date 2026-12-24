@@ -74,6 +74,9 @@ function connectionsViewOf(cat,t,tk,el,o){
     if(icon&&o.icon)return el('span','cx-mark ic-mark',[o.icon(icon)]);
     return el('span','cx-mark cx-letters',letters||'?')};
   const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
+  // A wordmark cannot be read in a small square and may not be cut: it stands where the name is, whole; the square says what it is.
+  const word=(x)=>(CX_LOGO[x.id]||[]).find((k)=>(k==='airwallex'||k==='alta')&&o.logos&&o.logos[k]);
+  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt='';i.decoding='async';return [el('span','cx-logos cx-word',[i]),b]};
   // The status on the row itself: in words, with a dot that only repeats them.
   const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
   const rows=[];
@@ -82,7 +85,7 @@ function connectionsViewOf(cat,t,tk,el,o){
   const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',cxName(x.name)),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
   // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
