@@ -149,6 +149,14 @@ def s_wait(t=0):
 SR, G0, GW, GD = 4.2, .0, .0098, .0098 # the seal's radius here; a groove's half width and depth
 def curves():
     d = json.load(open(os.path.join(A, "seal.json"))); th = np.linspace(0, 2 * math.pi, d["steps"] + 1); fine = np.linspace(0, 2 * math.pi, 60001); return [(np.interp(fine, th, r) * SR, fine) for r in d["lines"]]
+INK = np.array([[int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)] for h in ("3a5bff", "8a35ee", "ff2f8e", "12c4b2")]) ** 2.2 # the wave on the site: blue, violet, pink, teal
+def ink(x):
+    """The colour of the signed wave at x, which counts colours and goes round."""
+    x = np.asarray(x) % 4; i = np.floor(x).astype(int); f = (x - i)[..., None]; f = f * f * (3 - 2 * f); return INK[i % 4] * (1 - f) + INK[(i + 1) % 4] * f
+def rise(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+def shine(o, m, tint):
+    """Light inside the cuts of a plate, one colour a point. It lies in the groove and spills on its walls; nothing is painted."""
+    a = o.data.color_attributes.new("ink", "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.concatenate([tint, np.ones((len(tint), 1))], 1).astype(np.float32).ravel()); t = m.node_tree; n = add(t, "ShaderNodeAttribute", attribute_name="ink"); b = t.nodes["Principled BSDF"]; t.links.new(n.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 1; m.cycles.emission_sampling = "NONE"
 def dark_room(p, a):
     """The opening: a low lens behind the point, looking along the line it has just cut, one light from the far side."""
     to = lambda along, side, z: Vector((p[0] + math.cos(a) * along - math.sin(a) * side, p[1] + math.sin(a) * along + math.cos(a) * side, z)); at = Vector((p[0], p[1], .05))
@@ -165,6 +173,9 @@ def s_engrave(t=1.7, me_i=21, first=False):
     v = np.stack([X.ravel(), Y.ravel(), z], 1); m, n, b = nodes("plate"); at = add(n, "ShaderNodeAttribute", attribute_name="cut"); mx = add(n, "ShaderNodeMix", data_type="RGBA"); mx.inputs[6].default_value = (.085, .096, .112, 1) if first else (.46, .49, .53, 1); mx.inputs[7].default_value = (.88, .92, .96, 1) if first else (.34, .37, .41, 1); n.links.new(at.outputs["Fac"], mx.inputs[0]); n.links.new(mx.outputs[2], b.inputs["Base Color"]); b.inputs["Metallic"].default_value = 1
     no, ro = grain(n, (1.2, 90, 1), 5, .26, .40); mr = add(n, "ShaderNodeMix", data_type="FLOAT"); mr.inputs[3].default_value = .17; n.links.new(at.outputs["Fac"], mr.inputs[0]); n.links.new(ro.outputs[0], mr.inputs[2]); n.links.new(mr.outputs[0], b.inputs["Roughness"]); u = add(n, "ShaderNodeBump", inp={"Strength": .12, "Distance": .002}); n.links.new(no.outputs[0], u.inputs["Height"]); n.links.new(u.outputs[0], b.inputs["Normal"])
     o = mesh("plate", v, grid(nx, ny), m); o.data.attributes.new("cut", "FLOAT", "POINT").data.foreach_set("value", fresh.astype(np.float32)); p2 = tip - mid; a = math.atan2(d[1], d[0])
+    if not first: # signed: the colour runs out from the point through every line that is already there
+        gx, gy = X.ravel() - p2[0], Y.ravel() - p2[1]; far = np.hypot(gx, gy); along = X.ravel() * math.cos(a0) + Y.ravel() * math.sin(a0); across = -X.ravel() * math.sin(a0) + Y.ravel() * math.cos(a0); reach = .12 + 1.15 * max(0, t - .5) ** 1.35; deep = np.clip(-z / GD, 0, 1) ** 1.6; core = np.clip(-z2 / (GD * 1.35), 0, 1) ** 3.2
+        power = np.where(core > 0, core * (1.5 + 5 * np.exp(-far / .11)), deep * rise((reach - far) / .45) * 1.05); shine(o, m, ink(1.35 + along * 1.6 + across * .55) * power[:, None])
     # The graver: a square steel bar ground to a point, in a brushed holder, leaning back over the line it cuts.
     steel, dark = metal((.72, .74, .76), (90, 90, 1), (.10, .22), .06, 5, "tool"), metal((.10, .115, .13), (90, 90, 2), (.2, .34), .1, 5, "holder"); lean = math.radians(52); tool = D.objects.new("tool", None); link(tool); parts = []
     bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=.0, radius2=.075, depth=.30, location=(0, 0, .15), rotation=(0, 0, math.pi / 4)); parts.append(bpy.context.object); parts[-1].data.materials.append(steel); bv = parts[-1].modifiers.new("b", "BEVEL"); bv.width = .0035; bv.segments = 3
@@ -172,13 +183,10 @@ def s_engrave(t=1.7, me_i=21, first=False):
     for x in parts: x.parent = tool
     tool.location = (p2[0], p2[1], -GD * 1.1); tool.rotation_euler = (__import__("mathutils").Euler((0, 0, a + math.pi)).to_quaternion() @ __import__("mathutils").Euler((0, lean, 0)).to_quaternion()).to_euler()
     # The curl: a ribbon as wide as the groove that rolls up before the point, longer the further the point has come.
-    long = .62 + .30 * (t - 1.7) + .0; N = 700; s = np.linspace(0, 1, N); turns = long / .62 * 2.35; ph = s * turns * 2 * math.pi; rad = (.112 - .062 * s) * (1 + .05 * np.sin(ph * .37 + 1) * s + .035 * np.sin(ph * 1.7)); cx, cz = -.0, .118; px = .015 + cx + rad * np.sin(ph); pz = cz - rad * np.cos(ph) + .0; side = .035 * s * turns; wd = GW * 1.7 * (1 - .75 * np.clip((s - .93) / .07, 0, 1)) * (1 + .025 * np.sin(s * 160) + .02 * np.sin(s * 391))
+    long = .62 + .30 * (t - 1.7) + .0; N = 700; s = np.linspace(0, 1, N); turns = long / .62 * 2.35; ph = s * turns * 2 * math.pi; rad = (.112 - .062 * s) * (1 + .05 * np.sin(ph * .37 + 1) * s + .035 * np.sin(ph * 1.7)); cx, cz = -.0, .118; px = .015 + cx + rad * np.sin(ph); pz = cz - rad * np.cos(ph) + .0; side = .035 * s * turns; el = s * long / .62; wd = GW * 1.7 * (1 - .75 * np.clip((s - .80) / .20, 0, 1) ** 2) * (1 + .025 * np.sin(el * 40) + .02 * np.sin(el * 97))
     rows = 5; e = np.linspace(-1, 1, rows); V = np.stack([np.repeat(px[:, None], rows, 1) + 0 * e, side[:, None] + wd[:, None] * e, pz[:, None] + .004 * (e ** 2) * 1.0 + .0], -1).reshape(-1, 3); ca, sa = math.cos(a), math.sin(a); R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]); V = V @ R.T + np.array([p2[0], p2[1], .001]); cu = metal((.86, .89, .92), (30, 30, 30), (.10, .24), .05, 4, "curl"); c = mesh("curl", V, grid(N, rows), cu); so = c.modifiers.new("s", "SOLIDIFY"); so.thickness = .0026; so.offset = 0
-    rng = np.random.default_rng(5) # and a few that fell before
-    for i in range(0):
-        n2 = 160; ss = np.linspace(0, 1, n2); rr = rng.uniform(.012, .026); ph2 = ss * rng.uniform(5, 13); q2 = np.stack([rr * np.cos(ph2)[:, None] + 0 * e, ss[:, None] * rng.uniform(.03, .10) + .006 * e, rr + rr * np.sin(ph2)[:, None] + 0 * e], -1).reshape(-1, 3); w = mesh("chip", q2, grid(n2, rows), cu); w.modifiers.new("s", "SOLIDIFY").thickness = .0022; an = rng.uniform(0, 6.28); w.rotation_euler = (0, 0, an); w.location = (0 + rng.uniform(.30, .62) * (1 if i % 2 else -1), rng.uniform(-.42, .30), .002)
     if first: dark_room(p2, a)
-    else: look = Vector((p2[0], p2[1], .07)); ang = a0 - math.radians(62 - 5 * (t - 1.7)); b0 = a0 - math.radians(62); far = lambda q, o=0: (-math.cos(b0 + o) * q, -math.sin(b0 + o) * q); soft((*far(5, .25), 2.7), (0, 0, 0), (8, 4.4), .42, COOL, 1.5); lamp((1.6, 2.8, 1.6), (0, 0, 0), (.9, 3.2), 60, COOL); lamp((-2.4, 1.2, .7), (0, 0, 0), (.12, 2.6), 3, TEAL); lamp((-.6, -1.6, 2.2), (0, 0, 0), (1.8, .4), 26, COOL); lamp((2.2, -1.2, .5), (0, 0, .05), (.1, 1.6), 6, COOL)
+    else: dim = 1 - .62 * rise((t - .5) / 2.2); look = Vector((p2[0], p2[1], .07)); ang = a0 - math.radians(62 - 5 * (t - 1.7)); b0 = a0 - math.radians(62); far = lambda q, o=0: (-math.cos(b0 + o) * q, -math.sin(b0 + o) * q); soft((*far(5, .25), 2.7), (0, 0, 0), (8, 4.4), .42 * dim, COOL, 1.5); lamp((1.6, 2.8, 1.6), (0, 0, 0), (.9, 3.2), 60 * dim, COOL); lamp((-2.4, 1.2, .7), (0, 0, 0), (.12, 2.6), 3, TEAL); lamp((-.6, -1.6, 2.2), (0, 0, 0), (1.8, .4), 26 * dim, COOL); lamp((2.2, -1.2, .5), (0, 0, .05), (.1, 1.6), 6, COOL)
     if not first: camera(look + Vector((math.cos(ang) * 1.05, math.sin(ang) * 1.05, .52)), look + Vector((0, 0, .02)), 60, 5.0, look)
     sc = bpy.context.scene; sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = .5; go2 = Vector((*d, 0)) * (.34 / FPS) # the lens and the tool travel with the point, so the plate blurs
     for x in (sc.camera, tool, c):
