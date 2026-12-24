@@ -81,9 +81,9 @@ const ASKS: readonly RegExp[] = [
   // "Offertes voor uw diensten kunt u mailen naar", "Proposals can be sent to".
   String.raw`\b${OFFER}[^.!?:]{0,40} (?:(?:kunt|mag) u|(?:kun|mag) je|kunnen|mogen|can be|may be)[^.!?:]{0,30} (?:mailen|sturen|zenden|indienen|richten|gemaild|gestuurd|ingediend|sent|submitted|e-?mailed|addressed)\b`,
 ].map((re) => new RegExp(re, "i"));
-const SAYS_NO = /\b(?:no|not|never|rarely|seldom|hardly|without|don['\u2019]?t|geen|niet|nooit|nimmer|zelden|nauwelijks|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen|(?:by|per) (?:post|brief|letter))\b/i;
+const SAYS_NO = /\b(?:no|not|never|rarely|seldom|hardly|without|don['\u2019]?t|geen|niet|nooit|nimmer|zelden|nauwelijks|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen|beperkt|limited|(?:by|per) (?:post|brief|letter|phone|telephone|telefoon)|(?:via|through) (?!e-?mail\b|info\b|\S+@)\S+)\b/i;
 /** A price asked for or answered, not an offer invited: the company's own, or a customer's. */
-const OWN_OFFER = new RegExp(String.raw`\b(?:request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang|signed|getekende?|ondertekende?|back|terug)\b|\b(?:our|onze) (?:[\w-]+ ){0,2}${THING}\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b`, "i");
+const OWN_OFFER = new RegExp(String.raw`\b(?:request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang|signed|accepted|approved|geaccepteerde?|goedgekeurde?|getekende?|ondertekende?|back|terug)\b|\b(?:our|onze) (?:[\w-]+ ){0,2}${THING}\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b`, "i");
 const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => ASKS.some((re) => re.test(s))) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
 const PHONE = /^\+?[\d\s().-]{6,30}$/;
 
