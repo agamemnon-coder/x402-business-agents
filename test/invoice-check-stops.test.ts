@@ -7,12 +7,23 @@ import { findingWords } from "../src/check/findingWords.js";
 import { sumsOf } from "../src/check/sums.js";
 import type { FindingCode } from "../src/check/words.js";
 import { CHECK_TEXT } from "../src/redesign/invoiceCheckText.js";
-import { LT_IBAN, NL_IBAN, NL_IBAN_2 } from "./fakes/checkSamples.js";
+import * as pdfjs from "unpdf/pdfjs";
+import { readFile, type Paper, type PdfJs } from "../src/check/read.js";
+import { LT_IBAN, NL_IBAN, NL_IBAN_2, drawInvoice, pdfWith, type Sample } from "./fakes/checkSamples.js";
 
 const GOOD = ["Subtotaal  € 500,00", "Btw 21%  € 105,00", "Totaal te betalen  € 605,00"];
 const paper = (o: { block?: string[]; items?: string[]; pay?: string[]; extra?: string[]; no?: string } = {}) => ["Voorbeeld Drukwerk B.V.", "KvK 12345678  Btw-nummer NL123456782B01", "", `Factuurnummer: ${o.no ?? "2026-0412"}`, "Factuurdatum: 1 december 2026", "Vervaldatum: 31 december 2026", "",
   ...(o.items ?? ["Folders A5  € 500,00"]), "", ...(o.block ?? GOOD), "", ...(o.pay ?? [`Graag overmaken op ${NL_IBAN} t.n.v. Voorbeeld Drukwerk B.V.`]), ...(o.extra ?? [])];
 const check = (lines: string[], more: object = {}) => checkInvoice({ lines, facts: factsOf(lines), lang: "nl", today: "2026-12-24", ...more });
+const read = (b: Uint8Array) => readFile(new Uint8Array(b), () => Promise.resolve(pdfjs as unknown as PdfJs)), look = (p: Paper) => checkInvoice({ ...p, lang: "nl", today: "2026-12-24" });
+/** A drawing state pdfkit has no word for: "/BM /Lighten". */
+function withState(d: PDFKit.PDFDocument, state: string): void {
+  const x = d as unknown as { ref(o: object): { end(): void }; page: { ext_gstates: Record<string, unknown> }; addContent(s: string): void }, [k, v] = state.replace(/\//g, "").split(" ") as [string, string];
+  if (k === "SMask") { // A real mask first, that "None" takes away again.
+    const m = x.ref({ Type: "XObject", Subtype: "Form", BBox: [0, 0, 600, 850], Group: { S: "Transparency", CS: "DeviceGray" } }); m.end();
+    const g = x.ref({ Type: "ExtGState", SMask: { Type: "Mask", S: "Luminosity", G: m } }); g.end(); x.page.ext_gstates.GsA = g; x.addContent("/GsA gs"); }
+  const g = x.ref({ Type: "ExtGState", [k]: v }); g.end(); x.page.ext_gstates.GsT = g; x.addContent("/GsT gs");
+}
 const stops = (f: Finding[]) => f.filter((x) => x.ask).map((x) => x.code);
 
 describe("1. a stop is only what was counted or compared", () => {
@@ -96,4 +107,25 @@ describe("6. the all-clear says what was counted, and no more", () => {
     expect(of(["Creditnota", ...paper()])).not.toContain("sum"); expect(of(["Hallo"])).toEqual([]);
     const l = paper(); expect(sumsOf(l, factsOf(l))).toMatchObject({ verdict: "ok", rated: true });
   });
+});
+
+describe("covered in any way of drawing (third review)", () => {
+  const over = async (state: string, colour = "#ffffff") => look(await read(await pdfWith((d) => { drawInvoice(d); withState(d, state); d.rect(40, 360, 510, 18).fill(colour); })));
+  it.each(["/BM /Lighten", "/BM /Screen", "/BM /ColorDodge", "/BM /Luminosity", "/BM /HardLight", "/BM /Normal", "/SMask /None"])("a white box after %s is a stop", async (s) => { expect(stops(await over(s)).some((c) => c === "picture_over" || c === "hidden_text"), s).toBe(true); });
+  it("a dark box that multiplies hides as well; a light one does not", async () => {
+    expect(stops(await over("/BM /Multiply", "#000000")).some((c) => c === "picture_over" || c === "hidden_text")).toBe(true);
+    for (const c of ["#ffffff", "#ffff66"]) expect(await over("/BM /Multiply", c)).toEqual([]);
+  });
+});
+
+describe("sentences: wide, and never a stop (third review)", () => {
+  it.each(["Door betaling gaat u akkoord met plaatsing in onze bedrijvengids volgens onze algemene voorwaarden.", "Door betaling accepteert u ons voorstel en onze algemene voorwaarden.", "Door betaling gaat u akkoord met het lidmaatschap en onze algemene voorwaarden.", "Door betaling gaat u akkoord met deelname volgens onze algemene voorwaarden.", "By paying you accept our proposal and our general terms.", "Dit is geen factuur maar een voorstel volgens onze algemene voorwaarden."])("an offer: %s", (l) => { const f = check(paper({ extra: [l] })); expect(f.map((x) => x.code)).toEqual(["offer"]); expect(stops(f)).toEqual([]); });
+  it.each(["Our address is unchanged and our bank account has changed.", "Ons adres is ongewijzigd en ons rekeningnummer is gewijzigd.", "Pay to our new bank account, our name stays the same."])("a change: %s", (l) => { const f = check(paper({ extra: [l] })); expect(f.map((x) => x.code)).toEqual(["bank_change"]); expect(stops(f)).toEqual([]); });
+  it.each(["Ons rekeningnummer is ongewijzigd.", "Our bank account has not changed.", "Ons adres is gewijzigd.", "Op al onze leveringen zijn onze algemene voorwaarden van toepassing."])("not quoted: %s", (l) => { expect(check(paper({ extra: [l] }))).toEqual([]); });
+});
+
+describe("two amounts to pay in one file (third review)", () => {
+  const two = async (line: string, first: Sample = {}) => look(await read(await pdfWith((d) => { drawInvoice(d, first); d.addPage(); d.fontSize(10).text("Bijlage", 50, 50).text(line, 50, 80); })));
+  it("another amount to pay on a later page is a stop, with both", async () => { const f = await two("Te betalen € 6.050,00"); expect(stops(f)).toContain("two_to_pay"); expect(f.find((x) => x.code === "two_to_pay")!.why).toMatch(/605,00[\s\S]*6\.050,00/); });
+  it("the same amount again, or another sum that is not to be paid, is not", async () => { for (const l of ["Te betalen € 605,00", "Waarde van de zending € 6.050,00"]) expect(stops(await two(l)), l).toEqual([]); });
 });

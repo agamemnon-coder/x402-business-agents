@@ -53,6 +53,8 @@ export function saysChanged(line: string): boolean {
     const s = written.replace(THE_BILL, " ").replace(NO_BANK_ACCOUNT, " ").replace(YOUR_BANK, " "), calms = (x: string) => NOT_CHANGED.test(x) || WARNING.test(x);
     if (aboutOne(s, all[i + 1] ?? "")) return false;
     if (!calms(s)) return names(s);
+    // "Ons adres is ongewijzigd en ons rekeningnummer is gewijzigd": the part that names a change is quoted, whatever stands beside it.
+    if (!WARNING.test(s) && s.split(/[,:;]\s+|\s+(?:en|and|und|et|e|og|och)\s+/iu).some((part) => !calms(part) && names(part) && !IF_TOLD.test(part) && !THAT.test(part))) return true;
     // A reassurance speaks for its own part of the sentence only.
     let after = false;
     return s.split(TURNS).some((part) => {
@@ -106,9 +108,10 @@ const OFFERS = [new RegExp(`(?<!\\p{L})(?:overeenkomst|vertrag|contract|contrat|
   new RegExp(`(?<!\\p{L})(?:door|met|zonder|without|ohne|sans|sin|senza|sem|bez|mit|durch|by|with|on|upon|en|avec|par|al|con|com|ao|przez|dokonuj[ąa]c|ved|genom)\\s+(?:\\p{L}+\\s+){0,3}?${PAY}[^.!?]{0,70}(?<!\\p{L})${ACCEPT}(?!\\p{L})`, "iu"),
   /(?<!\p{L})(?:es|dit|deze|onderhavig\p{L}*|this|dies\p{L}*|ce|cet|cette|ceci|est[ea]|questa?|esta|to|niniejsz\p{L}*|dette|denne|detta)(?!\p{L})[^.!?]{0,40}(?<!\p{L})(?:is|betreft|handelt sich um|ist|est|es|[ée]|[èe]|jest|er|[äa]r|stanowi)(?!\p{L})[^.!?]{0,25}(?<!\p{L})(?:geen factuur|voorstel|aanbieding|aanbod|offerte|not an? (?:invoice|bill)|offer|solicitation|(?:keine|kein) rechnung|angebot|offre|proposition|pas une facture|oferta|propuesta|offerta|proposta|ofert[ąa]|tilbud|erbjudande)(?!\p{L})/iu];
 const TERMS = /(?<!\p{L})(?:(?:algemene |onze |leverings?|betalings?)+voorwaarden|(?:general |our |standard )*terms(?: and conditions| of (?:sale|delivery|payment))?|(?:allgemeinen? )?gesch[äa]ftsbedingungen|agb|conditions g[ée]n[ée]rales|condiciones generales|condizioni generali|condi[çc][õo]es gerais)(?!\p{L})/iu;
-const BINDS = /(?<!\p{L})(?:overeenkomst|contract|vertrag|contrat|contrato|contratto|umow|avtal|aftale|abonn|abo(?!\p{L})|inschrijving|registrat|vermelding|listing|eintrag|verleng|renew|subscri|opdracht|order|auftrag|aanbod|aanbieding|offer|angebot|jaar|year|jahr|maand|month)/iu;
-/** Agreeing to the ordinary small print of a sale by paying it is no offer; agreeing to a contract is, whatever terms stand beside it. */
-export const withoutTerms = (line: string): string => sentences(line).map((s) => (TERMS.test(s) && !BINDS.test(s) ? " " : s)).join(" ");
+/** What is left when the terms are taken out holds nothing to agree to: only small words. */
+const NOTHING_LEFT = new RegExp(`^(?:(?!${ACCEPT}).)*${ACCEPT}(?:\\s+(?:met|de|het|onze|deze|volgens|conform|en|of|to|with|the|our|these|and|under|mit|den|unseren?|und|avec|nos|les|aux?|et|con|las?|los?|le|nuestras?|nostre|y|e|com|as|os|nossas?|hiermee|gaat|u|op|van|toepassing|zijnde))*[\\s,.;:!]*$`, "iu");
+/** Agreeing to the ordinary small print of a sale by paying it is no offer. Whatever else the sentence names is judged without the terms. */
+export const withoutTerms = (line: string): string => sentences(line).map((s) => { if (!TERMS.test(s)) return s; const rest = s.replace(new RegExp(TERMS, "giu"), " "); return NOTHING_LEFT.test(rest) ? " " : rest; }).join(" ");
 export const isOffer = (line: string): boolean => { const l = withoutTerms(line.slice(0, 600)); return OFFERS.some((re) => re.test(l)); };
 
 const NOT_A_BANK = "(?:gift\\s?cards?|cadeau\\s?(?:kaart|bon)\\p{L}*|geschenk(?:karte|gutschein)\\p{L}*|cartes?[ -]cadeaux?|tarjetas?(?: de)? regalo|(?:carte|buoni) regalo|cart(?:[ãa]o|[õo]es)[ -](?:presente|oferta)|kart\\p{L}* podarunkow\\p{L}*|gavekort|presentkort|crypto\\p{L}*|krypto\\p{L}*|criptomoned\\p{L}*|bitcoins?|btc|usdt|usdc|ethereum|stablecoins?|western union|moneygram)";

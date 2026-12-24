@@ -22,11 +22,11 @@ export interface Finding extends Words { code: FindingCode; line: number; ask: b
 export interface CheckInput { lines: readonly string[]; facts: Facts; hidden?: readonly { text: string }[]; covered?: readonly Marked[]; notes?: readonly Marked[]; unread?: readonly number[]; lang: Lang; today: string; typed?: boolean }
 
 /** A stop is only what was counted or compared: figures, countries, names, what lies over the text. Never what a sentence seems to say (24 Dec 2026: on invoices it had not seen, the word rules stopped good ones and missed bad ones). */
-const STOP = new Set<FindingCode>(["account_changed", "iban_wrong", "picture_over", "hidden_text", "holder_other", "iban_country", "several_accounts", "same_number", "same_number_other_amount", "several_invoices", "page_unread", "sum", "vat_rate", "vat_digits", "vat_form", "kvk_form"]);
+const STOP = new Set<FindingCode>(["account_changed", "iban_wrong", "picture_over", "hidden_text", "holder_other", "iban_country", "several_accounts", "same_number", "same_number_other_amount", "several_invoices", "two_to_pay", "page_unread", "sum", "vat_rate", "vat_digits", "vat_form", "kvk_form"]);
 /** Sentences people look at: quoted from the paper, with why, and nothing more. */
 const SAID = new Set<FindingCode>(["bank_change", "bypass", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars"]);
 /** The order on the page: what can cost the most first, then what was not checked, then the sentences. */
-const ORDER: readonly FindingCode[] = ["account_changed", "iban_wrong", "picture_over", "note", "same_number", "hidden_text", "holder_other", "iban_country", "several_accounts", "several_invoices", "page_unread", "sum", "lines_sum", "vat_rate", "same_number_other_amount", "vat_digits", "vat_form", "kvk_form",
+const ORDER: readonly FindingCode[] = ["account_changed", "iban_wrong", "picture_over", "note", "same_number", "hidden_text", "holder_other", "iban_country", "several_accounts", "several_invoices", "two_to_pay", "page_unread", "sum", "lines_sum", "vat_rate", "same_number_other_amount", "vat_digits", "vat_form", "kvk_form",
   "credit_note", "no_account", "not_compared", "sum_unread", "mixed_letters", "bank_change", "bypass", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars", "second_account", "due_before", "date_future"];
 const rank = (c: FindingCode) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
 
@@ -95,6 +95,7 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   // What was not checked is said: nothing found is about what was read.
   const several = f.second !== undefined;
   if (several) add("several_invoices", f.second);
+  else if (f.alsoToPay && !lines.some(isCreditNote)) add("two_to_pay", f.alsoToPay.line, { first: money(f.alsoToPay.first), other: money(f.alsoToPay.other) });
   if (unread.length) add("page_unread", -1, { pages: unread.length === 1 ? String(unread[0]) : `${unread.slice(0, -1).join(", ")} ${lang === "nl" ? "en" : "and"} ${unread.at(-1)}` });
 
   // The words.

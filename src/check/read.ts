@@ -5,7 +5,8 @@
 import { scanPdfText, type PdfLib } from "../ap/pdfHidden.js";
 import { PeppolRefused, looksLikeXml, type PeppolResult } from "../ap/peppol.js";
 import { receiveStructured } from "../ap/structured.js";
-import { ibanValid } from "../ap/reading.js";
+import { amountsOn, ibanValid, labelled } from "../ap/reading.js";
+import { plainLabel } from "./labels.js";
 import { factsOf, type AccountOn, type Facts } from "./facts.js";
 import { vatId } from "./ids.js";
 import { notesOn, whatLiesOver, type Over, type OverlayPage } from "./overlay.js";
@@ -82,8 +83,8 @@ async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
     for (const text of onTop.slice(0, 40)) { notes.push({ line: text ? lines.length : -1, text: text.replace(/\s+/g, " ") }); if (text) lines.push(...tidy(text.split(/[\r\n]+/))); }
     if (squeeze(lines.join("")).length < 20) throw new Refused("scan");
     const covered = under.slice(0, 200).map((text) => ({ text, line: lines.findIndex((l) => squeeze(l).includes(squeeze(text))) }));
-    const facts = factsOf(lines, [scan.text, ...onTop].join("\n"), seller), second = facts.second ?? secondInvoice(pages, lines);
-    return { kind: "pdf", lines, facts: { ...facts, ...(second === undefined ? {} : { second }) }, hidden, unread, pages: doc.numPages, layered: scan.layered, covered, notes };
+    const facts = factsOf(lines, [scan.text, ...onTop].join("\n"), seller), second = facts.second ?? secondInvoice(pages, lines), alsoToPay = second === undefined ? otherToPay(pages, lines) : undefined;
+    return { kind: "pdf", lines, facts: { ...facts, ...(second === undefined ? {} : { second }), ...(alsoToPay ? { alsoToPay } : {}) }, hidden, unread, pages: doc.numPages, layered: scan.layered, covered, notes };
   } finally { await task.destroy().catch(() => {}); }
 }
 
@@ -145,6 +146,17 @@ function secondInvoice(pages: readonly string[][], lines: readonly string[]): nu
   if (!b) return undefined;
   let before = pages.slice(0, b.k).flat().filter((l) => l.trim()).length;
   return lines.findIndex((l) => !!l.trim() && before-- === 0);
+}
+
+const TO_PAY = /(?<!\p{L})(?:te (?:betalen|voldoen)|amount (?:due|payable)|(?:total|balance) due|to pay|payable|zu zahlen\p{L}*|zahlbetrag|[àa] (?:payer|r[ée]gler)|a pagar|da pagare|do zap[łl]aty)(?!\p{L})/iu;
+/** Another amount to pay on a later page than the first one, which the first page does not print anywhere. */
+function otherToPay(pages: readonly string[][], lines: readonly string[]): Facts["alsoToPay"] {
+  const toPay = pages.map((rows) => rows.flatMap((l) => { const x = TO_PAY.test(l) ? labelled(plainLabel(l).trim()) : null; return x?.kind === "total" && Number(x.amount) > 0 ? [{ l, amount: x.amount }] : []; }));
+  const k = pages.findIndex((rows, i) => toPay[i]!.length > 0 || !!factsOf(rows).total), first = k < 0 ? "" : toPay[k]!.at(-1)?.amount ?? factsOf(pages[k]!).total;
+  if (!first) return undefined;
+  const printed = new Set(pages[k]!.flatMap((l) => amountsOn(plainLabel(l)).map((a) => a.amount)));
+  for (const p of toPay.slice(k + 1)) for (const o of p) if (o.amount !== first && !printed.has(o.amount)) return { line: lines.lastIndexOf(o.l), first, other: o.amount };
+  return undefined;
 }
 
 interface Placed { s: string; x: number; y: number; w: number; h: number }

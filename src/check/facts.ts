@@ -14,7 +14,7 @@ export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean
 export interface Facts {
   supplier: string; invoiceNo: string; date: string; due: string; currency: string;
   subtotal: string; tax: string; total: string;
-  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; /** The line where another invoice starts, when the file holds more than one. */ second?: number | undefined; vat: VatOn[]; kvk: KvkOn[];
+  accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; /** The line where another invoice starts, when the file holds more than one. */ second?: number | undefined; /** Another amount to pay on a later page, beside the first. */ alsoToPay?: { line: number; first: string; other: string }; vat: VatOn[]; kvk: KvkOn[];
 }
 
 const G_ACCOUNT = /\bg[\s-]?(rek|rekening|account)\b/i;

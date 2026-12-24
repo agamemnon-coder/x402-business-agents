@@ -9,7 +9,7 @@ export type FindingCode =
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
   | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "lines_sum" | "vat_rate" | "totals_differ"
   | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "reminder" | "missing"
-  | "no_account" | "sum_unread" | "picture_over" | "note" | "several_invoices" | "page_unread" | "not_compared"
+  | "no_account" | "sum_unread" | "picture_over" | "note" | "several_invoices" | "two_to_pay" | "page_unread" | "not_compared"
   | "account_changed" | "same_number" | "same_number_other_amount" | "same_amount" | "other_supplier" | "account_same";
 
 export interface Words { title: string; why: string; now: string }

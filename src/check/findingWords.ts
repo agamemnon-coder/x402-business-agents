@@ -136,6 +136,10 @@ export const findingWords: Record<FindingCode, Two> = {
     nl: { title: "Er zit meer dan één factuur in dit bestand", why: "Wij kunnen er maar één tegelijk nakijken. De bedragen en datums keken we daarom niet na.", now: "Bewaar elke factuur als eigen PDF en kijk ze één voor één na." },
     en: { title: "There is more than one invoice in this file", why: "We can check only one at a time. So we did not check the amounts and the dates.", now: "Save each invoice as its own PDF and check them one by one." },
   }),
+  two_to_pay: (v) => ({
+    nl: { title: "Er staan twee bedragen om te betalen", why: `Eerst ${v.first}, op een latere bladzijde ${v.other}.`, now: "Vraag de leverancier welk bedrag je moet betalen, en waarvoor het andere is." },
+    en: { title: "There are two amounts to pay", why: `First ${v.first}, on a later page ${v.other}.`, now: "Ask the supplier which amount to pay, and what the other is for." },
+  }),
   page_unread: (v) => ({
     nl: { title: `We konden bladzijde ${v.pages} niet goed lezen`, why: "Daar staat een plaatje of tekening. Wat erin staat, keken we niet na.", now: "Bekijk die bladzijde zelf. Staat er een rekeningnummer of bedrag, typ dat dan over bij de velden." },
     en: { title: `We could not read page ${v.pages} well`, why: "It holds a picture or a drawing. We did not check what is in it.", now: "Look at that page yourself. If it holds an account number or an amount, type it into the fields." },

@@ -51,7 +51,7 @@ export function typedPaper(typed: TypedFields, lang: Lang, of?: Pick<Paper, "lin
     const typedIban = facts.accounts[0]?.iban, had = of.facts.accounts, shownBefore = had.find((a) => !a.yours) ?? had[0];
     const others = typedIban && had.some((a) => a.iban === typedIban) ? had.filter((a) => a.iban !== typedIban) : had.filter((a) => a !== shownBefore);
     return { kind: "typed", lines: [...of.lines], hidden: [...of.hidden], pages: 1, layered: of.layered, ...(of.covered ? { covered: of.covered } : {}), ...(of.notes ? { notes: of.notes } : {}), ...(of.unread ? { unread: of.unread } : {}), facts: {
-      ...facts, currency: of.facts.currency, ...(of.facts.domestic ? { domestic: true } : {}), ...(of.facts.second === undefined ? {} : { second: of.facts.second }), accounts: [...facts.accounts.map((a) => ({ ...a, line: at2(a.iban) })), ...others], vat: facts.vat.map((v) => ({ ...v, line: at2(vat) })), kvk: facts.kvk.map((k) => ({ ...k, line: at2(k.no) })) } };
+      ...facts, currency: of.facts.currency, ...(of.facts.domestic ? { domestic: true } : {}), ...(of.facts.second === undefined ? {} : { second: of.facts.second }), ...(of.facts.alsoToPay ? { alsoToPay: of.facts.alsoToPay } : {}), accounts: [...facts.accounts.map((a) => ({ ...a, line: at2(a.iban) })), ...others], vat: facts.vat.map((v) => ({ ...v, line: at2(vat) })), kvk: facts.kvk.map((k) => ({ ...k, line: at2(k.no) })) } };
   }
   return { kind: "typed", lines, facts, hidden: [], pages: 1, layered: false };
 }
