@@ -22,13 +22,15 @@ const guard: ActGuard = { blocked: async () => "off in this test: the simulated 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** An engine whose stand-in Claude takes `ms` per action and says how many were open at once, and what each settled to. */
-async function company(ms: (n: number) => number, o: { sandbox?: boolean } = {}) {
+async function company(ms: (n: number) => number, o: { sandbox?: boolean; busy?: () => boolean } = {}) {
   const db = openDb(":memory:"), kept = new Map<string, Buffer>(), seen = { open: 0, most: 0, log: [] as string[], settled: [] as number[], spare: 0 };
   useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p) => kept.get(p)! });
   const rail = new RoutedRail(new FakeAirwallex() as unknown as Rails3, new FakeAirwallex() as unknown as Rails3, memoryActStore(), guard);
   let n = 0;
   const claude: ClaudeAccess = {
     reserve: async (r) => {
+      // As the cloud's does (claudeAccess.ts): while every turn is taken it asks again, and a reason from stop() ends the wait.
+      while (o.busy?.()) { const why = await r?.stop?.(); if (why) return { ok: false, reason: why }; await wait(5); }
       if (r?.spare) { seen.spare++; expect(seen.open, "the Payer early waits for the group").toBe(0); return { ok: false, reason: "busy" }; }
       const task = (r?.task ?? "").split(":")[0]!;
       seen.open++; seen.most = Math.max(seen.most, seen.open); seen.log.push(`start ${task}`);
@@ -107,6 +109,27 @@ describe("practice invoices filed beside each other", () => {
       expect(out.filter((x) => x.invoice!.payable), `slow ${slow}`).toHaveLength(1);
       expect(out.find((x) => !x.invoice!.payable)!.invoice!.findings.map((f) => f.code)).toContain("possible_duplicate");
     }
+  }, 30_000);
+
+  it("the very same file twice at once: one invoice, and the other is told it was already filed", async () => {
+    const { db, host } = await company((k) => (k === 1 ? 120 : 10));
+    const one = batch(9, "same").find((i) => i.scenario === "clean" && !i.expect.held)!;
+    const out = await Promise.allSettled([file(host, one), file(host, one)]);
+    expect(out.map((x) => x.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n).toBe(1);
+  }, 30_000);
+
+  it("an emergency stop does not wait until the invoice before it gets a turn at Claude", async () => {
+    let busy = false;
+    const { host, db } = await company(() => 10, { busy: () => busy }), [a] = batch(3, "stop");
+    busy = true;
+    const mine = host.fileSandbox(a!);
+    const waits = await Promise.race([mine.then(() => "filed"), wait(300).then(() => "waits")]);
+    expect(waits, "no stop asked: it waits for its turn").toBe("waits");
+    const asked = await Promise.race([host.emergencyStop(true), wait(5_000).then(() => null)]);
+    expect(asked, "the stop is asked with every turn still taken").toMatchObject({ ok: true });
+    expect((await mine).kind).toBe("invoice");
+    expect(JSON.parse((db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = 'claude.capped' ORDER BY seq DESC LIMIT 1").get() as { p: string }).p)).toMatchObject({ reason: "busy" });
   }, 30_000);
 
   it("one that fails does not stop the queue: the next action still runs", async () => {

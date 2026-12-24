@@ -347,6 +347,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // The same from the e-invoice itself: filed with the document, so every check from here on finds it (src/ap/checks.ts invoiceCase).
   const code = peppol?.collects;
   const collects: Collects[] = [...told, ...(code ? [{ from: "einvoice" as const, says: code }] : [])];
+  // Read beside another request that brought the same bytes meanwhile (EngineHost beside()): the first one files it, this one is the copy.
+  if (!known && db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(sha)) {
+    const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
+    audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
+    return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
+  }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail ?? ""]) }), text.length, now.toISOString());

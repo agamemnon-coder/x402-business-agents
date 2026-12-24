@@ -754,6 +754,9 @@ export class EngineHost {
     return this.deps.now ? this.deps.now() : new Date();
   }
 
+  /** Emergency stops asked and not yet filed (emergencyStop). */
+  private stopsAsked = 0;
+
   /** One engine action at a time: a write starts when the one before it has ended, whether that one failed or not. */
   private act<T>(fn: () => Promise<T>): Promise<T> {
     // Practice invoices filed after this one wait behind it (beside, below).
@@ -887,7 +890,8 @@ export class EngineHost {
     // decision stands, labelled as the fallback.
     const agentsOn = !!claude?.agents;
     if (!claude) return run(this.deps.reader, { on: false, client: null });
-    const got = await claude.reserve({ task });
+    // No action waits for its turn at Claude while the emergency stop waits behind it: code reads then.
+    const got = await claude.reserve({ task, stop: async () => (this.stopsAsked > 0 ? "busy" : null) });
     if (!got.ok) {
       audit(db, "system", "claude.capped", task, { reason: got.reason });
       return run(parserOnly, { on: agentsOn, client: null });
@@ -1445,7 +1449,8 @@ export class EngineHost {
    * proposeSecondKey.
    */
   emergencyStop(on: boolean, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }> {
-    return this.act(async () => {
+    if (on) this.stopsAsked++;
+    const asked = this.act(async () => {
       const { db } = this.deps;
       if (stopState(db).on === on) return { ok: false as const, reason: on ? "the emergency stop is already on" : "the emergency stop is not on" };
       try {
@@ -1453,6 +1458,8 @@ export class EngineHost {
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
+    if (on) { const filed = (): void => { this.stopsAsked--; }; asked.then(filed, filed); }
+    return asked;
   }
 
   /**

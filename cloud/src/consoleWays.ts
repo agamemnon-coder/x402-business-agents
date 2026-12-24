@@ -11,7 +11,7 @@
 
 export const WAYS_WORDS = {
   en: {
-    h: "Purser holds this invoice", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
+    h: "Why Purser stopped this", now: "What to do now", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
     clear: "Look at the reasons below. If you checked them and it is right, carry on. The payment still needs its own signature.",
     clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
     clear_read: "An owner can carry on with this, with their passkey.",
@@ -37,7 +37,7 @@ export const WAYS_WORDS = {
     e_short: "Say in a few words why.",
   },
   nl: {
-    h: "Purser houdt deze factuur aan", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
+    h: "Waarom Purser dit tegenhoudt", now: "Wat je nu doet", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
     clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
     clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
     clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
@@ -114,8 +114,9 @@ function waysCard(v,o){
       try{await api(at+'/do-not-pay',{method:'POST',body:{reason:i.value.trim()}});hoKeep(wyw('stop_done',{id:v.id}),'ok');await o.moved()}
       catch(e){if(e instanceof Expired)return;go.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
-  box.replaceChildren(...[el('h2','',wyw('h')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
-    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',[ic('triangle-alert'),el('span','',wyReason(r))]))):null,
+  box.replaceChildren(...[h.reasons.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
+    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
+    el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}
@@ -132,8 +133,8 @@ const wyExact=(text,open)=>{const d=el('details','ways-rec',[el('summary','',wyw
 `;
 
 export const WAYS_CSS = `
-.ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
-.ways-why { list-style: none; margin: 14px 0 0; padding: 0; } .ways-why li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ways-why li:last-child { border-bottom: 1px solid var(--border); } .ways-why .ic { flex: none; margin-top: 2px; } .ways-why li > span:last-child { min-width: 0; }
+.ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .ways-h { display: flex; align-items: center; gap: 9px; } .ways-h .ic, .ways-h svg { display: block; width: 20px; height: 20px; } .ways-why + .ways-now { margin-top: 22px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
+.ways-why { list-style: none; margin: 10px 0 0; padding: 0; } .ways-why li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ways-why li:first-child { border-top: 0; } .ways-why .ic { flex: none; margin-top: 2px; } .ways-why li > span:last-child { min-width: 0; }
 .ways .fx-was { margin: 6px 0; } .ways .fx-was li { display: block; padding: 7px 0; } .ways .fx-was li:first-child { border-top: 0; } .ways .fx-was li:last-child { border-bottom: 0; } .ways .fx-was .sub { display: block; }
 #as-received { scroll-margin-top: 76px; } .ways > .ways-see { margin-top: 14px; width: 100%; min-height: 44px; } @media (min-width: 981px) { .ways > .ways-see { display: none; } }
 .ways-rec { margin-top: 3px; color: var(--muted); font-size: 13px; } .ways-rec summary { cursor: pointer; padding: 6px 0; width: max-content; max-width: 100%; list-style: none; display: inline-flex; align-items: center; gap: 8px; } .ways-rec summary::-webkit-details-marker { display: none; } .ways-rec summary::before { content: ""; flex: none; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); } .ways-rec[open] summary::before { transform: rotate(45deg); } .signed-in #view .ways .ways-rec p { margin: 2px 0 6px; font-size: 13px; }

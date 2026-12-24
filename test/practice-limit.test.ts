@@ -4,6 +4,7 @@
 // the same text, one a person touched, one asked for by a key, one planned at Airwallex, terms changed afterwards, a
 // record that does not say it, a look-around session, a company that is no sandbox, and once the CFO signed a limit.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { USUAL_LAST_PAID, USUAL_MIN_PAID, usualBaseline } from "../src/policy/usualAmount.js";
 import { companyStop, PRACTICE_NOT_THERE } from "../cloud/src/engine/awxWire.js";
 import { audit } from "../src/audit/log.js";
 import { PRACTICE_ALONE_LIMIT, PRACTICE_ALONE_MAX_PAYMENTS, PRACTICE_NOW_MAX_CENTS } from "../src/config/practice.js";
@@ -16,7 +17,7 @@ import { practiceAloneRefusal, practiceLimit, practiceLimitInForce, practiceReco
 import { PRACTICE_PLANNED } from "../src/policy/practiceNow.js";
 import { policyApprovalCheck, WITHIN_LIMIT } from "../src/policy/signedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { generateBatch, PACKS, pilotPack, pilotShape, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
+import { generateBatch, PACKS, pilotPack, pilotShape, SMALL_TOGETHER, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 type Bill = { id: string; status: string; vendor: string; invoice_no: string; total: string; currency: string; practice?: true; alone_limit: unknown };
@@ -35,7 +36,7 @@ const generate = async (seed: string) => { const r = await c.req("POST", "/v1/sa
 const ready = async () => ((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json as { items: Bill[] }).items.filter((i) => i.status === "ready");
 const cents = (i: Bill) => Math.round(Number(i.total) * 100);
 const small = async () => (await ready()).filter((i) => i.practice && i.currency === "EUR" && cents(i) <= caps.small);
-const big = async () => (await ready()).filter((i) => i.practice && cents(i) >= 150_000);
+const big = async () => (await ready()).filter((i) => i.practice && cents(i) > 50_000).sort((a, b) => cents(b) - cents(a));
 const pay = async (id: string, key = A.session) => { const r = await c.req("POST", `/v1/engine/invoices/${id}/pay`, { key, body: {} }); expect(r.status, JSON.stringify(r.json)).toBe(200); return r.json as unknown as Paid; };
 const sent = (id: string) => (db().prepare("SELECT COUNT(*) AS n FROM transfers t JOIN proposals p ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ?").get(id) as { n: number }).n;
 const waits = (r: Paid) => { expect(r.alone, JSON.stringify(r)).toBeUndefined(); expect(r.proposal.status).toBe("PENDING_APPROVAL"); expect(sent(r.proposal.id)).toBe(0); };
@@ -70,6 +71,15 @@ describe("what the practice limit pays alone", () => {
     const r = await pay(b!.id); waits(r); expect(r.proposal.practice_now).toBe(true);
     const a = await c.req("POST", `/v1/engine/proposals/${r.proposal.id}/approve`, { key: A.session, body: { terms_sha256: r.proposal.terms_sha256, credential: phone.sign({ challenge: r.proposal.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } });
     expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved", settled: { invoice_status: "paid" } });
+  });
+
+  it("every small one of a first pack is paid alone, whichever pack it is: the made-up bank has the money for all", async () => {
+    for (const k of [1, 2, 3, 4, 5]) {
+      await company(`alle-${k}`); await on(); await generate(`alle-${k}`);
+      // One far above what the supplier usually asks goes to a person by its own check (unusual_amount): the page says so.
+      const bills = (await small()).filter((b) => !(b as Bill & { findings: { code: string }[] }).findings.some((f) => f.code === "unusual_amount")); expect(bills.length).toBeGreaterThanOrEqual(3);
+      for (const b of bills) { const r = await pay(b.id); expect(r.alone, `${k} ${b.total}: ${JSON.stringify(r.alone_declined)}`).toBeTruthy(); }
+    }
   });
 
   it("is no limit of the company's: every other reader still sees none, and no setting is written", async () => {
@@ -214,7 +224,16 @@ describe("the pack a pilot gets", () => {
       const mine = is.filter((i) => i.supplier.name === "Bergtex Textil GmbH" && !i.expect.held && !i.fraud && i.doc === "invoice").map(totalOf), want = pilotShape(n);
       if (pack === "mixed") {
         expect(mine.filter((x) => x <= caps.small).length, what).toBeGreaterThanOrEqual(want.small);
-        expect(mine.filter((x) => x >= 150_000 && x <= caps.big).length, what).toBeGreaterThanOrEqual(want.big);
+        expect(mine.filter((x) => x > (n === 25 ? 149_999 : caps.small) && x <= caps.big).length, what).toBeGreaterThanOrEqual(want.big);
+        // The first ten: what stops is a trap or another currency, never an ordinary bill.
+        if (n === 10) expect(is.filter((i) => i.expect.held).map((i) => i.scenario).sort(), what).toEqual(["changed_iban", "duplicate", "foreign_currency", "urgent_email"]);
+        // Every small one can be paid from the made-up bank's free money, so "switch on and pay" pays them all.
+        if (n === 10) { const paid = is.filter((i) => !i.expect.held && i.currency === "EUR" && totalOf(i) <= caps.small).reduce((s, i) => s + totalOf(i), 0); expect(paid, what).toBeGreaterThan(0); expect(paid, what).toBeLessThanOrEqual(SMALL_TOGETHER); }
+      }
+      // One person signs each big one, whichever of the others were paid before it: never over the multiple that asks two (src/policy/usualAmount.ts).
+      if (n <= 10 && pack === "mixed") for (const [k, x] of mine.entries()) for (let set = 0; x > caps.small && set < 1 << mine.length; set++) {
+        const paid = mine.filter((_, j) => j !== k && set & (1 << j)).map((cents) => ({ cents, at: undefined })), usual = usualBaseline(paid, { last: USUAL_LAST_PAID, min: USUAL_MIN_PAID });
+        if (usual && 2 * x > 3 * usual.med2) expect.fail(`${what}: ${x} after ${paid.map((p) => p.cents)} asks two people`);
       }
       expect(is.filter((i) => i.fraud).length, what).toBe(was.filter((i) => i.fraud).length);
       expect(new Set(mine).size, what).toBe(mine.length);

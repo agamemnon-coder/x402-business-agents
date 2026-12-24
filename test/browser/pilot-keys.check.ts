@@ -134,7 +134,7 @@ try {
   ok(!(await A.page.content()).includes(keys[3]!) && !(await backIn()).includes(keys[3]!), "signed out and in again in the same tab: no key is left");
   await A.page.selectOption("#pk-n", "1"); await A.page.click("#pk-make"); await A.page.waitForSelector(".pk-list code", { timeout: 20_000 });
   const extra = await A.page.innerText(".pk-list code");
-  await A.page.evaluate("location.hash='#/log-in'"); await A.page.waitForFunction("!document.querySelector('#pk-make')");
+  await A.page.evaluate("location.hash='#/log-in'"); await A.page.waitForSelector("#pk-make", { state: "detached" });
   await A.page.evaluate("location.hash='#/platform'"); await A.page.waitForSelector("#pf-face");
   ok(extra.startsWith("pck_") && !(await backIn()).includes(extra), "another page and back: no key is left");
   await A.page.goto(`${ORIGIN}/#/platform`); await A.page.reload();

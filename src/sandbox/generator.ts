@@ -210,13 +210,13 @@ export function practicePack(o: { seed: string; pack: Pack; n: number; today: st
 }
 
 /** What a pilot's pack holds of each kind, by its size: small ones code pays alone under the practice limit, and big ones that need Face ID. */
-export const pilotShape = (n: number): { small: number; big: number } => (n >= 10 ? { small: 3, big: 1 } : n >= 5 ? { small: 2, big: 1 } : { small: 1, big: 0 });
+export const pilotShape = (n: number): { small: number; big: number } => (n >= 10 ? { small: 4, big: 1 } : n >= 5 ? { small: 2, big: 1 } : { small: 1, big: 0 });
 
 /**
  * The pack a pilot company generates (23 Dec 2026): practicePack's, with enough in it to see both ways a payment goes. At
  * least `pilotShape` small invoices (at most `small` cents) and one big one (above EUR 1,500.00, at most `big` cents), all
  * of the supplier on file and payable at once. Only ordinary invoices make room, from the back, never one a copy in the
- * pack copies: the traps stay what they were. A fraud pack is practicePack's own.
+ * pack copies: the traps stay what they were. Of ten, exactly the traps and the one in another currency are held (24 Dec 2026). A fraud pack is practicePack's own.
  */
 export function pilotPack(o: { seed: string; pack: Pack; n: number; today: string; billTo?: string }, caps: { small: number; big: number }): SandboxInvoice[] {
   let out = practicePack(o, caps.small);
@@ -224,22 +224,61 @@ export function pilotPack(o: { seed: string; pack: Pack; n: number; today: strin
   const want = pilotShape(o.n), r = rng(`${o.seed}|${o.pack}|${o.n}|${o.today}|shape`), mine = (i: SandboxInvoice) => i.supplier.name === ON_FILE_BERGTEX.name && !i.expect.held && (i.scenario === "clean" || i.scenario === "multi_line");
   const kind = (i: SandboxInvoice) => (!mine(i) ? null : totalOf(i) <= caps.small ? "small" : totalOf(i) >= BIG_FROM && totalOf(i) <= caps.big ? "big" : null);
   for (const what of ["big", "small"] as const) {
-    while (out.filter((i) => kind(i) === what).length < want[what]) {
+    // In the first ten, an ordinary invoice Purser would stop (a supplier it does not know) makes room too: what stops there is a trap or another currency.
+    const stops = (i: SandboxInvoice) => o.n <= 10 && i.expect.held && (i.scenario === "clean" || i.scenario === "multi_line");
+    while (out.filter((i) => kind(i) === what).length < want[what] || (what === "small" && out.some(stops))) {
       const copied = (i: SandboxInvoice) => out.some((x) => x.scenario === "duplicate" && x.invoiceNo === `${i.invoiceNo}A`);
       const free = out.map((i, k) => ({ i, k })).filter(({ i }) => (i.scenario === "clean" || i.scenario === "multi_line") && kind(i) === null && !copied(i));
-      // An invoice of the same supplier first, so the suppliers a person must check stay in the pack.
-      const at = (free.findLast(({ i }) => mine(i)) ?? free.at(-1))?.k;
+      // Then an invoice of the same supplier, so in a longer pack the suppliers a person must check stay.
+      const at = (free.findLast(({ i }) => stops(i)) ?? free.findLast(({ i }) => mine(i)) ?? free.at(-1))?.k;
       if (at === undefined) break;
       const base = invoiceFrom(r, ON_FILE_BERGTEX, at, o, 1), unit = (k: number) => Math.round(ON_FILE_BERGTEX.items[k]!.unitCents * (0.97 + r() * 0.06)), line = (k: number, qty: number) => ({ description: ON_FILE_BERGTEX.items[k]!.description, qty, unitCents: unit(k) });
       const next: SandboxInvoice = what === "big"
         ? { ...base, scenario: "multi_line", lines: [line(0, between(r, 3, 4)), line(1, 1), line(2, 1)] }
-        : { ...base, lines: r() < 0.7 ? [line(pick(r, [0, 1]), 1)] : [line(2, between(r, 2, 8))] };
+        : { ...base, lines: r() < 0.7 ? [line(pick(r, [0, 1]), 1)] : [line(2, between(r, 5, 8))] };
       if (kind(next) !== what || out.some((x, k) => k !== at && x.supplier.name === next.supplier.name && (x.invoiceNo === next.invoiceNo || totalOf(x) === totalOf(next)))) continue;
       out = out.map((x, k) => (k === at ? next : x));
     }
   }
+  // Small ones that would not all fit in the made-up bank's free money: the largest becomes a few small pieces.
+  const small = (i: SandboxInvoice) => i.currency === "EUR" && !i.expect.held && totalOf(i) <= caps.small;
+  for (let guard = 0; o.n <= 10 && guard < 200 && out.filter(small).reduce((sum, i) => sum + totalOf(i), 0) > SMALL_TOGETHER; guard++) {
+    const at = out.map((i, k) => ({ i, k })).filter(({ i }) => mine(i) && small(i)).sort((a, b) => totalOf(b.i) - totalOf(a.i))[0]?.k;
+    if (at === undefined) break;
+    const it = ON_FILE_BERGTEX.items[2]!, next: SandboxInvoice = { ...out[at]!, scenario: "clean", lines: [{ description: it.description, qty: between(r, 5, 6), unitCents: Math.round(it.unitCents * (0.97 + r() * 0.06)) }] };
+    const copy = (x: SandboxInvoice) => x.scenario === "duplicate" && x.invoiceNo === `${next.invoiceNo}A`;
+    if (totalOf(next) < totalOf(out[at]!) && !out.some((x, k) => k !== at && !copy(x) && x.supplier.name === next.supplier.name && totalOf(x) === totalOf(next))) out = out.map((x, k) => (k === at ? next : copy(x) ? { ...x, lines: next.lines } : x));
+  }
+  return o.n <= 10 ? onePersonSigns(out, mine, caps.small, r) : out;
+}
+/**
+ * More than three times what a supplier is usually paid needs two people (src/policy/usualAmount.ts), and one person tries
+ * a first pack. So with enough of a supplier's invoices to say what is usual, every one above the limit stays within
+ * that, whichever of the others were paid first. A copy in the pack stays the copy of its original.
+ */
+function onePersonSigns(pack: SandboxInvoice[], mine: (i: SandboxInvoice) => boolean, limit: number, r: () => number): SandboxInvoice[] {
+  let out = pack;
+  const items = ON_FILE_BERGTEX.items, unit = (k: number) => Math.round(items[k]!.unitCents * (0.97 + r() * 0.06)), line = (k: number, qty: number): Line => ({ description: items[k]!.description, qty, unitCents: unit(k) });
+  for (let k = 0; k < out.length; k++) {
+    const i = out[k]!, most = onePersonMost(out.filter((x, j) => j !== k && mine(x)).map(totalOf));
+    if (!mine(i) || totalOf(i) <= limit || most === null || totalOf(i) <= most) continue;
+    for (let guard = 0; guard < 400; guard++) {
+      const lines = [line(0, 1), pick(r, [line(1, 1), line(2, between(r, 3, 9))]), ...(r() < 0.5 ? [line(2, 1)] : [])].filter((x, j, all) => all.findIndex((y) => y.description === x.description) === j);
+      const next: SandboxInvoice = { ...i, scenario: "multi_line", lines }, total = totalOf(next);
+      if (total <= limit || total > most || out.some((x, j) => j !== k && x.supplier.name === i.supplier.name && x.invoiceNo !== `${i.invoiceNo}A` && totalOf(x) === total)) continue;
+      out = out.map((x, j) => (j === k ? next : x.scenario === "duplicate" && x.invoiceNo === `${i.invoiceNo}A` ? { ...x, lines } : x));
+      break;
+    }
+  }
   return out;
 }
+/** The most one person signs alone after any of these were paid (cents): the rule's multiple of the lowest median they can make (three times, from four paid: the shipped rule, held to it in test/practice-limit.test.ts). Null: too few to say what is usual. */
+export function onePersonMost(others: number[]): number | null {
+  const s = [...others].sort((a, b) => a - b);
+  return s.length < 4 ? null : Math.floor((3 * (s[1]! + s[2]!)) / 2);
+}
+/** What the small ones of a first pack may come to together (cents): the made-up bank has about EUR 1,450 free above its floor, and past it the cash check sends a small one to Face ID after all. */
+export const SMALL_TOGETHER = 130_000;
 /** A big practice invoice starts here (cents): far enough above the practice limit that nobody wonders why it needs a signature. */
 const BIG_FROM = 150_000;
 

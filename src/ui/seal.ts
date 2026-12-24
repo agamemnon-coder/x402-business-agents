@@ -302,7 +302,7 @@ ${SEAL_RINGS_JS}
         const c = inked(plain[k][0], I[k], ph); if (!no) return c;
         const c2 = inked(plain[k][1], I[k === "a" ? "badA" : "badB"], ph), [c3, q3] = sheet(w, h, d); half(q3, false, () => q3.drawImage(c, 0, 0, w, h)); half(q3, true, () => q3.drawImage(c2, 0, 0, w, h)); return c3;
       };
-      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}, plain = {}; if (!rest) for (const k of kinds) { plain[k] = [yield* lines(sha, k), no && (yield* lines(no, k))]; sheets[k] = printing(k, .4); yield; }
+      const kinds = ["b", "a"].filter((k) => which.includes(k)), sheets = {}, plain = {}; if (!rest || o.part) for (const k of kinds) { plain[k] = [yield* lines(sha, k), no && (yield* lines(no, k))]; sheets[k] = printing(k, .4); yield; }
       const paperwork = (faint) => {
         g.clearRect(0, 0, w, h); if (rest) { const plain = () => strokeBlanks(g, rings(sha, which).reduce((n, r) => n + r.lines, 0), cx, cy, R, I); if (!o.part) { plain(); return; } half(g, true, plain); half(g, false, () => { g.globalAlpha = .92; for (const k of kinds) g.drawImage(printing(k, .4), 0, 0, w, h); }); return; } if (faint) { g.globalAlpha = I === DARK ? .4 : .26; for (const k of kinds) g.drawImage(sheets[k], 0, 0, w, h); g.globalAlpha = 1; }
         if (big && o.text) { g.globalAlpha = .8; const px = R > 300 ? 8.5 : 7.5; if (no) { half(g, false, () => strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink)); half(g, true, () => strokeMicro(g, o.askedText || o.text, cx, cy, R * 1.04, px, I.bad)); } else strokeMicro(g, o.text, cx, cy, R * 1.04, px, I.ink); g.globalAlpha = 1; }
@@ -364,7 +364,7 @@ ${SEAL_RINGS_JS}
   const note = (el, first) => {
     let f = first, living = null, turn = 0, loose = null; const untie = () => { if (loose) loose(); loose = null; }; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
     if (!still()) el.style.transition = EASE;
-    const drawing = function* (w, h) { const d = scale(w, h), I = inks(), made = []; for (const i of [0, 1]) { const [c, g] = sheet(w, h, d); yield* noteSteps(g, f, w, h, d, .9 + i * 1.7, I); made.push(c); yield; } sheets.forEach((c, i) => { const [, g] = sheet(w, h, d, c); g.drawImage(made[i], 0, 0, w, h); }); untie(); if (ties()) { const tilt = (a) => "perspective(1600px) rotateX(" + a + "deg)"; loose = tie(el, [[sheets[1], [{ opacity: 0 }, { opacity: .4 }, { opacity: 0 }]], [el, [{ transform: tilt(3) }, { transform: tilt(-3) }]]]); } };
+    const drawing = function* (w, h) { const d = scale(w, h), I = inks(); for (const i of [0, 1]) { const [c, g] = sheet(w, h, d); yield* noteSteps(g, f, w, h, d, .9 + i * 1.7, I); const [, q] = sheet(w, h, d, sheets[i]); q.drawImage(c, 0, 0, w, h); yield; } untie(); if (ties()) { const tilt = (a) => "perspective(1600px) rotateX(" + a + "deg)"; loose = tie(el, [[sheets[1], [{ opacity: 0 }, { opacity: .4 }, { opacity: 0 }]], [el, [{ transform: tilt(3) }, { transform: tilt(-3) }]]]); } };
     const draw = (now) => { const w = el.clientWidth, h = w * NH / NW, mine = ++turn; if (!w || !f) return; el.setAttribute("aria-label", noteLabel(f)); if (living) { living(f); return; } if (now === true) drain(drawing(w, h)); else slowly(drawing(w, h), () => mine !== turn); };
     const unlight = light(el, (s, x, y) => { if (living) return; sheets[1].style.opacity = s.toFixed(3); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
     const unwatch = watch(el, draw); draw();

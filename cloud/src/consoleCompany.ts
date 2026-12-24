@@ -116,6 +116,7 @@ function sessionBlock(){
   const left=el('span','we'+(ms<5*60000?' soon':''),leftWords(ms));left.setAttribute('role','timer');
   const sub=el('span','ws',[role&&!guest?role+' · ':'',left]);
   w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cw('session')),sub]));
+  const ab=$('#acctbtn');if(ab&&name&&ab.textContent!==initials(name))ab.replaceChildren(el('span','sav',initials(name)));
   w.title=[name,ME&&ME.tenant?ME.tenant.name:'',leftWords(ms)].filter(Boolean).join(' · ')}
 // Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most.
 const CO_SEEN_KEY='purser.cloud.companies';

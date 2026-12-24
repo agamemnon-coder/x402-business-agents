@@ -841,12 +841,12 @@ async function engineShot(E: EnginePass, name: string, width: 1440 | 390, scheme
 }
 type Proposal = { id: string; status: string; terms_sha256: string; challenge: string; facts: [string, string][]; warnings: string[] };
 
-/** On the invoice's page, "Pay…" files the payment: the proposal shows the engine's facts, the stand-in bank, the fingerprint folded. */
+/** On the invoice's page, "Read and sign" files the payment: the proposal shows the engine's facts, the stand-in bank, the fingerprint folded. */
 async function enginePay(E: EnginePass): Promise<Proposal> {
   const p = E.page;
   await p.waitForSelector("#pay");
-  ok((await p.textContent("#pay"))!.includes("Ready to pay. Nothing is paid until a passkey approves the exact terms."), "engine pass: the payment card says the invoice is ready, and that nothing is paid before a passkey approves");
-  ok(await p.locator("#pay .btn").count() === 1 && (await p.textContent("#pay .btn"))?.trim() === "Pay…", "engine pass: the card's one button reads \"Pay…\"");
+  ok((await p.textContent("#pay"))!.includes("Nothing is paid until a passkey signs this exact amount to this exact account."), "engine pass: the payment card says a signature is next, and that nothing is paid before a passkey approves");
+  ok(await p.locator("#pay .btn").count() === 1 && (await p.textContent("#pay .btn"))?.trim() === "Read and sign", "engine pass: the card's one button reads \"Read and sign\"");
   ok(await p.locator("#view #work").count() === 1, "engine pass: the panel \"At work\" is on the invoice's page too");
   // The answer is held back a moment, so the button can be seen working meanwhile.
   await p.route("**/v1/engine/invoices/*/pay", async (r) => { await new Promise((done) => setTimeout(done, 600)); await r.continue(); });
@@ -857,7 +857,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   // The route stays until the page's own follow-up (the sync) is answered: removing the last route while that request is
   // paused for interception can leave it hanging, so the page never heard back (seen once in four runs).
   const proposal = ((await res.json()) as { proposal: Proposal }).proposal;
-  ok(res.status() === 200 && /^[0-9a-f]{64}$/.test(proposal.terms_sha256) && proposal.status === "PENDING_APPROVAL", `engine pass: "Pay…" filed the payment (${proposal.id})`);
+  ok(res.status() === 200 && /^[0-9a-f]{64}$/.test(proposal.terms_sha256) && proposal.status === "PENDING_APPROVAL", `engine pass: "Read and sign" filed the payment (${proposal.id})`);
   await p.waitForSelector("#pay dl.read");
   const shown = await p.$$eval("#pay dl.facts dt", (ds) => ds.map((dt) => [dt.textContent ?? "", dt.nextElementSibling?.textContent ?? ""]));
   ok(await p.locator("#pay > dl.facts dt").count() === Math.min(4, proposal.facts.length), "engine pass: the first four facts are in view, the rest in a fold, as on the phone page");
