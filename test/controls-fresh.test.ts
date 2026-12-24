@@ -1,6 +1,7 @@
 // controls:fresh (src/compliance/fresh.ts): every control has a proof with an age and a limit, or says it has none; the
-// committed pages never say better than the records do today. That last test reads the real clock on purpose: when a proof
-// grows too old it is red until the record is made again, or `npm run controls:fresh` writes "too old" on the pages.
+// committed pages say what the records said on the day they were written, and name the day each state ends. No test here
+// reads the real clock: a proof that grows old must never stop unrelated work. Today's date is asked by the deadlines list
+// (src/company/deadlines.ts) and by `npm run controls:fresh -- --check`.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,12 +21,24 @@ describe("controls:fresh", () => {
     expect(Object.keys(PROOFS).sort()).toEqual(CONTROLS.map((c) => c.id).sort());
     for (const [id, p] of Object.entries(PROOFS)) { expect(p.open, id).toMatch(/\.$/); for (const x of p.proofs) if (x.kind !== "record") expect(existsSync(x.file), x.file).toBe(true); }
   });
-  it("is red today when a proof has grown too old and the pages still call it good", () => {
-    expect(flattery(page.controls, freshAt(Date.now()).controls)).toEqual([]);
+  it("says no better than the records do on the day the pages were written", () => {
+    expect(flattery(page.controls, freshAt(Date.parse(`${page.as_of}T12:00:00Z`)).controls)).toEqual([]);
   });
   it("the owner's page and the auditor's table are what the record says, unedited", () => {
     expect(text(OWNER_PAGE)).toBe(ownerPage(page));
     expect(blockOf(text(AUDITOR_PAGE), "fresh")).toBe(auditorBlock(page));
+  });
+  it("never says proven without the day it ends, so the pages stay true when nobody writes them again", () => {
+    const rows = [...text(OWNER_PAGE).split("\n"), ...text(AUDITOR_PAGE).split("\n")].filter((l) => /^\| PC-\d/.test(l)), said = rows.map((l) => l.split(" | ")[1]!);
+    expect(rows).toHaveLength(CONTROLS.length * 2);
+    for (const s of said) if (s.startsWith("proven")) expect(s).toMatch(/^proven until .*\d{4}$/);
+    expect(said.filter((s) => s.startsWith("proven"))).toHaveLength(page.counts.proven * 2);
+  });
+  it("a proof past its day turns the page written then to too old, and no longer counts as proven", () => {
+    const later = freshAt(Date.parse("2028-01-01T12:00:00Z"));
+    expect(later.counts).toMatchObject({ proven: 0, paper: 0 });
+    expect(ownerPage(later)).toContain("**TOO OLD**");
+    expect(ownerPage(later) + auditorBlock(later)).not.toContain("proven until");
   });
   it("gives the owner at most three things", () => {
     expect(page.three.length).toBeLessThanOrEqual(3);

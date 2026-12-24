@@ -157,7 +157,7 @@ export function threeThings(list: readonly Deadline[], now: number): { items: It
 }
 
 /**
- * Where the committed page says better than the records do now: a proof it calls good that has since become too old or has
+ * Where the committed page says better than the records do at a moment (a test: the day it was written; `--check`: now): a proof it calls good that has since become too old or has
  * failed, a control it leaves out. A record made since only makes things better, and is no reason to stop anyone's work.
  */
 export function flattery(page: readonly Pick<ControlRead, "id" | "state">[], now: readonly ControlRead[]): string[] {

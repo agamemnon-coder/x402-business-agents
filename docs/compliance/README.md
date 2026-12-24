@@ -71,8 +71,8 @@ templates, and, for continuity, [../ops/backup-and-restore.md](../ops/backup-and
 
 24 December (four auditors asked for proof, not paper): each control now names its proof, how old it is and how old it may
 be. `npm run controls:fresh` reads them from the records and writes [this-month.md](this-month.md), at most three things
-for the owner, and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. A
-test is red when a proof has grown too old and those pages still call it good. The dates stand in the one list of
+for the owner, and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. Each
+state names the day it ends; no test goes red because a day passed. The dates stand in the one list of
 [deadlines](../evidence/company-deadlines.json).
 
 ## Who signs what

@@ -20,6 +20,10 @@ export function freshAt(now: number, list: readonly Deadline[] = companyDeadline
 }
 
 export const STATE_WORDS: Record<State, string> = { proven: "proven", tested: "tested only", paper: "on paper only", old: "TOO OLD", none: "not proven" };
+/** A state that ends names its last day, so that the page stays true when nobody writes it again. */
+const stateWords = (c: ControlRead): string => c.state === "old" ? "**TOO OLD**" : c.good_until ? `${STATE_WORDS[c.state]} until ${day(c.good_until)}` : STATE_WORDS[c.state];
+/** Read these pages with today's date beside them. */
+const PAST = "A state with a day in it ends on that day: after it, read the row as too old, whatever it says.";
 const link = (file: string): string => `[${file.split("/").at(-1)!}](${file.startsWith("docs/compliance/") ? file.slice("docs/compliance/".length) : file.startsWith("docs/") ? `../${file.slice(5)}` : `../../${file}`})`;
 const day = (d: string): string => dayWords(d).en;
 
@@ -32,27 +36,27 @@ export function ownerPage(f: Fresh): string {
   if (f.more) L.push(`${f.more === 1 ? "One more thing waits" : `${f.more} more things wait`}; ${f.more === 1 ? "it comes" : "they come"} up here when one of these is done.`, "");
   if (f.sanctions_due) L.push(`Beside these, every week: the sanctions list. The one in use is good until ${day(f.sanctions_due)}; after that Purser holds payments above the limit. Run \`npm run sanctions:update\`, merge, deploy.`, "");
   L.push("## Is each protection still shown to work?", "");
-  L.push(old.length ? `**${old.length} ${old.length === 1 ? "is" : "are"} too old.** Run what the last column says.` : "No proof is too old today.", "");
+  L.push(old.length ? `**${old.length} ${old.length === 1 ? "is" : "are"} too old.** Run what the last column says.` : `No proof was too old on ${day(f.as_of)}. ${PAST}`, "");
   L.push(`Of ${f.controls.length} controls: ${f.counts.proven} have a dated record within its limit, ${f.counts.tested} only a test on made-up data, ${f.counts.paper} only a page, ${f.counts.none} nothing that shows it happened, ${f.counts.old} a proof that is too old.`, "");
   L.push("| Control | State | Last shown | Good until | Still open |", "|---|---|---|---|---|");
   for (const c of f.controls) {
     const last = c.proofs.map((p) => p.date ? `${p.date} (${link(p.file)})` : link(p.file)).join("<br>");
-    L.push(`| ${c.id} ${c.name} | ${c.state === "old" ? "**TOO OLD**" : STATE_WORDS[c.state]} | ${last || "never"} | ${c.good_until ?? (c.state === "tested" ? "each change" : "-")} | ${c.open} |`);
+    L.push(`| ${c.id} ${c.name} | ${stateWords(c)} | ${last || "never"} | ${c.good_until ?? (c.state === "tested" ? "each change" : "-")} | ${c.open} |`);
   }
   L.push("", "How long each proof is good for, and how to make it again: [src/compliance/fresh.ts](../../src/compliance/fresh.ts). All dates in one list: [company-deadlines.json](../evidence/company-deadlines.json). What each control does: [controls.md](controls.md).", "");
   return L.join("\n");
 }
 
 export function auditorBlock(f: Fresh): string {
-  const L = ["<!-- fresh:start: made by npm run controls:fresh; do not edit by hand -->", "", `As read on ${day(f.as_of)}. **${HONEST_LINE}**`, "",
+  const L = ["<!-- fresh:start: made by npm run controls:fresh; do not edit by hand -->", "", `As read on ${day(f.as_of)}. ${PAST} **${HONEST_LINE}**`, "",
     "| What stands behind it | Controls | How to read it |", "|---|---|---|",
-    `| Proven | ${f.counts.proven} | a dated record of it working, within its limit; on test money and made-up companies |`,
+    `| Proven, until the day named | ${f.counts.proven} | a dated record of it working, within its limit on the day above; on test money and made-up companies |`,
     `| Tested only | ${f.counts.tested} | a test on every change; no dated record of use |`,
     `| On paper only | ${f.counts.paper} | a page, with a day to read it again |`,
     `| Too old | ${f.counts.old} | the proof is past its limit |`,
     `| Not proven | ${f.counts.none} | nothing shows it happened |`, "",
     "| Control | State | Proof | What it shows | Not shown |", "|---|---|---|---|---|"];
-  for (const c of f.controls) L.push(`| ${c.id} ${c.name} | ${STATE_WORDS[c.state]} | ${c.proofs.map((p) => `${link(p.file)}${p.date ? `, ${p.date}` : ""}`).join("<br>") || "none"} | ${c.proofs.map((p) => p.says).join("; ") || "-"} | ${c.open} |`);
+  for (const c of f.controls) L.push(`| ${c.id} ${c.name} | ${stateWords(c)} | ${c.proofs.map((p) => `${link(p.file)}${p.date ? `, ${p.date}` : ""}`).join("<br>") || "none"} | ${c.proofs.map((p) => p.says).join("; ") || "-"} | ${c.open} |`);
   L.push("", "<!-- fresh:end -->");
   return L.join("\n");
 }
