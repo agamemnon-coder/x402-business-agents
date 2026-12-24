@@ -70,7 +70,7 @@ export const PROOFS: Readonly<Record<string, ControlProof>> = {
   "PC-14": { proofs: [test("test/property-webhooks.test.ts")], open: "No dated record outside the tests." },
   "PC-15": { proofs: [test("test/reconcile.test.ts")], open: "No dated record that the hourly comparison ran in production." },
   "PC-16": { proofs: [agentsRun("agents-calls", "each model call counted, with its model, tokens and cost", (r) => num(r, "usage.calls") > 0)], open: "Nobody reads the log every month on record." },
-  "PC-17": { proofs: [], open: "The keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown." },
+  "PC-17": { proofs: [{ kind: "record", id: "key-drill", file: "docs/evidence/key-drill.json", at: "date", days: HALF_YEAR, holds: (r) => r.pass === true, says: "a sealing key replaced, removed, lost and recovered from shares, on keys made for the drill", renew: "npm run drill:keys -- record", title: { en: "Practise replacing a key again", nl: "Oefen het vervangen van een sleutel opnieuw" } }], open: "The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown." },
   "PC-18": { proofs: [test("test/data-classification.test.ts")], open: "Covers the tables, not files on a laptop or in mail." },
   "PC-19": { proofs: [
     { kind: "record", id: "redteam", file: "docs/redteam/rerun-*.json", at: "ran_at", days: QUARTER, holds: (r) => num(r, "attempts") > 0 && num(r, "attempts") === num(r, "blocked"), says: "every red-team attack blocked, each with a fixed input and no live model", renew: "npm run redteam", scheduled: true, title: { en: "Run the red team again", nl: "Laat het red team opnieuw aanvallen" } },

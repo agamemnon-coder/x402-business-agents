@@ -144,6 +144,7 @@
     "audit:checkpoint-drill": "tsx src/cli/auditCheckpointDrill.ts",
     "drill:restore": "tsx src/cli/restoreDrill.ts",
     "drill:backup": "tsx src/cli/backupDrill.ts",
+    "drill:keys": "tsx src/cli/keyDrill.ts",
     "drill:deletion": "tsx src/cli/deletionDrill.ts",
     "backup:offsite": "tsx src/cli/offsiteBackup.ts",
     "uptime:probe": "tsx scripts/uptime-probe.ts",

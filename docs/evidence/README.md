@@ -46,6 +46,12 @@ company under a legal hold and one that stays untouched, and its files put back 
 2026, `npm run drill:deletion`, offline; it does not show the hosted service's own runs):
 [deletion-drill.md](deletion-drill.md) · [.json](deletion-drill.json).
 
+## Key drill (local)
+
+The sealing key's life on throw-away keys: replaced, the old one removed, split, lost and brought back from two of three
+shares (24 December 2026, `npm run drill:keys`, offline; it does not say when a real key was set):
+[key-drill.md](key-drill.md) · [.json](key-drill.json).
+
 ## What the organisers answered
 
 The screenshots that were here were removed on 4 November 2026: they showed people's names and messages.
