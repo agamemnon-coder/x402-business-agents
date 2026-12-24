@@ -102,7 +102,9 @@ describe("chat message formats", () => {
       expect(t.attachments[0]!.content.actions.map((a) => a.type)).toEqual(["Action.OpenUrl"]);
       expect(JSON.stringify([s, t])).not.toMatch(/Action\.Submit|Action\.Execute|"approve"/);
     }
-    expect((chatMessage(ev[0]!, "slack") as { text: string }).text).toMatch(/^Waiting for the CFO's Face ID: Invoice AP-0005, EUR 1309\.00, due 2026-11-23.*Only the CFO approves/);
+    const first = chatMessage(ev[0]!, "slack") as { text: string; blocks: { text?: { text: string } }[] };
+    expect(first.text).toBe("Waiting for the CFO's Face ID");
+    expect(first.blocks[1]!.text!.text).toMatch(/^Invoice AP-0005, EUR 1309\.00, due 2026-11-23.*Only the CFO approves/);
   });
 });
 

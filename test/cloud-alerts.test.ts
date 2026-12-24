@@ -99,11 +99,14 @@ describe("an approval alert on every channel", () => {
     // E-mail through the provider adapter, with the delivery's id as its idempotency key.
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe(EMAIL);
-    expect(mails[0]!.subject).toContain("Bergtex");
+    // The title names neither the payee nor the amount; the text does.
+    expect(mails[0]!.subject).toBe("[TEST MONEY] A payment waits for your Face ID");
+    expect(mails[0]!.text).toContain("Bergtex");
     expect(mails[0]!.idempotencyKey).toMatch(/^ad_[0-9a-f]{32}$/);
     // Slack (Block Kit) and Teams (an Adaptive Card), in the formats connections.ts already speaks.
     const slack = JSON.parse(to("hooks.slack.com")[0]!.body) as { text: string; blocks: { type: string; elements?: { url?: string }[] }[] };
-    expect(slack.text).toContain("Bergtex");
+    expect(slack.text).not.toMatch(/Bergtex|\d/);
+    expect(JSON.stringify(slack.blocks)).toContain("Bergtex");
     expect(slack.blocks.find((b) => b.type === "actions")!.elements![0]!.url).toBe(link);
     const teams = JSON.parse(to("acme.webhook.office.com")[0]!.body) as { attachments: { content: { actions: { url: string }[]; body: { text: string }[] } }[] };
     expect(teams.attachments[0]!.content.actions[0]!.url).toBe(link);

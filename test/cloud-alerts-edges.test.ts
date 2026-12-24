@@ -13,7 +13,7 @@ describe("an alert's words", () => {
     const a = alert();
     expect(alertText(a)).not.toContain("[TEST MONEY]");
     expect(alertText(a)).toContain("EUR 1850.00 to Bergtex Textil GmbH (invoice AP-1).");
-    expect(alertSubject(a)).toBe("Waiting for your Face ID: EUR 1850.00 to Bergtex Textil GmbH");
+    expect(alertSubject(a)).toBe("A payment waits for your Face ID");
     expect(alertText(alert({ test_money: true, due_date: "2026-11-30" }))).toMatch(/^\[TEST MONEY\] Purser[\s\S]*, due 2026-11-30\)\./);
     expect(JSON.stringify(alertEvent(a))).not.toContain("test_money");
     expect(JSON.stringify(alertEvent(alert({ test_money: true })))).toContain('"test_money":"yes"');

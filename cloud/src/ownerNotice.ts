@@ -15,6 +15,7 @@ import { maskTarget } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { notify, type Outbound } from "./monitor.js";
+import { outwardDetail } from "./outwardDetail.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -38,6 +39,11 @@ export const NOTICE_WORDS: Record<string, string> = {
   "invoice.hold_cleared": "An owner checked a held invoice and carried on",
   "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
   "own_account.set": "The company's own bank account for bank files was set",
+  "accountant_key.added": "An accountant's key was added and waits for a check by phone",
+  "accountant_key.mismatch": "The code typed for an accountant's key was not that key's",
+  "accountant_key.checked": "An accountant's key was checked: files can be sealed for it",
+  "accountant_key.removed": "An accountant's key was removed",
+  "sealed_export.signed": "A file was sealed for an accountant",
   "supplier_contact.added": "A contact was added to a supplier's master data",
   "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
@@ -132,12 +138,13 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
       await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" ") }) })]);
       out.recorded = true;
     }
-    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
+    const said = outwardDetail(n.kind, n.detail);
+    const data = Object.fromEntries(Object.entries({ ...said, by: n.actor, at: iso, owners_told: String(out.owners.length) }).map(([k, v]) => [k, v ?? ""]));
     await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
     const email = env.alerts?.email;
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
-      const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
+      const facts = Object.entries(said).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
       const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;

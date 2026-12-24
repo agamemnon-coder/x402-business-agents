@@ -114,7 +114,9 @@ REC_PAGES.data=async function(body){
       const er=el('button','linkish',t('cs.rec.da.c_erase'));er.type='button';
       er.onclick=async()=>{if(!confirm(t('cs.rec.da.c_sure',{who:x.vendor})))return;er.disabled=true;try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();const o=await api('/v1/engine/supplier-contacts/'+encodeURIComponent(x.contact_id)+'/erase',{method:'POST',body:{}});await REC_PAGES.data(body);const f=(o.found_in||[]).join(', ')||t('cs.rec.da.c_none'),more=[o.found_stopped?t('cs.rec.da.c_more'):null,(o.not_opened||[]).length?t('cs.rec.da.c_unopened',{list:o.not_opened.join(', ')}):null].filter(Boolean).join('; ');const done=note(t('cs.rec.da.c_done',{n:(o.erased||[]).join(', '),found:f+(more?' ('+more+')':'')}),'');done.setAttribute('role','status');body.prepend(done)}catch(e){if(!(e instanceof Expired))say.replaceChildren(note(e.message,''))}finally{er.disabled=false}};
       const li=recRow(x.vendor,[t(x.kind==='email'?'cs.rec.da.c_email':'cs.rec.da.c_phone'),x.value].join(' · '),'');li.querySelector('.rec-said').replaceChildren(ex,' · ',er);li.append(say);return li}),t('cs.rec.da.no_contacts'))}
-  body.replaceChildren(top,people,
+  // The company's way out, sealed (./sealedExportUi.ts): an owner signed in with their passkey, as its routes ask.
+  const sealed=owner&&m.signed_in_with==='passkey'?[seOwn(),await seAccountant()]:[];
+  body.replaceChildren(top,...sealed,people,
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.who')),el('p','sub',t('cs.rec.da.who_sub',{at:recDay(r.register_as_of)})),el('ul','plain rec-rows',main.map(prow)),fold]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.da.sealed')),el('p','sub',String(r.sealed_said||'')),el('ul','plain rec-rows',(r.sealed||[]).map((k)=>recRow(k.what,[k.where,k.how,k.purge].join(' · '),t(k.sealed?'cs.rec.da.s_yes':'cs.rec.da.s_no'))))]),
     recList(t('cs.rec.da.long'),r.retention.map((k)=>recRow(k.kind,k.then,k.how_long)),''),

@@ -63,7 +63,9 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "DELETE /v1/users/{id}/identities/{provider}", "POST /v1/users/{id}/erase", "POST /v1/users/{id}/profile",
   // A person's lifecycle (./people.ts, 12 Dec 2026): deactivating, reactivating, a role, and the access review.
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
-  "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
+  // Who a sealed file is made for (./accountantKeys.ts, 24 Dec 2026).
+  "POST /v1/accountant-keys", "POST /v1/accountant-keys/{id}/check", "DELETE /v1/accountant-keys/{id}", "POST /v1/accountant-keys/{id}/statement",
+  "GET /v1/export", "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
   // Which pages the company's menu shows (./consolePages.ts): a company setting like its name and language.
   "POST /v1/company/pages",
@@ -151,13 +153,16 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "GET /v1/access-review.csv", "GET /v1/access-review", "POST /v1/records/digest-mail",
   // The company's supplier list (./valueRoutes.ts, 12 Dec): a signed-in person's (owner or AP clerk), with a fresh
   // assertion (a stolen session must not plant the account an invoice is then said to match); a key is refused.
-  "POST /v1/suppliers/import"]);
+  "POST /v1/suppliers/import",
+  // An accountant's key and the company's signature on a file sealed for it (./accountantKeys.ts, 24 Dec 2026): an
+  // owner's, with a fresh assertion (a stolen session must not name who can open the books).
+  "POST /v1/accountant-keys", "POST /v1/accountant-keys/{id}/check", "DELETE /v1/accountant-keys/{id}", "POST /v1/accountant-keys/{id}/statement"]);
 /**
  * Step-up routes a key may not call at all: a signed-in owner only. Round 7's three routes that end a hold (an invoice's
  * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
  * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
  */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/accountant-keys", "POST /v1/accountant-keys/{id}/check", "DELETE /v1/accountant-keys/{id}", "POST /v1/accountant-keys/{id}/statement", "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, its payments file, and what was read wrong on an invoice (22 Dec: a correction only ever holds it, src/ap/correct.ts). They record a statement of a person and never move money, approve,

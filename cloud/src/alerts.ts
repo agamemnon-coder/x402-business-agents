@@ -109,8 +109,9 @@ export function alertText(a: ApprovalAlert): string {
   ].join("\n");
 }
 
+/** The title: on a lock screen and in a mail provider's index, so no amount, name or number (docs/security/sealed-export.md). */
 export function alertSubject(a: ApprovalAlert): string {
-  return `${a.test_money ? "[TEST MONEY] " : ""}Waiting for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
+  return `${a.test_money ? "[TEST MONEY] " : ""}A payment waits for your Face ID`;
 }
 
 /** The alert as the business event the chat formats already speak (./connections.ts chatMessage), with payee and why. */
@@ -471,7 +472,7 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
 export async function dispatchAgentAsk(env: DispatchEnv, a: { ask_id: string; agent: string; payee: string; amount: string; currency: string; why: string; test_money: boolean }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const link = `${env.origin}/#/passports?ask=${encodeURIComponent(a.ask_id)}`;
-  const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID: ${a.currency} ${a.amount} to ${plain(a.payee)}`;
+  const subject = `${a.test_money ? "[TEST MONEY] " : ""}An agent asks for your Face ID`;
   const text = [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: an agent's payment is over its passport and waits for your Face ID.`,
     `${plain(a.agent, 60)} asks to pay ${a.currency} ${a.amount} to ${plain(a.payee)}.`,

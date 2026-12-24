@@ -256,6 +256,7 @@
     "release-attest": "node scripts/release-attest.ts",
     "verify-release": "node scripts/release-attest.ts verify",
     "pq:worker": "tsx scripts/pq-approval-worker.ts",
+    "sealed:build": "tsx scripts/sealed-export.ts",
     "pq:vectors": "tsx scripts/pq-vectors-fetch.ts",
     "pq:bench": "tsx scripts/pq-bench.ts",
     "pq:timing": "tsx scripts/pq-timing.ts",

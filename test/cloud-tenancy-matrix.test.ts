@@ -29,6 +29,7 @@ import { EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { holdChallengeOf } from "../cloud/src/holdActions.js";
+import { newAccountantKey } from "../src/sealedout/accountantKey.js";
 import type { DB } from "../src/db/open.js";
 import { addPerson, cloudAssertion, stepUpHeaders, testCloud, twoRecoveryAdmins, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -82,6 +83,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/payees/", b.payee!],
       // A supplier's contact person (governance, 22 Dec 2026): an id of B's form (another company's real one: test/governance-contact-person.test.ts).
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
+      // An accountant's key (cloud/src/accountantKeys.ts): B's own, checked (beforeAll).
+      ["/v1/accountant-keys/", "ak_bravo0001"],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
@@ -129,6 +132,8 @@ beforeAll(async () => {
   await c.env.sql.run("UPDATE invoices SET id = 'AP-BRAVO-1' WHERE tenant_id = ?", [B.id]);
   const bKey = (await c.req("POST", "/v1/keys", { key: B.session, body: { name: "bravo reader", scopes: ["read"] } })).json.id as string;
   await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_bravo', 't/x/mail/y.eml', 'aa', 1, ?, 'queued')", [B.id, NOW.toISOString()]);
+  const ak = await newAccountantKey("a test accountant's long phrase"), pub = JSON.parse(ak.publicFile) as { public_key: string };
+  await c.env.sql.run("INSERT INTO accountant_keys (tenant_id, id, label, public_key, fingerprint, status, added_by, added_at, checked_by, checked_at) VALUES (?, 'ak_bravo0001', 'Bravo books', ?, ?, 'active', 'u', ?, 'u', ?)", [B.id, pub.public_key, ak.fingerprint, NOW.toISOString(), NOW.toISOString()]);
   // A month's kept report of B's: were A shown it, B's id and supplier in it are a leak.
   // The list makes the table (monthlyDigest.ts), so the owner's own read comes first.
   await c.req("GET", "/v1/records/digests", { key: B.session });

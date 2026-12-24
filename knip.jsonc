@@ -13,6 +13,8 @@
     "cloud/src/entry.ts",
     "cloud/scripts/**/*.ts",
     "worker/src/index.ts",
+    // The sealed export's browser programs, bundled by scripts/sealedExportBuild.ts: what the console loads, and the opener.
+    "src/sealedout/{consoleModule,openerApp}.ts",
     // The tests, their helpers, and the stand-in runner test/runner-stop-real.test.ts spawns by its path.
     "test/**/*.test.ts",
     "test/browser/**/*.ts",

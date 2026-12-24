@@ -5,14 +5,11 @@
 // is never below Restricted. A new table or a new such column without a row fails here.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CREDENTIAL, PERSONAL_OR_FINANCIAL } from "./support/columnNames.js";
 import { schemaTables } from "./support/schemaTables.js";
 
 const DOC = readFileSync("docs/security/data-classification.md", "utf8");
 const LEVELS = ["Secret", "Restricted", "Internal", "Public"] as const;
-/** Columns that hold personal or financial data by their name. */
-export const PERSONAL_OR_FINANCIAL = /^(email|display_name|name|business_name|resolved_name|nickname|customer|payer|person|approver|iban|new_iban|iban_last4|iban_sha256|bic|new_bic|account|account_ref|account_id|global_account_id|address|from_address|to_address|to_addr|from_addr|addr|ip|user_agent|vendor|party|beneficiary_id|cardholder_id|card_id|last4|merchant|[a-z_]*amount[a-z_]*|[a-z_]*_cents|cents|total|subtotal|tax|balance|body|body_json|payload_json|entry_json|terms_json|text|transcription|memo|description|filename|subject|target|target_mask|url|redirect_uri|data|raw|note|message|endpoint)$/;
-/** Columns that hold a credential, a secret or its hash. */
-export const CREDENTIAL = /^(secret|salt|auth|p256dh|[a-z_]*_sealed|secret_sha256|token_sha256|code_sha256|key_sha256|token_hash|verifier_sealed|visitor_sha256)$/;
 
 /** Each row of the inventory: its tables, level and named columns. */
 const rows = [...DOC.matchAll(/^\| ((?:`[a-z_0-9]+`(?:, )?)+) \| (Secret|Restricted|Internal|Public) \| ([^|]*) \| ([^|]+) \|$/gm)].map((m) => ({

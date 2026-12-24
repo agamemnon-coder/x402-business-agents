@@ -118,10 +118,10 @@ function sessionBlock(){
   w.replaceChildren(el('span','sav',initials(name||'?')),el('span','wtx',[el('b','wn',name||cw('session')),sub]));
   const ab=$('#acctbtn');if(ab&&name&&ab.textContent!==initials(name))ab.replaceChildren(el('span','sav',initials(name)));
   w.title=[name,ME&&ME.tenant?ME.tenant.name:'',leftWords(ms)].filter(Boolean).join(' · ')}
-// Companies this browser has signed in to (their address and name only: no token, no key), newest first, six at most.
+// Companies this browser has signed in to (their address only, since 24 Dec 2026: no name, no token, no key; an older entry loses its name here), newest first, six at most.
 const CO_SEEN_KEY='purser.cloud.companies';
 function seenCompanies(){try{const v=JSON.parse(localStorage.getItem(CO_SEEN_KEY)||'[]');return Array.isArray(v)?v.filter((x)=>x&&/^[a-z0-9][a-z0-9-]{1,40}$/.test(x.slug)).slice(0,6):[]}catch(e){return []}}
-function rememberCompany(m){if(!m||m.demo||!m.tenant||!m.tenant.slug)return;try{const rest=seenCompanies().filter((x)=>x.slug!==m.tenant.slug);localStorage.setItem(CO_SEEN_KEY,JSON.stringify([{slug:m.tenant.slug,name:String(m.tenant.name||'').slice(0,120)}].concat(rest).slice(0,6)))}catch(e){}}
+function rememberCompany(m){if(!m||m.demo||!m.tenant||!m.tenant.slug)return;try{const rest=seenCompanies().filter((x)=>x.slug!==m.tenant.slug);localStorage.setItem(CO_SEEN_KEY,JSON.stringify([{slug:m.tenant.slug}].concat(rest.map((x)=>({slug:x.slug}))).slice(0,6)))}catch(e){}}
 // Leave this session and go on: to the sign-in with another company's address filled in, to the demo, or to the first run.
 async function switchTo(hash,slug){workStop();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;
   if(slug)try{localStorage.setItem('purser.cloud.slug',slug)}catch(e){}

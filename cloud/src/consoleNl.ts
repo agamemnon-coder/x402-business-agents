@@ -266,6 +266,17 @@ const SENTENCES: Readonly<Record<string, string>> = {
 /** What the engine answers about the company's own bank account and a bill paid from it (src/payouts/ownBank.ts). */
 const OWN_BANK_NL: Readonly<Record<string, string>> = {
   "the account's name is missing: letters and digits, as your bank has it": "de naam van de rekening ontbreekt: letters en cijfers, zoals je bank hem kent",
+  // The sealed export (./sealedExportUi.ts; src/sealedout/, ./accountantKeys.ts).
+  "The passphrase needs at least 16 characters.": "De wachtzin heeft minstens 16 tekens nodig.",
+  "The passphrase is too long.": "De wachtzin is te lang.",
+  "The passphrase repeats the same few characters.": "De wachtzin herhaalt steeds dezelfde paar tekens.",
+  "this passkey, or this browser, cannot do this. The passphrase can.": "Deze passkey of deze browser kan dit niet. De wachtzin wel.",
+  "this export is larger than 512 MB, too large to seal in a browser: nothing was saved": "Deze export is groter dan 512 MB, te groot om in een browser te verzegelen. Er is niets opgeslagen.",
+  "this is not an accountant's public key file": "Dit is geen publiek sleutelbestand van een accountant.",
+  "the key in this file is not the one its fingerprint names": "De sleutel in dit bestand past niet bij zijn eigen vingerafdruk.",
+  "this key is already on the list": "Deze sleutel staat al op de lijst.",
+  "type all 32 characters the accountant reads out: eight groups of four, 0 to 9 and A to F": "Typ alle 32 tekens die de accountant voorleest: acht groepen van vier, 0 tot 9 en A tot F.",
+  "that is not this key's code. Do not use this key: ask the accountant to send their public file again, and call them on a number you already know": "Dat is niet de code van deze sleutel. Gebruik deze sleutel niet: vraag de accountant het publieke bestand opnieuw te sturen, en bel op een nummer dat je al kent.",
   "this is not a valid IBAN: check the number": "dit is geen geldige IBAN: controleer het nummer",
   "Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved": "Purser neemt nu alleen test-IBANs aan: gebruik een van de gepubliceerde voorbeeld-IBANs. Een echt rekeningnummer wordt in de pilot nooit gebruikt, en er is niets bewaard",
   "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A": "dit is geen BIC: 8 of 11 letters en cijfers, zoals ABNANL2A",

@@ -14,6 +14,9 @@ function files(dir: string, ext: RegExp, out: string[] = []): string[] {
 
 const NOT_COLUMN = /^(PRIMARY|UNIQUE|FOREIGN|CHECK|CONSTRAINT)\b/i;
 
+/** The TypeScript of the runner, the cloud and the relay, without what a generator wrote. */
+export const sourceFiles = (): string[] => [...files("src", /\.ts$/), ...files("cloud/src", /\.ts$/), ...files("worker/src", /\.ts$/)];
+
 /** Table name to its columns and the files that create it. */
 export function schemaTables(): Map<string, { columns: Set<string>; files: Set<string> }> {
   const out = new Map<string, { columns: Set<string>; files: Set<string> }>();
