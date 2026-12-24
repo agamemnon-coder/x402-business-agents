@@ -19,19 +19,36 @@ const page = (o: object = {}) => runPage<Page>(HTML, "({signSay,batchAbove,awxSi
 
 const IBAN = "DE89370400440532013000";
 const TERMS = { kind: "invoice_payment", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", iban_last4: "3000", invoice_no: "BER-1", vendor: "Bergtex Textil GmbH", test_money: true };
-const SAME: File = [{ state: "match", account: IBAN }], OTHERS: [string, File][] = [["another account", [{ state: "differs" }]], ["none", [{ state: "none" }]], ["another number", [{ state: "match", account: "DE02120300000000203000" }]]];
+const SAME: File = [{ state: "match", account: IBAN }], STILL: [string, File][] = [["no whole number on file", [{ state: "none" }]], ["another record of an account that ends the same", [{ state: "match", account: "DE02120300000000203000" }]]];
+const ONE = "Another account is on file for Bergtex Textil GmbH. Do not sign this. It runs out by itself. This invoice asks for a different account: call the supplier on a number you already have and ask for a new invoice.";
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 
 describe("the account on file, read again at the press", () => {
-  const drawn = (first: File, then: () => Promise<Read>) => { const p = page(), b = p.button(); return { b, box: p.signSay(TERMS, b, { file: first, again: then }) }; };
+  const drawn = (first: File, then: () => Promise<Read>, terms: object = TERMS) => { const p = page(), b = p.button(), acts = p.button(); acts.append(b); return { b, there: () => acts.descendants().includes(b), box: p.signSay(terms, b, { file: first, again: then }) }; };
   it("the same answer: nothing to say, and the press goes on", async () => {
     expect(await drawn(SAME, async () => ({ terms: TERMS, file: SAME })).box.again()).toBeNull();
   });
-  it.each(OTHERS)("%s: that press signs nothing, the new state is shown, and the next press goes on", async (_what, now) => {
+  it.each(STILL)("%s: that press signs nothing, the new state is shown, and the next press goes on", async (_what, now) => {
     const { box } = drawn(SAME, async () => ({ terms: TERMS, file: now }));
     expect(await box.again()).toMatch(/^This press signed nothing\./);
     expect(box.textContent).not.toContain("D E 8 9");
     expect(await box.again()).toBeNull();
+  });
+  it("another account on file: no button, the page says what to do, and no press goes on whatever a later read says", async () => {
+    for (const terms of [TERMS, { kind: "bank_file_payment", amount: "1850.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000" } }]) {
+      const { box, there } = drawn([{ state: "differs" }], async () => ({ terms, file: SAME }), terms);
+      expect(there()).toBe(false); expect(box.textContent).toContain(ONE);
+      for (let n = 0; n < 3; n++) expect(await box.again()).toBe(`This press signed nothing. ${ONE}`);
+    }
+  });
+  it("another account at the press: the button goes and does not come back on this card", async () => {
+    const reads: (File | "down")[] = [[{ state: "differs" }], "down", SAME], { box, there } = drawn(SAME, async () => { const file = reads.shift(); if (file === "down") throw new Error("down"); return { terms: TERMS, file }; });
+    expect(there()).toBe(true);
+    for (let n = 0; n < 3; n++) expect(await box.again()).toBe(`This press signed nothing. ${ONE}`);
+    expect(there()).toBe(false);
+  });
+  it("only another account takes the button away: none on file, none that could be read, or terms that pay no supplier leave it", () => {
+    for (const file of [[{ state: "none" }], undefined, []] as File[]) { const { box, there } = drawn(file, async () => ({ terms: TERMS, file })); expect(there()).toBe(true); expect(box.textContent).not.toContain("Do not sign"); }
   });
   it("a read that fails: said once, and it stops nobody who presses again", async () => {
     for (const fail of [async () => { throw new Error("down"); }, async () => ({ terms: TERMS, file: undefined })]) {
@@ -99,7 +116,7 @@ describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
     }
   });
   it("a batch whose card was never drawn is not signed", async () => {
-    const r = await run([SAME]); await expect(r.p.awxSign({ ...P })).rejects.toThrow(/again/); expect(r.asked()).toBe(0);
+    const r = await run([SAME]); await expect(r.p.awxSign({ ...P })).rejects.toThrow("This batch is not shown on the page, so nothing is signed. Reload the page and look at it first."); expect(r.asked()).toBe(0);
   });
 });
 

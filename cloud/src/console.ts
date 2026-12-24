@@ -1222,11 +1222,11 @@ async function invoicesView(q,embed){
     const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!(r.planned||[]).some((y)=>y.id===x));
     const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),el('p','sub',t('cs.sel.lede')),...(st?[dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(extra||[]),batchTable(ids,r,st)]
       :batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null)]:[]})));
-    if(sign)sign.onclick=async()=>{sign.disabled=true;
+    if(sign)sign.onclick=async()=>{sign.disabled=true;pressSaid(panel);
       try{const a=await awxSign(p);const st={};
         for(const x of r.planned||[]){try{st[x.id]=(await engineCall('/v1/engine/proposals/'+encodeURIComponent(x.proposal_id))).proposal.status}catch(e){if(e instanceof Expired)throw e}}
         const held=a.status==='approved'?await decidedBox(p.id,reload):null;show(st,held?[]:[note(a.message,a.status==='approved'?'ok':'bad')]);if(held)panel.append(held);AWX.p=null;await reload()}
-      catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+      catch(e){if(!(e instanceof Expired)){sign.disabled=false;pressSaid(panel,e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message)}}};
     show(null);selOut.replaceChildren(panel)}
   let gen=0;
   async function page(){const g=gen;const p=await api('/v1/invoices?limit=200'+(cursor?'&cursor='+encodeURIComponent(cursor):''));if(g!==gen)return;await readStands(all.concat(p.items));if(g!==gen)return;all=all.concat(p.items);cursor=p.next_cursor;more.hidden=!cursor;drawSuppliers();draw()}
