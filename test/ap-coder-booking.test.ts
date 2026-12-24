@@ -140,7 +140,7 @@ describe("the accrual of a coded invoice", () => {
     expect(inv.coding).toMatchObject({ source: "claude", status: "coded", vat_cents: 0, lines: [{ vat_code: "PRC_EU", vat_cents: 0 }] });
     const es = accrualEntries(inv);
     expect(es.map(brief)).toEqual(["6200|1850.00||CC300|PRC_EU|38850|", "1510|388.50|||||input VAT, reverse charge", "2210||388.50||||VAT owed, reverse charge", "2100||1850.00||||"]);
-    expect(es[2]!.account_name).toBe("Output VAT (charged to customers)");
+    expect(es[2]!.account_name).toBe("VAT owed (sales and reverse charge)");
     expect(balanced(es)).toBe(true);
     syncLedger(db, now);
     expect(posted(db)).toEqual([

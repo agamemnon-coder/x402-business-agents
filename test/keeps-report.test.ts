@@ -171,7 +171,7 @@ describe("page 1 is short", () => {
   });
   it.each(LANGS)("(%s) says one line about the accounts; what is behind it stands in the annex, and no hold was \"for nothing\"", async (l) => {
     const w = KEEP_WORDS[l], t = text[`good-${l}`]!;
-    expect(t).toContain(w.to_test); expect(t.indexOf(w.to_test)).toBeLessThan(t.indexOf(w.c_who));
+    expect(t).toContain(`${w.to_test} ${w.pay_real}`); expect(t.indexOf(w.to_test)).toBeLessThan(t.indexOf(w.c_who));
     expect(t.indexOf(w.copied(1, 43).slice(0, 40))).toBeGreaterThan(t.indexOf(w.c_who));
     for (const id of IDS) for (const p of [text[`${id}-${l}`]!, text[`a-${id}-${l}`]!]) expect(p).not.toMatch(/for nothing|voor niets/i);
   });
@@ -198,6 +198,8 @@ describe("the accountant's page", () => {
     const { unpaid } = await bookedExample(db, f), waits = f.rows.filter((r) => r.how === "waiting");
     expect(unpaid).toEqual({ n: waits.length, cents: { EUR: waits.reduce((a, r) => a + r.cents!, 0) }, unread: 0 });
     expect(page).toContain(amountOf(unpaid!.cents.EUR!, "EUR", l));
+    const { settled } = await bookedExample(db, f), paid = f.rows.filter((r) => PAID.has(r.how)), bank = (await c.env.sql.first<{ s: number }>("SELECT SUM(credit_cents) AS s FROM ledger_lines WHERE tenant_id = ? AND account = '1200'", [of.good.t.id]))!.s;
+    expect(settled).toEqual({ n: paid.length, cents: { EUR: bank }, unread: 0 }); expect(page).toContain(amountOf(bank, "EUR", l));
     // A Dutch bill has no reverse charge, so none is told.
     expect(text[`a-small-${l}`]).toContain("P21"); expect(text[`a-small-${l}`]).not.toMatch(/(box|rubriek) 4b/);
   });

@@ -209,7 +209,7 @@ export function momentsOf(f: KeepFacts): Moment[] {
 export interface BookLine { account: string; currency: string; debit: number; credit: number; vat_code: string | null }
 export interface Booked { row: KeepRow; entries: { id: number; date: string; hash: string; lines: BookLine[] }[] }
 
-export interface Books { entries: number; example: Booked | null; /** Not paid and in no entry, and how many of those a person turned down: what an accountant has to ask for. Null when the ledger is longer than one read. */ unbooked: (Sum & { down: number }) | null; /** In the ledger and not paid yet: what is still owed. Null as above. */ unpaid: Sum | null }
+export interface Books { entries: number; example: Booked | null; /** Not paid and in no entry, and how many of those a person turned down: what an accountant has to ask for. Null when the ledger is longer than one read. */ unbooked: (Sum & { down: number }) | null; /** Paid, with both entries in the ledger: what an import has to come to. Null as above. */ settled: Sum | null; /** In the ledger and not paid yet: what is still owed. Null as above. */ unpaid: Sum | null }
 
 /**
  * How many entries the ledger holds; the largest paid invoice that is booked twice in it (the bill, then its payment),
@@ -219,10 +219,11 @@ export async function bookedExample(db: TenantDb, f: KeepFacts): Promise<Books> 
   const entries = await db.count("ledger_entries"), booked = await bookingsOf(db), of = (r: KeepRow) => booked[r.copy?.id ?? r.id] ?? [];
   const open = f.rows.filter((r) => !PAID.has(r.how) && !of(r).length), unbooked = entries > PAGE ? null : { ...sumOf(open), down: open.filter((r) => r.turned_down).length };
   const unpaid = entries > PAGE ? null : sumOf(f.rows.filter((r) => !PAID.has(r.how) && of(r).length));
+  const settled = entries > PAGE ? null : sumOf(f.rows.filter((r) => PAID.has(r.how) && of(r).length >= 2));
   const twice = f.rows.filter((r) => PAID.has(r.how) && r.cents !== null && of(r).length >= 2).sort((a, b) => b.cents! - a.cents!).slice(0, 20);
-  if (!twice.length) return { entries, example: null, unbooked, unpaid };
+  if (!twice.length) return { entries, example: null, unbooked, settled, unpaid };
   const all = await db.select<{ entry_id: number; account: string; currency: string; debit_cents: number; credit_cents: number; vat_code: string | null }>("ledger_lines", { entry_id: { in: twice.flatMap((r) => of(r).slice(0, 2)) } }, { order: ["entry_id", "line_no"] });
   const row = twice.find((r) => all.filter((l) => l.entry_id === of(r)[0]).length > 2) ?? twice[0]!, ids = of(row).slice(0, 2);
   const heads = await db.select<{ entry_id: number; posting_date: string; entry_hash: string }>("ledger_entries", { entry_id: { in: ids } }, { order: ["entry_id"] });
-  return { entries, unbooked, unpaid, example: { row, entries: heads.map((e) => ({ id: e.entry_id, date: e.posting_date, hash: e.entry_hash, lines: all.filter((l) => l.entry_id === e.entry_id).map((l) => ({ account: l.account, currency: l.currency, debit: l.debit_cents, credit: l.credit_cents, vat_code: l.vat_code || null })) })) } };
+  return { entries, unbooked, settled, unpaid, example: { row, entries: heads.map((e) => ({ id: e.entry_id, date: e.posting_date, hash: e.entry_hash, lines: all.filter((l) => l.entry_id === e.entry_id).map((l) => ({ account: l.account, currency: l.currency, debit: l.debit_cents, credit: l.credit_cents, vat_code: l.vat_code || null })) })) } };
 }

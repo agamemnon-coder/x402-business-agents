@@ -51,7 +51,7 @@ export const LEDGER_CHART: Record<string, string> = {
   "1300": "Accounts receivable (customer invoices)",
   "1700": "Stock (goods, at average cost)",
   "2200": "VAT payable (to the tax authority)",
-  "2210": "Output VAT (charged to customers)",
+  "2210": "VAT owed (sales and reverse charge)",
   "3100": "Retained earnings (closed years)",
   "8000": "Cost of goods sold (stock at average cost)",
   // Master list 126: invoice token financing and realised FX differences (src/ledger/financing.ts, src/ledger/fx.ts).

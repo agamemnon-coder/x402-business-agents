@@ -78,7 +78,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     const rows = HOWS.filter((h) => f.by[h].n > 0), curs = Object.keys(f.all.cents).sort((a, b) => f.all.cents[b]! - f.all.cents[a]! || (a < b ? -1 : 1));
     const LH = 19, extra = (h: How | null) => Math.max(0, Object.keys((h ? f.by[h] : f.all).cents).length - 1) * 12.5;
     const time = f.told && f.by.alone.n ? w.time(w.told_inv(f.told.invoices, w[f.told.invoices_per]), w.told_h(String(f.told.hours).replace(".", lang === "nl" ? "," : "."), f.told.hours === 1, w[f.told.hours_per]), f.by.alone.n, f.all.n) : "";
-    const notes = [heldOf, f.by.checked.n ? w.checked(f.by.checked.n) : "", f.planted?.missed.length ? `${w.wrong_planted_h(f.planted.missed.length, f.planted.sent)} ${w.see_missed}` : "", rows.some((h) => PAID.has(h)) ? w.to_test : "", f.all.unread ? w.unread(f.all.unread) : ""].filter(Boolean).join(" ");
+    const notes = [heldOf, f.by.checked.n ? w.checked(f.by.checked.n) : "", f.planted?.missed.length ? `${w.wrong_planted_h(f.planted.missed.length, f.planted.sent)} ${w.see_missed}` : "", rows.some((h) => PAID.has(h)) ? `${w.to_test}${f.basis === "yours" ? ` ${w.pay_real}` : ""}` : "", f.all.unread ? w.unread(f.all.unread) : ""].filter(Boolean).join(" ");
     const TIME: Type = { size: 11 }, timeLines = time ? even(time, R - M, TIME) : [], noteLines = notes ? even(notes, R - M, BODY) : [];
     const below = (noteLines.length ? noteLines.length * LEAD + 6 : 0) + (timeLines.length ? timeLines.length * LEAD + 18 : 0);
     const table = 20 + rows.reduce((a, h) => a + LH + extra(h), 0) + LH + 8 + extra(null), top = FOOT - 34 - below - table;
@@ -157,7 +157,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     for (const m of moments) y = moment(m, y, moments.length === 1 && air === 1) + 22 + 14 * air;
     // A stopped invoice that is none of the three is named too, so that page 1's count can be followed.
     const told = new Set(moments.flatMap((m) => (m.kind === "busy" ? [] : [m.row]))), more = f.rows.filter((r) => r.how === "stopped" && !told.has(r));
-    if (more.length) y = s.para(w.also_stopped(join(more.slice(0, 3).map((r) => `${who(r)} ${no(r)}, ${sum(r)}`), lang === "nl" ? "en" : "and") + (more.length > 3 ? ", …" : "")), M, y - 4 * air, R - M, NOTE, 13) + 20 + 16 * air;
+    if (more.length) y = s.para(w.also_stopped(join(more.slice(0, 3).map((r) => `${who(r)} ${no(r)}, ${sum(r)} (${reasonOf(r.code, lang)[0].toLowerCase()})`), lang === "nl" ? "en" : "and") + (more.length > 3 ? ", …" : "")), M, y - 4 * air, R - M, NOTE, 13) + 20 + 16 * air;
     y = wrong(y + 22 - 10 * air, reasons) + 37 + 13 * air;
     // What comes next: no price is on record, so none is named.
     s.deco(() => s.rule(L, R, y - 26, .35, LINE));
@@ -323,7 +323,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
   }
   function limitOf(t: string | null): string | null { const m = /^([A-Z]{3}) (\d+)(?:\.(\d{2}))?$/.exec(t ?? ""); return m ? amountOf(Number(m[2]) * 100 + Number(m[3] ?? 0), m[1]!, lang) : null; }
   function restRow(r: KeepRow, y: number): void {
-    const o: Type = { size: 9 }, why = r.how === "checked" ? `${cap(w.how.tag.checked)}: ${w.real}` : r.code ? `${cap(w.how.tag[r.how])}: ${reasonOf(r.code, lang)[0].toLowerCase()}` : cap(w.how.tag[r.how]);
+    const o: Type = { size: 9 }, why = r.how === "checked" ? `${cap(w.how.tag.checked)}: ${w.pay_real}` : r.code ? `${cap(w.how.tag[r.how])}: ${reasonOf(r.code, lang)[0].toLowerCase()}` : cap(w.how.tag[r.how]);
     s.within("TR", () => {
       dayCell(r.received_at, y);
       s.say("TD", () => {
