@@ -4,6 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { heldCode } from "../cloud/src/portalHome.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+import { committedSanctionsText } from "./support/sanctionsCloud.js";
+
+// An hour after the committed sanctions list was built: a pilot's company is screened against it, and a list more than
+// 7 days old is refused, so on the machine's own day this file failed a week after the last list.
+onSampleDay(new Date(Date.parse((JSON.parse(committedSanctionsText()) as { built_at: string }).built_at) + 3_600_000));
 
 interface Home { currency: string; weeks: { week: string; alone: number; alone_cents: number; signed: number; signed_cents: number }[]; totals: { alone: number; alone_cents: number; signed: number; signed_cents: number }; held: { total: number; waiting: number; paid: number; reasons: { code: string; count: number }[] }; terms: Record<string, string>; stands: Record<string, string>; paid: { payee: string; amount: string; by: string; settled: boolean; signatures: string | null; terms_sha256: string | null; invoice_id: string | null }[] }
 interface Inv { id: string; vendor: string; invoice_no: string; total: string; status: string }

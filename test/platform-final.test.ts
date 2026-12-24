@@ -497,8 +497,8 @@ describe("Accrual: the ledger sees the payables inbox", () => {
     const id = await add(NL, "zeeland.pdf");
     await addSupplier(id);
     syncLedger(db, now);
-    const quarter = `${now.getUTCFullYear()}Q${Math.ceil((now.getUTCMonth() + 1) / 3)}`;
-    expect(vatOverview(db, quarter).input_5b_cents).toBe(8400);
+    // The quarter of the invoice's own date (3 November 2026), not of the day this runs.
+    expect(vatOverview(db, "2026Q4").input_5b_cents).toBe(8400);
     const asOf = "2099-12-31";
     expect(ageing(db, "payables", asOf).items.map((i) => [i.party, i.open_cents])).toEqual([["Zeeland Verpakkingen B.V.", 48400]]);
     await executeSupplierPayment(db, awx, awx, await approvedInbox(id));
