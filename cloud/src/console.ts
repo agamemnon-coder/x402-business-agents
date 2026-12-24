@@ -1099,7 +1099,7 @@ function uploadRow(o){
 // --- Invoices ------------------------------------------------------------------------------------------------------
 // Why, in two or three words with an icon; the whole finding stays in the row's title and on the invoice's page.
 function why(i){const fs=i.findings||[];const f=fs.filter(x=>x.level!=='warn')[0]||fs[0];const full=f?cap(finding(f)):'';
-  if(i.status==='paid')return ['circle-check',i.paid_at?t('cs.w.paid',{date:day(i.paid_at)}):t('paid'),''];if(i.status==='ready')return ['circle-check',t('cs.w.ready'),t('all_checks_passed')];
+  if(i.status==='paid'&&!i.own_bank)return ['circle-check',i.paid_at?t('cs.w.paid',{date:day(i.paid_at)}):t('paid'),''];if(i.status==='ready')return ['circle-check',t('cs.w.ready'),t('all_checks_passed')];
   if(i.own_bank)return [OB_IC[i.own_bank.state]||'file-text',obState(i.own_bank),obSays(i.own_bank)[0][0]];
   if(i.status==='waiting_cfo')return ['scan-face',t('cs.w.phone'),t('cs.why_on_phone')];if(i.status==='rejected')return ['circle-minus',t('cs.w.rejected'),full];
   if(i.status==='needs_vendor')return ['clock',t('cs.w.vendor'),full];if(i.status==='blocked')return ['octagon-x',f?tk('cs.w.f.'+f.code,t('cs.w.blocked')):t('cs.w.blocked'),full];
@@ -1294,9 +1294,9 @@ function proofCard(i0){
     if(!p)return waiting('paid',t('cs.eng.paid_h'),t('cs.eng.paid_wait'));
     const tx=txs.v?txs.v.find((x)=>x.id==='transfer:'+p.id):null;
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
-    // "Paid" is said once; another answer from the bank is said in its own words.
-    const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
-    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
+    // "Paid" is said once; another answer from the bank is said in its own words, and the company's own bank by its statement.
+    const b=block('paid','circle-check',t('cs.eng.paid_h'),i.own_bank?obState(i.own_bank)+'.':pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
+    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),i.own_bank?obState(i.own_bank):String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t('cs.eng.fee'),fee],[t('cs.eng.method'),i.own_bank?obw('pay'):p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
     return b}
@@ -1335,7 +1335,7 @@ function proofCard(i0){
   // One read at a time; one more if asked meanwhile.
   let busy=null,more=false,inv=i0,seen='';
   async function load(){
-    const [bank,ps,txs,es,vs]=await Promise.all([awxView(true).then((v)=>bankOf(v,inv.id)),get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail=airwallex_transfer')),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
+    const [bank,ps,txs,es,vs]=await Promise.all([awxView(true).then((v)=>bankOf(v,inv.id)),get(everyPage('/v1/payments')),get(everyPage('/v1/transactions?rail='+(inv.own_bank?'bank_file':'airwallex_transfer'))),get(everyPage('/v1/ledger/entries')),get(api('/v1/engine/vault'))]);
     if(seen&&!box.isConnected)return;
     // Drawn again only when an answer changed, so an open fold or file stays open while the engine carries on.
     const sig=JSON.stringify([inv.status,inv.invoice_no,inv.vendor,inv.doc_sha256,bank,ps,txs,es,vs]);if(sig===seen)return;seen=sig;
@@ -1400,8 +1400,9 @@ function payCard(o){
   const i=o.inv;let eng=o.eng;
   // The approver's own key (GET /v1/engine my_passkey), not whoever set one up first: each approver signs with their own.
   const myKey=()=>eng&&(eng.my_passkey||null);
-  // A paid or rejected invoice has nothing to act on here.
-  if(['paid','rejected'].includes(i.status))return null;
+  // A paid or rejected invoice has nothing to act on here; one paid from the company's own bank keeps its file's card, for the
+  // next statement: money can still come back.
+  if(i.status==='rejected'||i.status==='paid'&&!i.own_bank)return null;
   const box=el('section','card panel pay');box.id='pay';
   const said=el('div','');said.setAttribute('role','status');
   // The payment's seal (cloud/src/consolePayment.ts), driven by where the signature stands; null when there is nothing to sign.

@@ -100,10 +100,11 @@ account is kept as its SHA-256 (`iban_sha256`), so a line without a reference ca
   on record, lets the same file be downloaded again, with a warning ([bank-file.md](bank-file.md)); "paid" can still put that
   right, never the reverse. A pending line the bank
   later drops keeps the file closed: ask the bank.
-- In the portal a bill paid from the company's own bank reads "Your bank booked it on <date>" from these records, never
-  "Paid" ([bank-file.md](bank-file.md)).
-- It records what the bank booked; it does not change the payout's status (`FILED` stays `FILED`), take a payment back in
-  the books or tell the ERP. Those are for a person, from the flags and the report.
+- In the portal a bill paid from the company's own bank reads "Your bank booked it on <date>" from these records
+  ([bank-file.md](bank-file.md)).
+- The import itself only records lines: the payout's status (`FILED` stays `FILED`), its terms and its proposal never
+  change. The books follow afterwards from the lines on record, and take a payment back when the money came back
+  ([bank-statements.md](bank-statements.md#what-the-books-do)). The ERP is not told; that is for a person.
 - Amounts in currencies with other than two decimals are refused when they carry more than two.
 - Tests: `test/camt053.test.ts` (booked, pending then booked, a return with its reason, one cent more and less, another
   IBAN and currency, an unknown EndToEndId, a duplicate booking across and within statements, the same statement twice,

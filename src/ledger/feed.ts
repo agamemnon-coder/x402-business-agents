@@ -18,6 +18,8 @@ import { openingLines } from "../accounting/books.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { postEntry, reverseEntry, type LineInput } from "./core.js";
+import { bankFileBackOn } from "../payouts/ownBankState.js";
+import { ownBankLines, ownBankRequestId } from "./ownBank.js";
 import { signedTermsRefusal } from "./termsLock.js";
 
 export const FEED_ACTOR = "purser-feed";
@@ -86,7 +88,8 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   // stored terms still hash to what the CFO signed. A refused key is left as it stands: nothing posted, nothing reversed.
   const refusals = new Map<string, string>();
   const held = new Set<string>();
-  const lines = [...openingLines(db, moved, { arBooked: true }), ...moved]; // the receivables payments are booked here (ar:pay)
+  // Receivables payments are booked here (ar:pay), and so are bank files the bank booked: the stored ledger's own (./ownBank.ts).
+  const lines = [...openingLines(db, moved, { arBooked: true }), ...moved, ...ownBankLines(db)];
   const want = new Map<string, { date: string; description: string; doc_ref: string; pair: LineInput[]; coded?: boolean }>();
   const seen = new Map<string, number>();
   const invoiceOf = db.prepare("SELECT invoice_no FROM transfers WHERE request_id = ?");
@@ -167,7 +170,9 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   }
   // What the records no longer show (a card charge reversed, a duplicate merged away) is reversed, never deleted.
   for (const a of [...standing.values(), ...extra]) {
-    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now);
+    // Money the company's own bank sent back is taken out on the bank's day for it.
+    const rid = ownBankRequestId(a.base), back = rid ? bankFileBackOn(db, rid) : null;
+    reverseEntry(db, a.entry_id, back ? "the bank sent the money back" : "its source no longer shows this movement", FEED_ACTOR, now, back ?? undefined);
     reversed += 1;
   }
   return { posted, already, reversed, ...(refusals.size ? { refused: [...refusals.values()] } : {}) };

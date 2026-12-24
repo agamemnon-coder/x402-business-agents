@@ -23,7 +23,7 @@ export interface CompanyExport {
   batches: Record<string, unknown>[];
 }
 interface Invoice { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; doc_sha256: string; received_at: string; body?: { issue_date?: string; subtotal?: string; tax?: string; read_by?: string; proposal_id?: string | null; paid_at?: string | null; status_words?: string; findings?: { code: string; level: string; detail: string }[]; gl_account?: string } }
-interface Payment { id: string; invoice_id: string; status: string; body?: { transfer_id?: string; amount?: string; currency?: string; fee_actual?: string; status?: string } }
+interface Payment { id: string; invoice_id: string; status: string; body?: { transfer_id?: string; amount?: string; currency?: string; fee_actual?: string; status?: string; method?: string } }
 interface Line { account: string; debit_cents: number; credit_cents: number; currency: string }
 interface Entry { entry_id: number; posting_date: string; description: string; source_key: string; entry_hash: string; lines: Line[] }
 interface AuditRow { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string; row_hash?: string; hash?: string }
@@ -189,7 +189,9 @@ export function recordsPdf(x: CompanyExport, site: string): Promise<Buffer> {
       [true, `Read by ${readBy(b.read_by)}`, day(inv.received_at)],
       [!!received, findings.length ? `Checked by Purser's code: ${findings[0]}` : `Checked by Purser's code: ${String(received ? payload(received).status ?? "" : "").replace(/_/g, " ") || "checked"}`, received ? day(received.ts) : "—"],
       [!!approved, approved ? `Signed with the passkey · terms ${short(terms)}` : markedPaid ? "Not signed here" : "Not signed yet", approved ? `${day(approved.ts)} ${time(approved.ts)}` : ""],
-      [String(pay?.body?.status ?? "").toUpperCase() === "PAID", pay ? `Paid on the simulated bank: ${pay.body?.amount ? money(pay.body.currency ?? inv.currency, cents(pay.body.amount) ?? 0) : ""}${pay.body?.fee_actual ? `, fee ${pay.body.fee_actual}` : ""}` : markedPaid ? `Marked paid: ${markedPaid}` : "Not paid yet", b.paid_at ? day(b.paid_at) : ""],
+      // A file for the company's own bank stays FILED: paid only once the bank's own statement booked it.
+      pay?.body?.method === "BANK_FILE" ? [inv.status === "paid", inv.status === "paid" ? "Booked by the company's own bank, on the statement added" : "A file for the company's own bank; not booked as paid", b.paid_at ? day(b.paid_at) : ""]
+      : [String(pay?.body?.status ?? "").toUpperCase() === "PAID", pay ? `Paid on the simulated bank: ${pay.body?.amount ? money(pay.body.currency ?? inv.currency, cents(pay.body.amount) ?? 0) : ""}${pay.body?.fee_actual ? `, fee ${pay.body.fee_actual}` : ""}` : markedPaid ? `Marked paid: ${markedPaid}` : "Not paid yet", b.paid_at ? day(b.paid_at) : ""],
       // 14 Nov (step 2): the Airwallex sandbox transfer of this signed payment, by its id and status, when one was made.
       ...((): [boolean, string, string][] => {
         const t = pid ? r.audit.find((a) => a.event === "airwallex.transfer" && a.subject === pid) : undefined;

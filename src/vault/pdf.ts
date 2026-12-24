@@ -88,6 +88,17 @@ export const STAND_IN_STRINGS = {
     transfer: "Transfer (stand-in bank)", fee: "Fee (set by the stand-in bank)", verify: "",
   },
 } as const;
+/** A receipt of a bill paid from the company's own bank: a test file, and a statement line that booked it. No Airwallex, no fee. */
+export const OWN_BANK_STRINGS = {
+  nl: {
+    testMoney: "Testgeld (je eigen bank, testbestand)", testMoneyLine: "Betaald met een testbestand voor je eigen bank. Je bankafschrift toont de boeking; er is geen echt geld bewogen.",
+    transfer: "Bankbestand", from: "Betaald van", fromAccount: "je eigen rekening, eindigt op {last4}", how: "Bestand voor je eigen bank",
+  },
+  en: {
+    testMoney: "Test money (your own bank, a test file)", testMoneyLine: "Paid with a test file for your own bank. Your bank statement shows the booking; no real money moved.",
+    transfer: "Bank file", from: "Paid from", fromAccount: "your own account, ending {last4}", how: "A file for your own bank",
+  },
+} as const;
 const words = (lang: Lang, bank: Bank) => (bank === "stand-in" ? { ...T[lang], ...STAND_IN_STRINGS[lang] } : T[lang]);
 
 // The chart's account names in Dutch live with the chart (src/ledger/accounts.ts); the PDFs and the console share them.
@@ -153,7 +164,7 @@ const ACCENT = "#4382e8";
  * A receipt's header in the layout of the demo's invoices (src/engine/invoicePdf.ts, owner 13 Nov): the company's name
  * and what the receipt is for on the left, the document's title on the right, then the test-money band.
  */
-function receiptHeader(doc: Doc, company: string, title: string, sub: string, paidOn: string, lang: Lang, bank: Bank) {
+function receiptHeader(doc: Doc, company: string, title: string, sub: string, paidOn: string, lang: Lang, band: { testMoney: string; testMoneyLine: string }) {
   doc.font("Helvetica-Bold").fontSize(15).fillColor(INK).text(company, 50, 50, { width: 280 });
   doc.font("Helvetica").fontSize(9.5).fillColor(MUTED).text(sub, 50, doc.y + 2, { width: 280 });
   const left = doc.y;
@@ -163,8 +174,8 @@ function receiptHeader(doc: Doc, company: string, title: string, sub: string, pa
   doc.moveTo(50, y).lineTo(545, y).strokeColor(LINE).lineWidth(1).stroke();
   y += 10;
   doc.rect(50, y, 495, 34).fill("#fffbeb");
-  doc.fillColor(WARN).font("Helvetica-Bold").fontSize(10).text(words(lang, bank).testMoney, 60, y + 6);
-  doc.font("Helvetica").fontSize(8.5).text(words(lang, bank).testMoneyLine, 60, y + 19);
+  doc.fillColor(WARN).font("Helvetica-Bold").fontSize(10).text(band.testMoney, 60, y + 6);
+  doc.font("Helvetica").fontSize(8.5).text(band.testMoneyLine, 60, y + 19);
   doc.y = y + 44;
   doc.x = 50;
 }
@@ -242,15 +253,16 @@ function footer(doc: Doc, lang: Lang) {
 // ---------- documents ----------
 
 export function receiptPdf(company: string, r: ReceiptData, lang: Lang = "nl", bank: Bank = "sandbox"): Promise<Buffer> {
-  const t = words(lang, bank);
+  const t = words(lang, bank), own = r.own_bank ? OWN_BANK_STRINGS[lang] : null;
   return render(`${t.receipt} ${r.vendor} ${r.invoice_no}`, r.paid_at, (doc) => {
-    receiptHeader(doc, company, t.receipt, `${r.vendor} · ${t.invoice} ${r.invoice_no}`, pdfDate(r.paid_at.slice(0, 10), lang), lang, bank);
+    receiptHeader(doc, company, t.receipt, `${r.vendor} · ${t.invoice} ${r.invoice_no}`, pdfDate(r.paid_at.slice(0, 10), lang), lang, own ?? t);
     section(doc, t.invoice);
     kv(doc, [[t.supplier, r.vendor], [t.invoice, r.invoice_no], [t.invoiceDate, r.invoice_date ? pdfDate(r.invoice_date, lang) : t.none], [t.dueDate, r.due_date ? pdfDate(r.due_date, lang) : t.none], [t.reference, r.reference || t.none],
       [t.account, r.account]]);
     section(doc, t.paid);
-    kv(doc, [[t.amount, formatMoney(r.currency, r.amount, lang)], [t.paidOn, pdfDate(r.paid_at.slice(0, 10), lang)], [t.method, lang === "nl" ? METHOD_NL[r.method] ?? r.method : r.method], [t.transfer, r.transfer_id ?? t.none],
-      [t.fee, r.fee && /^[A-Z]{3} \d+\.\d{2}$/.test(r.fee) ? money(r.fee, lang) : t.none]]);
+    kv(doc, [[t.amount, formatMoney(r.currency, r.amount, lang)], [t.paidOn, pdfDate(r.paid_at.slice(0, 10), lang)], [t.method, own ? own.how : lang === "nl" ? METHOD_NL[r.method] ?? r.method : r.method],
+      ...(own ? [[own.from, own.fromAccount.replace("{last4}", r.own_bank!.iban_last4)] as [string, string]] : []), [own ? own.transfer : t.transfer, r.transfer_id ?? t.none],
+      ...(own ? [] : [[t.fee, r.fee && /^[A-Z]{3} \d+\.\d{2}$/.test(r.fee) ? money(r.fee, lang) : t.none] as [string, string]])]);
     if (r.fx) {
       section(doc, t.fx);
       kv(doc, [[t.rate, r.fx.rate], [t.bought, money(r.fx.bought, lang)], [t.sold, money(r.fx.sold, lang)]]);

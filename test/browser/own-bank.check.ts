@@ -1,6 +1,6 @@
 // A bill paid from the company's own bank, in Chromium with real passkey ceremonies (a virtual authenticator that holds the
 // owner's sign-in and approval passkeys): the account in Settings, the choice on the bill, the signature, the file that is
-// "ready, not paid yet", its download, and the bank's statement. The page never says "paid". Laptop and phone, light and
+// "ready, not paid yet", its download, and the bank's statement. The page says "paid" only of what the bank's statement booked. Laptop and phone, light and
 // dark, no page wider than its screen. The refusals of the engine one by one: test/cloud-own-bank.test.ts.
 // Run: npx tsx test/browser/own-bank.check.ts [screenshot dir]
 import { mkdirSync, readFileSync } from "node:fs";
@@ -158,7 +158,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await give(statement(id, scheme === "dark" ? wrong : {}));
   const state = await p.getAttribute("#own-bank-file", "data-state"), say = await text("#own-bank-file");
   if (scheme === "dark") ok(state === "check" && /not the amount that was signed/.test(say) && !/Your bank booked it/.test(await text("#view")), `${at}: one cent more on the statement is said as such, never as booked`);
-  else ok(state === "booked" && /^Your bank booked it on /.test(say) && /books do not follow your bank statement yet/.test(say) && /^Your bank booked it on /.test(await text(".dhead .dst")) && !/Paid on/.test(await text("#view")), `${at}: the statement says the bank booked it, and the page says the books do not follow yet (${say.slice(0, 40)})`);
+  else ok(state === "booked" && /^Your bank booked it on /.test(say) && /This invoice counts as paid in Purser's books/.test(say) && /^Your bank booked it on /.test(await text(".dhead .dst")) && !/Paid on/.test(await text("#view")), `${at}: the statement says the bank booked it, and the page says the books count it as paid (${say.slice(0, 40)})`);
   await shot(state === "check" ? "check" : "booked"); if (shots) await shot("statement-card", "#own-bank-file");
   await narrow("the page after the statement");
   ok((await p.locator("#own-bank-file [data-act=file]").count()) === 0, `${at}: after the bank's answer the file is not offered again`);

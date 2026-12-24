@@ -48,13 +48,14 @@ function dossierLines(d,t,ma,dy){
   return out.slice(0,5);
 }
 // The card: drawn only once the dossier answers; nothing at all for someone who may not read it, or before a payment exists.
-function dossierCard(id){
+// own: what the company's own bank said of this payment's file, when it was one: then that is the outcome.
+function dossierCard(id,own){
   const card=el('div','card panel why-dossier');card.hidden=true;
   api('/v1/engine/proposals/'+encodeURIComponent(id)+'/dossier',{bg:true}).then((r)=>{
     const d=r&&r.dossier;if(!d)return;
     const full=btn(t('cs.dos.full'),'','download');
     full.onclick=async()=>{full.disabled=true;try{await download('/v1/engine/proposals/'+encodeURIComponent(id)+'/dossier?format=pdf','purser-dossier-'+String(id).replace(/[^\w-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))full.after(note(e.message,'bad'))}finally{full.disabled=false}};
-    card.replaceChildren(el('h2','',t('cs.dos.h')),dl(dossierLines(d,t,ma,day)),el('div','row2',[full]),el('p','fine',t('cs.dos.fine')));card.hidden=false}).catch(()=>{/* not this person's to read, or no payment yet: nothing is drawn */});
+    card.replaceChildren(el('h2','',t('cs.dos.h')),dl(dossierLines(d,t,ma,day).map((l)=>own&&own.state!=='filed'&&l[0]===t('cs.dos.outcome')?[l[0],obState(own)+'.']:l)),el('div','row2',[full]),el('p','fine',t('cs.dos.fine')));card.hidden=false}).catch(()=>{/* not this person's to read, or no payment yet: nothing is drawn */});
   return card;
 }
 `;

@@ -420,7 +420,7 @@ export interface InvoiceView {
   /**
    * Paid from the company's own bank (src/payouts/ownBank.ts), once its file was made: filed (made, not paid), or what the
    * bank's statement says (pending, booked, returned, or check: a person reads the line). Read from the statement lines on
-   * record; the invoice's own status and the books do not follow it.
+   * record. in_books: Purser's books followed a booked one, and the invoice counts as paid (src/ap/pay.ts syncPayments).
    */
   own_bank?: OwnBankState;
   /**
@@ -1134,6 +1134,7 @@ export class EngineHost {
 
   private view(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView {
     const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
+    if (own?.state === "booked" && inv.status === "paid") own.in_books = true;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
       vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date, read_by: inv.read_by,
@@ -1174,8 +1175,8 @@ export class EngineHost {
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
   private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
-    if (inv.status === "paid" || inv.status === "rejected") return [];
     const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
+    if (inv.status === "rejected" || (inv.status === "paid" && !at)) return [];
     return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
   }
 

@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Balance, PayoutRail } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { OWN_BANK_ACCOUNT } from "../config/gl.js";
 import { cashByCurrency } from "../ledger/reports.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, type Terms } from "../lib/terms.js";
@@ -23,10 +24,10 @@ import { FX_THRESHOLD_KEY, fxAdvice, fxExposure, ratesNeeded, slippageProblem, t
 const has = (db: DB, t: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
 const cents = (amount: string): number | null => { try { return toCents(amount); } catch { return null; } };
 
-/** The opening balances from the ledger's bank accounts (test *USDZ on chain left out: not Airwallex money). */
+/** The opening balances from the ledger's bank accounts (left out: test *USDZ on chain, and the company's own bank, whose balance Purser does not know). */
 export function ledgerOpening(db: DB): { currency: string; cents: number }[] {
   const by = new Map<string, number>();
-  for (const r of cashByCurrency(db)) if (r.currency !== "USDZ") by.set(r.currency, (by.get(r.currency) ?? 0) + r.balance_cents);
+  for (const r of cashByCurrency(db)) if (r.currency !== "USDZ" && r.account !== OWN_BANK_ACCOUNT) by.set(r.currency, (by.get(r.currency) ?? 0) + r.balance_cents);
   return [...by].map(([currency, c]) => ({ currency, cents: c })).sort((a, b) => a.currency.localeCompare(b.currency));
 }
 

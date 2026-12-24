@@ -45,8 +45,8 @@ export async function bankFileCompany(db: DB, now: Date, ownIban = COMPANY_IBAN)
 }
 
 /** The invoice's bank file payment proposed, signed with the CFO's passkey over its exact terms and executed: FILED. */
-export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Date): Promise<{ e2e: string; requestId: string; proposalId: string }> {
-  const out = proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check(now) }, now);
+export async function filedBankPayout(db: DB, phone: FakeAuthenticator, now: Date, invoiceNo = "BTX-2026-12"): Promise<{ e2e: string; requestId: string; proposalId: string }> {
+  const out = proposeBankFilePayment(db, { invoiceNo, payeeCheck: check(now) }, now);
   if (out.kind !== "proposed") throw new Error(out.reason);
   const { proposal_id: id, terms_sha256: hash } = out.proposal;
   const item: InboxItem = { ticket: `t-${++tickets}`, kind: "assertion", proposal_id: id, received_at: now.toISOString(),

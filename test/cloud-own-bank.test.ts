@@ -12,6 +12,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { APPROVE_TERMS_JS } from "../cloud/src/approveView.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import type { DB } from "../src/db/open.js";
+import { ledgerRows, verifyLedger } from "../src/ledger/core.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
 import { planFromOwnBank, setOwnAccount as setOwnAccountInLedger } from "../src/payouts/ownBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -20,10 +21,11 @@ import { addPerson, boundProof, ORIGIN, RP, setOwnAccount, signIn, stepUpHeaders
 
 // A published example IBAN that is no supplier's in the samples (NL91ABNA0417164300 is one of theirs).
 const OWN_IBAN = "BE68539007547034", OWN = { name: "Northwind Outdoor B.V.", iban: "BE68 5390 0754 7034", bic: "GKCCBEBB" };
+const RETURN = readFileSync(new URL("./fixtures/camt053/statement-return.xml", import.meta.url), "utf8");
 const DEBIT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8");
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; facts: [string, string][]; warnings: string[] }
-interface Invoice { id: string; status: string; reason?: string; status_words: string; own_bank?: { state: string; on: string | null; flag: string | null; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }; unmatched_lines?: { amount: string; currency: string; on: string | null }[]; total: string; proposal: Proposal | null }
+interface Invoice { id: string; status: string; paid_at?: string | null; reason?: string; status_words: string; own_bank?: { state: string; on: string | null; flag: string | null; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }; unmatched_lines?: { amount: string; currency: string; on: string | null }[]; total: string; proposal: Proposal | null }
 let c: TestCloud, A: TestTenant, B: TestTenant, reader = "", counter = 0;
 const ledgers = new Map<string, DB>();
 const phones = new Map<string, FakeAuthenticator>();
@@ -48,6 +50,12 @@ const sign = (p: Proposal, t: TestTenant = A) => c.req("POST", `/v1/engine/propo
 const invoice = async (id: string, t: TestTenant = A) => ((await get("/v1/engine/invoices", t.session)).json.items as Invoice[]).find((i) => i.id === id)!;
 const db = (t: TestTenant = A) => ledgers.get(t.id)!;
 const statement = (xml: string, t: TestTenant = A) => c.fetch(`${ORIGIN}/v1/engine/bank-statements`, { method: "POST", headers: { authorization: `Bearer ${t.session}`, "content-type": "application/xml", origin: ORIGIN }, body: xml });
+/** This bill's entries on the company's own bank account: the day, and which side each account is on (1: debit). */
+const booked = (id: string) => {
+  const rid = (db().prepare("SELECT f.request_id AS r FROM bank_files f JOIN ap_invoices i ON i.proposal_id = f.proposal_id WHERE i.id = ?").get(id) as { r: string }).r, all = ledgerRows(db());
+  const own = new Set(all.filter((e) => e.source_key?.includes(rid)).map((e) => e.entry_id));
+  return all.filter((e) => own.has(e.entry_id) || (e.reverses !== null && own.has(e.reverses))).map((e) => [e.doc_date, e.lines.map((l) => [l.account, l.debit_cents > 0 ? 1 : 0]).sort()]);
+};
 /** One setting of the company's policy, or its default again. */
 const policy = (key: string, value: string | null) => { db().prepare("DELETE FROM settings WHERE key = ?").run(key); if (value !== null) db().prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '')").run(key, value); };
 /** The bank's own line for this file, as it would come back: its end-to-end id, amount and the supplier's account. */
@@ -474,15 +482,54 @@ describe("a bill paid from the company's own bank", () => {
     expect(await fileOf(p.id)).toEqual([409, expect.stringMatching(/already shows this payment/)]);
   });
 
-  it("the bank's own line, exactly as signed, says booked and on which day; the invoice and the payout row stay as they were", async () => {
-    const status = (await invoice(inv.id)).status;
+  it("the bank's own line, exactly as signed, says booked and on which day: the bill counts as paid by itself, and the payout row stays as it was", async () => {
+    expect((await invoice(inv.id)).status).toBe("waiting_cfo");
     expect((await statement(lineOf(p.id, { MSG_ID: "STMT-BOOK" }))).status).toBe(200);
     const i = await invoice(inv.id);
-    expect(i.own_bank).toMatchObject({ state: "booked", on: bankDay() });
-    expect(i.status).toBe(status);
+    expect(i.own_bank).toMatchObject({ state: "booked", on: bankDay(), in_books: true });
+    expect(i).toMatchObject({ status: "paid", paid_at: bankDay() });
+    expect(booked(inv.id)).toEqual([[bankDay(), [["1205", 0], ["2100", 1]]]]);
     // Booked: the file is history, and a second upload is not invited.
     expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).json.error).toMatch(/^your bank's statement already shows this payment/);
     expect(db().prepare("SELECT status FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?)").get(p.id)).toEqual({ status: "FILED" });
+  });
+
+  it("the console's own copy, the register and the tools read it as paid; no other company's books moved", async () => {
+    const theirs = db(B).prepare("SELECT COUNT(*) AS n FROM ledger_entries WHERE entry_id IN (SELECT entry_id FROM ledger_lines WHERE account = '1205')").get();
+    expect(theirs).toEqual({ n: 0 });
+    const row = (await get(`/v1/invoices/${inv.id}`)).json as { status: string; paid_at: string; own_bank: { state: string; in_books?: boolean } };
+    expect(row).toMatchObject({ status: "paid", paid_at: bankDay(), own_bank: { state: "booked", in_books: true } });
+    const tx = ((await get("/v1/transactions?limit=200")).json.items as { invoice?: { ap_id: string }; moved: boolean; rail: string; status_words: string }[]).filter((x) => x.invoice?.ap_id === inv.id);
+    expect(tx).toMatchObject([{ moved: true, rail: "bank_file", status_words: `paid, your own bank booked it on ${bankDay()}` }]);
+  });
+
+  it("the same statement once more books nothing more", async () => {
+    expect((await statement(lineOf(p.id, { MSG_ID: "STMT-BOOK" }))).status).toBe(200);
+    expect(booked(inv.id)).toHaveLength(1);
+  });
+
+  it("the bank sent it back: reversed on the bank's day, open again for a person, and no way to pay it a second time", async () => {
+    const f = db().prepare("SELECT terms_sha256, request_id FROM bank_files WHERE proposal_id = ?").get(p.id) as { terms_sha256: string; request_id: string };
+    const files = () => db().prepare("SELECT (SELECT COUNT(*) FROM bank_files) AS f, (SELECT COUNT(*) FROM transfers) AS t, (SELECT COUNT(*) FROM proposals) AS p").get(), before = files();
+    const iban = (JSON.parse((db().prepare("SELECT extracted_json AS j FROM invoices WHERE invoice_no = (SELECT invoice_no FROM transfers WHERE request_id = ?)").get(f.request_id) as { j: string }).j) as { iban: string }).iban;
+    const total = (await invoice(inv.id)).total;
+    expect((await statement(fill(RETURN, { E2E: bankFileIds(f.terms_sha256, f.request_id).endToEndId, ACCOUNT: OWN_IBAN, AMOUNT: total, CREDITOR_IBAN: iban, MSG_ID: "STMT-BACK", REF: "REF-BACK" }).replace("2026-12-05</Dt>", `${bankDay()}</Dt>`))).status).toBe(200);
+    const i = await invoice(inv.id);
+    expect(i.own_bank).toMatchObject({ state: "returned", on: bankDay() });
+    expect(i.own_bank).not.toHaveProperty("in_books");
+    expect(i).toMatchObject({ status: "waiting_cfo", paid_at: null });
+    expect(booked(inv.id)).toEqual([[bankDay(), [["1205", 0], ["2100", 1]]], [bankDay(), [["1205", 1], ["2100", 0]]]]);
+    expect(verifyLedger(db())).toMatchObject({ ok: true });
+    expect((await get(`/v1/invoices/${inv.id}`)).json).toMatchObject({ status: "bank_file", paid_at: null });
+    const tx = ((await get("/v1/transactions?limit=200")).json.items as { invoice?: { ap_id: string }; moved: boolean }[]).filter((x) => x.invoice?.ap_id === inv.id);
+    expect(tx).toMatchObject([{ moved: false }]);
+    // Every way to pay is refused, by a person on either route, and by the same signature again.
+    for (const from of [{ from: "own_bank" }, undefined]) expect((await pay(inv.id, from)).status).toBe(409);
+    await sign(p);
+    expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).status).toBe(409);
+    await c.env.engine!(A.id).sync();
+    expect(files()).toEqual(before);
+    expect((await invoice(inv.id)).status).toBe("waiting_cfo");
   });
 });
 
