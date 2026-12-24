@@ -971,6 +971,8 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
     case "transfer.payee_unconfirmed": return out(`Alarm: transfer ${s} (${str(p.amount)}) was adopted, but Airwallex never stated its payee; a person checks the payee in the Airwallex web app`, "refusal", { awx_id: s || null });
     case "transfer.maybe_paid_twice": return out(`Alarm: invoice ${str(p.invoice_no)} may have been paid twice: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under a closed payout, and the payout ${str(p.other_request_id)} is ${str(p.other_status)}; a person checks it with the bank now`, "refusal", { awx_id: s || null });
     case "transfer.found_after_close": return out(`Alarm: Airwallex holds transfer ${s} (${str(p.amount)}, ${str(p.status)}) under the closed payout ${str(p.request_id)} of invoice ${str(p.invoice_no)}; it is not proposed again, a person checks it now`, "refusal", { awx_id: s || null });
+    case "bank_file.thrown_away": return out(`The file of payout ${s} (${str(p.proposal_id)}) was never uploaded, an owner recorded with their passkey: it is thrown away, and the invoice can be proposed again with a new signature`, "approval");
+    case "bank_statement.after_thrown_away": return out(`Alarm: the bank's statement shows ${str(p.amount)} for invoice ${str(p.invoice_no)} under a file that was recorded as thrown away${p.other_request_id ? `, and the payout ${str(p.other_request_id)} of the same invoice is ${str(p.other_status)}: it may have been paid twice` : "; it is not paid again"}. A person asks the bank now`, "refusal");
     case "clearing.deposited": return out(`Summit put ${str(p.amount)} USDZ into Alta clearing: its prepaid budget for our stock checks`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
     case "clearing.withdrawn": return out(`Our clearing earnings of ${str(p.amount)} USDZ went to the business account`, "ok", { tx: TX.test(str(p.tx)) ? str(p.tx) : null });
     case "sale.prepaid_not_offered": return out(`Prepaid clearing not offered for stock check #${s}: ${str(p.reason).replace(/^[a-z_]+: /, "")}; the buyer uses the mandate route`, "info");
@@ -1230,6 +1232,8 @@ export const REFUSAL_WHAT: Record<string, string> = {
   "transfer.row_conflict": "Alarm: payout row changed",
   "transfer.found_after_close": "Alarm: closed payout found at Airwallex",
   "transfer.maybe_paid_twice": "Alarm: an invoice may have been paid twice",
+  "bank_file.thrown_away": "Bank file thrown away",
+  "bank_statement.after_thrown_away": "Alarm: a thrown away bank file was paid",
   "transfer.payee_unconfirmed": "Alarm: payee not confirmed",
   "transfer.left_open": "Payout left under way",
   "transfer.ledger_behind": "Ledger behind Airwallex: nothing sent",

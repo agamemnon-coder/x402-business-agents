@@ -110,7 +110,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       releasedPayout(db, t, sha);
       // Another payout for the same invoice (an older proposal approved elsewhere): stop before any conversion.
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
-      const other = otherPayoutForBill(db, t, sha);
+      const other = otherPayoutForBill(db, t, sha, { lookUp: !!db.prepare("SELECT 1 FROM transfers WHERE request_id = ? AND approval_sha256 = ?").get(t.transfer_request_id, sha) });
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       // A resume after a crash (src/policy/saga.ts): a step already started was decided on when it started; it is now
       // finished, not judged again on balances it has itself changed. The euro check is then made fresh before step 2.

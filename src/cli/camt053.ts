@@ -7,7 +7,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { openDb } from "../db/open.js";
 import { CAMT053_MAX_BYTES } from "../payouts/camt053.js";
-import { RECON_FLAGS, importBankStatement, statementReport } from "../payouts/statementRecon.js";
+import { importBankStatement, needsPerson, statementReport } from "../payouts/statementRecon.js";
 
 const [file, ...rest] = process.argv.slice(2);
 if (!file || rest.length) {
@@ -20,4 +20,4 @@ if (size > CAMT053_MAX_BYTES) { console.error(`refused: the statement is ${size}
 const out = importBankStatement(openDb(), new Uint8Array(readFileSync(file)), { kind: "cli", id: null });
 if (!out.ok) { console.error(`refused (${out.code}): ${out.reason}`); process.exit(1); }
 console.log(statementReport(out.import));
-process.exit(out.import.lines.some((l) => RECON_FLAGS.has(l.outcome)) ? 3 : 0);
+process.exit(out.import.lines.some(needsPerson) ? 3 : 0);

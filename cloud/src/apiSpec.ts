@@ -195,6 +195,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/engine/own-account": "getOwnAccount",
   "POST /v1/engine/own-account": "setOwnAccount",
   "POST /v1/engine/proposals/{id}/own-bank-check": "clearOwnBankCheck",
+  "POST /v1/engine/proposals/{id}/file-thrown-away": "throwAwayBankFile",
   "POST /v1/engine/supplier-contacts": "addSupplierContact",
   "POST /v1/engine/callbacks/accounts/{id}/phone": "addFoundSupplierPhone",
   "GET /v1/engine/supplier-contacts/{id}/export": "exportSupplierContactPerson",

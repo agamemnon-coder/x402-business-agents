@@ -132,10 +132,10 @@ const partyOf = (db: DB, invoiceNo: string): LedgerParty => {
 };
 
 /** This bill's payouts the ledger holds closed (CANCELLED). */
-interface ClosedRow { request_id: string; invoice_no: string; transfer_id: string | null; method: string }
+interface ClosedRow { request_id: string; invoice_no: string; transfer_id: string | null; method: string; failure_type: string | null }
 function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
   const mine = { no: b.invoice_no, party: { ...partyOf(db, b.invoice_no), vendor: b.vendor }, original: b.negotiation?.original_invoice_no ?? negotiatedOriginal(db, b.invoice_no) };
-  return (db.prepare("SELECT request_id, invoice_no, transfer_id, method FROM transfers WHERE status = 'CANCELLED'").all() as ClosedRow[])
+  return (db.prepare("SELECT request_id, invoice_no, transfer_id, method, failure_type FROM transfers WHERE status = 'CANCELLED'").all() as ClosedRow[])
     .filter((r) => sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
 }
 
@@ -145,19 +145,29 @@ export const closedUnsent = (db: DB, b: PayoutBill): ClosedRow[] => closedRows(d
 /** How many of them: the attempt the next payout is. */
 export const closedAttempts = (db: DB, b: PayoutBill): number => closedRows(db, b).length;
 
+/** Whether an owner threw a file of this bill away (./thrownAway.ts): a person signs its next payment. */
+export const fileThrownFor = (db: DB, b: PayoutBill): boolean => closedRows(db, b).some((r) => r.failure_type === "file_thrown_away");
+
 /** The one read a look-up of a closed payout needs. */
 export type ClosedLookup = { findTransferByRequestIdStrict(id: string): Promise<Transfer | undefined> };
+
+/**
+ * Another payout of this payout's bill that was sent, is on its way, or was closed too and turned out to be at the bank as
+ * this one: then the bill may have been paid twice, and that is what is said.
+ */
+export function alsoPaidUnder(db: DB, r: { request_id: string; invoice_no: string }): { request_id: string; status: string } | undefined {
+  const mine = { no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) };
+  return (db.prepare(`SELECT request_id, invoice_no, status FROM transfers t WHERE request_id <> ? AND (status <> 'CANCELLED'
+      OR EXISTS (SELECT 1 FROM audit_log WHERE event IN ('transfer.found_after_close', 'bank_statement.after_thrown_away') AND json_extract(payload_json, '$.request_id') = t.request_id))`).all(r.request_id) as { request_id: string; invoice_no: string; status: string }[])
+    .find((x) => sameBill({ no: x.invoice_no, party: partyOf(db, x.invoice_no), original: negotiatedOriginal(db, x.invoice_no) }, mine));
+}
 
 /** The bank holds a transfer under a payout this ledger closed with no transfer id: recorded once, loudly, for a person. */
 export function recordFoundAfterClose(db: DB, r: { request_id: string; invoice_no: string }, tr: Pick<Transfer, "id" | "status" | "currency" | "amountCents">, now: Date): void {
   if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.found_after_close' AND subject = ?").get(tr.id)) return;
   audit(db, "awx-executor", "transfer.found_after_close", tr.id, { request_id: r.request_id, invoice_no: r.invoice_no, status: tr.status, amount: `${tr.currency} ${fromCents(tr.amountCents)}` }, now);
   audit(db, "system", "airwallex.disagrees", r.request_id, { event: "a payout closed as never sent", object: "transfer", outcome: `the bank holds transfer ${tr.id} (${tr.status}) under a payout the ledger closed` }, now);
-  // Its bill has another payout, sent, on its way, or closed too and found at the bank as this one: then it may have been
-  // paid twice, and that is what is said.
-  const mine = { no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) };
-  const other = (db.prepare("SELECT request_id, invoice_no, status FROM transfers t WHERE request_id <> ? AND (status <> 'CANCELLED' OR EXISTS (SELECT 1 FROM audit_log WHERE event = 'transfer.found_after_close' AND json_extract(payload_json, '$.request_id') = t.request_id))").all(r.request_id) as { request_id: string; invoice_no: string; status: string }[])
-    .find((x) => sameBill({ no: x.invoice_no, party: partyOf(db, x.invoice_no), original: negotiatedOriginal(db, x.invoice_no) }, mine));
+  const other = alsoPaidUnder(db, r);
   if (other) audit(db, "system", "transfer.maybe_paid_twice", tr.id, { request_id: r.request_id, invoice_no: r.invoice_no, status: tr.status, amount: `${tr.currency} ${fromCents(tr.amountCents)}`, other_request_id: other.request_id, other_status: other.status }, now);
 }
 

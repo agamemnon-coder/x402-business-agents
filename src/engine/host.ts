@@ -72,6 +72,7 @@ import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
 import { rowConflict } from "../payouts/rowConflict.js";
+import { anyThrown, copyLinks, familyFileThrown, thrownFileWarnings, type CopyLinks } from "../ap/billFamily.js";
 import { secureTimes } from "../time/secureClock.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
@@ -98,8 +99,9 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
-import { outsideOf } from "../payouts/outside.js";
+import { laterPaymentRefusal, outsideOf } from "../payouts/outside.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
+import { fileToThrow, throwAwayFile } from "../payouts/thrownAway.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileReadRefusal, fileWarning, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
@@ -1099,8 +1101,8 @@ export class EngineHost {
   }
 
   invoices(): InvoiceView[] {
-    const held = heldBills(this.deps.db);
-    return apInvoices(this.deps.db).map((i) => this.view(i, held));
+    const held = heldBills(this.deps.db), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
+    return apInvoices(this.deps.db).map((i) => this.view(i, held, links));
   }
 
   invoice(id: string): InvoiceView | null {
@@ -1135,7 +1137,7 @@ export class EngineHost {
     return other ? { notice: `N-${latestNotice(db, other.id)}`, says: `${DIRECT_DEBIT_SAYS} Invoice ${other.id} says so`, of: other.id } : null;
   }
 
-  private view(inv: ApInvoiceRow, held?: readonly Held[]): InvoiceView {
+  private view(inv: ApInvoiceRow, held?: readonly Held[], links?: CopyLinks): InvoiceView {
     const same = this.sameInvoice(inv), own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null;
     return {
       id: inv.id, status: inv.status, status_words: this.supersededBy(inv) ?? (own && inv.status === "waiting_cfo" ? ownBankWords(own, this.deps.company.lang) : null) ?? t(this.deps.company.lang, `status.${inv.status}`), payable: inv.doc_kind !== "credit_note" && actionsFor(inv).pay.allowed,
@@ -1150,7 +1152,7 @@ export class EngineHost {
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
-      ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
+      ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv, links)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
@@ -1176,10 +1178,10 @@ export class EngineHost {
   }
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
-  private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
+  private strayLines(inv: ApInvoiceRow, links?: CopyLinks): UnmatchedLine[] {
     if (inv.status === "paid" || inv.status === "rejected") return [];
     const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined || familyFileThrown(this.deps.db, inv.id, links) });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
@@ -1359,7 +1361,7 @@ export class EngineHost {
     const billId = ["PENDING_APPROVAL", "APPROVED"].includes(p.status) ? (this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(id) as { id: string } | undefined)?.id : undefined;
     const bill = billId ? apInvoice(this.deps.db, billId) : null, lines = bill ? this.strayLines(bill) : [];
     // All that is said before a signature, in each language whole: a reader of the other one misses no warning.
-    const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
+    const strays = (lang: "en" | "nl") => [...lines.map((l) => unmatchedWarning(l, lang)), ...(bill ? thrownFileWarnings(this.deps.db, { ...bill, iban: bill.reading.iban }, lang) : [])];
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
     const saidIn = (lang: "en" | "nl") => {
@@ -1385,7 +1387,7 @@ export class EngineHost {
     const whole = card.problem !== undefined || (hashIs(terms, sha) && lines.every((l) => hashIs(l.terms, l.terms_sha256)));
     return { ...card, ...(whole ? {} : { problem: t(lang, "ph.batch_changed") }), lines: card.lines.map((l) => {
       const row = this.deps.db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? LIMIT 1").get(l.id) as { id: string } | undefined, inv = row ? apInvoice(this.deps.db, row.id) : null;
-      const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
+      const found = inv ? [...this.strayLines(inv).map((x) => unmatchedWarning(x, lang)), ...thrownFileWarnings(this.deps.db, { ...inv, iban: inv.reading.iban }, lang), ...findingsTold(inv).map((f) => findingWords(f, lang))] : [];
       return { ...l, warnings: [...l.warnings, ...cloneHoldWarnings(this.deps.db, l.id), ...directDebitWarnings(this.deps.db, l.id), ...found] };
     }) };
   }
@@ -3626,7 +3628,8 @@ export class EngineHost {
       try {
         const open = db.prepare("SELECT add_id, status FROM payee_adds WHERE source = ? AND status IN ('REQUESTED', 'VERIFIED') ORDER BY created_at DESC LIMIT 1").get(invoiceId) as { add_id: string; status: string } | undefined;
         const req = open ?? requestPayeeAddForInvoice(db, invoiceId, "human", now);
-        if ((open?.status ?? "REQUESTED") === "REQUESTED") recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
+        // Also when an earlier try stopped after it was verified: what the person says now is what the CFO signs.
+        recordPayeeAddVerification(db, req.add_id, { by: v.by, how: v.how, actor: "human", address: v.address }, now);
         const verifier = this.deps.payeeVerifier?.() ?? Object.assign(new FakePayeeNames(), { confirmAll: true });
         const p = await checkThenProposePayeeAdd(db, verifier, req.add_id, "human", now);
         const proposal = this.proposal(p.proposal_id);
@@ -3727,12 +3730,21 @@ export class EngineHost {
     try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
       return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
     }
+    // A later payment of this bill that this ledger does not know of: it was restored, and this file may be paid already.
+    const later = await laterPaymentRefusal(outsideOf(this.deps.rails?.rail), f.request_id);
+    if (later) return { refused: later };
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = await no();
     if (late) return { refused: late };
-    const again = ownBankState(db, proposalId)?.reopened === true, warning = fileWarning(db, proposalId);
-    audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
-    return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(warning ? { warning } : {}) };
+    // The last ask and the note that it was handed out are one step: a file thrown away meanwhile stays in, and one that
+    // goes out is counted before an owner can throw it away (src/payouts/thrownAway.ts).
+    return db.transaction((): BankFileView | { refused: string } => {
+      const gone = fileReadRefusal(db, proposalId, this.now());
+      if (gone) return { refused: gone };
+      const again = ownBankState(db, proposalId)?.reopened === true, warning = fileWarning(db, proposalId);
+      audit(db, by.kind === "session" ? "human" : "system", FILE_READ_EVENT, f.request_id, { proposal_id: proposalId, msg_id: f.msg_id, ...(again ? { after: "not_paid" } : {}), by: by.id === null ? by.kind : `${by.kind}:${by.id}` }, this.now());
+      return { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at, ...(warning ? { warning } : {}) };
+    }).immediate();
   }
 
   /** The company's own account that bank files are paid from (src/payouts/ownBank.ts): its last four digits only. */
@@ -3802,6 +3814,20 @@ export class EngineHost {
   /** The flagged statement lines that keep a payment on "check", for the confirmation that clears exactly those (src/payouts/ownBank.ts). */
   ownBankFlags(proposalId: string, answer: BankAnswer): { lines: FlaggedLine[]; reopens: boolean } {
     return { lines: openFlags(this.deps.db, proposalId, answer), reopens: reopens(this.deps.db, proposalId) };
+  }
+
+  /** The file for the own bank an owner may say was never uploaded, for the confirmation over exactly it (src/payouts/thrownAway.ts). */
+  fileToThrow(proposalId: string): { ok: true; xml_sha256: string; downloads: number } | { ok: false; reason: string } {
+    return fileToThrow(this.deps.db, proposalId);
+  }
+
+  /** An owner says that file was never uploaded and is thrown away: closed for good, and its bill can be paid under a new signature. Who may ask is the route's. */
+  throwAwayFile(a: { proposal_id: string; xml_sha256: string; downloads: number; reason: string; by: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const r = throwAwayFile(this.deps.db, a, this.now());
+      if (r.ok) await syncPayments(this.deps.db, { now: () => this.now() });
+      return r;
+    });
   }
 
   /** An owner records what the bank said of those lines: it paid, or it did not. Who may ask is the route's: a signed-in owner's passkey over exactly that answer and them. It frees no second payment. */

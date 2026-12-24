@@ -82,6 +82,15 @@ export function nextApId(db: DB, held?: ReadonlySet<string>): string {
   }
 }
 
+/** Closes the new suppliers asked for from this invoice that no proposal was filed for. One that was filed is the CFO's. */
+export function closeUnproposedAdds(db: DB, invoiceId: string, by: Actor, reason: string, now = new Date()): void {
+  for (const add of db.prepare("SELECT add_id, vendor, status FROM payee_adds WHERE source = ? AND proposal_id IS NULL AND status IN ('REQUESTED', 'VERIFIED')").all(invoiceId) as { add_id: string; vendor: string; status: string }[]) {
+    // Filed for the CFO by another process since the read: it stays.
+    if (!db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ? AND proposal_id IS NULL AND status IN ('REQUESTED', 'VERIFIED')").run(add.add_id).changes) continue;
+    audit(db, by, "payee.add_closed", add.add_id, { vendor: add.vendor, was: add.status.toLowerCase(), invoice_id: invoiceId, reason }, now);
+  }
+}
+
 /** Moves an invoice to a new status (with its findings, if they changed), and says so in the audit log. */
 export function setStatus(db: DB, id: string, status: ApStatus, by: Actor, extra: { findings?: Finding[]; proposal_id?: string | null; paid_at?: string; reason?: string } = {}, now = new Date()): ApInvoiceRow {
   const before = apInvoice(db, id);
@@ -89,6 +98,8 @@ export function setStatus(db: DB, id: string, status: ApStatus, by: Actor, extra
   db.transaction(() => {
     db.prepare("UPDATE ap_invoices SET status = ?, findings_json = COALESCE(?, findings_json), proposal_id = CASE WHEN ? THEN ? ELSE proposal_id END, paid_at = COALESCE(?, paid_at), updated_at = ? WHERE id = ?")
       .run(status, extra.findings ? JSON.stringify(extra.findings) : null, extra.proposal_id !== undefined ? 1 : 0, extra.proposal_id ?? null, extra.paid_at ?? null, now.toISOString(), id);
+    // A new supplier asked for from it and not filed yet ends with it: the supplier may be asked for from its next invoice.
+    if (status === "rejected" || status === "paid") closeUnproposedAdds(db, id, by, `the invoice it was asked for from is ${status}`, now);
     if (before.status !== status) audit(db, by, "ap.status", id, { from: before.status, to: status, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.proposal_id ? { proposal_id: extra.proposal_id } : {}) }, now);
   }).immediate();
   return apInvoice(db, id)!;

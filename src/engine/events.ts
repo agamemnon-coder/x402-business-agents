@@ -267,6 +267,8 @@ const EVENTS: Record<string, Pick> = {
   "bank_file.submitting": copy("proposal_id"),
   "bank_file.filed": copy("proposal_id"),
   "bank_file.downloaded": copy("proposal_id"),
+  "bank_file.thrown_away": copy("proposal_id"),
+  "bank_statement.after_thrown_away": copy("proposal_id", "booking_date"),
   "bank_statement.booked": copy("proposal_id", "booking_date"),
   "bank_statement.pending": copy("proposal_id", "booking_date"),
   "bank_statement.returned": copy("proposal_id", "booking_date"),

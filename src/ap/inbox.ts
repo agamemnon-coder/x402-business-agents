@@ -30,8 +30,8 @@ import { skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
-import { conflictForBill } from "../agents/euroBill.js";
-import { ledgerInvoiceNo } from "./ledgerKey.js";
+import { copyLinks, familyConflict } from "./billFamily.js";
+import { anyConflict } from "../payouts/rowConflict.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
@@ -640,12 +640,12 @@ export const bookAccrual = book;
 export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "claude" | "coder" | "agents"> & { reader?: Asker }, ids?: string[], opts: { byAlarm?: true } = {}): Promise<ApInvoiceRow[]> {
   const now = (deps.now ?? (() => new Date()))();
   const targets = ids ? ids.map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => x !== null) : apInvoices(db, { status: "needs_vendor" });
-  const out: ApInvoiceRow[] = [];
+  const out: ApInvoiceRow[] = [], links = anyConflict(db) ? copyLinks(db) : null;
   for (const inv of targets) {
     if (!["needs_vendor", "needs_review", "blocked", "ready"].includes(inv.status)) continue;
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     // The bank held a transfer for this bill that is not on record: a second look at the document does not make it payable.
-    if (conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) { out.push(inv); continue; }
+    if (links && familyConflict(db, [inv.id], undefined, links)) { out.push(inv); continue; }
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
     let peppol: Pick<StructuredResult, "findings" | "collects"> | null = null;

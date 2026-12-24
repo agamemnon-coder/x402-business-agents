@@ -86,7 +86,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       // And the release rules (src/executors/releaseGate.ts): the account and the amount through payoutInputs.
       releasedPayout(db, t, sha);
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
-      const other = otherPayoutForBill(db, t, sha);
+      const other = otherPayoutForBill(db, t, sha, { lookUp: !!transferRow(db, t) });
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       const row = transferRow(db, t);
       if (row?.status === "CANCELLED") throw closedError(t, row);

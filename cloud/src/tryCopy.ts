@@ -1429,6 +1429,8 @@ export const LIVE = {
     "bank_statement.booked_before_file": "The bank statement shows this bill paid before its payment file was made. A person checks whether it was paid already.",
     "bank_statement.conflicting_restatement": "Two bank statements say different things about one payment. A person checks it.",
     "bank_file.downloaded": "The test file for your own bank was downloaded.",
+    "bank_file.thrown_away": "An owner recorded that the file was never uploaded and is thrown away.",
+    "bank_statement.after_thrown_away": "Your bank shows a file that was thrown away. The invoice is not paid again; ask your bank now.",
     "bank_statement.imported": "A bank statement was added and read.",
     "bank_statement.check_cleared": "An owner checked a bank statement line with the bank.",
     "bank_statement.refused": "A bank statement was refused, and nothing from it was recorded.",

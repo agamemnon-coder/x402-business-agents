@@ -29,7 +29,7 @@ import type { Sql } from "./store.js";
 export const HOLD_ACTION_TAG = "purser/hold-action/v1";
 export const HOLD_CHALLENGE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
-export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit"] as const;
+export const HOLD_ACTIONS = ["reject", "release_copy", "ask_bank", "own_account", "clear_check", "clear_hold", "release_debit", "throw_file"] as const;
 export type HoldAction = (typeof HOLD_ACTIONS)[number];
 
 const Target = z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,80}$/);
@@ -46,6 +46,9 @@ export interface HoldStatement { action: HoldAction; company: string; target: st
 
 /** What a clear_check is bound to, in `other`: the owner's answer, then every line it is about. */
 export const clearCheckOther = (answer: string, lines: readonly string[]): string => [answer, ...lines].join(",");
+
+/** What a throw_file is bound to, in `other`: the file, and how often it was downloaded when the owner was asked. */
+export const throwFileOther = (xmlSha256: string, downloads: number): string => `${xmlSha256},${downloads}`;
 
 /** The company's own account as one text: the name trimmed, the IBAN and the BIC without spaces, upper case, a line each. */
 export const ownAccountText = (a: { name: string; iban: string; bic: string }): string =>

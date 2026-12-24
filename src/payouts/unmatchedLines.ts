@@ -10,6 +10,10 @@
 //   - a bill the bank already booked under Purser's own reference shows a line only when that line names the invoice's
 //     number: then it is a second payment of it, not next month's.
 //
+// A line may also carry an old file's hash in its text only, where anybody who saw it can write it. The import then says it
+// of that file (another amount or currency, a second payment, or the payment itself until the file's own line comes); it is
+// shown at the bill it may pay all the same.
+//
 // Once the bill's payment file was made (`filed`), the same lines say "this may be this payment, ask your bank", and two
 // kinds are added, since the bank may have dropped Purser's reference: a debit of that amount and currency with no
 // EndToEndId and no creditor account, and one that is still pending. For a bill without a file, a line the bank gave no
@@ -28,14 +32,18 @@ export interface UnmatchedLine { amount: string; currency: string; on: string | 
 /** At most this many beside one bill. */
 const SHOWN = 5;
 const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+/** The line carries the payout's own reference where the bank keeps it, not only its hash in a text anybody can write. */
+const BY_ITS_REFERENCE = (l: string) => `EXISTS (SELECT 1 FROM bank_files b WHERE b.request_id = ${l}.request_id AND substr(b.terms_sha256, 1, 35) = ${l}.end_to_end_id)`;
 interface Row { amount_cents: number; currency: string; booking_date: string | null; iban_sha256: string | null; end_to_end_id: string | null; remittance: string }
 
 function rows(db: DB, q: { total: string; currency: string; issue_date: string | null; accounts: ReadonlySet<string>; filed: boolean }): Row[] {
   let cents: number;
   try { cents = toCents(q.total); } catch { return []; }
   if (!(cents > 0)) return [];
-  return (db.prepare(`SELECT amount_cents, currency, booking_date, iban_sha256, end_to_end_id, remittance FROM bank_statement_entries
-      WHERE outcome = 'unknown_end_to_end_id' AND credit_debit = 'DBIT' AND reversal = 0 AND (entry_status = 'BOOK' OR ?) AND amount_cents = ? AND currency = ? ORDER BY rowid`)
+  return (db.prepare(`SELECT amount_cents, currency, booking_date, iban_sha256, end_to_end_id, remittance FROM bank_statement_entries e
+      WHERE (outcome = 'unknown_end_to_end_id' OR (NOT ${BY_ITS_REFERENCE("e")} AND (outcome IN ('amount_mismatch', 'currency_mismatch', 'duplicate_booking')
+        OR (outcome = 'booked' AND EXISTS (SELECT 1 FROM bank_statement_entries o WHERE o.request_id = e.request_id AND o.entry_key <> e.entry_key AND o.credit_debit = 'DBIT' AND o.reversal = 0
+          AND o.entry_status = 'BOOK' AND ${BY_ITS_REFERENCE("o")}))))) AND credit_debit = 'DBIT' AND reversal = 0 AND (entry_status = 'BOOK' OR ?) AND amount_cents = ? AND currency = ? ORDER BY rowid`)
     .all(q.filed ? 1 : 0, cents, q.currency) as Row[])
     .filter((l) => (l.iban_sha256 === null ? q.filed && l.end_to_end_id === null : q.accounts.has(l.iban_sha256)))
     .filter((l) => !l.booking_date || !q.issue_date || l.booking_date >= q.issue_date);

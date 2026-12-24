@@ -14,6 +14,7 @@ import { AirwallexAmbiguous, AirwallexError } from "../src/airwallex/client.js";
 import { SANCTIONS_SCHEMA, type SanctionsDataset } from "../src/compliance/sanctions/list.js";
 import { useSanctionsList } from "../src/compliance/sanctions/screen.js";
 import { CANARY_ACCOUNTS } from "../src/config/canaries.js";
+import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { replaceFailedPayout } from "../src/executors/replaceFailed.js";
@@ -110,12 +111,18 @@ async function approved() {
 }
 type World = Awaited<ReturnType<typeof approved>>;
 const canaryNow = (w: World) => { w.db.prepare("UPDATE beneficiaries SET iban_sha256 = ? WHERE beneficiary_id = ?").run(ibanSha(CANARY_ACCOUNTS.find((c) => c.id === "canary-de-1")!.value), w.terms.beneficiary_id); };
+/** An earlier file of this bill, thrown away as never uploaded, that the bank's statement names now (src/payouts/thrownAway.ts). */
+const firstNamedNow = (w: World) => {
+  w.db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, failure_type, approval_sha256, updated_at) VALUES ('first-file', ?, ?, ?, 'BANK_FILE', '0.00', 'CANCELLED', 'file_thrown_away', 'x', ?)").run(w.terms.invoice_no, w.terms.amount, w.terms.currency, new Date().toISOString());
+  audit(w.db, "human", "bank_statement.after_thrown_away", "line-1", { request_id: "first-file", invoice_no: w.terms.invoice_no }, new Date());
+};
 const listedNow = () => { useSanctionsList(listNaming("Bergtex Textil", new Date())); };
 const reasons = (db: DB, event: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as { before?: string; reason: string });
 const rowStatus = (w: World) => (w.db.prepare("SELECT status FROM transfers WHERE request_id = ?").get(w.terms.transfer_request_id) as { status: string }).status;
 
 describe("the replacement of a failed payout is not sent after a late warning", () => {
-  const LATE: [string, RegExp, (w: World) => void][] = [["the payee is on the sanctions list now", /^sanctions_hit/, listedNow], ["the payee's account turned out to be a canary", /^canary_tripped/, canaryNow]];
+  const LATE: [string, RegExp, (w: World) => void][] = [["the payee is on the sanctions list now", /^sanctions_hit/, listedNow], ["the payee's account turned out to be a canary", /^canary_tripped/, canaryNow],
+    ["the bank named an earlier file of this bill", /^the bank held a payment of this bill under first-file/, firstNamedNow]];
   const failed = async () => {
     const w = await approved(), r = await executeInvoicePayment(w.db, w.awx, w.awx, w.id);
     await w.awx.transitionTransfer(r.transfer.id, "FAILED", "INVALID_BENEFICIARY_ACCOUNT");
@@ -138,12 +145,24 @@ describe("the replacement of a failed payout is not sent after a late warning", 
     expect((w.db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n).toBe(rows);
   });
 
-  it("refused right before the create, when the list names the payee while the balance is read", async () => {
+  it.each(LATE)("refused right before the create, while the balance is read: %s", async (_name, says, warn) => {
     const w = await failed(), read = w.awx.balances.bind(w.awx);
-    w.awx.balances = async () => { const b = await read(); listedNow(); return b; };
-    expect(await replaceFailedPayout(w.db, w.awx, null, w.id, inAnHour)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/^sanctions_hit/) as string });
+    let warned = false;
+    w.awx.balances = async () => { const b = await read(); if (!warned) { warned = true; warn(w); } return b; };
+    expect(await replaceFailedPayout(w.db, w.awx, null, w.id, inAnHour)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(says) as string });
     expect(w.awx.transfers).toHaveLength(1);
   });
+});
+
+it("a first payout is not sent when the bank names an earlier file of this bill after its row was written, right before the create", async () => {
+  const w = await approved();
+  let named = false;
+  // The clock is read once more right before that last ask: the statement is taken in at that moment.
+  const clock = () => { if (!named && w.db.prepare("SELECT 1 FROM transfers").get()) { named = true; firstNamedNow(w); } return new Date(); };
+  await expect(executeInvoicePayment(w.db, w.awx, w.awx, w.id, clock)).rejects.toThrow(/the bank held a payment of this bill/);
+  expect(named).toBe(true);
+  expect(w.awx.transfers).toHaveLength(0);
+  expect(rowStatus(w)).toBe("CANCELLED");
 });
 
 describe("a payout is not sent again after a late warning", () => {
@@ -151,6 +170,7 @@ describe("a payout is not sent again after a late warning", () => {
     ["the payee is on the sanctions list now", /^sanctions_hit/, listedNow],
     ["a canary in the payee's account", /^canary_tripped/, canaryNow],
     ["the CFO blocked the payee", /blocked/, (w) => { setSetting(w.db, "human", `counterparty:${w.terms.beneficiary_name}`, "blocked"); }],
+    ["the bank named an earlier file of this bill", /^the bank held a payment of this bill under first-file/, firstNamedNow],
   ];
   it.each(LATE)("the answer was lost and nothing is at the bank; refused, and the row stays open: %s", async (_name, says, warn) => {
     const w = await approved();

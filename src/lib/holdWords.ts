@@ -31,6 +31,16 @@ export function releaseWords(id: string, other: string): HoldWords {
   };
 }
 
+/** Throwing away a file for the own bank that was never uploaded: what is signed is that file, by its SHA-256. */
+export function throwFileWords(proposal: string, downloads: number): HoldWords {
+  const en = downloads === 0 ? "It was never downloaded." : `It was downloaded ${downloads === 1 ? "once" : `${downloads} times`}.`;
+  const nl = downloads === 0 ? "Het is nooit gedownload." : `Het is ${downloads === 1 ? "één keer" : `${downloads} keer`} gedownload.`;
+  return {
+    en: `You record that the payment file of ${proposal} was never uploaded to your bank, and never will be. ${en} If it was uploaded, paying the bill again pays it twice. Purser never hands this file out again. The bill can then be paid with a new signature. Purser pays nothing now, and every owner is told. Confirm with your passkey (Face ID); then it is recorded.`,
+    nl: `Je legt vast dat het betaalbestand van ${proposal} nooit bij je bank is geüpload, en dat dit ook niet meer gebeurt. ${nl} Is het wel geüpload, dan betaal je de factuur dubbel als je hem opnieuw betaalt. Purser geeft dit bestand nooit meer. De factuur kan daarna met een nieuwe handtekening betaald worden. Purser betaalt nu niets, en elke eigenaar krijgt bericht. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+  };
+}
+
 /** Setting the company's own account for bank files, by its last four digits. */
 export function ownAccountWords(name: string, last4: string, bic: string): HoldWords {
   return {

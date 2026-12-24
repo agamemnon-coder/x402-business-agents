@@ -134,6 +134,9 @@ export function correctionState(db: DB, inv: ApInvoiceRow, now: Date): { why: st
   if (!["invoice", "credit_note", "reminder", "unread"].includes(inv.doc_kind)) return no(`${inv.id} is no invoice or credit note, so there is nothing of it to correct`);
   const p = inv.proposal_id ? (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined) : undefined;
   if (p && !OVER.has(p.status)) return no(["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) ? `a payment of ${inv.id} was sent: what it was paid on is never changed` : `${inv.id} is filed for payment: what is being signed is never changed`);
+  // A file of it was made and thrown away (src/payouts/thrownAway.ts): it may still turn up at the bank under what it was made on.
+  if (db.prepare(`SELECT 1 FROM audit_log a JOIN proposals p ON p.proposal_id = json_extract(a.payload_json, '$.proposal_id') JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id')
+    WHERE a.event = 'ap.status' AND a.subject = ? AND t.status = 'CANCELLED' AND t.failure_type = 'file_thrown_away' LIMIT 1`).get(inv.id)) return no(`a file for your own bank was made of ${inv.id} and thrown away: what it was made on is never changed. If it was read wrongly, reject it and upload it again`);
   // One whose time ran out unsigned can never be signed any more, also before the engine marked it so.
   const add = (db.prepare(ADDING).all(inv.id) as { add_id: string; status: string; expires_at: string }[]).find((x) => x.status !== "PENDING_APPROVAL" || !pastExpiry(db, x, now));
   if (add) return add.status === "PENDING_APPROVAL" ? no(`the new supplier of ${inv.id} (${add.add_id}) waits for a signature with the name and account as they were read; the CFO rejects it first`, "reject_supplier") : no(`the new supplier of ${inv.id} (${add.add_id}) was approved with the name and account as they were read, so they are not changed here`);
