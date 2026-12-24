@@ -12,14 +12,15 @@
 | Asked | The employee | The supplier's contact |
 |---|---|---|
 | **A copy** | `GET /v1/me/data`. It lacked the alerts to their own address, their push devices, the API keys they made and the feedback they sent; since 24 December it has them. The company's books that name them come from an owner | An owner makes it: `GET /v1/engine/supplier-contacts/{id}/export`, found by the number or address, not by the name |
-| **A correction** | `POST /v1/me/name`, or an owner. The label of an API key kept the old name; since 24 December it follows | There is no route that changes a contact: an owner adds the right one and erases the wrong one. The invoice is not changed |
-| **An erasure** | `POST /v1/users/{id}/erase`. The label of a key and the body of a change a key had proposed kept the name and e-mail address, and the feedback they had sent stayed; since 24 December all three go | `POST /v1/engine/supplier-contacts/{id}/erase`. It answered "no invoice carries this address" while one printed it; since 24 December it names that invoice, and says that the e-mails are kept |
+| **A correction** | `POST /v1/me/name`, or an owner. The label of an API key keeps what was typed: a person needs only the right to read to change their own name, so it changes no key | There is no route that changes a contact: an owner adds the right one and erases the wrong one. The invoice is not changed |
+| **An erasure** | `POST /v1/users/{id}/erase`. The body of a change a key had proposed kept the name and e-mail address, and the feedback they had sent stayed; since 24 December both go, one still waiting is refused and every owner is told. A key they made loses their name from its label; a label someone else typed only when it is their name and nothing else | `POST /v1/engine/supplier-contacts/{id}/erase`. It answered "no invoice carries this address" while one printed it; since 24 December it names that invoice, and says that the e-mails are kept |
 
 ## What stays after the erasure
 
 | Who | Where | Why |
 |---|---|---|
 | employee | `d1 audit_rows.payload_json` | who approved a payment: a hash-chained audit row, kept with the books |
+| employee | `d1 api_keys.name` | the label an owner typed for a key of the company, their name among other words: it is named to the owner, never rewritten |
 | employee | `engine approvals.approver` | who signed the payment, beside the hash of the terms their passkey signed |
 | employee | `engine audit_log.payload_json` | the same audit rows, in the engine that wrote them |
 | employee | `engine money_steps.origin_json` | who set a payment's step in motion: the record that it is never sent twice |
@@ -41,13 +42,21 @@ year. The seven years are the company's duty, not Purser's:
 two articles were not read at the source for this page. Whether a name in a record of who approved a payment
 belongs to what must be kept is a question for the lawyer ([below](#for-the-lawyer)).
 
+## How a person is recognised
+
+By their id, their e-mail address, or a whole field that is their name; never by a word inside a text. "Jan" is not "Jan
+Jansen", and a person called "read" is in no key's list of rights. The price: a label such as "laptop of Jan" that
+somebody else typed stays until the company is purged. The erasure's answer names those keys (`key_names_to_check`), for
+the name the person has at that moment; there is no route yet that changes a label. A key made for one purpose, a
+supplier's agent for example, is never renamed: its label is compared letter by letter.
+
 ## Where a local copy cannot look
 
 - **What a colleague typed.** A note about an invoice, or another person's feedback, may name anyone. The erasure does not
   search what others wrote: an owner looks, and corrects it.
 - **Backups.** Cloudflare can put the database and the engines back to any minute of the past 30 days. An erased person
   is in there until those days are over. After a restore the erasures since are done again:
-  `npm run cloud:time-travel -- restore` reads them first and prints them, by id
+  `npm run cloud:time-travel -- restore` reads them and prints them, by id, before it restores
   ([backup-and-restore.md](../ops/backup-and-restore.md)).
 - **What was sent out.** A model call carries the text of the invoice, the contact's name and address with it, to
   Anthropic; nothing of the employee. An e-mail alert is in the mailbox it went to.

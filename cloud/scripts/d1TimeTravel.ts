@@ -7,8 +7,8 @@
 //   - the keys to the companies' files (KEY_TABLES, each wrapped: no use without the Worker's secrets) do not go back with a
 //     production database: they are copied to --keys-file before, no restore without that copy, and put back after. A key made
 //     after the restore is never deleted by it: it is kept, and named where a person must look;
-//   - the people erased and the companies closed after the restore point are read first and printed after, by id: the
-//     restore takes the record of them back too;
+//   - the people erased and the companies closed after the restore point are read first and printed, by id, with the
+//     undo command, before the restore runs: it takes the record of them back, and may fail half way;
 //   - `drill` refuses every production database: it rehearses on a scratch one only, the copy and the put-back too.
 // It runs wrangler (no shell; the Cloudflare token is wrangler's own, CLOUDFLARE_API_TOKEN, never passed here).
 //
@@ -207,7 +207,7 @@ export const AFTER_RESTORE = [
 ];
 
 /** What a restore brings back that was asked to be gone: the people erased and the companies closed after the restore point, by id. */
-export interface Repeat { since: string; erased: { company: string; person: string; at: string }[]; closed: { company: string; at: string }[] }
+export interface Repeat { since: string; erased: { company: string; person: string; at: string }[]; closed: { company: string; at: string }[]; /** Every company purged so far: when is not recorded, so each is looked at. */ purged: string[] }
 
 /**
  * Read BEFORE the restore, since it takes the record of the erasures back with everything else (24 Dec 2026: until then
@@ -218,16 +218,18 @@ async function toRepeat(exec: Exec, db: string, since: string): Promise<Repeat |
   try {
     const erased = rowsOf(z.object({ tenant_id: z.string(), subject: z.string(), done_at: z.string() }), await query(exec, db, `SELECT tenant_id, subject, done_at FROM erasures WHERE done_at >= '${since}' ORDER BY done_at`), "the erasures");
     const closed = rowsOf(z.object({ id: z.string(), closed_at: z.string() }), await query(exec, db, `SELECT id, closed_at FROM tenants WHERE closed_at >= '${since}' ORDER BY closed_at`), "the closed companies");
-    return { since, erased: erased.map((r) => ({ company: r.tenant_id, person: r.subject, at: r.done_at })), closed: closed.map((r) => ({ company: r.id, at: r.closed_at })) };
+    const purged = rowsOf(z.object({ id: z.string() }), await query(exec, db, "SELECT id FROM tenants WHERE name = '[purged]' ORDER BY id"), "the purged companies");
+    return { since, erased: erased.map((r) => ({ company: r.tenant_id, person: r.subject, at: r.done_at })), closed: closed.map((r) => ({ company: r.id, at: r.closed_at })), purged: purged.map((r) => r.id) };
   } catch { return null; }
 }
 const repeatLine = (r: Repeat | null): string => !r
   ? "ERASURES: those made after the restore point could not be read before the restore. Look them up in the security log at the sink and in the register of requests, and do each again."
-  : !r.erased.length && !r.closed.length ? `Erasures: nobody was erased and no company closed since ${r.since}, as the database had it.`
-    : `ERASURES, do each again now (this restore brought them back): ${[...r.erased.map((e) => `person ${e.person} of company ${e.company} (${e.at})`), ...r.closed.map((x) => `company ${x.company}, closed ${x.at}`)].join("; ")}.`;
+  : [!r.erased.length && !r.closed.length ? `Erasures: nobody was erased and no company closed since ${r.since}, as the database had it.`
+    : `ERASURES, do each again after the restore (it brings them back): ${[...r.erased.map((e) => `person ${e.person} of company ${e.company} (${e.at})`), ...r.closed.map((x) => `company ${x.company}, closed ${x.at}`)].join("; ")}.`,
+  ...(r.purged.length ? [`PURGED companies, look at each: one purged after the restore point has its rows again until the daily job purges it once more: ${r.purged.join(", ")}.`] : [])].join(" ");
 
-/** Reads the undo bookmark, then restores. A production database needs --confirm with its name. */
-export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
+/** Reads the undo bookmark and what to erase again, shows both (`say`), and only then restores: a failure half way loses neither. A production database needs --confirm with its name. */
+export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date; say?: (line: string) => void }): Promise<RestoreRecord> {
   const db = checkName(o.database);
   const now = o.now ?? new Date();
   const point = checkPoint(o, now, o.windowDays);
@@ -241,6 +243,10 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   const undo = await info(exec, db);
   const copy = keysFile ? await copyKeys(exec, db, keysFile, now) : null;
   const again = PRODUCTION.has(db) ? await toRepeat(exec, db, point.flag === "--timestamp" ? point.value : new Date(now.getTime() - DEFAULT_WINDOW_DAYS * 86_400_000).toISOString()) : undefined;
+  // stderr: seen at once, and never in the middle of the JSON this prints when it is done.
+  const say = o.say ?? ((line: string) => console.error(line));
+  say(undoCommand(db, undo, !!copy));
+  if (again !== undefined) say(repeatLine(again));
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
   // Re-review, 5 Dec: try_switches lives in the same database, so the restore brought back the switches as they stood
   // at the restore point; one that was on then is on again. Switch both off at once, then read them back.

@@ -25,6 +25,7 @@ type Who = keyof typeof MARKS;
 /** Where the employee's name may stand after the erasure, and why (docs/privacy/trace.md). */
 const EMPLOYEE_STAYS = {
   "d1 audit_rows.payload_json": "who approved a payment: a hash-chained audit row, kept with the books",
+  "d1 api_keys.name": "the label an owner typed for a key of the company, their name among other words: it is named to the owner, never rewritten",
   "engine approvals.approver": "who signed the payment, beside the hash of the terms their passkey signed",
   "engine audit_log.payload_json": "the same audit rows, in the engine that wrote them",
   "engine money_steps.origin_json": "who set a payment's step in motion: the record that it is never sent twice",
@@ -126,9 +127,9 @@ describe("two made-up people in a local copy, followed everywhere", () => {
     expect(JSON.stringify(d)).not.toMatch(/anarius|secret|endpoint|p256dh/);
   });
 
-  it("correction: the new name everywhere it is live, the label of a key too", async () => {
+  it("correction: the new name everywhere it is live; the label of a key is not touched", async () => {
     ok(await c.req("POST", "/v1/me/name", { key: emp.session, body: { display_name: MARRIED } }));
-    expect((await c.env.sql.all<{ name: string }>("SELECT name FROM api_keys WHERE tenant_id = ? AND name LIKE 'laptop%'", [A.id]))).toEqual([{ name: `laptop of ${MARRIED}` }]);
+    expect((await c.env.sql.all<{ name: string }>("SELECT name FROM api_keys WHERE tenant_id = ? AND name LIKE 'laptop%'", [A.id]))).toEqual([{ name: `laptop of ${EMP}` }]);
   });
 
   it("the contact's copy and erasure name the invoice that prints their address, and say what stays", async () => {
@@ -146,8 +147,8 @@ describe("two made-up people in a local copy, followed everywhere", () => {
     ok(await owner("POST", `/v1/users/${emp.id}/erase`));
     expect(await where("employee")).toEqual(Object.keys(EMPLOYEE_STAYS).sort());
     // The change a key proposed is refused, not left waiting without its words.
-    expect(await c.env.sql.all("SELECT status, decided_by, body FROM pending_changes WHERE tenant_id = ?", [A.id])).toEqual([{ status: "rejected", decided_by: "purser:person_erased", body: "" }]);
-    expect((await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ?", [A.id]))!.detail).toMatch(/taken out of 1 key name\(s\) and 1 proposed change\(s\); 1 feedback note\(s\) deleted/);
+    expect(await c.env.sql.all("SELECT status, decided_by, body FROM pending_changes WHERE tenant_id = ?", [A.id])).toEqual([{ status: "rejected", decided_by: "purser:person_erased", body: '{"erased":true,"role":"viewer"}' }]);
+    expect((await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ?", [A.id]))!.detail).toMatch(/taken out of 0 key name\(s\) and 1 proposed change\(s\); 1 feedback note\(s\) deleted.*; 1 waiting change\(s\) refused$/);
   });
 
   it("the company leaves: its export holds the books, and after the purge neither person is anywhere", async () => {

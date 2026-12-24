@@ -2195,6 +2195,8 @@ export const ROUTES: Route[] = [
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
     if (out && (out.credentials_removed || out.keys_revoked)) await tellOwners(c, "passkey.removed", { person: id, reason: "erased", passkeys: String(out.credentials_removed), keys: String(out.keys_revoked) });
+    // What a key had proposed for them and still waited was refused with it: every owner reads which.
+    if (out?.changes_refused.length) await tellOwners(c, "change.rejected", { person: id, reason: "erased", changes: out.changes_refused.join(" ") });
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
