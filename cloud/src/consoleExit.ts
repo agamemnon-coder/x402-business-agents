@@ -149,12 +149,13 @@ export const EXIT_CSS = `
 .xr-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0 0 18px; font-size: 13px; }
 .xr-meta dt { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); align-self: center; }
 .xr-meta dd { margin: 0; color: var(--text); }
-.xr-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 18px; } @media (max-width: 1100px) { .xr-figs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
+.xr-figs { grid-template-columns: repeat(3, minmax(0, .8fr)) minmax(0, 1.5fr) minmax(0, .9fr); row-gap: 18px; } @media (max-width: 1100px) { .xr-figs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } }
 .xr-assume { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .xr-codes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .xr-codes li { display: flex; gap: 8px; align-items: baseline; } .xr-codes b { font-weight: 300; font-size: 18px; }
 .xr-outcomes { margin: 12px 0 6px; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; } .xr-outcomes li.xr-miss { color: #b7832f; }
 .xr-cases summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+@media (min-width: 1101px) { .xr-figs > .vx-fig { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 4px; align-items: end; } .xr-figs > .vx-fig > :last-child { align-self: start; } }
 @media print {
   body:has(.xr) { background: #fff !important; color: #111 !important; }
   body:has(.xr) .btabs, body:has(.xr) #subnav, body:has(.xr) .sandboxbar, body:has(.xr) #pask-fab, body:has(.xr) .sessbar, body:has(.xr) .head .tools, body:has(.xr) #crumbs { display: none !important; }
