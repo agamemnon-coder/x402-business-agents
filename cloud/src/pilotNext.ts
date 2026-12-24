@@ -18,7 +18,7 @@ import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { companyMode, PilotRefused } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
-import { closedDays, pilotDates, type PilotDates } from "./pilotEnd.js";
+import { closedDays, LAST_WEEK, pilotDates, type PilotDates } from "./pilotEnd.js";
 import { PILOT_ROLES } from "./pilotProgram.js";
 import { closingSavings, savedHeadline, type Savings } from "./savings.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
@@ -111,11 +111,16 @@ export async function closingOf(sql: Sql, tenantId: string, now: Date, o: { open
 // ---- What the owner reads and sends -----------------------------------------------------------------------------------
 
 export type Todo = "answer_go_on" | "answer_talk" | "reach_owner" | "send_after" | "send_before" | "done";
-/** What the owner does next for one company: an open request first, then somebody nobody could tell, then the text. */
-export function todoOf(open: readonly { kind: string }[], handled: boolean, d: PilotDates): Todo {
+/** An answer stands in for the text of the last week or of the end this many days, or when it was given since that began. */
+const ANSWER_STANDS_DAYS = 7;
+/** What the owner does next for one company: an open request first, then somebody nobody could tell, then the text. An answer from before does not hide what came after it. */
+export function todoOf(open: readonly { kind: string }[], answeredAt: string | null, d: PilotDates, now: Date): Todo {
   if (open.length) return open.some((x) => x.kind === "go_on") ? "answer_go_on" : "answer_talk";
-  if (handled) return "done";
-  return d.phase === "over" ? (d.closes_on ? "send_after" : "reach_owner") : "send_before";
+  const over = d.phase === "over";
+  if (over && !d.closes_on) return "reach_owner";
+  const since = Date.parse(d.ends_on) - (over ? 0 : LAST_WEEK * 86_400_000), at = answeredAt ? Date.parse(answeredAt) : null;
+  if (at !== null && (d.phase === "running" || at >= since || now.getTime() - at <= ANSWER_STANDS_DAYS * 86_400_000)) return "done";
+  return over ? "send_after" : "send_before";
 }
 
 const MONTHS = { en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], nl: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"] };
@@ -174,7 +179,7 @@ async function endOf(sql: Sql, t: PilotRow, now: Date) {
   const then = first && !closed ? (await pilotDates(sql, t.id, now, { open: false, answered: true }))! : dates;
   return {
     tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, closed, own: closing.own.total, practice: closing.practice.total, little: closing.little,
-    todo: todoOf(open, asks.length > 0, dates),
+    todo: todoOf(open, asks.map((a) => a.handled_at).filter((x) => x !== null).sort().at(-1) ?? null, dates, now),
     requests: await Promise.all(asks.slice(0, 10).map(async (a) => ({ id: a.id, kind: a.kind, want: a.want, reach: a.reach, contact: await openFieldOrNull("pilot_next", t.id, a.id, a.contact, sql), suits: a.suits, question: a.question, at: a.at, handled_at: a.handled_at }))),
     answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closed, closing: { ...closing, dates: then }, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
   };

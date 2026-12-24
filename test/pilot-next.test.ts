@@ -204,9 +204,18 @@ describe("the figures and the text a person sends", () => {
   });
 
   it("names the one next thing: who asked first, then who could not be told, then the text", async () => {
-    const d = C().dates;
-    expect([todoOf([{ kind: "talk" }, { kind: "go_on" }], false, d), todoOf([{ kind: "talk" }], true, d), todoOf([], true, d), todoOf([], false, d), todoOf([], false, { ...d, closes_on: null }), todoOf([], false, { ...d, phase: "week" })])
+    const d = C().dates, on = (md: string) => new Date(`2027-${md}T09:00:00.000Z`);
+    expect([todoOf([{ kind: "talk" }, { kind: "go_on" }], null, d, on("01-10")), todoOf([{ kind: "talk" }], on("01-10").toISOString(), d, on("01-10")), todoOf([], on("01-10").toISOString(), d, on("01-20")), todoOf([], null, d, on("01-10")), todoOf([], null, { ...d, closes_on: null }, on("01-10")), todoOf([], null, { ...d, phase: "week" }, on("01-01"))])
       .toEqual(["answer_go_on", "answer_talk", "done", "send_after", "reach_owner", "send_before"]);
+    // An answer from weeks ago hides nothing that came after it: an owner nobody could tell, the last week, the end.
+    const old = "2026-12-12T09:00:00.000Z", fresh = "2027-01-09T09:00:00.000Z";
+    expect(todoOf([], fresh, { ...d, closes_on: null }, on("01-10"))).toBe("reach_owner");
+    expect(todoOf([], old, d, on("01-10"))).toBe("send_after");
+    expect(todoOf([], old, { ...d, phase: "week" }, on("01-01"))).toBe("send_before");
+    // Answered in the last week, or since the week before the end began, or while it only runs: nothing more to do.
+    expect(todoOf([], "2027-01-02T09:00:00.000Z", d, on("01-05"))).toBe("done");
+    expect(todoOf([], "2026-12-28T09:00:00.000Z", { ...d, phase: "last" }, on("01-03"))).toBe("done");
+    expect(todoOf([], old, { ...d, phase: "running" }, on("01-01"))).toBe("done");
     // The company that asked stands above one that ends sooner.
     await endIn(3, q.id); await ask(TALK);
     expect((await ends()).map((e) => [e.slug, e.todo])).toEqual([["firm-one", "answer_talk"], ["firm-two", "send_before"]]);
