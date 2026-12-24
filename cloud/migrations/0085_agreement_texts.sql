@@ -5,3 +5,5 @@
 CREATE TABLE IF NOT EXISTS pilot_agreement_texts (tenant_id TEXT NOT NULL PRIMARY KEY, version TEXT NOT NULL, recorded_at TEXT NOT NULL, language TEXT NOT NULL, texts_json TEXT NOT NULL);
 -- A recorded agreement that was withdrawn (24 Dec 2026): it stops new invoices of the company's own and deletes nothing.
 CREATE TABLE IF NOT EXISTS pilot_agreement_withdrawals (tenant_id TEXT NOT NULL, recorded_at TEXT NOT NULL, version TEXT NOT NULL, withdrawn_at TEXT NOT NULL, withdrawn_by TEXT NOT NULL, PRIMARY KEY (tenant_id, recorded_at));
+-- Whom Purser calls at the company when its data may have leaked (24 Dec 2026), recorded with the agreement.
+CREATE TABLE IF NOT EXISTS pilot_leak_contacts (tenant_id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL);

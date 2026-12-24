@@ -8,12 +8,15 @@ export const AGREEMENT_WORDS = {
   en: {
     has: "Agreement {version}, signed {day}", none: "No agreement recorded: its own invoices are refused", record: "Record the agreement", replace: "Record another", cancel: "Cancel",
     version: "Version on the text, e.g. 0.2", language: "Language of the text", signed_on: "Day it was signed", signatory_name: "Who signed", signatory_role: "Their role",
+    leak_name: "Whom to call about a data leak", leak_email: "Their e-mail address", leak_phone: "Their phone number, with country code",
+    lc_show: "Whom to call about a data leak", lc_none: "nobody on record", lc_closed: "closed",
     confirm: "I have the signed agreement.", save: "Record",
     e_missing: "Fill in: {field}.", e_confirm: "Tick that you have the signed agreement.", e_person: "Sign out and sign in again with Face ID: only a person records an agreement, never a key.",
     g_why_agreement_missing: "Purser first records your signed agreement: send it to your contact at Purser.",
     withdraw: "Withdraw", wd_ask: "Withdraw the agreement of {name}? Its own new invoices are refused from then on. Nothing is deleted.", wd_yes: "Withdraw it", wd_done: "Agreement {version} withdrawn on {day}: its own new invoices are refused",
     g_why_agreement_withdrawn: "The record of your pilot agreement was withdrawn: ask your contact at Purser.",
     g_why_agreement_draft: "Purser first finishes the text of the pilot agreement and asks you to sign it. The text on record is a draft or has open points.",
+    g_why_leak_contact_missing: "Purser first records whom to call at your company about a data leak: give your contact at Purser a name, an e-mail address and a phone number.",
     g_why_other: "Purser first completes its own records. Ask your contact at Purser.",
     g_why_transfer_record_missing: "Purser first finishes its own record of a service it uses. You need to do nothing.",
     g_page: "Your own invoices cannot come in yet. {why}", g_after: "They show here once they can come in.", g_addr: " Your address for invoices: ",
@@ -22,12 +25,15 @@ export const AGREEMENT_WORDS = {
   nl: {
     has: "Overeenkomst {version}, getekend op {day}", none: "Geen overeenkomst vastgelegd: eigen facturen worden geweigerd", record: "Leg de overeenkomst vast", replace: "Leg een andere vast", cancel: "Annuleer",
     version: "Versie op de tekst, bijv. 0.2", language: "Taal van de tekst", signed_on: "Dag van tekenen", signatory_name: "Wie er tekende", signatory_role: "Functie",
+    leak_name: "Wie te bellen bij een datalek", leak_email: "Hun e-mailadres", leak_phone: "Hun telefoonnummer, met landcode",
+    lc_show: "Wie te bellen bij een datalek", lc_none: "niemand vastgelegd", lc_closed: "gesloten",
     confirm: "Ik heb de getekende overeenkomst.", save: "Leg vast",
     e_missing: "Vul in: {field}.", e_confirm: "Vink aan dat je de getekende overeenkomst hebt.", e_person: "Log uit en log weer in met Face ID: alleen een mens legt een overeenkomst vast, nooit een sleutel.",
     g_why_agreement_missing: "Purser legt eerst je getekende overeenkomst vast: stuur die naar je contactpersoon bij Purser.",
     withdraw: "Trek in", wd_ask: "De overeenkomst van {name} intrekken? Eigen nieuwe facturen worden daarna geweigerd. Er wordt niets verwijderd.", wd_yes: "Trek in", wd_done: "Overeenkomst {version} ingetrokken op {day}: eigen nieuwe facturen worden geweigerd",
     g_why_agreement_withdrawn: "De vastlegging van je pilotovereenkomst is ingetrokken: vraag je contactpersoon bij Purser.",
     g_why_agreement_draft: "Purser maakt eerst de tekst van de pilotovereenkomst af en vraagt je die te tekenen. De tekst die is vastgelegd is een concept of heeft open punten.",
+    g_why_leak_contact_missing: "Purser legt eerst vast wie het bij jouw bedrijf moet bellen bij een datalek: geef je contactpersoon bij Purser een naam, een e-mailadres en een telefoonnummer.",
     g_why_other: "Purser maakt eerst de eigen vastlegging af. Vraag je contactpersoon bij Purser.",
     g_why_transfer_record_missing: "Purser maakt eerst de eigen vastlegging af van een dienst die het gebruikt. Jij hoeft niets te doen.",
     g_page: "Je eigen facturen kunnen nog niet binnenkomen. {why}", g_after: "Ze staan hier zodra ze binnen kunnen komen.", g_addr: " Je adres voor facturen: ",
@@ -48,7 +54,7 @@ const agGate=(m,k)=>agw(k,{why:agw(AG_W.en['g_why_'+m.own_invoices]?'g_why_'+m.o
 const agMail=(m,cls)=>{const line=(w)=>el('p','inbox'+(cls?' '+cls:''),[ic('mail'),w,el('b','mono',m.inbox)]);
   return agClosed(m)?el('div','',[line(agw('g_addr')),note(agGate(m,'g_mail'),'warn')]):line(t('cs.mail_to'))};
 /** The request from what was typed, or {error,field}: the shape only; the API judges the rest. Pure. */
-function agreementBody(f){const out={};for(const k of ['version','language','signed_on','signatory_name','signatory_role']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};out[k]=v}
+function agreementBody(f){const out={};for(const k of ['version','language','signed_on','signatory_name','signatory_role','leak_name','leak_email','leak_phone']){const v=String(f[k]||'').trim();if(!v)return {error:agw('e_missing',{field:agw(k)}),field:k};if(k.startsWith('leak_'))(out.leak_contact=out.leak_contact||{})[k.slice(5)]=v;else out[k]=v}
   if(f.confirmed!==true)return {error:agw('e_confirm'),field:'confirmed'};out.confirmed=true;return {body:out}}
 /** The company's line and its form. send(path,body) is the page's own call: it asks for the admin's passkey when the API does. */
 function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return null;
@@ -64,12 +70,19 @@ function agreementCell(c,send){if(c.closed||/^t_(demo|try_)/.test(c.id))return n
     const lang=el('select','field');lang.id='pf-agr-language-'+c.slug;F.language=lang;for(const [v,w] of [['',''],['en','English'],['nl','Nederlands']]){const o=el('option','',w);o.value=v;lang.append(o)}
     const ok=el('input','');ok.type='checkbox';ok.id='pf-agr-confirmed-'+c.slug;F.confirmed=ok;const said=el('div','');said.setAttribute('role','status');
     const save=btn(agw('save'),'primary r sm','check'),no=el('button','linkish',agw('cancel'));no.type='button';no.onclick=()=>draw(a);
-    save.onclick=async()=>{const r=agreementBody({version:F.version.value,language:F.language.value,signed_on:F.signed_on.value,signatory_name:F.signatory_name.value,signatory_role:F.signatory_role.value,confirmed:ok.checked});
+    save.onclick=async()=>{const r=agreementBody({version:F.version.value,language:F.language.value,signed_on:F.signed_on.value,signatory_name:F.signatory_name.value,signatory_role:F.signatory_role.value,leak_name:F.leak_name.value,leak_email:F.leak_email.value,leak_phone:F.leak_phone.value,confirmed:ok.checked});
       if(r.error){said.replaceChildren(note(r.error,'bad'));F[r.field].focus();return}save.disabled=true;said.replaceChildren();
       try{const j=await send('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/agreement',r.body);draw(j.agreement)}
       catch(e){said.replaceChildren(note(e&&e.code==='agreement_person'?agw('e_person'):e.message,'bad'))}finally{save.disabled=false}};
-    box.replaceChildren(el('div','agr-g',[add('version'),el('label','agr-f',[el('span','',agw('language')),lang]),add('signed_on','date'),add('signatory_name'),add('signatory_role')]),el('label','fine agr-ok',[ok,' ',agw('confirm')]),el('div','row2',[save,no]),said);F.version.focus()};
+    box.replaceChildren(el('div','agr-g',[add('version'),el('label','agr-f',[el('span','',agw('language')),lang]),add('signed_on','date'),add('signatory_name'),add('signatory_role'),add('leak_name'),add('leak_email','email'),add('leak_phone','tel')]),el('label','fine agr-ok',[ok,' ',agw('confirm')]),el('div','row2',[save,no]),said);F.version.focus()};
   draw(c.agreement);return box}
+/** For an incident: whom to call at each company (GET /v1/admin/leak-contacts), asked for with the admin's passkey when pressed; it stays on this page only. */
+function leakContactsBox(send){const box=el('div','agr'),b=btn(agw('lc_show'),'','users'),out=el('div','');out.setAttribute('role','status');
+  b.onclick=async()=>{b.disabled=true;out.replaceChildren();try{const j=await send('/v1/admin/leak-contacts');
+      out.append(el('ul','',j.items.map((x)=>{const k=x.contact,head=[el('b','',x.name),x.closed?' ('+agw('lc_closed')+')':'',': '];if(!k)return el('li','',[...head,agw('lc_none')]);
+        const m=el('a','',k.email);m.href='mailto:'+encodeURIComponent(k.email).replace('%40','@');const p=el('a','',k.phone);p.href='tel:'+k.phone.replace(/[^+0-9]/g,'');return el('li','',[...head,k.name,', ',m,', ',p])})))}
+    catch(e){out.append(note(e.message,'bad'))}finally{b.disabled=false}};
+  box.append(b,out);return box}
 `;
 
 export const AGREEMENT_CSS = `

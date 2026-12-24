@@ -58,7 +58,7 @@ describe("the committed hash of each binding text", () => {
 });
 
 describe("what the gate stores", () => {
-  const body = { version: "0.2", language: "nl", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+  const body = { version: "0.2", language: "nl", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
 
   it("a hash or a list of texts given by the caller is refused, and so is a missing or unknown language", () => {
     expect(AgreementBody.safeParse(body).success).toBe(true);

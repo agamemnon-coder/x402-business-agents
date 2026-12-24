@@ -17,6 +17,7 @@ Each missing part refuses by itself, with its own code and words. Practice invoi
 | `agreement_missing` | The signed agreement is not recorded | The company sends it, Purser records it |
 | `agreement_withdrawn` | The record was withdrawn | Purser and the company |
 | `agreement_draft` | The text that was signed is a draft or has open notes for a lawyer, or its texts are not on record | Purser finishes the text and has it signed |
+| `leak_contact_missing` | Nobody is on record to call at the company when data may have leaked | The company gives a name, an e-mail address and a phone number |
 | `transfer_record_missing` | The transfer to a service that would touch the invoice is not recorded in full | Purser |
 
 ## Recording it
@@ -35,6 +36,7 @@ company and gets 403 here.
 | `language` | `en` or `nl`: the language of the text they signed |
 | `signed_on` | The day it was signed; not a day still to come |
 | `signatory_name`, `signatory_role` | Who signed for the company, and their role |
+| `leak_contact` | `{ name, email, phone }`: whom Purser calls at the company when its data may have leaked. Record the agreement again to change it |
 | `confirmed: true` | Your checkbox: you have the signed agreement |
 
 With it the record keeps the SHA-256 of each text accepted with that version: the pilot agreement, the data processing
@@ -50,6 +52,11 @@ only today's texts again: an entry of an older version is never edited, which a 
 
 The signed file itself is not stored in Purser Cloud. A new record replaces the old one. The company's owners are told
 the version and the day, and it is, with the language, in the company's security events (`pilot.agreement_recorded`).
+
+**Whom to call.** The platform admin reads all contacts in one list, on the platform page (**Whom to call about a data leak**)
+or with `GET /v1/admin/leak-contacts`, after a fresh passkey check; it works under the platform freeze. A company with
+nobody on record is in the list too. The contact is in no event, notice or log, is in the company's own export, and is
+deleted with the company's data.
 
 **Withdrawing it.** Under the company: **Withdraw** (`POST /v1/admin/tenants/{id}/agreement/withdraw`), the same person with
 the same fresh passkey check. It only stops new invoices of the company's own. It deletes nothing, stops no payment and

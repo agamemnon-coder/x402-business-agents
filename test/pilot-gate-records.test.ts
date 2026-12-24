@@ -7,7 +7,7 @@ import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
-import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
+import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, agreementOf, isDraftVersion, ownInvoicesState } from "../cloud/src/pilotAgreement.js";
 import { GATE_CODES } from "../src/compliance/gateCodes.js";
 import { bindingTexts } from "../src/redesign/legal.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -20,7 +20,7 @@ let c: TestCloud, pdf: Buffer, A: { key: string; keyUp: string; session: string;
 beforeAll(async () => { c = testCloud({ engine: true }); pdf = await pdfOf(EN); A = await person("gate-records-admin"); }, 120_000);
 afterAll(() => c.close());
 
-const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
 const upload = (t: TestTenant) => c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "invoice.pdf", mime: "application/pdf", base64: pdf.toString("base64") } });
 const invoices = async (t: TestTenant) => (await c.env.engine!(t.id).invoices()).length;
 const state = (t: TestTenant) => ownInvoicesState(c.env.sql, t.id, c.clock.now);
@@ -147,6 +147,48 @@ describe("withdrawing a recorded agreement", () => {
   }, 60_000);
 });
 
+describe("whom to call at the company when data leaks", () => {
+  it("no contact, no real invoices; one makes no difference to another company", async () => {
+    const T = await c.tenant("rec-leak", { pilot: true }), U = await c.tenant("rec-leak-other");
+    await c.env.sql.run("DELETE FROM pilot_leak_contacts WHERE tenant_id = ?", [T.id]);
+    await closed(T, "leak_contact_missing", /whom to call/);
+    expect(await state(U)).toBe("open");
+  }, 60_000);
+
+  it("an agreement is not recorded without a whole contact, and both are written or neither", async () => {
+    const T = await c.tenant("rec-leak-form", { agreement: false });
+    const { leak_contact: contact, ...without } = signed;
+    for (const bad of [undefined, {}, { ...contact, name: "" }, { ...contact, email: "privacy" }, { ...contact, phone: "call us" }, { ...contact, phone: "" }, { ...contact, note: "x" }])
+      expect((await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, { ...without, ...(bad ? { leak_contact: bad } : {}) })).status, JSON.stringify(bad)).toBe(400);
+    expect(await agreementOf(c.env.sql, T.id)).toBeNull();
+    await c.env.sql.run("CREATE TRIGGER no_contact BEFORE INSERT ON pilot_leak_contacts BEGIN SELECT RAISE(ABORT, 'away'); END");
+    try { expect((await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed)).status).toBeGreaterThanOrEqual(500); } finally { await c.env.sql.run("DROP TRIGGER no_contact"); }
+    expect(await agreementOf(c.env.sql, T.id)).toBeNull();
+    const r = await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed);
+    expect([r.status, r.json.leak_contact]).toEqual([201, contact]);
+    // The name, address and number are in no event, notice or list of companies.
+    const events = JSON.stringify((await c.req("GET", "/v1/security/events", { key: T.session })).json);
+    expect(events).toContain("pilot.agreement_recorded");
+    expect(events + JSON.stringify((await admin("GET", "/v1/admin/companies")).json)).not.toMatch(/Test Contact|privacy@firm|000 0000/);
+  }, 60_000);
+
+  it("the platform admin reads them in one list during an incident, also under the freeze; a company never does, and has its own in its export", async () => {
+    const T = await c.tenant("rec-leak-list"), U = await c.tenant("rec-leak-none", { agreement: false });
+    for (const own of [T.session, T.key]) expect((await admin("GET", "/v1/admin/leak-contacts", undefined, own, null)).status).toBeGreaterThanOrEqual(401);
+    expect((await admin("GET", "/v1/admin/leak-contacts", undefined, A.session, null)).json.code).toBe("admin_step_up_required");
+    expect((await admin("POST", "/v1/admin/freeze", { on: true, reason: "drill" })).status).toBe(200);
+    try {
+      const items = (await admin("GET", "/v1/admin/leak-contacts")).json.items as { id: string; slug: string; contact: unknown }[];
+      expect(items.find((x) => x.id === T.id)).toMatchObject({ slug: "rec-leak-list", contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" } });
+      // A company with none is named too: a gap that shows is one somebody can close.
+      expect(items.find((x) => x.id === U.id)).toMatchObject({ slug: "rec-leak-none", contact: null });
+    } finally { expect((await admin("POST", "/v1/admin/freeze", { on: false, reason: "drill over" })).status).toBe(200); }
+    const out = (await c.req("GET", "/v1/export", { key: T.key })).json.pilot_leak_contacts as Record<string, string>[];
+    expect(out).toMatchObject([{ tenant_id: T.id, name: "Test Contact" }]);
+    expect(JSON.stringify(out)).not.toMatch(/recorded_by|platform:/);
+  }, 60_000);
+});
+
 describe("every refusal of the gate is known everywhere", () => {
   const page = (nl: boolean) => new Function("NL", `${AGREEMENT_JS}\nreturn { agClosed, agGate };`)(nl) as { agClosed: (m: unknown) => boolean; agGate: (m: unknown, k: string) => string };
   it("the company's pages say each one, in English and Dutch, and open is the only answer that is not closed", () => {
@@ -159,6 +201,6 @@ describe("every refusal of the gate is known everywhere", () => {
     expect(page(false).agClosed({ own_invoices: "a_new_reason" })).toBe(true);
   });
   it("says it in Dutch too", () => {
-    for (const s of [AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
+    for (const s of [AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING]) expect(NL_EXACT[s]).toMatch(/oefenfacturen/);
   });
 });

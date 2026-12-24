@@ -253,6 +253,7 @@ Every error carries one stable code, so a client can branch on the code and show
 | `agreement_missing` | tool result | Purser has not recorded the company's signed pilot agreement yet, so none of its own invoices are taken in; nothing was filed. The company sends the signed agreement to Purser |
 | `agreement_withdrawn` | tool result | The record of the company's pilot agreement was withdrawn; nothing was filed. The company asks its contact at Purser |
 | `agreement_draft` | tool result | Purser has no final text on record for the agreement the company signed; nothing was filed. Purser finishes the text and has it signed |
+| `leak_contact_missing` | tool result | Purser has not recorded whom to call at the company when data may have leaked; nothing was filed. The company gives a name, an e-mail address and a phone number |
 | `transfer_record_missing` | tool result | Purser's own record of a service that would handle the invoice is not complete; nothing was filed. This is for Purser to finish |
 | `invoice_quota` | tool result | The company's monthly invoice quota is used; nothing was filed |
 | `rate_limited` | tool result | Too many submissions with this token in the last minute; nothing was filed |

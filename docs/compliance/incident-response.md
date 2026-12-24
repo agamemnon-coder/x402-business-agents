@@ -116,7 +116,7 @@ pack of the period (`npm run audit-pack`), the ledger check (`npm run verify`) a
 | The PSP or chain (Airwallex, Alta, Anthropic, Cloudflare) | SEV-1 or SEV-2 that involves their service | Incident lead | Their support channel ([third-parties.md](third-parties.md)) |
 | A security reporter | Within 3 working days of the report | Maintainer | As [SECURITY.md](../../SECURITY.md) says |
 | Users of the open-source project | A vulnerability in Purser itself | Maintainer | A GitHub security advisory |
-| Each company whose data a personal data breach in Purser Cloud touches | Without undue delay, within 48 hours of becoming aware | Purser's incident lead | E-mail to the company's contact in its data processing agreement, with the [template below](#template-telling-an-affected-company) |
+| Each company whose data a personal data breach in Purser Cloud touches | Without undue delay, within 48 hours of becoming aware | Purser's incident lead | Call and e-mail the contact on record: the platform page, **Whom to call about a data leak** (`GET /v1/admin/leak-contacts`; it works under the platform freeze), with the [template below](#template-telling-an-affected-company) |
 | The Autoriteit Persoonsgegevens | A breach of Purser's own activities: within 72 hours where feasible (GDPR Art. 33) | Purser's incident lead | The authority's online breach notification form |
 | An authority, for a company's data | Under the company's own law | The company (controller) | See below |
 
@@ -169,7 +169,7 @@ Not legal advice; for the owner and an adviser to review before it is used.
 ```text
 Subject: Personal data breach in Purser Cloud affecting <company> (<INC-YYYY-NNN>)
 
-To: <the company's contact for data protection, from its data processing agreement>
+To: <the company's contact on record: GET /v1/admin/leak-contacts>
 
 We are writing under clause 8 of our data processing agreement to tell you of a personal data breach that affects
 your data in Purser Cloud. You are the controller: whether to notify the Autoriteit Persoonsgegevens (Art. 33) and the

@@ -288,7 +288,7 @@ describe("what stays open without one", () => {
 
 // ---- Recording it ------------------------------------------------------------------------------------------------------
 
-const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
 /** A platform admin: the named key, and the person signed in with that admin's passkey, each with a fresh step-up. */
 async function person(x: TestCloud, id: string) {
   const k = await newAdminKey({ id, scopes: ["tenants", "recovery", "read", "try"], days: 30, now: x.clock.now });
@@ -635,8 +635,10 @@ describe("no way around the check", () => {
       expect(Object.keys(AGREEMENT_WORDS.nl)).toEqual(Object.keys(AGREEMENT_WORDS.en));
       // The platform's form asks for the language of the text and sends no hash.
       const form = new Function("NL", `${AGREEMENT_JS}\nreturn agreementBody;`)(false) as (f: Record<string, unknown>) => { error?: string; field?: string; body?: unknown };
-      expect(form({ ...signed, language: "" })).toMatchObject({ field: "language", error: "Fill in: Language of the text." });
-      expect(form({ ...signed, sha256: "a".repeat(64) })).toEqual({ body: signed });
+      const { leak_contact: k, ...rest } = signed, typedIn = { ...rest, leak_name: k.name, leak_email: k.email, leak_phone: k.phone };
+      expect(form({ ...typedIn, leak_phone: " " })).toMatchObject({ field: "leak_phone" });
+      expect(form({ ...typedIn, language: "" })).toMatchObject({ field: "language", error: "Fill in: Language of the text." });
+      expect(form({ ...typedIn, sha256: "a".repeat(64) })).toEqual({ body: signed });
     } finally { delete c.env.mailDomain; }
   }, 60_000);
 

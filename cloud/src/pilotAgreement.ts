@@ -38,6 +38,13 @@ import { isTryTenant } from "./try/start.js";
 
 const oneLine = (max: number) => z.string().trim().min(2).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, "plain text on one line");
 
+export const LeakContact = z.object({
+  name: oneLine(120),
+  email: z.string().trim().max(254).email("an e-mail address that is read"),
+  phone: z.string().trim().max(30).regex(/^\+?[0-9][0-9 ()./-]{6,}$/, "a phone number, with its country code"),
+}).strict();
+export type LeakContact = z.infer<typeof LeakContact>;
+
 export const AgreementBody = z.object({
   /** The version printed on the signed text (docs/compliance/templates/pilot-agreement.md), e.g. 0.2. */
   version: z.string().regex(/^\d{1,3}\.\d{1,3}$/, "the version printed on the signed text, e.g. 0.2"),
@@ -46,6 +53,8 @@ export const AgreementBody = z.object({
   signed_on: z.string().date("the day it was signed, YYYY-MM-DD"),
   signatory_name: oneLine(120),
   signatory_role: oneLine(80),
+  /** Whom Purser calls at the company when its data may have leaked: the data processing agreement promises to tell it. */
+  leak_contact: LeakContact,
   /** The person's checkbox: "I have the signed agreement". */
   confirmed: z.literal(true),
 }).strict();
@@ -120,7 +129,7 @@ export async function agreementsByCompany(sql: Sql): Promise<Map<string, Company
  * word in the company's own log would be one nobody can explain later. A day still to come is refused: an agreement is
  * recorded once signed. The event says the version, the language and the day, never who signed.
  */
-export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBody, by: string, now: Date): Promise<{ agreement: AgreementRow; replaced: string | null }> {
+export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBody, by: string, now: Date): Promise<{ agreement: AgreementRow; leak_contact: LeakContact; replaced: string | null }> {
   // Two hours ahead of UTC: just after midnight in the Netherlands the day signed is not tomorrow.
   if (b.signed_on > new Date(now.getTime() + 2 * 3_600_000).toISOString().slice(0, 10)) throw new PilotRefused(400, "agreement_day", "the day signed is still to come: record the agreement once it is signed; nothing was recorded");
   const texts = acceptedTexts(b.version, b.language);
@@ -134,8 +143,26 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
   params: [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
   { sql: "INSERT INTO pilot_agreement_texts (tenant_id, version, recorded_at, language, texts_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, recorded_at = excluded.recorded_at, language = excluded.language, texts_json = excluded.texts_json",
     params: [tenantId, r.version, r.recorded_at, r.language, JSON.stringify(texts)] },
+  // The contact goes in the same write, and in no event, notice or log: an event says that one is on record at most.
+  { sql: "INSERT INTO pilot_leak_contacts (tenant_id, name, email, phone, recorded_by, recorded_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET name = excluded.name, email = excluded.email, phone = excluded.phone, recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at",
+    params: [tenantId, b.leak_contact.name, b.leak_contact.email, b.leak_contact.phone, by, r.recorded_at] },
   event(sql, tenantId, r.recorded_at, "pilot.agreement_recorded", by, { version: r.version, language: r.language, signed_on: r.signed_on, replaced: was?.version ?? "none" })]);
-  return { agreement: r, replaced: was?.version ?? null };
+  return { agreement: r, leak_contact: b.leak_contact, replaced: was?.version ?? null };
+}
+
+/** Whom to call at this company when its data may have leaked, or null. A table that is missing is thrown: the gate stays closed. */
+export const leakContactOf = (sql: Sql, tenantId: string): Promise<(LeakContact & { recorded_at: string }) | null> =>
+  sql.first<LeakContact & { recorded_at: string }>("SELECT name, email, phone, recorded_at FROM pilot_leak_contacts WHERE tenant_id = ?", [tenantId]);
+
+/**
+ * For the platform admin during an incident (docs/compliance/incident-response.md): every company that has data here,
+ * closed ones too until they are purged, with whom to call, or null where nobody is on record. Never the demo or a trial.
+ */
+export async function leakContacts(sql: Sql): Promise<{ id: string; slug: string; name: string; closed: boolean; contact: (LeakContact & { recorded_at: string }) | null }[]> {
+  const rows = await sql.all<{ id: string; slug: string; company: string; closed_at: string | null; name: string | null; email: string; phone: string; recorded_at: string }>(
+    "SELECT t.id, t.slug, t.name AS company, t.closed_at, l.name, l.email, l.phone, l.recorded_at FROM tenants t LEFT JOIN pilot_leak_contacts l ON l.tenant_id = t.id WHERE t.name <> '[purged]' ORDER BY t.slug");
+  return rows.filter((r) => !isDemoTenant(r.id) && !isTryTenant(r.id))
+    .map((r) => ({ id: r.id, slug: r.slug, name: r.company, closed: !!r.closed_at, contact: r.name === null ? null : { name: r.name, email: r.email, phone: r.phone, recorded_at: r.recorded_at } }));
 }
 
 /** The company's own security event, written in the same batch as what it is about: both or neither. */
@@ -179,6 +206,7 @@ export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
 export const AGREEMENT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded your signed pilot agreement. Nothing was taken in. Send the signed agreement to your contact at Purser, who records it; until then you can work with practice invoices.";
 export const AGREEMENT_WITHDRAWN = "Your own invoices cannot come in any more: the record of your pilot agreement was withdrawn. Nothing was taken in. What is already here stays. Ask your contact at Purser; until then you can work with practice invoices.";
 export const AGREEMENT_DRAFT = "Your own invoices cannot come in yet: Purser has no final text on record for the pilot agreement you signed; it is a draft, or has open points. Nothing was taken in. Purser finishes the text and asks you to sign it; until then you can work with practice invoices.";
+export const LEAK_CONTACT_MISSING = "Your own invoices cannot come in yet: Purser has not recorded whom to call at your company when data may have leaked. Nothing was taken in. Give your contact at Purser a name, an e-mail address and a phone number; until then you can work with practice invoices.";
 export const TRANSFER_MISSING = "Your own invoices cannot come in yet: Purser's record of a service that would handle them is not complete. Nothing was taken in. This is for Purser to finish, not for you; until then you can work with practice invoices.";
 
 /** The register's row ids the gate asks for, and when. */
@@ -220,6 +248,7 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   if (agreement.withdrawn_at) return { state: "agreement_withdrawn", old: [] };
   // Final only when the record says so: a record without its texts is not known to be, so it is closed.
   if (agreement.draft !== false) return { state: "agreement_draft", old: [] };
+  if (!(await leakContactOf(sql, tenantId))) return { state: "leak_contact_missing", old: [] };
   const old: GateState["old"] = [];
   for (const id of await servicesTouching(sql, tenantId)) {
     const row = rows.get(id), gaps = transferGaps(row);
@@ -239,6 +268,7 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
   if (g.state === "agreement_missing") throw new PilotRefused(403, "agreement_missing", AGREEMENT_MISSING);
   if (g.state === "agreement_withdrawn") throw new PilotRefused(403, "agreement_withdrawn", AGREEMENT_WITHDRAWN);
   if (g.state === "agreement_draft") throw new PilotRefused(403, "agreement_draft", AGREEMENT_DRAFT);
+  if (g.state === "leak_contact_missing") throw new PilotRefused(403, "leak_contact_missing", LEAK_CONTACT_MISSING);
   if (g.state === "transfer_record_missing") {
     logEvent("error", "transfer_record_missing", { tenant: tenantId, provider: g.provider!, missing: g.gaps!.join(", ") }, now);
     throw new PilotRefused(403, "transfer_record_missing", TRANSFER_MISSING);
