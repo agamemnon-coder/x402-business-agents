@@ -1,0 +1,124 @@
+// A stolen account must not let its own payment go (24 Dec; cloud/src/guard.ts undoGuard). When who controls the account
+// changed, or the alerts were cut, and then suppliers changed: every supplier of the finding is frozen, not the first one
+// alone, and what was stopped is let go by an owner who is not in the finding. A company with one owner waits.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { guardCron, LIFT_WAIT_HOURS, undoGuard } from "../cloud/src/guard.js";
+import { runDetectors } from "../src/guard/detectors.js";
+import { playbook } from "../src/guard/plan.js";
+import { GuardEvent } from "../src/guard/types.js";
+import { addPerson, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+
+let c: TestCloud, A: TestTenant, n = 0;
+const DAY = 24 * 3_600_000;
+const later = (ms: number) => { c.clock.now = new Date(c.clock.now.getTime() + ms); };
+const at = (min: number) => new Date(c.clock.now.getTime() - min * 60_000).toISOString();
+const event = (kind: string, actor: string, detail: Record<string, unknown>, min: number) => c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [A.id, `se_t${++n}`, at(min), kind, actor, JSON.stringify(detail)]);
+const audit = (ev: string, subject: string, payload: Record<string, unknown>, min: number) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'x', ?, ?, ?, ?, ?)",
+  [A.id, 900 + ++n, at(min), ev, subject, JSON.stringify(payload), "0".repeat(64), String(n).padStart(64, "0")]);
+const pass = () => guardCron({ sql: c.env.sql }, c.clock.now);
+const active = (action = "freeze_payee") => c.env.sql.all<{ id: string; target: string }>("SELECT id, target FROM guard_actions WHERE tenant_id = ? AND action = ? AND status = 'active' ORDER BY target", [A.id, action]);
+const lift = (id: string, person: string) => undoGuard({ sql: c.env.sql }, A.id, id, { kind: "passkey", tenant: A.id, person, verified_at: c.clock.now.toISOString(), role: "owner" }, c.clock.now);
+/** Account taken: this owner's approval key replaced hands, then two suppliers changed and one was to be paid. */
+async function takeover(who: string, kind = "recovery.completed"): Promise<void> {
+  await event(kind, who, { owner: who }, 60);
+  await audit("payee.changed", "c1", { vendor: "Bakker BV" }, 50);
+  await audit("payee.changed", "c2", { vendor: "Newco BV" }, 45);
+  await audit("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Newco BV"] }, 40);
+  await pass();
+}
+
+beforeEach(async () => { c = testCloud(); n = 0; A = await c.tenant("alpha"); });
+afterEach(() => c.close());
+
+it("every payee of the finding is to be frozen, not the first alone; past the hourly cap the rest waits", () => {
+  const ev = (kind: string, min: number, payee?: string) => GuardEvent.parse({ id: `se_${++n}`, tenant: "t_a", at: at(min), source: "security_event", kind, ...(payee ? { payee } : {}) });
+  const names = Array.from({ length: 25 }, (_, i) => `payee-${String(i).padStart(2, "0")}`);
+  const f = runDetectors([ev("recovery.completed", 60), ...names.map((p, i) => ev("payee.changed", 50 - i, p))], c.clock.now).filter((x) => x.kind === "account-takeover");
+  expect(playbook(f).filter((a) => a.action === "freeze_payee").map((a) => a.target)).toEqual(names);
+});
+
+describe("two owners", () => {
+  let B: TestPerson;
+  beforeEach(async () => { B = await addPerson(c, "alpha", A.session, "owner", "Bo"); later(10 * DAY); });
+
+  it.each(["recovery.completed", "alert.target_removed", "approval_key.added"])("after %s both suppliers are frozen; the person in it cannot let them go, not after the wait either; the other owner can at once", async (kind) => {
+    await takeover(A.owner, kind);
+    const frozen = await active();
+    expect(frozen.map((f) => f.target)).toEqual(["bakker-bv", "newco-bv"]);
+    const no = await lift(frozen[0]!.id, A.owner);
+    expect(no).toMatchObject({ ok: false, code: "needs_another" });
+    expect(await active()).toHaveLength(2);
+    expect(await lift(frozen[0]!.id, B.id)).toMatchObject({ ok: true });
+    later((LIFT_WAIT_HOURS + 1) * 3_600_000);
+    expect(await lift(frozen[1]!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+  });
+  it("the held payment and the asked Face ID check follow the same rule", async () => {
+    await takeover(A.owner);
+    for (const action of ["hold_payment", "require_step_up"]) {
+      const [r] = await active(action);
+      expect(await lift(r!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+      expect(await lift(r!.id, B.id)).toMatchObject({ ok: true });
+    }
+  });
+  it("the freeze an earlier finding made counts too, once the takeover names that supplier", async () => {
+    await audit("payee.changed", "c0", { vendor: "Bakker BV" }, 90);
+    await audit("proposal.created", "P-0", { kind: "invoice_payment", payees: ["Bakker BV"] }, 80);
+    await pass();
+    const [f] = await active();
+    await takeover(A.owner);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+  });
+  it("an owner made after it, or whose own access was changed after it, is no other owner", async () => {
+    await takeover(A.owner);
+    const [f] = await active();
+    later(60_000);
+    const C = await addPerson(c, "alpha", await signIn(c, "alpha", A.ownerPasskey), "owner", "Cy");
+    expect(await lift(f!.id, C.id)).toMatchObject({ ok: false, code: "needs_another" });
+    await event("person.role_changed", A.owner, { person: B.id, from: "viewer", to: "owner" }, 0);
+    expect(await lift(f!.id, B.id)).toMatchObject({ ok: false });
+  });
+  it("over the page's own route: 409 with the reason in the company's language, 200 for the other owner", async () => {
+    await takeover(A.owner);
+    const [f] = await active();
+    A.session = await signIn(c, "alpha", A.ownerPasskey);
+    const mine = await c.req("POST", `/v1/security/guard/${f!.id}/undo`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) });
+    expect(mine.status).toBe(409);
+    expect(mine.json.error).toMatch(/andere eigenaar/);
+  });
+  it("an ordinary changed bank account stays one owner's to let go", async () => {
+    await audit("payee.changed", "c1", { vendor: "Bakker BV" }, 50);
+    await audit("proposal.created", "P-1", { kind: "invoice_payment", payees: ["Bakker BV"] }, 40);
+    await pass();
+    expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: true });
+  });
+});
+
+it("a new company's only owner, who added their first key today, can go on: what a changed bank account stopped is theirs to let go", async () => {
+  await takeover(A.owner, "approval_key.added");
+  expect(await active()).not.toHaveLength(0);
+  expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: true });
+  // A recovery in that week is no first key.
+  await takeover(A.owner);
+  expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another" });
+});
+
+describe("one owner", () => {
+  beforeEach(() => later(10 * DAY));
+  it("only after the wait, never before; the refusal says when", async () => {
+    await takeover(A.owner);
+    const [f] = await active();
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: false, code: "needs_another", why: expect.stringMatching(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/) });
+    later(LIFT_WAIT_HOURS * 3_600_000 - 60_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: false });
+    later(120_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it("a second owner who is deactivated is nobody to wait for", async () => {
+    await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, created_at) VALUES (?, 'u_old', 'Old', 'owner', ?)", [A.id, at(99_999)]);
+    await c.env.sql.run("INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, 'u_old', ?, 'x', NULL, ?)", [A.id, at(9999), at(9999)]);
+    await takeover(A.owner);
+    const [f] = await active();
+    later((LIFT_WAIT_HOURS + 1) * 3_600_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+});

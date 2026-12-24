@@ -55,6 +55,9 @@ async function payeeNames(sql: Sql, tenantId: string, keys: readonly string[]): 
   return (k) => names.get(k) || k;
 }
 
+/** More than one supplier in a sentence: three names, and how many more. */
+const named = (names: readonly string[]): string => names.slice(0, 3).join(", ") + (names.length > 3 ? ` (+${names.length - 3})` : "");
+
 type Standing = { id: string; action: string; target: string; finding: string; why: string };
 const standing = (sql: Sql, tenantId: string) => sql.all<Standing>("SELECT id, action, target, finding, why FROM guard_actions WHERE tenant_id = ? AND status = 'active'", [tenantId]);
 /** The rows as the third line says them. */
@@ -72,11 +75,11 @@ const countriesIn = (summary: string) => /\(([A-Z]{2}(?:, [A-Z]{2})+)\)/.exec(su
 
 /** What the owners' words are filled in with: the finding, what stands stopped for it, and what the ledger says went on. */
 export async function factsOf(sql: Sql, tenantId: string, fs: readonly GuardFinding[], now: Date): Promise<WordFacts[]> {
-  const rows = await standing(sql, tenantId), name = await payeeNames(sql, tenantId, fs.flatMap((f) => f.subject.payee ?? []));
+  const rows = await standing(sql, tenantId), name = await payeeNames(sql, tenantId, fs.flatMap((f) => f.subject.payees ?? f.subject.payee ?? []));
   const paid = await paymentsSince(sql, tenantId, fs.map((f) => f.since ?? now.toISOString()));
   return fs.map((f, i): WordFacts => {
-    const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && r.target === f.subject.payee) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
-    return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? name(f.subject.payee) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
+    const mine = rows.filter((r) => r.action === "alarm_pause" || r.finding === f.id.slice(0, 200) || (r.action === "freeze_payee" && (f.subject.payees ?? [f.subject.payee]).includes(r.target)) || (r.action === "hold_payment" && (f.subject.proposals ?? []).includes(r.target)));
+    return { kind: f.kind, severity: f.severity, payee: f.subject.payee ? named((f.subject.payees ?? [f.subject.payee]).map(name)) : null, agent: f.subject.agent ?? null, n: numberIn(f.summary), countries: countriesIn(f.summary),
       ...paidIn(f.summary), ...controlIn(f.kind, f.id, f.summary), stopped: { ...stoppedBy(mine, name), ...(f.unfrozen ? { unfrozen: true } : {}) }, paid: paid[i] ?? null };
   });
 }
@@ -121,7 +124,8 @@ export async function casesOf(sql: Sql, tenantId: string, since: string): Promis
   const paid = await paymentsSince(sql, tenantId, parts.map((p) => p.since));
   return parts.map((p, i): GuardCase => {
     const agent = p.stops.find((r) => r.action === "pause_agent")?.target ?? /^[a-z-]+:t_[A-Za-z0-9_-]+:(?:agent|rate):(.+)$/.exec(p.finding)?.[1] ?? null;
-    const f: WordFacts = { kind: p.kind as WordKind, severity: p.severity, payee: p.payee ? name(p.payee) : null, agent, n: numberIn(p.summary), countries: countriesIn(p.summary),
+    const frozen = p.stops.filter((r) => r.action === "freeze_payee").map((r) => name(r.target));
+    const f: WordFacts = { kind: p.kind as WordKind, severity: p.severity, payee: frozen.length > 1 ? named(frozen) : p.payee ? name(p.payee) : null, agent, n: numberIn(p.summary), countries: countriesIn(p.summary),
       ...paidIn(p.summary), ...controlIn(p.kind, p.finding, p.summary), stopped: stoppedBy(p.stops, name), paid: paid[i] ?? null };
     return {
       finding: p.finding, kind: p.kind, severity: p.severity, at: p.at, title: { en: titleOf(p.kind, "en"), nl: titleOf(p.kind, "nl") }, lines: { en: fourLines(f, "en"), nl: fourLines(f, "nl") },

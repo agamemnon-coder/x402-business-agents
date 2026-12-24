@@ -22,6 +22,8 @@
 import { oncePerDb } from "./oncePerDb.js";
 import { canaryDue, canaryMissed, CANARY_TENANT, guardCanaryMissed, runCanary, type CanaryResult } from "../../src/guard/canary.js";
 import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/guard/events.js";
+import { FIRST_WEEK_MS, runDetectors } from "../../src/guard/detectors.js";
+import { supportFor } from "../../src/guard/plan.js";
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
@@ -32,7 +34,7 @@ import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
-import { ENGINE_FROZEN, ownerMessage, type Lang } from "./guardWords.js";
+import { ENGINE_FROZEN, liftWords, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -498,6 +500,44 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
   };
 }
 
+/** How long a company's only owner waits before letting go what a takeover stopped: as long as a new approval key waits (./engine/routes.ts COOLING_OFF_HOURS). */
+export const LIFT_WAIT_HOURS = 72;
+/** The findings that say a person's own access may be stolen. */
+const OF_A_PERSON: ReadonlySet<string> = new Set(["account-takeover", "alert-silencing"]);
+
+/**
+ * Why this person may not let go what the guard stopped; null: they may (24 Dec). What a takeover or silenced alerts
+ * stopped is let go by an owner who is not in the finding: named in none of its events, an owner since before it began,
+ * and with no access of their own changed since. With no such owner, by an owner of the company only after LIFT_WAIT_HOURS
+ * from the stop. An approval key added in the company's first week does not count: every company starts with one, and its
+ * only owner must be able to go on. A stop counts when its own finding is one of those, or when such a finding names its target now.
+ */
+async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): Promise<string | null> {
+  const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id]);
+  if (!row || row.action === "alarm_pause") return null;
+  const events = await tenantEvents(sql, t, now, LIFT_WAIT_HOURS + GUARD_WINDOW_HOURS);
+  const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
+  // The event that changed who controls the account is the last part of the finding's id. A company's own first keys are not one.
+  const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
+  const firstKeys = started ? new Set((await sql.all<{ id: string }>("SELECT id FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added' AND at < ?", [t, new Date(Date.parse(started) + FIRST_WEEK_MS).toISOString()])).map((r) => r.id)) : new Set<string>();
+  const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
+  const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));
+  if (!fs.length && !ofAPerson(row.finding)) return null;
+  const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf).concat(fs.flatMap((f) => f.evidence)))].filter((x) => !/^(audit|seclog):/.test(x)).slice(0, 90);
+  const marks = ids.map(() => "?").join(", ");
+  const said = await sql.all<{ at: string; actor: string; detail_json: string }>(`SELECT at, actor, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${marks})`, [t, ...ids]);
+  const began = said.map((e) => e.at).reduce((a, b) => (b < a ? b : a), row.at);
+  // Whose access changed since then: a sign of the same hand, so no other pair of eyes.
+  said.push(...await sql.all<{ at: string; actor: string; detail_json: string }>("SELECT at, '' AS actor, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND kind IN ('person.role_changed', 'person.reactivated', 'person.contact_corrected', 'passkey.enrolled', 'approval_key.added', 'approval_key.replaced', 'recovery.completed')", [t, began]));
+  const owners = await sql.all<{ id: string; created_at: string }>(`SELECT u.id, u.created_at FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
+    WHERE u.tenant_id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND pa.deactivated_at IS NULL`, [t]);
+  const others = owners.filter((o) => o.created_at < began && !said.some((e) => e.actor === o.id || e.detail_json.includes(JSON.stringify(o.id))));
+  if (others.some((o) => o.id === by)) return null;
+  const until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000, lang = await languageOf(sql, t);
+  if (others.length) return liftWords(lang, null);
+  return now.getTime() >= until ? null : liftWords(lang, timeOf(new Date(until).toISOString()));
+}
+
 /**
  * Undo one action, or dismiss one proposal, of this company. `proof` comes from the router's step-up check (a fresh
  * passkey assertion of this signed-in owner); without it nothing is undone.
@@ -512,6 +552,7 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const p = await sql.first<{ id: string; status: string; kind: string }>("SELECT id, status, kind FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, x]);
       return p ? { id: p.id, status: p.status, action: p.kind, target: t } : null;
     },
+    mayLift: (t, x, by, at) => mayLift(sql, t, x, by, at),
     async lift(t, x, by, at, proof) {
       // A payment's hold is lifted in the engine first (it then runs when its window ends, every check asked again).
       const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);

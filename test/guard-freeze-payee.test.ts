@@ -302,10 +302,10 @@ describe("a payee frozen in the engine always has a row an owner can undo", () =
 
 describe("what a person undid is not done again on the same evidence", () => {
   // (A first approval key and a first supplier no longer freeze anything in a company's first week: test/sentinel-signals.test.ts.)
-  it("an owner recovery, then a supplier asked for, freezes it; undone, it stays free until something new happens to it", async () => {
+  it("a changed supplier, then a payment to it, freezes it; undone, it stays free until something new happens to it", async () => {
     const A = await company("first-day");
-    await happened(A, "recovery.completed", {});
-    await happened(A, "payee.add_requested", { vendor: BERGTEX });
+    await happened(A, "payee.changed", { vendor: BERGTEX });
+    await happened(A, "proposal.created", { vendor: BERGTEX, proposal_id: "P-9002" });
     await pass(A);
     expect(frozenIn(A)).toBe(true);
     later(5);

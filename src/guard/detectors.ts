@@ -247,7 +247,7 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
     // The first approval key, then the first suppliers: how every company starts.
     const starting = c.kind === "approval_key.added" && changes.every((e) => has(SIGNALS.newPayee, e.kind)) && within([c, ...changes, ...pays], startedAt, FIRST_WEEK_MS);
     const s = calmly(pays.length ? sev.withPay : changes.length ? sev.withChange : sev.alone, starting);
-    const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
+    const subject: GuardFinding["subject"] = payees.length ? { ...subjectOf(payees.find((p) => !nameless(p)) ?? payees[0]!), ...(payees.some((p) => !nameless(p)) ? { payees: payees.filter((p) => !nameless(p)) } : {}), ...(pays.length ? { proposals: uniq(pays.map((x) => x.proposal)).slice(0, 20) } : {}) } : {};
     out.push(orUnfrozen(followed(finding(kind, tenant, c.id, s, [c, ...changes, ...pays], subject,
       `${c.kind}${changes.length ? `, then ${changes.length} payee change(s) (${payees.slice(0, 3).map(inWords).join(", ")})` : ""}${pays.length ? ` and ${payments(pays)} payment(s) to it` : ""} within a day: ${words}`), changes, pays), payees));
   }

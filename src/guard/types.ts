@@ -137,7 +137,7 @@ export interface GuardFinding {
    */
   alarm_at?: string;
   /** What it is about; each a plain token. */
-  subject: { credential?: string; agent?: string; payee?: string; reason?: string; proposals?: string[] };
+  subject: { credential?: string; agent?: string; payee?: string; /** Every payee it names, when there may be more than one (24 Dec). */ payees?: string[]; reason?: string; proposals?: string[] };
   count: number;
   /** The ids of the events behind it, all of this company. */
   evidence: string[];

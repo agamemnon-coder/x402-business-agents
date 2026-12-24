@@ -32,7 +32,7 @@ function targetsOf(f: GuardFinding, t: Target): string[] {
   switch (t) {
     case "proposal": return f.subject.proposals ?? [];
     case "agent": return f.subject.agent ? [f.subject.agent] : [];
-    case "payee": return f.subject.payee ? [f.subject.payee] : [];
+    case "payee": return f.subject.payees ?? (f.subject.payee ? [f.subject.payee] : []);
     case "tenant": return [f.tenant];
     case "finding": return [f.id];
   }
