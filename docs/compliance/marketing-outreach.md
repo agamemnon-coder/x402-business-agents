@@ -16,7 +16,7 @@
 
 | Owner | Version | Written | Review by | Sources |
 |---|---|---|---|---|
-| The maintainer (@agamemnon-coder) | 1.0 | 21 December 2026 | 21 March 2027, and before any automated or bulk sending | Telecommunicatiewet Art. 11.7; ACM, *Spam voorkomen in uw reclame* (modified 3 November 2026); GDPR Arts. 6, 14, 21; BW Arts. 6:194 to 6:196 |
+| The maintainer (@agamemnon-coder) | 1.1 | 21 December 2026, changed 24 December 2026 | 21 March 2027, and before any automated or bulk sending | Telecommunicatiewet Art. 11.7; ACM, *Spam voorkomen in uw reclame* (modified 3 November 2026); GDPR Arts. 6, 14, 21; BW Arts. 6:194 to 6:196 |
 
 > [!IMPORTANT]
 > **Test money / sandbox; not legal advice.** Purser's own reading for one person sending messages by hand to
@@ -29,8 +29,9 @@ Since 21 December 2026 the owner's Growth desk holds these rules as code ([docs/
 
 **Do**
 
-1. Write to a business at an address it **published for this kind of contact** (info@, sales@, partnerships@, the
-   contact address on its website or in its KvK listing), about something that fits its business.
+1. Send a first sales e-mail **only with consent, also to a B.V.**: they invited contact, or their own page asks for
+   offers. Then keep the page and **the words** with which it asks. A plain info@ address, or a KvK listing, without such
+   words is no consent: do not e-mail them. Write about something that fits their business.
 2. Treat an **eenmanszaak, vof or maatschap** and any **personal** address (jan@company.nl) as a natural person: send
    only where they invited contact, or start on LinkedIn with a connection request instead (see the exception below and
    Counsel: open).
@@ -64,8 +65,11 @@ Article 11.7 of the Telecommunicatiewet (Tw), as the version on wetten.overheid.
 - **The exception for businesses:** where the recipient is a legal person, or a natural person acting in the exercise
   of a profession or business, no prior consent is needed if the sender uses **electronic contact details the recipient
   intended and published for that purpose**, and uses them for the purpose the recipient attached to them
-  (Art. 11.7(2)(a)). A sales or contact address on a company's website is the typical case; a personal work address
-  found by searching is not.
+  (Art. 11.7(2)(a)). Since 24 December 2026 Purser reads this narrowly: only a page that **asks for offers** in so many
+  words shows that the address is meant for them, and the desk refuses a first e-mail without that page and those words.
+  A general contact address says nothing about offers. **Counsel: open:** whether that reading is right or stricter than
+  the law asks; the ACM's page says only to send to those who gave consent beforehand, and names no exception for
+  businesses.
 - **Existing customers** may receive e-mail about the sender's own similar products if they were offered an opt-out
   when their address was collected and in every message (Art. 11.7(3)).
 - **Every message** must show the sender's real identity and a valid address or number for stopping the messages
@@ -91,9 +95,13 @@ personal addresses as needing consent.
   were) customers ([ACM](https://www.acm.nl/nl/publicaties/acm-toezicht-gericht-op-beeindiging-ongewenste-telefoontjes)),
   and the government says the **Bel-me-niet Register** has been abolished because consent is now required
   ([Rijksoverheid](https://www.rijksoverheid.nl/documenten/vraag-en-antwoord/bescherming-van-consumenten/ongewenste-telefoontjes-van-bedrijven-en-goede-doelen)).
-- Calling a **business line** of a legal person is not subject to the consent rule; the person called may object, and
-  the objection must be honoured. Treat an eenmanszaak as a consumer for calls. **Counsel: open:** the exact rules for
-  calling business subscribers after the register's abolition.
+- An **eenmanszaak, vof or maatschap** is on the same side as a consumer: the ACM says that consumers and other natural
+  persons, "zoals eenmanszaak, vof en maatschap", may be called only with their consent (or, for charities, lotteries and
+  publishers, an earlier customer), and that the caller needs proof of it per person
+  ([ACM](https://www.acm.nl/nl/verkoop-aan-consumenten/reclame-en-verleiden/verkoop-telemarketing), read 24 December
+  2026). The desk refuses such a call until you write down when and how they agreed.
+- Calling a **business line** of a legal person is, on Purser's reading, not subject to that rule; the person called may
+  object, and the objection must be honoured. **Counsel: open:** the exact rules for calling business subscribers.
 - Automated calls without a person on the line always need consent (Art. 11.7(1)).
 
 ## Personal data in outreach
@@ -129,10 +137,12 @@ The claims the compliance pages never make (an audit, a licence, meeting a stand
 
 ## Sources
 
-Read on 21 December 2026.
+Read on 21 December 2026; the ACM's two pages on e-mail and calls again on 24 December 2026. On that day the law's own
+page (wetten.overheid.nl) could not be read, so the paragraph numbers of Art. 11.7 were not checked again.
 
 - Telecommunicatiewet, Art. 11.7: https://wetten.overheid.nl/BWBR0009950 (the text of paragraphs 1 to 4 as quoted above; check the consolidated version in force before relying on a paragraph number)
 - ACM, Spam voorkomen in uw reclame (modified 3 November 2026): https://www.acm.nl/nl/verkoop-aan-consumenten/reclame-en-verleiden/spam-voorkomen-uw-reclame
+- ACM, Verkoop via telemarketing: https://www.acm.nl/nl/verkoop-aan-consumenten/reclame-en-verleiden/verkoop-telemarketing
 - ACM, telemarketing to consumers from 1 July 2021: link above · Rijksoverheid, ongewenste telefoontjes (Bel-me-niet Register): link above
 - GDPR, Regulation (EU) 2016/679, Arts. 6(1)(f), 14, 21: https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng
 - Burgerlijk Wetboek Boek 6, Arts. 6:194 to 6:196: https://wetten.overheid.nl/BWBR0005289

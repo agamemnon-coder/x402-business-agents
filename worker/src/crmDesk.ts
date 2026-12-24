@@ -366,7 +366,7 @@ export class CrmDesk {
       }
       case "next": await this.save(company(a.id), { next: a.text ? { text: a.text, at: a.at } : null }); return after(a.id);
       case "person": {
-        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+        const c = company(a.id), w: PersonWords = { name: a.name, role: a.role, channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form, quote: a.quote };
         if (!w.name && !w.address) throw new Refused(400, "Give a name or an address.");
         if (a.person !== null && !c.people.some((p) => p.id === a.person)) throw new Refused(404, "That person is not on this record.");
         await this.refuseStopped(w.address ? [w.address] : [], null);

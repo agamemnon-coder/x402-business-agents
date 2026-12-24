@@ -44,7 +44,7 @@ function setup(o: Setup = {}) {
 type S = ReturnType<typeof setup>;
 const sealedRows = (db: Database.Database) => ["growth_leads", "growth_drafts", "growth_sent", "growth_blocked"].flatMap((table) => (db.prepare(`SELECT sealed FROM ${table}`).all() as { sealed: string }[]).map((r) => ({ table, sealed: r.sealed })));
 const check = (s: S, over: Record<string, unknown> = {}) => s.post({ action: "check", company: "Molenaar Techniek", website: SITE, lang: "en", ...over });
-const CONTACT = { action: "contact", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", lang: "en" };
+const CONTACT = { action: "contact", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", quote: "Suppliers can send their proposal to this address.", lang: "en" };
 /** A lead checked, with its contact and its first draft. */
 async function drafted(o: Setup = {}): Promise<{ s: S; id: string; lead: LeadView }> {
   const s = setup(o), id = (await check(s)).j.lead!;
@@ -165,6 +165,8 @@ describe("Writer", () => {
   it.each([
     ["a person's address", { address: `jan@${SITE}` }, "Do 2"],
     ["an eenmanszaak", { legal_form: "person" }, "Do 2"],
+    ["a plain info@ address without the words that ask for offers", { quote: undefined }, "Do 1"],
+    ["an empty quote", { quote: "" }, "Do 1"],
     ["an address without its page", { found_where: "" }, "Do 5"],
   ])("refuses %s without an invitation before any agent is asked", async (_what, over, rule) => {
     const s = setup(), id = (await check(s)).j.lead!;

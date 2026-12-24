@@ -20,7 +20,7 @@ async function written(s: S): Promise<string> {
   const g = (body: unknown) => s.send(GROWTH_PATH, body) as unknown as Promise<{ status: number; j: { error?: string; lead?: string; state: { leads: { id: string; draft: { rev: number } | null }[] } } }>;
   const id = (await g({ action: "check", company: "Molenaar Techniek", website: SITE, lang: "en" })).j.lead!;
   await g({ action: "decide", id, fit: "fit" });
-  await g({ action: "contact", id, lang: "en", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company" });
+  await g({ action: "contact", id, lang: "en", channel: "email", address: `info@${SITE}`, found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", quote: "Suppliers can send their proposal to this address." });
   const w = await g({ action: "write", id });
   expect(w.status, w.j.error).toBe(200);
   expect((await g({ action: "sent", id, rev: w.j.state.leads[0]!.draft!.rev })).status).toBe(200);
@@ -494,9 +494,19 @@ describe("one person's rights, and the end of what is held", () => {
     for (const days of new Set(Object.values(KEEP))) expect(part).toContain(`${days} days`);
   });
 
+  it("a person to call: a sole trader without consent is refused, in the owner's language; with it, or a company, not", async () => {
+    const s = setup(), c = await add(s);
+    const caller = async (over: Record<string, unknown>) => (await s.crm({ action: "person", id: c.id, person: null, name: "Bel Tester", role: "", channel: "phone", address: "+31 20 000 0000", found: "website", found_where: `https://${SITE}`, legal_form: "person", ...over })).j.record!.people.at(-1)!;
+    expect(await caller({})).toMatchObject({ channel: "phone", may_write: { ok: false, why: { en: expect.stringContaining("only with their consent"), nl: expect.stringContaining("Bel ze alleen met hun toestemming") } } });
+    expect((await caller({ address: "+31 20 000 0001", found: "invited", found_where: "asked on 20 December" })).may_write.ok).toBe(true);
+    expect((await caller({ address: "+31 20 000 0002", legal_form: "company" })).may_write.ok).toBe(true);
+  });
+
   it("says each refusal to write in Dutch too", () => {
-    const base: Contact = { channel: "email", address: "info@a.example", found: "website", found_where: "https://a.example", legal_form: "company" };
-    const all = [null, { ...base, address: "x" }, { ...base, address: "jan@a.example" }, { ...base, legal_form: "unknown" as const }, { ...base, legal_form: "person" as const }, { ...base, channel: "linkedin" as const, legal_form: "person" as const }, { ...base, found: "linkedin" as const }, { ...base, found_where: "" }, { ...base, found: "invited" as const, found_where: "" }].flatMap((c) => contactRefusals(c, "a.example"));
+    const base: Contact = { channel: "email", address: "info@a.example", found: "website", found_where: "https://a.example", legal_form: "company", quote: "Stuur uw voorstel naar info@" }, call = { ...base, channel: "phone" as const, address: "+31 20 000 0000" };
+    const all = [null, { ...base, address: "x" }, { ...base, address: "jan@a.example" }, { ...base, legal_form: "unknown" as const }, { ...base, legal_form: "person" as const }, { ...base, channel: "linkedin" as const, legal_form: "person" as const }, { ...base, found: "linkedin" as const }, { ...base, found_where: "" }, { ...base, found: "invited" as const, found_where: "" }, { ...base, quote: "" }, { ...base, quote: "Vraag een offerte aan" }, { ...base, found: "kvk" as const }, { ...call, address: "x" }, { ...call, legal_form: "person" as const }].flatMap((c) => contactRefusals(c, "a.example"));
+    expect(all.length).toBeGreaterThan(12);
+    expect(inDutch(contactRefusals({ ...base, quote: "" }, "a.example")[0]!.why)).toContain("toestemming nodig, ook aan een bv");
     for (const r of all) expect([r.why, inDutch(r.why)]).toEqual([r.why, expect.any(String)]);
   });
 });

@@ -2,8 +2,10 @@
 // here. A draft that breaks a rule is refused with the rule's number in that page's list and a sentence for the owner;
 // the desk then offers neither Copy nor "I sent this" (worker/src/growthDesk.ts). Three parts:
 //
-//   contactRefusals   may Purser write to this contact at all: an address published for contact, an eenmanszaak or a
-//                     personal address only where they invited contact, never a guessed address (Do 1 and 2, Don't 1);
+//   contactRefusals   may Purser write to or call this contact at all: a first e-mail only with consent, also to a B.V. (the
+//                     page and the quoted words with which it asks for offers, or that they invited contact), an
+//                     eenmanszaak or a personal address only where they invited contact, no call to an eenmanszaak
+//                     without consent, never a guessed address (Do 1 and 2, Don't 1 and 6);
 //   timeRefusals      never after a stop, at most two follow-ups, a week apart (Do 4, Don't 4);
 //   textRefusals      who writes (Purser, the name, the KvK number), where the address was found, the way to stop, the
 //                     privacy page, test money, no claim or figure without a committed record (Do 3 to 7, Don't 3 and 7).
@@ -15,7 +17,7 @@ import { CLAIMS, SANDBOX_LINE, NO_CUSTOMERS_LINE, type Lang } from "./claims.js"
 import { sentences } from "./pageText.js";
 
 export type { Lang } from "./claims.js";
-export type Channel = "email" | "linkedin";
+export type Channel = "email" | "linkedin" | "phone";
 /** Where the owner found the contact: on the company's website, in its KvK listing, on LinkedIn, or they asked for it. */
 export type Found = "website" | "kvk" | "linkedin" | "invited";
 /** "company": a legal person (bv, nv, GmbH, Ltd…); "person": an eenmanszaak, vof or maatschap; "unknown": not looked up. */
@@ -23,12 +25,14 @@ export type LegalForm = "company" | "person" | "unknown";
 export type DraftKind = "first" | "followup1" | "followup2";
 export interface Contact {
   channel: Channel;
-  /** The e-mail address, or on LinkedIn whom (a role or a profile). */
+  /** The e-mail address or phone number, or on LinkedIn whom (a role or a profile). */
   address: string;
   found: Found;
   /** The page it stands on ("website"), or when and how they invited contact ("invited"). */
   found_where: string;
   legal_form: LegalForm;
+  /** The words on that page with which the company asks for offers, copied by the owner; a first e-mail needs them. */
+  quote?: string | undefined;
 }
 /** Who sends: always Purser, a person's name and the KvK number (Do 3). */
 export interface Sender { name: string; kvk: string }
@@ -57,6 +61,23 @@ export function isGeneralMailbox(address: string): boolean {
 }
 const sameSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
+// Whether quoted words ask others to send an offer. Code reads words, not meaning, so it lets through only a sentence that
+// names an offer and asks for it to be sent, and refuses one that says no or that is a customer's own request for a price.
+const OFFER = /\b(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?|acquisitie)\b/i;
+const SEND_US = /\b(?:send|submit|e-?mail|address|welcome|stuur|sturen|zend|zenden|mail|mailen|richt|welkom|indienen)\b/i;
+const SAYS_NO = /\b(?:no|not|never|without|don['\u2019]?t|geen|niet|nooit|zonder|liever)\b/i;
+const OWN_OFFER = /\b(?:request|get|ask (?:us )?for|vraag|vragen|aanvragen|ontvang)\b|\b(?:for|voor) (?:a|an|een|your|uw|je)\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b/i;
+const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => OFFER.test(s) && SEND_US.test(s)) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
+const PHONE = /^\+?[\d\s().-]{6,30}$/;
+
+/** Why Purser may not e-mail a company first, by the consent it needs (the company's own words); null when it may. */
+function consentRefusal(c: Contact): Refusal | null {
+  if (c.found === "kvk") return { rule: "Do 1", why: "The trade register does not say that they ask for offers. Give the page on their own site that does, with its words." };
+  const quote = (c.quote ?? "").replace(/[\u200b-\u200f\u2060\ufeff]/g, "").trim();
+  if (!quote) return { rule: "Do 1", why: "A first sales e-mail needs consent, also to a B.V.: copy the words with which their page asks for offers. An address alone, info@ too, is not consent." };
+  return asksForOffers(quote) ? null : { rule: "Do 1", why: "Those words do not ask for offers to be sent to them. Copy the sentence that does, or do not e-mail them." };
+}
+
 /** Why Purser may not write to this contact, each with its rule; empty when it may. `site`: the company's own host. */
 export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   if (!c) return [{ rule: "Do 1", why: "Add where to write first: the address, and where you found it." }];
@@ -64,21 +85,25 @@ export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   const invited = c.found === "invited";
   if (invited && c.found_where.trim().length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
   if (c.channel === "email" && !EMAIL.test(c.address.trim().toLowerCase())) return [...out, { rule: "Do 1", why: "That is not an e-mail address." }];
+  if (c.channel === "phone" && !PHONE.test(c.address.trim())) return [...out, { rule: "Do 1", why: "That is not a phone number." }];
   if (invited) return out;
   if (c.legal_form === "unknown") out.push({ rule: "Do 2", why: "Look up the legal form in the KvK register first: an eenmanszaak, vof or maatschap counts as a person." });
+  if (c.channel === "phone") return c.legal_form === "person" ? [...out, { rule: "Don't 6", why: "An eenmanszaak, vof or maatschap counts as a person: call them only with their consent. Write down when and how they gave it." }] : out;
   if (c.legal_form === "person") {
     out.push({ rule: "Do 2", why: c.channel === "email"
       ? "An eenmanszaak, vof or maatschap counts as a person: write only where they invited contact, or send a LinkedIn connection request by hand instead."
       : "An eenmanszaak, vof or maatschap counts as a person: send a connection request by hand, without a message. Once they accept or ask, choose \"They invited contact\"." });
   }
   if (c.channel === "email") {
-    if (!isGeneralMailbox(c.address.trim())) out.push({ rule: "Do 2", why: "That looks like a person's own address. Use the address the company published for contact (info@, sales@), or write only where they invited contact." });
+    if (!isGeneralMailbox(c.address.trim())) out.push({ rule: "Do 2", why: "That looks like a person's own address. Use the address the company published for offers, or write only where they invited contact." });
     if (c.found === "linkedin") out.push({ rule: "Do 1", why: "An address from LinkedIn is not one the company published for contact." });
     if (c.found === "website") {
       let host = "";
       try { host = new URL(c.found_where).hostname.toLowerCase().replace(/^www\./, ""); } catch { /* not an address: refused below */ }
       if (!host || !sameSite(host, site)) out.push({ rule: "Do 5", why: `Give the page on ${site} where the address stands. Never guess an address.` });
     }
+    const consent = c.found === "linkedin" ? null : consentRefusal(c);
+    if (consent) out.push(consent);
   }
   return out;
 }
