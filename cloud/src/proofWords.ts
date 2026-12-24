@@ -83,8 +83,7 @@ export const HOW_TO_CHECK: Page = {
    Its row_hash is the SHA-256, in small hex letters, of prev_hash followed directly by this text, without spaces, each value
    as JSON:
    ${CHAIN}
-   The last row here has row_hash
-   ${f.head}
+   ${f.rows ? `The last row here has row_hash\n   ${f.head}` : "Nothing was written in this period, so audit/ is empty and there is no row to go through."}
    The whole log had ${f.log_rows} rows when this file was made, the last with row_hash
    ${f.log_head}
    What came before the period is not in here: only that one hash stands for it. Purser checked the whole log, from its first
@@ -115,8 +114,7 @@ ${f.key_id ? `
    De row_hash is de SHA-256, in kleine hexletters, van prev_hash met direct daarachter deze tekst, zonder spaties, elke waarde
    als JSON:
    ${CHAIN}
-   De laatste regel hier heeft row_hash
-   ${f.head}
+   ${f.rows ? `De laatste regel hier heeft row_hash\n   ${f.head}` : "In deze periode werd niets geschreven. Daarom is audit/ leeg en is er geen regel om na te lopen."}
    Het hele logboek had ${f.log_rows} regels toen dit bestand werd gemaakt, de laatste met row_hash
    ${f.log_head}
    Wat voor de periode kwam, staat hier niet in: alleen die ene hash staat ervoor. Purser controleerde het hele logboek, vanaf
