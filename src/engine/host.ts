@@ -109,7 +109,7 @@ import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
-import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
+import { BATCH_KIND, batchLinesOf, openBatchOf } from "../policy/batchLines.js";
 import { frozenPayee, frozenPayees, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
@@ -314,6 +314,8 @@ export interface ProposalView {
   cosigned_by?: string[];
   /** The signed batch this payment is a line of: it runs, is held and is let go with it. */
   batch?: string;
+  /** The batch this waiting payment is a line of (src/policy/batchLines.ts openBatchOf): the CFO signs that batch, never this line alone. It only tells. */
+  in_batch?: string;
   /** Signed, and refused by a check before it began: which one (src/policy/blocked.ts). Nothing was paid on it. */
   blocked?: { check: string };
   /** While it waits for a signature: signed now, it goes out at once, a practice payment on the made-up bank (src/policy/practiceNow.ts). */
@@ -1369,6 +1371,7 @@ export class EngineHost {
     return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), ...(reads.some((r) => readIsAi(r)) ? { read_by_ai: true as const } : {}), ...said, ...(JSON.stringify(saidOther) === JSON.stringify(said) ? {} : { other_language: { lang: other, ...saidOther } }), ...(held.length ? { copy_held: true as const } : {}), ...(debit.length ? { supplier_collects: true as const } : {}), ...(cosigned.length ? { cosigned_by: cosigned } : {}), ...(signed ? { signed_note: signed } : {}), ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
       payees: payeeNamesOf(this.deps.db, shownTerms), ...(p.kind !== "policy_change" && frozenPayee(this.deps.db, shownTerms) ? { payee_frozen: true as const } : {}),
       ...(p.status === "PENDING_APPROVAL" && practiceNowIfSigned(this.deps.db, p.proposal_id, this.now()) ? { practice_now: true as const } : {}),
+      ...((b) => b ? { in_batch: b } : {})(p.status === "PENDING_APPROVAL" ? openBatchOf(this.deps.db, p.proposal_id) : null),
       ...(p.status === "APPROVED" ? this.stoodStill(p.proposal_id) : {}), ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}), ...((again) => again ? { again } : {})(this.againOf(p.proposal_id)) };
   }
 

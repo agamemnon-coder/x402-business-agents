@@ -221,6 +221,40 @@ describe.each(["en", "nl"] as const)("Home, the work first (%s)", (lang) => {
   });
 });
 
+describe.each(["en", "nl"] as const)("several bills, signed from Home (%s)", (lang) => {
+  const T = TODAY_WORDS[lang], all = (n: number) => T.all_b.replace("{n}", String(n));
+  type Home = { top(m: object, xs: object[], waiting: object[]): FakeElement[] };
+  const EXPOSE = "top:(m,xs,w)=>{setBatches(w);const o=todayTop(m,xs,null,{now:Date.now()});view().replaceChildren(...o);return o}";
+  const names = (p: { view: FakeElement }) => p.view.descendants().filter((e) => e.tagName.toLowerCase() === "button").map((e) => textOf(e).trim());
+
+  it("ready bills: one press files one batch and shows its card, and no signature is asked for yet", async () => {
+    const sent: string[] = [], r = filed(3);
+    const p = portal<Home>(EXPOSE, lang, (m, path) => { if (m !== "GET") sent.push(`${m} ${path}`); return path === "/v1/engine/batch" ? { status: 201, json: r } : undefined; });
+    p.top(ME, r.planned.map((x) => bill(x.id)), []);
+    await press(p, all(3)); await settle();
+    expect(sent).toEqual(["POST /v1/engine/batch"]);
+    for (const n of [0, 1, 2]) expect(textOf(p.view)).toContain(`Payee ${n}`);
+    expect(names(p)).toContain(M[lang]["cs.sel.sign"]); expect(names(p)).not.toContain(all(3));
+  });
+  it("bills in a batch that waits: that same batch opens and nothing is filed", async () => {
+    const sent: string[] = [], r = filed(3), wait = r.planned.map((x) => bill(x.id, { status: "waiting_cfo", proposal: { id: x.proposal_id, status: "PENDING_APPROVAL", in_batch: r.proposal.id } }));
+    const p = portal<Home>(EXPOSE, lang, (m, path) => { if (m !== "GET") sent.push(path); return path === `/v1/engine/proposals/${r.proposal.id}` ? ok({ proposal: r.proposal }) : path === "/v1/engine/invoices" ? ok({ items: wait }) : undefined; });
+    p.top(ME, wait, wait);
+    await press(p, all(3)); await settle();
+    expect(sent).toEqual([]); expect(textOf(p.view)).toContain("Payee 2"); expect(names(p)).toContain(M[lang]["cs.sel.sign"]);
+  });
+  it("not offered for bills sent one by one, for one bill, or to who may not sign or file", () => {
+    const three = ["A", "B", "C"].map((x) => bill(x)), sent = three.map((x) => ({ ...x, status: "waiting_cfo" })), p = portal<Home>(EXPOSE, lang);
+    for (const [m, xs] of [[ME, sent], [ME, three.slice(0, 1)], [{ ...ME, scopes: ["read", "admin"] }, three], [{ ...ME, scopes: ["read", "approve"] }, three]] as const) {
+      p.top(m, [...xs], [...xs]); expect(names(p).filter((n) => /^(Sign|Teken) /.test(n))).toEqual([]);
+    }
+  });
+  it("more than twenty: the button names the number that goes in one batch, never all", () => {
+    const p = portal<Home>(EXPOSE, lang); p.top(ME, Array.from({ length: 23 }, (_, n) => bill(`B${n}`)), []);
+    expect(names(p)).toContain(T.most_b.replace("{n}", "20")); expect(names(p)).not.toContain(all(23));
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];

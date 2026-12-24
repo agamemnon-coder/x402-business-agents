@@ -178,6 +178,10 @@ async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned
       show(st||{},held?[]:[said,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
     catch(e){if(!(e instanceof Expired)){sign.disabled=false;if(e&&e.first){addKey();return}panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
   show(null);return panel}
+/** A batch that waits for its signature, opened again (Home, the page of a bill in it): the engine's own batch and the bills it says are in it. */
+async function openBatch(id,moved){const [q,ev]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(id)),api('/v1/engine/invoices')]);
+  const items=ev.items||[],planned=items.filter((i)=>i.proposal&&i.proposal.in_batch===id).map((i)=>({id:i.id,proposal_id:i.proposal.id}));
+  return batchPanel({proposal:q.proposal,planned,not_planned:[]},planned.map((x)=>x.id),new Map(items.map((i)=>[i.id,i])),moved)}
 // On Invoices: Sign all that are ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   // Hidden until Airwallex says it is on for this company: a card about a bank that is off only raises questions.

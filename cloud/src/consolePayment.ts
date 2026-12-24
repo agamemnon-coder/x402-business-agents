@@ -92,10 +92,13 @@ function askWhy(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why
 // Which ready invoices the company's limit covers, so nobody has to sign them: from the engine's own view of each bill,
 // never worked out from an amount here. Without that answer a bill is said to be ready to sign.
 let IN_LIMIT=new Set();
+// Which open batch a waiting bill is in, as the engine says (its proposal's in_batch): invoice id to batch id.
+let IN_BATCH=new Map();
+const setBatches=(xs)=>{IN_BATCH=new Map((xs||[]).filter((x)=>x.status==='waiting_cfo'&&x.proposal&&x.proposal.in_batch).map((x)=>[x.id,x.proposal.in_batch]))};
 const inLimit=(i)=>IN_LIMIT.has(i.id);
 const setLimit=(xs,eng)=>{IN_LIMIT=new Set((xs||[]).filter((x)=>x.status==='ready'&&x.payable&&askWhy(x,eng&&eng.practice_limit).alone).map((x)=>x.id))};
-async function readLimit(items){if(!CFG.engine||!S||S.guest||!items.some((i)=>i.status==='ready'))return setLimit([]);
-  const [ev,eng]=await Promise.all([api('/v1/engine/invoices',{bg:true}).catch((e)=>{if(e instanceof Expired)throw e;return null}),engineStatus()]);setLimit(ev&&ev.items,eng)}
+async function readLimit(items){if(!CFG.engine||!S||S.guest||!items.some((i)=>i.status==='ready'||i.status==='waiting_cfo')){setBatches([]);return setLimit([])}
+  const [ev,eng]=await Promise.all([api('/v1/engine/invoices',{bg:true}).catch((e)=>{if(e instanceof Expired)throw e;return null}),engineStatus()]);setBatches(ev&&ev.items);setLimit(ev&&ev.items,eng)}
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. */
 function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status),open=s==='waiting_cfo'&&!twin,ag=open&&p?ppAgain(p.again):'',way=open?wayOf(p,eng):null;
   // What no second try gets past, or nobody knows yet, goes before why it stands still.

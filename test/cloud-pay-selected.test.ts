@@ -45,6 +45,13 @@ describe("pay selected (POST /v1/engine/batch from the Invoices list)", () => {
     const planned = r.json.planned as { id: string; proposal_id: string }[];
     expect(planned.map((x) => x.id)).toEqual([big, small]);
     expect(r.json.not_planned).toEqual([{ id: "AP-9999", reason: "no payables invoice AP-9999" }]);
+    // Each waiting line says which batch it is in, in the list the page reads and on its own; alone it takes no signature.
+    const inBatch = async () => ((await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items as { id: string; proposal: { in_batch?: string } | null }[]).filter((i) => i.proposal?.in_batch).map((i) => [i.id, i.proposal!.in_batch]);
+    expect((await inBatch()).sort()).toEqual([[big, batch.id], [small, batch.id]].sort());
+    expect(batch).not.toHaveProperty("in_batch");
+    const line = await proposal(planned[0]!.proposal_id);
+    const alone = await c.req("POST", `/v1/engine/proposals/${line.id}/approve`, { key: A.session, body: { terms_sha256: line.terms_sha256, credential: phone.sign({ challenge: line.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } });
+    expect(alone.json.status).not.toBe("approved"); expect(await invoiceStatus(big)).not.toBe("paid");
     // Nothing is paid yet, the invoice below the limit included: the batch waits for the signature as a whole.
     for (const x of planned) expect((await proposal(x.proposal_id)).status).not.toMatch(/EXECUT|PAID/);
     expect(await invoiceStatus(big)).not.toBe("paid");
@@ -65,6 +72,7 @@ describe("pay selected (POST /v1/engine/batch from the Invoices list)", () => {
     expect((await proposal(batch.id)).status).not.toBe("PENDING_APPROVAL");
     // What the page then counts as paid is each invoice's own status, read back (cloud/src/awxActUi.ts batchStates).
     for (const id of [big, small]) expect(await invoiceStatus(id)).toBe("paid");
+    expect(await inBatch()).toEqual([]);
   });
 
   it("is refused to anyone who may not file payments, past 20 invoices, and with nothing that can be planned", async () => {
