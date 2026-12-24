@@ -114,7 +114,7 @@ Fourteen questions for a qualified Dutch lawyer, in the order they block somethi
 | C10 | The CRA **class** of the Purser Key (Annex III or IV) and of Purser OS (an operating system with a hypervisor); and whether Purser Cloud is a product's remote data processing | The conformity route | [cra.md](cra.md#the-products) |
 | C11 | Would offering time stamps, seals or approval notarisation to others be a **trust service**, bringing Purser into NIS2 whatever its size? | Any notary or timestamp offer | [nis2.md](nis2.md#why-purser-is-out-of-scope-today) |
 | C12 | For DORA customers: how to answer whether Purser supports a **critical or important function**, and what that commits Purser to | The first financial-entity contract | [dora.md](dora.md) |
-| C13 | **Outreach:** do personal work addresses at a BV, or an eenmanszaak's published address, fall within the Art. 11.7(2)(a) exception; is a LinkedIn message an electronic message under Art. 11.7; the rules for calling business lines | Scaling outreach | [marketing-outreach.md](marketing-outreach.md) |
+| C13 | **Outreach:** do personal work addresses at a BV, or an eenmanszaak's published address, fall within the Art. 11.7(3)(a) exception; is a LinkedIn message an electronic message under Art. 11.7; the rules for calling business lines | Scaling outreach | [marketing-outreach.md](marketing-outreach.md) |
 | C14 | **Liability:** the limitation of liability in the pilot and service terms that a court would uphold against a business customer, and whether it should wait for the BV | The first pilot agreement | [templates/pilot-agreement.md](templates/pilot-agreement.md), [templates/terms-of-service.md](templates/terms-of-service.md) |
 
 ## eIDAS, e-invoicing and retention
