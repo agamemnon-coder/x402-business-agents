@@ -15,7 +15,7 @@ import { TOUR_START_HREF, TOUR_STOPS } from "../../src/redesign/tour.js";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
-export const HOME_SECTIONS = ["how", "cent", "signatures", "note", "security", "countries", "agents", "built", "connects", "data", "faq", "who"];
+export const HOME_SECTIONS = ["how", "cent", "note", "security", "countries", "agents", "connects", "faq"];
 
 export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
   const fail = (what: string) => o.fail(`${o.name}: ${what}`);

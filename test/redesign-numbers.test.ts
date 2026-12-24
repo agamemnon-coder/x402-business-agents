@@ -343,7 +343,8 @@ describe("the redesigned public pages", () => {
     // 21 Nov (Max: "Make it clean, tighter"): the hero's proof line went; no "Built on" row or chip in Home's main (the
     // header's badge says it), and the integrations band says "Works with", with a link to every connection's label.
     // 21 Dec 2026 (the second design): one quiet row, "Built on names you know", Airwallex, Alta, Visa and Claude in text.
-    expect(homePage()).toContain("Built on names you know.");
+    // 24 Dec 2026 (the owner: "blocky"): those names are quiet rows at the head of "It connects to what you already have."
+    expect(homePage()).toContain('<ul class="rail" id="built">');
     // Since the jury check of 12 Nov Home has a Visa Intelligent Commerce proof card (vic-3, to /visa) and the logos; still no TAP and no award wording.
     expect(homePage().replace(/<header class="top">[\s\S]*?<\/header>/, "").replace(/<details class="att-all"[\s\S]*?<\/details>/, "")).not.toMatch(/Visa TAP|\bTAP\b/); // 21 Dec 2026: the red team's list names its TAP attacks
     // Proof has no footer link to /visa since 12 Nov either: Visa TAP is on /visa only, in its closed fold.

@@ -469,7 +469,7 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // nobody (src/redesign/homeDemo.ts); the globe and the note load their own files.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
-const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PAPER_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+const homeCsp = (html: string) => { const csp = cspFor(html).replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}' '${PAPER_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();
