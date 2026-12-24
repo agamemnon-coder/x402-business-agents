@@ -33,7 +33,7 @@ import { z } from "zod";
 import { bookingsOf } from "./consoleData.js";
 import { amountCents, fraudFigures, GOT_PAST, heldByChecks, holdingFindings, loadInvoices, parseJson, STOP_CODES, type Invoice } from "./pilotFigures.js";
 import { localDay } from "./localDay.js";
-import { LET_GO, PAGE, PAYMENT_EVENTS, paymentLogOf, readLog, type LogRow } from "./paymentLog.js";
+import { PAGE, PAYMENT_EVENTS, paymentLogOf, readLog, type LogRow } from "./paymentLog.js";
 import { ON_ITS_WAY, paymentStands, type Stand } from "./portalHome.js";
 import { readTold, type TimeTold } from "./savings.js";
 import type { Sql } from "./store.js";
@@ -64,6 +64,8 @@ export interface KeepRow {
   /** A person turned it down, by the log. */
   turned_down: boolean;
   /** Purser's checks held it, now or before. */ held: boolean;
+  /** They hold it now. */ held_now: boolean;
+  /** When its record, or its copy's, last changed. */ changed_at: string | null;
   /** Its payment was within the limit to pay alone. */ alone: boolean;
   /** A payment of it asked for a person's signature, whatever the answer. */ signature: boolean;
   /** It went in a file for the company's own bank: no test account was paid. */ own_bank: boolean;
@@ -116,7 +118,7 @@ const GRAVE: readonly string[] = ["bank_details_changed", "possible_fraud", "dup
 const gravest = (codes: readonly string[]): string | null => GRAVE.find((c) => codes.includes(c)) ?? codes.find(Boolean) ?? null;
 const four = (s: string | null | undefined) => /\.\.\.\s?([A-Z0-9]{4})\b/.exec(s ?? "")?.[1] ?? null;
 
-const READ = [...PAYMENT_EVENTS, "ap.corrected", "proposal.created"] as const;
+export const KEEP_EVENTS = [...PAYMENT_EVENTS, "ap.corrected", "proposal.created"] as const;
 /** The codes a person answered by letting go: those the row names, or the only ones that act is about. */
 const DOUBLE = ["duplicate", "possible_duplicate"];
 function answeredBy(a: LogRow): string[] {
@@ -147,13 +149,10 @@ const HOLDS: ReadonlySet<string> = new Set(["block", "review", "wait"]);
 /** On its way to be paid, or paid: what its practice copy has to be for the copy to speak for it. */
 const MOVING: readonly string[] = ["paid", "waiting_cfo", "bank_file"];
 
-export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<KeepFacts> {
-  const { invoices: all, partial } = await loadInvoices(db, sql);
+/** What became of each of these invoices, oldest first: the papers' own rule, and the monthly report's (./monthlyDigest.ts). `all`: every invoice read, for the copies made of them; `audit`: the log (KEEP_EVENTS). */
+export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: readonly Invoice[], audit: readonly LogRow[]): Promise<KeepRow[]> {
   const bodies = new Map(all.map((i) => [i.row.id, Body.safeParse(parseJson(i.row.body_json)).data ?? null]));
-  const isCredit = (i: Invoice) => bodies.get(i.row.id)?.doc_kind === "credit_note", bills = all.filter((i) => !isCredit(i));
-  const own = bills.filter((i) => i.group === "yours"), basis = own.length ? "yours" : "practice", invoices = own.length ? own : bills;
-  const audit = await readLog(db, READ);
-  const log = paymentLogOf(audit), { each, last: of, moves, bouncedOf, byPerson } = log;
+  const log = paymentLogOf(audit), { last: of, moves, bouncedOf, byPerson } = log;
   /** An invoice's practice copies, and what they were made of. */
   const byId = new Map(all.map((i) => [i.row.id, i])), copies = new Map<string, Invoice[]>();
   for (const a of audit) if (a.event === "ap.practice_copy" && a.subject) { const x = log.copyOf(a.subject), c = byId.get(a.subject); if (x && c) copies.set(x, [...(copies.get(x) ?? []), c]); }
@@ -163,7 +162,7 @@ export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<Keep
   /** What a person let go on it, in order, as far as it stands. */
   const letGoes = (ids: readonly string[]) => ids.flatMap(log.letGoes).sort((x, y) => x.seq - y.seq);
 
-  const rows = invoices.map((i): KeepRow => {
+  return invoices.map((i): KeepRow => {
     const made = copies.get(i.row.id) ?? [], copy = i.status === "paid" ? null : made.find((x) => x.status === "paid") ?? made.find((x) => MOVING.includes(x.status)) ?? made.find((x) => bouncedOf(x)) ?? null;
     const seen = copy ?? withoutRule(i), id = seen.row.id, p = seen.body?.proposal_id ?? null, b = bodies.get(i.row.id), at = bodies.get(id), ids = copy ? [i.row.id, id] : [i.row.id];
     const real = i.findings.some((f) => f.code === REAL), limitRow = of("proposal.within_limit", p), paid = seen.status === "paid", bank = at?.own_bank?.state;
@@ -185,33 +184,39 @@ export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<Keep
       id: i.row.id, supplier: i.row.vendor, invoice_no: i.row.invoice_no, currency: i.row.currency, cents, received_at: i.row.received_at, due_date: b?.due_date ?? null, issue_date: b?.issue_date?.slice(0, 10) ?? null,
       paid_at: PAID.has(how) || how === "failed" ? at?.paid_at ?? null : null, how, code: how === "failed" ? null : code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
       copy_of: twin ? { invoice_no: twin.row.invoice_no, paid_at: twin.status === "paid" ? bodies.get(twin.row.id)?.paid_at ?? null : null } : null,
-      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held: holds || goes.length > 0 || (paid && heldByChecks(seen)),
+      let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || (paid && heldByChecks(seen)),
       alone: Boolean(limitRow), signature: approved || [p, ...asked].some((x) => x && of("proposal.created", x) && !of("proposal.within_limit", x)), own_bank: bank !== undefined && bank !== null, stand: bank === "check" ? "bank_check" : stand, bounced,
       copy: copy ? { id: copy.row.id, invoice_no: copy.row.invoice_no } : null, proposal: p, asked_at: of("proposal.created", p)?.ts ?? null,
       decided: said ? { by: said.method === "policy" ? "code" : "person", name: said.by, method: said.method, at: said.at, limit: said.method === "policy" && limitRow ? Limit.safeParse(parseJson(limitRow.payload_json)).data?.limit ?? null : null } : null,
       terms_sha256: said?.terms_sha256 ?? null,
     };
   }).sort((a, b) => (a.received_at < b.received_at ? -1 : a.received_at > b.received_at ? 1 : a.id < b.id ? -1 : 1));
+}
+/** The company's own invoices, and the practice ones; a copy of an invoice that is read too is neither: it speaks for that one. No credit notes. */
+export function apart(all: readonly Invoice[]): { own: Invoice[]; practice: Invoice[] } {
+  const bills = all.filter((i) => !i.credit), ids = new Set(bills.map((i) => i.row.id));
+  return { own: bills.filter((i) => i.group === "yours"), practice: bills.filter((i) => i.group === "practice" && !(i.copy_of && ids.has(i.copy_of))) };
+}
+
+export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<KeepFacts> {
+  const audit = await readLog(db, KEEP_EVENTS), { invoices: all, partial } = await loadInvoices(db, sql, { audit }), { own, practice } = apart(all);
+  const basis = own.length ? "yours" : "practice", invoices = own.length ? own : practice, known = new Set(invoices.map((i) => i.row.id));
+  const rows = await keepRows(db, all, invoices, audit);
 
   const window = await sql.first<{ started_at: string; ends_at: string }>("SELECT started_at, ends_at FROM pilot_window WHERE tenant_id = ?", [db.tenantId]).catch(() => null);
   const iso = now.toISOString(), starts = [window?.started_at, rows[0]?.received_at].filter((x) => x !== undefined).sort();
   const fraud = await fraudFigures(sql, db.tenantId, all, null), paidRows = rows.filter((r) => PAID.has(r.how));
-  /** Where each planted case ended, by the log: one that was sent and came back got past the checks, whatever holds it now. */
-  const cases = fraud.cases.map((x) => {
-    const i = x.invoice_id ? byId.get(x.invoice_id) : undefined, back = i ? bouncedOf(i) : null, through = back !== null || GOT_PAST.has(x.outcome);
-    const let_go = through && i !== undefined && LET_GO.some((e) => each(e, i.row.id).length > 0);
-    return { scenario: x.scenario, missed: through && !let_go, let_go, paid: x.outcome === "paid" || back?.kind === "returned", person: x.outcome === "rejected", unknown: x.outcome === "not_in_records", idle: x.outcome === "no_original" };
-  }), missed = cases.filter((x) => x.missed);
+  const missed = fraud.cases.filter((x) => GOT_PAST.has(x.outcome)), of = fraud.outcomes;
   return {
     company: (await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [db.tenantId]))?.name ?? "", as_of: iso,
     period: { from: starts[0] ?? iso, to: window && window.ends_at < iso ? window.ends_at : iso }, pilot_ends: window?.ends_at ?? null,
-    basis, practice: basis === "yours" ? bills.length - own.length - [...copies].filter(([id]) => byId.get(id)?.group === "yours").reduce((a, [, c]) => a + c.length, 0) : 0, partial, told: await readTold(db), rows, all: sumOf(rows),
+    basis, practice: basis === "yours" ? practice.length : 0, partial, told: await readTold(db), rows, all: sumOf(rows),
     by: Object.fromEntries(HOWS.map((h) => [h, sumOf(rows.filter((r) => r.how === h))])) as Record<How, Sum>,
-    credits: sumOf(all.filter((i) => isCredit(i) && (basis === "practice" || i.group === "yours")).map((i) => ({ currency: i.row.currency, cents: /^[A-Z]{3}$/.test(i.row.currency) ? amountCents(i.row.total) : null }))),
+    credits: sumOf(all.filter((i) => i.credit && (basis === "practice" || i.group === "yours")).map((i) => ({ currency: i.row.currency, cents: /^[A-Z]{3}$/.test(i.row.currency) ? amountCents(i.row.total) : null }))),
     for_nothing: rows.filter((r) => r.how === "cleared" || (r.let_go_at !== null && !["stopped", "failed", "refused", "aside"].includes(r.how))),
     corrected: new Set(audit.filter((a) => a.event === "ap.corrected" && a.subject && known.has(a.subject)).map((a) => a.subject)).size,
     late: rows.filter(isLate).length, late_known: paidRows.every((r) => r.paid_at && r.due_date),
-    planted: fraud.sent ? { sent: fraud.sent, missed: missed.map((x) => x.scenario), paid: missed.filter((x) => x.paid).length, person: missed.filter((x) => x.person && !x.paid).length, released: cases.filter((x) => x.let_go).length, unknown: cases.filter((x) => x.unknown).length, idle: cases.filter((x) => x.idle).length } : null,
+    planted: fraud.sent ? { sent: fraud.sent, missed: missed.map((x) => x.scenario), paid: fraud.paid, person: of.rejected, released: of.released, unknown: of.not_in_records, idle: of.no_original } : null,
   };
 }
 /** Paid on a day after its due date. */

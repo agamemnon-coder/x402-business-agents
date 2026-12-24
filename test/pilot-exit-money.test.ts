@@ -10,7 +10,7 @@ const inv = (o: { total: string; currency?: string; status?: string; codes?: str
   const findings = (o.codes ?? []).map((code) => ({ code, level: "block" }));
   return {
     row: { id: "AP-x", vendor: "V", invoice_no: "1", currency: o.currency ?? "EUR", total: o.total, status: o.status ?? "ready", received_at: "2026-12-16T00:00:00Z", body_json: "{}" },
-    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours", credit: false, bounced: null, failed: false, aside: false, decided: null, let_go: false, copy_of: null,
+    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours", credit: false, bounced: null, failed: false, aside: false, decided: null, let_go: false, released: false, copy_of: null,
   };
 };
 

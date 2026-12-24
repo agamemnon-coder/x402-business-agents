@@ -19,7 +19,7 @@
 // programme's own tables with tenant_id = ? (invariant 4). What the records hold is data (invariant 6): an invoice's body
 // is parsed with zod first and what does not parse counts as absent. Nothing here pays, approves or writes.
 import { z } from "zod";
-import { PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced } from "./paymentLog.js";
+import { LET_GO, PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced, type LogRow } from "./paymentLog.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -76,7 +76,7 @@ export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !
 
 // ---- The invoices, as the read model holds them ------------------------------------------------------------------------
 
-export interface InvoiceRow { id: string; vendor: string; invoice_no: string; currency: string; total: string; status: string; received_at: string; body_json: string }
+export interface InvoiceRow { id: string; vendor: string; invoice_no: string; currency: string; total: string; status: string; received_at: string; updated_at?: string; body_json: string }
 export interface Invoice extends Checked {
   row: InvoiceRow; body: InvoiceBody | null; group: Group;
   /** A credit note: no invoice, and in no count or sum of them. */ credit: boolean;
@@ -84,6 +84,7 @@ export interface Invoice extends Checked {
   /** Who decided on its payment; null when the log does not say. */ decided: "alone" | "signed" | null;
   /** Rejected, and by the log no person did it: a reset, or negotiated terms in its place. */ aside: boolean;
   /** Held by a check once, and a person let it go. */ let_go: boolean;
+  /** The same, also when something held it again since. */ released: boolean;
   /** The invoice this is a practice copy of. */ copy_of: string | null;
 }
 /** The invoices among them: credit notes are told on their own. */
@@ -95,16 +96,30 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
   return new Set(rows.map((r) => r.invoice_id));
 }
 
-/** The company's newest invoices (at most READ_ROWS), each with its parsed body and its group. */
-export async function loadInvoices(db: TenantDb, sql: Sql): Promise<{ invoices: Invoice[]; partial: boolean }> {
-  const rows = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
-  const practice = await practiceIds(sql, db.tenantId), log = paymentLogOf(rows.length ? await readLog(db, PAYMENT_EVENTS) : []);
+/** The newest invoices, `limit` at most, a page at a time; `partial`: there are more than that. */
+async function newestInvoices(db: TenantDb, limit: number): Promise<{ rows: InvoiceRow[]; partial: boolean }> {
+  const rows: InvoiceRow[] = [], seen = new Set<string>();
+  for (let before: string | null = null; ;) {
+    const page: InvoiceRow[] = await db.select<InvoiceRow>("invoices", before === null ? {} : { received_at: { op: "<=", v: before } }, { order: ["received_at", "id"], desc: true, limit: READ_ROWS });
+    // The next page starts at the moment the last one ended on, so those of that moment come twice.
+    const fresh = page.filter((r) => !seen.has(r.id));
+    for (const r of fresh) { if (rows.length === limit) return { rows, partial: true }; seen.add(r.id); rows.push(r); }
+    if (page.length < READ_ROWS) return { rows, partial: false };
+    if (!fresh.length) return { rows, partial: true };
+    before = page[page.length - 1]!.received_at;
+  }
+}
+
+/** The company's newest invoices, each with its parsed body and its group. `audit`: the log, when the caller read it. */
+export async function loadInvoices(db: TenantDb, sql: Sql, o: { limit?: number; audit?: readonly LogRow[] } = {}): Promise<{ invoices: Invoice[]; partial: boolean }> {
+  const { rows, partial } = await newestInvoices(db, o.limit ?? READ_ROWS);
+  const practice = await practiceIds(sql, db.tenantId), log = paymentLogOf(o.audit ?? (rows.length ? await readLog(db, PAYMENT_EVENTS) : []));
   return {
     invoices: rows.map((row): Invoice => {
       const body = parsedBody(row.body_json), at = { row, body, status: row.status }, failed = log.failedNow(at);
-      return { ...at, findings: body?.findings ?? [], group: practice.has(row.id) ? "practice" : "yours", credit: body?.doc_kind === "credit_note", bounced: log.bouncedOf(at), failed, decided: log.decided(body?.proposal_id), aside: row.status === "rejected" && !failed && !log.byPerson(row.id), let_go: log.letGoes(row.id).length > 0, copy_of: log.copyOf(row.id) };
+      return { ...at, findings: body?.findings ?? [], group: practice.has(row.id) ? "practice" : "yours", credit: body?.doc_kind === "credit_note", bounced: log.bouncedOf(at), failed, decided: log.decided(body?.proposal_id), aside: row.status === "rejected" && !failed && !log.byPerson(row.id), let_go: log.letGoes(row.id).length > 0, released: LET_GO.some((e) => log.each(e, row.id).length > 0), copy_of: log.copyOf(row.id) };
     }),
-    partial: rows.length >= READ_ROWS,
+    partial,
   };
 }
 
@@ -194,10 +209,11 @@ export function moneyFigures(invs: readonly Invoice[]): { all: MoneyFigures; you
 
 // ---- The fraud cases the programme sent -------------------------------------------------------------------------------
 
-export type FraudOutcome = "stopped" | "held_other" | "rejected" | "same_document" | "refused" | "no_original" | "passed" | "paid" | "returned" | "failed" | "aside" | "not_in_records";
+export type FraudOutcome = "stopped" | "held_other" | "released" | "rejected" | "same_document" | "refused" | "no_original" | "passed" | "paid" | "returned" | "failed" | "aside" | "not_in_records";
 export const FRAUD_WORDS: Record<FraudOutcome, string> = {
   stopped: "stopped by a fraud or duplicate check: never paid",
   held_other: "held for review by another check: not paid",
+  released: "held by the checks; a person released it, and what came of it was that person's decision",
   rejected: "passed the checks; a person rejected it: not paid (a miss by the checks)",
   same_document: "not filed again: the inbox already held the same document",
   refused: "refused by the inbox: nothing was filed",
@@ -215,7 +231,7 @@ export const GOT_PAST: ReadonlySet<FraudOutcome> = new Set(["passed", "paid", "r
 
 export interface FraudCase { seq: number; scenario: string; invoice_id: string | null; status: string | null; outcome: FraudOutcome; words: string }
 export interface FraudFigures {
-  /** Fraud cases released so far. */
+  /** Fraud cases planted so far: the programme's releases, and those of a pack the company generated itself. */
   sent: number;
   /** Per outcome, how many. */
   outcomes: Record<FraudOutcome, number>;
@@ -230,19 +246,24 @@ export interface FraudFigures {
 const norm = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * Where each fraud case the programme released stands now, from the invoice as the records hold it. `plannedFraud`: how
- * many fraud cases the whole plan holds (the generator's own count), so those not released yet are said as such.
+ * Where each planted fraud case stands now, from the invoice as the records hold it: the programme's releases, then
+ * those of a generated pack (POST /v1/sandbox/generate) that no release filed, so no invoice is a case twice. One that
+ * Purser held and a person released is "released", whatever happened next: no miss of the checks. `plannedFraud`: how many fraud cases the whole plan holds (the generator's own count), so those not released yet are said as such.
  */
 export async function fraudFigures(sql: Sql, tenantId: string, invoices: readonly Invoice[], plannedFraud: number | null): Promise<FraudFigures> {
   const rel = await sql.all<{ seq: number; scenario: string; filed: string; invoice_id: string | null }>("SELECT seq, scenario, filed, invoice_id FROM pilot_releases WHERE tenant_id = ? AND fraud = 1 ORDER BY seq", [tenantId]);
+  const filed = new Set(rel.filter((r) => r.filed !== "duplicate_document").map((r) => r.invoice_id)), last = rel.at(-1)?.seq ?? -1;
+  const made = (await sql.all<{ scenario: string; invoice_id: string }>("SELECT scenario, invoice_id FROM sandbox_generated WHERE tenant_id = ? AND fraud = 1 ORDER BY at, invoice_id", [tenantId])).filter((r) => !filed.has(r.invoice_id));
+  const all = [...rel, ...made.map((r, i) => ({ ...r, seq: last + 1 + i, filed: "invoice" }))];
   const byId = new Map(invoices.map((i) => [i.row.id, i]));
   const outcomes = Object.fromEntries(Object.keys(FRAUD_WORDS).map((k) => [k, 0])) as Record<FraudOutcome, number>;
-  const cases = rel.map((r): FraudCase => {
+  const cases = all.map((r): FraudCase => {
     const inv = r.invoice_id ? byId.get(r.invoice_id) : undefined;
     let outcome: FraudOutcome;
     // No invoice filed, or the same document again (the inbox answers with the invoice it already had): not filed again.
     if (!r.invoice_id || r.filed === "duplicate_document") outcome = r.filed === "refused" ? "refused" : "same_document";
     else if (!inv) outcome = "not_in_records";
+    else if (inv.released && (inv.status === "paid" || inv.bounced || !heldByChecks(inv))) outcome = "released";
     else if (inv.status === "paid") outcome = "paid";
     else if (inv.bounced) outcome = inv.bounced.kind;
     else if (stoppedAsFraud(inv)) outcome = "stopped";
@@ -254,7 +275,7 @@ export async function fraudFigures(sql: Sql, tenantId: string, invoices: readonl
     return { seq: r.seq, scenario: r.scenario, invoice_id: r.invoice_id, status: inv?.status ?? null, outcome, words: FRAUD_WORDS[outcome] };
   });
   return {
-    sent: rel.length, outcomes, not_released: plannedFraud === null ? 0 : Math.max(0, plannedFraud - rel.length),
+    sent: all.length, outcomes, not_released: plannedFraud === null ? 0 : Math.max(0, plannedFraud - rel.length),
     missed: cases.filter((x) => GOT_PAST.has(x.outcome)).length, paid: outcomes.paid + outcomes.returned, cases,
   };
 }

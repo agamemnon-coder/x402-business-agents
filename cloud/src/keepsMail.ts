@@ -12,6 +12,7 @@
 // Held by test/keeps-mail.test.ts: no amount, supplier, invoice number or account in the subject or in what an inbox shows
 // before the mail is opened (PREVIEW letters); the only link is Purser's own page, behind the sign-in, and it approves
 // nothing; no picture, script or address of anybody else; a supplier's words are cleaned (./alertWords.ts) and escaped.
+import { dlpText } from "../../src/lib/dlp.js";
 import { plain } from "./alertWords.js";
 
 type Lang = "en" | "nl";
@@ -22,7 +23,7 @@ export type KeepMailInput = { /** The portal's own address (or a page in it). No
   | { kind: "welcome"; ends: string; invoices: number }
   | { kind: "waits"; test_money: boolean; amount: string; currency: string; payee: string; invoice: string; /** The supplier's own number, when it is known. */ invoice_no?: string; due: string; why: string }
   | { kind: "stopped"; test_money: boolean; /** It asks for money on another account than the one on file. */ account_changed: boolean; amount: string; currency: string; payee: string; invoice: string; why: string }
-  | { kind: "monthly"; month: string; paid: number; signed: number; held: number; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first (of two currencies: the longest waiting first). */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
+  | { kind: "monthly"; month: string; paid: number; signed: number; /** Paid, and nobody on record who decided. */ unsigned?: number; held: number; /** Sent, and then failed or came back. */ failed?: { n: number; total: Record<string, string> }; /** Nothing found, but it names a real account. */ checked?: number; /** Whose payment has an amount that does not read: in no sum. */ unread?: string[]; /** There is more than the report read. */ cut?: boolean; /** Practice invoices, in no other figure. */ practice?: { paid: number; held: number; failed: number; waiting: number }; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first (of two currencies: the longest waiting first). */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
   | { kind: "ending"; ends: string }
   | { kind: "ended"; ends: string; closes: string; receipt: string }
 );
@@ -47,11 +48,17 @@ const whyOf = (why: string, lang: Lang): string => plain(WHY.reduce((t, w) => (t
 /** Whose payments wait: three names at most, never an account number that a name may carry. */
 function waitsFor(w: { n: number; day: string; names: string[] } | undefined, lang: Lang): string[] {
   if (!w?.n) return [];
-  const all = [...new Set(w.names.map((x) => plain(x.replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){8,30}\b|\d(?:[ .-]?\d){6,}/gi, "").replace(/ {2,}/g, " "), 60)).filter((x) => /\p{L}/u.test(x)))], names = all.slice(0, 3), more = all.length > 3, on = dayOf(w.day, lang);
-  if (!names.length) return [];
-  const list = more ? `${names.join(", ")} ${lang === "en" ? "and others" : "en andere"}` : names.length > 1 ? `${names.slice(0, -1).join(", ")} ${lang === "en" ? "and" : "en"} ${names.at(-1)}` : names[0]!;
-  return [lang === "en" ? `Still waiting on ${on}: ${list}.` : `Wacht op ${on} nog: ${list}.`];
+  const list = namesOf(w.names, lang), on = dayOf(w.day, lang);
+  return list ? [lang === "en" ? `Still waiting on ${on}: ${list}.` : `Wacht op ${on} nog: ${list}.`] : [];
 }
+/** Three suppliers at most, never an account number that a name may carry; "" when no name is left. */
+function namesOf(names: readonly string[], lang: Lang): string {
+  const all = [...new Set(names.map((x) => plain(x.replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){8,30}\b|\d(?:[ .-]?\d){6,}/gi, "").replace(/ {2,}/g, " "), 60)).filter((x) => /\p{L}/u.test(x)))], some = all.slice(0, 3);
+  return all.length > 3 ? `${some.join(", ")} ${lang === "en" ? "and others" : "en andere"}` : some.length > 1 ? `${some.slice(0, -1).join(", ")} ${lang === "en" ? "and" : "en"} ${some.at(-1)}` : some[0] ?? "";
+}
+
+/** The company's own name, as it is: "Fietsen.nl B.V." is a name. Anything but letters, figures and a name's own signs is cleaned as an invoice's words are. */
+const companyOf = (name: string): string => (/^(?!www\.)[\p{L}\p{M}\p{N} .,&'’()+-]{1,80}$/iu.test(name) ? dlpText("alert", name.trim()) : plain(name));
 
 function letterOf(m: KeepMailInput, lang: Lang): Letter {
   const en = lang === "en", none = en ? "Nothing in this mail can approve or pay." : "Niets in deze mail kan iets goedkeuren of betalen.";
@@ -78,10 +85,15 @@ function letterOf(m: KeepMailInput, lang: Lang): Letter {
             then: m.account_changed ? ["Bel de leverancier over de nieuwe rekening, op een nummer dat je al had en niet op een nummer van de factuur."] : [], foot: `${none}${m.test_money ? ` ${test}` : ""}` };
     }
     case "monthly": {
-      const facts: [string, string][] = [...Object.entries(m.paid_total).map(([c, v]): [string, string] => [en ? "Paid in all" : "Samen betaald", money(v, c, lang)]), [en ? "Paid" : "Betaald", String(m.paid)], [en ? "Of those, signed" : "Daarvan getekend", String(m.signed)], [en ? "Held, not paid" : "Nog tegengehouden", String(m.held)],
-        ...(m.waiting?.n ? [[en ? "Waiting to be signed" : "Wacht op handtekening", [String(m.waiting.n), ...Object.entries(m.waiting.total).map(([c, v]) => money(v, c, lang))].join(" · ")] as [string, string]] : []),
+      const sums = (n: number, total: Record<string, string>) => [String(n), ...Object.entries(total).map(([c, v]) => money(v, c, lang))].join(" · "), p = m.practice;
+      const other = p ? ([[p.paid, en ? "paid" : "betaald"], [p.failed, en ? "failed or back" : "mislukt of terug"], [p.held, en ? "held" : "tegengehouden"], [p.waiting, en ? "waiting" : "wacht"]] as const).filter(([n]) => n > 0).map(([n, x]) => `${n} ${x}`).join(", ") : "";
+      const facts: [string, string][] = [...Object.entries(m.paid_total).map(([c, v]): [string, string] => [en ? "Paid in all" : "Samen betaald", money(v, c, lang)]), ...(m.unread?.length ? [[en ? "Not in that sum" : "Niet in die som", `${m.unread.length} · ${en ? "amount does not read" : "bedrag niet leesbaar"} · ${namesOf(m.unread, lang)}`] as [string, string]] : []),
+        [en ? "Paid" : "Betaald", String(m.paid)], [en ? "Of those, signed" : "Daarvan getekend", String(m.signed)], ...(m.unsigned ? [[en ? "Decision not on record" : "Besluit niet vastgelegd", String(m.unsigned)] as [string, string]] : []),
+        ...(m.failed?.n ? [[en ? "Failed or came back" : "Mislukt of teruggekomen", sums(m.failed.n, m.failed.total)] as [string, string]] : []), [en ? "Held, not paid" : "Nog tegengehouden", String(m.held)], ...(m.checked ? [[en ? "Checked, not paid in a pilot" : "Klopt, niet betaald in een pilot", String(m.checked)] as [string, string]] : []),
+        ...(m.waiting?.n ? [[en ? "Waiting to be signed" : "Wacht op handtekening", sums(m.waiting.n, m.waiting.total)] as [string, string]] : []),
         [en ? "Limits and suppliers changed" : "Grens, leverancier gewijzigd", String(m.changes)], [en ? "Exports of data" : "Exports van gegevens", m.exports === null ? (en ? "not known" : "niet bekend") : String(m.exports)],
-], month = dayOf(m.month, lang), then = waitsFor(m.waiting, lang);
+        ...(other ? [[en ? "Practice invoices" : "Oefenfacturen", other] as [string, string]] : []),
+      ], month = dayOf(m.month, lang), then = [...waitsFor(m.waiting, lang), ...(m.cut ? [en ? "There is more than this report read: it took the newest first." : "Er is meer dan dit verslag las: het nam de nieuwste eerst."] : [])];
       return en
         ? { subject: `Purser in ${month}`, title: month, first: "What Purser paid last month, what a person signed and what it held. The full report has every line, with who decided.", facts, names: 206, then, foot: `The report is in Records, Monthly report. An owner can switch this mail off there.${m.test_money ? ` ${test}` : ""}` }
         : { subject: `Purser in ${month}`, title: month.charAt(0).toUpperCase() + month.slice(1), first: "Wat Purser vorige maand betaalde, wat iemand tekende en wat het tegenhield. In het verslag staat elke regel en wie besliste.", facts, names: 206, then, foot: `Het verslag staat bij Verantwoording, Maandverslag. Een eigenaar kan deze mail daar uitzetten.${m.test_money ? ` ${test}` : ""}` };
@@ -106,7 +118,7 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 
 /** One mail: its subject, its plain text and the same words as a page that needs no picture. */
 export function keepMail(m: KeepMailInput, lang: Lang): KeepMail {
-  const said = letterOf(m, lang), l = m.company ? { ...said, foot: `${lang === "en" ? "For" : "Voor"} ${plain(m.company)}. ${said.foot}` } : said, button = "Open Purser", open = m.open && /^https?:\/\//.test(m.open) ? m.open : null;
+  const said = letterOf(m, lang), l = m.company ? { ...said, foot: `${lang === "en" ? "For" : "Voor"} ${companyOf(m.company).replace(/\.$/, "")}. ${said.foot}` } : said, button = "Open Purser", open = m.open && /^https?:\/\//.test(m.open) ? m.open : null;
   // The fixed first words fill what an inbox shows; a short one is followed by the line that says the mail can do nothing.
   const text = [l.facts && l.first.length < PREVIEW ? `${l.first} ${l.foot}` : l.first, ...(l.facts ? [l.facts.map(([k, v]) => `${k}: ${v}`).join("\n")] : []), ...(l.then ?? []), ...(open ? [`${button}: ${open}`] : []), ...(l.facts && l.first.length < PREVIEW ? [] : [l.foot])].join("\n\n");
   const p = (t: string, style: string, cls = "") => `<p${cls ? ` class="${cls}"` : ""} style="margin:0;${style}">${esc(t)}</p>`;

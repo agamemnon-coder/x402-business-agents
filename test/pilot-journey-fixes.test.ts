@@ -75,6 +75,6 @@ describe("the pilot's pages after the owner's own run", () => {
     expect(html).toContain("F.sent?vxFig(xrw('k_fraud'),F.outcomes.stopped,xrw('k_fraud_s',{sent:F.sent})):vxFig(xrw('k_fraud'),C.all.stopped,xrw('k_fraud_c'))");
     expect(html).toContain("F.sent?null:el('p','vx-fine',xrw('fraud_none'))");
     expect(html).toContain('"k_fraud_c":"fraud and duplicates Purser');
-    expect(html).toContain('"fraud_none":"The 30-day programme has released no planted fraud case yet.');
+    expect(html).toContain('"fraud_none":"No fraud case has been planted yet.');
   });
 });

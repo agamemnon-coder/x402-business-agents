@@ -11,7 +11,7 @@ import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./suppor
 
 const inv = (id: string, status: string, o: { decided?: Invoice["decided"]; proposal?: string; code?: string; level?: string; total?: string } = {}): Invoice => ({
   row: { id, vendor: "Bergtex Textil GmbH", invoice_no: `R-${id}`, currency: "EUR", total: o.total ?? "100.00", status, received_at: `2026-12-2${id.length % 3}T10:00:00.000Z`, body_json: "{}" },
-  body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "practice", credit: false, bounced: null, failed: false, aside: false, decided: o.decided ?? null, let_go: false, copy_of: null,
+  body: { proposal_id: o.proposal }, status, findings: o.code ? [{ code: o.code, level: o.level ?? "block" }] : [], group: "yours", credit: false, bounced: null, failed: false, aside: false, decided: o.decided ?? null, let_go: false, released: false, copy_of: null,
 });
 const told = toldOf({ invoices: 60, invoices_per: "month", hours: 30, hours_per: "month" });
 
@@ -65,7 +65,8 @@ describe("through the pilot's own routes", () => {
     for (const b of bills.slice(0, 3)) expect((await c.req("POST", `/v1/engine/invoices/${b.id}/pay`, { key: A.session, body: {} })).json, b.total).toHaveProperty("alone");
     await c.req("POST", "/v1/engine/sync", { key: A.session });
     const got = (await c.req("GET", "/v1/sandbox/time", { key: A.session })).json as { savings: { seen: { alone: number; held: number }; rows: { how: string; ref: string | null }[]; share: number } };
-    expect(got.savings.seen.alone).toBe(3); expect(got.savings.seen.held).toBeGreaterThan(0); expect(got.savings.share).toBeGreaterThan(0); expect(got.savings.share).toBeLessThan(1);
+    expect(got.savings.seen.alone).toBe(3); expect(got.savings.seen.held).toBeGreaterThan(0); // Ten practice invoices: what became of each is told, and nothing about the company's own month.
+    expect(got.savings).toMatchObject({ basis: "practice", share: null, month: null });
     expect(got.savings.rows.filter((r) => r.how === "alone").every((r) => /^P-/.test(r.ref ?? ""))).toBe(true);
     const pdf = await c.req("GET", "/v1/sandbox/time.pdf?lang=en", { key: A.session });
     expect(pdf.status).toBe(200); expect(pdf.res.headers.get("content-type")).toBe("application/pdf"); expect(pdf.res.headers.get("content-disposition")).toMatch(/purser-hours-saved-.*\.pdf/);
