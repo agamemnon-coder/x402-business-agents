@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tellOpenNotes } from "../cloud/src/businessEvents.js";
 import { chatMessage, connectionsCatalogue, type BusinessEvent } from "../cloud/src/connections.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
@@ -101,6 +102,82 @@ describe("webhook events from a runner's push", () => {
     expect(events()).toEqual([expect.objectContaining({ type: "books.closed", data: expect.objectContaining({ year: "2026", entry_hash: expect.stringMatching(/^[0-9a-f]{64}$/), link: `${ORIGIN}/#/books` }) })]);
     await pushToCloud(db, target(), NOW);
     expect(events()).toHaveLength(1);
+  });
+});
+
+describe("a crash between a push's store and its telling", () => {
+  const set = (id: string, status: string, at: string) => db.prepare("UPDATE ap_invoices SET status = ?, updated_at = ? WHERE id = ?").run(status, at, id);
+  const later = (m: number) => new Date(NOW.getTime() + m * 60_000);
+  const sweep = (m: number) => tellOpenNotes({ sql: c.env.sql, origin: ORIGIN, outbound: c.env.outbound, retryDelayMs: 0 }, later(m));
+  const notes = async () => (await c.env.sql.all<{ status: string }>("SELECT status FROM alert_deliveries WHERE target_id = 'event.note' ORDER BY created_at, id", [])).map((n) => n.status);
+  /** One push whose Worker dies right after the store: what would tell never does. */
+  const dies = async () => {
+    const real = c.env.sql;
+    c.env.sql = { ...real, first: (q, p) => (/^SELECT 1 AS ok FROM tenants/.test(q) ? Promise.reject(new Error("the Worker died")) : real.first(q, p)) };
+    try { await pushToCloud(db, target(), NOW); } finally { c.env.sql = real; }
+  };
+  const begin = async () => { await c.req("POST", "/v1/webhook", { key: tenant.key, body: { url: "https://hooks.example/purser" } }); await pushToCloud(db, target(), NOW); return ids()[0]!.id; };
+
+  it("the five-minute job tells approval.needed, payment.paid and books.closed, each once", async () => {
+    const id = await begin();
+    set(id, "waiting_cfo", "2026-11-08T13:00:00.000Z");
+    await dies();
+    expect(events()).toEqual([]);
+    expect(await notes()).toEqual(["sending"]);
+    await sweep(5); await sweep(10);
+    set(id, "paid", "2026-11-08T14:00:00.000Z");
+    const { closeYear } = await import("../src/ledger/close.js");
+    closeYear(db, 2026, "test", new Date("2027-01-05T09:00:00Z"));
+    await dies();
+    expect(events().map((e) => e.type)).toEqual(["approval.needed"]);
+    await sweep(15); await sweep(20);
+    expect(events().map((e) => e.type).sort()).toEqual(["approval.needed", "books.closed", "payment.paid"]);
+    await pushToCloud(db, target(), later(25));
+    expect(events()).toHaveLength(3);
+    expect(await notes()).toEqual(["sent", "sent", "sent"]);
+  });
+
+  it("the runner's next push tells it too, once, though it changes nothing", async () => {
+    const id = await begin();
+    set(id, "waiting_cfo", "2026-11-08T13:00:00.000Z");
+    await dies();
+    c.clock.now = later(5);
+    for (let i = 0; i < 2; i++) await pushToCloud(db, target(), later(5));
+    expect(events().map((e) => e.type)).toEqual(["approval.needed"]);
+    await sweep(30);
+    expect(events()).toHaveLength(1);
+  });
+
+  it("a push that is refused, or stops before its store, tells nothing, then or later; the one that is stored is told once", async () => {
+    const id = await begin();
+    set(id, "waiting_cfo", "2026-11-08T13:00:00.000Z");
+    const batch = c.env.sql.batch, real = c.env.sql;
+    // Another push landed first: 409, and nothing of this one was written.
+    c.env.sql = { ...real, batch: (s) => (s.some((x) => /INTO object_history/.test(x.sql)) ? Promise.reject(new Error("UNIQUE constraint failed: object_history.tenant_id")) : batch(s)) };
+    await expect(pushToCloud(db, target(), NOW)).rejects.toThrow(/another push/);
+    expect(await notes()).toEqual(["failed"]);
+    // And one that never came to its store leaves its note open: closed by the job without a word.
+    await real.run("UPDATE alert_deliveries SET status = 'sending' WHERE target_id = 'event.note'", []);
+    c.env.sql = real;
+    await sweep(5);
+    expect(await notes()).toEqual(["failed"]);
+    expect(events()).toEqual([]);
+    // The payment changed meanwhile, and a stopped push's note is still open when the new one is told: once.
+    await real.run("UPDATE alert_deliveries SET status = 'sending' WHERE target_id = 'event.note'", []);
+    set(id, "waiting_cfo", "2026-11-08T13:30:00.000Z");
+    c.clock.now = later(10);
+    await pushToCloud(db, target(), later(10));
+    await sweep(15);
+    expect(events().map((e) => [e.type, e.data.invoice_id])).toEqual([["approval.needed", id]]);
+  });
+
+  it("the first fill stays history: a paid bill the cloud never held leaves no note", async () => {
+    await c.req("POST", "/v1/webhook", { key: tenant.key, body: { url: "https://hooks.example/purser" } });
+    db.prepare("UPDATE ap_invoices SET status = 'paid'").run();
+    await dies();
+    expect(await notes()).toEqual([]);
+    await sweep(5);
+    expect(events()).toEqual([]);
   });
 });
 

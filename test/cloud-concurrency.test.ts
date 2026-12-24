@@ -38,7 +38,8 @@ function barrier(sql: Sql) {
     all: (s, p) => sql.all(s, p), first: (s, p) => sql.first(s, p), run: (s, p) => sql.run(s, p), exec: (s) => sql.exec(s),
     batch: (stmts) => {
       // A sync proof's nonce (cloud/src/syncChannel.ts) is written before the push itself: not one of the racing writes.
-      if (want === 0 || stmts.every((x) => x.sql.includes("sync_channel_nonces"))) return sql.batch(stmts);
+      // Nor are the notes of what the push is about to change (cloud/src/businessEvents.ts), written before it too.
+      if (want === 0 || stmts.every((x) => /sync_channel_nonces|^(INSERT INTO|UPDATE) alert_deliveries /.test(x.sql))) return sql.batch(stmts);
       return new Promise<void>((resolve, reject) => {
         waiting.push({ stmts, done: (e) => (e ? reject(e) : resolve()) });
         if (waiting.length < want) return;

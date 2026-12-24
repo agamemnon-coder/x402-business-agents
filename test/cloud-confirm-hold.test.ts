@@ -6,7 +6,8 @@
 // confirmation is an alarm too; a held payment is paid only after a signed-in approver releases it (a key cannot), or
 // it is cancelled. With every target reached, it is paid when its window ends, as before.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ALERTS_PER_HOUR, type EmailProvider } from "../cloud/src/alerts.js";
+import { addTarget, ALERTS_PER_HOUR, CONFIRMATIONS_PER_HOUR, dispatchConfirmation, MAX_ALERT_TARGETS, type DispatchEnv, type EmailProvider } from "../cloud/src/alerts.js";
+import { confirmationVerdict } from "../cloud/src/app.js";
 import { bump } from "../cloud/src/auth.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
@@ -97,5 +98,42 @@ describe("the confirmation of an approval", () => {
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).status).toBe(409);
     // Cancelling it still works.
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: A.session })).status).toBe(200);
+  });
+
+  it("counts payments, not messages: ten addresses, 60 payments, all told and none held; the 61st is capped and held; a retry takes no second place", async () => {
+    // A new hour, and ten addresses for each of two companies.
+    await minutes(60 - c.clock.now.getUTCMinutes());
+    const B = await c.tenant("southwind"), long = new Date(c.clock.now.getTime() - 48 * 3_600_000);
+    for (const [id, from] of [[A.id, 1], [B.id, 0]] as const) for (let i = from; i < MAX_ALERT_TARGETS; i++) await addTarget(c.env.sql, id, { channel: "email", target: `cfo${i}@example.com` }, "u_1", long, 0);
+    const env = (tenantId: string): DispatchEnv => ({ sql: c.env.sql, tenantId, now: c.clock.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: 0, origin: ORIGIN });
+    const told = (tenantId: string, n: number) => dispatchConfirmation(env(tenantId), { proposal_id: `P-9${String(n).padStart(3, "0")}`, terms_sha256: "a".repeat(64), approved_at: "2026-11-10T09:00:00Z", subject: "Signed", text: "What was signed" });
+    const count = async (id: string) => (await c.env.sql.first<{ count: number }>("SELECT count FROM rate_hits WHERE bucket = ? ORDER BY window_start DESC", [`confirm:${id}`]))?.count;
+    // Another company's hour is its own: it uses all of its places, and one more is refused.
+    for (let n = 0; n <= CONFIRMATIONS_PER_HOUR; n++) {
+      const d = await told(B.id, n);
+      expect(d.map((x) => x.status), String(n)).toEqual(Array.from({ length: 10 }, () => (n < CONFIRMATIONS_PER_HOUR ? "sent" : "capped")));
+    }
+    for (let n = 0; n < CONFIRMATIONS_PER_HOUR - 1; n++) expect(confirmationVerdict(await told(A.id, n))).toMatchObject({ delivered: true, sent: 10, capped: 0 });
+    // The same payment again, also twice at once: no message and no place.
+    const sentSoFar = mails.length;
+    for (const again of [await told(A.id, 0), ...await Promise.all([told(A.id, 1), told(A.id, 1)])]) expect(new Set(again.map((x) => x.status))).toEqual(new Set(["duplicate"]));
+    expect(mails).toHaveLength(sentSoFar);
+    expect(await count(A.id)).toBe(CONFIRMATIONS_PER_HOUR - 1);
+    // The 60th and the 61st are real payments, signed with the passkey.
+    const p = await invoiceToPay(), q = await invoiceToPay();
+    await approve(p);
+    await approve(q);
+    expect(mails.filter((m) => m.subject.includes(p.id) && /^cfo/.test(m.to)).length).toBeGreaterThanOrEqual(10);
+    expect((await alarms()).filter((a) => a.what === "confirmation_undelivered" && a.proposal === p.id)).toEqual([]);
+    expect((await alarms()).find((a) => a.what === "confirmation_undelivered" && a.proposal === q.id)).toMatchObject({ sent: "0", capped: "10", held: "yes" });
+    await minutes(31);
+    expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).json).toMatchObject({ settled: { invoice_status: "paid" } });
+    const held = await c.req("POST", `/v1/engine/proposals/${q.id}/retry`, { key: A.session });
+    expect([held.status, held.json.error]).toEqual([409, expect.stringMatching(/held/)]);
+    // A capped one asked again in the next hour is not told late, and takes no place there.
+    await minutes(31);
+    expect((await told(B.id, CONFIRMATIONS_PER_HOUR)).every((x) => x.status === "duplicate")).toBe(true);
+    expect(await c.env.sql.all("SELECT window_start FROM rate_hits WHERE bucket = ?", [`confirm:${B.id}`])).toHaveLength(1);
+    await c.env.sql.run("DELETE FROM alert_targets WHERE tenant_id = ? AND created_by = 'u_1'", [A.id]);
   });
 });

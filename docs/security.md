@@ -535,8 +535,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
   with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot.
 - **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
-  `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
-  alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its
+  `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own, never the ordinary alerts' 30:
+  60 signed payments an hour per company, one place per payment however many addresses hear it (at most ten, so at most
+  600 messages); the 61st is capped, and held. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its
   confirmation reached at least one alert target; reaching none (failed, capped, no target, or the dispatch never
   finishing) leaves it held past its window, shown in `GET /v1/engine` (`cancel_window.held`). A confirmation that
   reached no one, or any that failed or was capped, is an `integrity.alarm` (one raises an alarm) and is told to every
