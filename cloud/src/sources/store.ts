@@ -91,6 +91,10 @@ export async function startSource(sql: Sql, tenantId: string, userId: string, p:
   return { url: workplaceAuthorizeUrl(oauthOf(env, p), client, { scopes: SOURCES[p].scopes, state, challenge: pkce.challenge, offline: true }), expires_at: new Date(now.getTime() + STATE_TTL_MS).toISOString() };
 }
 
+/** Google's revocation ends the whole grant of Purser's app for that person: not while the other Google source stands. */
+const besideGoogle = async (sql: Sql, tenantId: string, p: BillSource): Promise<boolean> =>
+  SOURCES[p].app === "google" && !!(await sql.first("SELECT 1 AS x FROM bill_sources WHERE tenant_id = ? AND provider = ?", [tenantId, p === "gmail" ? "gdrive" : "gmail"]));
+
 const aad = (tenantId: string, p: BillSource, field: "access" | "refresh") => aadOf(tenantId, p, field);
 
 /**
@@ -113,7 +117,7 @@ export async function finishSource(sql: Sql, tenantId: string, userId: string, p
     logEvent("warn", "bill_source_exchange_failed", { tenant: tenantId, provider: p, ...(e instanceof OAuthRefused ? { status: e.status, code: e.code } : {}) }, now);
     throw new SourcesRefused(502, "exchange", `${name} did not accept the sign-in; nothing is stored, and you can try again`);
   }
-  const drop = async (code: string, words: string): Promise<never> => { await revokeAt(env, p, { access: t.accessToken, refresh: t.refreshToken }); throw new SourcesRefused(409, code, words); };
+  const drop = async (code: string, words: string): Promise<never> => { if (!(await besideGoogle(sql, tenantId, p))) await revokeAt(env, p, { access: t.accessToken, refresh: t.refreshToken }); throw new SourcesRefused(409, code, words); };
   if (!granted(p, t.scope)) return drop("scope", `${name} did not give the right to read; nothing is stored. Start again and leave the box for reading ticked`);
   if (!t.refreshToken) return drop("no_refresh", `${name} gave access for a short time only; nothing is stored. Start again`);
   let account: string;
@@ -230,9 +234,7 @@ export async function disconnectSource(sql: Sql, tenantId: string, p: BillSource
   let revoked = false;
   if (env) {
     const open = async (sealed: string | null, field: "access" | "refresh") => (sealed ? unseal(sql, env, tenantId, sealed, aad(tenantId, p, field)).catch(() => null) : null);
-    // Google's revocation ends the whole grant of Purser's app for that person: not while the other Google source stands.
-    const beside = SOURCES[p].app === "google" && (await sql.first("SELECT 1 AS x FROM bill_sources WHERE tenant_id = ? AND provider = ?", [tenantId, p === "gmail" ? "gdrive" : "gmail"]));
-    if (!beside) revoked = await revokeAt(env, p, { access: await open(r.access_sealed, "access"), refresh: await open(r.refresh_sealed, "refresh") });
+    if (!(await besideGoogle(sql, tenantId, p))) revoked = await revokeAt(env, p, { access: await open(r.access_sealed, "access"), refresh: await open(r.refresh_sealed, "refresh") });
   }
   logEvent("info", "bill_source_disconnected", { tenant: tenantId, provider: p, revoked }, now);
   return { disconnected: true, revoked_at_provider: revoked };
