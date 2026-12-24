@@ -59,6 +59,8 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    // The auditor's links they made (24 Dec 2026): each still opened the approvals record after its maker had left.
+    db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
   ];
 }
 

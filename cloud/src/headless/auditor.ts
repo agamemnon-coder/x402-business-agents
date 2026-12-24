@@ -42,6 +42,13 @@ export async function revokeAuditLink(sql: Sql, caller: Caller | null, id: strin
   return { id, status: "revoked" };
 }
 
+/** Every auditor's link of the company, newest first, for an owner or the CFO: whose it is and when it ends. The url is shown once and is not kept. */
+export async function listAuditLinks(sql: Sql, caller: Caller | null, now: Date) {
+  if (!caller || caller.kind !== "session" || (caller.role !== "owner" && caller.role !== "cfo")) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, reads the auditors' links");
+  const rows = await new TenantDb(sql, caller.tenantId).select<{ id: string; label: string; created_by: string; created_at: string; expires_at: string; revoked_at: string | null }>("headless_auditor_links", {}, { order: ["created_at"], desc: true, limit: 200 });
+  return { links: rows.map((r) => ({ id: r.id, label: r.label, made_by: r.created_by, made_at: r.created_at, expires_at: r.expires_at, revoked_at: r.revoked_at, status: r.revoked_at ? "revoked" : Date.parse(r.expires_at) <= now.getTime() ? "expired" : "active" })) };
+}
+
 /** The company a token names, once its signature, its row, its end and its revocation are checked; else 404 (nothing told). */
 async function tenantOfToken(sql: Sql, secret: string, token: string, now: Date): Promise<{ tenantId: string; link: { id: string; label: string; expires_at: string } }> {
   const gone = () => new HeadlessRefused(404, "not_found", "this auditor's link is not valid (altered, ended or revoked)");

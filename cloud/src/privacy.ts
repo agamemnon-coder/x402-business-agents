@@ -134,6 +134,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      db.update("headless_auditor_links", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -188,7 +189,7 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
 /**
  * Rectification (21 Dec 2026, GDPR Art. 16): a person's display name and e-mail address, corrected. A person corrects
  * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
- * route: a session's passkey checked in the last five minutes, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
+ * route: a fresh passkey assertion for this change, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
  * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
  */
 export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {

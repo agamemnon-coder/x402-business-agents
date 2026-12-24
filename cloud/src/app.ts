@@ -653,9 +653,27 @@ async function mayStopRecovery(c: Ctx): Promise<void> {
   if (no) throw new AuthError(403, no);
 }
 
-/** A person change (./people.ts): its security event was written with the change; every owner is told the rest. */
+/**
+ * A person's notice address was replaced or removed (24 Dec 2026): the OLD address is told, once, that it hears no more.
+ * Without it, whoever takes over one owner's session could turn every later notice away from the others unseen. It names
+ * no new address and carries no link. Never fails the request.
+ */
+async function tellOldAddress(c: Ctx, old: string, person: string): Promise<void> {
+  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
+  const at = c.now.toISOString();
+  const email = c.env.alerts?.email;
+  let ok: boolean;
+  try {
+    ok = !!email && (await email.send({ to: old, idempotencyKey: `old-address:${c.caller!.tenantId}:${person}:${at}`,
+      subject: `[Purser] This address no longer gets ${company}'s security notices`,
+      text: `An owner of ${company} changed the e-mail address Purser Cloud has for you at ${at.slice(0, 16).replace("T", " ")} UTC. Notices about passkeys, approval keys and payments no longer come to this address. If you did not ask for this, tell the company's other owners now, and look at Settings, Security: every owner reads who changed it there. This message approves nothing and carries no link.` })).ok;
+  } catch { ok = false; }
+  logEvent(ok ? "info" : "warn", "person.old_address_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" });
+}
+
+/** A person change (./people.ts): its security event was written with the change; every owner is told the rest, and a deactivated person of their own deactivation. */
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
-  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false, ...(kind === "person.deactivated" ? { person: detail.person ?? null } : {}) }, c.now);
 }
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
@@ -681,15 +699,15 @@ async function revokeApprovalKeys(c: Ctx, id: string, reason: string): Promise<{
   }
 }
 
-async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
-  await toldOwners(c, kind, detail);
+async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<void> {
+  await toldOwners(c, kind, detail, approvers);
 }
 
 /** Tells every owner, as tellOwners; true only when the security event every owner reads was written, for a route that must fail closed untold. */
-async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<boolean> {
+async function toldOwners(c: Ctx, kind: string, detail: Record<string, string | null>, approvers?: string[]): Promise<boolean> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   // The person whose approval key or security key it was (detail.person) is told too (ASVS V2.5.5).
-  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null }, c.now);
+  const r = await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, person: detail.person ?? null, ...(approvers?.length ? { approvers } : {}) }, c.now);
   return r.recorded === true && r.owners.length > 0;
 }
 
@@ -2175,15 +2193,19 @@ export const ROUTES: Route[] = [
     const b = await body(c, UserBody);
     const id = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     const t = db(c);
-    await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() })]);
+    await t.apply([t.insert("users", { id, display_name: b.display_name, email: b.email ?? null, role: b.role, created_at: c.now.toISOString() }),
+      // Who added them (24 Dec 2026): that owner does not also confirm their approval key while another could (./keyVouch.ts).
+      t.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "person.added", actor: c.caller!.principal, detail_json: JSON.stringify({ person: id, role: b.role, by_user: c.caller!.user }) })]);
     return json(201, { id, role: b.role });
   } },
-  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner whose passkey was checked in the last five minutes, never a key (the e-mail address is where security notices go; every owner is told): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/users/{id}/profile", summary: "Correct a person's display name or e-mail address (GDPR Art. 16): a signed-in owner with a fresh passkey assertion for this change (a sign-in just now is not enough), never a key (the e-mail address is where security notices go; every owner is told, and so is the old address): { display_name?, email? (null clears it) }. Never an erased person, never under a legal hold; says which fields changed. A supplier's bank details are never corrected here (the payee-change procedure).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ display_name: z.string().trim().min(1).max(120).optional(), email: z.string().trim().email().max(200).nullable().optional() }).strict().refine((x) => x.display_name !== undefined || x.email !== undefined, "send a display_name or an email"));
+    const old = b.email !== undefined ? (await db(c).one<{ email: string | null }>("users", { id: c.params[0]! }))?.email ?? null : null;
     const out = await rectifyPerson(c.env.sql, c.caller!.tenantId, c.params[0]!, { ...(b.display_name !== undefined ? { display_name: b.display_name } : {}), ...(b.email !== undefined ? { email: b.email } : {}) });
     c.audit.detail = { ...(c.audit.detail ?? {}), person: c.params[0]!, rectified: out.changed.join(",") || "nothing" };
     // The e-mail address is where security notices go (./ownerNotice.ts): every owner is told of a correction.
     if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
+    if (old && out.changed.includes("email")) await tellOldAddress(c, old, c.params[0]!);
     return json(200, out);
   } },
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
@@ -2228,9 +2250,12 @@ export const ROUTES: Route[] = [
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
-  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold. Every owner is told.", need: "admin", run: async (c) => {
     const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));
     const keys = c.env.engine ? await dropClosedKeys(c.env, c.now, id) : null;
+    // Closing takes an admin key too, so an owner may not know of it (24 Dec 2026): every owner is told; their addresses stay until the purge.
+    await tellEveryOwner(c.env, id, { kind: "company.closed", actor: c.caller!.principal, hook: "security.company_closed", detail: { purge_after: out.purge_after },
+      say: `Your company's account on Purser Cloud was closed at ${out.closed_at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}. Nobody can sign in any more and no key works. The company's records are kept until ${out.purge_after} and are deleted after that day.\n\nEvery owner of the company gets this notice. If you did not expect it, tell Purser before that day.\nThis notice carries no link.` }, c.now);
     return json(200, { ...out, ...(keys ? { approval_keys: keys.done === 1 ? "removed" : "pending" } : {}) });
   } },
   { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the approval keys in its engine go right after (approval_keys: removed, or pending when the engine is away: Purser tries again, and no one can sign in or sign meanwhile); the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
@@ -2305,7 +2330,8 @@ export const ROUTES: Route[] = [
   // the CFO app's stats and push. Nothing here approves a payment.
   ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
-    displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO" }),
+    displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO",
+    tellOwners: (c, kind, detail) => tellOwners(c, kind, detail) }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),
