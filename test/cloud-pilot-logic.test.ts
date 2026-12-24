@@ -518,6 +518,6 @@ describe("a pilot company's menu", () => {
 
   it("the suppliers page says 'not on file' once per row", () => {
     expect(html).not.toContain("s.on_file?null:el('span','vx-sub',suw('not_on_file'))");
-    expect(html).toContain("vxPill(suw('not_on_file'),'warn')");
+    expect(html.split("'not_on_file')")).toHaveLength(2); // drawn in one place; the row itself: test/console-thread.test.ts
   });
 });

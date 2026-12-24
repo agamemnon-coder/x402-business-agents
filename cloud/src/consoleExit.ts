@@ -153,7 +153,7 @@ export const EXIT_CSS = `
 .xr-assume { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .xr-codes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .xr-codes li { display: flex; gap: 8px; align-items: baseline; } .xr-codes b { font-weight: 300; font-size: 18px; }
-.xr-outcomes { margin: 12px 0 6px; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; } .xr-outcomes li.xr-miss { color: #b7832f; }
+.xr-outcomes { margin: 12px 0 6px; padding-left: 18px; display: grid; gap: 4px; font-size: 13.5px; } .xr-outcomes li.xr-miss { color: var(--text); }
 .xr-cases summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
 @media (min-width: 1101px) { .xr-figs > .vx-fig { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 4px; align-items: end; } .xr-figs > .vx-fig > :last-child { align-self: start; } }
 @media print {
