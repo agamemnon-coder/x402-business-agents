@@ -125,6 +125,7 @@ import { dropClosedKeys } from "./closing.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
 import { portalHomeRoutes } from "./portalHome.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
+import { BOOK_BODIES, bookRoutes } from "./bookRoutes.js";
 import { AGENT_PASS_BODIES, agentPassRoutes, isCompanyDidPath } from "./agentPassRoutes.js";
 import { CounterpartyBody, CounterpartyKeyBody, counterpartyRoutes } from "./a2aCounterparty.js";
 import { TRY_AGENT_BODIES, tryAgentRoutes } from "./try/agentsDemo.js";
@@ -458,7 +459,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -1065,16 +1066,16 @@ export const ROUTES: Route[] = [
   // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
   { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => { const r = json(200, openApi(c.env.origin)); r.headers.set("cache-control", "public, max-age=300"); return r; } },
   { method: "GET", path: "/v1/openapi.read.json", summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin, { readOnly: true })) },
-  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices as booked (kind bills: xero, quickbooks, exact, or lines, plain columns), one row per booked line, or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns, with the company's own accounts and VAT codes where it keeps a list (GET /v1/books/codes); from and to (days) narrow it. A VAT rate is the VAT code's own, never worked out; a bill or an entry with a line that has no code is left out as a whole, and the header x-purser-left-out says how many (x-purser-needs-code: the codes that are missing). A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
     const [format, kind] = c.params as [string, string];
     // Own keys only: "__proto__" or "constructor" is a path segment the route table lets through.
     const allowed = Object.hasOwn(CSV_FORMATS, format) ? (CSV_FORMATS as Record<string, readonly string[]>)[format] : undefined;
-    if (!allowed) return err(404, `no CSV format ${format}: xero, quickbooks or exact`);
+    if (!allowed) return err(404, `no CSV format ${format}: xero, quickbooks, exact or lines`);
     if (!allowed.includes(kind)) return err(404, `${format} exports ${allowed.join(" and ")}`);
     const day = (k: string) => { const v = c.url.searchParams.get(k); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new BadRequest(`${k} must be a day like 2026-11-30`); return v || null; };
     const from = day("from"), to = day("to");
-    const text = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
-    return new Response(text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    const f = kind === "bills" ? await billsCsv(db(c), format as CsvFormat, from, to) : await journalsCsv(db(c), format as "xero" | "exact", from, to);
+    return new Response(f.text, { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-${kind}-${format}.csv"`, "x-purser-left-out": String(f.left_out), "x-purser-needs-code": f.missing.join(","), "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
   { method: "GET", path: "/v1/connections/mine", summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft, GitHub and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret.", need: "admin", run: async (c) =>
     json(200, await yourConnections(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, now: c.now, connect: c.env.connect, oidc: c.env.oidc, mailDomain: c.env.mailDomain })) },
@@ -2298,6 +2299,8 @@ export const ROUTES: Route[] = [
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,
   // and what it brings to them (what it did in its own process, its payments file, its supplier list).
   ...valueRoutes<Ctx>({ json, body }),
+  // The company's own accounts and VAT codes, and "Change booking" (cloud/src/bookRoutes.ts): the `books` scope only.
+  ...bookRoutes<Ctx>({ json, err, body }),
 
   // Agent passports (cloud/src/agentPassRoutes.ts): the CFO issues one with a passkey, an owner or the CFO revokes it; the
   // company's published trust, Know Your Agent and the spend check a receiving agent calls (public, reserved on one counter).

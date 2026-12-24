@@ -67,6 +67,7 @@ import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
+import { BOOK_CODES_CSS, BOOK_CODES_JS } from "./consoleBookCodes.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
 import { REGISTRY_CSS, REGISTRY_JS } from "./consoleRegistry.js";
 import { TABLE_CSS, TABLE_JS } from "./consoleTable.js";
@@ -1718,10 +1719,10 @@ function journalTable(items,empty,newest){
 // The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports.
 function exportsCard(){
   const box=el('div','card panel exports');const out=el('div','');out.setAttribute('role','status');
-  const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal']];
+  const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal'],['lines','bills',bkw('lines_file')]];
   const row=el('div','row2 wrap-row');
   for(const [f,k,label] of files){const b=btn(label,'','download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};row.append(b)}
-  box.append(el('h2','',t('cs.books.exports')),el('p','sub',t('cs.books.exports_sub')),row,out);return box}
+  box.append(el('h2','',t('cs.books.exports')),el('p','sub',t('cs.books.exports_sub')),row,codesLine(),out);return box}
 const ext=(href,label)=>{const a=el('a','ext',[label,' ',ic('external-link')]);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
 const shortHash=(h)=>String(h||'').slice(0,10)+'…'+String(h||'').slice(-6);
 
@@ -2400,7 +2401,7 @@ async function connectionsView(q,one){const onPage=running();
       if(x.connected_at&&x.status==='connected')rows.push([t('cs.awx.since'),stamp(x.connected_at)]);
       kids.push(el('h2','sub-h',tk('cs.conn.name.'+x.provider,x.provider)),dl(rows));
       // Xero: the company's supplier invoices as draft bills in its own organisation; a person approves them in Xero.
-      if(x.status==='connected'&&x.provider==='xero'){const px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');px.onclick=async()=>{px.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body:{}});msg.replaceChildren(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length,remaining:o.remaining}),o.failed.length?'bad':'ok'),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+f.reason,'bad')))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{px.disabled=false}};kids.push(el('div','row2',[px]),note(t('cs.conn.xero_drafts')))}
+      if(x.status==='connected'&&x.provider==='xero'){const px=btn(t('cs.conn.xero_push'),'primary','arrow-up-right');px.onclick=async()=>{px.disabled=true;try{const o=await api('/v1/connect/xero/bills',{method:'POST',body:{}});msg.replaceChildren(note(t('cs.conn.xero_pushed',{n:o.pushed.length,already:o.already,failed:o.failed.length,remaining:o.remaining}),o.failed.length?'bad':'ok'),...(o.needs_code?[codesLine()]:[]),...o.failed.slice(0,5).map(f=>note(f.invoice_id+': '+f.reason,'bad')))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{px.disabled=false}};kids.push(el('div','row2',[px]),note(t('cs.conn.xero_drafts')))}
       if(x.status==='connected'){const d=btn(t('cs.conn.disconnect'),'','x');d.onclick=async()=>{d.disabled=true;try{const o=await api('/v1/connect/'+x.provider,{method:'DELETE'});await drawConn();if(o.note)conn.append(note(o.note))}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));d.disabled=false}};kids.push(el('div','row2',[d]))}
       else{const g=btn(tk('cs.conn.connect.'+x.provider,x.provider),'primary','shield-check');g.onclick=async()=>{g.disabled=true;try{const o=await api('/v1/connect/'+x.provider+'/start',{method:'POST'});location.assign(o.url)}catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'));g.disabled=false}};kids.push(el('div','row2',[g]))}
     }
@@ -2639,6 +2640,7 @@ async function route(){
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
+    if(path==='/books/codes'){await codesView();shell();const b=$('#crumbs b');if(b)b.textContent=bkw('h');return}
     const cxf=/^\/connections\/([a-z-]{2,20})$/.exec(path);
     if(cxf){await connectionsView(q,cxf[1]);shell();return}
     // Records (./consoleRecords.ts): its pages by their tab.
@@ -2933,11 +2935,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + BOOK_CODES_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + TRACE_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + BOOK_CODES_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + TRACE_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2953,7 +2955,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + BOOK_CODES_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

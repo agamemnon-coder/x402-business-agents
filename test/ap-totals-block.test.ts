@@ -7,7 +7,7 @@ import { invoiceCase } from "../src/ap/checks.js";
 import { answerTool, codeFindings, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { parseApFallback, printedTotals, readingCheck, type ApReading } from "../src/ap/reading.js";
 import { openDb } from "../src/db/open.js";
-import { xeroBill } from "../cloud/src/books/xero.js";
+import { bookedLines } from "../src/ap/changeBooking.js";
 import { apVat } from "../src/erp/source.js";
 import type { ApInvoiceRow } from "../src/ap/store.js";
 
@@ -110,7 +110,8 @@ describe("what is said and booked about it", () => {
   });
   it("what goes to the books is the whole amount: the total less its VAT", () => {
     const inv = { vendor: "Zeeland Verpakkingen B.V.", invoice_no: "ZV-4471", id: "AP-1", due_date: "2026-11-17", currency: "EUR", total: "129.41", subtotal: "100.00", tax: "22.46", gl_account: "6900", reading: { vat_id: "NL123456789B01" } };
-    expect((xeroBill(inv as never) as { LineItems: unknown[] }).LineItems[0]).toMatchObject({ UnitAmount: 106.95, TaxAmount: 22.46 });
+    // The files and the Xero draft are made from these booked lines (cloud/src/bookCodes.ts).
+    expect(bookedLines(inv as unknown as ApInvoiceRow)[0]).toMatchObject({ net_cents: 10695, vat_cents: 2246 });
     expect(apVat(inv as unknown as ApInvoiceRow)).toEqual({ code: "NL21", netCents: 10695, vatCents: 2246 });
   });
 });

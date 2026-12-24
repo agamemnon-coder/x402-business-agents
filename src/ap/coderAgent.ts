@@ -48,8 +48,9 @@ const COMPANY_COUNTRY = "NL";
 /** The stored ledger's chart; only the expense accounts a supplier invoice may be booked to take purchase lines. */
 const CHART: ChartAccount[] = Object.entries(LEDGER_ACCOUNTS).map(([account, name]) => ({ account, name, purchase: Object.hasOwn(EXPENSE_ACCOUNTS, account) }));
 // The Coder's codes are the Dutch return's: a foreign code (13 Nov, PF_DE19) is set by the books from the supplier's own VAT
-// id (src/ap/books.ts foreignVat), never picked by a rate alone, which would guess the supplier's country.
-const VAT: CaseVatCode[] = Object.values(VAT_CODES).filter((v) => !v.foreign).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
+// id (src/ap/books.ts foreignVat), never picked by a rate alone, which would guess the supplier's country. That VAT may not
+// be claimed back is a person's word (src/ap/changeBooking.ts), so the agent is not offered those codes.
+const VAT: CaseVatCode[] = Object.values(VAT_CODES).filter((v) => !v.foreign && !v.notClaimed).map((v) => ({ code: v.code, label: v.label, kind: v.kind, rate: v.rate, reverse: v.reverse === true, deductible: v.deductible === true }));
 const COST_CENTRES: CostCentre[] = Object.entries(COST_CENTRE_NAMES).map(([code, name]) => ({ code, name }));
 /** The most earlier invoices of a supplier a case carries (the agent is shown the newest few). */
 const HISTORY_MAX = 20;
@@ -67,7 +68,9 @@ function historyOf(db: DB, inv: ApInvoiceRow): HistoryCoding[] {
   return same.map((r) => {
     const coding = storedCoding(db, r.id);
     if (coding && coding.lines.length > 0) {
-      return { invoice_id: r.id, invoice_no: r.invoice_no, date: r.issue_date, lines: coding.lines.map((l) => ({ description: l.description ?? WHOLE_INVOICE, account: l.account, vat_code: l.vat_code, cost_centre: l.cost_centre })) };
+      return { invoice_id: r.id, invoice_no: r.invoice_no, date: r.issue_date, lines: coding.lines.map((l) => ({ description: l.description ?? WHOLE_INVOICE, account: l.account,
+        // A booking a person changed may hold a code or cost centre of the firm's own: the agent is shown only its own lists.
+        vat_code: VAT.some((v) => v.code === l.vat_code) ? l.vat_code : null, cost_centre: Object.hasOwn(COST_CENTRE_NAMES, l.cost_centre) ? l.cost_centre : r.cost_centre })) };
     }
     const total = MONEY.test(r.total) ? toCents(r.total) : 0;
     const tax = MONEY.test(r.tax) && toCents(r.tax) > 0 && toCents(r.tax) < total ? toCents(r.tax) : 0;

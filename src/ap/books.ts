@@ -41,6 +41,8 @@ export interface ApEntry {
   vat_code?: string;
   /** The VAT of this line's group in cents: its share of the invoice's VAT, or for a reverse-charge code the VAT the company owes itself. */
   vat_cents?: number;
+  /** The company's own ledger account for this line, when a person booked it there (src/ap/changeBooking.ts). */
+  own_account?: string;
 }
 
 /** Where entries go as they happen. push is called once per event; it must not throw for a bookkeeping outage to stop a payment. */
@@ -135,7 +137,7 @@ export const codedAccrual = (inv: ApInvoiceRow): boolean => bookedCoding(inv) !=
  * what is owed. Debits equal credits.
  */
 function codedEntries(inv: ApInvoiceRow, c: StoredCoding, date: string, memo: string): ApEntry[] {
-  const groups: { account: string; cost_centre: string; vat_code: string | null; net: number; vat: number }[] = [];
+  const groups: { account: string; cost_centre: string; own_account: string | undefined; vat_code: string | null; net: number; vat: number }[] = [];
   // A line the Coder (or a person) coded P21/P9 keeps it: a supplier abroad may be registered for Dutch VAT too. A line
   // left uncoded is Dutch only from a Dutch supplier, or one with no VAT id read (round 3 review, 17 Nov).
   const dutch = dutchSupplier(inv.reading?.vat_id);
@@ -144,8 +146,8 @@ function codedEntries(inv: ApInvoiceRow, c: StoredCoding, date: string, memo: st
     // supplier's own VAT id, as the engine's own accrual does, so a German supplier's 19% goes to 1515, never to 1510
     // (final-polish, 13 Nov). Anything else stays uncoded for a person.
     const code = l.vat_code ?? foreignVat(l.net_cents, l.vat_cents, inv.reading?.vat_id);
-    let g = groups.find((x) => x.account === l.account && x.cost_centre === l.cost_centre && x.vat_code === code);
-    if (!g) groups.push(g = { account: l.account, cost_centre: l.cost_centre, vat_code: code, net: 0, vat: 0 });
+    let g = groups.find((x) => x.account === l.account && x.cost_centre === l.cost_centre && x.own_account === l.own_account && x.vat_code === code);
+    if (!g) groups.push(g = { account: l.account, cost_centre: l.cost_centre, own_account: l.own_account, vat_code: code, net: 0, vat: 0 });
     g.net += l.net_cents;
     g.vat += l.vat_cents;
   }
@@ -156,11 +158,13 @@ function codedEntries(inv: ApInvoiceRow, c: StoredCoding, date: string, memo: st
     if (g.net === 0) continue;
     const reverse = g.vat_code !== null && VAT_CODES[g.vat_code]?.reverse === true;
     const self = reverse ? vatOn(g.net, g.vat_code!) : 0;
-    out.push({ ...line(inv, "accrual", date, g.account, g.net, 0, memo), cost_centre: g.cost_centre, ...(g.vat_code !== null ? { vat_code: g.vat_code, vat_cents: reverse ? self : g.vat } : {}) });
+    // VAT that may not be claimed back is part of the cost: it stands on the same line, never on 1510.
+    const cost = g.net + (g.vat_code !== null && VAT_CODES[g.vat_code]?.notClaimed ? g.vat : 0);
+    out.push({ ...line(inv, "accrual", date, g.account, cost, 0, memo), cost_centre: g.cost_centre, ...(g.own_account ? { own_account: g.own_account } : {}), ...(g.vat_code !== null ? { vat_code: g.vat_code, vat_cents: reverse ? self : g.vat } : {}) });
     if (self) owed.push(self);
   }
   // VAT under a foreign code (PF_DE19) is that country's VAT, reclaimed through the EU refund: 1515, never 1510 (5b).
-  const vat = c.lines.reduce((s, l) => s + l.vat_cents, 0);
+  const vat = c.lines.reduce((s, l) => s + (l.vat_code !== null && VAT_CODES[l.vat_code]?.notClaimed ? 0 : l.vat_cents), 0);
   // Not Dutch input VAT, so never 1510 (5b): VAT under a foreign code, and VAT on an uncoded group at no Dutch rate (the
   // CFO review, 14 Nov: a German 19% with no VAT id read went to 1510 while the Coder's own line said "no VAT code").
   // Line by line, so two Dutch rates on one uncoded group stay Dutch.

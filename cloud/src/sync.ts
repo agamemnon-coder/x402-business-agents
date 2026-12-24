@@ -38,6 +38,8 @@ const CENTS = z.number().int().min(0).max(MAX_CENTS);
 const Line = z.object({
   line_no: z.number().int().min(1).max(10_000), account: z.string().regex(/^\d{4}$/), debit_cents: CENTS, credit_cents: CENTS, currency: z.string().regex(/^[A-Z]{3,4}$/),
   cost_centre: z.string().nullable(), vat_code: z.string().nullable(), vat_cents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS).nullable(), party: z.string().nullable(), due_date: DAY.nullable(), doc_ref: z.string().nullable(), memo: z.string().nullable(),
+  // Present only on a line a person booked to the company's own account (src/ledger/core.ts OWN_CODE).
+  own_account: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,19}$/).optional(),
 }).strict();
 const JSON_TEXT = z.string().refine((s) => { try { JSON.parse(s); return true; } catch { return false; } }, "not JSON");
 

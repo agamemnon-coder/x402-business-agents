@@ -97,6 +97,9 @@ const EVENTS: Record<string, Pick> = {
   // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.
   "ap.corrected": (p) => ({ fields: Array.isArray(p.fields) ? p.fields.map((f) => (f as { field?: unknown } | null)?.field).filter((x): x is string => typeof x === "string" && /^[a-z_]{1,30}$/.test(x)).join(",") : undefined, typed: p.typed === true ? true : undefined }),
   "ap.read_again_asked": NONE,
+  // How a bill is booked, changed by a person: that it changed, and the month it lands in; who and why stay in the audit log.
+  "ap.booking_changed": copy("posts_in"),
+  "ap.booking_refused": NONE,
   "ap.credit_accepted": (p) => money(p.amount),
   "ap.review_note": copy("status"),
   "ap.reading_not_used": copy("model"),

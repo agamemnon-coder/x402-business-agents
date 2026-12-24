@@ -1278,6 +1278,7 @@ export const LIVE = {
     "ap.corrected": "A person corrected what was read from the invoice.",
     "ap.read_again_asked": "A person asked for the invoice to be read again.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
+    "ap.booking_changed": "A person changed how the invoice is booked.",
     "ap.credit_accepted": "You accepted a credit note of {money}.",
     "ap.credit_accepted_plain": "You accepted a credit note.",
     "ap.review_note": "A note for the reviewer was added to the invoice.",

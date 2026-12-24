@@ -92,7 +92,7 @@ export function vatCheck(inv: LedgerInvoice): { expected_cents: number; differen
   const code = inv.vat_code;
   if (!code || code === "mixed") return null;
   const v = VAT_CODES[code];
-  if (!v || v.kind !== "purchase" || v.reverse) return null;
+  if (!v || v.kind !== "purchase" || v.reverse || v.notClaimed) return null;
   const expected = vatOn(inv.net_cents, code);
   return { expected_cents: expected, difference_cents: inv.vat_cents - expected, code };
 }

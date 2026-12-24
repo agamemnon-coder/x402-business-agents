@@ -833,3 +833,7 @@ CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY,
 -- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
 -- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
 CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- The company's own ledger accounts, cost centres and VAT codes, each with the code of Purser's it stands for (22 Dec
+-- 2026, 0053_book_codes.sql; cloud/src/bookCodes.ts).
+CREATE TABLE IF NOT EXISTS book_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('account', 'cost_centre', 'vat')), theirs TEXT NOT NULL, ours TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, theirs, ours));
+CREATE UNIQUE INDEX IF NOT EXISTS book_codes_ours ON book_codes (tenant_id, kind, ours) WHERE ours <> '';
