@@ -24,7 +24,9 @@ interface Row {
 /** The Coder's enforced coding as ap_codings keeps it: each line also carries the description code read for it. */
 export type StoredCoding = Omit<EnforcedCoding, "lines"> & { lines: (CodedLine & { description?: string; own_account?: string })[];
   /** A person changed the booking (src/ap/changeBooking.ts): who, when and why. */
-  changed?: { by: string; at: string; reason: string } };
+  changed?: { by: string; at: string; reason: string };
+  /** Code booked it as a person booked an earlier bill of this supplier (src/ap/coderAgent.ts personsBooking): which bill, who and when. */
+  remembered?: { invoice_id: string; by: string; at: string } };
 
 /** `coding`: the Coder's stored coding (src/ap/coderAgent.ts), only on an invoice that has one; the gl_ fields stay the engine's own default. */
 export type ApInvoiceRow = Omit<Row, "reading_json" | "findings_json"> & { reading: ApReading; findings: Finding[]; coding?: StoredCoding };
@@ -61,6 +63,13 @@ const parsed = (json: string): StoredCoding | null => {
 interface Change { invoice_id: string; coding_json: string; changed_by: string; changed_at: string; reason: string }
 const hasChanges = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_booking_changes'").get();
 const changedCoding = (r: Change): StoredCoding | null => { const c = parsed(r.coding_json); return c && { ...c, changed: { by: r.changed_by, at: r.changed_at, reason: r.reason } }; };
+
+/** The bookings a person changed that still stand, one per invoice, the newest change first. */
+export function changedBookings(db: DB): { invoice_id: string; coding: StoredCoding }[] {
+  if (!hasChanges(db)) return [];
+  const rows = db.prepare(`SELECT * FROM ap_booking_changes WHERE id IN (SELECT MAX(id) FROM ap_booking_changes WHERE${changeStands(db)} GROUP BY invoice_id) ORDER BY id DESC`).all() as Change[];
+  return rows.flatMap((r) => { const coding = changedCoding(r); return coding ? [{ invoice_id: r.invoice_id, coding }] : []; });
+}
 
 /** The coding an invoice is booked by, or null: the last one a person changed, else the one the Coder stored. */
 export function storedCoding(db: DB, id: string): StoredCoding | null {
