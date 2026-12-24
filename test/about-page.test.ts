@@ -1,6 +1,7 @@
 // /about and /nl/over-ons (24 Dec 2026, src/redesign/about.ts): who makes Purser and why. The order the owner asked for, the
 // awards and the count of attacks from their committed records, nothing claimed that is not true today, no name until the
 // owner writes one, and one picture drawn in code.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FOUNDER_ON_ABOUT, aboutPage } from "../src/redesign/about.js";
 import { sealPaths } from "../src/redesign/aboutPicture.js";
@@ -32,14 +33,21 @@ describe.each(PAGES)("%s", (path, html, csp) => {
     for (const a of AWARDS.awards) expect(t).toContain(a);
     expect(t).toContain(nl ? `$ ${AWARDS.prize_usd.toLocaleString("nl-NL")}` : prizeText());
     expect(t).toContain(String(AWARDS.winning_teams));
-    expect(t).toContain(nl ? `zelf ${rt.run} keer aangevallen` : `We tried ${rt.run} attacks on Purser ourselves, on ${rt.day}`);
+    expect(t).toContain(nl ? `zelf ${rt.run} bekende aanvallen, in onze eigen testwereld` : `We tried ${rt.run} known attacks ourselves, in our own test world, on ${rt.day}`);
     expect(body).toContain(`data-rec="${rt.file}"`);
     expect(html).toContain(AWARDS.source.url);
   });
 
   it("says what is not there yet, and claims no customer, partner, certificate or encryption", () => {
-    for (const w of nl ? ["Eén oprichter, in Nederland", "Nog geen klanten", "Geen echt geld", "Nog geen audit van buiten", "die aanvallen schreven we zelf"] : ["One founder, in the Netherlands", "No customers yet", "No real money", "No outside audit yet", "we wrote those attacks"]) expect(t).toContain(w);
+    for (const w of nl ? ["Eén oprichter, in Nederland", "Nog geen klanten", "Geen echt geld", "Nog geen audit van buiten", "We kenden ze al vóór de test", "Nog geen bedrijf heeft een pilot gedaan"] : ["One founder, in the Netherlands", "No customers yet", "No real money", "No outside audit yet", "We knew them before the run", "No company has done a pilot yet"]) expect(t).toContain(w);
     expect(t).not.toMatch(/\bpartners?\b|certified|gecertificeerd|encrypt|versleutel|quantum|KvK|\bB\.?V\.?\b/i);
+    expect(t).not.toMatch(/pilots with companies|pilots met bedrijven/i); // reads as companies that already run one
+  });
+
+  it("promises an outside test before real money, and the list it links has that test as an open item", () => {
+    expect(t).toContain(nl ? "Een test door een bedrijf van buiten Vóór echt geld, niet erna." : "A test by an outside firm Before real money, not after.");
+    expect(body).toContain("/blob/main/docs/go-live.md");
+    expect(readFileSync("docs/go-live.md", "utf8")).toMatch(/^\| A security test by an outside firm \| Open \|/m); // done one day: change the page with it
   });
 
   it("names nobody until the owner does, in the text or in the structured data", () => {

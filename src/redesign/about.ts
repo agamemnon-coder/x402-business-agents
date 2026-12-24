@@ -63,13 +63,13 @@ function english(rt: RedTeamRun, founder: Founder | null): Copy {
       ] },
       { id: "today", head: "What is true today", sub: "Purser is young. These are the things a careful buyer asks first.", extra: `<p><a href="/security#not-finished">${esc("Everything that is not finished")}</a></p>`, rows: [
         founder ? { title: founder.name, text: founder.line.en } : { title: "One founder, in the Netherlands", text: "Not a team of fifty. The code is open to read on GitHub.", href: REPO, external: true },
-        { title: "No customers yet", text: "The first pilots with companies are open now." },
+        { title: "No customers yet", text: "No company has done a pilot yet. You can ask for the first one." },
         { title: "No real money", text: "Everything you see here ran on test money." },
-        { title: "No outside audit yet", text: `We tried ${rt.run} attacks on Purser ourselves, on ${rt.day}, and ${rt.all ? "all were stopped" : `${rt.stopped} were stopped`} before money moved. But we wrote those attacks. No outside firm has tested it.`, rec: rt.file },
+        { title: "No outside audit yet", text: `We tried ${rt.run} known attacks ourselves, in our own test world, on ${rt.day}. ${rt.all ? "All were stopped" : `${rt.stopped} were stopped`} before money moved. We knew them before the run, and no outside firm has tested Purser.`, rec: rt.file },
       ] },
       { id: "next", head: "What comes next", numbered: true, sub: "In this order. No dates we cannot keep.", rows: [
         { title: "The first pilots", text: "A company tries Purser for 30 days, free and on test money.", href: "/business" },
-        { title: "A test by an outside firm", text: "Before real money, not after. This has not happened yet." },
+        { title: "A test by an outside firm", text: "Before real money, not after. This has not happened yet.", rec: "docs/go-live.md" },
         { title: "Real money, last", text: "Only when the list of what must be ready is done. The list is public.", href: GO_LIVE, external: true, rec: "docs/go-live.md" },
       ] },
     ],
@@ -110,13 +110,13 @@ function dutch(rt: RedTeamRun, founder: Founder | null): Copy {
       ] },
       { id: "vandaag", head: "Wat vandaag waar is", sub: "Purser is jong. Dit vraagt een voorzichtige koper als eerste.", extra: `<p><a href="/security#not-finished" hreflang="en">${esc("Alles wat nog niet af is (Engels)")}</a></p>`, rows: [
         founder ? { title: founder.name, text: founder.line.nl } : { title: "Eén oprichter, in Nederland", text: "Geen team van vijftig. De code kun je lezen op GitHub.", href: REPO, external: true },
-        { title: "Nog geen klanten", text: "De eerste pilots met bedrijven staan nu open." },
+        { title: "Nog geen klanten", text: "Nog geen bedrijf heeft een pilot gedaan. Je kunt de eerste aanvragen." },
         { title: "Geen echt geld", text: "Alles wat je hier ziet, draaide op testgeld." },
-        { title: "Nog geen audit van buiten", text: `We hebben Purser op ${day(rt.ranAt, "nl")} zelf ${rt.run} keer aangevallen. ${rt.all ? "Alles werd gestopt" : `${rt.stopped} keer werd het gestopt`} voordat er geld bewoog. Maar die aanvallen schreven we zelf. Geen bedrijf van buiten heeft het getest.`, rec: rt.file },
+        { title: "Nog geen audit van buiten", text: `We probeerden op ${day(rt.ranAt, "nl")} zelf ${rt.run} bekende aanvallen, in onze eigen testwereld. ${rt.all ? "Alles werd gestopt" : `${rt.stopped} keer werd het gestopt`} voordat er geld bewoog. We kenden ze al vóór de test, en geen bedrijf van buiten heeft Purser getest.`, rec: rt.file },
       ] },
       { id: "straks", head: "Wat nu komt", numbered: true, sub: "In deze volgorde. Geen datums die we niet kunnen waarmaken.", rows: [
         { title: "De eerste pilots", text: "Een bedrijf probeert Purser 30 dagen, gratis en met testgeld.", href: "/business" },
-        { title: "Een test door een bedrijf van buiten", text: "Vóór echt geld, niet erna. Dit is nog niet gebeurd." },
+        { title: "Een test door een bedrijf van buiten", text: "Vóór echt geld, niet erna. Dit is nog niet gebeurd.", rec: "docs/go-live.md" },
         { title: "Echt geld, als laatste", text: "Pas als de lijst met wat klaar moet zijn, af is. De lijst is openbaar (Engels).", href: GO_LIVE, external: true, rec: "docs/go-live.md" },
       ] },
     ],

@@ -6,13 +6,13 @@
 
 **Every item the reviews named before real customers and real money, with where it stands and who does it.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 9 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_9_partly%2C_4_open-007f78?style=flat-square&labelColor=0b1c2c)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-46596a?style=flat-square&labelColor=0b1c2c)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 20; 6 done, 9 partly, 5 open](https://img.shields.io/badge/items-20_%C2%B7_6_done%2C_9_partly%2C_5_open-007f78?style=flat-square&labelColor=0b1c2c)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-46596a?style=flat-square&labelColor=0b1c2c)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [How to read it](#how-to-read-it) · [The items](#the-items) · [Runbook](runbook.md) · [Purser Cloud](cloud.md) · [Security](security.md) · [Controls](controls.md)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 6 done, 9 partly, 4 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 20 items, 6 done, 9 partly, 5 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
 
 ## How to read it
 
@@ -28,7 +28,8 @@ demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a
 The rows are as written on 9 November, except "Live sandbox confirmation of fees and field limits" and "Airwallex
 accounts through Purser (platform)", which carry the sandbox runs of 10 November
 ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md),
-[three test companies end to end](runs/2026-11-10-platform-e2e.md)). The deployment at app.purseragent.com (since 16 December) is not worked into the rows yet.
+[three test companies end to end](runs/2026-11-10-platform-e2e.md)), and "A security test by an outside firm", added on
+24 December. The deployment at app.purseragent.com (since 16 December) is not worked into the rows yet.
 
 ## The items
 
@@ -38,11 +39,11 @@ pie showData
   title Before real money: the items by status
   "Partly" : 9
   "Done" : 5
-  "Open" : 4
+  "Open" : 5
   "Done, not exercised" : 1
 ```
 
-<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 5, Done (not exercised) 1, Partly 9, Open 4.</sub>
+<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 20 items; Done 5, Done (not exercised) 1, Partly 9, Open 5.</sub>
 
 | Item | Status | Evidence / what is missing | Who |
 |---|---|---|---|
@@ -58,6 +59,7 @@ pie showData
 | Backups and restore | Partly | Export → import round trip with chain and document checks (`cloud/src/restore.ts`, `test/cloud-restore.test.ts`), also from a staged export (`joinStagedExport`); no command or route runs it in production yet; D1 Time Travel not rehearsed (`docs/cloud.md`). Targets, what is and is not backed up, and the drill: [ops/backup-and-restore.md](ops/backup-and-restore.md). | Code; rehearsal after Max's Cloudflare account |
 | Retention and erasure | Done | Erasure keeps the books and removes personal data; a closed or offboarded company is purged after a 30-day grace period, or seven full years after its last record only on its recorded instruction to archive (30 November), documents and mail included, no other company touched (`test/cloud-retention.test.ts`, `test/cloud-offboarding.test.ts`, on D1 and R2 with `npm run test:d1`). | Code |
 | Legal: terms, privacy notice, data processing agreement | Partly | Drafted, none reviewed by a lawyer and none signed (30 November): the public privacy notice [/privacy](../src/redesign/privacy.ts), with Purser's own Art. 13 notice; a [data processing agreement template](compliance/templates/dpa.md); templates for [terms of service](compliance/templates/terms-of-service.md) and a [pilot agreement](compliance/templates/pilot-agreement.md). GDPR Art. 28 stays a gap in [controls.md](compliance/controls.md) until a DPA is signed. No company is registered yet. | Max, with a lawyer |
+| A security test by an outside firm | Open | No outside firm has tested Purser: every check so far is our own ([security.md](security.md)). Before real money, a firm from outside tests it, and each finding is fixed or accepted in writing. No firm is chosen yet. | Max (choose the firm); code fixes after |
 | Airwallex production account | Open | Everything runs on the sandbox. | Max |
 | Airwallex accounts through Purser (platform) | Partly | Built behind `AIRWALLEX_PLATFORM=on`, tested against a fake Airwallex and, on 10 November, in Airwallex's sandbox: 3 connected accounts ACTIVE; a EUR 5.00 payout on a test company's behalf PAID (`a9460dba-f31b-4111-be58-6d9a9e71adb1`, settlement simulated) with Purser's fee sent as `application_fee_options` and accepted at exactly EUR 0.05; an end-to-end run with 1 payout PAID and 3 refused by Airwallex, which wants the paying company's registration number ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md), [end to end](runs/2026-11-10-platform-e2e.md)). What is built: an owner opens the company's account from the console, Airwallex's hosted onboarding, status from `account.*` webhooks, payouts with `x-on-behalf-of`, the paying account and any Purser fee in the signed terms (`docs/airwallex-platform.md`, `test/airwallex-platform.test.ts`, `test/cloud-awx-platform.test.ts`). The fee sits behind a second flag, `AIRWALLEX_PLATFORM_FEE=on`; it goes with the payout as `application_fee_options`, which the sandbox accepted on 10 November. (On 9 November our sandbox answered `accounts/create` with "This account cannot onboard business accounts"; Airwallex enabled connected accounts on 10 November.) Still open with Airwallex: the hosted onboarding template id; whether rates, quotes and conversions accept `x-on-behalf-of`; payouts from accounts opened as non-registered sole traders (refused on 10 November); the signature scheme of platform `account.*` webhooks; the live (non-simulated) settlement. The cloud Worker does not wire a real rail yet (the Airwallex client is Node-only). | Max (Airwallex), then code |
 | Domain, Email Routing, SPF / DKIM / DMARC | Open | The Worker's e-mail handler and per-company addresses are built (`cloud/src/mail.ts`); incoming SPF, DKIM and DMARC results are read, tested with header fixtures only; no domain, so no Email Routing and no mail authentication records. | Max (domain); code checks after |
