@@ -99,6 +99,8 @@ interface OfferKit<C> { json(status: number, body: unknown): Response; body<T>(c
 interface OfferRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }
 const Accept = z.object({ amount_cents: z.number().int().min(1).max(100_000_000_00) }).strict();
 const Decline = z.object({}).strict();
+/** What the two decisions take, for the OpenAPI document (../app.ts BODIES). */
+export const OFFER_BODIES: Record<string, z.ZodType> = { "POST /v1/a2a/offers/{id}/accept": Accept, "POST /v1/a2a/offers/{id}/decline": Decline };
 
 const earlyOf = (o: OfferRow) => ({ offer_id: o.id, percent_bps: o.percent_bps, pay_by: o.pay_by });
 const plain = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").trim().slice(0, max);

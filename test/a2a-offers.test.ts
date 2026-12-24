@@ -2,7 +2,7 @@
 // refusals first: it changes nothing by itself, names no amount and no account, is decided by a signed-in owner or CFO
 // only, for the amount they read; and accepted, it is one new proposal that still waits for the CFO's passkey.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { OFFERS_PER_INVOICE, offerRoutes, offerSkill } from "../cloud/src/a2a/offers.js";
+import { OFFER_BODIES, OFFERS_PER_INVOICE, offerRoutes, offerSkill } from "../cloud/src/a2a/offers.js";
 import { statementOfAccount } from "../cloud/src/a2a/statement.js";
 import type { EngineApi, InvoiceView } from "../cloud/src/engine/api.js";
 import { earlyPlan, oneRate } from "../src/engine/earlyPayment.js";
@@ -100,6 +100,9 @@ describe("the card", { timeout: 60_000 }, () => {
     const y = (await cards()).find((i) => i.invoice_no === "EARLY-10")!;
     expect(y.cash.enough).toBe(false);
     expect(y.words).toMatch(/The cash is not there/);
+  });
+  it("has a body in the API's document for each route that decides", () => {
+    expect(Object.keys(OFFER_BODIES)).toEqual(offerRoutes<NextCtx>(nextKit).filter((r) => r.method === "POST").map((r) => `POST ${r.path}`));
   });
   it("is for a signed-in person of this company: no key, no supplier's agent, no other company", async () => {
     expect((await call("GET", "/v1/a2a/offers", A.key)).status).toBe(403);

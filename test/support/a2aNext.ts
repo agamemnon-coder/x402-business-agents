@@ -13,7 +13,7 @@ import type { z } from "zod";
 import type { TestCloud } from "./cloud.js";
 
 export type NextCtx = CounterpartyCtx & DiscoveryCtx & FrontCtx & { params: string[]; url: URL; env: TestCloud["env"] };
-interface NextRoute { method: string; path: string; need: string; run: (c: NextCtx) => Promise<Response> }
+export interface NextRoute { method: string; path: string; need: string; run: (c: NextCtx) => Promise<Response> }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 async function text(c: NextCtx, max: number): Promise<string> {
