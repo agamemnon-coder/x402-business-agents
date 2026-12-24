@@ -168,12 +168,29 @@ function ledger(p: Paid | null, lang: Lang): string {
   return `${a} ${t.and} ${s} ${t.since}.`;
 }
 
-/** Why this person may not let go what a possible takeover stopped: another owner may (`until` null), one who lost their access first gets it back ("gone"), or they themselves after the wait. */
-export const liftWords = (lang: Lang, until: string | "gone" | null): string => (until === "gone"
-  ? { en: "Another owner lost their access after this alarm began. Give it back to them: they have to look and let it go.", nl: "Een andere eigenaar is de toegang kwijt sinds dit alarm begon. Geef die de toegang terug: die eigenaar moet kijken en het vrijgeven." }
-  : until === null
-  ? { en: "Your own access is part of this alarm. Another owner has to look and let it go.", nl: "Je eigen toegang hoort bij dit alarm. Een andere eigenaar moet kijken en het vrijgeven." }
-  : { en: `Your own access is part of this alarm, and no other owner can look. You can let it go yourself from ${until}.`, nl: `Je eigen toegang hoort bij dit alarm, en er is geen andere eigenaar die kan kijken. Je kunt het zelf vrijgeven vanaf ${until}.` })[lang];
+/**
+ * Why this person may not let go what a possible takeover stopped: another owner has to ("another"), they themselves after
+ * the wait ("wait"), the owner who should lost their access ("gone"), there is too much to read ("unknown"), or it is not
+ * theirs but an owner's ("owner"). `until`: from when an owner may all the same; null: not said, for "gone" and "unknown"
+ * because the others could not be told yet.
+ */
+export function liftWords(lang: Lang, why: "another" | "wait" | "gone" | "unknown" | "owner", until: string | null = null): string {
+  const long = until === null
+    ? { en: "Purser could not tell the others yet, so the wait for doing it yourself has not begun. Try again later.", nl: "Purser kon de anderen nog geen bericht sturen, dus de wachttijd om het zelf te doen is nog niet begonnen. Probeer het later opnieuw." }
+    : { en: `If that does not happen, an owner can let it go from ${until}. The others were told.`, nl: `Lukt dat niet, dan kan een eigenaar het vrijgeven vanaf ${until}. De anderen hebben hier bericht van gekregen.` };
+  return {
+    another: { en: "Your own access is part of this alarm. Another owner has to look and let it go.", nl: "Je eigen toegang hoort bij dit alarm. Een andere eigenaar moet kijken en het vrijgeven." },
+    wait: { en: `Your own access is part of this alarm, and no other owner can look. You can let it go yourself from ${until}.`, nl: `Je eigen toegang hoort bij dit alarm, en er is geen andere eigenaar die kan kijken. Je kunt het zelf vrijgeven vanaf ${until}.` },
+    gone: { en: `Another owner lost their access after this alarm began. Give it back to them, or ask the CFO: one of them has to look and let it go. ${long.en}`, nl: `Een andere eigenaar is de toegang kwijt sinds dit alarm begon. Geef die de toegang terug, of vraag de CFO: een van hen moet kijken en het vrijgeven. ${long.nl}` },
+    unknown: { en: `So much changed since this was stopped that Purser cannot check who may let it go. Look at the changes to suppliers and access first. ${long.en}`, nl: `Er is zoveel veranderd sinds dit is stilgezet dat Purser niet kan nagaan wie het mag vrijgeven. Kijk eerst naar de wijzigingen in leveranciers en toegang. ${long.nl}` },
+    owner: { en: "An owner of your company has to look and let this go.", nl: "Een eigenaar van je bedrijf moet kijken en dit vrijgeven." },
+  }[why][lang];
+}
+
+/** The message that starts the long wait (./guard.ts afterLongWait), to the owners, the CFO and the owner who lost their access. No names: it also goes to somebody who left. */
+export const liftWaitMail = (lang: Lang, until: string): string => (lang === "en"
+  ? `An owner asked to let go something that Purser stopped after a possible takeover of an account in your company. Nobody can check that right now. An owner who lost their access after the alarm can do it once they have it back, and so can the CFO. If nobody does, an owner can let it go from ${until}.\n\nIs this not right, or was your access taken away without you knowing why? Call your company on a number you already know.\n\nThis message approves nothing and carries no link.`
+  : `Een eigenaar vroeg om iets vrij te geven dat Purser heeft stilgezet na een mogelijke overname van een account in je bedrijf. Niemand kan dat nu nakijken. Een eigenaar die na het alarm de toegang kwijtraakte kan het doen zodra die de toegang terug heeft, en de CFO ook. Doet niemand dat, dan kan een eigenaar het vrijgeven vanaf ${until}.\n\nKlopt dit niet, of is je toegang weggehaald zonder dat je weet waarom? Bel je bedrijf op een nummer dat je al kent.\n\nDit bericht keurt niets goed en bevat geen link.`);
 
 /** The finding's short name. */
 export const titleOf = (kind: string, lang: Lang): string => (Object.hasOwn(EN, kind) ? FINDING_WORDS[lang][kind as WordKind].t : kind);

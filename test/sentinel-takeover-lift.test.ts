@@ -2,7 +2,7 @@
 // changed, or the alerts were cut, and then suppliers changed: every supplier of the finding is frozen, not the first one
 // alone, and what was stopped is let go by an owner who is not in the finding. A company with one owner waits.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { guardCron, LIFT_WAIT_HOURS, undoGuard } from "../cloud/src/guard.js";
+import { guardCron, LIFT_LONG_WAIT_HOURS, LIFT_WAIT_HOURS, undoGuard } from "../cloud/src/guard.js";
 import { changeRole, deactivatePerson, reactivatePerson } from "../cloud/src/people.js";
 import { runDetectors } from "../src/guard/detectors.js";
 import { playbook } from "../src/guard/plan.js";
@@ -18,7 +18,7 @@ const audit = (ev: string, subject: string, payload: Record<string, unknown>, mi
   [A.id, 900 + ++n, at(min), ev, subject, JSON.stringify(payload), "0".repeat(64), String(n).padStart(64, "0")]);
 const pass = () => guardCron({ sql: c.env.sql }, c.clock.now);
 const active = (action = "freeze_payee") => c.env.sql.all<{ id: string; target: string }>("SELECT id, target FROM guard_actions WHERE tenant_id = ? AND action = ? AND status = 'active' ORDER BY target", [A.id, action]);
-const lift = (id: string, person: string) => undoGuard({ sql: c.env.sql }, A.id, id, { kind: "passkey", tenant: A.id, person, verified_at: c.clock.now.toISOString(), role: "owner" }, c.clock.now);
+const lift = (id: string, person: string) => undoGuard({ sql: c.env.sql, alerts: c.env.alerts }, A.id, id, { kind: "passkey", tenant: A.id, person, verified_at: c.clock.now.toISOString(), role: "owner" }, c.clock.now);
 /** Account taken: this owner's approval key replaced hands, then two suppliers changed and one was to be paid. */
 async function takeover(who: string, kind = "recovery.completed", detail: Record<string, unknown> = { owner: who }): Promise<void> {
   await event(kind, who, detail, 60);
@@ -254,5 +254,87 @@ describe("one owner", () => {
     const [f] = await active();
     later((LIFT_WAIT_HOURS + 1) * 3_600_000);
     expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+});
+
+describe("the other owner is gone: it does not stay stopped for ever", () => {
+  let B: TestPerson, C: TestPerson, mails: { to: string; text: string }[], failsFor: string | null;
+  const NO = { ok: false, code: "needs_another" };
+  const caller = () => ({ kind: "session" as const, principal: A.owner });
+  const out = (id: string) => deactivatePerson(c.env.sql, { tenantId: A.id, userId: id, by: A.owner, caller: caller(), now: c.clock.now });
+  const back = (id: string) => reactivatePerson(c.env.sql, { tenantId: A.id, userId: id, by: A.owner, caller: caller(), now: c.clock.now });
+  const LONG = LIFT_LONG_WAIT_HOURS * 3_600_000, HOUR = 3_600_000;
+  const to = () => mails.filter((m) => /30/.test(m.text) || /vrijgeven/.test(m.text)).map((m) => m.to).sort();
+  beforeEach(async () => {
+    B = await addPerson(c, "alpha", A.session, "owner", "Bo");
+    C = await addPerson(c, "alpha", A.session, "cfo", "Cas");
+    for (const [id, email] of [[A.owner, "a@example.com"], [B.id, "b@example.com"], [C.id, "cfo@example.com"]]) await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", [email!, A.id, id!]);
+    mails = []; failsFor = null;
+    c.env.alerts = { email: { name: "stand-in", async send(m) { if (m.to === failsFor) return { ok: false, status: 500, retryable: false }; mails.push(m); return { ok: true, status: 200, retryable: false }; } }, testMoney: true };
+    later(10 * DAY);
+    await takeover(A.owner);
+    later(60_000);
+  });
+
+  it("a long wait, from the moment the owner who lost their access, the CFO and every owner were told; the refusal names the time", async () => {
+    const [f] = await active();
+    await out(B.id);
+    mails.length = 0;
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/toegang terug.*\d{4}-\d\d-\d\d \d\d:\d\d UTC/s) });
+    expect(to()).toEqual(["a@example.com", "b@example.com", "cfo@example.com"]);
+    later(LONG - HOUR);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    // Told once, not at every try.
+    expect(mails).toHaveLength(3);
+    later(HOUR);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it("when the owner who lost their access could not be told, the wait does not begin", async () => {
+    const [f] = await active();
+    await out(B.id);
+    failsFor = "b@example.com";
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    later(LONG + HOUR);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    failsFor = null;
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/UTC/) });
+    later(LONG);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it("giving the access back and taking it again starts the wait afresh; while it is back the owner decides", async () => {
+    const [f] = await active();
+    await out(B.id);
+    await lift(f!.id, A.owner);
+    later(HOUR);
+    await back(B.id);
+    later(LONG);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    await out(B.id);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    later(LONG - HOUR);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    later(HOUR);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it("the CFO from before the alarm may, at once; not while an owner still can", async () => {
+    const [f] = await active();
+    expect(await lift(f!.id, C.id)).toMatchObject(NO);
+    await out(B.id);
+    expect(await lift(f!.id, C.id)).toMatchObject({ ok: true });
+  });
+  it.each(["a CFO made after it", "a CFO who got a new passkey since", "the CFO's mail address was changed since", "a viewer who became CFO since", "a viewer"])("%s may not", async (which) => {
+    const [f] = await active(), session = await signIn(c, "alpha", A.ownerPasskey);
+    let who = C.id;
+    if (which === "a CFO made after it") who = (await addPerson(c, "alpha", session, "cfo", "Dee")).id;
+    if (which.includes("new passkey")) await event("passkey.enrolled", C.id, {}, 0);
+    if (which.includes("mail address")) await event("person.contact_corrected", A.owner, { person: C.id, fields: "email" }, 0);
+    if (which.startsWith("a viewer")) {
+      who = "u_view";
+      await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, created_at) VALUES (?, 'u_view', 'V', 'viewer', ?)", [A.id, at(99_999)]);
+      await c.env.sql.run("INSERT INTO credentials (tenant_id, credential_id, user_id, x, y, created_at) VALUES (?, 'cred-v', 'u_view', 'x', 'y', ?)", [A.id, at(99_998)]);
+      if (which.includes("became")) await changeRole(c.env.sql, { tenantId: A.id, userId: who, role: "cfo", by: A.owner, caller: caller(), now: c.clock.now });
+    }
+    await out(B.id);
+    expect(await lift(f!.id, who)).toMatchObject(NO);
   });
 });

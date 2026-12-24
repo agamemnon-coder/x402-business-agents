@@ -34,7 +34,7 @@ import type { AskModel } from "./ask/model.js";
 import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { casesOf, factsOf, timeOf, type GuardCase } from "./guardFacts.js";
-import { ENGINE_FROZEN, liftWords, ownerMessage, type Lang } from "./guardWords.js";
+import { ENGINE_FROZEN, liftWaitMail, liftWords, ownerMessage, type Lang } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { NOTICE_WORDS, tellEveryOwner } from "./ownerNotice.js";
@@ -564,6 +564,8 @@ export async function guardView(sql: Sql, tenantId: string, now: Date, o: { tria
 
 /** How long a company's only owner waits before letting go what a takeover stopped: as long as a new approval key waits (./engine/routes.ts COOLING_OFF_HOURS). */
 export const LIFT_WAIT_HOURS = 72;
+/** How long when the owner who should look lost their access and nobody gives it back, counted from when they, the CFO and every owner were told (24 Dec). */
+export const LIFT_LONG_WAIT_HOURS = 30 * 24;
 /** The findings that say a person's own access may be stolen. */
 const OF_A_PERSON: ReadonlySet<string> = new Set(["account-takeover", "alert-silencing"]);
 
@@ -577,78 +579,120 @@ const NEW_ACCESS = ["passkey.enrolled", "identity.linked", "approval_key.added",
 const givesAccess = (e: Said): boolean => NEW_ACCESS.includes(e.kind) || (e.kind === "person.contact_corrected" && String(detailOf(e).fields ?? "email").split(",").includes("email"));
 const MOVES = ["person.deactivated", "person.reactivated", "person.role_changed"];
 
-/** One owner, now or earlier, as the rule below sees them. */
-interface OwnerThen { id: string; then: boolean; now: boolean; newAccess: boolean; /** Who took their access since: null when nobody did, "" when it is not known. */ takenBy: string | null }
+/** One owner (or CFO), now or earlier, as the rule below sees them. */
+interface PersonThen { id: string; /** Had the role when it began, with access. */ then: boolean; now: boolean; /** Has a passkey now. */ passkey: boolean; newAccess: boolean; /** Who took their access since, and when: null when nobody did, "" when it is not known. */ takenBy: string | null; takenAt: string | null }
 
-/** The company's people who are an owner now or were one at `began` (made before it), read back from the changes since. */
-async function ownersSince(sql: Sql, t: string, began: string): Promise<OwnerThen[]> {
+/**
+ * The company's people who hold this role now or held it at `began` (made before it), read back from the changes since.
+ */
+async function peopleSince(sql: Sql, t: string, began: string, role: "owner" | "cfo" = "owner"): Promise<PersonThen[]> {
   const kinds = [...MOVES, ...NEW_ACCESS, "person.contact_corrected"];
   const since = await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND kind IN (${kinds.map(() => "?").join(", ")}) ORDER BY at, rowid`, [t, began, ...kinds]);
   const people = await sql.all<{ id: string; role: string; created_at: string; erased_at: string | null; deactivated_at: string | null }>(`SELECT u.id, u.role, u.created_at, u.erased_at, pa.deactivated_at
     FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND (u.erased_at IS NULL OR u.erased_at >= ?)`, [t, began]);
+  const passkeys = new Map((await sql.all<{ user_id: string; first: string }>("SELECT user_id, MIN(created_at) AS first FROM credentials WHERE tenant_id = ? GROUP BY user_id", [t])).map((k) => [k.user_id, k.first]));
   return people.map((u) => {
     const mine = since.filter((e) => aboutWhom(e) === u.id), moves = mine.filter((e) => MOVES.includes(e.kind));
-    const role = moves.find((e) => e.kind === "person.role_changed"), access = moves.find((e) => e.kind !== "person.role_changed");
-    const now = u.role === "owner" && !u.erased_at && !u.deactivated_at;
-    const wasOwner = (role ? detailOf(role).from : u.role) === "owner", wasActive = access ? access.kind === "person.deactivated" : !u.deactivated_at;
-    const takers = moves.filter((e) => e.kind === "person.deactivated" || (e.kind === "person.role_changed" && detailOf(e).from === "owner"));
-    return { id: u.id, then: u.created_at < began && wasOwner && wasActive, now, newAccess: mine.some(givesAccess), takenBy: now ? null : u.erased_at ? "" : takers.at(-1)?.actor ?? "" };
+    const change = moves.find((e) => e.kind === "person.role_changed"), access = moves.find((e) => e.kind !== "person.role_changed");
+    const now = u.role === role && !u.erased_at && !u.deactivated_at, first = passkeys.get(u.id);
+    const hadRole = (change ? detailOf(change).from : u.role) === role, wasActive = access ? access.kind === "person.deactivated" : !u.deactivated_at;
+    const taking = moves.filter((e) => e.kind === "person.deactivated" || (e.kind === "person.role_changed" && detailOf(e).from === role)).at(-1);
+    return { id: u.id, then: u.created_at < began && hadRole && wasActive, now, passkey: first !== undefined, newAccess: mine.some(givesAccess),
+      takenBy: now ? null : u.erased_at ? "" : taking?.actor ?? "", takenAt: now ? null : u.erased_at ?? taking?.at ?? null };
   }).filter((o) => o.then || o.now);
 }
 
 /**
- * Why this person may not let go what the guard stopped; null: they may (24 Dec). What a takeover or silenced alerts
- * stopped is let go by another owner: one when it began, not the one who did it or got the access, and with no new way
- * into their own account since (a corrected name is none). That there was such an owner is read as of when it began, so
- * nobody makes themselves the only one by a change to another. Who is in it is read from the first event behind the stop
- * that is about an owner, however long ago, never from a later one: an owner who is only in a later finding (their own new
- * key, say, and then the same supplier again) is still another owner, and the first person gains nothing by it.
- *   - got a new way in since, or is in a later finding: that owner may after LIFT_WAIT_HOURS from the stop, nobody else;
- *   - lost their access to somebody else: nobody may until they have it back;
- *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
- * The company's very first approval key, added in its first week while it has one owner, is no reason: every company starts
- * with one. A stop counts when its own finding is one of those, or when such a finding names its target now. A "no" to a
- * proposed emergency stop follows the same rule while such a finding stands: it is not for the person it is about.
+ * The way out when nobody else can look: an owner may LIFT_LONG_WAIT_HOURS after everybody was told, never before. The
+ * first owner who asks starts it. Told are every owner, the CFOs and the owners who lost their access since (`gone`), at
+ * their own address. When one who lost their access could not be told, or none of the others, it does not start and the
+ * next try tells again; somebody without an address is not waited for. It starts afresh when somebody's access was taken after it (`since`), so nothing is gained by giving it
+ * back for a while. The start is a row of the company's own events, for every owner to read.
  */
-async function mayLift(sql: Sql, t: string, id: string, by: string, now: Date): Promise<string | null> {
+async function afterLongWait(env: GuardCloudEnv, t: string, id: string, by: string, since: string, gone: readonly string[], lang: Lang, now: Date, words: (until: string | null) => string): Promise<string | null> {
+  const { sql } = env, email = env.alerts?.email;
+  const begun = (await sql.all<Said>("SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'guard.lift_wait' AND at >= ? ORDER BY at", [t, since])).find((e) => detailOf(e).id === id);
+  const until = (from: string) => new Date(Date.parse(from) + LIFT_LONG_WAIT_HOURS * 3_600_000).toISOString();
+  if (begun) return now.toISOString() >= until(begun.at) ? null : words(timeOf(until(begun.at)));
+  if (!email) return words(null);
+  const from = now.toISOString(), say = noLinks(liftWaitMail(lang, timeOf(until(from))));
+  const owners = (await tellEveryOwner(env, t, { kind: "guard.lift_wait", actor: by, detail: { id }, hook: "guard.lift_wait", event: false, say }, now)).emails;
+  const others = (await sql.all<{ id: string; email: string; role: string; off: string | null }>(`SELECT u.id, u.email, u.role, pa.deactivated_at AS off FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id
+    WHERE u.tenant_id = ? AND u.erased_at IS NULL AND u.email IS NOT NULL`, [t])).filter((u) => (u.role === "cfo" && !u.off) || (gone.includes(u.id) && !owners.some((o) => o.owner === u.id)));
+  const told = new Map(owners.map((o) => [o.owner, o.status === "sent"]));
+  for (const u of others) {
+    let ok: boolean;
+    try { ok = (await email.send({ to: u.email, subject: `[Purser] ${NOTICE_WORDS["guard.lift_wait"]!}`, text: say, idempotencyKey: `guard.lift_wait|${t}|${id}|${from}|${u.id}` })).ok; } catch { ok = false; }
+    told.set(u.id, ok);
+  }
+  told.delete(by);
+  if ([...told].some(([u, ok]) => !ok && gone.includes(u)) || (told.size > 0 && ![...told.values()].some(Boolean))) return words(null);
+  await sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, 'guard.lift_wait', ?, ?)", [t, newId("se"), from, by, JSON.stringify({ id, until: until(from), told: [...told].filter(([, ok]) => ok).map(([u]) => u).join(" ") })]);
+  return words(timeOf(until(from)));
+}
+
+/**
+ * Why this person may not let go what the guard stopped; null: they may (24 Dec). What a takeover or silenced alerts
+ * stopped is let go by another owner: one when it began, with a passkey then, not the one who did it or got the access,
+ * and with no new way into their own account since (a corrected name is none). That there was such an owner is read as of
+ * when it began, so nobody makes themselves the only one by a change to another. Who is in it is read from the first event
+ * behind the stop (from a day before it) that is about an owner, never from a later one: an owner who is only in a later
+ * finding (their own new key, say, and then the same supplier again) is still another owner, and the first person gains
+ * nothing by it.
+ *   - got a new way in since, or is in a later finding: that owner may after LIFT_WAIT_HOURS from the stop, nobody else;
+ *   - lost their access to somebody else: they may once they have it back; else a CFO since before it began whose access
+ *     is the same and who is not in it, at once; else an owner after the long wait (afterLongWait);
+ *   - left by themselves, or there never was one: an owner of the company after LIFT_WAIT_HOURS.
+ * The company's very first approval key, added in its first week while no other owner can sign in, is no reason: every
+ * company starts with one. A stop counts when its own finding is one of those, or when such a finding names its target
+ * now; A "no" to a proposed emergency stop follows
+ * the same rule while such a finding stands: it is not for the person it is about. A CFO lets go nothing else.
+ */
+async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, now: Date): Promise<string | null> {
+  const { sql } = env, lang = await languageOf(sql, t);
+  const owner = (await sql.first<{ role: string }>("SELECT role FROM users WHERE tenant_id = ? AND id = ?", [t, by]))?.role === "owner";
+  /** The rule's answer to an owner; to anybody else that it is an owner's. */
+  const toOwner = async (answer: string | null | Promise<string | null>) => (owner ? answer : liftWords(lang, "owner"));
   const row = await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, action, target, finding FROM guard_actions WHERE tenant_id = ? AND id = ?", [t, id])
     ?? await sql.first<{ at: string; action: string; target: string; finding: string }>("SELECT at, 'require_step_up' AS action, tenant_id AS target, finding FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, id]);
-  if (!row || row.action === "alarm_pause") return null;
-  // From a day before the stop: a takeover does not fade while what it stopped still stands.
-  const events = await tenantEvents(sql, t, now, GUARD_WINDOW_HOURS + Math.max(LIFT_WAIT_HOURS, (now.getTime() - Date.parse(row.at)) / 3_600_000));
+  if (!row || row.action === "alarm_pause") return toOwner(null);
   const started = (await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [t]))?.created_at ?? null;
+  const events = await tenantEvents(sql, t, now, GUARD_WINDOW_HOURS + Math.max(LIFT_WAIT_HOURS, (now.getTime() - Date.parse(row.at)) / 3_600_000));
+  const latest = (os: readonly PersonThen[]) => [row.at, ...os.map((o) => o.takenAt ?? "")].reduce((a, b) => (b > a ? b : a));
   // The event that changed who controls the account is the last part of the finding's id.
   const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
   const firstKeys = new Set<string>();
   if (started) for (const k of await sql.all<Said & { id: string }>("SELECT id, at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added' AND at < ?", [t, new Date(Date.parse(started) + FIRST_WEEK_MS).toISOString()])) {
-    if (detailOf(k).how === "first" && !(await ownersSince(sql, t, k.at)).some((o) => o.id !== aboutWhom(k))) firstKeys.add(k.id);
+    if (detailOf(k).how === "first" && !(await peopleSince(sql, t, k.at)).some((o) => o.id !== aboutWhom(k) && (o.then || o.now))) firstKeys.add(k.id);
   }
   const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
   const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));
-  if (!fs.length && !ofAPerson(row.finding)) return null;
+  if (!fs.length && !ofAPerson(row.finding)) return toOwner(null);
   const ids = [...new Set([row.finding, ...fs.map((f) => f.id)].filter(ofAPerson).map(controlOf))].filter((x) => !/^(audit|seclog):/.test(x));
   const said: Said[] = [];
   for (let i = 0; i < ids.length; i += 90) said.push(...await sql.all<Said>(`SELECT at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND id IN (${ids.slice(i, i + 90).map(() => "?").join(", ")})`, [t, ...ids.slice(i, i + 90)]));
   said.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const began = [row.at, ...said.map((e) => e.at)].reduce((a, b) => (b < a ? b : a));
-  const owners = await ownersSince(sql, t, began);
+  const owners = await peopleSince(sql, t, began);
   // Who did it, and who got the access. Somebody whose key was taken away is neither.
   const inIt = (e: Said): unknown[] => [e.actor, ...(givesAccess(e) ? [aboutWhom(e)] : [])];
   const first = new Set(inIt(said.find((e) => owners.some((o) => inIt(e).includes(o.id))) ?? { at: "", actor: "", kind: "", detail_json: "{}" })), later = new Set(said.flatMap(inIt));
   const others = owners.filter((o) => o.then && !first.has(o.id));
   const here = others.filter((o) => o.now), clean = here.filter((o) => !o.newAccess && !later.has(o.id));
-  const lang = await languageOf(sql, t), until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000;
-  const afterTheWait = () => (now.getTime() >= until ? null : liftWords(lang, timeOf(new Date(until).toISOString())));
-  if (clean.length) return clean.some((o) => o.id === by) ? null : liftWords(lang, null);
-  if (here.length) return here.some((o) => o.id === by) ? afterTheWait() : liftWords(lang, null);
+  const until = Date.parse(row.at) + LIFT_WAIT_HOURS * 3_600_000;
+  const afterTheWait = () => (now.getTime() >= until ? null : liftWords(lang, "wait", timeOf(new Date(until).toISOString())));
+  if (clean.length) return toOwner(clean.some((o) => o.id === by) ? null : liftWords(lang, "another"));
+  if (here.length) return toOwner(here.some((o) => o.id === by) ? afterTheWait() : liftWords(lang, "another"));
   // Taken from them by one of themselves (each other, or their own doing) is no hand of the person in it.
-  if (others.some((o) => !others.some((x) => x.id === o.takenBy))) return liftWords(lang, "gone");
-  return afterTheWait();
+  const gone = others.filter((o) => !others.some((x) => x.id === o.takenBy));
+  if (!gone.length) return toOwner(afterTheWait());
+  if (!owner) return (await peopleSince(sql, t, began, "cfo")).some((o) => o.id === by && o.then && o.now && !o.newAccess && !first.has(o.id) && !later.has(o.id)) ? null : liftWords(lang, "owner");
+  return afterLongWait(env, t, id, by, latest(gone), gone.map((o) => o.id), lang, now, (at) => liftWords(lang, "gone", at));
 }
 
 /**
  * Undo one action, or dismiss one proposal, of this company. `proof` comes from the router's step-up check (a fresh
- * passkey assertion of this signed-in owner); without it nothing is undone.
+ * passkey assertion of this signed-in owner, or of the CFO: mayLift says for what); without it nothing is undone.
  */
 export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string, proof: PasskeyProof | null, now: Date): Promise<UndoResult> {
   await guardTables(env.sql);
@@ -660,7 +704,7 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
       const p = await sql.first<{ id: string; status: string; kind: string }>("SELECT id, status, kind FROM guard_proposals WHERE tenant_id = ? AND id = ?", [t, x]);
       return p ? { id: p.id, status: p.status, action: p.kind, target: t } : null;
     },
-    mayLift: (t, x, by, at) => mayLift(sql, t, x, by, at),
+    mayLift: (t, x, by, at) => mayLift(env, t, x, by, at),
     async lift(t, x, by, at, proof) {
       // A payment's hold is lifted in the engine first (it then runs when its window ends, every check asked again).
       const hold = await sql.first<{ target: string }>("SELECT target FROM guard_actions WHERE tenant_id = ? AND id = ? AND action = 'hold_payment' AND status = 'active'", [t, x]);
