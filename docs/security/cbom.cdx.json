@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:95d78e7d-dc22-598b-a5ee-50f4c77a647e",
+  "serialNumber": "urn:uuid:f47af9f2-c9ea-5f22-84ca-cc3560eb5c56",
   "version": 1,
   "metadata": {
     "component": {
@@ -4138,6 +4138,12 @@
             "location": "src/ops/backupDrill.ts"
           },
           {
+            "location": "src/ops/deletionDrill.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
+          },
+          {
             "location": "src/ops/runnerLock.ts"
           },
           {
@@ -4597,6 +4603,9 @@
           },
           {
             "location": "src/gameday/lostPasskey.ts"
+          },
+          {
+            "location": "src/ops/keyDrill.ts"
           },
           {
             "location": "src/recovery/drill.ts"

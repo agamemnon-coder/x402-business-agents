@@ -106,10 +106,10 @@ describe("controls:fresh", () => {
     expect(flattery([], now)).toHaveLength(CONTROLS.length);
   });
   // For each record: today's committed one holds, and one changed in just the way its sentence denies does not.
-  type J = Record<string, never>;
+  type J = Record<string, unknown>;
   const BROKEN: Record<string, ((r: J) => unknown)[]> = {
     redteam: [(r) => ({ ...r, caught_after: 1 }), (r) => ({ ...r, inconclusive: 1 }), (r) => ({ ...r, not_blocked: 1 }), (r) => ({ ...r, blocked: (r.blocked as number) - 1 }), (r) => ({ ...r, model: "a live model" })],
-    "four-eyes": [(r) => ({ ...r, threshold: 1 }), (r) => ({ ...r, stranger: Object.values(r.owners!)[0] }), (r) => ({ ...r, owners: { cfo: "0x1", controller: "0x1" } }),
+    "four-eyes": [(r) => ({ ...r, threshold: 1 }), (r) => ({ ...r, stranger: Object.values(r.owners as object)[0] as unknown }), (r) => ({ ...r, owners: { cfo: "0x1", controller: "0x1" } }),
       ...["with the CFO's signature alone", "signed by the CFO alone", "a stranger's key"].map((w) => (r: J) => ({ ...r, steps: (r.steps as { step: string; outcome: string }[]).map((x) => (x.step.includes(w) ? { ...x, outcome: "done" } : x)) }))],
     "github-settings": [(r) => ({ ...r, main: { ...(r.main as object), bypass_actors: 1 } }), (r) => ({ ...r, main: { ...(r.main as object), required_checks: [] } }),
       ...["pull_request", "required_status_checks", "non_fast_forward", "deletion"].map((x) => (r: J) => ({ ...r, main: { ...(r.main as object), rules: (r.main as { rules: string[] }).rules.filter((y) => y !== x) } }))],
