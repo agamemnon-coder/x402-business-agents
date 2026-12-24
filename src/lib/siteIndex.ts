@@ -7,7 +7,7 @@
 
 import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { HREFLANG_PAGES, HREFLANG_PATHS } from "./seo.js";
+import { hreflangAlternates } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 import { ANSWER_PATHS } from "./answerPaths.js";
 
@@ -46,13 +46,18 @@ export const INDEXABLE_PATHS: readonly string[] = [
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
 
+/** Tags another site or a mail tool adds to a link (24 Dec 2026: "/?utm_source=…" opened the dashboard). They never choose a page. */
+const TRACKING = /^(?:utm_[a-z_]+|gclid|gbraid|wbraid|dclid|gad_source|fbclid|msclkid|ttclid|twclid|li_fat_id|igshid|srsltid|mc_cid|mc_eid|_hsenc|_hsmi|mkt_tok|ref)$/i;
+/** No query, or only such tags. One unknown name and the query may choose a page: false. */
+export const onlyTracking = (search: string): boolean => [...new URLSearchParams(search).keys()].every((k) => TRACKING.test(k));
+
 /**
- * May this answer be indexed? Only a public page's own path, and "/" only without a query: "/?…" is the CFO's dashboard
- * (worker/src/core.ts pageResponse). Anything else (a phone page, a test world, an API, an asset) is not.
+ * May this answer be indexed? Only a public page's own path, and "/" only without a query of its own: "/?dashboard" and
+ * the like are the CFO's dashboard (worker/src/core.ts pageResponse). Anything else (a phone page, a test world, an API, an asset) is not.
  */
 export function isIndexable(path: string, search = ""): boolean {
   if (!INDEXABLE.has(path)) return false;
-  return path !== "/" || !search;
+  return path !== "/" || onlyTracking(search);
 }
 
 /** A public page's one canonical address: Home's is /home (as its <link rel="canonical">, src/redesign/home.ts). */
@@ -71,12 +76,11 @@ export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(c
 
 /**
  * /sitemap.xml (sitemaps.org 0.9): the canonical addresses, each with its <lastmod> (the day its renderer last changed,
- * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for Home and /nl, their language alternates (hreflang, as
+ * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for a page in two languages (src/lib/seo.ts HREFLANG_GROUPS), its language alternates (hreflang, as
  * Google reads them in a sitemap: xhtml:link, each page naming every alternate including itself); the binding legal
  * pages (/terms, /dpa) only while they are live.
  */
-const HREFLANG_URLS = new Set([...HREFLANG_PATHS].map(canonicalUrl));
-const alternates = (u: string) => (HREFLANG_URLS.has(u) ? HREFLANG_PAGES.map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
+const alternates = (u: string) => hreflangAlternates(u.slice(SITE_URL.length)).map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("");
 export function sitemapXml(legalLive = false): string {
   const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
   return [
@@ -93,7 +97,7 @@ export const SITEMAP_XML = sitemapXml();
  * The paths no crawler should fetch (RFC 9309): the APIs and webhooks, the CFO's phone pages, /try/sign's test worlds,
  * the installed app, the operators' tools (/tools/admin-key), and the old addresses that only redirect. noindex on each answer stays the real guard.
  */
-export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "/approve/", "/enrol", "/policy", "/try/sign", "/try/verify", "/app", "/offline", "/go", "/tools/"];
+export const ROBOTS_DISALLOW: readonly string[] = ["/api/", "/hooks/", "/v1/", "/approve/", "/enrol", "/policy", "/try/sign", "/try/verify", "/app$", "/offline", "/go$", "/tools/"];
 
 /**
  * The AI crawlers named in /robots.txt (12 Dec 2026, the owner: half of the traffic is bots; welcome them to the public

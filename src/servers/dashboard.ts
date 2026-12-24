@@ -2,6 +2,7 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
+import { absoluteLinks } from "../ui/absoluteLinks.js";
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
@@ -453,7 +454,7 @@ export const RUNS_CSP = styleAndScriptCsp(RUNS_PAGE);
 export const AGENT_PAGES: Record<string, string> = Object.fromEntries(Object.entries(agentPages()).map(([id, html]) => [id, withSeo(html, `/agents/${id}`)]));
 export const AGENT_CSPS: Record<string, string> = Object.fromEntries(Object.entries(AGENT_PAGES).map(([id, html]) => [id, styleOnlyCsp(html)]));
 /** The clean 404, for any address that is not a page; its links and assets absolute, since it answers at any depth. */
-export const NOT_FOUND_PAGE = notFoundPage().replace(/(href|src)="(?!https?:|#|\/|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+export const NOT_FOUND_PAGE = absoluteLinks(notFoundPage());
 export const NOT_FOUND_CSP = styleOnlyCsp(NOT_FOUND_PAGE);
 /** The public pages of the redesign (src/redesign/): Home, Watch and Proof, from the recorded agent run. */
 export const HOME_PAGE = withSeo(homePage(), "/home");
@@ -494,7 +495,7 @@ export const FILM_WATCH_PAGE = withSeo(filmWatchPage(), "/watch");
 export const FILM_WATCH_CSP = filmWatchCsp(FILM_WATCH_PAGE, filmId(WATCH_VIDEO.id) !== null, cspFor, styleOnlyCsp);
 export const PROOF_CSP = cspFor(PROOF_PAGE);
 /** Old addresses of pages folded into the four tabs: they redirect, so no link a juror has ends in a 404. */
-/** 21 Nov (Max): /pricing (gone since 13 Nov) lands on /business, the 30-Day Founding Partner Pilot. */
+/** 21 Nov (Max): /pricing (gone since 13 Nov) lands on /business, the 30-day pilot. */
 // Max, 21 Nov: keep the 302. Since 22 Nov /business is only the pilot's sign-up (the plans are on /one-pager, from
 // src/config/pricing.ts), so /pricing lands on /business itself, no anchor.
 export const PRICING_HOME = "/business";
@@ -505,7 +506,8 @@ export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": 
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
 // /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
 // read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
-export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
+// 24 Dec 2026: /contact, /faq and /about, which people type and assistants guess, go to the part that answers them.
+export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot", "/contact": "/business#pilot", "/faq": "/home#faq", "/about": "/press" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
 /** The evidence report the seller sends for the recorded case: no script at all, only its own style. */
