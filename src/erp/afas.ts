@@ -75,6 +75,8 @@ const side = (debit: number, credit: number) => ({ AmDe: euros(debit), AmCr: eur
 export class AfasConnector implements ErpConnector, ReadsOpenBills {
   readonly name = "afas" as const;
   readonly looksFirst = true;
+  /** Every key is made from the entry's id alone, so a second version could be taken for the first. */
+  readonly correctsJournals = false;
   private chart: z.output<typeof Account>[] | null = null;
   constructor(private readonly cfg: AfasConfig, private readonly transport: Transport, private readonly tokens: TokenProvider) {}
 

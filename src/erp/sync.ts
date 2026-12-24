@@ -20,8 +20,11 @@
 //   - retryable errors (rate limit, server, network) are retried with back-off, honouring Retry-After up to two minutes;
 //   - the approved call budget of a live run reached (src/erp/callBudget.ts): the run stops there. The request was not
 //     sent, so nothing is looked up, retried or left for a person because of it; what follows is not tried.
+//   - one run at a time per ERP (erp_runs): a second one sends nothing. A run that was stopped halfway keeps its place
+//     for 30 minutes, so what it sent last (AFAS may take 15 minutes to book it) can be found before anything goes again.
 // Every result goes into the audit log. A dry run writes nothing.
 
+import { randomUUID } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ErpBudgetSpent } from "./callBudget.js";
@@ -98,6 +101,27 @@ export function ensureErpSchema(db: DB): void {
     }).immediate();
   }
 }
+
+/** How long a run keeps its place after the last object it started; a finished run gives it up at once. */
+export const RUN_MS = 30 * 60_000;
+
+export interface ErpRun { keep(): boolean; end(): void }
+
+/** Takes the one place for a run that writes to this ERP, or null while another has it. By the real clock, never a run's own date. */
+export function startRun(db: DB, connector: string): ErpRun | null {
+  db.exec("CREATE TABLE IF NOT EXISTS erp_runs (connector TEXT PRIMARY KEY, run_id TEXT NOT NULL, until TEXT NOT NULL)");
+  const id = randomUUID();
+  const until = () => new Date(Date.now() + RUN_MS).toISOString();
+  const took = db.prepare(`INSERT INTO erp_runs (connector, run_id, until) VALUES (?, ?, ?)
+    ON CONFLICT (connector) DO UPDATE SET run_id = excluded.run_id, until = excluded.until WHERE erp_runs.until <= ?`).run(connector, id, until(), new Date().toISOString());
+  if (took.changes !== 1) return null;
+  return {
+    // Before each object: false when another run took the place meanwhile (this one slept too long).
+    keep: () => db.prepare("UPDATE erp_runs SET until = ? WHERE connector = ? AND run_id = ?").run(until(), connector, id).changes === 1,
+    end: () => { db.prepare("DELETE FROM erp_runs WHERE connector = ? AND run_id = ?").run(connector, id); },
+  };
+}
+export const busy = (connector: string) => `another run is sending to ${connector}, or one stopped less than ${RUN_MS / 60_000} minutes ago; nothing was sent, try again later`;
 
 /** Where the runner keeps its rows: the ledger, or (dry run) a map that disappears with the run. */
 interface Store {
@@ -281,6 +305,13 @@ async function sendOnce(c: ErpConnector, item: SyncItem, refs: RefResolver, look
 
 export async function syncAll(db: DB, c: ErpConnector, items: SyncItem[], opts: SyncOptions = {}): Promise<SyncResult[]> {
   const now = opts.now ?? (() => new Date());
+  if (opts.dryRun) return sendAll(db, c, items, opts, now, () => true);
+  const run = startRun(db, c.name);
+  if (!run) return items.map((i) => ({ kind: i.kind, id: i.object.id, outcome: "waiting", detail: busy(c.name) }));
+  try { return await sendAll(db, c, items, opts, now, run.keep); } finally { run.end(); }
+}
+
+async function sendAll(db: DB, c: ErpConnector, items: SyncItem[], opts: SyncOptions, now: () => Date, keep: () => boolean): Promise<SyncResult[]> {
   const store = opts.dryRun ? memoryStore() : dbStore(db, c.name, now);
   const o = { maxAttempts: opts.maxAttempts ?? 3, baseDelayMs: opts.baseDelayMs ?? 1000, sleep: opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))) };
   const refs = resolver(store);
@@ -333,6 +364,10 @@ export async function syncAll(db: DB, c: ErpConnector, items: SyncItem[], opts: 
     }
     if (stopped) {
       results.push({ kind: item.kind, id, outcome: "waiting", detail: "not tried: the approved call budget of this run is spent" });
+      continue;
+    }
+    if (!keep()) {
+      results.push({ kind: item.kind, id, outcome: "waiting", detail: busy(c.name) });
       continue;
     }
     // Recorded as pending before anything is sent: a crash after sending leaves a trace the next run looks up.
@@ -420,12 +455,19 @@ function reversal(j: JournalEntry): JournalEntry {
  * changed is a person's call (new bank details, a payment that differs from what the bank paid).
  */
 export async function correct(db: DB, c: ErpConnector, item: SyncItem, now: () => Date = () => new Date()): Promise<SyncResult> {
+  const run = startRun(db, c.name);
+  if (!run) throw new Error(busy(c.name));
+  try { return await correctOne(db, c, item, now); } finally { run.end(); }
+}
+
+async function correctOne(db: DB, c: ErpConnector, item: SyncItem, now: () => Date): Promise<SyncResult> {
   const store = dbStore(db, c.name, now);
   const id = item.object.id;
   const row = store.get(item.kind, id);
   if (row?.status === "needs_review" && row.last_error && progressOf(store, item.kind, id).get(UNSURE)) throw new Error(row.last_error);
   if (!row || row.status !== "needs_correction" || !row.external_id || !row.pushed_json) throw new Error(`${item.kind} ${id} does not need a correction in ${c.name}`);
   if (item.kind === "vendor" || item.kind === "payment") throw new Error(`a changed ${item.kind} is not corrected automatically: a person checks it in ${c.name} first`);
+  if (item.kind === "journal" && c.correctsJournals === false) throw new Error(`journal entry ${id}: a correction is made in ${c.name} by a person; nothing was sent`);
   if (item.blocked) throw new Error(`${item.kind} ${id} is not corrected: ${item.blocked}`);
   const errs = validate(item.kind, item.object);
   if (errs.length) throw new Error(errs.join("; "));
@@ -438,7 +480,7 @@ export async function correct(db: DB, c: ErpConnector, item: SyncItem, now: () =
     try {
       return await step(progress, `correction:${name}`, run);
     } catch (e) {
-      if (!(e instanceof ErpError) || !e.ambiguous || progress.any(`${name}:`)) throw e;
+      if (!(e instanceof ErpError) || !(e.ambiguous || e.kind === "needs_review") || progress.any(`${name}:`)) throw e;
       progress.set(UNSURE, name);
       const reason = `no answer came to the ${what} (${e.kind}: ${e.message}), so ${c.name} may or may not hold it, and sending it again could post it twice. A person looks in ${c.name} first, then: npm run erp -- resolve --connector ${c.name} --object ${item.kind}:${id} --by <who> with --as retry (it is not there: the next correct sends it) or --as synced --external-id <its id there> (it is there, complete)`;
       store.put({ ...store.get(item.kind, id)!, status: "needs_review", last_error: reason, updated_at: now().toISOString() });

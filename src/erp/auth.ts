@@ -13,6 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
+import { z } from "zod";
 import { errorForStatus, ErpError, type Transport } from "./connector.js";
 
 export interface TokenProvider {
@@ -97,6 +98,8 @@ export function memoryTokenStore(initial: StoredTokens | null = null): TokenStor
 
 const form = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
 
+const TokenAnswer = z.object({ access_token: z.string().min(1), expires_in: z.coerce.number().nonnegative().nullish(), refresh_token: z.string().nullish() });
+
 async function postToken(transport: Transport, url: string, body: Record<string, string>, where: string, headers: Record<string, string> = {}): Promise<{ access_token: string; expires_in: number; refresh_token?: string }> {
   const res = await transport.send({ method: "POST", url, headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...headers }, body: form(body) });
   if (res.status !== 200) {
@@ -106,9 +109,12 @@ async function postToken(transport: Transport, url: string, body: Record<string,
     const e = errorForStatus(res.status, res.headers, where, code);
     throw res.status === 400 ? new ErpError("auth", e.message, { status: 400 }) : e;
   }
-  const j = JSON.parse(res.body) as { access_token?: string; expires_in?: number | string; refresh_token?: string };
-  if (!j.access_token) throw new ErpError("auth", `${where}: no access token in the answer`);
-  return { access_token: j.access_token, expires_in: Number(j.expires_in ?? 600), ...(j.refresh_token ? { refresh_token: j.refresh_token } : {}) };
+  // Never the parser's own message: it can quote a piece of the answer, and so of a token.
+  let answer: unknown;
+  try { answer = JSON.parse(res.body); } catch { throw new ErpError("auth", `${where}: the answer is not JSON`); }
+  const j = TokenAnswer.safeParse(answer);
+  if (!j.success) throw new ErpError("auth", `${where}: no access token in the answer`);
+  return { access_token: j.data.access_token, expires_in: j.data.expires_in ?? 600, ...(j.data.refresh_token ? { refresh_token: j.data.refresh_token } : {}) };
 }
 
 /** Exact Online: refresh only in the token's last 30 seconds; save the rotated refresh token before using the new access token. */

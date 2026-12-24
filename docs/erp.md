@@ -90,6 +90,8 @@ Airwallex's stand-in; no live call.
   and the post action; journal lines) records each step that succeeded in `erp_sync.progress_json`. A retry or the next
   run resumes from the first step not done, so a rate limit on a later request never makes a second header or repeats
   an earlier line.
+- One run at a time per package (`erp_runs`): a second `sync --live`, `correct` or autopilot pass sends nothing while
+  another is sending. A run that was stopped halfway keeps its place for 30 minutes.
 - Never posted twice: whenever an earlier run left a row (pending or failed) with no step recorded, or an answer never
   came, the connector first asks the ERP whether the object is already there. A lookup that fails is retried as a
   lookup; nothing is sent blind. An object found only in part (an invoice header without all its lines, a supplier

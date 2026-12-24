@@ -75,7 +75,8 @@ describe("Visma eAccounting connector", () => {
     // The PDF was already sent when the draft's answer was lost: still one draft.
     expect(fake.data.supplierinvoicedrafts).toHaveLength(1);
     fake.convert(fake.data.supplierinvoicedrafts![0]!.Id as string);
-    expect(await outcomes(run(c, db))).toEqual(["unchanged", "unchanged", "found_existing", "unchanged"]);
+    expect(await outcomes(run(c, db))).toEqual(["unchanged", "unchanged", "pushed", "unchanged"]);
+    // The payment's answer was lost too: the bill is closed there, so it counts as booked, once.
     expect([fake.data.suppliers, fake.data.supplierinvoices, fake.data.voucherdrafts, fake.payments].map((x) => x!.length)).toEqual([1, 1, 1, 1]);
   });
 

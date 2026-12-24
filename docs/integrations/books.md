@@ -7,7 +7,7 @@ vendor's own system, once, with test data.
 | Package | Reads suppliers | Reads open bills | Writes | Reads back what it wrote | Tested against |
 |---|---|---|---|---|---|
 | Moneybird | yes | yes | supplier, bill with PDF, credit note, payment, journal entry | yes | its sandbox, [once, 12 Nov](../runs/2026-11-12-moneybird-sandbox.md); open bills: stand-in only |
-| [e-Boekhouden.nl](e-boekhouden.md) | yes | yes | supplier, bill, credit note, payment, journal entry (counts at once) | yes | stand-in |
+| [e-Boekhouden.nl](e-boekhouden.md) | yes | yes | supplier, bill, payment, journal entry (counts at once) | bill and payment | stand-in |
 | [Visma eAccounting](visma-eaccounting.md) | yes | yes | supplier, bill and journal entry as drafts; payment on a booked bill | yes | stand-in |
 | [QuickBooks Online](quickbooks.md) | yes | yes, without a bank account | supplier, bill, payment, journal entry (counts at once) | the bill's total | stand-in |
 | [AFAS Profit](afas.md) | yes, never makes one | yes, without a BIC | bill blocked for payment, payment, journal entry (counts at once) | yes | stand-in |
@@ -32,6 +32,9 @@ in the runner starts it. Turning the mode on only stores the setting.
   a booking and moves no money.
 - **Once.** Purser records what it sent, writes its own mark into the booking, and looks for the mark before it writes.
   Where an answer was lost and the mark cannot settle it, a person looks (`needs_review`).
+- **One run at a time per package.** A second run sends nothing. After a run that was stopped halfway, wait 30 minutes.
+- **A changed bill or journal entry is not corrected** in e-Boekhouden.nl, Visma, QuickBooks or AFAS: a person does that
+  there. Purser says so and sends nothing.
 - **Live calls need a go**: `ERP_LIVE_GO=yes`, a call budget and a call log ([erp.md](../erp.md#a-go-and-a-call-budget)).
 
 ## Why three packages get a file

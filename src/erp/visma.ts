@@ -19,7 +19,7 @@ import { z } from "zod";
 import type { TokenProvider } from "./auth.js";
 import { ErpError, step, type ErpAccount, type ErpConnector, type ErpVendorRow, type HttpRequest, type PaymentStatus, type PushProgress, type RefResolver, type Transport } from "./connector.js";
 import { amount, VAT_CODES, type JournalEntry, type ObjectKind, type Payment, type PurchaseInvoice, type VatCode, type Vendor } from "./model.js";
-import { centsOf, compact, mustMatch, onlyListed, parsed, stableKey, type PackageBill, type ReadsOpenBills } from "./packages.js";
+import { centsOf, compact, errorText, mustMatch, onlyListed, type PackageBill, parsed, type ReadsOpenBills, stableKey } from "./packages.js";
 import { base64, callJson, jsonMap, odataString } from "./rest.js";
 
 export const VISMA_BASE_URL = "https://eaccountingapi.vismaonline.com/v2";
@@ -71,7 +71,7 @@ const Made = z.object({ Id: Guid });
 export function vismaError(body: string): string {
   try {
     const e = z.object({ ErrorCode: z.number().nullish(), DeveloperErrorMessage: Text }).parse(JSON.parse(body));
-    return [e.ErrorCode, e.DeveloperErrorMessage].filter(Boolean).join(" ").slice(0, 400);
+    return errorText([e.ErrorCode, e.DeveloperErrorMessage]);
   } catch { return ""; }
 }
 
@@ -82,6 +82,8 @@ const tagged = (text: string, key: string, max: number) => `${text.slice(0, max 
 export class VismaConnector implements ErpConnector, ReadsOpenBills {
   readonly name = "visma" as const;
   readonly looksFirst = true;
+  /** Every key is made from the entry's id alone, so a second version could be taken for the first. */
+  readonly correctsJournals = false;
   private chart: z.output<typeof Account>[] | null = null;
   constructor(private readonly cfg: VismaConfig, private readonly transport: Transport, private readonly tokens: TokenProvider) {}
 
@@ -183,7 +185,15 @@ export class VismaConnector implements ErpConnector, ReadsOpenBills {
     const bank = (await this.list(BankAccount, "/bankaccounts")).find((b) => b.LedgerAccountNumber === ledger && b.IsActive !== false);
     if (!bank) throw new ErpError("config", `Visma eAccounting has no bank account on ledger account ${ledger}`);
     const Paid = z.object({ PaymentAmount: z.number() });
-    await this.call(Paid, "POST", `/supplierinvoices/${ref}/payments`, { CompanyBankAccountId: bank.Id, PaymentAmount: amount(p.cents), PaymentCurrency: p.currency, PaymentDate: p.date, PaymentType: 2, Reference: p.reference.slice(0, 100) });
+    try {
+      await this.call(Paid, "POST", `/supplierinvoices/${ref}/payments`, { CompanyBankAccountId: bank.Id, PaymentAmount: amount(p.cents), PaymentCurrency: p.currency, PaymentDate: p.date, PaymentType: 2, Reference: p.reference.slice(0, 100) });
+    } catch (e) {
+      if (!(e instanceof ErpError) || !e.ambiguous) throw e;
+      // Visma can find no payment by a key: only what is still open shows it. Closed now: it was booked. Otherwise it
+      // may still be on its way, so a person looks; it is never sent again.
+      const now = await this.booked(ref).catch(() => null);
+      if (!now || centsOf(now.RemainingAmountInvoiceCurrency) !== 0) throw new ErpError("needs_review", `Visma eAccounting gave no clear answer to a payment (${e.message}): a person looks there whether it is booked`, { externalId: `paid:${ref}` });
+    }
     if (this.cfg.verify !== false) await mustMatch("Visma eAccounting", `paid:${ref}`, async () => (centsOf((await this.call(Bill, "GET", `/supplierinvoices/${ref}`)).RemainingAmountInvoiceCurrency) === 0 ? null : "the bill is still open after its payment"));
     return `paid:${ref}`;
   }

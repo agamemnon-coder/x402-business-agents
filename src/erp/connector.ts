@@ -31,9 +31,13 @@ export function fetchTransport(timeoutMs = 30_000): Transport {
       try {
         // Bytes go as their own ArrayBuffer (a copy), which fetch takes as a body.
         const body = req.body instanceof Uint8Array ? new Uint8Array(req.body).buffer : req.body;
-        res = await fetch(req.url, { method: req.method, headers: req.headers, ...(body !== undefined ? { body } : {}), signal: AbortSignal.timeout(timeoutMs) });
+        res = await fetch(req.url, { method: req.method, headers: req.headers, ...(body !== undefined ? { body } : {}), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
       } catch (e) {
         throw new ErpError("network", `${req.method} ${redactUrl(req.url)}: ${(e as Error).message}`, { retryable: true });
+      }
+      // Never followed: a 307 or 308 would send the body, which can hold a token or a client secret, to another address.
+      if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+        throw new ErpError("config", `${req.method} ${redactUrl(req.url)}: the answer sends Purser to another address, which it does not follow; check the address`, { status: res.status });
       }
       const headers: Record<string, string> = {};
       res.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
@@ -120,7 +124,7 @@ export function redactRequest(req: HttpRequest): HttpRequest {
   else if (body !== undefined) {
     body = body
       .replace(/([A-Z]{2}\d{2}[A-Z0-9]{10,30})/g, (iban) => `${iban.slice(0, 4)}…${iban.slice(-4)}`)
-      .replace(/("(?:Attachment|attachmentContent|datas|password|client_secret|refresh_token|accessToken)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
+      .replace(/("(?:Attachment|attachmentContent|Data|datas|password|client_secret|refresh_token|accessToken)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
       .replace(/(<string>)([A-Za-z0-9+/=]{200,})(<\/string>)/g, "$1[base64 redacted]$3")
       .replace(/(client_secret|refresh_token|code)=[^&]*/g, "$1=[redacted]");
     // An Odoo call carries the API key as the third parameter of execute_kw / authenticate.
@@ -168,6 +172,8 @@ export interface ErpConnector {
   readonly name: ConnectorName;
   /** Ask findExisting before the first send too: the package itself takes the same bill or supplier a second time. */
   readonly looksFirst?: boolean;
+  /** False: a changed journal entry is corrected in the package by a person; `correct` sends nothing. */
+  readonly correctsJournals?: boolean;
   pullChartOfAccounts(): Promise<ErpAccount[]>;
   pullVendors(): Promise<ErpVendorRow[]>;
   /** The ERP's id for an object Purser may already have created there (a crash between "sent" and "recorded"), or null. */

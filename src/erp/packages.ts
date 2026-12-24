@@ -54,6 +54,10 @@ export function addDays(date: string, days: number): string {
   return Number.isNaN(t) || !Number.isInteger(days) ? "" : new Date(t + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** A package's own error text, short, and with any bank account in it masked: it is kept in the log. */
+export const errorText = (parts: readonly (string | number | null | undefined)[]) =>
+  parts.filter(Boolean).join(" ").replace(/\b[A-Z]{2}\d{2}(?:[A-Z0-9]{10,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b/g, (iban) => `${iban.slice(0, 4)}…${compact(iban).slice(-4)}`).slice(0, 400);
+
 /** The sum of amounts in cents, or null when one of them is not whole cents. */
 export const sumCents = (xs: (number | null)[]) => xs.reduce<number | null>((s, x) => (s === null || x === null ? null : s + x), 0);
 

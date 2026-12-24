@@ -6,8 +6,8 @@
 
 ## What it does
 
-Reads the ledger accounts, suppliers and open bills. Writes suppliers, bills, credit notes, payments and journal
-entries, and reads each one back. A difference goes to a person.
+Reads the ledger accounts, suppliers and open bills. Writes suppliers, bills, payments and journal
+entries, and reads each bill and payment back. A difference goes to a person. A credit note is a person's work there.
 
 - e-Boekhouden.nl has **no draft**: each booking counts at once, and this interface cannot change or remove one.
 - Euro only, because the interface names no currency. The PDF stays in Purser: it takes no attachment.

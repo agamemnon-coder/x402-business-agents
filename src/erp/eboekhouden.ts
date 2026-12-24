@@ -8,7 +8,7 @@
 // - Lists take limit (at most 2000) and offset; `count` is the number of rows in this answer, not the total.
 // - Money is a JSON number; it is made from whole cents and read back to whole cents.
 // - There is no draft: a mutation is booked at once, and the API cannot change or remove one. So each write is checked
-//   against what is open first, and read back after; a difference goes to a person.
+//   first; a bill and a payment are read back after, and a difference goes to a person.
 // - There is no idempotency key. Purser's own key (stableKey) stands in the mutation's description, the one free text
 //   the API can search, and is looked for before every write.
 // - The API names no currency: only euro is sent, and nothing else.
@@ -22,7 +22,7 @@ import { z } from "zod";
 import type { TokenProvider } from "./auth.js";
 import { ErpError, step, type ErpAccount, type ErpConnector, type ErpVendorRow, type HttpRequest, type PaymentStatus, type PushProgress, type RefResolver, type Transport } from "./connector.js";
 import { amount, VAT_CODES, type JournalEntry, type ObjectKind, type Payment, type PurchaseInvoice, type VatCode, type Vendor } from "./model.js";
-import { addDays, centsOf, compact, mustMatch, onlyListed, parsed, paymentKeyId, stableKey, sumCents, type PackageBill, type ReadsOpenBills } from "./packages.js";
+import { addDays, centsOf, compact, errorText, mustMatch, onlyListed, type PackageBill, parsed, paymentKeyId, type ReadsOpenBills, stableKey, sumCents } from "./packages.js";
 import { callJson, jsonMap } from "./rest.js";
 
 export const EBOEKHOUDEN_BASE_URL = "https://api.e-boekhouden.nl";
@@ -100,7 +100,7 @@ const JOURNAL = 7;
 export function eboekhoudenError(body: string): string {
   try {
     const e = z.object({ code: Text, title: Text, message: Text, propertyName: Text }).parse(JSON.parse(body));
-    return [e.code, e.title, e.message, e.propertyName ? `(${e.propertyName})` : ""].filter(Boolean).join(" ").slice(0, 400);
+    return errorText([e.code, e.title, e.message, e.propertyName ? `(${e.propertyName})` : ""]);
   } catch {
     return "";
   }
@@ -136,6 +136,10 @@ export function eboekhoudenSession(o: { baseUrl: string; apiToken: string; trans
 
 export class EboekhoudenConnector implements ErpConnector, ReadsOpenBills {
   readonly name = "eboekhouden" as const;
+  /** Nothing booked here can be taken back, so what a lost ledger or a second computer already sent is found first. */
+  readonly looksFirst = true;
+  /** Every key is made from the entry's id alone, so a second version could be taken for the first. */
+  readonly correctsJournals = false;
   private chart: z.output<typeof Ledger>[] | null = null;
 
   constructor(private readonly cfg: EboekhoudenConfig, private readonly transport: Transport, private readonly tokens: TokenProvider) {}
