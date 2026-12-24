@@ -269,6 +269,18 @@ const SUBTOTAL = new RegExp(`^(?:(?:sous-?\\s?total|total|montant(?:\\s+total)?|
 const TAX = new RegExp(`^(?:(?:(?:montant|total)\\s+(?:de\\s+la\\s+|des\\s+)?)?t\\.?v\\.?a\\.?|vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
 /** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
 const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|tva|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
+/** The label of the total with tax, after the net and the tax on the same line. */
+const GROSS_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:ttc|toutes\\s+taxes\\s+comprises|incl\\.?|inclusief|including|inclusive|inkl\\.?|brutto|total|totaal|gesamt)${NOT_LETTER}`, "iu");
+/** The total with tax on a line that starts with the net and then the tax; "" on any other line. */
+function grossInside(l: string): string {
+  const sub = SUBTOTAL.exec(l);
+  if (!sub) return "";
+  const found = amountsOn(l), after = sub.index + sub[0].length, first = found.find((a) => a.start >= after);
+  const tax = first && TAX_INSIDE.exec(l.slice(first.end));
+  if (!first || !tax) return "";
+  const from = first.end + tax.index + tax[0].length, taxed = found.find((a) => a.start >= from), label = taxed && GROSS_INSIDE.exec(l.slice(taxed.end));
+  return taxed && label ? found.find((a) => a.start >= taxed.end + label.index)?.amount ?? "" : "";
+}
 /**
  * 19 Nov (after eval v6, v6-limit-saigon-vietnamese-format and v6-limit-yamato-fullwidth-total: "Tổng cộng: 1.050,00 €"
  * and "合計 EUR 1,200.00" were read as no total): the same three ranks in the other languages suppliers write in, longer
@@ -417,6 +429,11 @@ export function totalAmbiguity(text: string): string | null {
   // Digits split by a mark that is no thousands separator ("3‘400.00"): never read as the digits after it.
   const split = all.find((x) => x.amounts.at(-1)?.split);
   if (split) return `the total line "${shownLine(split.line, 80)}" has its digits split by a mark that is not a thousands separator; a person reads the amount`;
+  // 24 Dec 2026: net, tax and total on one line ("Total HT 840,00 – TVA 168,00 – Total TTC 1 008,00"): its last total and
+  // the total to pay are the same amount, or a person decides.
+  const due = chosenTotal(ls0)?.amount;
+  const gross = ls0.map((l) => ({ l, amount: grossInside(l) })).find((x) => x.amount && due && x.amount !== due);
+  if (gross) return `the line "${shownLine(gross.l, 80)}" adds up to ${gross.amount}, and the document asks for ${due}; a person checks which one is due`;
   const amounts = [...new Set(all.map((x) => x.amount))];
   if (amounts.length < 2) return null;
   const shown = all.map((x) => `"${shownLine(x.line, 60)}"`).join(", ");
