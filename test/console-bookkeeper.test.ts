@@ -6,6 +6,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { CONSOLE_LOOK } from "../cloud/src/consoleLook.js";
 import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer, type PageRun } from "./support/pageScript.js";
@@ -169,6 +170,28 @@ describe.each(["en", "nl"] as const)("the first signature (%s)", (lang) => {
     await press({ view: box }, M[lang]["cs.eng.setup"]!);
     expect(textOf(box)).toContain(M[lang]["cs.sel.sign"]); expect(textOf(box)).toContain("Payee 2");
     expect(asked).toEqual([]);
+  });
+});
+
+describe.each(["en", "nl"] as const)("a bill that is held (%s)", (lang) => {
+  const W = WAYS_WORDS[lang], T = TODAY_WORDS[lang];
+  const card = (hold: object) => portal<{ card(v: object): FakeElement; row(i: object): string[] }>("card:(v)=>waysCard(v,{may:true,owner:true}),row:(i)=>[heldWhy(i),heldNext(i)]", lang).card({ id: "AP-1", status: "needs_review", hold });
+  const outside = (n: FakeElement) => n.descendants().filter((e) => e.tagName.toLowerCase() === "details").reduce((all, d) => all.replace(textOf(d), ""), textOf(n));
+
+  it("a changed account: one line, one step; the engine's full reasons one tap away", () => {
+    const why = "Possible invoice fraud: the invoice asks for IBAN ...4931 (DE); on file: IBAN ...2051", box = card({ clear: false, next: "callback", because: "possible_fraud", filed: false, reasons: [{ code: "possible_fraud", detail: why, of: null }] });
+    expect(outside(box)).toContain(W.callback); expect(outside(box)).not.toContain("4931"); expect(textOf(box)).toContain("4931");
+    const p = portal<{ row(i: object): string[] }>("row:(i)=>[heldWhy(i),heldNext(i)]", lang);
+    expect(p.row({ status: "blocked", findings: [{ code: "possible_fraud", signals: [{ code: "bank_details_changed" }] }] })).toEqual([T.w_bank, T.n_call]);
+    expect(p.row({ status: "blocked", findings: [{ code: "possible_fraud", signals: [{ code: "lookalike_name" }] }] })).toEqual([T.w_fraud, T.n_call]);
+    expect(p.row({ status: "needs_review", findings: [{ code: "bank_change_language" }] })).toEqual([T.w_bank_says, T.n_call]);
+  });
+  it("a reason a person may carry on over stays in sight, without the note in code words; before a signature it is whole", () => {
+    const detail = "AP-0004 from the same supplier has the same total EUR 419.45 within 45 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)";
+    const seen = outside(card({ clear: true, next: null, because: null, filed: false, reasons: [{ code: "possible_duplicate", detail, of: "AP-0004" }] }));
+    expect(seen).toContain("AP-0004 from the same supplier"); expect(seen).not.toContain("not asked again");
+    const whole = portal<{ whole(r: object): string }>("whole:(r)=>el('div','',wyReason(r)).textContent", lang).whole({ code: "possible_duplicate", detail, of: "AP-0004" });
+    expect(whole).toContain("not asked again");
   });
 });
 

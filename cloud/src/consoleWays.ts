@@ -12,14 +12,14 @@
 export const WAYS_WORDS = {
   en: {
     h: "Why Purser stopped this", now: "What to do now", carry: "I checked it, carry on", stop: "Do not pay this", back: "Go back",
-    clear: "Look at the reasons below. If you checked them and it is right, carry on. The payment still needs its own signature.",
+    clear: "Check this. If it is right, carry on. The payment still needs its own signature.",
     clear_who: "If this is right after all, an owner can carry on with their passkey. You can say it is not paid.",
     clear_read: "An owner can carry on with this, with their passkey.",
     fixed: "Compare what was changed with the document. If it is right, carry on. The payment then always needs its own signature.",
     fixed_who: "An owner compares what was changed with the document and carries on with their passkey. You can say it is not paid.", see: "See the document",
-    callback: "This bank account is not the one Purser knows. Call the supplier on a number you already had. Nobody can skip that, because this is how invoice fraud works.", callback_go: "Go to call-backs",
+    callback: "Call the supplier on a number you already had.", callback_go: "Go to call-backs",
     compare: "Another supplier's invoice has the same number and total. Compare the two and decide there.", compare_go: "Compare the two",
-    supplier: "Purser does not know this supplier yet. Its bank account is checked and signed first.",
+    supplier: "Check who they are first, in three steps under Payment.",
     debit: "Your supplier collects this itself. Do not pay it. If you pay it as well, it is paid twice.",
     debit_who: "Your supplier collects this itself. Do not pay it. If you must pay it yourself after all, an owner releases it with their passkey.",
     debit_go: "Pay it ourselves after all", debit_s: "Do this only when you are sure the supplier will not take the money itself. Say why; that is kept with the invoice.", debit_f: "Why you pay it yourself (10 characters or more)",
@@ -38,14 +38,14 @@ export const WAYS_WORDS = {
   },
   nl: {
     h: "Waarom Purser dit tegenhoudt", now: "Wat je nu doet", carry: "Ik heb het nagekeken, ga door", stop: "Deze niet betalen", back: "Terug",
-    clear: "Bekijk de redenen hieronder. Heb je ze nagekeken en klopt het, ga dan door. De betaling vraagt nog steeds haar eigen handtekening.",
+    clear: "Kijk dit na. Klopt het, ga dan door. De betaling vraagt nog haar eigen handtekening.",
     clear_who: "Klopt het toch, dan kan een eigenaar doorgaan met een passkey. Jij kunt zeggen dat hij niet betaald wordt.",
     clear_read: "Een eigenaar kan hiermee doorgaan, met een passkey.",
     fixed: "Vergelijk wat er is aangepast met het document. Klopt het, ga dan door. De betaling vraagt daarna altijd haar eigen handtekening.",
     fixed_who: "Een eigenaar vergelijkt wat er is aangepast met het document en gaat door met een passkey. Jij kunt zeggen dat hij niet betaald wordt.", see: "Bekijk het document",
-    callback: "Dit is niet het rekeningnummer dat Purser kent. Bel de leverancier op een nummer dat je al had. Niemand kan dat overslaan, want zo werkt factuurfraude.", callback_go: "Naar terugbellen",
+    callback: "Bel de leverancier op een nummer dat je al had.", callback_go: "Naar terugbellen",
     compare: "Een factuur van een andere leverancier heeft hetzelfde nummer en totaal. Vergelijk ze en beslis daar.", compare_go: "Vergelijk de twee",
-    supplier: "Purser kent deze leverancier nog niet. Eerst wordt het rekeningnummer gecontroleerd en getekend.",
+    supplier: "Ga eerst na wie het is, in drie stappen onder Betaling.",
     debit: "Je leverancier schrijft dit zelf af. Betaal het niet. Betaal je het ook, dan is het dubbel betaald.",
     debit_who: "Je leverancier schrijft dit zelf af. Betaal het niet. Moet je het toch zelf betalen, dan geeft een eigenaar het vrij met een passkey.",
     debit_go: "Toch zelf betalen", debit_s: "Doe dit alleen als je zeker weet dat de leverancier het niet zelf afschrijft. Zeg waarom; dat blijft bij de factuur bewaard.", debit_f: "Waarom je het zelf betaalt (10 tekens of meer)",
@@ -114,11 +114,15 @@ function waysCard(v,o){
       try{await api(at+'/do-not-pay',{method:'POST',body:{reason:i.value.trim()}});hoKeep(wyw('stop_done',{id:v.id}),'ok');await o.moved()}
       catch(e){if(e instanceof Expired)return;go.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
-  box.replaceChildren(...[h.reasons.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
-    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
+  // One line and one step (24 Dec 2026): the page's head has said why. Where a person may carry on over the reasons, they stand
+  // here to be checked; where only a step ends the hold, the step comes first and the full reasons are one tap away.
+  const list=h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r,true))))):null,fold=!!list&&['callback','supplier'].includes(w.say);
+  box.replaceChildren(...[list&&!fold?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
+    fold?null:list,
     el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
     waysFixed(h)?waysSee():null,
-    acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
+    acts.length?el('div','acts',acts):null,form.box,no,
+    fold?el('details','ways-all',[el('summary','',wyw('h')),list]):null].filter(Boolean));
   return box}
 /** On a phone the document is under the card: one tap to it. */
 function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-see');b.onclick=()=>{const d=$('#as-received');if(d){d.tabIndex=-1;d.scrollIntoView({block:'start'});d.focus({preventScroll:true})}};return b}
@@ -127,13 +131,17 @@ function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-
  * signed. What a person changed is a line for each field, read out of that very text and out of nothing else: then the
  * text is folded, one tap away. Where the lines are not the whole of it, it is open.
  */
-const wyReason=(r)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
+const wyReason=(r,card)=>{const plain=card?finding(r).replace(/ \(once cleared, this pair is not asked again\)/,''):'';
+  // On the card only: the reason once, without the note for the checker's own records; the engine's recorded text is one tap
+  // away. The list before a signature (holdForm) is never cut or folded.
+  if(card&&r.code!=='corrected'&&plain!==r.detail)return [cap(plain),wyExact(r.detail,false)];
+  const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
   return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!x)].filter(Boolean)};
 const wyExact=(text,open)=>{const d=el('details','ways-rec',[el('summary','',wyw('recorded')),el('p','',text)]);d.open=open;return d};
 `;
 
 export const WAYS_CSS = `
-.ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .ways-h { display: flex; align-items: center; gap: 9px; } .ways-h .ic, .ways-h svg { display: block; width: 20px; height: 20px; } .ways-why + .ways-now { margin-top: 22px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
+.ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .ways-h { display: flex; align-items: center; gap: 9px; } .ways-h .ic, .ways-h svg { display: block; width: 20px; height: 20px; } .ways-why + .ways-now { margin-top: 22px; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; } .ways-all { margin-top: 16px; } .ways-all > summary { cursor: pointer; }
 .ways-why { list-style: none; margin: 10px 0 0; padding: 0; } .ways-why li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ways-why li:first-child { border-top: 0; } .ways-why .ic { flex: none; margin-top: 2px; } .ways-why li > span:last-child { min-width: 0; }
 .ways .fx-was { margin: 6px 0; } .ways .fx-was li { display: block; padding: 7px 0; } .ways .fx-was li:first-child { border-top: 0; } .ways .fx-was li:last-child { border-bottom: 0; } .ways .fx-was .sub { display: block; }
 #as-received { scroll-margin-top: 76px; } .ways > .ways-see { margin-top: 14px; width: 100%; min-height: 44px; } @media (min-width: 981px) { .ways > .ways-see { display: none; } }

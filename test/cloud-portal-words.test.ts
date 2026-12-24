@@ -79,7 +79,7 @@ describe("where the money is, in one sentence", () => {
     expect(last(page(true), "some words nobody translated")![1]).toMatch(/^Een controle hield hem tegen .* in het Engels/);
   });
   it("a held one says why", () => {
-    expect(P.payState(inv({ status: "blocked", findings: [{ code: "possible_fraud", level: "block", signals: [{ code: "bank_details_changed" }] }] }), null)).toMatch(/[Bb]ank account differs/);
+    expect(P.payState(inv({ status: "blocked", findings: [{ code: "possible_fraud", level: "block", signals: [{ code: "bank_details_changed" }] }] }), null)).toMatch(/[Bb]ank account changed/);
   });
 });
 
