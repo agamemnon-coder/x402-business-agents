@@ -7,7 +7,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileMail } from "../cloud/src/edge/inbox.js";
 import { receiveEmail } from "../cloud/src/mail.js";
-import { senderAuthOf, TRUSTED_AUTHSERV } from "../cloud/src/mailAuth.js";
+import { envelopeShown, fromAddressOf, headersOf, senderAuthOf, TRUSTED_AUTHSERV } from "../cloud/src/mailAuth.js";
+import { parseEml } from "../src/ap/eml.js";
+import { mailAuthRecord } from "../src/lib/mailAuth.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -125,6 +127,60 @@ describe("only the From line's own domain counts", () => {
   });
 });
 
+// 24 Dec 2026 (security review): anyone may write the header, 256 kB of it, and one Worker reads every company's mail. A
+// pattern that looks at each comma, and from there at the rest of the line again, held it up for minutes.
+const PASS = `ARC-Authentication-Results: i=1; ${CF}; dkim=pass header.d=supplier.nl; dmarc=none; spf=pass smtp.mailfrom=b@supplier.nl\r\n`;
+const HOSTILE: [string, (fill: (what: string) => string) => string][] = [
+  ["commas before the address", (f) => `${PASS}From: ${f("\r\n ,,,,,,,,,,,,,,,,")} <b@supplier.nl>\r\n`],
+  ["@ before the address", (f) => `${PASS}From: ${f("@")} <b@supplier.nl>\r\n`],
+  ["@ in a quoted name", (f) => `${PASS}From: "${f("@")}" <b@supplier.nl>\r\n`],
+  ["addresses without an end", (f) => `${PASS}From: ${f("<a@b.nl")}\r\n`],
+  ["spaces, then a bare carriage return", (f) => `${PASS}From:${f(" ")}\rx\r\n`],
+  ["spaces after the address", (f) => `${PASS}From: <b@supplier.nl>${f(" ")}x\r\n`],
+  ["comments in comments", (f) => `${PASS}From: ${f("(")} <b@supplier.nl>\r\n`],
+  ["a header of empty fields", (f) => `${PASS}${f("From:\n")}`],
+  ["results without an end", (f) => `ARC-Authentication-Results: i=1; ${CF}; ${f("dkim=pass header.d=supplier.nl; ")}\r\nFrom: b@supplier.nl\r\n`],
+  ["results of one word", (f) => `ARC-Authentication-Results: i=1; ${CF}; ${f("spf=pass;")}\r\nFrom: b@supplier.nl\r\n`],
+  ["one address said over and over", (f) => `ARC-Authentication-Results: i=1; ${CF}; ${f("spf=pass smtp.mailfrom=b@supplier.nl; ")}\r\nFrom: b@supplier.nl\r\n`],
+  ["one result's property over and over", (f) => `ARC-Authentication-Results: i=1; ${CF}; dkim=pass${f(" header.d=supplier.nl")}; spf=pass${f(" smtp.mailfrom ")}\r\nFrom: b@supplier.nl\r\n`],
+  ["spaces inside a result", (f) => `ARC-Authentication-Results: i=1; ${CF}; dkim=pass header.d${f(" ")}x; spf${f(" ")}x\r\nFrom: b@supplier.nl\r\n`],
+  ["a chain of results", (f) => `${f(PASS)}\r\nFrom: b@supplier.nl\r\n`],
+];
+const hostile = (build: (fill: (what: string) => string) => string, size: number) => Buffer.from(`${build((what) => what.repeat(Math.ceil(size / what.length)))}\r\nbody`, "latin1");
+/** CPU milliseconds, the best of a few: what the machine does beside it is not what is measured. */
+const cpu = (run: () => unknown): number => {
+  let best = Infinity;
+  for (let i = 0; i < 6 && best > 20; i++) { const t = process.cpuUsage(); run(); best = Math.min(best, process.cpuUsage(t).user / 1_000); }
+  return best;
+};
+
+describe("a header written to hold the reader up", () => {
+  // The small size first: what grows with the square of it fails there, and not after minutes.
+  it.each(HOSTILE)("attack: %s, 16 kB and 256 kB of it: read in under 50 ms", (_, build) => {
+    for (const size of [16_000, 256_000]) {
+      const raw = hostile(build, size);
+      for (const [name, read] of [["headersOf", headersOf], ["fromAddressOf", fromAddressOf], ["senderAuthOf", senderAuthOf], ["envelopeShown", envelopeShown], ["mailAuthRecord", (r: Uint8Array) => mailAuthRecord(r, { trusted: [CF], required: true })]] as const) {
+        expect(cpu(() => read(raw)), `${name}, ${size} bytes`).toBeLessThan(50);
+      }
+    }
+  }, 60_000);
+
+  it("attack: an e-mail whose parts are divided by a text of 200,000 characters is read, as one without parts", () => {
+    const raw = Buffer.from(`${PASS}From: b@supplier.nl\r\nContent-Type: multipart/mixed; boundary="${"-".repeat(200_000)}"\r\n\r\nhello`, "latin1");
+    expect(parseEml(raw)).toMatchObject({ from: "b@supplier.nl", attachments: [] });
+  });
+
+  it("a From line longer than 2,000 characters names nobody, and its mail did not pass; a long name still does", () => {
+    const of = (name: string) => Buffer.from(`${PASS}From: ${name} <b@supplier.nl>\r\n\r\nx`, "latin1");
+    expect(fromAddressOf(of("n".repeat(2_000)))).toBeNull();
+    expect(senderAuthOf(of("n".repeat(2_000)))).toMatchObject({ verdict: "fail", why: "not one From line with one address" });
+    expect(fromAddressOf(of("n".repeat(1_900)))).toBe("b@supplier.nl");
+    expect(senderAuthOf(of("n".repeat(1_900))).verdict).toBe("pass");
+    // What stood before the address is told apart as it was: a comma alone is a name, a comma and an @ more than one address.
+    for (const [name, address] of [["Jansen, Jan", "b@supplier.nl"], ["a@b.nl", "b@supplier.nl"], ["a@b.nl,", null], [",a@b.nl", null], ['"a@b.nl, x"', "b@supplier.nl"]] as const) expect(fromAddressOf(of(name)), name).toBe(address);
+  });
+});
+
 describe("an invoice by e-mail into the company's engine", () => {
   const DOMAIN = "in.cloud.test";
   let c: TestCloud, A: TestTenant;
@@ -154,6 +210,19 @@ describe("an invoice by e-mail into the company's engine", () => {
     const inv = (await invoices()).find((i) => i.invoice_no === "BTX-2026-33")!;
     expect(inv.findings).toContainEqual(expect.objectContaining({ code: "sender_unverified", level: "review" }));
     expect(inv.status).not.toBe("ready");
+  }, 60_000);
+
+  it("attack: an e-mail with 250,000 commas in its From line is settled at once, and its invoice waits for a person", async () => {
+    for (const size of [16_000, 250_000]) {
+      const pdf = emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, `BTX-${size}`)), `${size}.pdf`).toString("latin1");
+      const raw = Buffer.from(`${PASS}${pdf.replace("From: Accounts", `From: ${"\r\n ,,,,,,,,,,,,,,,,".repeat(size / 16)}`)}`, "latin1");
+      expect(cpu(() => senderAuthOf(raw)), `${size} commas`).toBeLessThan(50);
+      const got = await receiveEmail(c.env.sql, c.env.blobs, message(raw), { domain: DOMAIN, now: c.clock.now });
+      expect(await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: A.id, mail_id: got.id! }, 1)).toMatchObject({ outcome: "filed" });
+      expect(await c.env.sql.first("SELECT status FROM inbound_mail WHERE tenant_id = ? AND id = ?", [A.id, got.id!])).toEqual({ status: "done" });
+      const inv = (await invoices()).find((i) => i.invoice_no === `BTX-${size}`)!;
+      expect(inv.findings).toContainEqual(expect.objectContaining({ code: "sender_unverified" }));
+    }
   }, 60_000);
 
   it("holds one with no result from Cloudflare, and checks one that passed as before", async () => {

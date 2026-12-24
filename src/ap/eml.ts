@@ -112,7 +112,8 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   const mime = type.split(";")[0]!.trim().toLowerCase();
   if (mime.startsWith("multipart/")) {
     const boundary = param(type, "boundary");
-    if (!boundary) return;
+    // RFC 2046 allows 70 characters. One of 100,000 is no pattern the runtime can make: it threw, and the mail was tried again.
+    if (!boundary || boundary.length > 1_000) return;
     const text = part.body.toString("latin1");
     const pieces = text.split(new RegExp(`\\r?\\n?--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*\\r?\\n?`));
     for (const piece of pieces.slice(1)) {

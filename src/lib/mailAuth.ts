@@ -36,18 +36,32 @@ export interface SenderAuth {
   why?: string;
 }
 
-/** The message's header fields in order, top first, each unfolded (RFC 5322 2.2.3); the body is never read. */
+/**
+ * The message's header fields in order, top first, each unfolded (RFC 5322 2.2.3); the body is never read. Anyone may
+ * write 256 kB of them, and this runs for every company's mail (24 Dec 2026, security review), so it is one pass from left
+ * to right and no pattern: one of these took 0.3 s for 16 kB of spaces, and its time grew with their square.
+ */
 export function headersOf(raw: Uint8Array): { name: string; value: string }[] {
   const text = new TextDecoder("latin1").decode(raw.subarray(0, 256 * 1024));
-  const end = text.search(/\r?\n\r?\n/);
-  const head = end < 0 ? text : text.slice(0, end);
   const out: { name: string; value: string }[] = [];
-  for (const line of head.split(/\r?\n/)) {
-    if (/^[ \t]/.test(line) && out.length) out[out.length - 1]!.value += ` ${line.trim()}`;
-    else {
-      const m = /^([!-9;-~]+)[ \t]*:[ \t]*(.*)$/.exec(line);
-      if (m) out.push({ name: m[1]!.toLowerCase(), value: m[2]! });
-    }
+  const blank = (i: number): boolean => text[i] === " " || text[i] === "\t";
+  for (let at = 0, next: number; at < text.length; at = next) {
+    const lf = text.indexOf("\n", at);
+    next = lf < 0 ? text.length : lf + 1;
+    const end = lf < 0 ? text.length : lf > at && text[lf - 1] === "\r" ? lf - 1 : lf;
+    // The empty line after the last field: the body begins.
+    if (end === at && at > 0) break;
+    if (blank(at) && out.length) { out[out.length - 1]!.value += ` ${text.slice(at, end).trim()}`; continue; }
+    // A name is of visible characters without a colon; blanks may stand on either side of the colon.
+    let i = at;
+    while (i < end && text[i]! > " " && text[i]! <= "~" && text[i] !== ":") i++;
+    const name = text.slice(at, i);
+    while (i < end && blank(i)) i++;
+    if (!name || i >= end || text[i] !== ":") continue;
+    do i++; while (i < end && blank(i));
+    const value = text.slice(i, end);
+    // A line with a bare carriage return in it is no field.
+    if (!value.includes("\r")) out.push({ name: name.toLowerCase(), value });
   }
   return out;
 }
@@ -70,7 +84,12 @@ function plainField(value: string): string | null {
       else if (c === "(") depth++;
       else if (c === ")" && --depth === 0) out += " ";
     } else if (c === '"') { inQuote = true; quoted = ""; } else if (c === "(") depth = 1;
-    else out += c;
+    else {
+      // All up to the next quote or comment at once.
+      const rest = value.slice(i).search(/["(]/), to = rest < 0 ? value.length : i + rest;
+      out += value.slice(i, to);
+      i = to - 1;
+    }
   }
   return inQuote || depth ? null : out;
 }
@@ -82,12 +101,18 @@ function domainOf(s: string | undefined): string | null {
   return DOMAIN.test(d) ? d : null;
 }
 
-/** The one address a From line names, as it stands there; null when it names none, or more than one. */
+/** The longest From line that is read: one address and its name are far shorter, also with the name encoded and folded. */
+const MOST_FROM = 2_000;
+/**
+ * The one address a From line names, as it stands there; null when it names none, or more than one, or is longer than
+ * MOST_FROM: whoever writes it chooses its length, so no pattern sees a longer one, and none here looks at the rest of the
+ * line again for each character (one that did needed 0.3 s for 16,000 commas).
+ */
 function oneAddress(value: string): string | null {
-  const line = plainField(value);
+  const line = value.length > MOST_FROM ? null : plainField(value);
   if (line === null) return null;
   const m = /^([^<>]*)<([^<>\s,;]*@[^<>@\s,;]+)>\s*$/.exec(line);
-  if (m) return /,.*@|@.*,/.test(m[1]!) ? null : m[2]!;
+  if (m) return m[1]!.includes(",") && m[1]!.includes("@") ? null : m[2]!;
   return /^[^\s@,;<>]*@[^\s@,;<>]+$/.test(line.trim()) ? line.trim() : null;
 }
 /** The domain of the From line: exactly one From field with exactly one address, else null. */
@@ -143,13 +168,15 @@ function readField(h: { name: string; value: string }): ResultField {
   const arc = h.name.startsWith("arc-"), text = plainField(h.value);
   const parts = (text ?? h.value).split(";").map((p) => p.trim());
   if (arc) parts.shift();
-  const methods = parts.flatMap((p) => { const m = /^(spf|dkim|dmarc)\s*(?:\/\s*\d+\s*)?=\s*([a-z]+)/i.exec(p); return m ? [{ name: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), text: p }] : []; });
+  const methods = parts.flatMap((p) => { const m = p && /^(spf|dkim|dmarc)\s*(?:\/\s*\d+\s*)?=\s*([a-z]+)/i.exec(p); return m ? [{ name: m[1]!.toLowerCase(), result: m[2]!.toLowerCase(), text: p }] : []; });
   return { arc, by: (parts[0] ?? "").split(/\s/)[0]!.toLowerCase(), methods: text === null ? null : methods };
 }
+/** The properties read of a result: each pattern made once, since a sender can write tens of thousands of results. */
+const PROPS = { "smtp.mailfrom": /\ssmtp\.mailfrom\s*=\s*(\S*)/gi, "header.from": /\sheader\.from\s*=\s*(\S*)/gi, "header.d": /\sheader\.d\s*=\s*(\S*)/gi, "header.i": /\sheader\.i\s*=\s*(\S*)/gi } as const;
 /** A property of a result (header.d, smtp.mailfrom): its domain; null when it is not there, or there twice. */
-function propDomain(m: Method, ...props: string[]): string | null {
+function propDomain(m: Method, ...props: (keyof typeof PROPS)[]): string | null {
   for (const p of props) {
-    const all = [...m.text.matchAll(new RegExp(`\\s${p.replace(".", "\\.")}\\s*=\\s*(\\S*)`, "gi"))];
+    const all = [...m.text.matchAll(PROPS[p])];
     if (all.length) return all.length === 1 ? domainOf(all[0]![1]) : null;
   }
   return null;
@@ -175,7 +202,7 @@ function judge(f: ResultField, from: string | null): SenderAuth {
   // DMARC is said once; said twice, the worse one counts.
   const dmarc = (dmarcs.find((m) => FAILED.has(m.result)) ?? dmarcs.find((m) => m.result !== "pass") ?? dmarcs[0])?.result ?? null;
   const said = { spf: best(spfs), dkim: best(dkims), dmarc, by: f.by };
-  const ok = (m: Method, ...props: string[]): boolean => { const d = propDomain(m, ...props); return d !== null && from !== null && alignedDomains(d, from); };
+  const ok = (m: Method, ...props: (keyof typeof PROPS)[]): boolean => { const d = propDomain(m, ...props); return d !== null && from !== null && alignedDomains(d, from); };
   const pass = dmarc === "pass" || ((dmarc === null || dmarc === "none") && said.spf === "pass" && said.dkim === "pass");
   const why = f.methods === null ? "the result could not be read"
     : !pass ? null
@@ -214,9 +241,14 @@ export function envelopeShown(raw: Uint8Array, trusted: string = TRUSTED_AUTHSER
   const r = topResults(headersOf(raw));
   if (!r || r.broken || r.top.by !== trusted) return null;
   const spf = [r.top, ...(r.other?.by === trusted ? [r.other] : [])].map((f) => (f.methods ?? []).filter((m) => m.name === "spf"));
-  const said = spf.flat().map((m) => (m.result === "pass" && propDomain(m, "smtp.mailfrom") ? /\ssmtp\.mailfrom\s*=\s*(\S*)/i.exec(m.text)![1]!.replace(/^<|>$/g, "").toLowerCase() : null));
-  const at = said[0];
-  if (!at || !spf[0]!.length || said.some((x) => x !== at)) return null;
+  if (!spf[0]!.length) return null;
+  let at = "";
+  for (const m of spf.flat()) {
+    const said = m.result === "pass" && propDomain(m, "smtp.mailfrom") ? /\ssmtp\.mailfrom\s*=\s*(\S*)/i.exec(m.text)![1]!.replace(/^<|>$/g, "").toLowerCase() : "";
+    // Each says the same address, or it is not told.
+    if (!said || (at && said !== at)) return null;
+    at = said;
+  }
   return at.split("@").length > 2 ? null : at.includes("@") ? at : `@${at}`;
 }
 
