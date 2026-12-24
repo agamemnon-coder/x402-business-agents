@@ -6,41 +6,49 @@
 //   its own    the sender checks passed, and the address is a member's of the company, at the company's own domain (its
 //              identity check, ../pilotKyb.ts), or one whose earlier e-mail brought an invoice the company has paid
 //              (src/engine/host.ts knownMailSender)
-//   any other  filed, read, checked and shown as before, not counted against the quota but within a day's bound
-//              (NEW_SENDERS_A_DAY), which three parts have each to themselves:
+//   any other  filed, read, checked and shown as before, not counted against the quota but within a day's places, which
+//              four parts have each to themselves (PLACES):
 //                strangers  who nobody can vouch for, a real new supplier's first invoice too
 //                known      mail a trusted server shows came through the company's own mailbox (its invoice mailbox
 //                           forwards, which keeps the supplier in the From line), or from a supplier on file at its
 //                           account on file: junk sent straight to the address never takes these places
-//                waited     e-mails of the first two that found their day full
-//              In each, one sender's domain gets a part. Where the checks did not pass, the domain is only what the From
-//              line says, so it is counted apart from the same domain when it is shown.
+//                shown      strangers' e-mails that found their day full, whose sender passed the checks
+//                typed      the same, whose sender did not: the name in the From line costs nothing to invent, so
+//                           however many of these wait, they never stand before one that passed
 //
 // The places are taken before anything is read, as many as the e-mail can file at most, and what it did not file is given
-// back: many e-mails at once cannot pass the bound together. So 50 invoices a day in each part and 150 in all, at worst.
-// Past it an e-mail is never refused, since its sender was told that it arrived: it stays in the inbox with the reason,
-// the company's pages count it, and the daily job (./inbox.ts requeueWaitingMail) files it on a later day, one of every
-// sender before a second of any. An ordinary company, which has no quota, is not limited here: as before.
-import { domainMatches } from "../../../src/compliance/kyb.js";
+// back: many e-mails at once cannot pass the bound together. Past it an e-mail is never refused, since its sender was told
+// that it arrived: it stays in the inbox with the reason, the company's pages count it and name its sender, and the daily
+// job (./inbox.ts requeueWaitingMail) files it on a later day (nextOfWaiting below says in what order). While the pilot
+// itself stands still (../pilotWindow.ts) it waits too, until the pilot is extended. An ordinary company, which has no
+// quota, is not limited here: as before.
+//
+// A sender is one mailbox at a free mail service (its "+" parts and a Gmail address's dots are one mailbox), and everyone
+// at one owner's domain elsewhere. So one stranger, with one mailbox or one domain of his own, is one sender whatever he
+// writes; one with many mailboxes or domains that each pass the checks is as many, and can still make others wait days.
+import { domainMatches, FREE_MAIL } from "../../../src/compliance/kyb.js";
 import { sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
-import { envelopeShown, fromAddressOf, type SenderAuth } from "../mailAuth.js";
+import { envelopeShown, fromAddressOf, ownedDomain, type SenderAuth } from "../mailAuth.js";
 import { companyMode, NEW_SENDER_MAIL_NOTE } from "../pilot.js";
 import { kybOf } from "../pilotKyb.js";
 import type { Sql } from "../store.js";
 
-/** Invoices a UTC day in each of the three parts, all together and from one domain (as many as one e-mail files, ./inbox.ts). */
+/** Invoices a UTC day in each of strangers', known senders' and shown waiting mail, and from one sender (as many as one e-mail files, ./inbox.ts). */
 export const NEW_SENDERS_A_DAY = { invoices: 50, one_sender: 20 } as const;
+/** The day's places by part: 180 invoices in all, at worst. k, s and t are how a waiting row's note names its part. */
+const PLACES = { strangers: NEW_SENDERS_A_DAY.invoices, k: NEW_SENDERS_A_DAY.invoices, s: NEW_SENDERS_A_DAY.invoices, t: 30 } as const;
 const WAITS = `today's invoices by e-mail from senders this company has not paid before are used (${NEW_SENDERS_A_DAY.invoices}, ${NEW_SENDERS_A_DAY.one_sender} from one sender). This e-mail waits, nothing of it was filed yet, and Purser files it on a later day by itself. To have it now, upload the invoice, or forward the e-mail from your own address`;
 
 /**
  * The most invoices an e-mail can file, without reading it (the Worker carries no e-mail parser): each PDF or photo that
  * the engine takes (src/ap/eml.ts) says so in the header before it, and a header ends at a blank line, so there are never
  * more of them than pieces between blank lines that name one. The words of an e-mail can name one too: then it is one more.
+ * Anyone may send 25 MB of blank lines, so past MOST_PIECES it stops looking and says as many as one e-mail can file.
  */
 export function mostInvoices(raw: Uint8Array): number {
   // A piece is looked through a window at a time: an e-mail is 25 MB at most, and is never copied whole for this.
-  const WINDOW = 65_536, OVERLAP = 32, words = new TextDecoder("latin1");
+  const WINDOW = 65_536, OVERLAP = 32, words = new TextDecoder("latin1"), MOST = NEW_SENDERS_A_DAY.one_sender;
   const names = (from: number, end: number): boolean => {
     let image = false, attached = false;
     for (let at = from; at < end; at += WINDOW) {
@@ -51,15 +59,20 @@ export function mostInvoices(raw: Uint8Array): number {
     }
     return image && attached;
   };
-  let n = 0, from = 0;
-  for (let i = raw.indexOf(10); i >= 0 && n < NEW_SENDERS_A_DAY.one_sender; i = raw.indexOf(10, i + 1)) {
-    if (raw[i + 1] !== 10 && !(raw[i + 1] === 13 && raw[i + 2] === 10)) continue;
-    if (names(from, i)) n += 1;
+  let n = 0, from = 0, pieces = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] !== 10 || (raw[i + 1] !== 10 && !(raw[i + 1] === 13 && raw[i + 2] === 10))) continue;
+    // More blank lines in a row are no piece: there is nothing between them.
+    if (i - from > 1) {
+      if (++pieces > MOST_PIECES) return MOST;
+      if (names(from, i) && ++n >= MOST) return MOST;
+    }
     from = i + 1;
   }
-  if (n < NEW_SENDERS_A_DAY.one_sender && names(from, raw.length)) n += 1;
-  return Math.max(1, n);
+  return Math.max(1, n + (names(from, raw.length) ? 1 : 0));
 }
+/** An ordinary e-mail has some tens of blank lines, a long newsletter some hundreds. */
+const MOST_PIECES = 5_000;
 
 /** The day's places, for one e-mail of a sender that is not shown to be the company's own. */
 export interface NewSender {
@@ -67,8 +80,8 @@ export interface NewSender {
   take(): Promise<boolean>;
   /** The invoices it filed, once it is filed: the other places are given back (all of them for 0). */
   filed(invoices: number): Promise<void>;
-  /** The reason it waits, for its row in the inbox. */
-  waits: string;
+  /** Its row's note while it waits, with the reason: the day's places are used, or what `why` says. */
+  waits(why?: string): string;
 }
 
 /** Whether the mail is shown to be the company's own; the day's places for it when it is not; null when it is, or when no quota stands. `note`: what its row says already. */
@@ -89,11 +102,12 @@ export async function newSender(env: { sql: Sql; engine: (tenantId: string) => E
   const by = known ? null : envelopeShown(raw);
   if (by) known = itsDomain(by) || !!(await member(by.replace(/\+[^@]*@/, "@")));
 
-  // One owner's subdomains share his part: the last two labels, so a.co.uk and b.co.uk share one too.
-  const who = `${shown ? "" : "?"}${(from ?? "@unclear").split("@")[1]!.split(".").slice(-2).join(".")}`;
-  const part = note?.startsWith(NEW_SENDER_MAIL_NOTE) ? ":waited" : known ? ":known" : "";
+  const { sender, address } = senderKey(from), kind = known ? "k" : shown ? "s" : "t", waited = !!note?.startsWith(NEW_SENDER_MAIL_NOTE);
+  const part = waited || known ? kind : "strangers", key = (await sha256Hex(`${kind}:${sender}`)).slice(0, 16), his = (await sha256Hex(address)).slice(0, 8);
   const most = mostInvoices(raw), day = Math.floor(now.getTime() / 86_400_000) * 86_400;
-  const all = `mailnew${part}:${tenantId}`, one = `${all}:${(await sha256Hex(who)).slice(0, 24)}`;
+  const all = `mailnew:${part}:${tenantId}`, one = `${all}:${key}`;
+  // Of what waits, nextOfWaiting files a sender's 20 beside the oldest e-mail, which can be his too.
+  const oneMax = NEW_SENDERS_A_DAY.one_sender * (waited ? 2 : 1);
   const count = async (bucket: string, n: number, max?: number): Promise<boolean> => {
     await env.sql.run("INSERT OR IGNORE INTO rate_hits (bucket, window_start, count) VALUES (?, ?, 0)", [bucket, day]);
     // Checked and counted in one statement, so many at once never see the same room, and one that finds none takes none.
@@ -101,10 +115,11 @@ export async function newSender(env: { sql: Sql; engine: (tenantId: string) => E
   };
   let taken = 0;
   return {
-    waits: `${NEW_SENDER_MAIL_NOTE}${most}:${who}: ${WAITS}`.slice(0, 500),
+    // Fixed places, so that nextOfWaiting and the company's count (../pilot.ts intakeUsage) read it in SQL.
+    waits: (why = WAITS) => `${NEW_SENDER_MAIL_NOTE}${kind}${String(most).padStart(2, "0")}${key}${his}:${sender}: ${why}`.slice(0, 500),
     async take() {
-      if (!(await count(one, most, NEW_SENDERS_A_DAY.one_sender))) return false;
-      if (!(await count(all, most, NEW_SENDERS_A_DAY.invoices))) { await count(one, -most); return false; }
+      if (!(await count(one, most, oneMax))) return false;
+      if (!(await count(all, most, PLACES[part]))) { await count(one, -most); return false; }
       taken = most;
       return true;
     },
@@ -116,24 +131,47 @@ export async function newSender(env: { sql: Sql; engine: (tenantId: string) => E
   };
 }
 
+/** Who counts as one sender (the top of this file), and his mailbox: at a mail service that FREE_MAIL does not name, the mailboxes of one domain take turns. */
+function senderKey(from: string | null): { sender: string; address: string } {
+  if (!from) return { sender: "unclear", address: "" };
+  let [name = "", domain = ""] = from.split("@");
+  if (!FREE_MAIL.has(domain)) return { sender: ownedDomain(domain), address: from };
+  name = name.split("+")[0]!;
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") name = name.replace(/\./g, "");
+  return { sender: `${name}@${domain}`, address: `${name}@${domain}` };
+}
+
 /**
- * Which of the e-mails that wait (oldest first) are filed now: as many as the day's part for them holds. The oldest
- * always, so every one has its turn; then one of every sender before a second of any, and small ones before large ones, so
- * a pile of junk never keeps a supplier's one invoice waiting.
+ * Which of a company's waiting e-mails are filed now, as many as the day's places in each part hold (PLACES): first the
+ * oldest, whatever its size, so that each comes to the front; then the first of every sender before the second of any,
+ * small e-mails (3 invoices or fewer) before large ones, a sender with few e-mails waiting before one with a pile, and the
+ * oldest first among those. Of one sender 20 invoices, not counting the oldest e-mail, which can be 20 by itself. Within
+ * one domain its mailboxes take turns the same way.
+ *
+ * So the first small e-mail of a sender that passed the checks is filed at the next daily job, unless thirty invoices or
+ * more wait before it from others that passed them and have no larger pile than he has (ten mailboxes at least, each used
+ * for an e-mail or so); mail that did not pass them never counts among those.
  */
-export function nextOfWaiting(rows: readonly { id: string; note: string }[]): string[] {
-  const seen = new Map<string, number>();
-  const all = rows.map((r, age) => {
-    const m = /^(\d{1,2}):([^:]*):/.exec(r.note.slice(NEW_SENDER_MAIL_NOTE.length)), who = m?.[2] ?? "", turn = seen.get(who) ?? 0;
-    seen.set(who, turn + 1);
-    return { id: r.id, who, size: Math.max(1, Number(m?.[1] ?? NEW_SENDERS_A_DAY.one_sender)), turn, age };
-  }).sort((a, b) => Number(b.age === 0) - Number(a.age === 0) || a.turn - b.turn || a.size - b.size || a.age - b.age);
-  const out: string[] = [], of = new Map<string, number>();
-  let total = 0;
-  for (const r of all) {
-    const his = (of.get(r.who) ?? 0) + r.size;
-    if (his > NEW_SENDERS_A_DAY.one_sender || total + r.size > NEW_SENDERS_A_DAY.invoices) continue;
-    of.set(r.who, his); total += r.size; out.push(r.id);
+export async function nextOfWaiting(sql: Sql, tenantId: string, before: string): Promise<string[]> {
+  const at = NEW_SENDER_MAIL_NOTE.length + 1, SMALL = "size > 3";
+  // Ordered in the database over all that waits, however many: only the first of each part leave it.
+  const rows = await sql.all<{ id: string; kind: string; size: number; sender: string; place: number }>(
+    `WITH w AS (SELECT id, received_at, substr(note, ${at}, 1) AS kind, CAST(substr(note, ${at + 1}, 2) AS INTEGER) AS size, substr(note, ${at + 3}, 16) AS sender, substr(note, ${at + 19}, 8) AS mailbox
+         FROM inbound_mail WHERE tenant_id = ? AND status = 'queued' AND received_at < ? AND substr(note, 1, ${at - 1}) = ?),
+       a AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY received_at, id) AS age,
+         ROW_NUMBER() OVER (PARTITION BY kind, sender, mailbox ORDER BY ${SMALL}, received_at, id) AS nth,
+         COUNT(*) OVER (PARTITION BY kind, sender, mailbox) AS pile, COUNT(*) OVER (PARTITION BY kind, sender) AS piles FROM w),
+       b AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, sender ORDER BY nth, ${SMALL}, pile, age) AS turn FROM a),
+       c AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY age > 1, turn, ${SMALL}, piles, age) AS place FROM b)
+     SELECT id, kind, size, sender, place FROM c WHERE place <= 200 ORDER BY place, kind`, [tenantId, before, NEW_SENDER_MAIL_NOTE]);
+  const out: string[] = [], total = { k: 0, s: 0, t: 0 }, of = new Map<string, number>();
+  for (const r of rows) {
+    const kind = r.kind === "k" || r.kind === "s" ? r.kind : "t", size = Math.max(1, Number(r.size)), his = (of.get(r.sender) ?? 0) + size;
+    if (total[kind] + size > PLACES[kind] || (r.place > 1 && his > NEW_SENDERS_A_DAY.one_sender)) continue;
+    if (r.place > 1) of.set(r.sender, his);
+    total[kind] += size;
+    out.push(r.id);
   }
   return out;
 }

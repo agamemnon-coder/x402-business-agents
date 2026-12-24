@@ -2,7 +2,8 @@
 // passes SPF, DKIM and DMARC for its own domain, so before this five e-mails of twenty PDFs used up a pilot's hundred
 // invoices and its own uploads and suppliers were refused. Held to here: a sender the company does not know never counts
 // against its invoices and has a small allowance a day, also with many e-mails at once; past it an e-mail waits, is never
-// refused, is shown to the company and filed on a later day, and no pile of junk keeps it waiting; mail that the
+// refused (not at the pilot's limits either), is shown to the company with its sender, and is filed on a later day: at the
+// next daily job for a sender that passed the checks, whatever pile of junk waits from others; mail that the
 // company's own mailbox forwards, and mail of a supplier on file, is not in the strangers' part; members and the senders of
 // paid invoices are counted, and never held up; no quota, no change.
 import { mkdtempSync } from "node:fs";
@@ -19,6 +20,7 @@ import { EngineHost } from "../src/engine/host.js";
 import { fileMail, MAIL_ATTACHMENTS_FILED, requeueWaitingMail } from "../cloud/src/edge/inbox.js";
 import { mostInvoices, NEW_SENDERS_A_DAY } from "../cloud/src/edge/newSenders.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
+import { extendPilotWindow, openPilotWindow } from "../cloud/src/pilotWindow.js";
 import { intakeUsage, NEW_SENDER_MAIL_NOTE, reserveIntake } from "../cloud/src/pilot.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -181,10 +183,151 @@ describe("a pilot company's inbox", () => {
     expect(await c.env.sql.first("SELECT id FROM inbound_mail WHERE tenant_id = ? AND status = 'refused'", [p.P.id])).toBeNull();
   }, SLOW);
 
+  describe("no pile of junk keeps an invoice whose sender passed the checks waiting past the next daily job", () => {
+    const at = (iso: string) => vi.setSystemTime(new Date(iso));
+    const start = async () => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T09:00:00Z") }); return pilot(); };
+
+    it("attack: 60 e-mails of 20 from one free mailbox; another person's invoice from the same free mail service", async () => {
+      const p = await start();
+      for (let i = 0; i < 60; i++) await p.send({ from: i % 2 ? "junk@gmail.com" : `j.unk+${i}@gmail.com`, pdfs: 20 });
+      expect(p.read(), "one mailbox, however he writes it").toBe(ONE);
+      for (let i = 0; i < 4; i++) await p.send({ from: `x@junk${i}.example`, pdfs: 10 });
+      const jan = await p.send({ from: "jan@gmail.com" });
+      expect(jan).toMatchObject({ outcome: "waiting" });
+      at("2026-12-25T03:17:00Z");
+      const before = p.read(), jobs = await p.nextDay();
+      expect(await p.row(jan.id)).toMatchObject({ status: "done" });
+      expect(jobs, "the oldest has its turn as well").toContain("m_2");
+      expect(p.read() - before).toBeLessThanOrEqual(ALL);
+    }, SLOW);
+
+    it("attack: the same at a mail service that no list names, and at a company under co.uk", async () => {
+      const p = await start();
+      for (let i = 0; i < 30; i++) await p.send({ from: "junk@mailboxes.example", pdfs: 20 });
+      for (let i = 0; i < 4; i++) await p.send({ from: `x@junk${i}.co.uk`, pdfs: i ? 20 : 10 });
+      const jan = await p.send({ from: "jan@mailboxes.example" }), uk = await p.send({ from: "billing@supplier.co.uk" });
+      expect([jan.outcome, uk.outcome]).toEqual(["waiting", "waiting"]);
+      at("2026-12-25T03:17:00Z");
+      await p.nextDay();
+      for (const m of [jan, uk]) expect(await p.row(m.id)).toMatchObject({ status: "done" });
+    }, SLOW);
+
+    it("attack: 500 forged e-mails from 500 typed domains; then a supplier's that passes, and the same behind 2,100 older ones", async () => {
+      for (const [forged, more] of [[500, 0], [51, 2_100]] as const) {
+        const p = await start();
+        let last = "";
+        for (let i = 0; i < forged; i++) last = (await p.send({ from: `x@typed${i}.example`, auth: "fail" })).id;
+        // Older days' junk, as the inbox keeps it.
+        for (let i = 0; i < more; i++) await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) SELECT tenant_id, ?, blob_key, ?, size, '2026-12-20T00:00:00.000Z', status, note FROM inbound_mail WHERE tenant_id = ? AND id = ?", [`m_old${i}`, `o${i}`, p.P.id, last]);
+        const real = await p.send({ from: "billing@newsupplier.nl" });
+        expect(real).toMatchObject({ outcome: "waiting" });
+        at("2026-12-25T03:17:00Z");
+        await p.nextDay();
+        expect(await p.row(real.id), `${more} more`).toMatchObject({ status: "done" });
+      }
+    }, 110_000);
+
+    it("attack: twenty mailboxes with a pile each; a supplier's one invoice does not wait for the piles", async () => {
+      const p = await start();
+      await p.send({ from: "x@junk.example", pdfs: 2 });
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 20; i++) await p.send({ from: `junk${i}@outlook.com`, pdfs: 3 });
+      const real = await p.send({ from: "billing@newsupplier.nl", pdfs: 3 });
+      expect(real).toMatchObject({ outcome: "waiting" });
+      at("2026-12-25T03:17:00Z");
+      await p.nextDay();
+      expect(await p.row(real.id)).toMatchObject({ status: "done" });
+    }, SLOW);
+
+    it("a large e-mail among many small ones, and mail that failed the checks, have their turn too", async () => {
+      const p = await start();
+      for (let i = 0; i < 5; i++) await p.send({ from: `x@junk${i}.example`, pdfs: 10 });
+      const large = await p.send({ from: "x@large.example", pdfs: 20 }), failed = await p.send({ from: "billing@badly-set-up.example", auth: "fail" });
+      for (let i = 0; i < 60; i++) await p.send({ from: `x@small${i}.example` });
+      at("2026-12-25T03:17:00Z");
+      await p.nextDay();
+      for (const m of [large, failed]) expect(await p.row(m.id)).toMatchObject({ status: "done" });
+    }, SLOW);
+
+    it("the company sees who waits, and whose name nobody has shown", async () => {
+      const p = await start();
+      for (let i = 0; i < 5; i++) await p.send({ from: `x@junk${i}.example`, pdfs: 10 });
+      await p.send({ from: "Jan.Jansen@gmail.com" });
+      for (let i = 0; i < 2; i++) await p.send({ from: `billing${i}@newsupplier.nl` });
+      await p.send({ from: "billing@bergtex.example", auth: "fail" });
+      const said = (await c.req("GET", "/v1/usage", { key: p.P.key })).json;
+      expect(said).toMatchObject({ mail_waiting_new_senders: 4, mail_waiting_from: [{ sender: "janjansen@gmail.com", checked: true, emails: 1 }, { sender: "newsupplier.nl", checked: true, emails: 2 }, { sender: "bergtex.example", checked: false, emails: 1 }] });
+    }, SLOW);
+  });
+
+  describe("an e-mail that was told it waits is never lost to the pilot's limits", () => {
+    const waitsOne = async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T09:00:00Z") });
+      const p = await pilot();
+      await openPilotWindow(c.env.sql, p.P.id, new Date());
+      for (let i = 0; i < 5; i++) await p.send({ from: `x@junk${i}.example`, pdfs: 10 });
+      const kept = await p.send({ from: "billing@newsupplier.nl" });
+      expect(kept).toMatchObject({ outcome: "waiting" });
+      return { p, kept };
+    };
+    const useUp = (tenantId: string, n = 100) => c.env.sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, '2026-12', 'upload', ?, '') ON CONFLICT DO UPDATE SET n = excluded.n", [tenantId, n]);
+
+    it.each([["its 100 invoices are used", "2026-12-02T03:17:00Z", true, "invoices"], ["its 30 days are over", "2027-01-05T03:17:00Z", false, "days"]] as const)("%s: it stays, is told, and is filed once the pilot is extended", async (_, day, used, ended) => {
+      const { p, kept } = await waitsOne();
+      if (used) await useUp(p.P.id);
+      vi.setSystemTime(new Date(day));
+      const read = p.read();
+      expect(await p.nextDay(), "nothing goes on the queue while the pilot stands still").toEqual([]);
+      // Also when the queue brings it, and for one that comes now.
+      expect(await p.file(kept.id)).toMatchObject({ outcome: "waiting" });
+      const late = await p.send({ from: "billing@another.nl" });
+      expect(late).toMatchObject({ outcome: "waiting", note: expect.stringMatching(/files it once the pilot is extended/) });
+      for (const id of [kept.id, late.id]) expect(await p.row(id)).toMatchObject({ status: "queued" });
+      expect(p.read()).toBe(read);
+      expect(await p.usage()).toMatchObject({ mail_waiting_new_senders: 2, mail_refused_at_quota: 0, intake_ended: ended });
+      await extendPilotWindow(c.env.sql, p.P.id, { days: 30, invoices: 100 }, "owner", new Date());
+      vi.setSystemTime(new Date(Date.now() + 86_400_000));
+      await p.nextDay();
+      for (const id of [kept.id, late.id]) expect(await p.row(id)).toMatchObject({ status: "done" });
+      expect((await p.usage()).intake_ended).toBeNull();
+    }, SLOW);
+
+    it("the month's quota, against which it never counts, does not hold it", async () => {
+      const { p, kept } = await waitsOne();
+      await c.env.sql.run("UPDATE company_modes SET invoice_quota = 1 WHERE tenant_id = ?", [p.P.id]);
+      await useUp(p.P.id, 1);
+      vi.setSystemTime(new Date("2026-12-02T03:17:00Z"));
+      await p.nextDay();
+      expect(await p.row(kept.id)).toMatchObject({ status: "done" });
+      expect(await p.used()).toBe(1);
+    }, SLOW);
+
+    it("one that waits, whose sender the company has paid since, is not refused at the limit either", async () => {
+      const { p, kept } = await waitsOne();
+      p.paid.push("billing@newsupplier.nl");
+      await useUp(p.P.id);
+      expect(await p.file(kept.id)).toMatchObject({ outcome: "waiting" });
+      expect(await p.row(kept.id)).toMatchObject({ status: "queued" });
+    }, SLOW);
+
+    it("the company's own mail refused at the 100 invoices or after the 30 days is counted, also in the next month", async () => {
+      const { p } = await waitsOne();
+      p.paid.push("billing@bergtex.example");
+      await useUp(p.P.id);
+      expect(await p.send({ from: "billing@bergtex.example" })).toMatchObject({ outcome: "refused" });
+      const was = c.clock.now;
+      c.clock.now = new Date();
+      expect((await c.req("GET", "/v1/usage", { key: p.P.key })).json).toMatchObject({ mail_refused_at_quota: 1, intake_ended: "invoices" });
+      c.clock.now = was;
+      vi.setSystemTime(new Date("2027-01-05T09:00:00Z"));
+      expect(await p.send({ from: "billing@bergtex.example" })).toMatchObject({ outcome: "refused" });
+      expect(await p.usage()).toMatchObject({ mail_refused_at_quota: 2, intake_ended: "days" });
+    }, SLOW);
+  });
+
   it("one company's pile of waiting junk takes no other company's place in the daily job", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T09:00:00Z") });
     const p = await pilot(), other = await pilot();
-    for (let i = 0; i < 60; i++) await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, ?, 'k', ?, 1, '2026-12-23T00:00:00.000Z', 'queued', ?)", [p.P.id, `m_j${i}`, `j${i}`, `${NEW_SENDER_MAIL_NOTE}1:junk${i}.example: x`]);
+    for (let i = 0; i < 60; i++) await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, ?, 'k', ?, 1, '2026-12-23T00:00:00.000Z', 'queued', ?)", [p.P.id, `m_j${i}`, `j${i}`, `${NEW_SENDER_MAIL_NOTE}s01${String(i).padStart(16, "0")}00000000:junk${i}.example: x`]);
     const agreement = await other.store({ from: "a@b.example" });
     vi.setSystemTime(new Date("2026-12-25T03:00:00Z"));
     const sent: { tenant_id: string; mail_id: string }[] = [];
@@ -246,6 +389,17 @@ describe("how many invoices an e-mail can file, before it is read", () => {
     ];
     for (const [raw, n] of cases) { expect(filed(raw), raw.slice(0, 200)).toBe(n); expect(most(raw), raw.slice(0, 200)).toBeGreaterThanOrEqual(n); }
   });
+  it("attack: 25 MB of blank lines is counted in a moment, and never as fewer than the engine finds", () => {
+    const spent = (raw: Uint8Array) => { const t = process.cpuUsage(); const n = mostInvoices(raw); return { n, ms: process.cpuUsage(t).user / 1_000 }; };
+    const MB25 = 25 * 1024 * 1024, head = `Content-Type: multipart/mixed; boundary=b\r\n\r\n`, tail = `\r\n--b\r\nContent-Type: application/pdf\r\n\r\nx\r\n--b--`;
+    for (const [what, junk] of [["x and a blank line", "x\n\n"], ["blank lines only", "\n"], ["short lines", "x\n"], ["no line at all", "A"], ["pieces of 5 kB", `${"a".repeat(5_000)}\n\n`]] as const) {
+      const r = spent(Buffer.concat([Buffer.from(head), Buffer.alloc(MB25 - 200, junk), Buffer.from(tail)]));
+      expect(r.n, what).toBeGreaterThanOrEqual(1);
+      expect(r.ms, what).toBeLessThan(2_000);
+    }
+    // Where it stops counting, it says as many as one e-mail can file.
+    expect(most(`${head}${"x\n\n".repeat(20_000)}${tail}`)).toBe(20);
+  }, 60_000);
   it("is one for an ordinary e-mail with one PDF and a logo", () => {
     expect(NEW_SENDERS_A_DAY.one_sender, "as many as one e-mail files, so a large one has its turn").toBe(MAIL_ATTACHMENTS_FILED);
     expect(most(emlWith(Buffer.from("%PDF-1.4 x")).toString("latin1"))).toBe(1);
