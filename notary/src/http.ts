@@ -178,6 +178,16 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
       res.writeHead(a.status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-length": Buffer.byteLength(text) });
       res.end(text);
     };
+    // Every request is answered and none ends the process: an error anywhere in handling one (its own, the relay's, the
+    // log's or the answer's) is a 500 that says nothing of it, and a line in the log when the log still takes one.
+    const tooLarge = () => send({ status: 413, body: { ok: false, code: "too_large" } });
+    const failed = (e: unknown) => {
+      try { o.log({ ts: new Date().toISOString(), level: "error", route: "server", status: 500, client, error: String((e as Error | null)?.message ?? e).slice(0, 200) }); } catch { /* the answer below still goes out */ }
+      try {
+        if (res.headersSent) res.destroy();
+        else send({ status: 500, body: { ok: false, code: "notary_error", reason: "the notary could not answer" } });
+      } catch { res.destroy(); }
+    };
     const forwarded = o.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
     const client = forwarded || req.socket.remoteAddress || "unknown";
     const path = (req.url ?? "/").split("?")[0] ?? "/";
@@ -191,8 +201,8 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
         const a = await relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client);
         o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "warn" : "info", route: "relay", peer: peer[1], path: peer[2], status: a.status, client });
         send(a);
-      }, () => send({ status: 413, body: { ok: false, code: "too_large" } }));
+      }, tooLarge).catch(failed);
     }
-    readBody(req).then((body) => send(handle(method, path, method === "POST" ? body : null, client)), () => send({ status: 413, body: { ok: false, code: "too_large" } }));
+    readBody(req).then((body) => send(handle(method, path, method === "POST" ? body : null, client)), tooLarge).catch(failed);
   });
 }
