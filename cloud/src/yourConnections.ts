@@ -5,6 +5,7 @@
 
 import type { ConnectEnv } from "./connect.js";
 import { CONNECT_PROVIDERS } from "./connect.js";
+import { MESSAGE_PRODUCTS } from "./messageAddress.js";
 import type { OidcEnv } from "./oidc.js";
 import { IDPS } from "./oidc.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
@@ -14,6 +15,7 @@ import { TenantDb } from "./tenant.js";
 export type ConnectionStatus = "connected" | "not_connected" | "not_available";
 export interface YourConnection { id: string; name: string; status: ConnectionStatus; detail: string | null; where: string }
 
+const CHAT = { slack: "Slack", teams: "Microsoft Teams", googlechat: "Google Chat", discord: "Discord", telegram: "Telegram" } as const;
 const NAMES: Record<string, string> = { airwallex: "Airwallex", moneybird: "Moneybird", xero: "Xero", quickbooks: "QuickBooks Online", exact: "Exact Online", google: "Google", microsoft: "Microsoft", github: "GitHub", apple: "Apple" };
 
 export async function yourConnections(sql: Sql, a: { tenantId: string; userId: string | null; now: Date; connect: ConnectEnv | undefined; oidc: OidcEnv | undefined; mailDomain: string | undefined }): Promise<{ rule: string; items: YourConnection[] }> {
@@ -26,16 +28,20 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   const chats = await db.select<{ id: string; disabled_at: string | null }>("chat_hooks", {});
   const alerts = await db.count("alert_targets", {});
+  const sources = await sql.all<{ status: string }>("SELECT status FROM bill_sources WHERE tenant_id = ?", [a.tenantId]);
+  const links = await db.count("feed_links", { revoked_at: null });
   const slug = (await sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [a.tenantId]))?.slug ?? "";
   const items: YourConnection[] = [
     { id: "api_keys", name: "API keys (REST, Zapier, Make, n8n)", status: plain ? "connected" : "not_connected", detail: plain ? `${plain} live key${plain === 1 ? "" : "s"}` : null, where: "#/settings" },
     { id: "mcp", name: "Claude and other AI clients (MCP)", status: mcp ? "connected" : "not_connected", detail: mcp ? `${mcp} connector token${mcp === 1 ? "" : "s"}` : null, where: "#/connections" },
     { id: "webhook", name: "Signed webhook", status: hook && !hook.disabled_at ? "connected" : "not_connected", detail: hook?.disabled_at ? "switched off after failures" : null, where: "#/connections" },
-    ...(["slack", "teams"] as const).map((p): YourConnection => {
+    ...MESSAGE_PRODUCTS.map((p): YourConnection => {
       const h = chats.find((x) => x.id === p);
-      return { id: p, name: p === "slack" ? "Slack" : "Microsoft Teams", status: h && !h.disabled_at ? "connected" : "not_connected", detail: h?.disabled_at ? "switched off after failures" : null, where: "#/connections" };
+      return { id: p, name: CHAT[p], status: h && !h.disabled_at ? "connected" : "not_connected", detail: h?.disabled_at ? "switched off after failures" : null, where: "#/connections" };
     }),
-    { id: "alerts", name: "Approval alerts (e-mail, WhatsApp, Slack, Teams)", status: alerts ? "connected" : "not_connected", detail: alerts ? `${alerts} target${alerts === 1 ? "" : "s"}` : null, where: "#/connections" },
+    { id: "alerts", name: "Approval alerts (e-mail and chat)", status: alerts ? "connected" : "not_connected", detail: alerts ? `${alerts} target${alerts === 1 ? "" : "s"}` : null, where: "#/connections" },
+    { id: "bill_sources", name: "Bills from a folder or mailbox", status: sources.some((s) => s.status === "connected") ? "connected" : "not_connected", detail: null, where: "#/connections" },
+    { id: "feed_links", name: "Calendar and spreadsheet links", status: links ? "connected" : "not_connected", detail: links ? `${links} link${links === 1 ? "" : "s"}` : null, where: "#/connections" },
     { id: "inbox", name: "Invoices by e-mail (forward from Gmail or Outlook)", // Not connected while its mail is still refused (./pilotAgreement.ts), whatever its address is.
       status: !a.mailDomain ? "not_available" : (await ownInvoicesState(sql, a.tenantId, a.now)) === "open" ? "connected" : "not_connected", detail: a.mailDomain ? `${slug}@${a.mailDomain}` : null, where: "#/settings" },
   ];

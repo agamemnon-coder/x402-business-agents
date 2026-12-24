@@ -267,7 +267,7 @@ connected, not connected, or not available yet (the platform has not done Part 1
 | Signed webhook | Settings: the address of their own endpoint; the secret is shown once. | 1.0 |
 | Slack | In Slack: api.slack.com/apps, Create an app, Incoming Webhooks, on, Add New Webhook to Workspace, pick the channel, copy the URL. In Purser: Connections, Slack and Teams, paste, Save (Face ID), **Send a test**. | none |
 | Microsoft Teams | In Teams: the channel, the "…" menu, **Workflows**, template "Send webhook alerts to a channel", copy the URL it shows. In Purser: Connections, Slack and Teams, paste, Save, Send a test. | none |
-| Approval alerts | Connections, Alerts: an e-mail address, or a Slack, Teams or ntfy address. A WhatsApp number only through the API. "A payment waits" is sent only for a company's own runner so far ([status.md](status.md#the-largest-gap)). | Twilio / Resend for those channels |
+| Approval alerts | Connections, Alerts: an e-mail address, or a Slack, Teams or ntfy address. A WhatsApp number only through the API. | Twilio / Resend for those channels |
 | Invoices by e-mail | Forward from Gmail or Outlook to the address in Settings, Company ([email-forwarding.md](email-forwarding.md)). | 1.1 |
 | Xero | Connections, **Connect Xero**, sign in at Xero, pick the organisation, Allow. Then **Send bills to Xero (drafts)**. **Disconnect** at any time. | 1.0, 1.6 |
 | QuickBooks Online | Connections, **Connect QuickBooks**, sign in, pick the company. | 1.0, 1.7 |

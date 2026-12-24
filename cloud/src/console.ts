@@ -2423,7 +2423,7 @@ async function connectionsView(q,one){const onPage=running();
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
-    'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,
+    'slack-teams':()=>may?to('chat'):null,'google-chat':()=>may?to('chat'):null,discord:()=>may?to('chat'):null,telegram:()=>may?to('chat'):null,'phone-notices':()=>may?to('alerts'):null,alerts:()=>may?to('alerts'):null,
     inbox:()=>m.inbox?copyText(m.inbox,t('cs.cx.copy_inbox')):null,
     'sign-in':()=>session&&!m.demo&&mine&&mine.items.some((x)=>/^sign_in_/.test(x.id)&&x.status!=='not_available')?to('identities',t('cs.cx.link_account')):null,
     export:()=>owner&&session?to('data',t('cs.cx.download')):null,

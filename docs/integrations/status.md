@@ -13,17 +13,13 @@ copy of the service that Purser wrote; nothing shows that the real one accepts i
 Secrets and app registrations are kept outside this repository. Where a row needs one, this page cannot tell whether it
 is set.
 
-## The largest gap
+## The largest gap, closed on 24 December 2026
 
-Four messages start only when a runner sends its records to Purser Cloud (`POST /v1/sync`): `approval.needed`,
-`payment.paid`, `payment.reopened` and `books.closed`. That covers the webhook, Slack, Teams and the alert "a payment waits".
+`approval.needed`, `payment.paid`, `payment.reopened` and `books.closed` used to start only when a runner sent its
+records to Purser Cloud. A company whose payments run inside Purser Cloud itself got none of them. Both ways now use one
+function (`cloud/src/businessEvents.ts`), tested against stand-ins; no real channel has received one yet.
 
-**A company whose payments run inside Purser Cloud itself gets none of these messages.** Its engine writes the same
-records without starting them (`cloud/src/engine/target.ts`). What such a company does get: the message that a payment
-was approved, sent to its alert addresses, and security notices, sent to its webhook and by e-mail to its owners. The
-pages now say so; the code still has to change.
-
-Two smaller limits. `books.closed` means the year-end closing entry, not a month. A new address waits 24 hours before
+Two limits. `books.closed` means the year-end closing entry, not a month. A new address waits 24 hours before
 it gets messages, unless a second owner confirms it sooner; **Send a test** for Slack and Teams works at once.
 
 ## Money
@@ -53,7 +49,7 @@ it gets messages, unless a second owner confirms it sooner; **Send a test** for 
 | Connection | What it does today | Runs | Proof | Still needs | What the pages said | Corrected |
 |---|---|---|---|---|---|---|
 | Read API | Reads invoices, suppliers, payments, ledger | Cloud | No dated outside run | A key | Live | Right |
-| Webhooks | Signs and sends security notices and a runner's alerts; payment events only after a runner's push | Cloud | Stand-in receiver | An address; the gap above | "A payment is made or the books close", for every company | Yes |
+| Webhooks | Signs and sends security notices, alerts and payment events | Cloud | Stand-in receiver | An address | "A payment is made or the books close", for every company | Yes |
 | Webhook retries ([connections.md](../connections.md#webhooks)) | Tries again after 5 and 30 minutes, 2, 6 and 24 hours, then stops and shows it | Cloud | Stand-in receiver | One try with a real receiver | New on 24 December 2026 | New |
 | TypeScript and Python SDKs | Read and propose. `purser-client` is on npm; Python is not on PyPI | Your code | Tested in-process | A run against a deployed cloud | Built, not tested live | Right |
 | Zapier and Make | Written recipes, no published app | Zapier or Make | None | One try each | Built, not tested live | Right |
@@ -92,22 +88,16 @@ These packages are being changed by other sessions; the rows are as the code sta
 
 | Connection | What it does today | Runs | Proof | Still needs | What the pages said | Corrected |
 |---|---|---|---|---|---|---|
-| Slack and Teams messages | Posts payment events after a runner's push | Cloud | Stand-in | A webhook from the company's own Slack app or Teams workflow; the gap above | For every company, also when "the month closes" | Yes |
-| Alerts (e-mail, Slack, Teams, ntfy) | Tells when a payment was approved; when one waits, only after a runner's push | Cloud | Stand-in | A key for the e-mail service; the gap above | "The next payment that waits is announced there"; an example with a Teams address that no longer works | Yes |
+| Slack and Teams messages | Posts payment events | Cloud | Stand-in | A webhook from the company's own Slack app or Teams workflow | For every company, also when "the month closes" | Yes |
+| Google Chat, Discord and Telegram messages ([messages.md](messages.md)) | Posts payment events. Nobody can approve there | Cloud | Stand-in | One try with each | New on 24 December 2026: built, not tested live | New |
+| Notices on your phone ([messages.md](messages.md)) | Says that a payment waits, without names or amounts | Cloud, off until its keys are set | Stand-in | Purser's keys for phone notices, and one try on a phone | New on 24 December 2026: built, not tested live | New |
+| Alerts (e-mail, Slack, Teams, ntfy) | Tells when a payment waits and when it was approved | Cloud | Stand-in | A key for the e-mail service | "The next payment that waits is announced there"; an example with a Teams address that no longer works | Yes |
 | WhatsApp alerts | The API takes a number; the console's form does not offer it | Cloud | Stand-in | Twilio's keys and a place in the form | The hub and the owner's guide listed it as a choice | Yes |
 | Invoices by e-mail | Files the PDFs sent to the company's own address | Cloud | Stand-in. The mail domain is routed since 18 December ([cloud.md](../cloud.md)); no forwarded invoice on record | The company's address rule and its recorded agreement | "No mail domain is routed yet": too small | Yes |
 | Bills from Dropbox, Google Drive, OneDrive, SharePoint, Gmail and Outlook ([bills-from-folders.md](bills-from-folders.md)) | Reads new bills from one chosen folder or label, each once; mail always waits for a person | Cloud, off until set up | Stand-in | Purser's app at each vendor; for Google also a yearly security assessment | New on 24 December 2026: built, not tested live | New |
 | Google Workspace and Microsoft 365 | Fetches invoices from Gmail, Drive, Outlook and OneDrive; writes a list to Sheets | Runner | Stand-in | The company's own app at Google or Microsoft | Built, not tested live | Right |
 | Calendar link, and Google Sheets and Excel ([feeds.md](feeds.md)) | Shows due bills or the invoice list, to read only, without account numbers | Cloud | Tested in-process | One try in each app | New on 24 December 2026: built, not tested live | New |
 | Sign in with Google, Microsoft, GitHub, Apple | Signs a person in to read. Approving still takes the passkey | Cloud | Stand-in | Purser's app at each | Built, not tested live | Right |
-
-## Room for new rows
-
-**Not on this page yet.** Add a row to the table it belongs to when the code is merged, with the label "built, not
-tested live" until a dated run is linked. Then remove its line here.
-
-<!-- NEW ROWS: chat -->
-- Google Chat, Discord and Telegram.
 
 ## Facts that age
 
