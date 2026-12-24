@@ -306,7 +306,9 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
           const kept = await sql.run("UPDATE guard_actions SET told = ?, missed = ?, tries = tries + 1, at = ?, severity = ? WHERE tenant_id = ? AND action = 'alert_owners' AND finding = ? AND (told = 0 OR missed IS NOT NULL)", [told.told, missedOf(told), clock.toISOString(), f.severity, t, f.id.slice(0, 200)]);
           if (!kept.changes) await restrict(t, "alert_owners", a.target, { finding: f.id, why: f.summary, from: a.from, severity: f.severity, ...(f.since ? { since: f.since } : {}) }, clock, "done", told);
         }
-        out.told += r.told; out.missed += r.missed.length;
+        out.told += r.told;
+        // One that reached nobody at all missed nobody in particular: it goes to everybody again.
+        if (again || r.told) out.missed += r.missed.length;
       }
       return out;
     },
