@@ -33,6 +33,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "source.disconnected": "A folder or mailbox was disconnected",
   "source.sign_in": "Purser needs you to sign in again to keep taking in bills",
   "source.stopped": "Purser can no longer read the folder your bills come from",
+  "source.file_refused": "Purser gave up on a file in the folder your bills come from: an owner can try it again",
+  "source.file_again": "Purser tries a file from your folder again",
   "agent.model_changed": "An agent now runs another model",
   "access_review.due": "The access review is due",
   "digest.monthly": "Your monthly report",

@@ -8,7 +8,7 @@ import { newPkce, OAuthRefused, randomState } from "../../../src/lib/oauth.js";
 import { WorkplaceError } from "../../../src/workplace/http.js";
 import { NotAFolder, type FolderChoice, type ListedFile, type ReadCall } from "../../../src/workplace/listing.js";
 import { exchangeWorkplaceCode, refreshWorkplaceTokens, workplaceAuthorizeUrl, type WorkplaceTokens } from "../../../src/workplace/oauth.js";
-import { randomToken, sha256Hex } from "../crypto.js";
+import { hmacB64u, randomToken, sha256Hex } from "../crypto.js";
 import { isDemoTenant } from "../guest/guest.js";
 import { logEvent } from "../log.js";
 import { aadOf, SealError, sealKeyring, type SealKeyring } from "../sealed.js";
@@ -24,10 +24,10 @@ export class SourcesRefused extends Error {
 }
 
 /** Why a folder is not being read now, one word each; the console says it in both languages (../consoleSources.ts). */
-export type Problem = "provider" | "sign_in" | "access" | "folder_gone" | "folder_full" | "agreement" | "quota" | "storage" | "filing";
+export type Problem = "provider" | "sign_in" | "access" | "folder_gone" | "folder_full" | "agreement" | "quota" | "storage" | "daily" | "filing";
 
 export interface SourceRow {
-  tenant_id: string; provider: BillSource; id: string; status: "connected" | "again"; scope: string; account_sha256: string;
+  tenant_id: string; provider: BillSource; id: string; status: "connected" | "again"; scope: string; account_sha256: string; account_key: string | null;
   access_sealed: string | null; access_expires_at: number | null; refresh_sealed: string | null; refreshing_until: number;
   connected_by: string; connected_at: string; updated_at: string; folder_ref: string | null; folder_name: string | null; baseline_json: string;
   settled: string | null; last_look_at: string | null; next_look_at: number; looking_until: number; failures: number; problem: Problem | null; told: string | null;
@@ -69,11 +69,11 @@ export async function sourcesView(sql: Sql, tenantId: string, env: SourcesEnv | 
   for (const p of Object.keys(SOURCES) as BillSource[]) {
     const r = rows.find((x) => x.provider === p), available = !!env?.apps[p];
     if (!r) { sources.push({ provider: p, name: SOURCES[p].name, available, status: "off" }); continue; }
-    const files = await t.select<{ name: string; state: string; note: string | null; invoice_id: string | null; seen_at: string }>("bill_source_files", { provider: p }, { order: ["seen_at"], desc: true, limit: FILES_SHOWN });
+    const files = await t.select<{ id: string; name: string; state: string; note: string | null; invoice_id: string | null; seen_at: string; again: number }>("bill_source_files", { provider: p }, { order: ["seen_at"], desc: true, limit: FILES_SHOWN });
     sources.push({
       provider: p, name: SOURCES[p].name, available, status: r.status, folder: r.folder_name, connected_at: r.connected_at, connected_by: r.connected_by,
       last_look_at: r.last_look_at, problem: r.status === "again" ? "sign_in" : r.problem, taken: r.taken, refused: r.refused,
-      files: files.map((f) => ({ name: f.name, state: f.state, note: f.note, invoice_id: f.invoice_id, seen_at: f.seen_at })),
+      files: files.map((f) => ({ name: f.name, state: f.state, note: f.note, invoice_id: f.invoice_id, seen_at: f.seen_at, ...(f.state === "refused" && f.again ? { again: f.id } : {}) })),
     });
   }
   return { switched_on: Object.keys(env?.apps ?? {}).length > 0, sources };
@@ -91,11 +91,43 @@ export async function startSource(sql: Sql, tenantId: string, userId: string, p:
   return { url: workplaceAuthorizeUrl(oauthOf(env, p), client, { scopes: SOURCES[p].scopes, state, challenge: pkce.challenge, offline: true }), expires_at: new Date(now.getTime() + STATE_TTL_MS).toISOString() };
 }
 
-/** Google's revocation ends the whole grant of Purser's app for that person: not while the other Google source stands. */
-const besideGoogle = async (sql: Sql, tenantId: string, p: BillSource): Promise<boolean> =>
-  SOURCES[p].app === "google" && !!(await sql.first("SELECT 1 AS x FROM bill_sources WHERE tenant_id = ? AND provider = ?", [tenantId, p === "gmail" ? "gdrive" : "gmail"]));
-
 const aad = (tenantId: string, p: BillSource, field: "access" | "refresh") => aadOf(tenantId, p, field);
+
+// ---- Ending the access at the provider ---------------------------------------------------------------------------------
+//
+// Google's revocation ends the person's whole grant of Purser's app, for Drive and Gmail alike and in every company they
+// signed in for. So it is asked for only when no other row, of any company, still holds a token of that account. The
+// check answers this code yes or no and nothing of it is said to anyone: a company only reads that Purser holds no access
+// any more, and how to remove Purser at the provider itself. Whatever cannot be told apart counts as in use.
+
+/** A keyed hash of the provider's account, the same in every company; the part before the colon names the key it was made with. */
+async function accountKey(env: SourcesEnv, p: BillSource, wide: string | null): Promise<string | null> {
+  if (SOURCES[p].app === "microsoft" || !wide) return null;
+  const secret = `bill-source-account|${env.tokenKey}`;
+  return `${(await sha256Hex(secret)).slice(0, 12)}:${await hmacB64u(secret, `${SOURCES[p].app}|${wide}`)}`;
+}
+async function stillUsed(sql: Sql, p: BillSource, key: string | null): Promise<boolean> {
+  const same = (Object.keys(SOURCES) as BillSource[]).filter((x) => SOURCES[x].app === SOURCES[p].app), of = `provider IN (${same.map(() => "?").join(", ")}) AND refresh_sealed IS NOT NULL`;
+  if (!key) return !!(await sql.first(`SELECT 1 AS x FROM bill_sources WHERE ${of} LIMIT 1`, same));
+  return !!(await sql.first(`SELECT 1 AS x FROM bill_sources WHERE ${of} AND (account_key IS NULL OR account_key = ? OR substr(account_key, 1, 13) <> ?) LIMIT 1`, [...same, key, key.slice(0, 13)]));
+}
+
+/** A connection's tokens, opened just before its row goes, so its access can be ended at the provider after. Held in memory only. */
+export interface Held { provider: BillSource; folder: string | null; key: string | null; access: string | null; refresh: string | null }
+/** What a company holds, or what one person connected for it. Never throws: a token that does not open is left to end by itself. */
+export async function heldGrants(sql: Sql, env: SourcesEnv | undefined, tenantId: string, connectedBy?: string): Promise<Held[]> {
+  const rows = await sql.all<SourceRow>(`SELECT * FROM bill_sources WHERE tenant_id = ? AND refresh_sealed IS NOT NULL${connectedBy === undefined ? "" : " AND connected_by = ?"}`, connectedBy === undefined ? [tenantId] : [tenantId, connectedBy]);
+  const open = async (r: SourceRow, sealed: string | null, field: "access" | "refresh") => (env && sealed ? unseal(sql, env, tenantId, sealed, aad(tenantId, r.provider, field)).catch(() => null) : null);
+  return Promise.all(rows.map(async (r) => ({ provider: r.provider, folder: r.folder_name, key: r.account_key, access: await open(r, r.access_sealed, "access"), refresh: await open(r, r.refresh_sealed, "refresh") })));
+}
+/** Ends the access at the provider, best effort, once the rows are gone. True when the provider took it for every one. */
+export async function letGo(sql: Sql, env: SourcesEnv | undefined, held: readonly Held[]): Promise<boolean> {
+  let all = held.length > 0;
+  for (const h of held) {
+    try { all = !!env && !(await stillUsed(sql, h.provider, h.key)) && (await revokeAt(env, h.provider, h)) && all; } catch { all = false; }
+  }
+  return all;
+}
 
 /**
  * Finishes a connection. The state must be one this owner started, for this company and provider, within ten minutes;
@@ -117,25 +149,28 @@ export async function finishSource(sql: Sql, tenantId: string, userId: string, p
     logEvent("warn", "bill_source_exchange_failed", { tenant: tenantId, provider: p, ...(e instanceof OAuthRefused ? { status: e.status, code: e.code } : {}) }, now);
     throw new SourcesRefused(502, "exchange", `${name} did not accept the sign-in; nothing is stored, and you can try again`);
   }
-  const drop = async (code: string, words: string): Promise<never> => { if (!(await besideGoogle(sql, tenantId, p))) await revokeAt(env, p, { access: t.accessToken, refresh: t.refreshToken }); throw new SourcesRefused(409, code, words); };
+  // Not kept: ended at the provider too, unless a standing connection may use the same grant. The account comes first, so
+  // that can be told; a sign-in that gave no right to ask it counts as anyone's.
+  const who = await SOURCES[p].account({ token: async () => t.accessToken, fetch: env.fetch }, t).catch(() => null), key = await accountKey(env, p, who?.wide ?? null);
+  const drop = async (code: string, words: string): Promise<never> => { await letGo(sql, env, [{ provider: p, folder: null, key, access: t.accessToken, refresh: t.refreshToken }]); throw new SourcesRefused(409, code, words); };
   if (!granted(p, t.scope)) return drop("scope", `${name} did not give the right to read; nothing is stored. Start again and leave the box for reading ticked`);
   if (!t.refreshToken) return drop("no_refresh", `${name} gave access for a short time only; nothing is stored. Start again`);
-  let account: string;
-  try { account = p === "dropbox" && t.accountId ? t.accountId : await SOURCES[p].account({ token: async () => t.accessToken, fetch: env.fetch }); } catch {
-    return drop("account", `${name} did not say which account was connected; nothing is stored`);
-  }
-  const accountSha = await sha256Hex(`${p}|${account}`), iso = now.toISOString();
+  if (!who) return drop("account", `${name} did not say which account was connected; nothing is stored`);
+  const accountSha = await sha256Hex(`${p}|${who.id}`), iso = now.toISOString();
   const was = await sourceRow(sql, tenantId, p), kept = !!was?.folder_ref && was.account_sha256 === accountSha;
-  const v = [randomToken(12), t.scope, accountSha, await seal(sql, env, tenantId, t.accessToken, aad(tenantId, p, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null, await seal(sql, env, tenantId, t.refreshToken, aad(tenantId, p, "refresh"))];
-  await sql.run(`INSERT INTO bill_sources (tenant_id, provider, id, status, scope, account_sha256, access_sealed, access_expires_at, refresh_sealed, connected_by, connected_at, updated_at)
-    VALUES (?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (tenant_id, provider) DO UPDATE SET id = excluded.id, status = 'connected', scope = excluded.scope, access_sealed = excluded.access_sealed, access_expires_at = excluded.access_expires_at,
+  const before = was ? await heldGrants(sql, env, tenantId).then((l) => l.filter((h) => h.provider === p)) : [];
+  const v = [randomToken(12), t.scope, accountSha, key, await seal(sql, env, tenantId, t.accessToken, aad(tenantId, p, "access")), t.expiresIn ? now.getTime() + t.expiresIn * 1000 : null, await seal(sql, env, tenantId, t.refreshToken, aad(tenantId, p, "refresh"))];
+  await sql.run(`INSERT INTO bill_sources (tenant_id, provider, id, status, scope, account_sha256, account_key, access_sealed, access_expires_at, refresh_sealed, connected_by, connected_at, updated_at)
+    VALUES (?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (tenant_id, provider) DO UPDATE SET id = excluded.id, status = 'connected', scope = excluded.scope, account_key = excluded.account_key, access_sealed = excluded.access_sealed, access_expires_at = excluded.access_expires_at,
       refresh_sealed = excluded.refresh_sealed, refreshing_until = 0, connected_by = excluded.connected_by, connected_at = excluded.connected_at, updated_at = excluded.updated_at,
       folder_ref = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.folder_ref END,
       folder_name = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.folder_name END,
       baseline_json = CASE WHEN bill_sources.account_sha256 = excluded.account_sha256 THEN bill_sources.baseline_json ELSE '[]' END,
       account_sha256 = excluded.account_sha256, settled = NULL, next_look_at = 0, looking_until = 0, failures = 0, problem = NULL, told = NULL`,
   [tenantId, p, ...v, userId, iso, iso]);
+  // The sign-in this one replaces, of another account: its access ends too, unless something still stands on it.
+  await letGo(sql, env, before);
   logEvent("info", "bill_source_connected", { tenant: tenantId, provider: p }, now);
   return { folder_kept: kept };
 }
@@ -225,17 +260,22 @@ export async function chooseFolder(sql: Sql, tenantId: string, p: BillSource, en
   return { folder: folder.name, standing: files.length };
 }
 
+/** "Try again" on a file Purser gave up on: taken in at the next look, with its tries at nothing. Only such a file. */
+export async function retryFile(sql: Sql, tenantId: string, p: BillSource, file: string, now: Date): Promise<void> {
+  const r = await connected(sql, tenantId, p);
+  const done = await sql.run("UPDATE bill_source_files SET state = 'taking', attempts = 0, misses = 0, retry_at = 0, again = 0, note = NULL WHERE tenant_id = ? AND provider = ? AND id = ? AND state = 'refused' AND again = 1", [tenantId, p, file]);
+  if (done.changes !== 1) throw new SourcesRefused(409, "no_retry", "this file is not one Purser can try again");
+  await sql.run("UPDATE bill_sources SET settled = NULL, next_look_at = 0, refused = MAX(0, refused - 1), updated_at = ? WHERE tenant_id = ? AND provider = ? AND id = ?", [now.toISOString(), tenantId, p, r.id]);
+}
+
 /** Disconnects: the connection and its tokens go at once, whatever the provider answers. What was filed stays filed. */
 export async function disconnectSource(sql: Sql, tenantId: string, p: BillSource, env: SourcesEnv | undefined, now: Date): Promise<{ disconnected: boolean; revoked_at_provider: boolean }> {
   const r = await sourceRow(sql, tenantId, p);
   await sql.run("DELETE FROM bill_source_states WHERE tenant_id = ? AND provider = ?", [tenantId, p]);
   if (!r) return { disconnected: false, revoked_at_provider: false };
+  const held = (await heldGrants(sql, env, tenantId)).filter((h) => h.provider === p);
   await sql.run("DELETE FROM bill_sources WHERE tenant_id = ? AND provider = ?", [tenantId, p]);
-  let revoked = false;
-  if (env) {
-    const open = async (sealed: string | null, field: "access" | "refresh") => (sealed ? unseal(sql, env, tenantId, sealed, aad(tenantId, p, field)).catch(() => null) : null);
-    if (!(await besideGoogle(sql, tenantId, p))) revoked = await revokeAt(env, p, { access: await open(r.access_sealed, "access"), refresh: await open(r.refresh_sealed, "refresh") });
-  }
+  const revoked = await letGo(sql, env, held);
   logEvent("info", "bill_source_disconnected", { tenant: tenantId, provider: p, revoked }, now);
   return { disconnected: true, revoked_at_provider: revoked };
 }

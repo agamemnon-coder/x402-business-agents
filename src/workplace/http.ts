@@ -11,7 +11,8 @@ export type Fetch = typeof fetch;
 /** Gives a current access token (refreshing it when the source can). */
 export type TokenSource = () => Promise<string>;
 
-export type WorkplaceErrorKind = "auth" | "rate_limited" | "not_found" | "server" | "network" | "invalid" | "too_large" | "config" | "refused";
+/** "refused": the provider answered a 4xx of another kind (its status says which); "redirect": Purser does not go where the answer leads. */
+export type WorkplaceErrorKind = "auth" | "rate_limited" | "not_found" | "server" | "network" | "invalid" | "too_large" | "config" | "refused" | "redirect";
 
 export class WorkplaceError extends Error {
   constructor(readonly kind: WorkplaceErrorKind, message: string, readonly status?: number) {
@@ -71,7 +72,10 @@ export async function readCapped(res: Response, max: number, at: string): Promis
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let part: ReadableStreamReadResult<Uint8Array>;
+    // An answer cut off or timed out halfway is the network's failure, like a call with no answer; never a plain error.
+    try { part = await reader.read(); } catch (e) { throw new WorkplaceError("network", `${at}: ${(e as Error)?.name === "TimeoutError" ? "the answer did not end in time" : "the answer was cut off"}`); }
+    const { done, value } = part;
     if (done) break;
     total += value.byteLength;
     if (total > max) {
@@ -105,7 +109,7 @@ const MAX_REDIRECTS = 3;
  * answer (or a file's owner) never points Purser at an address of its choosing, and never at one inside a network.
  */
 export function redirectTarget(location: string | null, from: string, hosts: readonly string[] = []): string {
-  const no = (why: string) => new WorkplaceError("refused", `${where("GET", from)}: it leads to ${why}; it is not followed`);
+  const no = (why: string) => new WorkplaceError("redirect", `${where("GET", from)}: it leads to ${why}; it is not followed`);
   let u: URL;
   try { u = new URL(location ?? "", from); } catch { throw no("an address that cannot be read"); }
   if (!location) throw no("no address");
@@ -135,7 +139,7 @@ export async function call(url: string, o: CallOptions): Promise<Response> {
     }
     if (![301, 302, 303, 307, 308].includes(res.status)) break;
     await res.body?.cancel().catch(() => {});
-    if (method !== "GET" || hop >= MAX_REDIRECTS) throw new WorkplaceError("refused", `${at}: ${method === "GET" ? "it redirects too often" : "it redirects"}; it is not followed`, res.status);
+    if (method !== "GET" || hop >= MAX_REDIRECTS) throw new WorkplaceError("redirect", `${at}: ${method === "GET" ? "it redirects too often" : "it redirects"}; it is not followed`, res.status);
     const next = redirectTarget(res.headers.get("location"), to, o.redirectHosts);
     if (new URL(next).origin !== new URL(to).origin) sent = { accept: headers.accept ?? "*/*" };
     to = next;

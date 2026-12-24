@@ -7,6 +7,11 @@
 // before it is fetched; only what became of it closes the mark. A crash in between leaves "taking", the next look takes
 // it up again, and the inbox's own check on the document's SHA-256 answers "duplicate" when it had been filed already.
 //
+// One file never stops the others (the review of 24 Dec). Its tries are counted before it is fetched, so one that ends
+// the Worker each time is given up unread; a folder whose last look never ended is looked at alone, after all others;
+// a file that fails waits its own time while the next one goes on. What nobody answered (the network, a 5xx, the engine
+// away) is not the file's fault and is tried for days. A file given up is told to the owners once, who may try it again.
+//
 // Mail is never "verified" here. What Purser trusts about a sender is the check of the server that received the mail
 // for Purser (src/lib/mailAuth.ts). Over a provider's API only the message's own headers come back, Exchange writes
 // Authentication-Results without naming the server that did, and a message can be put into a mailbox by an app or by
@@ -17,8 +22,9 @@ import { isMailSource } from "../../../src/lib/billOrigin.js";
 import { scanUntrusted } from "../../../src/lib/fileScan.js";
 import { invoiceLike } from "../../../src/workplace/fileTypes.js";
 import { clean, WorkplaceError } from "../../../src/workplace/http.js";
-import type { ListedFile } from "../../../src/workplace/listing.js";
+import type { ListedFile, ReadCall } from "../../../src/workplace/listing.js";
 import type { AlertProviders } from "../alerts.js";
+import { bump } from "../auth.js";
 import { sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
@@ -37,6 +43,8 @@ export interface LookEnv {
   outbound?: Outbound; alerts?: AlertProviders; retryDelayMs?: number;
   /** Counts the time a run takes (tests set it); the clock otherwise. */
   elapsed?: () => number;
+  /** Shorter waits, for a test. */
+  limits?: { lookMs: number; totalMs: number };
 }
 
 export const LOOK = {
@@ -44,11 +52,18 @@ export const LOOK = {
   sources: 20, together: 4, budgetMs: 60_000,
   /** Files one company's folder gets filed in one run, and how many it only refuses. */
   files: 5, refusals: 50,
-  /** Tries before a file that fails each time is refused. */
-  attempts: 5,
+  /** Tries before a file that fails by itself is given up, and tries nobody answered (with the waits below: over three days). */
+  attempts: 5, misses: 20,
+  /** What one folder may bring in a day: files, bytes, and files refused by their name alone. */
+  perDay: { files: 500, bytes: 500 * 1024 * 1024, unread: 2000 },
+  /** The longest one look and one whole run are waited for. */
+  lookMs: 90_000, totalMs: 120_000,
   everyMs: 4 * 60_000, lockMs: 10 * 60_000, waitMs: 60 * 60_000, backoffMs: 5 * 60_000, backoffMaxMs: 6 * 60 * 60_000,
-  maxBytes: 15 * 1024 * 1024,
+  /** The largest file; the largest message (it comes in as text, held several times over while it is read); above `large`, or of unknown size, one at a time. */
+  maxBytes: 15 * 1024 * 1024, maxMailBytes: 10 * 1024 * 1024, large: 4 * 1024 * 1024,
 } as const;
+/** Answers that pass by themselves: too slow, a conflict, locked by another program, too early. */
+const PASSING = new Set([408, 409, 423, 425]);
 /** An e-mail's sender as the inbox is told it (never a pass, see above). */
 export const SENDER_WORDS = "none (read from the mailbox over the provider's API: who sent it was not checked on arrival by Purser)";
 /** The further invoices one e-mail may count for, as ../edge/inbox.ts. */
@@ -57,7 +72,15 @@ const MAIL_ATTACHMENTS = 20;
 /** Why this look stops; the files not reached wait for the next. */
 class Stop extends Error { constructor(readonly problem: Problem | null) { super(problem ?? "gone"); } }
 
-interface Taken { taken: number; refused: number; more: boolean }
+interface Taken { taken: number; refused: number; more: boolean; /** Files Purser gave up on in this look. */ gaveUp: number; /** What kept a file from coming in, though the folder itself answers. */ stuck: Problem | null }
+/** One run's own: whether it must stop starting files, the signal that ends its calls, and the turn of the large files. */
+interface Run { late(): boolean; signal: AbortSignal; alone<T>(work: () => Promise<T>): Promise<T> }
+
+/** Waits for `work` at most `ms`. Late: it is left to end by itself, under its own lock. */
+async function within<T>(ms: number, work: Promise<T>): Promise<T | "late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([work, new Promise<"late">((ok) => { timer = setTimeout(() => ok("late"), ms); })]); } finally { clearTimeout(timer); }
+}
 
 /** One run: the folders that are due, longest waiting first. One that fails is logged and keeps no other from its turn. */
 export async function lookIntoSources(env: LookEnv, now: Date): Promise<{ looked: number; taken: number; refused: number; failed: number }> {
@@ -68,31 +91,42 @@ export async function lookIntoSources(env: LookEnv, now: Date): Promise<{ looked
   const due = await env.sql.all<SourceRow>(`SELECT s.* FROM bill_sources s JOIN tenants t ON t.id = s.tenant_id
     WHERE t.closed_at IS NULL AND s.status = 'connected' AND s.folder_ref IS NOT NULL AND s.next_look_at <= ? AND s.looking_until < ? AND s.provider IN (${on.map(() => "?").join(", ")})
     ORDER BY s.next_look_at, s.tenant_id LIMIT ?`, [now.getTime(), now.getTime(), ...on, LOOK.sources]);
-  const next = async (): Promise<void> => {
-    for (let r = due.shift(); r; r = due.shift()) {
-      if (elapsed() > LOOK.budgetMs) return;
+  const limits = env.limits ?? LOOK;
+  let turn: Promise<unknown> = Promise.resolve();
+  const alone = <T>(work: () => Promise<T>): Promise<T> => { const mine = turn.then(work); turn = mine.catch(() => undefined); return mine; };
+  const end = new AbortController();
+  const next = async (from: SourceRow[]): Promise<void> => {
+    for (let r = from.shift(); r; r = from.shift()) {
+      if (elapsed() > LOOK.budgetMs || end.signal.aborted) return;
+      const stop = new AbortController(), signal = AbortSignal.any([stop.signal, end.signal]);
       try {
-        const one = await lookInto(env, r, now, () => elapsed() > LOOK.budgetMs);
-        if (one) { out.looked++; out.taken += one.taken; out.refused += one.refused; if (one.failed) out.failed++; }
+        const one = await within(limits.lookMs, lookInto(env, r, now, { alone, signal, late: () => signal.aborted || elapsed() > LOOK.budgetMs }));
+        if (one === "late") { stop.abort(); out.failed++; logEvent("warn", "bill_source_look_late", { tenant: r.tenant_id, provider: r.provider }, now); }
+        else if (one) { out.looked++; out.taken += one.taken; out.refused += one.refused; if (one.failed) out.failed++; }
       } catch (e) {
         out.failed++;
         logEvent("error", "bill_source_look_failed", { tenant: r.tenant_id, provider: r.provider, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
       }
     }
   };
-  await Promise.all(Array.from({ length: LOOK.together }, next));
+  // A look that never ended leaves its lock standing: something in that folder may have ended the Worker, so it goes
+  // alone and last, where it can take no other company's look down with it.
+  const cut = due.filter((r) => r.looking_until > 0), steady = due.filter((r) => r.looking_until === 0);
+  const all = async () => { await Promise.all(Array.from({ length: LOOK.together }, () => next(steady))); await next(cut); };
+  if ((await within(limits.totalMs, all())) === "late") { end.abort(); logEvent("warn", "bill_source_run_late", { left: steady.length + cut.length }, now); }
   return out;
 }
 
 /** Looks into one folder, under a lock that is this look's own. Null: another look has it, or it is gone. */
-async function lookInto(env: LookEnv, r: SourceRow, now: Date, late: () => boolean): Promise<(Taken & { failed: boolean }) | null> {
+async function lookInto(env: LookEnv, r: SourceRow, now: Date, run: Run): Promise<(Taken & { failed: boolean }) | null> {
   const { sql } = env, lock = now.getTime() + LOOK.lockMs, where = [r.tenant_id, r.provider, r.id];
-  const claimed = await sql.run("UPDATE bill_sources SET looking_until = ? WHERE tenant_id = ? AND provider = ? AND id = ? AND status = 'connected' AND looking_until < ?", [lock, ...where, now.getTime()]);
+  // Its next turn moves on with the claim: a look that never ends comes back behind the folders that wait.
+  const claimed = await sql.run("UPDATE bill_sources SET looking_until = ?, next_look_at = ? WHERE tenant_id = ? AND provider = ? AND id = ? AND status = 'connected' AND looking_until < ?", [lock, lock, ...where, now.getTime()]);
   if (claimed.changes !== 1) return null;
-  const did: Taken = { taken: 0, refused: 0, more: false };
+  const did: Taken = { taken: 0, refused: 0, more: false, gaveUp: 0, stuck: null };
   let problem: Problem | null = null, gone = false, settled: string | null = r.settled;
   try {
-    settled = await takeNew(env, r, lock, now, late, did);
+    settled = await takeNew(env, r, lock, now, run, did);
   } catch (e) {
     problem = problemOf(e);
     gone = problem === null;
@@ -103,9 +137,11 @@ async function lookInto(env: LookEnv, r: SourceRow, now: Date, late: () => boole
   const fault = problem === "provider" || problem === "filing", failures = fault ? r.failures + 1 : 0;
   const wait = !problem ? (did.more ? 0 : LOOK.everyMs) : fault ? Math.min(LOOK.backoffMs * 2 ** Math.min(r.failures, 10), LOOK.backoffMaxMs) : LOOK.waitMs;
   await sql.run("UPDATE bill_sources SET looking_until = 0, last_look_at = ?, next_look_at = ?, failures = ?, problem = ?, settled = ?, taken = taken + ?, refused = refused + ? WHERE tenant_id = ? AND provider = ? AND id = ? AND looking_until = ?",
-    [now.toISOString(), now.getTime() + wait, failures, problem, settled, did.taken, did.refused, ...where, lock]);
+    [now.toISOString(), now.getTime() + wait, failures, problem ?? did.stuck, settled, did.taken, did.refused, ...where, lock]);
   await tellOnce(env, r, problem, now);
-  return { ...did, failed: !!problem };
+  // Each file is given up once, so this is said once. How many, never their names: those are other people's text.
+  if (did.gaveUp) await tellEveryOwner(env, r.tenant_id, { kind: "source.file_refused", actor: "purser", detail: { source: SOURCES[r.provider].name, folder: r.folder_name, files: String(did.gaveUp) }, hook: "security.bill_source_stopped" }, now);
+  return { ...did, failed: !!problem || !!did.stuck };
 }
 
 /** A problem only a person can end is told to the owners once, and again only after it ended and came back. */
@@ -128,36 +164,49 @@ function problemOf(e: unknown): Problem | null {
 }
 
 /** The new files of one folder. Answers the hash of the listing when nothing in it is left to do, so an unchanged folder costs one call. */
-async function takeNew(env: LookEnv, r: SourceRow, lock: number, now: Date, late: () => boolean, did: Taken): Promise<string | null> {
+async function takeNew(env: LookEnv, r: SourceRow, lock: number, now: Date, run: Run, did: Taken): Promise<string | null> {
   // Before anything is asked of the provider: a company whose own invoices are not open yet takes none in.
   try { await requireOwnInvoicesOpen(env.sql, r.tenant_id, now); } catch (e) { if (isGateRefusal(e)) throw new Stop("agreement"); throw e; }
   const src = SOURCES[r.provider], t = new TenantDb(env.sql, r.tenant_id);
-  const listed = await withToken(env.sql, env.sources!, r, now, (o) => src.list(o, r.folder_ref!));
+  const listed = await withToken(env.sql, env.sources!, r, now, (o) => src.list(limited(o, run.signal), r.folder_ref!));
   const all = await Promise.all(listed.map(async (f) => ({ f, id: await fileId(r.provider, f) })));
-  const sum = await sha256Hex(all.map((x) => x.id).sort().join("\n"));
+  // A file under way that is no longer there is forgotten: back in the folder, it is a new one.
+  const there = new Set(all.map((x) => x.id));
+  for (const x of await t.select<{ id: string }>("bill_source_files", { provider: r.provider, state: "taking" })) if (!there.has(x.id)) await t.change(t.delete("bill_source_files", { id: x.id, state: "taking" }));
+  const sum = await sha256Hex([...there].sort().join("\n"));
   if (sum === r.settled) return sum;
   const baseline = new Set<string>(baselineOf(r.baseline_json));
-  const fresh = all.filter((x) => !baseline.has(x.id.slice(0, 16)));
-  const seen = new Map<string, string>();
-  for (let i = 0; i < fresh.length; i += 90) for (const s of await t.select<{ id: string; state: string }>("bill_source_files", { id: { in: fresh.slice(i, i + 90).map((x) => x.id) } })) seen.set(s.id, s.state);
-  const todo = [...new Map(fresh.filter((x) => (seen.get(x.id) ?? "taking") === "taking").map((x) => [x.id, x])).values()];
-  let files = 0, refusals = 0, left = false;
+  const fresh = [...new Map(all.filter((x) => !baseline.has(x.id.slice(0, 16))).map((x) => [x.id, x])).values()];
+  const seen = new Map<string, { state: string; attempts: number; misses: number; retry_at: number }>();
+  for (let i = 0; i < fresh.length; i += 90) for (const s of await t.select<{ id: string; state: string; attempts: number; misses: number; retry_at: number }>("bill_source_files", { id: { in: fresh.slice(i, i + 90).map((x) => x.id) } })) seen.set(s.id, s);
+  const open = fresh.filter((x) => (seen.get(x.id)?.state ?? "taking") === "taking"), before = (id: string) => { const s = seen.get(id); return s ? s.attempts + s.misses : 0; };
+  // The ones never tried first: a file that failed before keeps no new bill waiting.
+  const todo = open.filter((x) => (seen.get(x.id)?.retry_at ?? 0) <= now.getTime()).sort((a, b) => before(a.id) - before(b.id));
+  let files = 0, refusals = 0, left = open.length > todo.length, unanswered = 0;
   for (const { f, id } of todo) {
-    const no = isMailSource(r.provider) ? null : refusedUnread(f);
-    if (late() || (no ? refusals >= LOOK.refusals : files >= LOOK.files)) { did.more = true; left = true; if (late()) break; continue; }
+    const mail = isMailSource(r.provider), no = mail ? null : refusedUnread(f);
+    if (run.late() || (no ? refusals >= LOOK.refusals : files >= LOOK.files)) { did.more = true; left = true; if (run.late()) break; continue; }
     if (no) refusals++; else files++;
-    const how = await takeOne(env, r, lock, f, id, no, now);
+    const take = () => takeOne(env, r, lock, f, id, no, now, run);
+    const how = !no && (mail || f.size === null || f.size > LOOK.large) ? await run.alone(take) : await take();
     if (how === "taken") did.taken++;
     else if (how === "refused") did.refused++;
-    else if (how === "later") left = true;
+    else if (how === "gave_up") { did.refused++; did.gaveUp++; }
+    else if (how !== "duplicate") left = true;
+    if (how === "late") { did.more = true; break; }
+    if (how === "provider" || how === "filing") { did.stuck = how; if (++unanswered >= 2) break; } else unanswered = 0;
   }
   return left ? null : sum;
 }
+/** The provider's calls of one look end with the look. */
+const limited = (o: ReadCall, signal: AbortSignal): ReadCall => ({ ...o, fetch: (u, i) => o.fetch!(u, { ...i, signal: i?.signal ? AbortSignal.any([i.signal, signal]) : signal }) });
 function baselineOf(json: string): string[] { try { const v = JSON.parse(json) as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { throw new Stop("filing"); } }
 
 /** Refused by its name and size alone, never fetched. */
 function refusedUnread(f: ListedFile): string | null {
   if (/\.(eml|msg)$/i.test(f.name) || /^message\//i.test(f.mime)) return "an e-mail in a folder: forward it to your Purser address instead";
+  // Google Docs, Sheets and shortcuts are no files: Drive has nothing to download for them, whatever they are called.
+  if (/^application\/vnd\.google-apps\./i.test(f.mime)) return "a Google document, not a file: save it as a PDF in the folder";
   if (!invoiceLike(f.name, f.mime)) return "not a PDF, photo or e-invoice";
   if (f.size !== null && f.size > LOOK.maxBytes) return "larger than 15 MB";
   if (f.size === 0) return "the file is empty";
@@ -174,92 +223,128 @@ export function safeName(name: string, bytes: Uint8Array): { filename: string; m
   return { filename: `${base || "file"}.${kind[0]}`, mime: kind[1]! };
 }
 
-type Outcome = "taken" | "refused" | "duplicate" | "later";
+/** "provider", "filing": nobody answered, so it is tried later; "failed": the file's own fault, tried later; "gave_up": no more. */
+type Outcome = "taken" | "refused" | "duplicate" | "failed" | "gave_up" | "provider" | "filing" | "late";
 
-async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, id: string, no: string | null, now: Date): Promise<Outcome> {
+async function takeOne(env: LookEnv, r: SourceRow, lock: number, f: ListedFile, id: string, no: string | null, now: Date, run: Run): Promise<Outcome> {
+  // Its turn may have come after the time was up.
+  if (run.late()) return "late";
   const { sql } = env, mail = isMailSource(r.provider), t = new TenantDb(sql, r.tenant_id);
-  const stands = [r.tenant_id, r.provider, r.id, lock];
+  const stands = [r.tenant_id, r.provider, r.id, lock], day = Math.floor(now.getTime() / 86_400_000) * 86_400, max = mail ? LOOK.maxMailBytes : LOOK.maxBytes;
+  const bucket = (what: string) => `sources:${what}:${r.tenant_id}:${r.provider}`;
   // Marked only while this connection and this look stand: one disconnected, closed or taken over meanwhile takes no more.
-  const marked = await sql.run(`INSERT INTO bill_source_files (tenant_id, id, provider, name, state, attempts, seen_at)
+  // The try is counted here, before anything is fetched, so one that never ends counts too.
+  const mark = await sql.first<{ attempts: number; misses: number }>(`INSERT INTO bill_source_files (tenant_id, id, provider, name, state, attempts, seen_at)
     SELECT ?, ?, ?, ?, 'taking', 1, ? WHERE EXISTS (SELECT 1 FROM bill_sources WHERE tenant_id = ? AND provider = ? AND id = ? AND looking_until = ? AND status = 'connected')
-    ON CONFLICT (tenant_id, id) DO UPDATE SET attempts = attempts + 1 WHERE state = 'taking'`, [r.tenant_id, id, r.provider, f.name || "(e-mail)", now.toISOString(), ...stands]);
-  if (marked.changes !== 1) throw new Stop(null);
-  const end = async (state: "filed" | "duplicate" | "refused", more: { note?: string; name?: string; doc_sha256?: string; invoice_id?: string | null } = {}) => {
-    await t.change(t.update("bill_source_files", { id, state: "taking" }, { state, note: more.note ? redact(more.note).slice(0, 300) : null, ...(more.name ? { name: more.name } : {}), ...(more.doc_sha256 ? { doc_sha256: more.doc_sha256 } : {}), ...(more.invoice_id ? { invoice_id: more.invoice_id } : {}) }));
+    ON CONFLICT (tenant_id, id) DO UPDATE SET attempts = attempts + 1 WHERE state = 'taking' RETURNING attempts, misses`, [r.tenant_id, id, r.provider, f.name || "(e-mail)", now.toISOString(), ...stands]);
+  if (!mark) throw new Stop(null);
+  const { attempts, misses: missesBefore } = mark;
+  const end = async (state: "filed" | "duplicate" | "refused", more: { note?: string; name?: string; doc_sha256?: string; invoice_id?: string | null; again?: number } = {}) => {
+    await t.change(t.update("bill_source_files", { id, state: "taking" }, { state, note: more.note ? redact(more.note).slice(0, 300) : null, again: more.again ?? 0, ...(more.name ? { name: more.name } : {}), ...(more.doc_sha256 ? { doc_sha256: more.doc_sha256 } : {}), ...(more.invoice_id ? { invoice_id: more.invoice_id } : {}) }));
   };
-  /** Waits, and this try does not count: the reason was not the file's. */
+  const refuse = async (note: string, name?: string): Promise<Outcome> => { await end("refused", { note, ...(name ? { name } : {}) }); return "refused"; };
+  /** The whole folder waits, and this try does not count: the reason was not the file's. */
   const wait = async (problem: Problem): Promise<never> => { await sql.run("UPDATE bill_source_files SET attempts = MAX(0, attempts - 1) WHERE tenant_id = ? AND id = ? AND state = 'taking'", [r.tenant_id, id]); throw new Stop(problem); };
-  if (no) { await end("refused", { note: no }); return "refused"; }
-  const tries = (await t.one<{ attempts: number }>("bill_source_files", { id }))?.attempts ?? 1;
-  const failed = async (e: unknown, words: string): Promise<Outcome> => {
-    if (tries < LOOK.attempts) throw e;
-    await end("refused", { note: `${words} after ${tries} tries` });
-    return "refused";
+  const giveUp = async (note: string): Promise<Outcome> => { await end("refused", { note, again: 1 }); return "gave_up"; };
+  const later = (ms: number, n: number) => now.getTime() + Math.min(ms * 2 ** Math.min(n, 10), LOOK.backoffMaxMs);
+  /** The file's own fault: five tries, an hour apart and more. */
+  const failed = async (words: string): Promise<Outcome> => {
+    if (attempts >= LOOK.attempts) return giveUp(`${words} after ${attempts} tries`);
+    await sql.run("UPDATE bill_source_files SET retry_at = ? WHERE tenant_id = ? AND id = ? AND state = 'taking'", [later(LOOK.waitMs, attempts - 1), r.tenant_id, id]);
+    return "failed";
   };
-
-  let bytes: Uint8Array;
-  try { bytes = await withToken(sql, env.sources!, r, now, (o) => SOURCES[r.provider].fetch(o, r.folder_ref!, f.id, LOOK.maxBytes)); } catch (e) {
-    if (!(e instanceof WorkplaceError)) throw e;
-    if (e.kind === "too_large") { await end("refused", { note: "larger than 15 MB" }); return "refused"; }
-    if (e.kind === "refused") { await end("refused", { note: "its download leads to an address Purser does not follow" }); return "refused"; }
-    // Gone between the list and the fetch: it is no longer in the folder either.
-    if (e.kind === "not_found") return "later";
-    if (e.kind === "auth" || e.kind === "rate_limited") return wait(problemOf(e) ?? "provider");
-    return failed(e, "could not be fetched");
+  /** Nobody answered: it counts as no try of the file, and is asked again for days. */
+  const missed = async (problem: "provider" | "filing"): Promise<Outcome> => {
+    const misses = missesBefore + 1;
+    if (misses >= LOOK.misses) return giveUp(problem === "provider" ? "the service did not hand it over for three days" : "Purser could not file it for three days");
+    await sql.run("UPDATE bill_source_files SET attempts = MAX(0, attempts - 1), misses = ?, retry_at = ? WHERE tenant_id = ? AND id = ? AND state = 'taking'", [misses, later(LOOK.backoffMs, misses - 1), r.tenant_id, id]);
+    return problem;
+  };
+  if (no) {
+    if (await bump(sql, bucket("unread"), day, 1) > LOOK.perDay.unread) return wait("daily");
+    return refuse(no);
   }
-  if (!bytes.length) { await end("refused", { note: "the file is empty" }); return "refused"; }
-
-  let doc: { filename: string; mime: string }, shown: string | undefined;
-  if (mail) {
-    shown = subjectOf(bytes);
-    const scan = await scanUntrusted(bytes, "email");
-    if (!scan.ok) { await end("refused", { note: `held back by the malware scan: ${scan.finding}`, name: shown }); return "refused"; }
-    doc = { filename: `${id.slice(0, 24)}.eml`, mime: "message/rfc822" };
-  } else {
-    const named = safeName(f.name, bytes);
-    if (!named) { await end("refused", { note: "not a PDF, photo or e-invoice, whatever its name says" }); return "refused"; }
-    doc = named;
+  if (attempts > LOOK.attempts) return giveUp(`Purser stopped each time it took this file in, ${attempts - 1} times`);
+  if (await bump(sql, bucket("bytes"), day, 0) >= LOOK.perDay.bytes) return wait("daily");
+  if (await bump(sql, bucket("files"), day, 1) > LOOK.perDay.files) { await bump(sql, bucket("files"), day, -1); return wait("daily"); }
+  try { return await fetchAndFile(); } catch (e) {
+    if (e instanceof Stop || e instanceof SourcesRefused) throw e;
+    // Something in it that Purser's own code did not expect.
+    logEvent("warn", "bill_source_file_failed", { tenant: r.tenant_id, provider: r.provider, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+    return failed("could not be read");
   }
 
-  const channel = mail ? "mail" : "upload";
-  let intake: (() => Promise<void>) | null = null, release: (() => Promise<void>) | null = null;
-  try {
-    intake = await reserveIntake(sql, r.tenant_id, channel, now);
-    release = await reserveStorage(sql, r.tenant_id, bytes.length, 1, now, env.storageQuota);
-  } catch (e) {
-    if (intake) await intake().catch(() => undefined);
-    if (isGateRefusal(e)) return wait("agreement");
-    if (e instanceof PilotRefused) return wait("quota");
-    if (e instanceof QuotaExceeded) return wait("storage");
-    throw e;
+  async function fetchAndFile(): Promise<Outcome> {
+    let bytes: Uint8Array;
+    try { bytes = await withToken(sql, env.sources!, r, now, (o) => SOURCES[r.provider].fetch(limited(o, run.signal), r.folder_ref!, f.id, max)); } catch (e) {
+      if (!(e instanceof WorkplaceError)) throw e;
+      if (e.kind === "too_large") return refuse(mail ? "larger than 10 MB" : "larger than 15 MB");
+      if (e.kind === "redirect") return refuse("its download leads to an address Purser does not follow");
+      const problem = problemOf(e) ?? "provider";
+      // The sign-in, or a limit reached at the provider: true of every file, so the folder waits.
+      if (e.kind === "rate_limited" || (e.kind === "auth" && problem !== "access")) return wait(problem);
+      // The folder was listed just now, so a 403 or 404 here is this one file's.
+      if (e.kind === "auth") return failed("the service does not let Purser read this file");
+      if (e.kind === "not_found") return failed("the service did not find this file");
+      if (e.kind === "server" || e.kind === "network" || (e.kind === "refused" && PASSING.has(e.status ?? 0))) return missed("provider");
+      return failed("the service did not hand it over");
+    }
+    await bump(sql, bucket("bytes"), day, bytes.length);
+    if (!bytes.length) return refuse("the file is empty");
+
+    let doc: { filename: string; mime: string }, shown: string | undefined;
+    if (mail) {
+      shown = subjectOf(bytes);
+      const scan = await scanUntrusted(bytes, "email");
+      if (!scan.ok) return refuse(`held back by the malware scan: ${scan.finding}`, shown);
+      doc = { filename: `${id.slice(0, 24)}.eml`, mime: "message/rfc822" };
+    } else {
+      const named = safeName(f.name, bytes);
+      if (!named) return refuse("not a PDF, photo or e-invoice, whatever its name says");
+      doc = named;
+    }
+
+    const channel = mail ? "mail" : "upload";
+    let intake: (() => Promise<void>) | null = null, release: (() => Promise<void>) | null = null;
+    try {
+      intake = await reserveIntake(sql, r.tenant_id, channel, now);
+      release = await reserveStorage(sql, r.tenant_id, bytes.length, 1, now, env.storageQuota);
+    } catch (e) {
+      if (intake) await intake().catch(() => undefined);
+      if (isGateRefusal(e)) return wait("agreement");
+      if (e instanceof PilotRefused) return wait("quota");
+      if (e instanceof QuotaExceeded) return wait("storage");
+      throw e;
+    }
+    const back = async () => { await release!().catch(() => undefined); await intake!().catch(() => undefined); };
+    // The connection may have gone while the file came in: then it is not filed.
+    const still = await sourceRow(sql, r.tenant_id, r.provider);
+    if (!still || still.id !== r.id || still.looking_until !== lock) { await back(); throw new Stop(null); }
+    const file = () => env.engine!(r.tenant_id).upload({ bytes, ...doc, ...(mail ? { sender_auth: SENDER_WORDS } : {}), origin: { via: r.provider, ref: id, folder: clean(r.folder_name) } });
+    let out: Awaited<ReturnType<typeof file>>;
+    try {
+      out = await file();
+    } catch (e) {
+      await back();
+      const words = e instanceof Error ? e.message : String(e);
+      if (/nothing was filed/.test(words)) return refuse(words.split(/[;,.]? ?nothing was filed/)[0]!, shown);
+      logEvent("warn", "bill_source_not_filed", { tenant: r.tenant_id, provider: r.provider, error: redact(words).slice(0, 200) }, now);
+      return missed("filing");
+    }
+    const invoice = (out.invoice as { id?: unknown } | null)?.id, done = { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: typeof invoice === "string" ? invoice : null };
+    if (out.kind === "duplicate_document" || (mail && !out.invoice)) {
+      await back();
+      // A second try after a crash finds its own first: that one is filed, and counted then.
+      if (out.kind === "duplicate_document" && (attempts > 1 || missesBefore > 0)) { await end("filed", done); return "taken"; }
+      if (out.kind === "duplicate_document") { await end("duplicate", { ...done, note: "Purser had this file already" }); return "duplicate"; }
+      await end("refused", { ...done, note: "no invoice in this e-mail" });
+      return "refused";
+    }
+    await end("filed", done);
+    const extra = mail ? Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS) - 1) : 0;
+    for (let i = 0; i < extra; i++) { try { await reserveIntake(sql, r.tenant_id, channel, now); } catch { break; } }
+    return "taken";
   }
-  const back = async () => { await release!().catch(() => undefined); await intake!().catch(() => undefined); };
-  // The connection may have gone while the file came in: then it is not filed.
-  const still = await sourceRow(sql, r.tenant_id, r.provider);
-  if (!still || still.id !== r.id || still.looking_until !== lock) { await back(); throw new Stop(null); }
-  const file = () => env.engine!(r.tenant_id).upload({ bytes, ...doc, ...(mail ? { sender_auth: SENDER_WORDS } : {}), origin: { via: r.provider, ref: id, folder: clean(r.folder_name) } });
-  let out: Awaited<ReturnType<typeof file>>;
-  try {
-    out = await file();
-  } catch (e) {
-    await back();
-    const words = e instanceof Error ? e.message : String(e);
-    if (/nothing was filed/.test(words)) { await end("refused", { note: words.split(/[;,.]? ?nothing was filed/)[0]!, ...(shown ? { name: shown } : {}) }); return "refused"; }
-    return failed(new Stop("filing"), "could not be filed");
-  }
-  const invoice = (out.invoice as { id?: unknown } | null)?.id, done = { ...(shown ? { name: shown } : {}), doc_sha256: out.sha256, invoice_id: typeof invoice === "string" ? invoice : null };
-  if (out.kind === "duplicate_document" || (mail && !out.invoice)) {
-    await back();
-    // A second try after a crash finds its own first: that one is filed, and counted then.
-    if (out.kind === "duplicate_document" && tries > 1) { await end("filed", done); return "taken"; }
-    if (out.kind === "duplicate_document") { await end("duplicate", { ...done, note: "Purser had this file already" }); return "duplicate"; }
-    await end("refused", { ...done, note: "no invoice in this e-mail" });
-    return "refused";
-  }
-  await end("filed", done);
-  const extra = mail ? Math.max(0, Math.min(Number((out as { filed?: unknown }).filed ?? 1), MAIL_ATTACHMENTS) - 1) : 0;
-  for (let i = 0; i < extra; i++) { try { await reserveIntake(sql, r.tenant_id, channel, now); } catch (e) { if (e instanceof PilotRefused) break; throw e; } }
-  return "taken";
 }
 
 /** An e-mail's subject, for the list of what came in: one line, its encoded words read, nothing more. */

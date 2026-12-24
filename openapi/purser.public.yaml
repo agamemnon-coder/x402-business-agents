@@ -11082,12 +11082,55 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/sources/{provider}/again":
+    post:
+      operationId: retryBillSourceFile
+      tags:
+        - Company
+      summary: "Try a file again that Purser gave up on (a signed-in owner, a fresh passkey): { file }, the `again` of that file in GET /v1/sources. Only such a file; one refused for what it is stays refused. Every owner is told."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+              required:
+                - file
+              additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/sources/{provider}":
     delete:
       operationId: disconnectBillSource
       tags:
         - Company
-      summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too. The bills already taken in stay. Every owner is told."
+      summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too, unless the same account still serves another connection; then the note says how to end it there. The bills already taken in stay. Every owner is told."
       parameters:
         - name: provider
           in: path

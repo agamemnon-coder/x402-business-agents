@@ -15,6 +15,7 @@ import type { DB } from "../db/open.js";
 import { afterCloneRejected, recheck, type InboxDeps, withDebit } from "./inbox.js";
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
+import { fetchedStop } from "../policy/fetchedBill.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
 import { accrualEntries, accrualPushed, heldPaymentBack, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
@@ -212,7 +213,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  * agent, the Payer agent, the cash check, or code's last check of the filed terms; `why` in words. Written to the audit
  * log as ap.alone_declined and returned with the proposal, so the page and a recorded walk can say it.
  */
-export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" | "guard"; why: string }
+export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "fetched" | "sanctions" | "guard"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
 
 /**
@@ -239,6 +240,9 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
+  // 24 Dec 2026: nobody at the company handed in a bill Purser fetched from a folder or mailbox (src/policy/fetchedBill.ts).
+  const fetched = fetchedStop(db, inv.doc_sha256);
+  if (fetched) return { by: "fetched", why: fetched };
   // The bank may show this bill paid already, outside Purser (src/payouts/unmatchedLines.ts): a person decides that, never code.
   if (unmatchedLines(db, { ...inv, iban: inv.reading.iban }, { settled: false }).length) return { by: "code", why: "your bank statement shows a payment of this amount to this supplier without Purser's reference, so a person checks it first" };
   // 22 Dec 2026: a document with no text (a person typed it) is a scan too: nothing in it was read by code.

@@ -75,6 +75,7 @@ export const CFO_FINDINGS = new Set(["instructions_in_document", "possible_split
 /** Who declined to pay alone for a reason that is not the CFO policy (src/ap/pay.ts AloneDeclined); "limit" and "anomaly" are replayed. */
 const FIXED_DECLINES: Record<string, string> = {
   code: "code's checks of the invoice", checker: "the Checker agent", payer: "the Payer agent", cash: "the cash check", mandate: "a task mandate", token: "a task token",
+  fetched: "the folder or mailbox it came from",
 };
 
 type Lookup = (key: string) => string;

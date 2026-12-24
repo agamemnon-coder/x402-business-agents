@@ -52,9 +52,9 @@ describe("redirects of a workplace call", () => {
     expect(seen).toEqual([[from, "Bearer t"], ["https://a.sharepoint.com/file", null]]);
     let n = 0;
     const loop = (async () => { n++; return new Response(null, { status: 302, headers: { location: from } }); }) as never;
-    await expect(callBytes(from, 10, { token, fetch: loop })).rejects.toMatchObject({ kind: "refused" });
+    await expect(callBytes(from, 10, { token, fetch: loop })).rejects.toMatchObject({ kind: "redirect" });
     expect(n).toBeLessThanOrEqual(4);
-    await expect(callBytes(from, 10, { token, fetch: loop, method: "POST" })).rejects.toMatchObject({ kind: "refused" });
+    await expect(callBytes(from, 10, { token, fetch: loop, method: "POST" })).rejects.toMatchObject({ kind: "redirect" });
   });
   it("a Drive file id or a drive reference that climbs a path is refused", async () => {
     for (const r of ["..|x", "x|..", "a|b|c", "a", "a/../b?|x"]) expect(() => driveItemRef(r), r).toThrow();

@@ -12,7 +12,7 @@ import { tellEveryOwner } from "../ownerNotice.js";
 import { requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import type { Sql } from "../store.js";
 import { SOURCES, type SourcesEnv } from "./providers.js";
-import { chooseFolder, disconnectSource, finishSource, folderChoices, sourcesView, SourcesRefused, startSource } from "./store.js";
+import { chooseFolder, disconnectSource, finishSource, folderChoices, retryFile, sourcesView, SourcesRefused, startSource } from "./store.js";
 
 export interface SourcesCtx {
   req: Request; url: URL; params: string[]; now: Date; caller: Caller | null;
@@ -24,8 +24,9 @@ export interface SourcesRoute<C extends SourcesCtx> { method: "GET" | "POST" | "
 const REF = z.string().regex(/^[\x21-\x7e]{1,1100}$/, "not a folder from the list");
 const Finish = z.strictObject({ code: z.string().regex(/^[\x21-\x7e]{1,2048}$/), state: z.string().regex(/^[A-Za-z0-9._~-]{16,512}$/) });
 const Folder = z.strictObject({ ref: REF, also_existing: z.boolean().optional() });
+const Again = z.strictObject({ file: z.string().regex(/^[0-9a-f]{64}$/) });
 /** The routes' bodies, for the API reference (../app.ts BODIES). */
-export const SOURCES_BODIES: Record<string, z.ZodType> = { "POST /v1/sources/{provider}/finish": Finish, "POST /v1/sources/{provider}/folder": Folder };
+export const SOURCES_BODIES: Record<string, z.ZodType> = { "POST /v1/sources/{provider}/finish": Finish, "POST /v1/sources/{provider}/folder": Folder, "POST /v1/sources/{provider}/again": Again };
 /** A company's sign-ins and its lists of folders (each a call to the provider), an hour. */
 export const SOURCES_PER_HOUR = { sign_ins: 20, folders: 120 };
 
@@ -47,7 +48,7 @@ function owner(c: SourcesCtx): string {
 async function within(c: SourcesCtx, what: keyof typeof SOURCES_PER_HOUR): Promise<void> {
   if (!(await withinRate(c.env.sql, `sources:${what}:${c.caller!.tenantId}`, c.now, { windowSec: 3600, max: SOURCES_PER_HOUR[what] }))) throw new SourcesRefused(429, "too_often", "too many tries this hour; try again later");
 }
-const tell = (c: SourcesCtx, kind: "source.connected" | "source.folder" | "source.disconnected", detail: Record<string, string | null>) =>
+const tell = (c: SourcesCtx, kind: "source.connected" | "source.folder" | "source.file_again" | "source.disconnected", detail: Record<string, string | null>) =>
   tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: "security.bill_source_changed" }, c.now);
 
 export function sourcesRoutes<C extends SourcesCtx>(kit: SourcesKit<C>): SourcesRoute<C>[] {
@@ -101,7 +102,17 @@ export function sourcesRoutes<C extends SourcesCtx>(kit: SourcesKit<C>): Sources
       await tell(c, "source.folder", { source: SOURCES[p].name, folder: done.folder, already_there: b.also_existing ? "taken in too" : "left alone" });
       return json(200, done);
     }) },
-    { method: "DELETE", path: "/v1/sources/{provider}", summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too. The bills already taken in stay. Every owner is told.", need: "admin", run: run(async (c) => {
+    { method: "POST", path: "/v1/sources/{provider}/again", summary: "Try a file again that Purser gave up on (a signed-in owner, a fresh passkey): { file }, the `again` of that file in GET /v1/sources. Only such a file; one refused for what it is stays refused. Every owner is told.", need: "admin", run: run(async (c) => {
+      envOf(c);
+      const p = providerOf(c);
+      owner(c);
+      const b = await kit.body(c, Again, 200);
+      await within(c, "folders");
+      await retryFile(c.env.sql, c.caller!.tenantId, p, b.file, c.now);
+      await tell(c, "source.file_again", { source: SOURCES[p].name });
+      return json(200, { again: true });
+    }) },
+    { method: "DELETE", path: "/v1/sources/{provider}", summary: "Disconnect (a signed-in owner, a fresh passkey): Purser drops the tokens at once and reads nothing more; Google and Dropbox are told to end the access too, unless the same account still serves another connection; then the note says how to end it there. The bills already taken in stay. Every owner is told.", need: "admin", run: run(async (c) => {
       const p = providerOf(c);
       owner(c);
       const done = await disconnectSource(c.env.sql, c.caller!.tenantId, p, c.env.sources, c.now);

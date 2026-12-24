@@ -32,6 +32,8 @@ import { PILOT_WINDOW, pilotWindow, type PilotWindow } from "./pilotWindow.js";
 import { freezeState } from "./platformFreeze.js";
 import { offboardEndedPilot } from "./privacy.js";
 import type { Sql } from "./store.js";
+import { heldGrants, letGo } from "./sources/leave.js";
+import type { SourcesEnv } from "./sources/providers.js";
 
 /** Days before the end when the owners are told first (day 25 of 30), and days after it when Purser closes the pilot. */
 export const WARN_DAYS = 5;
@@ -55,7 +57,7 @@ export function closesOn(endsAt: string, reachedAt: string | null): string {
   return day(Math.max(Date.parse(endsAt), reachedAt ? Date.parse(reachedAt) : 0) + CLOSE_DAYS * DAY_MS);
 }
 
-export interface PilotEndEnv { sql: Sql; origin: string; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined }
+export interface PilotEndEnv { sql: Sql; origin: string; outbound?: Outbound | undefined; retryDelayMs?: number | undefined; alerts?: AlertProviders | undefined; engine?: ((tenantId: string) => EngineApi) | undefined; sources?: SourcesEnv | undefined }
 export const receiptUrl = (origin: string, receipt: string): string => `${origin.replace(/\/$/, "")}/#/deleted?r=${receipt}`;
 
 /** What each notice says, in the company's language. Plain words, no company data, one link: the deletion receipt. */
@@ -92,8 +94,10 @@ async function close(env: PilotEndEnv, tenantId: string, row: EndRow, now: Date)
   const { sql } = env;
   const people = await sql.all<{ id: string; role: string; email: string | null }>("SELECT id, role, email FROM users WHERE tenant_id = ? AND erased_at IS NULL ORDER BY id", [tenantId]);
   const nl = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl";
+  const held = await heldGrants(sql, env.sources, tenantId);
   const out = await offboardEndedPilot(sql, { tenantId, endedBefore: row.ends_at, now, engine: Boolean(env.engine) });
   if (!out) return false;
+  await letGo(sql, env.sources, held);
   await dropClosedKeys(env, now, tenantId);
   await sql.run("UPDATE pilot_end SET closed_at = ?, delete_after = ? WHERE tenant_id = ?", [out.closed_at, out.purge_after, tenantId]);
   // The addresses are out of the database by now; these are the ones read just before, used once.

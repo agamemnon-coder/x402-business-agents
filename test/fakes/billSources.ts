@@ -12,7 +12,7 @@
 // No network: a call to any other host fails the test.
 
 export type P = "gdrive" | "onedrive" | "sharepoint" | "dropbox" | "outlook" | "gmail";
-export interface FakeFile { id: string; name: string; bytes: Uint8Array; mime?: string; version?: string; /** The size the list says, when it lies. */ says?: number }
+export interface FakeFile { id: string; name: string; bytes: Uint8Array; mime?: string; version?: string; /** The size the list says, when it lies. */ says?: number; /** OneDrive has not worked out its hash yet. */ hashed?: boolean }
 
 const j = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const DOWNLOAD = "https://contoso-my.sharepoint.com/personal/_layouts/15/download.aspx";
@@ -26,6 +26,8 @@ export class FakeProviders {
   /** The rights the person ticked, when fewer than asked. */
   scope: string | null = null;
   account = "one";
+  /** Drive leaves the address out. */
+  noEmail = false;
   /** Refresh tokens the provider no longer takes. */
   dead = false;
   /** Access tokens the provider takes; empty it and every call answers 401 until a refresh. */
@@ -73,11 +75,11 @@ export class FakeProviders {
     } else if (this.dead) return j(400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
     const access = `at-${++this.n}-NOT-A-SECRET`;
     this.live.add(access);
-    return j(200, { access_token: access, token_type: "Bearer", expires_in: 3600, scope: scope.replace(/https:\/\/graph\.microsoft\.com\//g, "").replace("offline_access ", ""), ...(url.host === "oauth2.googleapis.com" && f.get("grant_type") !== "authorization_code" ? {} : { refresh_token: `rt-${this.n}-NOT-A-SECRET` }), ...(url.host === "api.dropboxapi.com" && scope ? { account_id: `dbid:${this.account}` } : {}) });
+    return j(200, { access_token: access, token_type: "Bearer", expires_in: 3600, scope: scope.replace(/https:\/\/graph\.microsoft\.com\//g, "").replace("offline_access ", "").replace("openid ", ""), ...(url.host === "oauth2.googleapis.com" && f.get("grant_type") !== "authorization_code" ? {} : { refresh_token: `rt-${this.n}-NOT-A-SECRET` }), ...(/openid/.test(scope) ? { id_token: `e30.${Buffer.from(JSON.stringify({ sub: `sub-${this.account}` })).toString("base64url")}.sig` } : {}), ...(url.host === "api.dropboxapi.com" && scope ? { account_id: `dbid:${this.account}` } : {}) });
   }
 
   private drive(u: URL): Response {
-    if (u.pathname === "/drive/v3/about") return j(200, { user: { permissionId: this.account } });
+    if (u.pathname === "/drive/v3/about") return j(200, { user: { permissionId: this.account, ...(this.noEmail ? {} : { emailAddress: `${this.account === "one" ? "One" : this.account}@example.test` }) } });
     const id = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname)?.[1];
     if (id && u.searchParams.get("alt") === "media") return this.bytes(this.files.gdrive.find((f) => f.id === id));
     if (id) return id === "folder-bills" || id === "folder-other" ? j(200, { id, name: id === "folder-bills" ? "Bills 2026" : "Other", mimeType: "application/vnd.google-apps.folder", trashed: false }) : j(404, { error: { code: 404, message: "File not found" } });
@@ -98,7 +100,7 @@ export class FakeProviders {
 
   private graph(u: URL, h: Headers): Response {
     const p = decodeURIComponent(u.pathname.replace("/v1.0", ""));
-    const item = (f: FakeFile) => ({ id: f.id, name: f.name, size: f.says ?? f.bytes.length, cTag: "c1", file: { mimeType: f.mime ?? "application/pdf", hashes: { quickXorHash: f.version ?? "v1" } } });
+    const item = (f: FakeFile) => ({ id: f.id, name: f.name, size: f.says ?? f.bytes.length, cTag: `c:${f.version ?? "v1"}`, file: { mimeType: f.mime ?? "application/pdf", ...(f.hashed === false ? {} : { hashes: { quickXorHash: f.version ?? "v1" } }) } });
     if (p === "/me/drive") return j(200, { id: `b!${this.account}` });
     if (p === "/me/drive/root/children") return j(200, { value: [{ id: "F1", name: "Bills", folder: { childCount: 1 }, parentReference: { driveId: "b!one" } }] });
     if (p === "/sites/contoso.sharepoint.com:/sites/Finance") return j(200, { id: "contoso.sharepoint.com,1,2" });
