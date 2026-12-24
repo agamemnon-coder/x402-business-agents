@@ -77,7 +77,7 @@ function opsPilot(c,call){const P=c.pilot,w=el('span','sub pfpilot',t(P.ended?'c
   x.onclick=()=>{x.hidden=true;const why=el('input','field'),go=btn(opw('ext_go'),'primary'),no=el('button','linkish',opw('start_back')),said=el('span','op-out');no.type='button';why.maxLength=300;why.autocomplete='off';why.id='op-ext-why-'+c.slug;
     const shut=()=>{out.replaceChildren();x.hidden=false;x.focus()};no.onclick=shut;
     go.onclick=async()=>{const reason=why.value.trim();if(reason.length<3){said.replaceChildren(note(opw('e_ext'),'bad'));why.focus();return}
-      go.disabled=true;said.replaceChildren();try{const n=(await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason})).window;
+      go.disabled=true;said.replaceChildren();try{const r=await call('/v1/admin/tenants/'+encodeURIComponent(c.id)+'/pilot/window',{days:30,invoices:100,reason}),n=r.window;if(c.limits){c.limits.invoice_quota=r.invoice_quota;if(c.quotaSaid)c.quotaSaid()}
         w.textContent=t(n.ended?'cs.pf.pilot_ended':'cs.pf.pilot_runs',{end:String(n.ends_at).slice(0,10),u:n.used,l:n.invoice_limit});shut()}
       catch(e){said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.pf.passkey_needed'):e.message,'bad'));go.disabled=false}};
     out.replaceChildren(el('label','op-f',[el('span','',opw('ext_why')),why]),el('span','op-acts',[go,no]),said);why.focus()};
@@ -97,6 +97,8 @@ function opsRow(c,call){const kids=[],at='/v1/admin/tenants/'+encodeURIComponent
     kids.push(el('div','op-start',[said,ask,out]))}
   if(c.limits){let now=c.limits;const F={},euro=(v)=>'€'+Number(v).toLocaleString(NL?'nl-NL':'en-GB');
     const line=el('span','sub',''),say=()=>{line.textContent=opw('lim_now',{one:euro(now.invoice_max_eur),day:euro(now.day_eur),month:euro(now.month_eur),total:euro(now.budget_eur),n:now.invoice_quota??opw('lim_none')})};say();
+    // The extension above raises the invoices a month too: said here at once, and in its field.
+    c.quotaSaid=()=>{now={...now,invoice_quota:c.limits.invoice_quota};say();F.invoice_quota.value=now.invoice_quota===null?'':String(now.invoice_quota)};
     const add=(k,o)=>{const i=el('input','field');i.id='op-'+k.split('_').join('-')+'-'+c.slug;i.autocomplete='off';Object.assign(i,o||{});F[k]=i;return el('label','op-f'+(k==='reason'?' wide':''),[el('span','',opw(k)),i])};
     const save=btn(opw('save'),'primary'),out=el('div','op-out');out.setAttribute('role','status');
     const grid=el('div','op-g',[...OP_LIM.map((k)=>add(k,{inputMode:'numeric',value:now[k]===null?'':String(now[k])})),add('reason',{maxLength:300})]);

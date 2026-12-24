@@ -26,7 +26,7 @@ import type { EngineApi } from "./engine/api.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { tellEveryOwner } from "./ownerNotice.js";
-import { companyMode, pilotMoney, PRACTICE_QUOTA } from "./pilot.js";
+import { companyMode, pilotMoney, practiceQuota } from "./pilot.js";
 import { claudeReadsView } from "./pilotReads.js";
 import { PILOT_WINDOW, pilotWindow, type PilotWindow } from "./pilotWindow.js";
 import { freezeState } from "./platformFreeze.js";
@@ -177,7 +177,7 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
   const practice = (await sql.first<{ n: number }>("SELECT n FROM intake_counts WHERE tenant_id = ? AND month = ? AND channel = 'generated'", [tenantId, now.toISOString().slice(0, 7)]))?.n ?? 0;
   return {
     test_money: true, days: PILOT_WINDOW.days, days_left: w.days_left, ends_on: w.ends_at.slice(0, 10), ended: w.ended,
-    invoices: { used: w.used, limit: w.invoice_limit, left: w.invoices_left }, practice: { used: practice, quota: Math.max(PRACTICE_QUOTA, mode.invoice_quota ?? 0) },
+    invoices: { used: w.used, limit: w.invoice_limit, left: w.invoices_left }, practice: { used: practice, quota: practiceQuota(mode) },
     claude: { used: reads.used, allowance: reads.allowance, practice: reads.practice },
     /** The most one payment may be, in cents of test money; every payment waits for the signature of whoever approves. */
     payment_max_cents: money?.caps.invoice_max_cents ?? null,
