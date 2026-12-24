@@ -153,6 +153,61 @@ describe("accounting exports (CSV format exports)", () => {
     expect(new Set(exact.slice(1).map((r) => r[3])).size).toBe(1);
   });
 
+  describe("the journal as a file for SnelStart, Twinfield and Yuki (cloud/src/books/journalFiles.ts)", () => {
+    const DAY = "from=2026-10-09&to=2026-10-09";
+    const get = async (path: string) => { const r = await c.req("GET", `/v1/export/csv/${path}`, { key: tenant.key }); const text = r.res.headers.get("content-type")!.startsWith("text/csv") ? await r.res.text() : ""; return { ...r, left: r.res.headers.get("x-purser-left-out"), rows: text.trimEnd().split("\r\n").map((l) => l.split(";")) }; };
+    const cents = (s: string) => Math.round(Number(s.replace(",", ".")) * 100);
+
+    it("writes each product's own header and forms, and every entry balances", async () => {
+      await pushToCloud(db, target(), NOW);
+      const ss = await get(`snelstart/journals?daybook=2011&${DAY}`);
+      expect(ss.rows[0]).toEqual(["fldDagboek", "fldBoekingcode", "fldDatum", "fldGrootboeknummer", "fldDebet", "fldCredit", "fldOmschrijving", "fldBoekstuk"]);
+      expect(ss.rows.slice(1).map((r) => [r[0], r[2], r[3], r[4], r[5]])).toEqual([["2011", "09-10-2026", "6100", "50,00", "0,00"], ["2011", "09-10-2026", "1510", "10,50", "0,00"], ["2011", "09-10-2026", "1200", "0,00", "60,50"]]);
+      expect(ss.rows[1]![7]).toBe(`Purser ${ss.rows[1]![1]}`);
+      const tf = await get(`twinfield/journals?${DAY}`);
+      expect(tf.rows[0]).toEqual(["Code", "Valuta", "Datum", "Periode", "Nummer", "Grtboekrek.", "Rel/KPL", "Prj/activa", "Bedrag", "DebitCredit", "Omschrijving", "Factuurnummer", "Btwcode"]);
+      expect(tf.rows.slice(1).map((r) => [r[0], r[1], r[2], r[3], r[5], r[8], r[9]])).toEqual([["MEMO", "EUR", "2026-10-09", "2026/10", "6100", "50.00", "debit"], ["MEMO", "EUR", "2026-10-09", "2026/10", "1510", "10.50", "debit"], ["MEMO", "EUR", "2026-10-09", "2026/10", "1200", "60.50", "credit"]]);
+      const yk = await get(`yuki/journals?${DAY}`);
+      expect(yk.rows[0]).toEqual(["Regelnummer", "Datum", "Omschrijving", "Grootboekrekeningnummer", "Bedrag", "Kvk-nummer", "Relatiecode", "Relatienaam", "Projectcode", "Projectnaam"]);
+      expect(yk.rows.slice(1).map((r) => [r[0], r[1], r[3], r[4]])).toEqual([["1", "09/10/2026", "6100", "50,00"], ["2", "09/10/2026", "1510", "10,50"], ["3", "09/10/2026", "1200", "-60,50"]]);
+      for (const all of [await get("snelstart/journals?daybook=1"), await get("yuki/journals"), await get("twinfield/journals")]) for (const r of all.rows) expect(r.length).toBe(all.rows[0]!.length);
+      const sum = new Map<string, number>(); for (const r of (await get("snelstart/journals?daybook=1")).rows.slice(1)) sum.set(r[1]!, (sum.get(r[1]!) ?? 0) + cents(r[4]!) - cents(r[5]!));
+      expect(sum.size).toBeGreaterThan(1); expect([...sum.values()].filter((n) => n !== 0)).toEqual([]);
+    });
+
+    it("never writes another currency as euros: such an entry is left out whole and counted", async () => {
+      const { journalFile } = await import("../cloud/src/books/journalFiles.js");
+      const line = (entry_id: number, line_no: number, currency: string, d: number, cr: number) => ({ entry_id, line_no, account: "1200", currency, debit_cents: d, credit_cents: cr, vat_code: null });
+      const books = { ledger_entries: [1, 2, 3].map((n) => ({ entry_id: n, posting_date: "2026-12-01", description: n === 1 ? '=HYPERLINK("x");1200;999,00\r\nnext' : "=cmd" })),
+        ledger_lines: [line(1, 1, "EUR", 5, 0), line(1, 2, "EUR", 0, 5), line(2, 1, "USD", 700, 0), line(2, 2, "USD", 0, 700), line(3, 1, "EUR", 100, 0), line(3, 2, "EUR", 0, 100), line(3, 3, "USD", 90, 0), line(3, 4, "USD", 0, 90)] };
+      const fake = { select: async (t: keyof typeof books) => books[t] } as never;
+      const ss = await journalFile(fake, "snelstart", "1", null, null), yk = await journalFile(fake, "yuki", "", null, null), tf = await journalFile(fake, "twinfield", "MEMO", null, null);
+      expect([ss.entries, ss.left_out, yk.entries, yk.left_out, tf.entries, tf.left_out]).toEqual([1, 2, 1, 2, 2, 1]);
+      expect(ss.text + yk.text).not.toContain("7,00"); expect(tf.text).toContain("MEMO;USD;2026-12-01;2026/12;2;1200;;;7.00;debit");
+      // Supplier text cannot add a column or a line, or start a formula.
+      expect(ss.text.trimEnd().split("\r\n").map((l) => l.split(";").length)).toEqual([8, 8, 8]);
+      for (const f of [ss, yk, tf]) expect(f.text).not.toMatch(/(^|;)[=+@]/m);
+      expect(ss.text).toContain(";0,05;0,00;");
+      const { plainText } = await import("../cloud/src/books/journalFiles.js"); expect(plainText("=1+1;\n@x")).toBe("1+1 @x");
+    });
+
+    it("refuses a kind the product has no file for, a missing or strange daybook, a bad day, and a caller without a key", async () => {
+      expect((await get("snelstart/bills")).status).toBe(404); expect((await get("yuki/bills")).status).toBe(404);
+      for (const q of ["", "?daybook=", "?daybook=MEMO", "?daybook=1;2"]) { const r = await get(`snelstart/journals${q}`); expect(r.status).toBe(400); expect(r.json.error).toMatch(/number of your general journal/); }
+      expect((await get("twinfield/journals?daybook=ME%3BMO")).status).toBe(400);
+      expect((await get("yuki/journals?from=1-12-2026")).status).toBe(400);
+      expect((await c.req("GET", "/v1/export/csv/yuki/journals", { key: null })).status).toBe(401);
+    });
+
+    it("gives one company its own entries only", async () => {
+      await pushToCloud(db, target(), NOW);
+      const other = await c.tenant("other-books");
+      const r = await c.req("GET", "/v1/export/csv/yuki/journals", { key: other.key });
+      expect((await r.res.text()).trimEnd().split("\r\n")).toHaveLength(1);
+      expect((await get("yuki/journals")).rows.length).toBeGreaterThan(1);
+    });
+  });
+
   it("refuses an unknown format or kind, a bad day, and a key without the read scope sees nothing; a formula cannot ride in", async () => {
     for (const f of ["sage", "__proto__", "constructor", "toString"]) expect((await c.req("GET", `/v1/export/csv/${f}/bills`, { key: tenant.key })).status).toBe(404);
     expect((await c.req("GET", "/v1/export/csv/quickbooks/journals", { key: tenant.key })).json.error).toMatch(/quickbooks exports bills/);

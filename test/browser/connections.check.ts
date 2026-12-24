@@ -68,6 +68,16 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   const connected = await page.$$eval(".connections .cx-on li.cx-row b", (bs) => bs.map((b) => b.textContent));
   ok(connected.join("|") === "API keys", `${tag}: Connected holds what the company made: its API key, nothing from the catalogue (${connected.join(", ")})`);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (tag === "1440-light") {
+    // 24 Dec 2026: SnelStart's file asks for the daybook's number; a wrong one is refused in words, closing it does nothing.
+    const row = page.locator(".connections li.cx-row", { hasText: "SnelStart" }), button = row.locator("button");
+    page.once("dialog", (d) => void d.accept("MEMO")); await button.click(); await row.locator(".note-bad").waitFor({ timeout: 5000 });
+    ok(/number of your general journal/.test((await row.locator(".note-bad").textContent()) ?? ""), `${tag}: SnelStart refuses a daybook that is no number, in words`);
+    page.once("dialog", (d) => void d.accept("2011")); const [file] = await Promise.all([page.waitForEvent("download", { timeout: 5000 }), button.click()]);
+    ok(file.suggestedFilename() === "purser-journals-snelstart.csv", `${tag}: SnelStart's file downloads (${file.suggestedFilename()})`);
+    page.once("dialog", (d) => void d.dismiss()); await button.click(); await page.waitForTimeout(200);
+    ok((await row.locator(".note-bad").count()) === 0 && (await button.isEnabled()), `${tag}: closing the question does nothing`);
+  }
   ok(tall < (width < 600 ? 4200 : 2600), `${tag}: the overview is short (${tall} px)`);
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   ok(scroll <= 0, `${tag}: no sideways scroll (${scroll})`);

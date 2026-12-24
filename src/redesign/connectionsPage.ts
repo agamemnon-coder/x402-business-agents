@@ -23,7 +23,7 @@ const first = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** Who stands where, a small firm's own things first. The states come from the catalogue. */
 export const CONNECT_GROUPS: readonly { id: string; title: string; line: string; ids: readonly string[] }[] = [
-  { id: "books", title: "Your books", line: "Purser hands over each booked bill. Someone on your side checks it there.", ids: ["moneybird", "exact-csv", "exact", "xero-csv", "xero", "xero-runner", "quickbooks-csv", "quickbooks", "bc-odoo", "t0"] },
+  { id: "books", title: "Your books", line: "Purser hands over each booked bill. Someone on your side checks it there.", ids: ["moneybird", "exact-csv", "exact", "eboekhouden", "snelstart", "xero-csv", "xero", "xero-runner", "quickbooks-csv", "quickbooks", "quickbooks-runner", "twinfield", "yuki", "afas", "visma", "bc-odoo", "t0"] },
   { id: "bank", title: "Your own bank", line: "You keep your bank. No bank has taken a file from Purser yet.", ids: ["bank-file"] },
   { id: "money", title: "Payments", line: "Each payment stays inside the limits you set.", ids: ["airwallex", "visa-airi", "alta", "agent-api"] },
   { id: "ai", title: "Your own AI", line: "Ask the assistant you already use. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp", "ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"] },
@@ -31,7 +31,7 @@ export const CONNECT_GROUPS: readonly { id: string; title: string; line: string;
   { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] },
 ];
 /** What stands in a group's closed fold: apps never tried, and everything for developers. */
-const FOLDED: Readonly<Record<string, readonly string[]>> = { ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
+const FOLDED: Readonly<Record<string, readonly string[]>> = { books: ["snelstart", "twinfield", "yuki", "afas", "visma", "bc-odoo", "t0"], ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
 
 /** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
 const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
@@ -39,6 +39,12 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   exact: { name: "Exact Online", line: "Download your booked bills for Exact, or let Purser send them there." },
   xero: { name: "Xero", line: "Download your booked bills for Xero, or send them there as drafts." },
   quickbooks: { name: "QuickBooks Online", line: "Download your booked bills in the columns QuickBooks asks for." },
+  eboekhouden: { name: "e-Boekhouden.nl", line: "Purser books your bills there." },
+  snelstart: { name: "SnelStart", line: "Download your journal entries as a file for SnelStart." },
+  twinfield: { name: "Twinfield", line: "Download your journal entries as a file for Twinfield." },
+  yuki: { name: "Yuki", line: "Download your journal entries as a file for Yuki." },
+  afas: { name: "AFAS Profit", line: "Purser books your bills in AFAS, blocked for payment there." },
+  visma: { name: "Visma eAccounting", line: "Purser puts your bills there as drafts, for your bookkeeper to check." },
   "bc-odoo": { name: "Business Central and Odoo", line: "Purser puts your booked bills into your business software." },
   t0: { name: "T:0", line: "A second ledger next to Purser's, so you can compare the two." },
   "bank-file": { name: "SEPA payment file", line: "You sign a payment, Purser writes the file, you upload it at your bank." },
@@ -136,7 +142,7 @@ export function connectRows(groups = connectGroups()): { id: string; title: stri
 export function rowStatus(r: ConnectionRow): string {
   if (r.parts.length === 1) return ROW_WORDS[r.parts[0]!.kind].replace("WHOSE", WHOSE[r.id] ?? "a");
   const says = (c: SiteConnection) => (c.kind === "format export" ? "File download works." : c.kind === "built, not tested live" ? `${PART[c.id] ?? "Live link"} ${STATE_WORDS[c.kind]}.` : `${PART[c.id] ?? "Live link"}: ${STATE_WORDS[c.kind]}.`);
-  return [...new Set([...r.parts.map(says), ...(r.parts.some((c) => /Sending bills is planned/.test(c.what)) ? ["It can't send bills yet."] : [])])].join(" ");
+  return [...new Set([...r.parts.map(says), ...(r.parts.some((c) => /Sending bills is planned/.test(c.what)) && !r.parts.some((c) => c.id === "quickbooks-runner") ? ["It can't send bills yet."] : [])])].join(" ");
 }
 
 export const NO_ENDORSEMENT = "Names belong to their owners. No endorsement implied.";

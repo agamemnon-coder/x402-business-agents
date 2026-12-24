@@ -1,0 +1,882 @@
+{
+ "_source": {
+  "url": "https://api.e-boekhouden.nl/openapi/v1.json",
+  "version": "v1",
+  "openapi": "3.1.1",
+  "read": "2026-12-24"
+ },
+ "requests": {
+  "POST /v1/session": {
+   "contentTypes": [
+    "application/*+json",
+    "application/json",
+    "application/json-patch+json"
+   ],
+   "schema": {
+    "required": [
+     "accessToken",
+     "source"
+    ],
+    "properties": {
+     "accessToken": {
+      "type": "string"
+     },
+     "source": {
+      "maxLength": 10,
+      "pattern": "^[\\w_ ]{1,10}$",
+      "type": "string"
+     }
+    }
+   }
+  },
+  "POST /v1/relation": {
+   "contentTypes": [
+    "application/*+json",
+    "application/json",
+    "application/json-patch+json"
+   ],
+   "schema": {
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "type": {
+      "maxLength": 1,
+      "enum": [
+       "B",
+       "P"
+      ],
+      "type": "string"
+     },
+     "code": {
+      "maxLength": 30,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "salutation": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "contact": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "gender": {
+      "maxLength": 1,
+      "enum": [
+       "m",
+       "v",
+       "a"
+      ],
+      "type": "string"
+     },
+     "address": {
+      "maxLength": 150,
+      "type": "string"
+     },
+     "postalCode": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "city": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "country": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "address2": {
+      "maxLength": 150,
+      "type": "string"
+     },
+     "postalCode2": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "city2": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "country2": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "phoneNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "mobilePhoneNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "faxNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "emailAddress": {
+      "maxLength": 150,
+      "type": "string"
+     },
+     "emailAddressInvoice": {
+      "maxLength": 150,
+      "type": "string"
+     },
+     "emailAddressReminder": {
+      "maxLength": 150,
+      "type": "string"
+     },
+     "website": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "note": {
+      "maxLength": 40000,
+      "type": "string"
+     },
+     "vatNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "inactive": {
+      "type": [
+       "null",
+       "boolean"
+      ]
+     },
+     "termOfPayment": {
+      "type": [
+       "null",
+       "integer"
+      ],
+      "format": "int32"
+     },
+     "companyRegistrationNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "iban": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "bic": {
+      "maxLength": 20,
+      "type": "string"
+     },
+     "freeText1": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText2": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText3": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText4": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText5": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText6": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText7": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText8": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText9": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "freeText10": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "doNotReceiveNewsletters": {
+      "type": [
+       "null",
+       "boolean"
+      ]
+     },
+     "ledgerId": {
+      "type": [
+       "null",
+       "integer"
+      ],
+      "format": "int32"
+     },
+     "mandate": {
+      "type": "boolean"
+     },
+     "mandateType": {
+      "maxLength": 1,
+      "enum": [
+       "E",
+       "D"
+      ],
+      "type": "string"
+     },
+     "mandateId": {
+      "maxLength": 35,
+      "type": "string"
+     },
+     "mandateSignedDate": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "date"
+     }
+    }
+   }
+  },
+  "POST /v1/mutation": {
+   "contentTypes": [
+    "application/*+json",
+    "application/json",
+    "application/json-patch+json"
+   ],
+   "schema": {
+    "required": [
+     "type",
+     "date",
+     "ledgerId"
+    ],
+    "properties": {
+     "type": {
+      "enum": [
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7"
+      ],
+      "type": "string"
+     },
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "ledgerId": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "invoiceNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "entryNumber": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "termOfPayment": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "checkPaymentReference": {
+      "type": "boolean"
+     },
+     "paymentReference": {
+      "type": "string"
+     },
+     "inExVat": {
+      "type": "string"
+     },
+     "description": {
+      "maxLength": 50,
+      "type": "string"
+     },
+     "relationId": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "rows": {
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+       "required": [
+        "vatCode",
+        "amount"
+       ],
+       "properties": {
+        "ledgerId": {
+         "type": "integer",
+         "format": "int32"
+        },
+        "vatCode": {
+         "enum": [
+          "HOOG_VERK_21",
+          "LAAG_VERK_9",
+          "VERL_VERK",
+          "VERL_VERK_L9",
+          "AFW",
+          "BU_EU_VERK",
+          "BI_EU_VERK",
+          "BI_EU_VERK_D",
+          "AFST_VERK",
+          "LAAG_INK_9",
+          "HOOG_INK_21",
+          "VERL_INK",
+          "AFW_VERK",
+          "BU_EU_INK",
+          "BI_EU_INK",
+          "GEEN"
+         ],
+         "type": "string"
+        },
+        "vatAmount": {
+         "type": "number"
+        },
+        "costCenterId": {
+         "type": "integer",
+         "format": "int32"
+        },
+        "amount": {
+         "type": "number"
+        },
+        "description": {
+         "type": "string"
+        },
+        "invoiceNumber": {
+         "type": "string"
+        },
+        "relationId": {
+         "type": "integer",
+         "format": "int32"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "answers": {
+  "GET /v1/ledger": {
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "id": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "code": {
+        "maxLength": 10,
+        "type": "string"
+       },
+       "description": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "category": {
+        "enum": [
+         "BAL",
+         "VW",
+         "AF6",
+         "AF19",
+         "AFOVERIG",
+         "VOOR",
+         "BTWRC",
+         "FIN",
+         "DEB",
+         "CRED"
+        ],
+        "type": "string"
+       },
+       "group": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "count": {
+     "type": "integer",
+     "format": "int32"
+    }
+   }
+  },
+  "GET /v1/relation": {
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "id": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "type": {
+        "maxLength": 1,
+        "enum": [
+         "B",
+         "P"
+        ],
+        "type": "string"
+       },
+       "code": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "count": {
+     "type": "integer",
+     "format": "int32"
+    }
+   }
+  },
+  "GET /v1/relation/{id}": {
+   "properties": {
+    "id": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "type": {
+     "maxLength": 1,
+     "enum": [
+      "B",
+      "P"
+     ],
+     "type": "string"
+    },
+    "code": {
+     "maxLength": 30,
+     "type": "string"
+    },
+    "date": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "name": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "salutation": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "contact": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "gender": {
+     "maxLength": 1,
+     "enum": [
+      "m",
+      "v",
+      "a"
+     ],
+     "type": "string"
+    },
+    "address": {
+     "maxLength": 150,
+     "type": "string"
+    },
+    "postalCode": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "city": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "country": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "address2": {
+     "maxLength": 150,
+     "type": "string"
+    },
+    "postalCode2": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "city2": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "country2": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "phoneNumber": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "mobilePhoneNumber": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "faxNumber": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "emailAddress": {
+     "maxLength": 150,
+     "type": "string"
+    },
+    "emailAddressInvoice": {
+     "maxLength": 150,
+     "type": "string"
+    },
+    "emailAddressReminder": {
+     "maxLength": 150,
+     "type": "string"
+    },
+    "website": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "note": {
+     "maxLength": 40000,
+     "type": "string"
+    },
+    "vatNumber": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "inactive": {
+     "type": [
+      "null",
+      "boolean"
+     ]
+    },
+    "termOfPayment": {
+     "type": [
+      "null",
+      "integer"
+     ],
+     "format": "int32"
+    },
+    "companyRegistrationNumber": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "iban": {
+     "maxLength": 50,
+     "type": "string"
+    },
+    "bic": {
+     "maxLength": 20,
+     "type": "string"
+    },
+    "freeText1": {
+     "maxLength": 100,
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "freeText2": {
+     "maxLength": 100,
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "freeText3": {
+     "maxLength": 100,
+     "type": [
+      "null",
+      "string"
+     ]
+    },
+    "freeText4": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText5": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText6": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText7": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText8": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText9": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "freeText10": {
+     "maxLength": 100,
+     "type": "string"
+    },
+    "isClubOrAssociationMember": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "doNotReceiveNewsletters": {
+     "type": [
+      "null",
+      "integer"
+     ],
+     "format": "int32"
+    },
+    "ledgerId": {
+     "type": [
+      "null",
+      "integer"
+     ],
+     "format": "int32"
+    },
+    "mandate": {
+     "type": "boolean"
+    },
+    "mandateType": {
+     "maxLength": 1,
+     "enum": [
+      "E",
+      "D"
+     ],
+     "type": "string"
+    },
+    "mandateId": {
+     "maxLength": 35,
+     "type": "string"
+    },
+    "mandateSignedDate": {
+     "type": [
+      "null",
+      "string"
+     ],
+     "format": "date"
+    }
+   }
+  },
+  "GET /v1/mutation": {
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "id": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "type": {
+        "enum": [
+         "1",
+         "2",
+         "3",
+         "4",
+         "5",
+         "6",
+         "7"
+        ],
+        "type": "string"
+       },
+       "date": {
+        "type": "string",
+        "format": "date"
+       },
+       "invoiceNumber": {
+        "maxLength": 50,
+        "type": "string"
+       },
+       "ledgerId": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "amount": {
+        "type": "number"
+       },
+       "entryNumber": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "count": {
+     "type": "integer",
+     "format": "int32"
+    }
+   }
+  },
+  "GET /v1/mutation/{id}": {
+   "properties": {
+    "id": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "type": {
+     "enum": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+     ],
+     "type": "string"
+    },
+    "date": {
+     "type": "string",
+     "format": "date"
+    },
+    "description": {
+     "type": "string"
+    },
+    "termOfPayment": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "ledgerId": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "relationId": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "inExVat": {
+     "type": "string"
+    },
+    "invoiceNumber": {
+     "type": "string"
+    },
+    "entryNumber": {
+     "type": "string"
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "ledgerId": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "vatCode": {
+        "maxLength": 50,
+        "type": "string"
+       },
+       "vatAmount": {
+        "type": "number"
+       },
+       "costCenterId": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "amount": {
+        "type": "number"
+       },
+       "description": {
+        "type": "string"
+       },
+       "invoiceNumber": {
+        "type": "string"
+       },
+       "relationId": {
+        "type": "integer",
+        "format": "int32"
+       }
+      }
+     }
+    },
+    "vat": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "vatCode": {
+        "enum": [
+         "HOOG_VERK_21",
+         "LAAG_VERK_9",
+         "VERL_VERK",
+         "VERL_VERK_L9",
+         "AFW",
+         "BU_EU_VERK",
+         "BI_EU_VERK",
+         "BI_EU_VERK_D",
+         "AFST_VERK",
+         "LAAG_INK_9",
+         "HOOG_INK_21",
+         "VERL_INK",
+         "AFW_VERK",
+         "BU_EU_INK",
+         "BI_EU_INK",
+         "GEEN"
+        ],
+        "type": "string"
+       },
+       "amount": {
+        "type": "number"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /v1/mutation/invoice/outstanding": {
+   "properties": {
+    "items": {
+     "type": "array",
+     "items": {
+      "properties": {
+       "date": {
+        "type": "string",
+        "format": "date"
+       },
+       "mutationId": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "invoiceNumber": {
+        "type": "string"
+       },
+       "relationId": {
+        "type": "integer",
+        "format": "int32"
+       },
+       "relationCode": {
+        "type": "string"
+       },
+       "company": {
+        "type": "string"
+       },
+       "totalAmount": {
+        "type": "number"
+       },
+       "paidAmount": {
+        "type": "number"
+       },
+       "outstandingAmount": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "count": {
+     "type": "integer",
+     "format": "int32"
+    }
+   }
+  }
+ }
+}

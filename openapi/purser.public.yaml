@@ -1454,7 +1454,7 @@ paths:
       operationId: exportCsv
       tags:
         - Company
-      summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person."
+      summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact, snelstart, twinfield, yuki) as a CSV file in that product's import columns; from and to (days) narrow it. daybook is the general journal there: SnelStart's number (required), Twinfield's code (MEMO unless given). Entries a file cannot hold (no euro column) are left out and counted in x-purser-left-out. A format export, not a live integration: the file is imported by a person."
       parameters:
         - name: format
           in: path

@@ -19,7 +19,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import type { ErpConnector } from "../erp/connector.js";
 import { ledgerItems } from "../erp/source.js";
-import { syncAll } from "../erp/sync.js";
+import { busy, syncAll } from "../erp/sync.js";
 import { syncLedger } from "../ledger/feed.js";
 import { redactSecrets } from "../lib/redact.js";
 import { toCents } from "../lib/money.js";
@@ -531,6 +531,8 @@ async function books(ctx: Ctx): Promise<number> {
       const key = `erp:${erp.name}`;
       if ((db.prepare("SELECT value FROM autopilot_state WHERE key = ?").get(key) as { value: string } | undefined)?.value === print) return null;
       const results = await syncAll(db, erp, items, { now: ctx.now });
+      // Another run is sending to it: not done, so the next pass tries again.
+      if (results.some((r) => r.detail === busy(erp.name))) return null;
       const bad = results.filter((r) => r.outcome === "failed");
       if (bad.length) throw new Error(`${bad.length} object(s) did not reach ${erp.name}: ${bad.map((r) => `${r.kind} ${r.id}: ${r.detail ?? ""}`).join("; ").slice(0, 200)}`);
       db.prepare("INSERT INTO autopilot_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, print);

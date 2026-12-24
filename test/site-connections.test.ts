@@ -81,7 +81,7 @@ describe("/connections", () => {
     for (const id of ["airwallex", "visa-airi", "agent-api"]) { expect(rowStatus(every.find((r) => r.id === id)!)).toBe("Ran live in Airwallex's test system."); expect(["what", "name", "needs"].map((k) => all.find((c) => c.id === id)![k as "what"]).join(" ")).toMatch(/Airwallex/); }
     const said = (id: string) => rowStatus(every.find((r) => r.id === id)!);
     expect(said("xero")).toBe("File download works. Live link built, not tried live yet."); expect(said("exact")).toBe(said("xero"));
-    expect(said("quickbooks")).toBe("File download works. Live link built, not tried live yet. It can't send bills yet.");
+    expect(said("quickbooks")).toBe("File download works. Live link built, not tried live yet.");
     expect(said("peppol")).toBe("Reading a file built, not tried live yet. Receiving from the network: planned.");
   });
   it("speaks to an owner or a bookkeeper: one plain sentence a row, nothing of the machinery in sight", () => {

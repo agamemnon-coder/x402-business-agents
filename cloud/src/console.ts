@@ -659,7 +659,13 @@ async function stepUp(){
   S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);if(r.session)await me();
 }
 function saveFile(blob,name){const url=URL.createObjectURL(blob);const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
-async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name)}
+async function download(path,name){const r=await api(path,{raw:true});saveFile(await r.blob(),name);return Number(r.headers.get('x-purser-left-out'))||0}
+// SnelStart, Twinfield and Yuki: the journal as a file (cloud/src/books/journalFiles.ts). Two of them need the name of the
+// general journal there; null: the person closed the question. Answers how many entries the file cannot hold.
+async function journalDownload(f){
+  let q='';if(f!=='yuki'){const b=prompt(t('cs.books.daybook.'+f),f==='twinfield'?'MEMO':'');if(b===null)return null;q='?daybook='+encodeURIComponent(b.trim())}
+  return download('/v1/export/csv/'+f+'/journals'+q,'purser-journals-'+f+'.csv')}
+const leftOut=(n)=>n?note(t('cs.books.left_out',{n:String(n)}),'warn'):null;
 const go=(h)=>{if(location.hash===h)route();else location.hash=h};
 
 function shell(){
@@ -1718,9 +1724,9 @@ function journalTable(items,empty,newest){
 // The accounting exports (GET /v1/export/csv/{format}/{kind}): files, labelled format exports.
 function exportsCard(){
   const box=el('div','card panel exports');const out=el('div','');out.setAttribute('role','status');
-  const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal']];
+  const files=[['xero','bills',NL?'Xero · inkoopfacturen':'Xero · bills'],['xero','journals',NL?'Xero · memoriaal':'Xero · journals'],['quickbooks','bills',NL?'QuickBooks Online · inkoopfacturen':'QuickBooks Online · bills'],['exact','bills','Exact Online · inkoop'],['exact','journals','Exact Online · memoriaal'],['snelstart','',NL?'SnelStart · memoriaal':'SnelStart · journals'],['twinfield','',NL?'Twinfield · memoriaal':'Twinfield · journals'],['yuki','',NL?'Yuki · memoriaal':'Yuki · journals']];
   const row=el('div','row2 wrap-row');
-  for(const [f,k,label] of files){const b=btn(label,'','download');b.onclick=async()=>{b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};row.append(b)}
+  for(const [f,k,label] of files){const b=btn(label,'','download');b.onclick=async()=>{b.disabled=true;out.replaceChildren();try{const n=await (k?download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv'):journalDownload(f));if(n)out.replaceChildren(leftOut(n))}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{b.disabled=false}};row.append(b)}
   box.append(el('h2','',t('cs.books.exports')),el('p','sub',t('cs.books.exports_sub')),row,out);return box}
 const ext=(href,label)=>{const a=el('a','ext',[label,' ',ic('external-link')]);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a};
 const shortHash=(h)=>String(h||'').slice(0,10)+'…'+String(h||'').slice(-6);
@@ -2351,6 +2357,7 @@ async function connectionsView(q,one){const onPage=running();
   const to=(id,label)=>go(label||t('cs.cx.set_up'),'arrow-right',()=>{location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id});
   const nav=(hash,label)=>{const a=el('a','btn',[label,' ',ic('arrow-right')]);a.href=hash;return a};
   const csv=(f,k,label)=>go(label,'download',async(e)=>{const b=e.currentTarget;b.disabled=true;try{await download('/v1/export/csv/'+f+'/'+k,'purser-'+k+'-'+f+'.csv')}catch(x){if(!(x instanceof Expired))b.after(note(x.message,'bad'))}finally{b.disabled=false}});
+  const journals=(f)=>go(t('cs.cx.file'),'download',async(e)=>{const b=e.currentTarget;b.disabled=true;if(b.nextSibling)b.nextSibling.remove();try{const n=await journalDownload(f);if(n)b.after(leftOut(n))}catch(x){if(!(x instanceof Expired))b.after(note(x.message,'bad'))}finally{b.disabled=false}});
   const copyText=(text,label)=>go(label,'copy',async(e)=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(text);b.replaceChildren(ic('circle-check'),t('cs.copied'))}catch(x){}});
   const ACT={
     airwallex:()=>offers('airwallex')&&owner?to('connect',t('cs.cx.connect')):nav('#/airwallex',t('cs.cx.see_awx')),
@@ -2361,6 +2368,7 @@ async function connectionsView(q,one){const onPage=running();
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
     webhook:()=>may?to('webhook'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
+    snelstart:()=>journals('snelstart'),twinfield:()=>journals('twinfield'),yuki:()=>journals('yuki'),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,
     'slack-teams':()=>may?to('chat'):null,alerts:()=>may?to('alerts'):null,

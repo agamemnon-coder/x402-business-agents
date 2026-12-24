@@ -238,13 +238,13 @@
       "service": "Accounting package (OAuth connection)",
       "functions": ["Bookkeeping sink (opt-in)"],
       "criticality": "optional",
-      "hosts": ["appcenter.intuit.com", "oauth.platform.intuit.com", "developer.api.intuit.com"],
+      "hosts": ["appcenter.intuit.com", "oauth.platform.intuit.com", "developer.api.intuit.com", "quickbooks.api.intuit.com", "sandbox-quickbooks.api.intuit.com"],
       "data_shared": [{ "level": "Restricted", "what": "Invoices, suppliers and journal entries" }],
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/lib/oauth.ts", "cloud/src/connect.ts"]
+      "code": ["src/erp/quickbooks.ts", "src/lib/oauth.ts", "cloud/src/connect.ts"]
     },
     {
       "id": "exact",
@@ -274,6 +274,49 @@
       "substitutes": "Any other bookkeeping sink, or none",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/erp/"]
+    },
+    {
+      "id": "e-boekhouden",
+      "name": "e-Boekhouden.nl",
+      "service": "Accounting package (API token)",
+      "functions": ["Bookkeeping sink (opt-in)"],
+      "criticality": "optional",
+      "hosts": ["api.e-boekhouden.nl"],
+      "data_shared": [{ "level": "Restricted", "what": "Invoices, suppliers and journal entries" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: never called",
+      "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/erp/eboekhouden.ts"]
+    },
+    {
+      "id": "visma",
+      "name": "Visma eAccounting",
+      "service": "Accounting package (OAuth connection)",
+      "functions": ["Bookkeeping sink (opt-in)"],
+      "criticality": "optional",
+      "hosts": ["eaccountingapi.vismaonline.com", "identity.vismaonline.com"],
+      "data_shared": [{ "level": "Restricted", "what": "Invoices, suppliers and journal entries" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: never called",
+      "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/erp/visma.ts"]
+    },
+    {
+      "id": "afas",
+      "name": "AFAS Profit",
+      "service": "Accounting package, on the company's own AFAS address",
+      "functions": ["Bookkeeping sink (opt-in)"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "Each company's own address under afas.online, from its subscriber number",
+      "data_shared": [{ "level": "Restricted", "what": "Invoices, suppliers and journal entries" }],
+      "location": "The provider's (docs/privacy/data-inventory.md)",
+      "contract": "none: never called",
+      "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/erp/afas.ts"]
     },
     {
       "id": "microsoft",

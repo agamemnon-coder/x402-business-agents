@@ -416,11 +416,17 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `ICC_SHARED_SECRET` | Shared secret of the ICC integration | runner environment | maintainer | 1 year |
 | `ICC_JWT_PRIVATE_KEY_PASSPHRASE` | Unlocks the ICC JWT signing key file | runner environment | maintainer | with its key, 1 year |
 | `ICC_MLE_RESPONSE_PRIVATE_KEY_PASSPHRASE` | Unlocks the ICC message-encryption key file | runner environment | maintainer | with its key, 1 year |
+| `ERP_AFAS_CLIENT_SECRET` | AFAS OAuth client secret | runner environment | company owner | at most 1 year |
 | `ERP_BC_CLIENT_SECRET` | Business Central OAuth client secret | runner environment | company owner | as the ERP sets, at most 1 year |
+| `ERP_EBOEKHOUDEN_TOKEN` | e-Boekhouden.nl API token | runner environment | company owner | 1 year |
 | `ERP_EXACT_CLIENT_SECRET` | Exact Online OAuth client secret | runner environment | company owner | at most 1 year |
 | `ERP_EXACT_REFRESH_TOKEN` | Exact Online refresh token | runner environment | company owner | as Exact rotates it |
 | `ERP_MONEYBIRD_TOKEN` | Moneybird API token | runner environment | company owner | 1 year |
 | `ERP_ODOO_API_KEY` | Odoo API key | runner environment | company owner | 1 year |
+| `ERP_QUICKBOOKS_CLIENT_SECRET` | QuickBooks OAuth client secret | runner environment | company owner | at most 1 year |
+| `ERP_QUICKBOOKS_REFRESH_TOKEN` | QuickBooks refresh token | runner environment | company owner | as QuickBooks rotates it |
+| `ERP_VISMA_CLIENT_SECRET` | Visma eAccounting OAuth client secret | runner environment | company owner | at most 1 year |
+| `ERP_VISMA_REFRESH_TOKEN` | Visma eAccounting refresh token | runner environment | company owner | as Visma rotates it |
 | `ERP_XERO_CLIENT_SECRET` | Xero OAuth client secret | runner environment | company owner | at most 1 year |
 | `ERP_XERO_REFRESH_TOKEN` | Xero refresh token | runner environment | company owner | as Xero rotates it (60 days) |
 | `PURSER_GOOGLE_CLIENT_SECRET` | Google Workspace OAuth client secret | runner environment | company owner | 1 year |
