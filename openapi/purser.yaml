@@ -10134,7 +10134,7 @@ paths:
       operationId: getV1AdminBreachById
       tags:
         - Platform
-      summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact."
+      summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact; and whom to call at each touched company, or null where nobody is on file."
       parameters:
         - name: id
           in: path

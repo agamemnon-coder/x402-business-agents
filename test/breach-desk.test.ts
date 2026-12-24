@@ -7,7 +7,7 @@ import { BREACH_SCHEMA, readCase } from "../cloud/src/breach/store.js";
 import { sealLog } from "../cloud/src/breach/desk.js";
 import { purgeExpired } from "../cloud/src/privacy.js";
 import { recordSecurityEvent } from "../cloud/src/securityLog.js";
-import { breachAdmin, madeUpBooks } from "./support/breach.js";
+import { breachAdmin, LEAK_CONTACTS, madeUpBooks } from "./support/breach.js";
 import { ADMIN_TOKEN, addPerson, signIn, testCloud, type TestCloud } from "./support/cloud.js";
 
 const clouds: TestCloud[] = [];
@@ -68,6 +68,26 @@ describe("starting a case", () => {
     expect(n.state.counted[a.id].impact.left_behind).toEqual({ keys: 0, people: 2, passkeys: 1, invitations: 0, addresses: 0 });
     expect(n.next).toMatchObject({ code: "manual", action: "customer_remove_passkey" });
     expect(helper.id).toBeTruthy();
+  });
+
+  it("says whom to call at a touched company, says so when nobody is on file, and keeps the contact out of the case, the drafts and the portal", async () => {
+    const { c, a, b, admin, open, add } = await desk();
+    const r = await open({ kind: "device", companies: [a.id, b.id] }), of = (v: { companies: { id: string; contact: unknown }[] }, id: string) => v.companies.find((x) => x.id === id)!.contact;
+    // The table may not be there yet (another branch's migration): nobody is on file, and the desk works.
+    await c.env.sql.run("DROP TABLE IF EXISTS pilot_leak_contacts", []);
+    expect(of((await admin.call("GET", `/v1/admin/breach/${r.id}`)).json, a.id)).toBeNull();
+    await c.env.sql.run(LEAK_CONTACTS, []);
+    await c.env.sql.run("INSERT INTO pilot_leak_contacts (tenant_id, name, email, phone, recorded_by, recorded_at) VALUES (?, 'Mx Made-up', 'call@example.com', '+31200000000', 'x', '2026-11-01T00:00:00.000Z')", [a.id]);
+    const v = (await add(r.id, { kind: "count", tenant: a.id })).json;
+    expect(of(v, a.id)).toMatchObject({ name: "Mx Made-up", email: "call@example.com", phone: "+31200000000" });
+    expect(of(v, b.id)).toBeNull();
+    // A company outside the case is not in the answer at all: its contact is nobody's business here.
+    const only = await open({ kind: "device", companies: [b.id] });
+    expect(JSON.stringify(only)).not.toContain("example.com");
+    await add(r.id, { kind: "show", tenant: a.id });
+    const kept = JSON.stringify([await c.env.sql.all("SELECT * FROM breach_events", []), await c.env.sql.all("SELECT * FROM breach_notices", []), await c.env.sql.all("SELECT * FROM security_log", []),
+      (await admin.call("GET", `/v1/admin/breach/${r.id}/papers?tenant=${a.id}`)).json, (await c.req("GET", "/v1/incident", { key: a.session })).json]);
+    expect(kept).not.toMatch(/Mx Made-up|call@example\.com|31200000000/);
   });
 
   it("the portal still opens when the code is live before its migration", async () => {

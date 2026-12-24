@@ -29,6 +29,7 @@ import { ImpactShape, type Impact } from "../../../src/breach/impact.js";
 import type { Lang } from "../../../src/breach/law.js";
 import { customerNotice, gapsIn, peopleMessage, registerCsv, shownTo, statusLine, supervisorFields } from "../../../src/breach/papers.js";
 import { SHOWN_HOURS, signsIn, type Sign, type SignEvent } from "../../../src/breach/signs.js";
+import { contactsOnFile } from "./contacts.js";
 import { countAffected, UNKNOWN_SINCE_DAYS } from "./affected.js";
 import { append, caseIds, noticesOf, openCase, readCase, showNotice, type NewEvent } from "./store.js";
 
@@ -194,9 +195,9 @@ async function load(sql: Sql, id: string) {
 }
 
 async function view(sql: Sql, id: string, now: Date) {
-  const c = await load(sql, id), at = now.toISOString(), names = new Map((await companies(sql)).map((t) => [t.id, t.name]));
+  const c = await load(sql, id), at = now.toISOString(), on_file = await contactsOnFile(sql, c.state.companies), names = new Map((await companies(sql)).map((t) => [t.id, t.name]));
   return { id, state: c.state, next: nextStep(c.state, at), clocks: clocksOf(c.state, at), open_ends: openEnds(c.state), events: c.events, intact: c.intact, head: c.head, evidence: await evidenceHolds(sql, c.state, now), now: at,
-    companies: c.state.companies.map((t) => ({ id: t, name: names.get(t) ?? "a company no longer here" })), status: { en: statusLine(c.state, at, "en"), nl: statusLine(c.state, at, "nl") } };
+    companies: c.state.companies.map((t) => ({ id: t, name: names.get(t) ?? "a company no longer here", contact: on_file[t] ?? null })), status: { en: statusLine(c.state, at, "en"), nl: statusLine(c.state, at, "nl") } };
 }
 
 async function open(c: DeskCtx, b: z.infer<typeof OpenBody>) {
@@ -346,7 +347,7 @@ export function breachRoutes<C extends DeskCtx>(kit: Kit<C>): DeskRoute<C>[] {
       return kit.json(200, { items, signs: early.signs.map((s) => ({ ...s, company: names.get(s.tenant) ?? null })), signs_partial: early.partial, frozen: f.on ? { since: f.since } : null, companies: list, now: at });
     }) },
     { method: "POST", path: "/v1/admin/breach", summary: "Something may have leaked: { kind, since (or null: unknown), companies ([ids], all, or null: unknown), own_data, ongoing, key_id? }. Opens a case, seals the security log of the period with a fingerprint and freezes what the answers call for (sessions, keys, the platform). { preview: true } only says what that would be; { practice: true } keeps the case apart and freezes nothing. It pays and approves nothing and tells nobody.", need: "platform", run: guarded(async (c) => { const r = await open(c, await kit.body(c, OpenBody, 40_000)); return kit.json(r.status, r.body); }) },
-    { method: "GET", path: "/v1/admin/breach/{id}", summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact.", need: "platform", run: guarded(async (c) => kit.json(200, await view(c.env.sql, c.params[0]!, c.now))) },
+    { method: "GET", path: "/v1/admin/breach/{id}", summary: "One case: its state, the clocks the law starts (a due moment only where the law gives one), the one next step, every line on record and whether the chain of hashes is intact; and whom to call at each touched company, or null where nobody is on file.", need: "platform", run: guarded(async (c) => kit.json(200, await view(c.env.sql, c.params[0]!, c.now))) },
     { method: "POST", path: "/v1/admin/breach/{id}", summary: "Adds one line to a case: a fact, a company, a count, a decision with its reason (not reporting too), who was told and when, a freeze tried again or lifted, the notice shown to a company, closing. Nothing on record is changed. Refused: personal data or a key in the words, a moment in the future, not reporting while a risk is likely, closing with an open end.", need: "platform", run: guarded(async (c) => kit.json(200, await add(c, c.params[0]!, await kit.body(c, NoteBody, 5000)))) },
     { method: "GET", path: "/v1/admin/breach/{id}/papers", summary: "The papers of a case as drafts, in English and Dutch: ?tenant= for one company (the notice to it, the fields of the AP's form for its own report, a message to its people), without it for Purser's own data. What only a person can fill in is marked and counted. Nothing is sent.", need: "platform", run: guarded(async (c) => kit.json(200, await papers(c, c.params[0]!))) },
     { method: "GET", path: "/v1/incident", summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. Empty when nothing was.", need: "read", run: guarded(async (c) => kit.json(200, { items: (await noticesOf(reader(c))).map(({ case_id, version, at, body }) => ({ case_id, version, at, drill: body.drill, ongoing: body.ongoing, words: body.words })) })) },

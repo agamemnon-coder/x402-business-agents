@@ -14,7 +14,7 @@ const CARD: Record<Lang, { title: string; lede: string; parts: Part[]; rules: { 
     parts: [
       { h: "Het eerste uur", steps: [
         `Pak een ander apparaat met je beheer-passkey. Open ${DESK.replace("https://", "")}.`,
-        "Druk op ‘Er is misschien iets gelekt’. Beantwoord vier vragen. ‘Weet ik niet’ is een goed antwoord.",
+        "Druk op ‘Er is misschien iets gelekt’. Beantwoord de vragen, één per scherm. ‘Weet ik niet’ is een goed antwoord.",
         "Druk op starten. Het stopt wat kan, bewaart het bewijs en schrijft de tijd op.",
         "Doe wat alleen jij kunt: een laptop op afstand wissen, een sleutel vervangen.",
         "Wis zelf niets en zet niets terug. Dat is bewijs.",
@@ -37,7 +37,7 @@ const CARD: Record<Lang, { title: string; lede: string; parts: Part[]; rules: { 
     parts: [
       { h: "The first hour", steps: [
         `Take another device that has your admin passkey. Open ${DESK.replace("https://", "")}.`,
-        "Press ‘Something may have leaked’. Answer four questions. ‘I do not know’ is a good answer.",
+        "Press ‘Something may have leaked’. Answer the questions, one per screen. ‘I do not know’ is a good answer.",
         "Press start. It stops what it can, keeps the evidence and writes down the time.",
         "Do what only you can do: wipe a laptop from afar, replace a key.",
         "Delete nothing yourself and restore nothing. It is evidence.",

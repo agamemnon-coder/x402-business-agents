@@ -36,3 +36,6 @@ export async function madeUpBooks(c: TestCloud, tenant: string, o: { suppliers: 
   }
   for (let i = 0; i < o.people; i++) await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, email, role, created_at) VALUES (?, ?, ?, NULL, 'viewer', ?)", [tenant, `u-made-${i}`, `Made-up person ${i}`, day(0)]);
 }
+
+/** The pilot records' table of whom to call when data may have leaked, as migration 0085 makes it. */
+export const LEAK_CONTACTS = "CREATE TABLE IF NOT EXISTS pilot_leak_contacts (tenant_id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL, recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL)";
