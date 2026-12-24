@@ -3,9 +3,10 @@
 // is no part of them. So once a person of the company said "not an invoice" (inbound_mail.settled_as, ./mailLeft.ts),
 // the stored message is deleted MAIL_KEEP_DAYS later. That it came, when, its size and its fingerprint stay.
 //
-//   deleted         one that brought no invoice, and one Purser refused (it filed nothing, or gave up; a document that an
-//                   earlier try did file is kept on its own, with its sender and subject, not in this message)
-//   never deleted   a mail with a filed invoice; one whose file was brought in by hand; one still on its way; one filed
+//   deleted         one that brought no invoice, and one Purser refused when the company's engine says that no document
+//                   came from it
+//   never deleted   a mail with a filed invoice, also one refused in the end after an earlier try had filed one of its
+//                   files (a refused mail has no count, so its engine is asked; no answer, and it stays for that day); one whose file was brought in by hand; one still on its way; one filed
 //                   before the count of its files was kept (filed is null); one a reset of the test company set aside;
 //                   anything of a company under a legal hold
 //   never silent    a mail nobody looked at is not deleted: after the same days its owners are asked, once per mail, all
@@ -14,6 +15,7 @@
 //
 // The backups keep what was deleted up to 30 days, and the copy outside Cloudflare, once it is on, longer (./yourData.ts
 // says so). Until the columns a person's answer is kept in are there, the job does nothing. Each query carries the tenant id.
+import type { EngineApi } from "./engine/api.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { logEvent } from "./log.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -29,7 +31,7 @@ const RESET_NOTE = "set aside by the sandbox reset; not filed";
 
 export const MAIL_ENDS_SCHEMA = ["CREATE TABLE IF NOT EXISTS mail_ends (tenant_id TEXT NOT NULL, mail_id TEXT NOT NULL, reminded_at TEXT, deleted_at TEXT, PRIMARY KEY (tenant_id, mail_id))"] as const;
 export const mailEndsTable = oncePerDb(MAIL_ENDS_SCHEMA);
-type Env = OwnerNoticeEnv & { blobs: Blobs };
+type Env = OwnerNoticeEnv & { blobs: Blobs; /** Each company's engine; without it a refused mail is never deleted. */ engine?: ((tenantId: string) => EngineApi) | undefined };
 
 /** When each of the company's deleted messages went: { mail id: time }. */
 export async function mailEndsOf(sql: Sql, tenantId: string): Promise<Record<string, string>> {
@@ -40,7 +42,7 @@ export async function mailEndsOf(sql: Sql, tenantId: string): Promise<Record<str
 const REFUSED = `m.status = 'refused' AND COALESCE(m.note, '') <> '${RESET_NOTE}'`;
 const NO_INVOICE = `m.settled_as = 'not_invoice' AND m.settled_at <= ? AND ((m.status = 'done' AND m.filed = 0) OR (${REFUSED} AND COALESCE(m.filed, 0) = 0))`;
 const UNSEEN = `m.settled_at IS NULL AND m.received_at <= ? AND ((m.status = 'done' AND (m.filed = 0 OR m.left_json IS NOT NULL)) OR (${REFUSED}))`;
-const DUE = `SELECT m.id, m.blob_key FROM inbound_mail m LEFT JOIN mail_ends e ON e.tenant_id = m.tenant_id AND e.mail_id = m.id WHERE m.tenant_id = ? AND ${NO_INVOICE} AND e.deleted_at IS NULL ORDER BY m.settled_at, m.id LIMIT ${PER_COMPANY}`;
+const DUE = `SELECT m.id, m.blob_key, m.filed FROM inbound_mail m LEFT JOIN mail_ends e ON e.tenant_id = m.tenant_id AND e.mail_id = m.id WHERE m.tenant_id = ? AND ${NO_INVOICE} AND e.deleted_at IS NULL ORDER BY m.settled_at, m.id LIMIT ${PER_COMPANY}`;
 const ASK = `SELECT m.id FROM inbound_mail m LEFT JOIN mail_ends e ON e.tenant_id = m.tenant_id AND e.mail_id = m.id WHERE m.tenant_id = ? AND ${UNSEEN} AND e.reminded_at IS NULL ORDER BY m.received_at, m.id LIMIT ${PER_COMPANY}`;
 
 /**
@@ -65,11 +67,32 @@ export async function runMailEnds(env: Env, now: Date): Promise<{ deleted: numbe
     try {
       // Under a legal hold every record stays as it is; a hold that cannot be read counts as one (it throws).
       if (await legalHold(env.sql, id)) continue;
-      for (const m of await env.sql.all<{ id: string; blob_key: string }>(DUE, [id, before])) { if (await deleteOne(env, id, m, now)) out.deleted++; else out.failed++; }
+      const due = await env.sql.all<Due>(DUE, [id, before]), kept = await notSure(env, id, due, now);
+      if (kept === null) out.failed++;
+      for (const m of due) {
+        if (m.filed === null && (kept === null || kept.has(m.id))) continue;
+        if (await deleteOne(env, id, m, now)) out.deleted++; else out.failed++;
+      }
       if (await askOwners(env, id, before, now)) out.reminded++;
     } catch (e) { out.failed++; logEvent("error", "mail_ends_company_failed", { tenant: id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now); }
   }
   return out;
+}
+
+interface Due { id: string; blob_key: string; filed: number | null }
+/**
+ * Of the mails without a count (Purser refused them), those a document in the company's books came from: an earlier try
+ * may have filed one file before a later one failed. Its engine says which; without an engine, all of them. Null when it
+ * did not answer: then none of them goes today.
+ */
+async function notSure(env: Env, tenantId: string, due: Due[], now: Date): Promise<ReadonlySet<string> | null> {
+  const ids = due.filter((m) => m.filed === null).map((m) => m.id);
+  if (!ids.length) return new Set();
+  if (!env.engine) return new Set(ids);
+  try { return new Set(await env.engine(tenantId).mailsWithDocument(ids)); } catch (e) {
+    logEvent("error", "mail_ends_engine_away", { tenant: tenantId, mails: ids.length, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);
+    return null;
+  }
 }
 
 async function deleteOne(env: Env, tenantId: string, m: { id: string; blob_key: string }, now: Date): Promise<boolean> {

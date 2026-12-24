@@ -2,8 +2,12 @@
 // mail a person called "not an invoice" is deleted 30 days later. The refusals first: what is never deleted.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAIL_KEEP_DAYS, mailEndsOf, runMailEnds } from "../cloud/src/mailEnds.js";
+import { fileMail } from "../cloud/src/edge/inbox.js";
+import type { EngineApi } from "../cloud/src/engine/api.js";
 import type { Blobs } from "../cloud/src/store.js";
 import { retention } from "../cloud/src/yourData.js";
+import { EN } from "./fakes/apInvoices.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant;
@@ -21,9 +25,12 @@ const put = async (t: TestTenant, id: string, m: Mail = {}, sha = id) => {
   return key;
 };
 const there = async (key: string) => (await c.env.blobs.get(key)) !== null;
-const run = (now: Date, blobs: Blobs = c.env.blobs) => runMailEnds({ sql: c.env.sql, blobs }, now);
+/** The company's engine, asked which of these mails a document came from (the real one in "asked of the engine itself"). */
+let brought: Record<string, string[]>, asked: string[][];
+const engine = (t: string) => ({ mailsWithDocument: async (ids: string[]) => { asked.push(ids); return ids.filter((x) => (brought[t] ?? []).includes(x)); } }) as unknown as EngineApi;
+const run = (now: Date, blobs: Blobs = c.env.blobs, e: typeof engine | null = engine) => runMailEnds({ sql: c.env.sql, blobs, ...(e ? { engine: e } : {}) }, now);
 const reminders = (t: TestTenant) => c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'mail.nobody_looked'", [t.id]);
-beforeEach(async () => { c = testCloud(); A = await c.tenant("mail-a"); B = await c.tenant("mail-b"); await columns(); });
+beforeEach(async () => { brought = {}; asked = []; c = testCloud(); A = await c.tenant("mail-a"); B = await c.tenant("mail-b"); await columns(); });
 afterEach(() => c.close());
 
 describe("never deleted", () => {
@@ -99,6 +106,47 @@ describe("a mail Purser refused", () => {
   });
 });
 
+describe("a mail Purser refused after an earlier try had filed something from it", () => {
+  const GAVE_UP = "not filed after 5 attempts: this document is kept encrypted, and this deployment has no key for it";
+  it("stays: the engine is asked, whatever the note says and whichever mail of the company it is", async () => {
+    brought[A.id] = ["m_gave_up", "m_quota"];
+    const kept = [await put(A, "m_gave_up", { status: "refused", filed: null, note: GAVE_UP }), await put(A, "m_quota", { status: "refused", filed: null, note: "invoice_quota: this company's 100 invoices are used" })];
+    const goes = await put(A, "m_nothing", { status: "refused", filed: null, note: GAVE_UP }), other = await put(B, "m_gave_up", { status: "refused", filed: null, note: GAVE_UP });
+    expect(await run(day(400))).toMatchObject({ deleted: 2, failed: 0 });
+    for (const k of kept) expect(await there(k), k).toBe(true);
+    expect([await there(goes), await there(other)]).toEqual([false, false]);
+    // Not deleted, so never said to be.
+    expect(Object.keys(await mailEndsOf(c.env.sql, A.id))).toEqual(["m_nothing"]);
+  });
+
+  it("stays when the engine does not answer, or when there is none to ask; the counted ones of that company still go", async () => {
+    const key = await put(A, "m_gave_up", { status: "refused", filed: null, note: GAVE_UP }), counted = await put(A, "m_1");
+    const away = () => ({ mailsWithDocument: () => Promise.reject(new Error("the engine is away")) }) as unknown as EngineApi;
+    expect(await run(day(60), c.env.blobs, away)).toMatchObject({ deleted: 1, failed: 1 });
+    expect([await there(key), await there(counted)]).toEqual([true, false]);
+    expect((await run(day(61), c.env.blobs, null)).deleted).toBe(0);
+    expect(await there(key)).toBe(true);
+    expect((await run(day(62))).deleted).toBe(1);
+  });
+
+  it("the engine is not asked when no uncounted mail is due", async () => {
+    await put(A, "m_1"); await put(A, "m_r", { status: "refused", filed: null });
+    await run(day(10));
+    expect(asked).toEqual([]);
+  });
+
+  it("asked of the engine itself: a mail whose invoice is in the books stays, one it filed nothing from goes", async () => {
+    c.close(); c = testCloud({ engine: true }); A = await c.tenant("mail-e"); await columns();
+    const has = `t/${A.id}/mail/m_has.eml`, not = await put(A, "m_not", { status: "refused", filed: null, note: GAVE_UP });
+    await c.env.blobs.put(has, new Uint8Array(emlWith(await pdfOf(EN))), { kind: "email" });
+    await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_has', ?, 'x', 60, ?, 'queued')", [A.id, has, day(-1).toISOString()]);
+    expect((await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: A.id, mail_id: "m_has" }, 1)).outcome).toBe("filed");
+    await c.env.sql.run("UPDATE inbound_mail SET status = 'refused', filed = NULL, note = ?, settled_as = 'not_invoice', settled_at = ? WHERE tenant_id = ? AND id = 'm_has'", [GAVE_UP, SAID, A.id]);
+    expect(await run(day(400), c.env.blobs, c.env.engine!)).toMatchObject({ deleted: 1, failed: 0 });
+    expect([await there(has), await there(not)]).toEqual([true, false]);
+  });
+});
+
 describe("a mail nobody looked at", () => {
   it("is asked about once after 30 days, together, never the text of it; not one that was filed or set aside", async () => {
     await put(A, "m_1", { at: null, as: null }); await put(A, "m_2", { at: null, as: null, status: "refused", filed: null });
@@ -138,7 +186,8 @@ describe("before the console can say what a mail was", () => {
     const en = JSON.stringify(retention()), nl = JSON.stringify(retention(true));
     expect(en).toContain(`${MAIL_KEEP_DAYS} days after someone said so`);
     expect(en).toMatch(/An e-mail nobody looked at is never deleted/);
-    expect(en).toMatch(/also when Purser refused it/);
+    expect(en).toMatch(/also when Purser refused it and nothing from it is in your books/);
+    expect(nl).toMatch(/ook als Purser het weigerde en er niets uit in je boeken staat/);
     expect(nl).toContain(`${MAIL_KEEP_DAYS} dagen nadat iemand dat zei`);
   });
 });

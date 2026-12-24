@@ -417,6 +417,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackPhoneFound: async (a) => host.callbackPhoneFound(a),
     callbackContactExport: async (id) => host.callbackContactExport(id),
     personSearch: async (q) => host.personSearch(q),
+    mailsWithDocument: async (ids) => host.mailsWithDocument(ids),
     callbackContactErase: async (a) => host.callbackContactErase(a),
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),

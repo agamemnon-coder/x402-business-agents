@@ -1759,6 +1759,12 @@ export class EngineHost {
     return invoicesNaming(this.deps.db, q);
   }
 
+  /** Which of these mails a document here came from: the cloud files each as "<its id>.eml", kept with the document (src/ap/inbox.ts ingestEmail). Reads only. */
+  mailsWithDocument(mailIds: string[]): string[] {
+    const from = new Set((this.deps.db.prepare("SELECT DISTINCT CASE WHEN json_valid(meta_json) THEN json_extract(meta_json, '$.file') END AS file FROM ap_documents").all() as { file: string | null }[]).map((r) => r.file));
+    return mailIds.filter((id) => from.has(`${id}.eml`));
+  }
+
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
   callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure> {
     return this.act(async () => eraseContactPerson(this.deps.db, a.contact_id, a.by, this.now()));

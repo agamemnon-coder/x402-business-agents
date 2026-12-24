@@ -590,7 +590,7 @@ export default {
     await edge("announced_tell_failed", async () => { await tellAnnounced({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // E-mail a person called "not an invoice" deleted after 30 days; owners asked about what nobody looked at (./mailEnds.ts).
     await edge("mail_ends_failed", async () => {
-      const r = await runMailEnds({ sql: env.sql, blobs: env.blobs, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date());
+      const r = await runMailEnds({ sql: env.sql, blobs: env.blobs, engine: env.engine, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date());
       if (r.deleted || r.failed || r.reminded) logEvent(r.failed ? "warn" : "info", "mail_ends", r);
     });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the

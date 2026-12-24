@@ -313,6 +313,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackPhoneFound: async (a) => (await host()).callbackPhoneFound(a),
       callbackContactExport: async (id) => (await host()).callbackContactExport(id),
       personSearch: async (q) => (await host()).personSearch(q),
+      mailsWithDocument: async (ids) => (await host()).mailsWithDocument(ids),
       callbackContactErase: async (a) => (await host()).callbackContactErase(a),
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),
