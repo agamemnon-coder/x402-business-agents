@@ -13,16 +13,7 @@ export const AWX_UI_JS = String.raw`
 const AWL_LOGO=__AWL_LOGO__;
 function awlLogo(cls){const i=el('img','awlogo'+(cls?' '+cls:''));i.src=AWL_LOGO;i.alt='Airwallex';i.decoding='async';return i}
 const awlPill=()=>el('span','awpill',[el('i',''),t('cs.awl.pill')]);
-// A figure counts up once, from 0, when the page is in view and motion is allowed; it always ends on Airwallex's own
-// figure (set again after the animation's time, so a tab hidden half way never keeps a figure that is not the real one).
-function awlCount(node,v,fmt){node.textContent=fmt(v);const target=Number(v);if(!isFinite(target)||target===0||RM()||document.visibilityState!=='visible')return;
-  const t0=performance.now(),d=800;node.textContent=fmt((0).toFixed(2));
-  const step=(n)=>{const k=Math.min(1,(n-t0)/d);if(k>=1){node.textContent=fmt(v);return}node.textContent=fmt((target*(1-Math.pow(1-k,3))).toFixed(2));requestAnimationFrame(step)};
-  requestAnimationFrame(step);setTimeout(()=>{node.textContent=fmt(v)},d+400)}
 const awlSkel=()=>{const s=el('div','awskel',[el('i',''),el('i',''),el('i','')]);s.setAttribute('aria-hidden','true');return s};
-// The currencies of Purser's books first, then the rest by code.
-const AWL_ORDER=['EUR','USD','GBP'];const awlOrder=(a,b)=>{const i=AWL_ORDER.indexOf(a.currency),j=AWL_ORDER.indexOf(b.currency);return (i<0?9:i)-(j<0?9:j)||String(a.currency).localeCompare(String(b.currency))};
-const awlZero=(x)=>!(Number(x.total)||Number(x.available)||Number(x.pending)||Number(x.reserved));
 const AWL_VIEWS=['balances','rates','reconcile','financial','transfers','beneficiaries','accounts','issuing','calls'];
 const awlTime=(iso)=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString(L.lang==='nl'?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'UTC'})+' UTC'};
 // An id in full, in a code face, with a copy button: what a judge can check at Airwallex.
@@ -42,16 +33,12 @@ function awlUnavailable(slot,a,retry){slot.stamp.replaceChildren(el('span','awba
   const again=btn(t('cs.awl.retry'),'','arrow-right');again.onclick=retry;
   again.classList.add('sm');slot.body.replaceChildren(el('div','awdown sm',[el('p','sub',a&&a.reason?String(a.reason):t('cs.awl.no_answer')),again]))}
 function awlLive(slot,a){slot.stamp.replaceChildren(el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(a.read_at)})]))}
+// Rows of other companies' test payments at the shared account: only how many, never what (worker/src/awxRead.ts).
+const awlHid=(key,n)=>n>0?el('p','sub',t(key,{n})):null;
+const awlNone=(key,n)=>awlHid(key,n)||el('p','sub',t('cs.awl.empty'));
 const AWL_RENDER={
-  balances(d){const all=d.balances||[];if(!all.length)return el('p','sub',t('cs.awl.empty'));
-    // The sandbox holds a row for every currency it offers (46 live, 14 Nov): the ones with money first and big, the
-    // ones at 0 folded into one line that opens.
-    const b=all.filter((x)=>!awlZero(x)).sort(awlOrder),z=all.filter(awlZero);
-    if(!b.length)return el('p','awcalm',t('cs.awl.bal_all_zero',{n:z.length}));
-    const tiles=el('div','awtiles',b.map((x)=>{const v=el('b','num');awlCount(v,x.available,(n)=>awlAmt('',n));
-      return el('div','awtile big',[el('span','awtl',x.currency),v,el('span','sub',t('cs.awl.bal_detail',{total:awlAmt('',x.total),pending:awlAmt('',x.pending)}))])}));
-    const zeros=z.length?el('details','awzero',[el('summary','',t('cs.awl.bal_zero',{n:z.length})),el('div','chips',z.map((x)=>el('span','mchip',x.currency)))]):null;
-    return el('div','',[el('p','awline',t('cs.awl.bal_line',{n:b.length})),tiles,zeros])},
+  // No amount: the account is shared, and a change in its balance would show another company's test payment.
+  balances(d){return el('div','',[el('p','awcalm',t('cs.awl.bal_withheld')),(d.currencies||[]).length?el('p','sub',t('cs.awl.bal_currencies',{n:d.currencies.length})):null])},
   rates(d){return el('div','awtiles',(d.rates||[]).map((r)=>{const how=r.says?t('cs.awl.rate_pair',{pair:r.base+'/'+r.quote}):t('cs.awl.rate_nopair');const x=el('div','awtile big',[el('span','awtl',t('cs.awl.rate_buy',{buy:r.buy_currency,sell:r.sell_currency})),
     el('b','num',r.says||String(r.rate)),el('span','sub',how)]);x.title=how;return x}))},
   reconcile(d){
@@ -60,34 +47,36 @@ const AWL_RENDER={
     const rows=(d.movements||[]).map((m)=>el('tr','',[awlTd(m.label),awlTd(m.kind),awlTd(awlId(m.source_id)),awlTd(m.ledger,'num wrap'),awlTd(m.airwallex,'num wrap'),awlTd(el('span','obadge '+(m.matched?'ok':'bad'),[ic(m.matched?'circle-check':'ban'),t(m.matched?'cs.awl.matched':'cs.awl.unmatched')])),awlTd(m.reason,'sub')]));
     const extra=[];
     if((d.unknown_at_airwallex||[]).length)extra.push(el('p','note-bad',t('cs.awl.unknown',{n:d.unknown_at_airwallex.length})),awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.type')],[t('cs.awl.col.amount'),'r']],d.unknown_at_airwallex.map((u)=>el('tr','',[awlTd(awlId(u.id)),awlTd(u.sourceType),awlTd(u.amount,'num r')]))));
+    if(d.unknown_not_shown>0)extra.push(el('p','note-bad',t('cs.awl.unknown_not_shown',{n:d.unknown_not_shown})));
+    if(d.other_not_shown>0)extra.push(awlHid('cs.awl.rows_not_shown',d.other_not_shown));
     const oos=Object.entries(d.out_of_scope||{});if(oos.length)extra.push(el('p','sub',t('cs.awl.out_scope',{list:oos.map(([k,v])=>k+' '+v).join(', ')})));
     return el('div','',[sum,el('p','sub',t('cs.awl.rec_rows',{rows:d.airwallex_rows,from:awlDay(d.window&&d.window.from)})),awlTable([[t('cs.awl.col.invoice')],[t('cs.awl.col.kind')],[t('cs.awl.col.awx_id')],[t('cs.awl.col.ledger')],[t('cs.awl.col.airwallex')],[t('cs.awl.col.result')],[t('cs.awl.col.reason')]],rows),...extra,el('p','links',[ext(d.ledger.url,t('cs.awl.ledger_record',{run:d.ledger.run}))])])},
-  financial(d){const r=d.recent||[];if(!r.length)return el('p','sub',t('cs.awl.empty'));
+  financial(d){const r=d.recent||[];if(!r.length)return awlNone('cs.awl.rows_not_shown',d.recent_not_shown);
     return el('div','',[d.recent_cut?el('p','sub',t('cs.awl.ft_cut',{n:d.recent_rows})):null,awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.type')],[t('cs.awl.col.amount'),'r'],[t('cs.awl.col.status')],[t('cs.awl.col.source')],[t('cs.awl.col.date')]],
-      r.map((f)=>el('tr','',[awlTd(awlId(f.id)),awlTd(f.transaction_type||f.source_type),awlTd(awlAmt(f.currency,f.amount),'num r'),awlTd(f.status),awlTd(awlId(f.source_id)),awlTd(awlDay(f.created_at),'num')])))])},
-  transfers(d){const r=d.transfers||[];if(!r.length)return el('p','sub',t('cs.awl.empty'));
+      r.map((f)=>el('tr','',[awlTd(awlId(f.id)),awlTd(f.transaction_type||f.source_type),awlTd(awlAmt(f.currency,f.amount),'num r'),awlTd(f.status),awlTd(awlId(f.source_id)),awlTd(awlDay(f.created_at),'num')]))),awlHid('cs.awl.rows_not_shown',d.recent_not_shown)])},
+  transfers(d){const r=d.transfers||[];if(!r.length)return awlNone('cs.awl.not_shown',d.not_shown);
     const hash=(x)=>{if(!x.approval_sha256)return el('span','sub',t('cs.awl.no_hash'));const w=el('div','awhash',[awlId(x.approval_sha256)]);
       if(x.recorded)w.append(el('span','obadge '+(x.recorded.matches?'ok':'bad'),[ic(x.recorded.matches?'circle-check':'ban'),t(x.recorded.matches?'cs.awl.hash_match':'cs.awl.hash_differs',{inv:x.recorded.invoice})]));return w};
     // The headline: each recorded payout read back live by id, Airwallex's hash next to the one the CFO signed.
     const rb=(d.readback||[]).map((x)=>el('div','awrb '+(x.matches?'ok':'bad'),[el('div','awrbh',[el('span','obadge '+(x.matches?'ok':'bad'),[ic(x.matches?'circle-check':'ban'),t(x.matches?'cs.awl.rb_match':'cs.awl.rb_differs')]),el('b','',x.invoice),el('span','sub',[x.status||'',' · ',awlAmt(x.currency,x.amount)])]),
       dl([[t('cs.awl.col.id'),awlId(x.id)],[t('cs.awl.rb_awx'),awlId(x.airwallex_sha256)],[t('cs.awl.rb_signed'),awlId(x.signed_sha256)]])]));
     return el('div','',[rb.length?el('div','awrbs',[el('h3','tsec',t('cs.awl.rb_title')),...rb]):null,el('p','sub',t('cs.awl.with_hash',{n:d.with_approval_hash,all:r.length})),awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.status')],[t('cs.awl.col.amount'),'r'],[t('cs.awl.col.beneficiary')],[t('cs.awl.col.approval')],[t('cs.awl.col.date')]],
-      r.map((x)=>el('tr','',[awlTd(awlId(x.id)),awlTd(x.status),awlTd(awlAmt(x.currency,x.amount),'num r'),awlTd(awlId(x.beneficiary_id)),awlTd(hash(x)),awlTd(awlDay(x.created_at),'num')]))),el('p','links',[ext(d.record.url,t('cs.awl.run_record',{run:d.record.run}))])])},
-  beneficiaries(d){const r=d.beneficiaries||[];if(!r.length)return el('p','sub',t('cs.awl.empty'));
+      r.map((x)=>el('tr','',[awlTd(awlId(x.id)),awlTd(x.status),awlTd(awlAmt(x.currency,x.amount),'num r'),awlTd(awlId(x.beneficiary_id)),awlTd(hash(x)),awlTd(awlDay(x.created_at),'num')]))),awlHid('cs.awl.not_shown',d.not_shown),el('p','links',[ext(d.record.url,t('cs.awl.run_record',{run:d.record.run}))])])},
+  beneficiaries(d){const r=d.beneficiaries||[];if(!r.length)return awlNone('cs.awl.payees_not_shown',d.not_shown);
     const chk=(b)=>b.payee_check?el('span','obadge '+(b.payee_check.match==='FULL_MATCH'?'ok':'wait'),t('cs.awl.check_recorded',{match:b.payee_check.match,day:awlDay(b.payee_check.at)})):el('span','sub',b.status?b.status:t('cs.awl.no_check'));
     return el('div','',[awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.name')],[t('cs.awl.col.account')],[t('cs.awl.col.methods')],[t('cs.awl.col.validation')]],
-      r.map((b)=>el('tr','',[awlTd(awlId(b.id)),awlTd(b.name||b.nickname),awlTd([b.country,b.currency,b.iban_last4?'•••• '+b.iban_last4:b.account_number_last4?'•••• '+b.account_number_last4:''].filter(Boolean).join(' · ')),awlTd((b.methods||[]).join(', ')),awlTd(chk(b))]))),el('p','links',[ext(d.payee_check_record,t('cs.awl.payee_record'))])])},
+      r.map((b)=>el('tr','',[awlTd(awlId(b.id)),awlTd(b.name||b.nickname),awlTd([b.country,b.currency,b.iban_last4?'•••• '+b.iban_last4:b.account_number_last4?'•••• '+b.account_number_last4:''].filter(Boolean).join(' · ')),awlTd((b.methods||[]).join(', ')),awlTd(chk(b))]))),awlHid('cs.awl.payees_not_shown',d.not_shown),el('p','links',[ext(d.payee_check_record,t('cs.awl.payee_record'))])])},
   accounts(d){const r=d.accounts||[];if(!r.length)return el('p','sub',t('cs.awl.empty'));
     return el('div','awaccts',r.map((a)=>el('div','awacct',[el('div','awah',[el('b','',a.name||a.nickname||'—'),a.status?el('span','obadge '+(a.status==='ACTIVE'?'ok':'wait'),a.status):null]),
       dl([[t('cs.awl.col.id'),awlId(a.id)],[t('cs.awl.k.bank'),a.institution],[t('cs.awl.k.country'),a.country],[t('cs.awl.k.currency'),a.currency],[t('cs.awl.k.number'),a.iban_last4?'IBAN •••• '+a.iban_last4:a.account_number_last4?'•••• '+a.account_number_last4:null],[t('cs.awl.k.swift'),a.swift,'mono'],...(a.routing||[]).map((x)=>[x.type,x.value,'mono'])])])))},
   issuing(d){const c=d.cards||[],tx=d.transactions||[];
     const lim=(x)=>(x.limits||[]).map((l)=>(x.currency?cur(x.currency)+gap(x.currency):'')+amount(Number(l.amount).toFixed(2))+' '+String(l.interval).toLowerCase().replace(/_/g,' ')).join(' · ')||'—';
     const cards=c.length?awlTable([[t('cs.awl.col.agent')],[t('cs.awl.col.card')],[t('cs.awl.col.status')],[t('cs.awl.col.limits')],[t('cs.awl.col.mcc')]],
-      c.map((x)=>el('tr','',[awlTd(x.agent||x.nickname),awlTd(el('span','',[awlId(x.id),x.last4?el('span','sub',' •••• '+x.last4):null])),awlTd(x.status),awlTd(lim(x)),awlTd((x.merchant_categories||[]).join(', '))]))):el('p','sub',t('cs.awl.empty'));
+      c.map((x)=>el('tr','',[awlTd(x.agent||x.nickname),awlTd(el('span','',[awlId(x.id),x.last4?el('span','sub',' •••• '+x.last4):null])),awlTd(x.status),awlTd(lim(x)),awlTd((x.merchant_categories||[]).join(', '))]))):d.cards_not_shown?null:el('p','sub',t('cs.awl.empty'));
     const auths=tx.length?awlTable([[t('cs.awl.col.id')],[t('cs.awl.col.card')],[t('cs.awl.col.type')],[t('cs.awl.col.status')],[t('cs.awl.col.amount'),'r'],[t('cs.awl.col.merchant')]],
       tx.map((x)=>el('tr','',[awlTd(awlId(x.id)),awlTd(awlId(x.card_id)),awlTd(x.type),awlTd(x.status),awlTd(awlAmt(x.currency,x.amount),'num r'),awlTd([x.merchant,x.mcc?'MCC '+x.mcc:''].filter(Boolean).join(' · '))]))):el('p','sub',t('cs.awl.no_auths'));
     const cut=(on,n)=>on?el('p','sub',t('cs.awl.iss_cut',{n})):null;
-    return el('div','',[cut(d.cards_cut,d.cards_read),cards,el('h3','tsec',t('cs.awl.auths')),cut(d.transactions_cut,d.transactions_read),auths])},
+    return el('div','',[cut(d.cards_cut,d.cards_read),cards,awlHid('cs.awl.cards_not_shown',d.cards_not_shown),el('h3','tsec',t('cs.awl.auths')),cut(d.transactions_cut,d.transactions_read),auths,awlHid('cs.awl.rows_not_shown',d.transactions_not_shown)])},
   calls(d){const e=d.endpoints||[];
     return el('div','',[el('p','awcalls',[el('b','num',String(d.total)),' '+t('cs.awl.calls_today',{day:d.day})]),e.length?awlTable([[t('cs.awl.col.endpoint')],[t('cs.awl.col.calls'),'r'],[t('cs.awl.col.ok'),'r']],e.map((x)=>el('tr','',[awlTd(el('code','',x.endpoint)),awlTd(String(x.calls),'num r'),awlTd(String(x.ok),'num r')]))):el('p','sub',t('cs.awl.empty')),
       el('p','fine',[ic('lock'),t('cs.awl.calls_rules',{s:d.cache_seconds,max:d.ceiling,min:d.per_minute})])])},
@@ -109,10 +98,11 @@ async function awlEvents(slot){
   if(!a||a.source!=='airwallex-webhooks'){awlUnavailable(slot,a,()=>awlEvents(slot));return}
   const ev=a.events||[];
   slot.stamp.replaceChildren(...(ev.length?[el('span','awlive',[el('i',''),t('cs.awl.ev_last',{time:awlWhen(a.last_event_at)})])]:[]));
-  if(!ev.length){slot.body.replaceChildren(el('p','sub',a.receiving?t('cs.awl.ev_none'):t('cs.awl.ev_off')));return}
-  slot.body.replaceChildren(awlTable([[t('cs.awl.col.event')],[t('cs.awl.col.object')],[t('cs.awl.col.received')],[t('cs.awl.ev_verified')]],
-    ev.map((x)=>el('tr','',[awlTd(el('span','awev',[el('b','',x.topic),el('code','',x.type)])),awlTd(awlId(x.object_id||x.event_id)),awlTd(awlWhen(x.received_at),'num'),awlTd(el('span','obadge ok',[ic('circle-check'),t('cs.awl.ev_verified')]))]))))}
-// The Overview's live card (14 Nov): the Airwallex sandbox's money and one rate, read now, apart from the demo month.
+  if(!ev.length){slot.body.replaceChildren(a.receiving?awlHid('cs.awl.ev_not_shown',a.not_shown)||el('p','sub',t('cs.awl.ev_none')):el('p','sub',t('cs.awl.ev_off')));return}
+  slot.body.replaceChildren(el('div','',[awlTable([[t('cs.awl.col.event')],[t('cs.awl.col.object')],[t('cs.awl.col.received')],[t('cs.awl.ev_verified')]],
+    ev.map((x)=>el('tr','',[awlTd(el('span','awev',[el('b','',x.topic),el('code','',x.type)])),awlTd(awlId(x.object_id||x.event_id)),awlTd(awlWhen(x.received_at),'num'),awlTd(el('span','obadge ok',[ic('circle-check'),t('cs.awl.ev_verified')]))]))),awlHid('cs.awl.ev_not_shown',a.not_shown)]))}
+// The Overview's live card (14 Nov): the Airwallex sandbox's rates, read now, apart from the demo month (no balance: the
+// account is shared, so a change in it would show another company's test payment).
 // Live measurement, 15 Nov: the card could sit as a skeleton for about 4 s. It says it is reading, with a spinner; when the
 // live read takes over 2 s it shows this tab's last live read (kept in sessionStorage under AWL_OV_KEY, console.ts, and
 // removed at sign-out: ASVS V8.2.2, V8.2.3; marked with its time) until the live answer lands. Never a figure the sandbox
@@ -123,23 +113,20 @@ function awlOverview(){
   const go=el('a','awov-go',[t('cs.awl.ov_open'),' ',ic('arrow-right')]);go.href='#/airwallex';
   // Unavailable, the card says so in one line: its explanation of the live figures goes (12 Dec 2026: far less text).
   const pill=awlPill();const down=()=>{pill.classList.add('down');pill.replaceChildren(el('i',''),t('cs.awl.pill_down'));card.classList.add('down')};
-  // 2 Dec: titled as what it is, live sandbox money, so it is never read as the demo company's cash beside it.
+  // 2 Dec: titled as what it is, the live sandbox, so it is never read as the demo company's cash beside it.
   const card=el('section','card awov rise',[el('div','awov-h',[awlLogo('sm'),pill,stamp]),el('h2','awov-t',t('cs.awl.ov_title')),el('p','sub awov-s',t(ME&&ME.demo?'cs.awl.ov_sub':'cs.awl.ov_sub_co')),body,go]);
-  const draw=(b,r,cached)=>{
-    stamp.replaceChildren(cached?el('span','awcached',[ic('clock'),t('cs.awl.cached',{time:awlTime(b.read_at)})]):el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(b.read_at)})]));
-    const nz=((b.data&&b.data.balances)||[]).filter((x)=>!awlZero(x)).sort(awlOrder).slice(0,3);
-    const rate=r&&r.source==='airwallex-sandbox'?((r.data&&r.data.rates)||[]).find((x)=>x.says):null;
-    const figs=nz.map((x)=>{const v=el('b','num');if(cached)v.textContent=awlAmt('',x.available);else awlCount(v,x.available,(n)=>awlAmt('',n));return el('div','awov-f',[el('span','awtl',x.currency),v])});
-    body.replaceChildren(el('div','awov-row',[...(figs.length?figs:[el('p','awcalm',t('cs.awl.bal_all_zero',{n:((b.data&&b.data.balances)||[]).length}))]),
-      rate?el('div','awov-f rate',[el('span','awtl',t('cs.awl.rate_buy',{buy:rate.buy_currency,sell:rate.sell_currency})),el('b','num',rate.says)]):null]))};
+  const draw=(r,cached)=>{
+    stamp.replaceChildren(cached?el('span','awcached',[ic('clock'),t('cs.awl.cached',{time:awlTime(r.read_at)})]):el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(r.read_at)})]));
+    const rates=((r.data&&r.data.rates)||[]).filter((x)=>x.says);
+    body.replaceChildren(el('div','awov-row',rates.length?rates.map((x)=>el('div','awov-f rate',[el('span','awtl',t('cs.awl.rate_buy',{buy:x.buy_currency,sell:x.sell_currency})),el('b','num',x.says)])):[el('p','sub',t('cs.awl.empty'))]))};
   let done=false;
   setTimeout(()=>{if(done)return;let c=null;try{c=JSON.parse(sessionStorage.getItem(AWL_OV_KEY)||'null')}catch(e){c=null}
-    if(c&&c.b&&c.b.source==='airwallex-sandbox')draw(c.b,c.r,true)},2000);
+    if(c&&c.r&&c.r.source==='airwallex-sandbox')draw(c.r,true)},2000);
   (async()=>{try{
-    const [b,r]=await Promise.all([api('/v1/airwallex-live/balances'),api('/v1/airwallex-live/rates')]);done=true;
-    if(b.source!=='airwallex-sandbox'){stamp.replaceChildren();down();body.replaceChildren(el('p','sub',t('cs.awl.unavailable')+(b.reason?': '+b.reason:'')));return}
-    try{sessionStorage.setItem(AWL_OV_KEY,JSON.stringify({b,r}))}catch(e){}
-    draw(b,r,false);
+    const r=await api('/v1/airwallex-live/rates');done=true;
+    if(r.source!=='airwallex-sandbox'){stamp.replaceChildren();down();body.replaceChildren(el('p','sub',t('cs.awl.unavailable')+(r.reason?': '+r.reason:'')));return}
+    try{sessionStorage.setItem(AWL_OV_KEY,JSON.stringify({r}))}catch(e){}
+    draw(r,false);
   }catch(e){done=true;if(!(e instanceof Expired)){stamp.replaceChildren();down();body.replaceChildren(el('p','sub',t('cs.awl.unavailable')))}}})();
   return card}
 // 21 Nov (the owner: "a bit messy, a lot of text and mostly the same as Overview; it should be clear or gone"): the tab is
@@ -269,9 +256,6 @@ img.awlogo.sm { height: 16px; }
 #view > .awcard.aw-balances { margin-top: 16px; }
 .awline { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
 .awcalm { margin: 4px 0; color: var(--muted); }
-details.awzero { margin-top: 12px; }
-details.awzero summary { cursor: pointer; color: var(--muted); font-size: 13.5px; font-weight: 600; }
-details.awzero .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .card.awov { padding: 18px 20px; margin: 0 0 16px; display: grid; gap: 10px; border-color: color-mix(in srgb, var(--ok) 30%, var(--border)); }
 .awov-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .awov-h .awstamp { margin-left: auto; }

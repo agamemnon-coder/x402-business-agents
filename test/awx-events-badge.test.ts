@@ -34,14 +34,14 @@ const post = (r: Relay, body: string, o: { sig?: string } = {}) => {
 };
 const feed = async (r: Relay) => (await (await r.fetch(new Request(`${BASE}${AWX_EVENTS_PATH}`))).json()) as { events: Record<string, unknown>[]; last_event_at: string | null; receiving: boolean; kept: number };
 
-/** A transfer event as Airwallex sends it, full of fields the feed must never keep. */
+/** A transfer event as Airwallex sends it, about a payout of Purser's own records (only those are listed), full of fields the feed must never keep. */
 const transferEvent = (id = "evt_abc123", over: Record<string, unknown> = {}) => JSON.stringify({
   id, name: "payout.transfer.paid", account_id: "acct_SENSITIVE_ACCOUNT", created_at: "2026-11-14T17:59:30Z", version: "2025-11-11",
-  data: { object: { id: "4a0f4c8e-1d1b-4c7a-9a1e-transfer0001", amount: 1234.56, beneficiary: { bank_details: { account_name: "Jane Private", account_number: "NL91ABNA0417164300", iban: "NL91ABNA0417164300" } }, reason: "Invoice AP-1", ...over } },
+  data: { object: { id: "738a4263-6d6c-4de8-94a3-93da1c175fb4", amount: 1234.56, beneficiary: { bank_details: { account_name: "Jane Private", account_number: "NL91ABNA0417164300", iban: "NL91ABNA0417164300" } }, reason: "Invoice AP-1", ...over } },
 });
 const cardEvent = () => JSON.stringify({
   id: "evt_card_1", name: "issuing.card_transaction_event.failed", created_at: "2026-11-14T17:59:00Z",
-  data: { object: { id: "ct_9", card_id: "card-1", card_number: "4111111111111111", cvv: "123", pan: "4111 1111 1111 1111", cardholder: { name: "Jane Private", email: "jane@example.com" }, merchant: { name: "Shop" } } },
+  data: { object: { id: "01a1b5e8-5933-7000-94c1-0a9d4115f515", card_id: "card-1", card_number: "4111111111111111", cvv: "123", pan: "4111 1111 1111 1111", cardholder: { name: "Jane Private", email: "jane@example.com" }, merchant: { name: "Shop" } } },
 });
 const SENSITIVE = /acct_SENSITIVE|Jane|NL91ABNA|4111|1234\.56|cvv|card_number|pan|email|amount|beneficiary|iban|AP-1|whsec|signature"/i;
 
@@ -54,7 +54,7 @@ describe("the live Airwallex events feed", () => {
     expect((await post(r, transferEvent())).status).toBe(200);
     const f = await feed(r);
     expect(f.events.map((e) => e.event_id)).toEqual(["evt_abc123"]);
-    expect(f.events[0]).toMatchObject({ type: "payout.transfer.paid", topic: "Transfer", object_id: "4a0f4c8e-1d1b-4c7a-9a1e-transfer0001", signature_verified: true, received_at: t0.toISOString(), occurred_at: "2026-11-14T17:59:30.000Z" });
+    expect(f.events[0]).toMatchObject({ type: "payout.transfer.paid", topic: "Transfer", object_id: "738a4263-6d6c-4de8-94a3-93da1c175fb4", signature_verified: true, received_at: t0.toISOString(), occurred_at: "2026-11-14T17:59:30.000Z" });
     expect(f.last_event_at).toBe(t0.toISOString());
   });
 
@@ -73,7 +73,7 @@ describe("the live Airwallex events feed", () => {
     for (const e of f.events) expect(Object.keys(e).sort()).toEqual(["event_id", "object_id", "occurred_at", "received_at", "signature_verified", "topic", "type"]);
     expect(JSON.stringify(f.events)).not.toMatch(SENSITIVE);
     // The card event's object id is the card transaction's id, never a card number.
-    expect(f.events.find((e) => e.event_id === "evt_card_1")).toMatchObject({ object_id: "ct_9", topic: "Agent card" });
+    expect(f.events.find((e) => e.event_id === "evt_card_1")).toMatchObject({ object_id: "01a1b5e8-5933-7000-94c1-0a9d4115f515", topic: "Agent card" });
   });
 
   it("drops odd shapes instead of storing them", () => {

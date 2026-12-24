@@ -13,7 +13,11 @@
 // - No credential here: Purser Cloud holds no Airwallex key. The calls go over the service binding to kit11's
 //   AwxGateway entrypoint (worker/src/awxGateway.ts), which adds the login and checks its own allow-list again. Answers
 //   carry Airwallex's JSON or its code and trace id; every text that leaves is passed through redact() as well.
+// - One shared account: rows of other companies' test payments are left out before anything is selected, filtered or
+//   summed (src/airwallex/ownRecords.ts), one transfer or card outside Purser's records answers 404 without a call, and
+//   no balance is given. Whether rows were left out is said always, never per query: that would answer a search.
 import SPEC from "../../../openapi/airwallex-read.json" with { type: "json" };
+import { isOwnCard, isOwnRecord } from "../../../src/airwallex/ownRecords.js";
 import { GATEWAY_SANDBOX_BASE, type GatewayAnswer, type GatewayRequest } from "../../../src/airwallex/gatewayRules.js";
 
 export { SPEC as AWX_READ_SPEC };
@@ -141,6 +145,19 @@ const pick = (o: unknown, fields: string[]): J => Object.fromEntries(fields.filt
 const itemsOf = (json: unknown): unknown[] | null => (Array.isArray(json) ? json : json && typeof json === "object" && Array.isArray((json as J).items) ? (json as J).items as unknown[] : null);
 const round = (n: number) => Math.round(n * 1e8) / 1e8;
 
+const last4Of = (v: unknown) => (typeof v === "string" ? v.replace(/\s/g, "").slice(-4) : null);
+/** What of the shared account a caller may see, by operation; null: nothing is held back (rates, the account's own details). */
+const OWN_ROW: Record<string, ((r: J) => boolean) | null> = {
+  listGlobalAccounts: null, getCurrentFxRate: null,
+  listFinancialTransactions: (r) => isOwnRecord(r.id, r.source_id),
+  listConversions: (r) => isOwnRecord(r.conversion_id, r.id, r.request_id),
+  listTransfers: (r) => isOwnRecord(r.id, r.request_id),
+  listBeneficiaries: (r) => isOwnRecord(r.id, r.beneficiary_id),
+  listCards: (r) => isOwnCard(r.card_id ?? r.id, last4Of(r.card_number)),
+};
+export const OWN_ROWS_NOTE = "Only rows of Purser's own recorded runs: the sandbox account is shared, and other companies' test payments are never shown or counted.";
+const NO_BALANCE = "The shared account's balance is not given: a change in it would show another company's payment.";
+
 /** Runs a plan: every call checked first (one refused, none is made), then each sent over the port in order. */
 export async function runPlan(port: AwxReadPort | null, plan: Plan): Promise<{ results: J[] }> {
   if (!plan || !Array.isArray(plan.calls) || plan.calls.length === 0) throw new AwxReadRefused("a plan needs calls: [{ method: \"GET\", path }]");
@@ -153,15 +170,21 @@ export async function runPlan(port: AwxReadPort | null, plan: Plan): Promise<{ r
   for (const [i, c] of plan.calls.entries()) {
     const { op, req } = checked[i]!;
     const as = typeof c.as === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(c.as) ? c.as : `${op.operationId}${plan.calls.length > 1 ? `_${i + 1}` : ""}`;
+    // The same answer as for an id that does not exist, and no call: nothing tells the two apart.
+    if (op.path.endsWith("/{id}") && !isOwnRecord(req.path.split("/").pop())) { results.push({ as, operationId: op.operationId, ok: false, status: 404, code: "not_a_purser_record", trace_id: null }); continue; }
     let a: GatewayAnswer;
     try { a = await port.call(req); } catch { a = { ok: false, status: 502, code: "gateway_unreachable", trace_id: null }; }
     if (!a.ok) { results.push({ as, operationId: op.operationId, ok: false, status: a.status, code: a.code, trace_id: a.trace_id, ...(a.refused ? { refused: redact(a.refused) } : {}) }); continue; }
-    const list = itemsOf(a.json);
+    if (op.operationId === "getCurrentBalances") { results.push({ as, operationId: op.operationId, ok: true, count: 0, items: [], note: NO_BALANCE }); continue; }
+    const own = OWN_ROW[op.operationId], all = itemsOf(a.json);
+    // An operation without a rule, or an answer that is no list where one is due, shows nothing.
+    if (!op.path.endsWith("/{id}") && (own === undefined || (own && !all))) { results.push({ as, operationId: op.operationId, ok: false, status: 502, code: "unexpected_answer", trace_id: null }); continue; }
+    const list = own && all ? all.filter((r) => !!r && typeof r === "object" && own(r as J)) : all;
     if (!list) { results.push({ as, operationId: op.operationId, ok: true, data: c.select?.length ? pick(a.json, c.select) : a.json }); continue; }
     let rows = list;
     for (const w of c.where ?? []) rows = rows.filter((r) => get(r, w.field) === w.equals);
-    const out: J = { as, operationId: op.operationId, ok: true, count: rows.length };
-    if (a.json && typeof a.json === "object" && !Array.isArray(a.json) && typeof (a.json as J).has_more === "boolean") out.has_more = (a.json as J).has_more;
+    const out: J = { as, operationId: op.operationId, ok: true, count: rows.length, ...(own ? { note: OWN_ROWS_NOTE } : {}) };
+    if (!own && a.json && typeof a.json === "object" && !Array.isArray(a.json) && typeof (a.json as J).has_more === "boolean") out.has_more = (a.json as J).has_more;
     if (c.aggregate?.sum) {
       // Group keys come from the API's data, so they are kept in a Map, never written as object properties (no
       // "__proto__" or "constructor" key can reach a prototype), and handed back as an array of [group, total] pairs.

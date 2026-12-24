@@ -100,11 +100,9 @@ try {
     // first read found; the ledger, payees, receiving accounts and calls are folded under "More from Airwallex".
     ok((await page.textContent(".awhead .awpill"))?.trim() === "Sandbox · live", `${name}: the header's pill says live once the sandbox answered`);
     ok(JSON.stringify(await page.$$eval("details.awmore .awcard", (cs) => cs.map((c) => (c as HTMLElement).dataset.view))) === JSON.stringify(["financial", "beneficiaries", "accounts", "calls"]) && !(await page.$eval("details.awmore", (d) => (d as HTMLDetailsElement).open)), `${name}: the technical views are folded under "More from Airwallex"`);
-    // Balances: the four with money first, the 42 at 0 folded into one line.
-    ok(JSON.stringify(await page.$$eval(".aw-balances .awtile .awtl", (n) => n.map((x) => x.textContent))) === JSON.stringify(["EUR", "USD", "GBP", "CNY"]), `${name}: balances with money only, the books' currencies first`);
-    ok((await page.textContent(".aw-balances details.awzero summary"))?.trim() === "42 other currencies at 0.00", `${name}: the zeros folded into one line`);
-    await page.waitForTimeout(1300); // the count-up ends on Airwallex's own figure
-    ok((await page.textContent(".aw-balances .awtile b"))?.includes("9,970,627.00") === true, `${name}: the count-up ends on the real figure (${await page.textContent(".aw-balances .awtile b")})`);
+    // Balances: no amount of the shared account, only why and the currencies it can hold.
+    const bal = await page.textContent(".aw-balances") ?? "";
+    ok(!/9,970,627|10,000,000|9,994,630|10,001,085/.test(await page.content()) && (await page.locator(".aw-balances .awtile").count()) === 0 && /EUR/.test(bal), `${name}: no balance of the shared account (${bal.trim().slice(0, 160)})`);
     // Rates: in the pair's own terms, buy side named.
     const rates = await page.$$eval(".aw-rates .awtile", (n) => n.map((x) => [x.querySelector(".awtl")!.textContent, x.querySelector("b")!.textContent]));
     ok(JSON.stringify(rates) === JSON.stringify([["Sell USD, buy EUR", "1 EUR = 1.116374 USD"], ["Sell GBP, buy EUR", "1 EUR = 0.844602 GBP"], ["Sell EUR, buy USD", "1 EUR = 1.08768 USD"]]), `${name}: the rates read the right way round (${JSON.stringify(rates)})`);
@@ -140,7 +138,7 @@ try {
     await page.waitForSelector(".awov .awlive", { timeout: 15_000 });
     await page.waitForTimeout(1300);
     const ov = await page.$eval(".awov", (c) => c.textContent ?? "");
-    ok(/test money/.test(ov) && /simulated month/.test(ov) && /EUR|€/.test(ov) && /1 EUR = 1\.116374 USD/.test(ov), `${name}: the Overview card shows live balances and a rate, labelled apart from the demo month`);
+    ok(/test money/.test(ov) && /simulated month/.test(ov) && !/9,970,627/.test(ov) && /1 EUR = 1\.116374 USD/.test(ov), `${name}: the Overview card shows a live rate and no balance, labelled apart from the demo month`);
     ok(await page.$eval(".awov a.awov-go", (a) => a.getAttribute("href")) === "#/airwallex", `${name}: the Overview card opens the Airwallex tab`);
     ok((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 0, `${name}: the Overview is no wider than the screen`);
     if (shots) await (await page.$(".awov"))!.screenshot({ path: join(shots, `console-overview-airwallex-standin-${name}.png`) });

@@ -75,6 +75,9 @@ const PAYEE: readonly { name: string; match: string | null; label: string | null
 type Row = Record<string, unknown>;
 const list = (d: Record<string, unknown>, k: string): Row[] => (Array.isArray(d[k]) ? (d[k] as unknown[]).filter((x): x is Row => !!x && typeof x === "object") : []);
 
+/** A count from the gateway (rows of the shared account left out), or 0. */
+const countOf = (v: unknown): number => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : 0);
+
 /** Transfers with the approval hash checked against the recorded run, where the run holds that transfer. */
 export function annotateTransfers(data: Record<string, unknown>): Record<string, unknown> {
   const transfers = list(data, "transfers").map((t) => {
@@ -88,7 +91,7 @@ export function annotateTransfers(data: Record<string, unknown>): Record<string,
     const sha = typeof t.approval_sha256 === "string" ? t.approval_sha256 : null;
     return rec ? { id: t.id, status: t.status ?? null, amount: t.amount ?? null, currency: t.currency ?? null, invoice: rec.invoice, airwallex_sha256: sha, signed_sha256: rec.sha, matches: sha === rec.sha } : null;
   }).filter((x) => x !== null);
-  return { transfers, with_approval_hash: transfers.filter((t) => t.approval_sha256).length, readback, record: RUN_RECORD };
+  return { transfers, not_shown: countOf(data.not_shown), with_approval_hash: transfers.filter((t) => t.approval_sha256).length, readback, record: RUN_RECORD };
 }
 
 /** Beneficiaries with the recorded payee check whose name matches (recorded on 12 Nov, not live). */
@@ -104,7 +107,7 @@ export function annotateBeneficiaries(data: Record<string, unknown>): Record<str
     b = { ...b, name: publicPayeeName(typeof b.name === "string" ? b.name : null, typeof b.entity_type === "string" ? b.entity_type : null), nickname: publicNickname(typeof b.nickname === "string" ? b.nickname : null, person) };
     return { ...b, payee_check: last ? { match: last.match, label: last.label, at: last.at, source: "recorded" } : null };
   });
-  return { beneficiaries, payee_check_record: `${REPO}docs/runs/2026-11-12-airwallex-payee-check.json` };
+  return { beneficiaries, not_shown: countOf(data.not_shown), payee_check_record: `${REPO}docs/runs/2026-11-12-airwallex-payee-check.json` };
 }
 
 /**
@@ -130,6 +133,7 @@ export function annotateRates(data: Record<string, unknown>): Record<string, unk
 export function annotateIssuing(data: Record<string, unknown>): Record<string, unknown> {
   const agentOf = (nick: unknown) => { const m = /^([a-z][a-z -]{1,30}?) agent\b/i.exec(String(nick ?? "")); return m ? m[1]!.toLowerCase() : null; };
   return { cards: list(data, "cards").map((c) => ({ ...c, agent: agentOf(c.nickname) })), transactions: list(data, "transactions"),
+    cards_not_shown: countOf(data.cards_not_shown), transactions_not_shown: countOf(data.transactions_not_shown),
     cards_read: data.cards_read ?? null, cards_cut: data.cards_cut === true, transactions_read: data.transactions_read ?? null, transactions_cut: data.transactions_cut === true };
 }
 
@@ -155,7 +159,7 @@ export function reconcileView(fin: AwxLiveAnswer, now: Date): AwxLiveAnswer {
     computed: true, ledger: RUN_RECORD, window: fin.data.run_window ?? null, airwallex_rows: rows.length,
     checked: r.checked, matched: r.agree, differences: r.differences.length,
     movements: r.movements.map((m) => ({ source_id: m.sourceId, kind: m.kind, label: m.label, matched: m.agrees, reason: m.how, ledger: m.ledger, airwallex: m.airwallex, rows: m.rows })),
-    unknown_at_airwallex: r.unknownAtAirwallex, out_of_scope: r.outOfScope,
+    unknown_at_airwallex: r.unknownAtAirwallex, unknown_not_shown: countOf(fin.data.run_unknown), other_not_shown: countOf(fin.data.run_other), out_of_scope: r.outOfScope,
   } };
 }
 
@@ -177,7 +181,7 @@ export async function awxLiveView(gw: AwxReadBinding | undefined, view: AwxLiveV
 
 export interface AwxEventOut { event_id: string; type: string; topic: string; object_id: string | null; occurred_at: string | null; received_at: string; signature_verified: true }
 export type AwxEventsView =
-  | { view: "events"; source: "airwallex-webhooks"; read_at: string; receiving: boolean; kept: number; last_event_at: string | null; events: AwxEventOut[] }
+  | { view: "events"; source: "airwallex-webhooks"; read_at: string; receiving: boolean; kept: number; last_event_at: string | null; events: AwxEventOut[]; not_shown: number }
   | { view: "events"; source: "unavailable"; code: string; reason: string; checked_at: string };
 
 const EV_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -205,7 +209,7 @@ export async function awxEventsView(gw: AwxReadBinding | undefined, now: Date): 
     const raw = await Promise.race([gw.events(), new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("timeout")), AWX_GATEWAY_TIMEOUT_MS); })]) as Record<string, unknown> | null;
     if (!raw || raw.source !== "airwallex-webhooks" || !Array.isArray(raw.events)) return down("bad_answer", "the site gave no usable list of Airwallex events");
     const events = raw.events.map(checkEventRow).filter((e): e is AwxEventOut => !!e).slice(0, 50);
-    return { view: "events", source: "airwallex-webhooks", read_at: isoOr(raw.read_at) ?? now.toISOString(), receiving: raw.receiving === true, kept: 50, last_event_at: events[0]?.received_at ?? null, events };
+    return { view: "events", source: "airwallex-webhooks", read_at: isoOr(raw.read_at) ?? now.toISOString(), receiving: raw.receiving === true, kept: 50, last_event_at: events[0]?.received_at ?? null, events, not_shown: countOf(raw.not_shown) };
   } catch {
     return down("no_answer", "the site did not answer in time");
   } finally { if (timer) clearTimeout(timer); }
