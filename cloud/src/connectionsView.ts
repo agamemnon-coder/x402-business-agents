@@ -26,10 +26,11 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
 // The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
 // listed goes under developers.
-const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
+const CX_GROUPS=[['in',['inbox','bills-dropbox','bills-google-drive','bills-microsoft','bills-mailbox']],
+  ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
   ['bank',['airwallex','bank-statements','iso20022']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
-const CX_MORE=[['msg',['inbox','slack-teams','alerts','calendar-link','sheet-link']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
+const CX_MORE=[['msg',['slack-teams','alerts','calendar-link','sheet-link']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','power-automate','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 // A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first).
 const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};
@@ -43,7 +44,7 @@ const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp
   alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
 const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
-const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download','bank-statements':'landmark','calendar-link':'calendar-days','sheet-link':'file-text','power-automate':'zap'};
+const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download','bank-statements':'landmark','calendar-link':'calendar-range','bills-dropbox':'inbox','bills-google-drive':'inbox','bills-microsoft':'inbox','bills-mailbox':'mail','sheet-link':'file-text','power-automate':'zap'};
 // "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
 // (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the
 // accounts it connected by OAuth). The cloud's mail domain is the platform's, not the

@@ -2372,6 +2372,7 @@ async function connectionsView(q,one){const onPage=running();
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
     rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
     webhook:()=>may?to('webhook'):null,'calendar-link':()=>may?to('feeds'):null,'sheet-link':()=>may?to('feeds'):null,
+    'bills-dropbox':()=>may?to('sources'):null,'bills-google-drive':()=>may?to('sources'):null,'bills-microsoft':()=>may?to('sources'):null,'bills-mailbox':()=>may?to('sources'):null,
     'xero-csv':()=>csv('xero','bills',t('cs.cx.csv')),'quickbooks-csv':()=>csv('quickbooks','bills',t('cs.cx.csv')),'exact-csv':()=>csv('exact','bills',t('cs.cx.csv')),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,quickbooks:()=>offers('quickbooks')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,
     moneybird:()=>owner?to(offers('moneybird')?'connect':'integrations',t('cs.cx.see_status')):null,

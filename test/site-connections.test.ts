@@ -88,7 +88,7 @@ describe("/connections", () => {
     for (const r of every) { const n = r.line.split(/\s+/).length; expect({ id: r.id, n, ok: n >= 4 && n <= 16 }).toMatchObject({ id: r.id, ok: true }); expect(r.line).toMatch(/^[A-Z][^]*\.$/); }
     const seen = inSight(main);
     expect(seen).not.toMatch(/OAuth|PKCE|\bnpm\b|runner|connector|x-purser|HMAC|webhook URL|\bGET\b|\bPOST|\bJSON\b|\bCSV\b|[A-Z]{2,}_[A-Z]|\.(json|md|ts)\b|\/mcp|sandbox entity|pacs|registry/);
-    expect(inSight(main.replace(/<span class="cx-sr">[^<]*<\/span>/g, "")).split(" ").length).toBeLessThanOrEqual(700); // 693: 21 rows of a name, a sentence, a status and "How to connect"
+    expect(inSight(main.replace(/<span class="cx-sr">[^<]*<\/span>/g, "")).split(" ").length).toBeLessThanOrEqual(780); // 743 on 24 Dec: 22 rows, and the closed folds, of a name, a sentence, a status and "How to connect"
   });
   it("puts a small firm's own things first, and folds what was never tried and what is for developers", () => {
     expect([...main.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1])).toEqual(["Your books", "Your own bank", "Payments", "Your own AI", "Mail and chat", "Developers"]);

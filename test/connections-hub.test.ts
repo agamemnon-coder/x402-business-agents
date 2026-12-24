@@ -275,7 +275,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   it("orders the page: Connected, Your books, Your bank, Your AI (MCP, Claude, ChatGPT; the rest folded, said untried), More folded", () => {
     const card = render("en", { action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
     expect(find(card, (n) => n.tag === "h2").map(text)).toEqual(["Connected", "Add a connection"]);
-    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Your books", "Your bank", "Your AI"]);
+    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Bills in", "Your books", "Your bank", "Your AI"]);
     expect(find(card, (n) => n.tag === "h4").map(text)).toEqual(["Chat, e-mail and alerts", "Developers", "Sign-in", "Payment rails"]);
     const ai = find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your AI")!;
     const firstList = find(ai, (n) => n.tag === "ul")[0]!;

@@ -96,6 +96,7 @@ These packages are being changed by other sessions; the rows are as the code sta
 | Alerts (e-mail, Slack, Teams, ntfy) | Tells when a payment was approved; when one waits, only after a runner's push | Cloud | Stand-in | A key for the e-mail service; the gap above | "The next payment that waits is announced there"; an example with a Teams address that no longer works | Yes |
 | WhatsApp alerts | The API takes a number; the console's form does not offer it | Cloud | Stand-in | Twilio's keys and a place in the form | The hub and the owner's guide listed it as a choice | Yes |
 | Invoices by e-mail | Files the PDFs sent to the company's own address | Cloud | Stand-in. The mail domain is routed since 18 December ([cloud.md](../cloud.md)); no forwarded invoice on record | The company's address rule and its recorded agreement | "No mail domain is routed yet": too small | Yes |
+| Bills from Dropbox, Google Drive, OneDrive, SharePoint, Gmail and Outlook ([bills-from-folders.md](bills-from-folders.md)) | Reads new bills from one chosen folder or label, each once; mail always waits for a person | Cloud, off until set up | Stand-in | Purser's app at each vendor; for Google also a yearly security assessment | New on 24 December 2026: built, not tested live | New |
 | Google Workspace and Microsoft 365 | Fetches invoices from Gmail, Drive, Outlook and OneDrive; writes a list to Sheets | Runner | Stand-in | The company's own app at Google or Microsoft | Built, not tested live | Right |
 | Calendar link, and Google Sheets and Excel ([feeds.md](feeds.md)) | Shows due bills or the invoice list, to read only, without account numbers | Cloud | Tested in-process | One try in each app | New on 24 December 2026: built, not tested live | New |
 | Sign in with Google, Microsoft, GitHub, Apple | Signs a person in to read. Approving still takes the passkey | Cloud | Stand-in | Purser's app at each | Built, not tested live | Right |
@@ -105,8 +106,6 @@ These packages are being changed by other sessions; the rows are as the code sta
 **Not on this page yet.** Add a row to the table it belongs to when the code is merged, with the label "built, not
 tested live" until a dated run is linked. Then remove its line here.
 
-<!-- NEW ROWS: folders and mail -->
-- Folders and mail.
 <!-- NEW ROWS: chat -->
 - Google Chat, Discord and Telegram.
 

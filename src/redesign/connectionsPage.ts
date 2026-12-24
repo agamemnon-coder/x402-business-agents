@@ -27,11 +27,11 @@ export const CONNECT_GROUPS: readonly { id: string; title: string; line: string;
   { id: "bank", title: "Your own bank", line: "You keep your bank. No bank has taken a file from Purser yet.", ids: ["bank-file", "bank-statements"] },
   { id: "money", title: "Payments", line: "Each payment stays inside the limits you set.", ids: ["airwallex", "visa-airi", "alta", "agent-api"] },
   { id: "ai", title: "Your own AI", line: "Ask the assistant you already use. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp", "ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"] },
-  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in", "calendar-link", "sheet-link"] },
+  { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in", "calendar-link", "sheet-link", "bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox"] },
   { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n", "power-automate"] },
 ];
 /** What stands in a group's closed fold: apps never tried, and everything for developers. */
-const FOLDED: Readonly<Record<string, readonly string[]>> = { chat: ["calendar-link", "sheet-link"], ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "power-automate", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
+const FOLDED: Readonly<Record<string, readonly string[]>> = { chat: ["bills-dropbox", "bills-google-drive", "bills-microsoft", "bills-mailbox", "calendar-link", "sheet-link"], ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "power-automate", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
 
 /** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
 const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
@@ -70,6 +70,10 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   "calendar-link": { name: "Calendar", line: "Your own calendar shows which bills are due." },
   "sheet-link": { name: "Google Sheets and Excel", line: "Your invoice list in a spreadsheet, to read only." },
   "power-automate": { name: "Power Automate", line: "Your flows read invoices and propose payments." },
+  "bills-dropbox": { name: "Dropbox", line: "Put a bill in one folder, and Purser reads it." },
+  "bills-google-drive": { name: "Google Drive", line: "Purser reads new bills from the folder you choose." },
+  "bills-microsoft": { name: "OneDrive and SharePoint", line: "Purser reads new bills from the folder you choose." },
+  "bills-mailbox": { name: "Gmail and Outlook", line: "Purser reads new bills from one mail folder or label." },
   export: { name: "Full export", line: "Everything Purser holds for your company, for the owner to download." },
   iso20022: { name: "ISO 20022", line: "A paid invoice as a standard bank message." },
   sdks: { name: "SDKs", line: "Ready-made code for TypeScript and Python." },

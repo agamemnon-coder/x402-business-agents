@@ -223,6 +223,10 @@ const EXTRA: Record<string, Omit<Extra, "record"> & { record?: string }> = {
   "Calendar": { id: "calendar-link", company: [], needs: "You make a calendar link in Purser, with your passkey. In your calendar, choose to add one from a web address and paste the link." },
   "Google Sheets and Excel": { id: "sheet-link", company: [], needs: "You make a spreadsheet link in Purser, with your passkey. Then you paste it into an empty cell. For Excel, see the guide." },
   "Power Automate": { id: "power-automate", company: ["api_keys"], needs: "You import Purser's file as a custom connector. Then you fill in your Purser address. Then you type your key as the guide shows." },
+  "Bills from Dropbox": { id: "bills-dropbox", company: [], needs: "Purser must first register its app with Dropbox. Then you sign in to Dropbox. After that, put your bills in Purser's folder." },
+  "Bills from Google Drive": { id: "bills-google-drive", company: [], needs: "Purser must first register its app with Google. Then you sign in to Google. After that, you choose the folder." },
+  "Bills from OneDrive and SharePoint": { id: "bills-microsoft", company: [], needs: "Purser must first register its app with Microsoft. Then you sign in to Microsoft. After that, you choose the folder." },
+  "Bills from Gmail and Outlook": { id: "bills-mailbox", company: [], needs: "Purser must first register its app with Google or Microsoft. Then you sign in and choose the folder or label." },
   "Full export": { id: "export", company: [], needs: "You download it as an owner, under Settings, Your data." },
 };
 const withExtra = <T extends { name: string }>(c: T): T & Extra => {
@@ -290,6 +294,10 @@ export function connectionsCatalogue(origin: string): ConnectionsCatalogue {
       { name: "Calendar", kind: "built, not tested live", direction: "read", group: "more", where: `${origin}/v1/feeds`, what: "Your own calendar shows which bills are due, without account numbers.", doc: doc("docs/integrations/feeds.md") },
       { name: "Google Sheets and Excel", kind: "built, not tested live", direction: "export", group: "more", where: `${origin}/v1/feeds`, what: "Your invoice list in a spreadsheet, to read only. Whoever opens the sheet sees the link.", doc: doc("docs/integrations/feeds.md") },
       { name: "Power Automate", kind: "built, not tested live", direction: "read", group: "no-code", where: "openapi/purser.connector.swagger.json", what: "Lets your Power Automate flows read invoices and propose payments. A flow can never approve.", doc: doc("docs/integrations/no-code.md") },
+      { name: "Bills from Dropbox", kind: "built, not tested live", direction: "read", group: "more", where: `${origin}/v1/sources`, what: "Takes in the new bills from one Dropbox folder. Purser only reads, and cannot see your other files.", doc: doc("docs/integrations/bills-from-folders.md") },
+      { name: "Bills from Google Drive", kind: "built, not tested live", direction: "read", group: "more", where: `${origin}/v1/sources`, what: "Takes in the new bills from one Drive folder. Google's permission covers more, but Purser reads that folder only.", doc: doc("docs/integrations/bills-from-folders.md") },
+      { name: "Bills from OneDrive and SharePoint", kind: "built, not tested live", direction: "read", group: "more", where: `${origin}/v1/sources`, what: "Takes in the new bills from one folder. Purser only reads. For SharePoint, your administrator gives access to the site.", doc: doc("docs/integrations/bills-from-folders.md") },
+      { name: "Bills from Gmail and Outlook", kind: "built, not tested live", direction: "read", group: "more", where: `${origin}/v1/sources`, what: "Takes in new bills from one mail folder or label. A person checks each one first. Forwarding is simpler.", doc: doc("docs/integrations/bills-from-folders.md") },
       { name: "Full export", kind: "live", direction: "export", group: "more", where: `${origin}/v1/export`, what: "Everything Purser holds for your company, as files.", doc: doc("docs/connections.md") },
     ] satisfies Omit<Connection, keyof Extra>[]).map(withExtra),
     money_rule: "Money moves only on these, and only within the limits the CFO signed or after the CFO's Face ID on the exact terms. Test money only: sandboxes and a testnet.",
