@@ -280,7 +280,9 @@ describe("the sealer", () => {
     const place = { table: "pilot_extra", column: "phone", ref: "PR-AAAAAAAAA1" } as const;
     const v = (await s.sealText(PHONE, place))!;
     expect(await s.openText(v, place)).toBe(PHONE);
-    const bad = v.slice(0, -2) + (v.endsWith("A") ? "B" : "A") + v.slice(-1);
+    // The changed character is never the one that was there (the last one is left alone: some of its bits may be padding).
+    const bad = v.slice(0, -2) + (v.at(-2) === "A" ? "B" : "A") + v.slice(-1);
+    expect(bad).not.toBe(v);
     await expect(s.openText(bad, place)).rejects.toThrow(SealRefused);
     await expect(s.openText(v, { ...place, ref: "PR-AAAAAAAAA2" })).rejects.toThrow(SealRefused);
     expect(await s.sealText(PHONE, place)).not.toBe(v);
