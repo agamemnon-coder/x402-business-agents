@@ -2,7 +2,7 @@
 
 For the company and for Purser, in order. Test money only.
 
-`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 2 to 10 are done or open,
+`GET /v1/pilot/progress` shows where a company stands, from its own records (11 Dec). Steps 2 to 11 are done or open,
 and an open step names the records it lacks. Step 1 is marked outside: no record in Purser Cloud can show it,
 so it is ticked off by hand. The answer gives kinds and counts only, never who. Each step also has an id and the
 console page where it is done (`href`), and `next` is the first open step the company can do itself (16 Dec; the agreement is Purser's to record): the console's Onboarding progress
