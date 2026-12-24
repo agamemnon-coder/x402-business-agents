@@ -253,7 +253,7 @@ describe("the card, the code and the integrator's guide say the same", () => {
   it("names the supplier's skills on the card with their own scheme, and every A2A skill and error in docs/integrations/a2a.md", () => {
     const card = agentCard("https://cloud.test") as { additionalInterfaces: { url: string }[]; supportsAuthenticatedExtendedCard: boolean; securitySchemes: Record<string, unknown> };
     const supplierSkills = AGENT_SKILLS.filter((s) => JSON.stringify(s.security ?? []).includes("supplierAgentKey"));
-    expect(supplierSkills.map((s) => s["x-purser"].a2a)).toEqual([...COUNTERPARTY_SKILLS]);
+    expect(supplierSkills.map((s) => s.id)).toEqual([...COUNTERPARTY_SKILLS]);
     for (const s of supplierSkills) expect(s["x-purser"].operations).toEqual(["counterpartyAgentMessage"]);
     expect(card.additionalInterfaces.map((i) => i.url)).toEqual(["https://cloud.test/v1/agents/a2a", "https://cloud.test/v1/a2a"]);
     expect(card.supportsAuthenticatedExtendedCard).toBe(true);

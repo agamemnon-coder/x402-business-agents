@@ -7,8 +7,9 @@ sandbox or pilot company, with test IBANs.
 
 The code: [`cloud/src/a2aCounterparty.ts`](../../cloud/src/a2aCounterparty.ts) (a supplier's agent),
 [`cloud/src/agentPassRoutes.ts`](../../cloud/src/agentPassRoutes.ts) (the public skills),
+[`cloud/src/a2aSkills.ts`](../../cloud/src/a2aSkills.ts) (the one list of skills: names, words, schemas, examples),
 [`cloud/src/discovery.ts`](../../cloud/src/discovery.ts) (the card). The tests: `test/a2a-counterparty.test.ts`,
-`test/a2a-agent-card.test.ts`, `test/cloud-agent-pass-routes.test.ts`. Agent passports in depth:
+`test/a2a-skills.test.ts`, `test/a2a-agent-card.test.ts`, `test/cloud-agent-pass-routes.test.ts`. Agent passports in depth:
 [agent-passports.md](agent-passports.md).
 
 ## What A2A never does
@@ -26,11 +27,37 @@ changed cent and the approval no longer matches. Every answer to a supplier's ag
 | `POST /v1/a2a` | a supplier's agent, with its supplier agent key | `invoice_submit`, `invoice_status`, `invoice_correct`, and every public skill above |
 
 The agent card is at `/.well-known/agent-card.json` (and `/.well-known/agent.json`). Its `url` is the public endpoint and
-speaks A2A (`preferredTransport` `JSONRPC`); its `additionalInterfaces` names both endpoints (transport `JSONRPC`); the MCP
-server is named under `x-purser`, because it does not speak A2A; the skills `invoice-submit`, `invoice-status` and `invoice-correct` name the `supplierAgentKey`
-scheme in their own `security`; `supportsAuthenticatedExtendedCard` is true: `agent/getAuthenticatedExtendedCard` at
-`POST /v1/a2a` answers the card with that address as its `url`, and whom the key speaks for (`x-purser-counterparty`: the
-company, the supplier, the key's end). Both cards are signed when the deployment has its card key, and say so when not. `test/a2a-counterparty.test.ts` holds this page, the card and the code to the same skills.
+speaks A2A (`preferredTransport` `JSONRPC`); its `additionalInterfaces` names both endpoints. A card lists only the skills
+its own `url` answers, under the exact names above, and says what that `url` asks for: nothing at the public one,
+`supplierAgentKey` at `POST /v1/a2a`. What Purser also does, and not there, is under `x-purser.elsewhere` with the address
+that answers it: the MCP server and the REST API for a company's own agents, and on the public card a supplier's skills.
+`supportsAuthenticatedExtendedCard` is true: `agent/getAuthenticatedExtendedCard` at `POST /v1/a2a` answers the card of that
+address, with every skill of the table's second row and whom the key speaks for (`x-purser-counterparty`: the company, the
+supplier, the key's end). Both cards are signed when the deployment has its card key, and say so when not.
+
+### Call a skill from the card alone
+
+`x-purser.a2a.skills` on each card has, for every skill, `schema` (JSON Schema 2020-12 of the data part) and `example` (one
+that fits it). Both come from the schema the endpoint itself reads with (`cloud/src/a2aSkills.ts`), and the card's signature
+covers them. Take the example, put your own facts in, and send it as the one data part of `message/send`. On a supplier's own
+card the example already has that supplier's name; its IBAN is a published test number.
+
+- **A wrong argument** is `-32602` with what to put right, never with the value you sent:
+
+  ```json
+  { "code": -32602, "message": "invoice.lines[0].unit_price: write it as text with two decimals, for example 240.00. Nothing was filed.",
+    "data": { "code": "invalid_invoice", "skill": "invoice_submit",
+      "fields": [{ "path": "invoice.lines[0].unit_price", "problem": "write it as text with two decimals, for example 240.00" }],
+      "schema": { } } }
+  ```
+
+- **Words alone** (no data part) are answered with a message whose data says `"state": "input-required"`, with an example to
+  send. Your words are not followed and not given to a model.
+- **A skill the address does not have** is `unknown_skill`, with the ones it has. No skill approves, signs or pays. A person
+  at the company does that.
+- The names with dashes that cards carried until 24 December 2026 (`invoice-submit`) are still taken.
+
+`test/a2a-skills.test.ts` calls every skill of both cards with its own example at its own address.
 
 ## A supplier's agent
 
@@ -156,8 +183,12 @@ whatever the reason (the reason stays with the company):
 ```json
 { "jsonrpc": "2.0", "id": 2, "method": "tasks/get", "params": { "id": "tsk_…" } }
 { "jsonrpc": "2.0", "id": 3, "method": "message/send", "params": { "message": { "role": "user", "messageId": "q-1",
-  "parts": [{ "kind": "data", "data": { "skill": "invoice_status", "task_id": "tsk_…" } }] } } }
+  "parts": [{ "kind": "data", "data": { "skill": "invoice_status", "invoice_no": "INV-2026-0042" } }] } } }
 ```
+
+`invoice_status` takes your own `invoice_no` or a `task_id`, one of the two. When several of your tasks have that number (an
+invoice and its correction), the answer is a message that lists each, newest first, with its `task_id` and state. A number
+of another supplier's, or one nobody sent, is `-32001` task not found: the same answer.
 
 Asked twice, the same state gives the same answer: `status.timestamp` is when the state began (when it was paid, for a
 paid invoice), and the message keeps its `messageId`.
@@ -182,7 +213,10 @@ or an invoice id is `-32001` task not found, never "forbidden". A new key for th
   Poll `tasks/get`.
 - Any public skill (below) in a data part: answered as the public endpoint answers it.
 - Another method: `-32601`; a part that does not read, an unknown skill or field: `-32602`, with `error.data.code`
-  (`invalid_invoice`, `another_supplier`, `message_replayed`, `sandbox_real_iban`, `sandbox_only`, `unknown_skill`).
+  (`invalid_invoice`, `invalid_arguments`, `another_supplier`, `message_replayed`, `sandbox_real_iban`, `sandbox_only`,
+  `unknown_skill`); the first two and `sandbox_real_iban` name each field in `data.fields`.
+- At the public endpoint a supplier's skill, and `agent/getAuthenticatedExtendedCard`, answer `supplier_key_needed` with the
+  address to use in `data.url`.
 - A body that is not JSON: `-32700`; a wrong JSON-RPC envelope: `-32600`. Both come with HTTP 200 and your `id` when it
   can be read. A body over 40,000 bytes is refused before it is read (HTTP 400).
 - At most 30 requests a minute per key: `-32000` with `error.data` `{ "code": "rate_limited", "retry_after_seconds" }` and

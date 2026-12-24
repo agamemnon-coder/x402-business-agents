@@ -22,7 +22,8 @@
 // layer (invariant 4); the public routes resolve the company by its address first. Every body is parsed with zod first
 // (invariant 6). No secret is stored or answered: public keys and signatures only (invariant 7).
 import { A2A_ERRORS, NO_TASK_WORDS, readRpc, rpcError } from "./a2aEnvelope.js";
-import { SimulateQuery, simulatePayment } from "../../src/lib/policySimulator.js";
+import { ACTION, A2A_SKILLS, CENTS, CHAIN, CHARGE, COUNTERPARTY_SKILLS, HEX64, namedSkill, onlyWords, readSkill, sendData, SLUG } from "./a2aSkills.js";
+import { simulatePayment } from "../../src/lib/policySimulator.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { verifyAssertion } from "../../worker/src/webauthn.js";
@@ -82,12 +83,6 @@ export interface AgentPassRoute<C extends AgentPassCtx> { method: "GET" | "POST"
 
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+$/);
 const KEY = z.object({ scheme: z.literal(COMPOSITE_SCHEME), key_id: z.string().regex(/^[0-9a-f]{16}$/), ed25519: B64U.max(100), ml_dsa_65: B64U.max(4000) }).strict();
-const CENTS = z.number().int().min(1).max(100_000_000_000);
-/**
- * A company's address: its slug, or a visitor's test company of the hands-on demo, whose address is its id (t_try_ and
- * 16 hex, cloud/src/try/start.ts), so another agent can ask about the demo's agent as about any other (12 Dec 2026).
- */
-const SLUG = z.string().regex(/^(?:[a-z0-9][a-z0-9-]{1,62}|t_try_[0-9a-f]{16})$/);
 /**
  * The public routes' ?company=, read as a company's address: missing or malformed is the caller's mistake, 400
  * (21 Dec 2026: bots asking GET /v1/agents/trust with no query made a ZodError and a 500 internal_error in the logs).
@@ -97,7 +92,6 @@ const companyParam = (u: URL): string => {
   if (!r.success) throw new AgentPassRefused(400, "company", "?company= must be a company's address (its slug)");
   return r.data;
 };
-const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const DraftBody = z.object({
   agent_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
@@ -124,20 +118,20 @@ export const SpendCheckBody = z.object({
   request: z.unknown(),
   signature: z.unknown(),
   /** What the receiver is about to charge: the request must be exactly this. */
-  charge: z.object({ payee: z.string().min(1).max(200), amount_cents: CENTS, currency: z.string().regex(/^[A-Z]{3}$/), checkout_session_id: z.string().min(1).max(200).optional() }).strict(),
+  charge: CHARGE,
   /** A sub-agent's spend (20 Dec 2026): the sub-passports from the CFO's passport (passport_sha256) down to the agent that signed. */
-  chain: z.array(z.unknown()).min(1).max(8).optional(),
+  chain: CHAIN.optional(),
 }).strict();
 /** A sub-agent's chain to register under one of the company's passports (src/agentpass/delegation.ts). */
-export const DelegationsBody = z.object({ company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8) }).strict();
+export const DelegationsBody = z.object({ company: SLUG, passport_sha256: HEX64, chain: CHAIN }).strict();
 /** Whether an agent holds a non-money action scope, from its own signed request (src/agentpass/delegation.ts checkAction). */
 export const PermissionCheckBody = z.object({
-  company: SLUG, passport_sha256: HEX64, chain: z.array(z.unknown()).min(1).max(8).optional(), request: z.unknown(), signature: z.unknown(),
+  company: SLUG, passport_sha256: HEX64, chain: CHAIN.optional(), request: z.unknown(), signature: z.unknown(),
   /** What the receiver is about to let the agent do: the request must be exactly this. */
-  action: z.object({ scope: z.string().min(1).max(92), resource: z.string().min(1).max(200).optional() }).strict(),
+  action: ACTION,
 }).strict();
 /** The verifier page's question: a passport or its credential, the company (a credential names it), and a chain. Nothing is kept. */
-export const VerifyBody = z.object({ company: SLUG.optional(), document: z.unknown(), chain: z.array(z.unknown()).min(1).max(8).optional() }).strict();
+export const VerifyBody = z.object({ company: SLUG.optional(), document: z.unknown(), chain: CHAIN.optional() }).strict();
 
 /** An A2A JSON-RPC 2.0 request (protocol 0.3): message/send with one data part naming a skill and its arguments. */
 export const A2aBody = z.object({
@@ -146,25 +140,8 @@ export const A2aBody = z.object({
   method: z.string().max(100),
   params: z.object({ message: z.object({ role: z.literal("user"), messageId: z.string().max(200), kind: z.literal("message").optional(), parts: z.array(z.object({ kind: z.string().max(20), data: z.unknown().optional(), text: z.string().max(2000).optional() }).passthrough()).min(1).max(4) }).passthrough().optional(), id: z.string().max(200).optional() }).passthrough().optional(),
 }).strict();
-/** The skills A2A messaging answers: the same as the routes, each by name. */
-const A2aSkill = z.discriminatedUnion("skill", [
-  // 20 Dec 2026: a sub-agent's spend carries its chain, as POST /v1/agents/spend-check does.
-  z.object({ skill: z.literal("agent_spend_check"), company: SLUG, passport_sha256: HEX64, request: z.unknown(), signature: z.unknown(), charge: SpendCheckBody.shape.charge, chain: SpendCheckBody.shape.chain }).strict(),
-  z.object({ skill: z.literal("agent_kya"), company: SLUG, passport_sha256: HEX64 }).strict(),
-  z.object({ skill: z.literal("agent_trust"), company: SLUG }).strict(),
-  z.object({ skill: z.literal("agent_receipt"), company: SLUG, passport_sha256: HEX64, request_sha256: HEX64 }).strict(),
-  z.object({ skill: z.literal("agent_ap2_mandate"), company: SLUG, passport_sha256: HEX64 }).strict(),
-  // 13 Dec 2026: the dry run (src/lib/policySimulator.ts): Purser Cloud's default rules on the facts given; reads no
-  // company's data and pays nothing.
-  SimulateQuery.extend({ skill: z.literal("payment_simulate") }).strict(),
-  // 20 Dec 2026, the delegation routes as skills (each the same function as its route; none approves a payment): whether
-  // an agent holds a non-money scope, the verifier's check of a passport or its credential, the company's status list.
-  z.object({ skill: z.literal("agent_permission_check"), company: SLUG, passport_sha256: HEX64, chain: PermissionCheckBody.shape.chain, request: z.unknown(), signature: z.unknown(), action: PermissionCheckBody.shape.action }).strict(),
-  z.object({ skill: z.literal("agent_verify"), company: SLUG.optional(), document: z.unknown(), chain: VerifyBody.shape.chain }).strict(),
-  z.object({ skill: z.literal("agent_status_list"), company: SLUG }).strict(),
-]);
-/** The skills A2A messaging answers, by name (the refusal of a message that names none lists them). */
-export const A2A_SKILLS = ["agent_spend_check", "agent_kya", "agent_trust", "agent_receipt", "agent_ap2_mandate", "payment_simulate", "agent_permission_check", "agent_verify", "agent_status_list"] as const;
+/** The skills this address answers, by name; their arguments, words and examples are ./a2aSkills.ts. */
+export { A2A_SKILLS };
 
 export const ApproveAskBody = z.object({ credential_id: B64U.max(1400), assertion: CloudAssertion }).strict();
 export const AGENT_PASS_BODIES: Record<string, z.ZodType> = { "POST /v1/agents/delegations": DelegationsBody, "POST /v1/agents/permission-check": PermissionCheckBody, "POST /v1/agents/verify": VerifyBody, "POST /v1/agents/a2a": A2aBody, "POST /v1/agents/passports/draft": DraftBody, "POST /v1/agents/passports": IssueBody, "POST /v1/agents/spend-check": SpendCheckBody, "POST /v1/agents/asks/{id}/approve": ApproveAskBody };
@@ -643,18 +620,21 @@ export async function a2a(c: AgentPassCtx, b: z.infer<typeof A2aBody>, stopped: 
   if (b.method === "tasks/get" || b.method === "tasks/cancel") return fail(-32001, "no such task: this public endpoint keeps none (each skill answers one message with one message); a supplier's agent's invoice tasks are at POST /v1/a2a, with its key");
   if (b.method === "message/stream" || b.method === "tasks/resubscribe") return fail(-32004, "streaming is not offered (capabilities.streaming: false): use message/send");
   if (b.method.startsWith("tasks/pushNotificationConfig/")) return fail(-32003, "push notifications are not offered (capabilities.pushNotifications: false)");
+  if (b.method === "agent/getAuthenticatedExtendedCard") return rpcError(b.id, A2A_ERRORS.methodNotFound, "supplier_key_needed", "The extended card is answered at POST /v1/a2a, with a supplier's agent key a company made.", { url: `${c.env.origin}/v1/a2a` });
   if (b.method !== "message/send") return fail(-32601, "only message/send: Purser answers one message with one message");
   // A message that names a task goes on with it, and this endpoint has none (24 Dec 2026): never answered as a new one.
   if (b.params?.message?.taskId !== undefined) return rpcError(b.id, A2A_ERRORS.taskNotFound, "task_not_found", NO_TASK_WORDS);
-  const part = b.params?.message?.parts.find((p) => p.kind === "data");
-  const ask = A2aSkill.safeParse(part?.data);
-  const named = (part?.data as { skill?: unknown } | undefined)?.skill;
-  if (!ask.success && (named === "invoice_submit" || named === "invoice_status" || named === "invoice_correct")) return fail(-32602, `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made`);
-  if (!ask.success) return fail(-32602, `one data part naming a skill: ${A2A_SKILLS.join(", ")}, with its arguments`);
+  const parts = b.params?.message?.parts ?? [], part = parts.find((p) => p.kind === "data");
+  // Words alone are asked for data; what they say is neither followed nor given to a model.
+  if (parts.length && onlyWords(parts)) return rpc(sendData("payment_simulate", A2A_SKILLS));
+  const named = namedSkill(part?.data);
+  if (named && (COUNTERPARTY_SKILLS as readonly string[]).includes(named)) return rpcError(b.id, A2A_ERRORS.invalidParams, "supplier_key_needed", `${named} is a supplier's agent's skill: send it to POST /v1/a2a with the supplier's agent key the company made. Nothing was filed.`, { skill: named, url: `${c.env.origin}/v1/a2a` });
+  const read = readSkill(part?.data, A2A_SKILLS);
+  if ("refused" in read) return rpcError(b.id, read.refused.rpc, read.refused.word, read.refused.message, read.refused.data);
   let data: unknown;
   try {
-    const q = ask.data;
-    if (q.skill === "payment_simulate") data = simulatePayment(SimulateQuery.parse({ amount_eur: q.amount_eur, payee: q.payee, first_payment: q.first_payment, alone_limit_eur: q.alone_limit_eur, emergency_stop: q.emergency_stop }));
+    const q = read.ask;
+    if (q.skill === "payment_simulate") data = simulatePayment({ amount_eur: q.amount_eur, payee: q.payee, first_payment: q.first_payment, alone_limit_eur: q.alone_limit_eur, emergency_stop: q.emergency_stop });
     else if (q.skill === "agent_trust") data = await trust(c.env.sql, q.company, c.env.origin, c.env.rpId);
     else if (q.skill === "agent_receipt") data = await receipt(c, q.company, q.passport_sha256, q.request_sha256);
     else if (q.skill === "agent_ap2_mandate") data = await ap2Mandate(c, q.company, q.passport_sha256);

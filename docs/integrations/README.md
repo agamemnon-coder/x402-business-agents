@@ -423,13 +423,13 @@ approve method. Checked against the document by `test/sdk-python.test.ts`.
 
 ```
 curl https://<host>/.well-known/agent.json        # also /.well-known/agent-card.json
-skills: read-books, pending-approvals, propose-payment, proposal-status
-auth:   securitySchemes.bearer (an API key, or a connector token at /mcp)
+skills: agent_spend_check, agent_kya, agent_trust, payment_simulate, ... (each with a schema and an example: x-purser.a2a)
+auth:   none at the card's own url; x-purser.elsewhere names what MCP and REST answer, with securitySchemes.bearer
 ```
 
 An Agent Card in Google's Agent2Agent (A2A) protocol format (0.3 fields): Purser's name, description, skills, auth
-scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, the card's `additionalInterfaces`) at `/v1/agents/a2a` for the public skills (an agent passport's spend check, Know Your Agent, a company's agent trust and the rest), and at `/v1/a2a` for a supplier's agent with the supplier agent key a company made for it: it files its own invoices and asks how they stand (`tasks/get`); the integrator's guide is [a2a.md](a2a.md). Otherwise the card is for discovery, and points an
-agent to the MCP server (`url`) and the REST API (`capabilities.extensions[0].params`). Purser Cloud's Worker serves
+scheme and URL. Purser runs A2A task messaging (`message/send`, JSON-RPC, the card's `additionalInterfaces`) at `/v1/agents/a2a` for the public skills (an agent passport's spend check, Know Your Agent, a company's agent trust and the rest), and at `/v1/a2a` for a supplier's agent with the supplier agent key a company made for it: it files its own invoices and asks how they stand (`tasks/get`); the integrator's guide is [a2a.md](a2a.md). A company's own agents read
+the books and propose payments over the MCP server and the REST API, which the card names under `x-purser.elsewhere`. Purser Cloud's Worker serves
 it. The site's own Worker (`worker/src`) does not: it passes only the hands-on demo's paths to Purser Cloud, and a card
 there would name an MCP address the site does not serve.
 
