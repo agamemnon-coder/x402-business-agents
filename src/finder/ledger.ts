@@ -12,7 +12,7 @@ import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import type { DB } from "../db/open.js";
 import { DocUnopenable, finderAad, openLedgerText, plainWhereSealed, sealLedgerText } from "../db/ledgerSeal.js";
 import { toCents } from "../lib/money.js";
-import { skeleton } from "../policy/fraudCore.js";
+import { legalName, skeleton } from "../policy/fraudCore.js";
 import { addDays, amountsOf, billed, DAYS_CAP, DEDUCTED_CAP, FACTS_VERSION, MONTHS_CAP, readFacts, REF_CAP, supplierName, type Facts } from "./facts.js";
 import { compare, newest, type Doc, type Found } from "./find.js";
 
@@ -161,20 +161,26 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
   keep.run(COMPARING, `${same}|${tries + 1}`, "", now.toISOString());
   const some = newest(docs), all = compare(some.docs, today), result = { reading: { ...reading, older: some.left, cut: all.cut }, found: all.found };
   // The papers left, by the names on them. One that is a bill by its own words and sums (`bill`) may belong to a row.
-  const left = new Map<string, { id: string; came: string; bill: string }[]>();
+  // The legal form is no part of the name here: "Testlijn" for "Testlijn B.V." may only raise a doubt.
+  interface Paper { id: string; came: string; printed: string; bill: string; other: boolean }
+  const left = new Map<string, Paper[]>(), bare = (name: string) => legalName(name) || skeleton(name);
   for (const i of papers) {
-    const f = facts.get(i.id), came = i.received_at.slice(0, 10), dated = /^\d{4}-\d{2}-\d{2}$/.test(i.issue_date) ? i.issue_date : came, ns = new Set(["", f?.head ?? ""].map((h) => skeleton(supplierName(i.vendor, h, own))));
-    const money = i.currency || [...ns].map((x) => said.get(x)).find(Boolean) || (f?.euro ? "EUR" : ""), bill = f && billed(i.doc_kind, f) && dated <= today && i.status !== "rejected" && i.status !== "blocked" ? money : "";
-    for (const x of ns) if (x) left.set(x, [...(left.get(x) ?? []), { id: i.id, came, bill }]);
+    const f = facts.get(i.id), came = i.received_at.slice(0, 10), printed = /^\d{4}-\d{2}-\d{2}$/.test(i.issue_date) ? i.issue_date : "", dated = printed || came, called = ["", f?.head ?? ""].map((h) => supplierName(i.vendor, h, own)), ns = new Set(called.map(bare));
+    const money = i.currency || called.map((x) => said.get(skeleton(x))).find(Boolean) || (f?.euro ? "EUR" : ""), bill = f && billed(i.doc_kind, f) && dated <= today && i.status !== "rejected" && i.status !== "blocked" ? money : "";
+    for (const x of ns) if (x) left.set(x, [...(left.get(x) ?? []), { id: i.id, came, printed, bill, other: i.doc_kind === "other" && !(f && billed(i.doc_kind, f)) }]);
   }
   for (const ps of left.values()) ps.sort((a, b) => b.came.localeCompare(a.came) || b.id.localeCompare(a.id));
-  // Which paper makes a finding a maybe: for a missing month one that came around it, for an unused credit one from 120
+  // Which paper makes a finding a maybe: for a missing month one printed or received
+  // around it (a year may be uploaded in one go; with no day printed, any that came later), for a bill paid twice one that is
+  // no bill and came after the second (it may be the credit), for an unused credit one from 120
   // days before it, for a renewal any that came since (it may be the cancellation), for a rise or an overlap a bill in the
   // same money, for those rest on the supplier's whole row. The rest rests on the invoices it lists, and on nothing else.
   const doubt = (f: Found) => {
     const since = f.invoices[0]?.date ?? "", month1 = `${f.detail.month}-01`, row = f.kind === "price_up" || (f.kind === "twice" && f.basis === "year");
-    const fits = (p: { came: string; bill: string }) => (row ? p.bill === f.currency : f.kind === "missing" ? p.came >= addDays(month1, -45) && p.came <= addDays(month1, 31 * (f.detail.step ?? 1) + 62) : f.kind === "credit" ? p.came >= addDays(since, -120) : f.kind === "renewal" && p.came >= since);
-    return [f.vendor, f.other ?? ""].flatMap((v) => (v ? left.get(skeleton(v)) ?? [] : [])).find(fits);
+    const last = f.invoices.map((i) => i.date).sort().at(-1) ?? "";
+    const near = (d: string) => d >= addDays(month1, -45), around = (d: string) => near(d) && d <= addDays(month1, 31 * (f.detail.step ?? 1) + 62);
+    const fits = (p: Paper) => (row ? p.bill === f.currency : f.kind === "missing" ? (p.printed ? around(p.printed) || around(p.came) : near(p.came)) : f.kind === "twice" ? p.other && (p.printed >= last || p.came >= last) : f.kind === "credit" ? p.came >= addDays(since, -120) : f.kind === "renewal" && p.came >= since);
+    return [f.vendor, f.other ?? ""].flatMap((v) => (v ? left.get(bare(v)) ?? [] : [])).find(fits);
   };
   result.found = all.found.map((f): Found => { const p = doubt(f); return p ? { ...f, unsure: [...f.unsure, "not_filed"], paper: { id: p.id, date: p.came } } : f; });
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);

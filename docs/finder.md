@@ -64,7 +64,8 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   page.
 - What is found, its euros and its currency come only from papers the inbox filed as an invoice or a credit note. Any other
   paper from that supplier can only turn a finding into "looks like", and the page names that paper.
-- That doubt is raised for a missing month, an unused credit, a renewal, a price rise and an overlap. So one paper mailed in
+- That doubt is raised for a missing month (a paper printed or received around it), a bill paid twice (a paper after the
+  second one: it may be the credit), an unused credit, a renewal, a price rise and an overlap. So one paper mailed in
   a supplier's name can make those maybes; rejecting it undoes that for a rise and an overlap.
 - A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared, whatever it was filed as.
 
@@ -73,6 +74,13 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
 - A smaller box at the same price, a price of less than a cent a piece, and a standing discount that quietly ends.
 - Two suppliers for the same thing when their invoices use different words or languages.
 - The same house, room or job billed twice when only its number in the text says so.
+- Bills the inbox files as something else, such as a huurnota or a declaratie: they are not compared with the others, so a
+  rise that shows only on them is not found.
+- A doubt needs a name: a paper with no readable supplier name, or with another name than on the invoices (the legal form
+  aside), makes no finding a maybe. Nor does a cancellation that came before the invoice that names the renewal.
+- An invoice Purser's checks stopped is left out. A false paper can cause such a stop (another bank account for the same
+  supplier), and the finding then goes with it: that a paper filed as something else hides nothing is true of the
+  finder's own comparison only.
 - Any paper that does not name itself an invoice in words it knows, and any layout its lines cannot be read from: it then
   stays silent.
 

@@ -135,7 +135,7 @@ describe("over one company's ledger", () => {
       const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
       const { db } = await ledger([...RISE.filter((_, i) => i !== 5), credit, letter]);
       db.prepare("UPDATE ap_invoices SET received_at = '2026-08-21T09:00:00Z', issue_date = '2026-08-20' WHERE invoice_no = 'TL-C1'").run();
-      const maybe = async (day: string, vendor = "Testlijn Internet B.V.") => { db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, received_at = ? WHERE total = '10.89'").run(vendor, `${day}T09:00:00Z`); return doubted(await said(db)).filter(([, m]) => m).map(([k]) => k).sort(); };
+      const maybe = async (day: string, vendor = "Testlijn Internet B.V.") => { db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, issue_date = ?, received_at = ? WHERE total = '10.89'").run(vendor, day, `${day}T09:00:00Z`); return doubted(await said(db)).filter(([, m]) => m).map(([k]) => k).sort(); };
       // An old letter explains neither; one from that month both; one of long after the month only the credit.
       expect(await maybe("2025-01-10")).toEqual([]);
       expect(await maybe("2026-06-10")).toEqual(["credit", "missing"]);
@@ -145,6 +145,19 @@ describe("over one company's ledger", () => {
       const strange = await ledger([...RISE.filter((_, i) => i !== 5), letter.replace("Testlijn Internet B.V.", "Iemand Anders B.V.")]);
       strange.db.prepare("UPDATE ap_invoices SET received_at = '2026-06-10T09:00:00Z' WHERE doc_kind = 'other'").run();
       expect(doubted(await said(strange.db)).filter(([, m]) => m)).toEqual([]);
+    });
+    it.each([["everything uploaded in one go", "2026-06-03", "2026-12-22"], ["no day printed, received much later", "", "2026-10-10"], ["another spelling of the name", "2026-06-03", "2026-12-22", "Testlijn Internet"]])("%s: the missing invoice may be the paper on file", async (_n, printed, came, name = "Testlijn Internet B.V.") => {
+      const { db } = await ledger([...RISE.filter((_, i) => i !== 5), internetPaper("X-1", "2026-06-03", 10000).replaceAll("Testlijn Internet B.V.", name)]);
+      db.prepare("UPDATE ap_invoices SET received_at = ?").run(`${came}T09:00:00Z`); db.prepare("UPDATE ap_invoices SET vendor = ?, issue_date = ? WHERE doc_kind = 'other'").run(name, printed);
+      expect(doubted(await said(db)).filter(([k]) => k === "missing")).toEqual([["missing", true, came]]);
+    });
+    it.each(["CREDITERING", "TEGOEDBON", "RESTITUTIE"])("a paper headed %s after the second bill makes billed twice a maybe; one from before does not", async (head) => {
+      const june = (no: string, day: string) => internet(no, day, 10000), back = june("TL-9", "2026-07-10").replace("FACTUUR", head).replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
+      const { db } = await ledger([june("TL-1", "2026-06-03"), june("TL-2", "2026-06-20"), back]);
+      db.prepare("UPDATE ap_invoices SET status = 'paid', findings_json = '[]' WHERE doc_kind = 'invoice'").run();
+      other(db, "issue_date = '2026-07-10', received_at = '2026-07-10T09:00:00Z'"); const now = await said(db);
+      expect([doubted(now), now[0]!.cents]).toEqual([[["twice", true, "2026-07-10"]], 12100]);
+      other(db, "issue_date = '2026-06-01', received_at = '2026-06-01T09:00:00Z'"); expect(doubted(await said(db))).toEqual([["twice", false, undefined]]);
     });
     it("a renewal stands, as a maybe that names the paper that came after it: it may be the cancellation", async () => {
       const { db } = await ledger([bill({ no: "K-1", day: "2026-11-03", what: "Onderhoudscontract", cents: 50000, foot: "Dit contract wordt per 31-01-2027 stilzwijgend verlengd." }), letter]);
