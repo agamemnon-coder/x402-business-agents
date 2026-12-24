@@ -46,10 +46,9 @@ describe("a refund batch resumed after a crash, with the stop applied while the 
         const pull = async (a: { paymentId: string }) => { pulls.push(a.paymentId); return { outcome: "PAID" as const, tx: `0x${"ab".repeat(32)}`, reason: null, already: false }; };
 
         // Life 1 dies (hangs for ever) at the first refund's before-pull checkpoint: its hold is HELD, nothing is pulled.
-        await new Promise<void>((reached) => {
-          chaos.at = (point) => { if (point !== "refund:before-pull") return undefined; reached(); return new Promise<void>(() => {}); };
-          void executeRefundBatch(db, "P-0001", pull as never);
-        });
+        chaos.at = (point) => (point === "refund:before-pull" ? new Promise<void>(() => {}) : undefined);
+        void executeRefundBatch(db, "P-0001", pull as never);
+        await new Promise((r) => setTimeout(r, 100));
         chaos.at = null;
         expect(db.prepare("SELECT ref, status FROM holds").all()).toEqual([{ ref: refunds[0]!.payment_id, status: "HELD" }]);
 

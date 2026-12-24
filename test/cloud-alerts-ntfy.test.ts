@@ -67,7 +67,7 @@ describe("ntfy approval alerts (X-591-050)", () => {
     expect(c.url).toBe(NTFY);
     expect(c.body).toBe(alertText(alert));
     expect(c.body).toContain("cannot approve anything");
-    expect(c.headers.title).toBe("[TEST MONEY] A payment waits for your Face ID");
+    expect(c.headers.title).toMatch(/^\[TEST MONEY\] Waiting for your Face ID: EUR 1309\.00 to /);
     expect(c.headers.title).toMatch(/^[\x20-\x7e]+$/);
     expect(c.headers.click).toBe(alert.link);
     expect(c.headers.priority).toBe("high");

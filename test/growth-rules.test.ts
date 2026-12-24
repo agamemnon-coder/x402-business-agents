@@ -136,6 +136,11 @@ describe("whom Purser may write to", () => {
 
   it("refuses one written with words for the sign, too", () => {
     for (const address of ["info (at) molenaar.example", "info [at] molenaar.example", "info at molenaar.example", "info @ molenaar.example"]) expect(no({ quote: undefined, channel: "linkedin", address }), address).toContain("That is an e-mail address");
+    // However it is written: other brackets, no spaces, the signs of another keyboard, "dot" and "punt".
+    for (const address of ["info(a)molenaar.example", "info (a) molenaar.example", "info[a]molenaar.example", "info{at}molenaar.example", "info<at>molenaar.example", "info(apenstaartje)molenaar.example", "info apenstaartje molenaar.example",
+      "info\uFF20molenaar.example", "info\uFE6Bmolenaar.example", "info at molenaar dot example", "info (at) molenaar (dot) example", "info at molenaar punt example", "info @ molenaar [.] example", "INFO(A)MOLENAAR.EXAMPLE"])
+      expect(no({ quote: undefined, channel: "linkedin", address }), address).toContain("That is an e-mail address");
+    for (const address of ["the CFO of Molenaar (a B.V.)", "A. de Vries at Molenaar B.V.", "head of finance at Molenaar", "linkedin.example/in/a-de-vries"]) expect(no({ quote: undefined, channel: "linkedin", address, found: "linkedin", found_where: "" }), address).toBe("");
     expect(no({ quote: undefined, channel: "linkedin", address: "the CFO at Molenaar", found: "linkedin", found_where: "" })).toBe("");
   });
 

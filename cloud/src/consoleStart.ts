@@ -16,14 +16,14 @@ export const COMPANY_PASS_WAITING_SHA = "f59330626ab51328ce07e6a787aa0fa5de10fb2
 
 export const START_WORDS = {
   en: {
-    pass: "Purser pilot", p1: "Not set up yet", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Your passkey",
+    pass: "Purser pilot", p1: "Closed", p2: "Almost open", p3: "Open", none: "Your company", money: "Money", money_v: "Test money", login: "Log in", login_v: "Your passkey",
     pick: "Pick a week to practise", mixed: "A normal week", mixed_p: "Mostly fine, some fraud", fraud_week: "A fraud week", fraud_week_p: "Most have a trap in them", month_end: "Month end", month_end_p: "Credit notes, other currencies",
     many: "How many", free: "Ready", held: "Held", all: "See all {n}",
     m_inv: "Your own invoices", m_left: "Airwallex test money left", m_day: "Paid by Airwallex today", m_month: "Paid by Airwallex this month", of: "{a} of {b}", no_end: "{a}, no limit", each: "At most {each} a payment. Purser refuses anything above a limit before it asks you.",
     own: "Or use your own", own_type: "Or make one yourself", type_h: "Type an invoice", type_p: "Purser makes the PDF and checks it", up_h: "Upload a PDF", pilot: "Your pilot",
   },
   nl: {
-    pass: "Purser-pilot", p1: "Nog niet ingesteld", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Je passkey",
+    pass: "Purser-pilot", p1: "Gesloten", p2: "Bijna open", p3: "Open", none: "Je bedrijf", money: "Geld", money_v: "Testgeld", login: "Inloggen", login_v: "Je passkey",
     pick: "Kies een week om te oefenen", mixed: "Een gewone week", mixed_p: "Meestal goed, soms fraude", fraud_week: "Een fraudeweek", fraud_week_p: "In de meeste zit een valstrik", month_end: "Maandeinde", month_end_p: "Creditnota's, andere valuta",
     many: "Hoeveel", free: "Klaar", held: "Aangehouden", all: "Bekijk alle {n}",
     m_inv: "Je eigen facturen", m_left: "Airwallex-testgeld over", m_day: "Vandaag via Airwallex betaald", m_month: "Deze maand via Airwallex betaald", of: "{a} van {b}", no_end: "{a}, geen limiet", each: "Hoogstens {each} per betaling. Purser weigert wat boven een limiet komt, voordat het jou iets vraagt.",

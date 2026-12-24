@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { INDEXABLE_PATHS, LEGAL_GATED_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, AI_CRAWLERS, canonicalUrl } from "../src/lib/siteIndex.js";
 import { SITEMAP_LASTMOD } from "../src/lib/sitemapLastmod.gen.js";
-import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, CHECK_PATHS, HREFLANG_PATHS, NL_PATH, SEO_PAGES } from "../src/lib/seo.js";
+import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, HREFLANG_PATHS, NL_PATH, SEO_PAGES } from "../src/lib/seo.js";
 import { INDEXNOW_ENDPOINT, INDEXNOW_KEY_DIR, INDEXNOW_KEY_SHAPE, indexNowMeaning, indexNowRequest, readIndexNowKey, submitIndexNow } from "../src/lib/indexNow.js";
 import { withSeo } from "../src/redesign/seoHead.js";
 import { AWARDS, AWARDS_RECORD } from "../src/redesign/awards.js";
@@ -90,8 +90,6 @@ describe("every public page's head", () => {
       if (path !== "/press") expect({ path, award: /"award"/.test(keys) }).toEqual({ path, award: false });
       const offers = ld.flatMap((n) => (n.offers ? [n.offers as Node] : []));
       if (path === "/for-agents") expect(offers).toEqual([{ "@type": "Offer", price: "0", priceCurrency: "EUR", description: "Free sandbox pilot, test money only" }]);
-      // The free invoice check costs nothing and needs no account: its app's own offer says so.
-      else if (CHECK_PATHS.en === path || CHECK_PATHS.nl === path) expect(offers).toEqual([{ "@type": "Offer", price: "0", priceCurrency: "EUR" }]);
       else expect({ path, offers }).toEqual({ path, offers: [] });
     }
   });
@@ -146,11 +144,6 @@ describe("Home and /nl: language alternates", () => {
     }
     expect(alts.get(`${SITE_URL}/home`)!.get("nl")).toBe(`${SITE_URL}${NL_PATH}`);
     expect(alts.get(`${SITE_URL}${NL_PATH}`)!.get("en")).toBe(`${SITE_URL}/home`);
-    // The three policies in two languages: the Dutch page is the English one's alternate, not Home's (24 Dec 2026).
-    for (const [en, nl] of [["/cookies", "/nl/cookies"], ["/acceptable-use", "/nl/aanvaardbaar-gebruik"], ["/responsible-disclosure", "/nl/kwetsbaarheid-melden"]]) {
-      expect(alts.get(`${SITE_URL}${en}`)!.get("nl")).toBe(`${SITE_URL}${nl}`);
-      expect(alts.get(`${SITE_URL}${nl}`)!.get("x-default")).toBe(`${SITE_URL}${en}`);
-    }
     // No other page carries hreflang (a one-sided alternate is an error to a search engine).
     for (const path of INDEXABLE_PATHS.filter((p) => !HREFLANG_PATHS.has(p))) expect({ path, hreflang: /hreflang=/.test(headOf(await html(path))) }).toEqual({ path, hreflang: false });
   });
@@ -181,13 +174,13 @@ describe("/sitemap.xml and /robots.txt", () => {
     expect(Object.keys(SITEMAP_LASTMOD).sort()).toEqual([...SITEMAP_URLS].sort());
   });
 
-  it("names Home's and /nl's language alternates in the sitemap too", () => {
+  it("names the language alternates of Home and /nl, and of /faq and /nl/faq, in the sitemap too", () => {
     expect(SITEMAP_XML).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
-    for (const u of [`${SITE_URL}/home`, `${SITE_URL}${NL_PATH}`]) {
+    for (const [en, nl] of [["/home", NL_PATH], ["/faq", "/nl/faq"]]) for (const u of [`${SITE_URL}${en}`, `${SITE_URL}${nl}`]) {
       const entry = new RegExp(`<url><loc>${u}</loc>[\\s\\S]*?</url>`).exec(SITEMAP_XML)![0];
-      for (const [lang, to] of [["en", "/home"], ["nl", NL_PATH], ["x-default", "/home"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
+      for (const [lang, to] of [["en", en], ["nl", nl], ["x-default", en]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
     }
-    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(6 + 6 + 6 * 3); // Home and /nl, the free check, the three policies
+    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(12);
   });
 
   it("keeps the AI crawlers welcome, and /nl and the IndexNow key file are not disallowed", () => {

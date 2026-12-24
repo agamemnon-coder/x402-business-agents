@@ -172,19 +172,19 @@ export function airwallexActions(d: ActDeps) {
   };
 
   return {
-    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", filer?: string): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<Propose> {
       // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
       const refused = proposeViaRefusal(via);
       if (refused) return { ok: false, reason: refused };
       // From the company's own bank (src/payouts/ownBank.ts): no bank is called or chosen, so none is labelled on it.
-      if (from) return rail.within("simulated", () => host.propose(invoiceId, via, from, filer));
+      if (from) return rail.within("simulated", () => host.propose(invoiceId, via, from));
       const vendor = invoiceVendor(invoiceId);
-      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via, undefined, filer), (o) => (o.ok ? o.proposal.id : null));
+      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
     },
 
-    async proposeBatch(ids: string[], filer?: string) {
+    async proposeBatch(ids: string[]) {
       const vendors = ids.map(invoiceVendor).filter((v): v is string => !!v);
-      const out = await twoTries(`batch:${ids.length}`, "Pay all planned", await planBank(vendors), () => host.proposeBatch(ids, filer), (o) => (o.ok ? o.proposal.id : null));
+      const out = await twoTries(`batch:${ids.length}`, "Pay all planned", await planBank(vendors), () => host.proposeBatch(ids), (o) => (o.ok ? o.proposal.id : null));
       if (out.ok) for (const l of out.planned) plan(l.proposal_id, planned(out.proposal.id) ?? "simulated");
       return out;
     },

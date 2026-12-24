@@ -263,8 +263,8 @@ export const VERWERKER_PARTY = "**[Gegevens van de verwerker: naam, handelsnaam,
 
 /** The notes for the lawyer that a template carries in italics; left out of the page, counted on it. */
 const COUNSEL_NOTE = /\s*\*(?:Lawyer|Owner to confirm|Counsel: open)[^*]*\*/g;
-/** How many points a template leaves open for counsel. */
-export const counselOpen = (md: string) => (md.match(/\*Counsel: open\b/g) ?? []).length;
+/** How many points a template leaves open: every note the page leaves out counts, whatever it is called. */
+export const counselOpen = (md: string) => (md.match(/\*(?:Lawyer|Owner to confirm|Counsel: open)\b/g) ?? []).length;
 
 /** A template's text for the site: from its first clause to "See also", the lawyer's notes left out. */
 export function templateBody(md: string, from: string): string {
@@ -372,11 +372,11 @@ export const BINDING_KEYS = {
 const versionNumber = (md: string) => /^\d{1,3}\.\d{1,3}(?= |$)/.exec(docControl(md).version)?.[0] ?? "";
 /**
  * The pilot agreement's version and, of each text accepted with it, the version and the SHA-256 of the text its page
- * shows, worked out from the committed files. docs/compliance/binding-texts.json holds these per version of the
+ * shows, whether its document control calls it a draft and how many of its notes for a lawyer are open, worked out from the committed files. docs/compliance/binding-texts.json holds these per version of the
  * agreement; test/binding-texts.test.ts holds the two together, so a text cannot change under a number someone signed.
  */
-export function bindingTexts(language: keyof typeof BINDING_KEYS, read: (doc: string) => string = repoText): { version: string; texts: { doc: string; version: string; sha256: string }[] } {
-  const texts = BINDING_KEYS[language].map((k) => { const doc = docOf(k).doc, md = read(doc); return { doc, version: versionNumber(md), sha256: sha256Hex(acceptedText(k, md)) }; });
+export function bindingTexts(language: keyof typeof BINDING_KEYS, read: (doc: string) => string = repoText): { version: string; texts: { doc: string; version: string; sha256: string; draft: boolean; counsel_open: number }[] } {
+  const texts = BINDING_KEYS[language].map((k) => { const doc = docOf(k).doc, md = read(doc); return { doc, version: versionNumber(md), sha256: sha256Hex(acceptedText(k, md)), draft: /draft|concept/i.test(docControl(md).version), counsel_open: counselOpen(md) }; });
   return { version: texts[0]!.version, texts };
 }
 

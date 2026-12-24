@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview", incident: "security" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -143,19 +143,19 @@ function navSync(){
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));
     cr.replaceChildren(...parts.flatMap((p,i)=>i?[el('span','cs','/'),p]:[p]))}
   // Request a pilot for whoever is not in one: a sandbox company is (its pilot key opened it), with or without the pilot's own pages.
-  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);
+  const rq=$('#rqp');if(rq)rq.hidden=!(S&&ME)||inSandbox(ME);const ag=$('#again');if(ag)ag.hidden=!inSandbox(ME);
   placeAsk();
 }
 // A button and the short menu it opens: arrows, Escape, a click elsewhere or another page closes it.
 function popMenu(b,m){if(!b||!m)return;b.setAttribute('aria-expanded','false');
-  const its=()=>[...m.querySelectorAll('a,button')].filter((x)=>!x.hidden&&!x.disabled);
+  const its=()=>[...m.querySelectorAll('a,button,summary')].filter((x)=>!x.hidden&&!x.disabled&&(x.tagName==='SUMMARY'||!x.closest('details:not([open])')));
   const shut=(back)=>{if(m.hidden)return;m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()};
   b.addEventListener('click',()=>{if(!m.hidden)return shut();m.hidden=false;b.setAttribute('aria-expanded','true');const f=its()[0];if(f)f.focus()});
   m.addEventListener('click',(e)=>{if(e.target.closest('a,button'))shut()});
   m.addEventListener('keydown',(e)=>{const xs=its(),i=xs.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();shut(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=xs[(i+(e.key==='ArrowDown'?1:-1)+xs.length)%xs.length];if(n)n.focus()}});
   document.addEventListener('pointerdown',(e)=>{if(!m.contains(e.target)&&!b.contains(e.target))shut()});window.addEventListener('hashchange',()=>shut())}
 const outLink=(words,path)=>{const a=el('a','',[words,ic('external-link')]);a.href=CFG.site+path;a.target='_blank';a.rel='noopener noreferrer';return a};
-{const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';m.prepend(outLink(sw('help_docs'),'/docs'),w,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
+{const m=$('#helpmenu');if(m){const w=el('a','',wn('h'));w.href='#/whats-new';const ag=el('button','',po('again'));ag.type='button';ag.id='again';ag.hidden=true;ag.onclick=playAgain;m.prepend(outLink(sw('help_docs'),'/docs'),w,ag,outLink(sw('help_status'),'/status'));popMenu($('#helpbtn'),m)}
   const a=$('#acct');if(a){const l=(k,h)=>{const x=el('a','',sw(k));x.href=h;return x};a.querySelector('#who').after(l('acct_set','#/settings'),l('acct_co','#/company'));popMenu($('#acctbtn'),a)}}
 // Stop all payments, from any page: the same card, with the same question, the same permission and the same passkey as in
 // Settings (stopCard). It stops at once and starts again only with that passkey. Another page closes it. The button
@@ -180,6 +180,7 @@ async function moreView(){const onPage=running();title(sw('more_h'));const m=awa
   const leave=btn(sw('out'),'','log-out');leave.onclick=()=>$('#out').click();
   const help=el('div','card rows mo-help',[outLink(sw('help_docs'),'/docs'),outLink(sw('help_status'),'/status')]);for(const a of help.children)a.className='row-s mo-r';
   help.children[0].after(row('info',wn('h'),'#/whats-new'));
+  if(inSandbox(m)){const f=el('button','row-s mo-r',[ic('play'),el('b','',po('again')),ic('chevron-right')]);f.type='button';f.onclick=playAgain;help.append(f)}
   if(m.sandbox&&m.sandbox.pilot){const f=el('button','row-s mo-r',[ic('mail'),el('b','',cw('fbx_open')),ic('chevron-right')]);f.type='button';f.onclick=openFb;help.append(f)}
   else help.append((()=>{const a=outLink(sw('rq'),'/pilot');a.className='row-s mo-r';return a})());
   out.push(el('div','lab',el('h2','',sw('help'))),help,el('div','acts mo-end',[stop,leave]));if(!onPage())return;view().replaceChildren(...out);

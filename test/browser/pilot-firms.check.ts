@@ -10,6 +10,7 @@
 // No network, no model (a stand-in that never misreads), test money. A real model can misread a photo.
 // Run: npx tsx test/browser/pilot-firms.check.ts [bakery|builder|webshop|bookkeeper|office|people|looked ...]   (SHOTS=dir for pictures)
 // A firm takes one to three minutes; bookkeeper:1-4 and bookkeeper:5-8 play half of the clients each.
+import { onWelcome } from "./pilotEnter.js";
 import { runPilotEnds } from "../../cloud/src/pilotEnd.js";
 import { amounts, BY_HAND, FIRMS, firmOf, flat, launch, openCompany, plus, readWith, seconds, type Bill, type Company, type Cost, type Firm, type Person } from "./support/pilotFirm.js";
 
@@ -53,7 +54,7 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
   const codes = (r: Seen | undefined) => ((JSON.parse(r?.body_json ?? "{}") as { findings?: Finding[] }).findings ?? []).map((x) => x.code);
   try {
     // Day 1: the link, the first bill of their own, the first Face ID.
-    out.first = await w.cost(p, async () => { await p.page.goto(w.invite); p.cost.taps++; await p.page.waitForSelector(".wl-s .now", { timeout: 30_000 }); await w.settle(p); });
+    out.first = await w.cost(p, async () => { await p.page.goto(w.invite); p.cost.taps += 2; await onWelcome(p.page); await w.settle(p); });
     ok(!p.page.url().includes("pck_") && flat(await w.text(p)).includes(o.name), `the link opens on the first steps of ${o.name}`);
     const mine = o.bills[0]!, sittings = [...new Set(o.bills.slice(1).map((b) => sittingOf(f, b)))].sort((a, b) => a - b);
     let r!: Awaited<ReturnType<Company["handIn"]>>;
@@ -78,7 +79,9 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
       else if (b.double_of || b.kind === "reminder") ok(c.includes("duplicate") || all.filter((x) => x.invoice_no === b.no).length === 1, `${b.no}: the ${b.kind === "reminder" ? "reminder" : "second copy"} is not a new bill`);
       else if (got && b.kind === "invoice" && got.total !== a.total) ok(false, `${b.no}: read as ${got.total}, on the paper ${a.total}`);
     }
-    ok(all.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `${all.length} documents in, none of their own can be paid`);
+    // The ten samples of the first minute are Purser's own practice invoices, as recorded when they were made: not this firm's papers.
+    const samples = new Set((await w.c.env.sql.all<{ invoice_id: string }>("SELECT invoice_id FROM sandbox_generated WHERE tenant_id = ? AND scenario <> 'practice_copy'", [w.t.id])).map((x) => x.invoice_id)), own = all.filter((x) => !samples.has(x.id));
+    ok(own.length > 0 && own.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `${own.length} documents in, none of their own can be paid`);
     const lost = [];
     for (const b of o.bills) if (!(await bill(b.no, "last"))) lost.push(`${b.no} (${f.suppliers[b.supplier]!.lang})`);
     if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) ok(!lost.length, `every bill in French is kept under its own number${lost.length ? `: not ${lost.join(", ")}` : ""}`);
@@ -188,7 +191,7 @@ async function office(f: Firm): Promise<void> {
     return s;
   };
   try {
-    await p.page.goto(w.invite); await p.page.waitForSelector(".wl-s .now", { timeout: 30_000 }); await w.settle(p);
+    await p.page.goto(w.invite); await onWelcome(p.page); await w.settle(p);
     const own = f.documents.filter((b) => { const c = Number(amounts(f, b).total); return b.kind === "invoice" && !b.currency && !b.change && b.via === "pdf" && c >= 100 && c <= 5000; });
     await w.handIn(p, f, own[0]!);
     const cfo = await join("Chris", "CFO"), clerk = await join("Kim", "AP clerk");
@@ -198,7 +201,7 @@ async function office(f: Firm): Promise<void> {
     await w.go(cfo, `invoices/${c.id}`); await w.shot(cfo, "cfo-cannot", true);
     ok(flat(await w.text(cfo)).includes("an owner sends this one to you first"), "the CFO reads that an owner sends it to them first");
     ok(await w.next(p), "the owner sends it for signing");
-    ok(!(await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").count()), "with a CFO in the company, the owner cannot sign it");
+    ok(!(await p.page.locator("#pay .btn.primary:visible").count()), "with a CFO in the company, the owner cannot sign it");
     await cfo.page.reload(); await w.settle(cfo, 800); await w.shot(cfo, "cfo-signs", true);
     for (let i = 0; i < 6; i++) if (!(await w.next(cfo))) break;
     const said = flat(await cfo.page.locator("#pay").innerText()); ok(/paid at|approved/i.test(said), `the CFO signs it on their phone: ${said.slice(0, 160)}`);
@@ -207,7 +210,7 @@ async function office(f: Firm): Promise<void> {
     await w.day(f.ill.days[0]); await w.back(p);
     const d = await copyOf(own[1]!); await w.next(p); await w.shot(p, "cfo-ill", true);
     const card = flat(await p.page.locator("#pay").innerText());
-    ok((await w.row(d.invoice_no))!.status !== "paid" && !(await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").count()), "the CFO is ill: nobody else signs in their place");
+    ok((await w.row(d.invoice_no))!.status !== "paid" && !(await p.page.locator("#pay .btn.primary:visible").count()), "the CFO is ill: nobody else signs in their place");
     ok(/second CFO/i.test(card), `the card says what to do when the CFO is away: ${card.slice(-170)}`);
     ok(w.errors.length === 0, `the browser's own log is empty: ${w.errors.slice(0, 2).join(" | ")}`);
   } finally { await w.close(); }
@@ -215,7 +218,7 @@ async function office(f: Firm): Promise<void> {
 
 /** Somebody who only looked on the first day, made no passkey, and comes back the next. */
 async function looked(f: Firm): Promise<void> {
-  const w = await openCompany(browser, { slug: "looked", name: f.name, lang: f.lang, ...(SHOTS ? { shots: `${SHOTS}/looked` } : {}) }), p = await w.person("Owner", f.device), first = () => p.page.waitForSelector(".wl-s .now", { timeout: 30_000 });
+  const w = await openCompany(browser, { slug: "looked", name: f.name, lang: f.lang, ...(SHOTS ? { shots: `${SHOTS}/looked` } : {}) }), p = await w.person("Owner", f.device), first = () => onWelcome(p.page);
   try {
     await p.page.goto(w.invite); await first(); await w.settle(p);
     await w.day(2); await p.page.reload(); await w.settle(p, 600);

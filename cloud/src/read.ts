@@ -191,6 +191,9 @@ function txWhere(q: URLSearchParams): { where: Where; to: string | null } {
 interface TxColumns { id: string; at: string; rail: string; direction: string; currency: string; moved: number; reconciliation: string }
 const columns = (r: TxColumns) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: !!r.moved, reconciliation: r.reconciliation });
 
+type TxStored = TxColumns & { sort_key: string; version: number; body_json: string };
+const txBody = (r: TxStored) => ({ ...parse(r), ...columns(r), version: r.version });
+
 /** One page, newest first: the cursor is the last row's sort key; a "to" bound is applied while the page fills. */
 export async function listTransactions(db: TenantDb, q: URLSearchParams): Promise<Page<unknown>> {
   const limit = Math.max(1, Math.min(200, Number(q.get("limit") ?? 50) || 50));
@@ -198,10 +201,10 @@ export async function listTransactions(db: TenantDb, q: URLSearchParams): Promis
   const items: { sort_key: string; body: unknown }[] = [];
   let cursor = q.get("cursor");
   for (;;) {
-    const rows = await db.select<TxColumns & { sort_key: string; version: number; body_json: string }>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
+    const rows = await db.select<TxStored>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
     for (const r of rows) {
       if (to && r.at.slice(0, 10) > to) continue;
-      items.push({ sort_key: r.sort_key, body: { ...parse(r), ...columns(r), version: r.version } });
+      items.push({ sort_key: r.sort_key, body: txBody(r) });
       if (items.length > limit) break;
     }
     if (items.length > limit || rows.length < 500) break;
@@ -219,17 +222,14 @@ export async function oneTransaction(db: TenantDb, id: string): Promise<unknown 
   return { ...parse(r), ...columns(r), version: r.version, earlier_versions: history.map((h) => ({ version: h.version, replaced_at: h.replaced_at })) };
 }
 
-/** Every row the filters let through, newest first (for the export and the summary). */
+/** Every row the filters let through, newest first (for the export and the summary): each read once, 500 at a time. */
 export async function allTransactions(db: TenantDb, q: URLSearchParams): Promise<TxRow[]> {
-  const out: TxRow[] = [];
-  const p = new URLSearchParams(q);
-  p.set("limit", "200");
-  p.delete("cursor");
-  for (;;) {
-    const page = await listTransactions(db, p);
-    out.push(...(page.items as TxRow[]));
-    if (!page.next_cursor) return out;
-    p.set("cursor", page.next_cursor);
+  const { where, to } = txWhere(q), out: TxRow[] = [];
+  for (let cursor: string | null = null; ;) {
+    const rows: TxStored[] = await db.select<TxStored>("transactions", { ...where, ...(cursor ? { sort_key: { op: "<", v: cursor } as Cond } : {}) }, { order: ["sort_key"], desc: true, limit: 500 });
+    for (const r of rows) if (!to || r.at.slice(0, 10) <= to) out.push(txBody(r) as unknown as TxRow);
+    if (rows.length < 500) return out;
+    cursor = rows[rows.length - 1]!.sort_key;
   }
 }
 

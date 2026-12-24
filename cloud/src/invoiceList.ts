@@ -8,6 +8,8 @@
 // Plain JavaScript in one string, INVOICE_LIST_JS: the console's script carries it as it is (./console.ts), and
 // test/console-invoice-list.test.ts runs that same string (as ./sessionWarn.ts does).
 
+import { LONG_ROWS_JS } from "./longRows.js";
+
 export const INVOICE_LIST_JS = String.raw`
 // The invoice's own date: its issue date, else the day it was received (YYYY-MM-DD).
 function invDate(i){const d=String(i&&i.issue_date||'');return /^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(0,10):String(i&&i.received_at||'').slice(0,10)}
@@ -47,4 +49,4 @@ function convertedTotal(rows,recorded){if(!rows||rows.length<2)return null;const
     const num=pick.buy_currency===cur?pick.indicative_sell_cents:pick.buy_cents,den=pick.buy_currency===cur?pick.buy_cents:pick.indicative_sell_cents;
     total+=Math.round(cents*num/den);
     used.push({from:cur,to:target,per_unit:(num/den).toFixed(4),rate:String(pick.rate||''),at:pick.rate_at,proposal_id:String(pick.proposal_id||'')})}
-  return missing.length?{ok:false,target,missing}:{ok:true,target,cents:total,used}}`;
+  return missing.length?{ok:false,target,missing}:{ok:true,target,cents:total,used}}` + LONG_ROWS_JS;

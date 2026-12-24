@@ -92,8 +92,8 @@ export function withSeo(html: string, path: string, site = SITE_URL): string {
   const ogUrl = `<meta property="og:url" content="${esc(url)}">`;
   if (/<meta property="og:url" content="[^"]*">/.test(head)) head = head.replace(/<meta property="og:url" content="[^"]*">/, () => ogUrl);
   else if (/<meta property="og:description" content="[^"]*">/.test(head)) head = head.replace(/(<meta property="og:description" content="[^"]*">)/, (d) => `${d}\n${ogUrl}`);
-  // hreflang: a page in two languages names both (and x-default, the English one).
-  if (HREFLANG_PATHS.has(path) && !/hreflang=/.test(head)) head = head.replace(canon, () => `${canon}\n${hreflangLinks(path, site)}`);
+  // hreflang: Home and /nl name each other (and x-default, Home).
+  if (HREFLANG_PATHS.has(path) && !/hreflang=/.test(head)) head = head.replace(canon, () => `${canon}\n${hreflangLinks(site, path)}`);
   // The page's Markdown, for an agent (the Worker also answers the page's own address with it to Accept: text/markdown).
   if (!/type="text\/markdown"/.test(head)) head = head.replace(canon, () => `${canon}\n<link rel="alternate" type="text/markdown" href="${esc(`${site}${markdownPath(path)}`)}" title="This page in Markdown">`);
   // JSON-LD: the page's own nodes into the one graph.

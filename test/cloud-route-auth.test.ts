@@ -147,9 +147,7 @@ describe("sensitive settings are step-up routes", () => {
     for (const k of AP_STEP_UP) expect(SESSION_ONLY_ROUTES.has(k) && ALWAYS_STEP_UP_ROUTES.has(k), k).toBe(true);
     // 22 Dec: stopping payments is an owner's (admin) or the approver's (approve), so no one scope names both: the route
     // itself refuses everyone else (test/cloud-person-stop.test.ts "nobody else").
-    // 24 Dec: so is saying no before anybody signed, taking back (whoever filed it) and opening again (test/cloud-withdraw.test.ts).
-    const IN_ROUTE = ["POST /v1/engine/payment-stop", "POST /v1/engine/proposals/{id}/withdraw", "POST /v1/engine/invoices/{id}/reopen"];
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(IN_ROUTE.includes(k) ? "read" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k === "POST /v1/engine/payment-stop" ? "read" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
     // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);

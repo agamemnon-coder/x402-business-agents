@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import type { DB } from "../src/db/open.js";
 import { BILL_CALL_CODES } from "../cloud/src/engine/routes.js";
-import { BILL_CALL_OUTCOMES, BILL_CALL_TAG, recordBillCall } from "../src/policy/billCall.js";
+import { BILL_CALL_OUTCOMES, BILL_CALL_TAG, recordBillCall, recordWithdrawal } from "../src/policy/billCall.js";
 import { CALLBACK_TAG, standingConfirmation } from "../src/policy/callbackVerify.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -34,6 +34,9 @@ const MOVED = "\nLet op: onze bankgegevens zijn gewijzigd. Vragen? Bel 0113 555 
 const ZEELAND = "Zeeland Verpakkingen B.V.", KUSTWERK = "Kustwerk Logistiek B.V.";
 const NEW_IBAN = "NL91 ABNA 0417 1643 00", OTHER_IBAN = "NL39 RABO 0300 0652 64";
 const KNOWN = "+31 113 555 0142";
+
+const onBill = async (session: string, pk: Parameters<typeof stepUpHeaders>[2], bill: string, value: string, ref?: string, vendor = ZEELAND, kind = "phone") =>
+  c.req("POST", "/v1/engine/supplier-contacts", { key: session, headers: await stepUpHeaders(c, session, pk), body: { vendor, kind, value, source: "master_data", bill, ...(ref ? { source_ref: ref } : {}) } });
 
 const ledgers = new Map<string, DB>();
 let c: TestCloud, A: TestTenant, B: TestTenant, olga: TestPerson, clerk: TestPerson, viewer = "", viewerId = "", s1 = "", s2 = "";
@@ -177,6 +180,31 @@ describe("a note of a call about a held bill: what is refused", () => {
     expect((await bill(held))!.contacts.map((x) => x.contact_id)).toEqual([before.contact_id, good.contact_id]);
   });
 
+  it("a number typed on the card that may not be used is not stored; one from before this bill but after the first bill with that account is no number from before", async () => {
+    const n = count("supplier_contacts");
+    for (const [value, ref, why, vendor, kind] of [
+      ["0113 555 0199", "Raamovereenkomst 2025", /printed on/], ["+31 113 555 0161", undefined, /without a place it was found/], ["+31 113 555 0162", "in an e-mail", /without a place it was found/],
+      ["+31 113 555 0163", "de factuur", /without a place it was found/], ["+31 113 555 0164", "contract 2025", /is Kustwerk/, KUSTWERK], ["info@zeeland.example", "contract 2025", /an e-mail is no call/, ZEELAND, "email"],
+    ] as [string, string | undefined, RegExp, string?, string?][]) {
+      const r = await onBill(s1, A.ownerPasskey, held, value, ref, vendor, kind);
+      expect([r.status, r.json.code], value).toEqual([409, "not_usable"]);
+      expect(r.json.error, value).toMatch(why);
+    }
+    expect((await onBill(s1, A.ownerPasskey, "AP-9999", "+31 113 555 0165", "contract 2025")).status).toBe(404);
+    expect((await onBill(s1, A.ownerPasskey, other, "+31 113 555 0165", "contract 2025", KUSTWERK)).json.error).toMatch(/is not held for its bank account/);
+    expect(count("supplier_contacts")).toBe(n);
+    // K-… "without a place" was put on file above, after the first bill: a later bill with the account does not make it older.
+    await later(1);
+    const next = await upload(ZEELAND, "ZV-8", NEW_IBAN, MOVED);
+    const numbers = db().prepare("SELECT contact_id FROM supplier_contacts WHERE vendor = ? AND kind = 'phone' AND (source_ref IS NULL OR source_ref LIKE '%mail%') AND contact_id <> ?").all(ZEELAND, before.contact_id) as { contact_id: string }[];
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const k of numbers) expect((await statement(s1, next.id, k.contact_id)).json.error, k.contact_id).toMatch(new RegExp(`put on file after ${held} came`));
+    const own = await c.req("GET", `/v1/engine/bill-calls/${next.id}`, { key: s1 });
+    expect((own.json.bill as Bill).contacts.map((x) => x.contact_id)).toEqual((await bill(held))!.contacts.map((x) => x.contact_id));
+    expect((await c.req("GET", `/v1/engine/bill-calls/${other}`, { key: s1 })).json).toEqual({ bill: null });
+    expect((await c.req("GET", `/v1/engine/bill-calls/${next.id}`, { key: A.key })).status).toBe(403);
+  });
+
   it("whoever has no right to do call-backs: a key, a viewer, a clerk without a passkey here, another person's key, an agent", async () => {
     const st = await statement(s2, held, before.contact_id);
     const body = { contact_id: before.contact_id, outcome: "THEIRS", recorded_at: st.json.recorded_at, credential: sign(olgaKey, st.json.challenge as string) };
@@ -249,10 +277,71 @@ describe("a yes is a note and nothing else", () => {
     expect(q).toMatchObject({ tasks: [], done: [], waiting: [expect.objectContaining({ vendor: ZEELAND })] });
   });
 
-  it("nothing that decides a payment imports the note: only the engine's own view and its three methods do", () => {
+  it("nothing that decides a payment imports the note: only the engine's own view and its methods do, and the route that names the notes in an erasure", () => {
     const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" ? [] : files(p)) : /\.ts$/.test(f) ? [p] : []; });
     const using = [...files("src"), ...files("cloud/src")].filter((f) => /policy\/billCall\.js|\.\/billCall\.js|\bbill_calls\b/.test(readFileSync(f, "utf8").replace(/^\s*(\/\/|\/?\*).*$/gm, "")));
-    expect(using.sort()).toEqual(["cloud/src/engine/api.ts", "src/compliance/gdpr.ts", "src/engine/callbacks.ts", "src/engine/host.ts", "src/policy/billCall.ts"]);
+    expect(using.sort()).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/routes.ts", "src/compliance/gdpr.ts", "src/engine/callbacks.ts", "src/engine/host.ts", "src/policy/billCall.ts"]);
+  });
+});
+
+describe("a no is withdrawn by another owner only", () => {
+  const ask = (key: string, id: string, n: string) => c.req("GET", `/v1/engine/bill-calls/${id}/withdrawal?note=${n}`, { key });
+  const post = (key: string, id: string, body: Record<string, unknown>) => c.req("POST", `/v1/engine/bill-calls/${id}/withdraw`, { key, body });
+  let no = "";
+  it("not by who noted it, a clerk, a key, a viewer, another company; not another kind of note, and not with another signature", async () => {
+    const r = await said(s2, olgaKey, held, before.contact_id, "NOT_THEIRS");
+    no = r.json.note_id as string;
+    expect((await view(held)).account_denied).toMatchObject({ note_id: no, vendor: ZEELAND, person: expect.stringContaining("Olga") });
+    expect((await ask(s2, held, no)).json.error).toMatch(/whoever noted this does not withdraw it/);
+    for (const key of [clerk.session, A.key, viewer]) expect((await ask(key, held, no)).status).toBe(403);
+    // The same person as CFO: signs payments, and still withdraws no note.
+    const as = (role: string) => c.env.sql.run("UPDATE users SET role = ? WHERE id = ?", [role, viewerId]);
+    await as("cfo");
+    const cfo = await ask(await listedSession(c, { tenantId: A.id, userId: viewerId, role: "cfo" }), held, no);
+    await as("viewer");
+    expect([cfo.status, cfo.json.error]).toEqual([403, expect.stringMatching(/only an owner withdraws/)]);
+    expect((await ask(B.session, held, no)).status).toBe(404);
+    expect((await ask(s1, held, "BC-0001")).json.error).toMatch(/only a "this is not our account"/);
+    expect((await ask(s1, other, no)).json.error).toMatch(/no note .* about the account on/);
+    const st = await ask(s1, held, no), at = st.json.recorded_at as string, body = { note_id: no, recorded_at: at };
+    expect(st.json.statement).toMatchObject({ scheme: "purser/bill-call-withdraw/v1", tenant_id: A.id, note_id: no });
+    // Olga signs the owner's statement herself, and sends the owner's.
+    expect((await post(s2, held, { ...body, credential: sign(olgaKey, st.json.challenge as string) })).json.error).toMatch(/whoever noted this/);
+    expect((await post(s2, held, { ...body, credential: sign(phone, st.json.challenge as string) })).json.error).toMatch(/passkey of yours/);
+    const wrong = await statement(s1, held, before.contact_id, "NOT_THEIRS");
+    expect((await post(s1, held, { ...body, credential: sign(phone, wrong.json.challenge as string) })).status).toBe(403);
+    expect((await post(clerk.session, held, { ...body, credential: sign(phone, st.json.challenge as string) })).status).toBe(403);
+    // Olga erased and invited again would have another key and no name to compare: refused while who noted it is not known.
+    const label = (db().prepare("SELECT k.label FROM passkeys k JOIN bill_calls b ON b.credential_id = k.credential_id WHERE b.note_id = ?").get(no) as { label: string }).label, name = (x: string) => db().prepare("UPDATE passkeys SET label = ? WHERE credential_id = (SELECT credential_id FROM bill_calls WHERE note_id = ?)").run(x, no);
+    name("[erased]");
+    expect((await ask(s1, held, no)).json.error).toMatch(/was erased since/);
+    expect((await post(s1, held, { ...body, credential: sign(phone, st.json.challenge as string) })).json.error).toMatch(/was erased since/);
+    name(label);
+    expect(() => recordWithdrawal(db(), {}, "x", "treasury" as never)).toThrow(/only a person withdraws/);
+    expect(count("bill_call_withdrawals")).toBe(0);
+    expect((await view(held)).account_denied).not.toHaveProperty("withdrawn");
+  });
+
+  it("another owner does: the note is kept, both are shown and audited, the bill stays held; without that key the no is back", async () => {
+    const was = await view(held), st = await ask(s1, held, no), body = { note_id: no, recorded_at: st.json.recorded_at, credential: sign(phone, st.json.challenge as string) };
+    const r = await post(s1, held, body);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ approves: false, denied: { note_id: no, withdrawn: { person: expect.any(String) } } });
+    expect((await post(s1, held, body)).status).toBe(403);
+    const now = await view(held);
+    expect({ ...now, account_denied: 0 }).toEqual({ ...was, account_denied: 0 });
+    expect((await c.req("POST", `/v1/engine/invoices/${held}/pay`, { key: s1 })).status).toBe(409);
+    expect((await bill(held))!.notes.find((n) => n.note_id === no)).toMatchObject({ outcome: "NOT_THEIRS", stands: true, withdrawn: { stands: true } });
+    const row = JSON.parse((db().prepare("SELECT payload_json FROM audit_log WHERE event = 'bill_call.withdrawn'").get() as { payload_json: string }).payload_json) as Record<string, unknown>;
+    expect(row).toMatchObject({ noted_by: expect.stringContaining("Olga"), person: expect.any(String), assertion_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(row.person).not.toBe(row.noted_by);
+    const noted = JSON.parse((db().prepare("SELECT payload_json FROM audit_log WHERE event = 'bill_call.noted' AND subject = ?").get(no) as { payload_json: string }).payload_json) as Record<string, unknown>;
+    expect(noted).toMatchObject({ person: expect.stringContaining("Olga"), assertion_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const key = (db().prepare("SELECT credential_id FROM bill_call_withdrawals").get() as { credential_id: string }).credential_id, set = (x: string) => db().prepare("UPDATE passkeys SET status = ? WHERE credential_id = ?").run(x, key);
+    set("REVOKED");
+    expect((await view(held)).account_denied).not.toHaveProperty("withdrawn");
+    set("ACTIVE");
+    expect((await view(held)).account_denied).toHaveProperty("withdrawn");
   });
 });
 
@@ -269,8 +358,22 @@ describe("a no is named first on every later bill with that account", () => {
     expect(twin).toMatchObject({ notes: [], denied: null });
     // It still warns when its key is gone; a yes then no longer stands.
     db().prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = (SELECT credential_id FROM bill_calls LIMIT 1)").run();
-    expect((await bill(held))!.notes.map((n) => n.stands)).toEqual([false, false]);
+    expect((await bill(held))!.notes.map((n) => n.stands)).toEqual([false, false, false]);
     expect((await view(thief.id)).account_denied).toMatchObject({ vendor: ZEELAND });
+  });
+
+  it("an erased contact: the notes are named in what stays, and the page is told that, not that a signature fails", async () => {
+    const k = await addNumber("+31 113 555 0171", "Raamovereenkomst 2025"), twin = (await bills()).find((b) => b.vendor === ZEELAND && b.account_last4 === "5264")!;
+    // Olga's key was revoked above; the other owner notes it.
+    const r = await said(s1, phone, twin.invoice_id, k.contact_id, "NO_ANSWER");
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const x = await c.req("GET", `/v1/engine/supplier-contacts/${k.contact_id}/export`, { key: s1 });
+    expect(JSON.stringify((x.json.contact_person as { stays: string[] }).stays)).toMatch(/notes of calls about a held bill/);
+    const gone = await c.req("POST", `/v1/engine/supplier-contacts/${k.contact_id}/erase`, { key: s1, headers: await stepUpHeaders(c, s1, A.ownerPasskey), body: {} });
+    expect(gone.status, JSON.stringify(gone.json)).toBe(200);
+    expect(gone.json).toMatchObject({ bill_calls: [{ note_id: r.json.note_id }] });
+    expect(JSON.stringify(gone.json.stays)).toMatch(/notes of calls about a held bill/);
+    expect((await bill(twin.invoice_id))!.notes[0]).toMatchObject({ stands: false, contact_erased: true });
   });
 
   it("the contact person's own export names the notes", async () => {

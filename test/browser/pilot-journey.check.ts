@@ -197,7 +197,7 @@ try {
   await C.page.waitForSelector("#pay .btn", { timeout: 15_000 });
   await full("12-invoice-ready");
   const paying = C.page.waitForResponse((r) => /\/v1\/engine\/invoices\/[^/]+\/pay$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
-  await C.page.click("#pay :is(.btn.sign, .btn.primary)");
+  await C.page.click("#pay .btn");
   const paid = await paying;
   ok(paid.status() === 200, `the invoice the pilot page offers for the first payment is filed for approval (${paid.status()}${paid.status() === 200 ? "" : ` ${(await paid.text()).slice(0, 200)}`})`);
   await C.page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
@@ -205,12 +205,12 @@ try {
   await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
   ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
-  await C.page.click("#pay :is(.btn.sign, .btn.primary)");
+  await C.page.click("#pay .btn");
   await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");
   const atOnce = /goes out at once after Face ID/.test(await C.page.innerText("#pay"));
   const approving = C.page.waitForResponse((r) => /\/v1\/engine\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
-  await C.page.click("#pay :is(.btn.sign, .btn.primary)");
+  await C.page.click("#pay .btn");
   const approved = (await (await approving).json()) as { status: string; message: string; cooldown_until?: string };
   // Since 22 Dec 2026 a small practice payment goes out at once and every other one waits (src/policy/practiceNow.ts): as the page said before the signature.
   ok(approved.status === "approved" && !approved.cooldown_until === atOnce, `the passkey over the exact terms approved it; it ${atOnce ? "goes out at once" : "waits in the cancel window"}, as the page said (${approved.message.slice(0, 90)})`);

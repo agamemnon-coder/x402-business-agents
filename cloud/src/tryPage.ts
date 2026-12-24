@@ -58,6 +58,7 @@ import { ENTRY_CSS, ENTRY_JS } from "./try/entry.js";
 import { KEY_STEP_JS } from "./keyStep.js";
 import { PQ_API_JS, PQ_LEG_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 import { ttDefaultJs } from "../../src/ui/trustedTypes.js";
+import { SAY_JS } from "./everyone.js";
 import { AGENT_ICON } from "../../src/ui/agentMark.js";
 import { DEMO } from "./try/agentsDemo.js";
 
@@ -789,6 +790,7 @@ const booksKit=(()=>{
 const SCRIPT = String.raw`
 const C=__COPY__;
 const W=C.live;
+__SAY__
 __NEG__
 __EVENT_LINE__
 __AGENT_TRACE__
@@ -835,7 +837,7 @@ function icon(name,size){
 // 13 Dec 2026: the second approver's link (#second=<test company>.<ask>.<one-time invite>), from the QR code on the test
 // CFO's screen: read here, before the fragment leaves the address bar, and sent only in that screen's open request.
 const SECOND_LINK=(()=>{const h=location.hash;if(!h.startsWith('#second='))return null;const m=/^#second=(t_try_[0-9a-f]{16})\.(ask_[0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/.exec(h);return m?{tenant:m[1],ask:m[2],invite:m[3]}:{bad:true}})();
-const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);if(location.hash&&location.hash!=='#agents')history.replaceState(null,'',location.pathname+location.search);return m?m[2]:null})();
+const TOKEN=(()=>{const m=/^#([ej])=([A-Za-z0-9_.~-]{1,256})$/.exec(location.hash);if(location.hash)history.replaceState(null,'',location.pathname+location.search);return m?m[2]:null})();
 
 // The state: one object, kept in this tab (sessionStorage), or in memory only where storage throws.
 const KEY='purser.try';
@@ -1527,7 +1529,8 @@ const cancelled=(e)=>e&&typeof e.name==='string'&&/^(NotAllowedError|AbortError|
 // One main button whose label and action change with the step; it is off while a request or a prompt is open.
 function mainButton(){
   const b=btn('',true);let act=null;
-  b.addEventListener('click',async()=>{if(b.disabled||!act)return;b.disabled=true;try{await act()}finally{if(b.isConnected)b.disabled=false}});
+  // A button that is off loses the focus: given back when the step is done and nothing else took it (24 Dec 2026).
+  b.addEventListener('click',async()=>{if(b.disabled||!act)return;const had=document.activeElement===b;b.disabled=true;try{await act()}finally{if(b.isConnected){b.disabled=false;if(had&&!b.hidden&&(!document.activeElement||document.activeElement===document.body))b.focus({preventScroll:true})}}});
   return {node:b,set(label,fn){b.textContent=label;act=fn;b.hidden=false;b.disabled=false},off(label){b.textContent=label;act=null;b.disabled=true}};
 }
 
@@ -1545,7 +1548,7 @@ const invoiceNow=(id)=>api('GET','/v1/engine/invoices').then((r)=>{const items=r
 // this proposal's challenge is for: else null, and nothing asks for a passkey.
 const termsOf=(r,sha)=>{const j=r.status===200&&r.json||{},t=j.terms;return t&&typeof t==='object'&&j.terms_sha256===sha&&['amount','currency','beneficiary_name'].every((k)=>typeof t[k]==='string'&&t[k].trim())?t:null};
 // 3 Approve: the proposal's facts, its short hash and the exact terms in a fold; one button in two labelled stages.
-function factRows(p,inv,terms){
+function factRows(p,inv,terms,whole){
   const facts=Array.isArray(p.facts)?p.facts.filter(Array.isArray):[]; // the first two are what noSign asks for: the amount, then the payee
   const amount=facts[0]?String(facts[0][1]):'';
   const payee=facts[1];
@@ -1561,7 +1564,7 @@ function factRows(p,inv,terms){
   let ibanDd=null;
   if(last4){ibanDd=el('dd','mono','…'+last4);pairs.push([C.proposal.iban,ibanDd]);
     const name=T&&T.beneficiary_name?String(T.beneficiary_name):m?m[1]:'';
-    suppliersOnFile().then((list)=>{const sup=list.find((x)=>x&&typeof x.iban==='string'&&x.name===name&&x.iban.replace(/\s/g,'').slice(-4)===last4);if(sup&&ibanDd)ibanDd.textContent=sup.iban.replace(/\s/g,'').replace(/(.{4})/g,'$1 ').trim()})}
+    suppliersOnFile().then((list)=>{const sup=list.find((x)=>x&&typeof x.iban==='string'&&x.name===name&&x.iban.replace(/\s/g,'').slice(-4)===last4);if(sup&&ibanDd){ibanDd.textContent=sup.iban.replace(/\s/g,'').replace(/(.{4})/g,'$1 ').trim();if(whole)whole(ibanDd.textContent)}})}
   if(T&&typeof T.bic==='string'&&T.bic)pairs.push([C.proposal.bic,T.bic]);
   // The terms' invoice_no is the ledger's key, '<number> · <supplier>': the number alone here (the payee is its own row).
   if(T&&typeof T.invoice_no==='string'&&T.invoice_no)pairs.push([C.proposal.invoiceNo,T.invoice_no.split(' · ')[0]]);
@@ -1702,8 +1705,13 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
   // race the approval or the pay call it starts.
   const notNow=btn(A.notNow);notNow.classList.add('quiet');notNow.hidden=true;notNow.disabled=true;notNow.addEventListener('click',()=>{if(notNow.hidden||notNow.disabled)return;show('invoice')});
   const acts=el('div','acts sign',[main.node,notNow]);
+  // What the button signs, said with the button (24 Dec 2026): the payment from the terms the passkey signs, the supplier's
+  // whole account number once it is on the screen, and that it is test money. For a screen reader; the sheet shows the same.
+  const said1=el('p','sr');said1.id='sign-says';main.node.setAttribute('aria-describedby','sign-says');
+  const saySign=(t,iban)=>{const due=inv&&inv.due_date,lines=sayTerms(Object.assign({test_money:true},t),'en',{due}).map((x)=>x.say),whole=iban?sayAccount(iban,'en'):null;
+    if(whole&&t&&t.iban_last4&&iban.replace(/\s/g,'').endsWith(t.iban_last4)){const i=lines.indexOf(sayAccount(t.iban_last4,'en').say);if(i>=0)lines[i]=whole.say}said1.textContent=lines.join(' ')};
   const locks=twoLocks(false);
-  box.append(top,...(locks?[locks]:[]),said,acts,card,live.node);
+  box.append(top,...(locks?[locks]:[]),said,said1,acts,card,live.node);
   let p=null,eng=null,terms=null;
   const saves=el('span','',' '+fill(A.saves,{host:CFG.rpId}));
   // A request still out after 30 s: one calm line under the button (from the poller's tick), gone when it returns.
@@ -1742,7 +1750,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
     const tr=await api('GET','/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms');
     if(S.screen!=='approve')return;
     terms=termsOf(tr,p.terms_sha256);
-    const f=factRows(p,inv,terms);const awx=fxCard(tr.status===200?tr.json.fx_quote:null,terms,tr.status===200?tr.json.fx_limit_bps:null);
+    saySign(terms);const f=factRows(p,inv,terms,(iban)=>saySign(terms,iban));const awx=fxCard(tr.status===200?tr.json.fx_quote:null,terms,tr.status===200?tr.json.fx_limit_bps:null);
     top.replaceChildren(el('div','receipt sheet',[el('p','sheet-h',A.sheet),f.payee,el('p','amount',f.amount),f.list,el('p','short mono hashpill',String(p.terms_sha256||'').slice(0,12)+'…')]),
       el('div','slot quote',awx?[awx]:[]),el('p','limit muted',A.limit),termsFold(p,terms),el('p','muted',[A.signs,' ',el('span','mono sha',fill(A.signsSha,{sha:String(p.terms_sha256||'').slice(0,8)})),saves]));
     stage();
@@ -2455,7 +2463,7 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
     clock: ICONS.clock, check: ICONS.check, "triangle-alert": ICONS["triangle-alert"], "file-text": MORE["file-text"], download: MORE.download,
     feather: ICONS.feather, "arrow-right": ICONS["arrow-right"], sparkles: ICONS.sparkles, "scan-face": ICONS["scan-face"], zap: ICONS.zap, "file-check": ICONS["file-check"],
     "external-link": ICONS["external-link"], "shield-check": ICONS["shield-check"], ban: ICONS.ban, play: ICONS.play, "arrow-up-right": MORE["arrow-up-right"], wallet: ICONS.wallet };
-  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}\n${KEY_STEP_JS}`).replace("__BOOKS__", () => BOOKS_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`)
+  const script = SCRIPT.replace("__COPY__", () => json(copy)).replace("__SAY__", () => SAY_JS).replace("__NEG__", () => `${negKitJs()}\n${NEG_TRY_JS}`).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__AGENT_TRACE__", () => AGENT_TRACE_JS).replace("__SIGN__", () => `${SIGN_JS}\n${WHY_JS}\n${KEY_STEP_JS}`).replace("__BOOKS__", () => BOOKS_JS).replace("__PQ__", () => `${PQ_API_JS}${PQ_LEG_JS}`)
     .replace("__DID__", () => `${didGlobals(json)}\n${DID_KIT_JS}\n${DID_SCREEN_JS}`)
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
     .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\n${RUN_UI_JS}`).replace("__START__", () => `${START_JS}\n${AGENTS_JS}\n${ENTRY_JS}`).replace("__TOUR__", () => TOUR_JS);

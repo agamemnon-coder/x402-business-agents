@@ -1,13 +1,13 @@
-// The thread (src/ui/thread.ts, 24 Dec 2026): one payment, six steps, one drawing on every surface. The picture may never
+// The thread (src/ui/threadLook.ts, 24 Dec 2026): one payment, six steps, one drawing on every surface. The picture may never
 // claim a step that the record does not hold: what is missing is dots, what is not known is the word "unknown", and each
 // state has a shape and a word of its own, so nothing hangs on a colour.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { SEAL_JS } from "../src/ui/seal.js";
-import { THREAD_CSS, THREAD_JS } from "../src/ui/thread.js";
+import { THREAD_CSS, THREAD_JS } from "../src/ui/threadLook.js";
 import { FakeDocument, type FakeElement } from "./support/fakeDom.js";
 
-type State = "done" | "wait" | "held" | "refused" | "bank" | "next" | "unknown";
+type State = "done" | "wait" | "held" | "refused" | "bank" | "back" | "failed" | "next" | "unknown";
 interface Payment { steps: State[]; by?: "you" | "alone" | null; sha?: string | null; checks?: string[] }
 interface ThreadApi {
   big(el: FakeElement, p: Payment): void; tall(el: FakeElement, p: Payment): void; mini(el: FakeElement, p: Payment, label: string): void;
@@ -30,6 +30,8 @@ const PAY = {
   refused: { steps: s("done", "done", "refused", "next", "next", "next"), sha },
   signed: { steps: s("done", "done", "done", "next", "next", "next"), by: "you", sha },
   bank: { steps: s("done", "done", "done", "bank", "next", "next"), by: "you", sha },
+  back: { steps: s("done", "done", "done", "back", "next", "next"), by: "you", sha },
+  failed: { steps: s("done", "done", "done", "failed", "next", "next"), by: "you", sha },
   unbooked: { steps: s("done", "done", "done", "done", "next", "next"), by: "you", sha },
   paid: { steps: d6, by: "you", sha },
   alone: { steps: d6, by: "alone", sha },
@@ -75,7 +77,7 @@ describe("the picture claims only what the record holds", () => {
   });
   it("has a seal only where there was a signature: a check that refused breaks no seal", () => {
     const seals = Object.fromEntries((Object.keys(PAY) as Name[]).map((n) => [n, T.seal(PAY[n])]));
-    expect(seals).toEqual({ invoice: "empty", wait: "empty", held: "empty", stopped: "empty", refused: "broken", signed: "signed", bank: "signed", unbooked: "signed", paid: "signed", alone: "alone", gap: "unknown" });
+    expect(seals).toEqual({ invoice: "empty", back: "signed", failed: "signed", wait: "empty", held: "empty", stopped: "empty", refused: "broken", signed: "signed", bank: "signed", unbooked: "signed", paid: "signed", alone: "alone", gap: "unknown" });
     expect(T.seal({ steps: d6 }), "done, and nobody said by whom").toBe("unknown");
   });
   it("draws no pattern without the hash of the terms", () => {
@@ -99,6 +101,12 @@ describe("the meaning is always also in a word", () => {
   });
   it("does not say not yet of what a refusal ended", () => {
     for (const p of [PAY.stopped, PAY.refused]) expect(T.steps(p, WORDS).children[3]!.textContent).toBe("PaidNot done");
+  });
+  it("shows not yet once, at the first step to come; the later ones keep the word for a screen reader", () => {
+    const quiet = (e: FakeElement) => e.descendants().filter((x) => x.tagName === "span" && (cls(x) === "pt-sr" || x.className === "pt-sr")).map((x) => x.textContent);
+    for (const form of [T.steps(PAY.wait, WORDS), T.rows(PAY.wait, WORDS)]) expect(quiet(form)).toEqual(["Not yet", "Not yet"]);
+    expect(quiet(T.steps(PAY.stopped, WORDS))).toEqual(["Not done", "Not done", "Not done"]);
+    expect(quiet(T.steps(PAY.gap, WORDS)), "unknown is always in sight").toEqual([]);
   });
   it("starts a row's line at its first step: no dots before the invoice", () => {
     for (const n of Object.keys(PAY) as Name[]) for (const [a] of dots(mini(n))) expect(a, n).toBeGreaterThan(372 / 12);
@@ -144,5 +152,19 @@ describe("it runs where the portal runs", () => {
   });
   it("keeps a row light: under 6 kB of path in a list's drawing", () => {
     for (const n of Object.keys(PAY) as Name[]) expect(drawn(mini(n)).length, n).toBeLessThan(6000);
+  });
+});
+
+describe("money that did not stay", () => {
+  it("draws what came back and what did not go through each in its own way, at every size, and never as a cut: a cut is a no", () => {
+    const w = { ...WORDS, back: "Came back", failed: "Did not go through" };
+    const html = (p: Payment, form: "big" | "mini") => { const e = box(form === "big" ? 1100 : 300); if (form === "big") T.big(e, p); else T.mini(e, p, "x"); return e.descendants().map((n) => `${n.getAttribute("class")} ${n.getAttribute("d") ?? n.getAttribute("r")}`).filter((x) => !x.startsWith("pt-next")).join("|"); };
+    for (const form of ["big", "mini"] as const) {
+      const seen = [PAY.back, PAY.failed, PAY.bank, PAY.unbooked].map((p) => html(p, form));
+      expect(new Set(seen).size, form).toBe(4);
+      for (const x of seen) expect(x).not.toMatch(/pt-cut/);
+    }
+    expect([T.name(PAY.back, 3, w), T.name(PAY.failed, 3, w)]).toEqual(["Came back", "Did not go through"]);
+    expect(T.steps(PAY.back, w).textContent).toContain("Not done");
   });
 });

@@ -305,7 +305,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from, filer) => withAlonePayout(await kept(acts.propose(invoiceId, via, from, filer)), (id) => host.terms(id),
+    propose: async (invoiceId, via, from) => withAlonePayout(await kept(acts.propose(invoiceId, via, from)), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
@@ -323,9 +323,6 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     changeSecurity: async (changes, a) => host.changeSecurity(changes, a),
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
-    withdrawRequest: async (proposalId, who) => host.withdrawRequest(proposalId, who),
-    mayWithdraw: async (proposalId, who) => host.mayWithdraw(proposalId, who),
-    reopen: async (invoiceId, who) => host.reopen(invoiceId, who),
     retry: async (proposalId, o) => kept(acts.retry(proposalId, o)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
@@ -366,10 +363,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
     askPayeeBank: async (a) => host.askPayeeBank(a),
     payees: async () => host.payees(),
+    payeeOnFile: async (id) => host.payeeOnFile(id),
     negotiated: async (r, f) => host.negotiated(r, f),
     agreed: async (x, f) => host.agreed(x, f),
-    earlyPayment: async (id, o) => host.earlyPayment(id, o),
-    earlyPaymentAgreed: async (id, o, amount) => host.earlyPaymentAgreed(id, o, amount),
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
@@ -400,7 +396,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     payoutSimulate: async (proposalId) => payoutOn ? simulatePayout({ ...payoutKit, proposalId }) : { ok: false as const, reason: "no_binding" as const, note: null },
     addSupplier: async (invoiceId, v) => kept(acts.addSupplier(invoiceId, v)),
-    proposeBatch: async (ids, filer) => kept(acts.proposeBatch(ids, filer)),
+    proposeBatch: async (ids) => kept(acts.proposeBatch(ids)),
     depositIn: async (a) => kept(acts.depositIn(a)),
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),
@@ -426,6 +422,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
     billCalls: async () => host.billCalls(),
+    billCall: async (id) => host.billCall(id),
+    billCallWithdrawStatement: async (a) => host.billCallWithdrawStatement(a),
+    billCallWithdraw: async (a) => host.billCallWithdraw(a),
     billCallStatement: async (a) => host.billCallStatement(a),
     billCallRecord: async (a) => host.billCallRecord(a),
     // The object does this itself (it must also forget this host); here for the interface's sake.

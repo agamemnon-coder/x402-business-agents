@@ -3,7 +3,6 @@
 // what the agents did alone and every refusal. Built from the ledger only, as data first (tested), then as a PDF.
 // It ends with an anchor: `npm run verify-log -- --anchor <seq>:<hash>` later proves nothing was changed or cut off.
 
-import { withdrawnOf } from "../policy/saidNo.js";
 import PDFDocument from "pdfkit";
 import { finalityView, NOT_CHECKED } from "../metal/finality.js";
 import type { DB } from "../db/open.js";
@@ -106,12 +105,6 @@ export function refusalRule(event: string, p: P): string {
   return rules[event] ?? "";
 }
 
-/** A payment a person closed before anybody signed it (src/policy/withdraw.ts): no check refused it and nobody signed a rejection. */
-function withdrawnOutcome(db: DB, id: string): string | null {
-  const w = withdrawnOf(db, id);
-  return w ? `${w.by || "a person"} ${w.as === "no" ? "said no to it" : "took it back"} on ${w.at.slice(0, 10)}, before anybody signed: nothing ran` : null;
-}
-
 function outcomeOf(status: string, executed: P | undefined, error: string | undefined): string {
   switch (status) {
     case "EXECUTED": {
@@ -165,7 +158,7 @@ export function buildAuditReport(db: DB, now = new Date(), label = "ledger"): Au
       what: summarize(p.kind, p.terms_json), rule: ruleOf(p.kind, p.terms_json), models: [...new Set(models)], advice,
       status: b ? BLOCKED_STATUS : p.status, decision: a?.decision ?? null, decided_by: a ? approverName(a.approver, a.method) : null, method: a?.method ?? null,
       decided_at: a?.created_at ?? null, terms_sha256: p.terms_sha256,
-      outcome: b ? `approved, blocked at execution since ${b.since}: ${b.reason}; nothing was paid` : withdrawnOutcome(db, p.proposal_id) ?? outcomeOf(p.status, executed && payload(executed), (failed && str(payload(failed).error)) || undefined),
+      outcome: b ? `approved, blocked at execution since ${b.since}: ${b.reason}; nothing was paid` : outcomeOf(p.status, executed && payload(executed), (failed && str(payload(failed).error)) || undefined),
     };
   });
 

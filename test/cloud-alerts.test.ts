@@ -99,14 +99,14 @@ describe("an approval alert on every channel", () => {
     // E-mail through the provider adapter, with the delivery's id as its idempotency key.
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe(EMAIL);
-    // The title names neither the payee nor the amount; the text does.
-    expect(mails[0]!.subject).toBe("[TEST MONEY] A payment waits for your Face ID");
+    expect(mails[0]!.subject).toBe("Een betaling wacht op je handtekening (testgeld)");
+    // The supplier, the amount and the invoice are inside the mail, not in its subject or its first lines (test/keeps-mail.test.ts).
     expect(mails[0]!.text).toContain("Bergtex");
+    expect(mails[0]!.text.slice(0, 140)).not.toMatch(/Bergtex|1850|AP-/);
     expect(mails[0]!.idempotencyKey).toMatch(/^ad_[0-9a-f]{32}$/);
     // Slack (Block Kit) and Teams (an Adaptive Card), in the formats connections.ts already speaks.
     const slack = JSON.parse(to("hooks.slack.com")[0]!.body) as { text: string; blocks: { type: string; elements?: { url?: string }[] }[] };
-    expect(slack.text).not.toMatch(/Bergtex|\d/);
-    expect(JSON.stringify(slack.blocks)).toContain("Bergtex");
+    expect(slack.text).toContain("Bergtex");
     expect(slack.blocks.find((b) => b.type === "actions")!.elements![0]!.url).toBe(link);
     const teams = JSON.parse(to("acme.webhook.office.com")[0]!.body) as { attachments: { content: { actions: { url: string }[]; body: { text: string }[] } }[] };
     expect(teams.attachments[0]!.content.actions[0]!.url).toBe(link);
@@ -117,7 +117,7 @@ describe("an approval alert on every channel", () => {
     expect(hook.type).toBe("approval.needed");
     expect(JSON.stringify(hook)).not.toMatch(/Bergtex/);
     // Nothing that approves: no token, no code, no reply word; the only link is the console's page, without a query.
-    const everything = [...sent.map((s) => s.body), ...mails.map((m) => m.text + m.subject)].join("\n");
+    const everything = [...sent.map((s) => s.body), ...mails.map((m) => `${m.text}\n${m.subject}`)].join("\n");
     expect(everything).not.toMatch(FORBIDDEN);
     const urls = [...everything.matchAll(/https:\/\/[^\s"\\)]+/g)].map((m) => m[0]).filter((u) => new URL(u).hostname !== "adaptivecards.io");
     // (the signed webhook's event keeps its existing approve_in, the invoices page).
@@ -155,6 +155,17 @@ describe("an approval alert on every channel", () => {
       { invoice_id: id, amount: "1309.00", currency: "EUR", due_date: "2026-11-23" });
     expect(again).toEqual([{ channel: "whatsapp", target: "+31*******78", status: "duplicate", attempts: 0 }]);
     expect(to("api.twilio.com")).toHaveLength(1);
+  });
+
+  it("goes out in English and without a name when the company's own row cannot be read", async () => {
+    await add("email", EMAIL);
+    const id = await fileForCfo(), real = c.env.sql; mails = [];
+    await real.run("UPDATE tenants SET language = 'nl' WHERE id = ?", [t.id]);
+    await real.run("UPDATE invoices SET updated_at = '2026-11-08T16:00:00.000Z' WHERE tenant_id = ? AND id = ?", [t.id, id]);
+    const down = { ...real, all: real.all.bind(real), run: real.run.bind(real), first: (q: string, p?: unknown[]) => (/language, name FROM tenants/.test(q) ? Promise.reject(new Error("down")) : real.first(q, p as never)) } as typeof real;
+    expect(await dispatchApprovalAlert({ sql: down, tenantId: t.id, now: NOW, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: 0, origin: ORIGIN }, { invoice_id: id, amount: "1309.00", currency: "EUR", due_date: "2026-11-23" }))
+      .toEqual([expect.objectContaining({ channel: "email", status: "sent" })]);
+    expect(mails).toHaveLength(1); expect(mails[0]!.text).toContain("Open Purser"); expect(mails[0]!.text).not.toMatch(/northwind/i);
   });
 
   it("retries a failure that may pass (503, 429, no answer) up to three times, and not one that will not (400)", async () => {
@@ -283,7 +294,7 @@ describe("each notifier against its stand-in", () => {
     expect(res).toEqual({ ok: true, status: 200, retryable: false, providerRef: "re_123" });
     expect(r.calls[0]!.url).toBe("https://api.resend.com/emails");
     expect(r.calls[0]!.headers["idempotency-key"]).toBe("ad_same");
-    expect(JSON.parse(r.calls[0]!.body)).toMatchObject({ to: [EMAIL], subject: expect.stringContaining("[TEST MONEY]") });
+    expect(JSON.parse(r.calls[0]!.body)).toMatchObject({ to: [EMAIL], subject: expect.stringContaining("(test money)"), html: expect.stringContaining("Open Purser"), text: expect.stringContaining("Open Purser") });
   });
 
   it("Slack and Teams: the chat formats, with the payee made plain (no markup, one line)", async () => {

@@ -48,7 +48,8 @@ const suw=(k,v)=>vxw(SUW,k,v);
 const suKey=(n)=>String(n||'').trim().toLowerCase();
 const payOf=(R,n)=>R.items.filter((i)=>suKey(i.vendor)===suKey(n)).sort((a,b)=>String(b.received_at||'').localeCompare(String(a.received_at||'')));
 const suSquare=(n)=>{const s=el('span','fr-sq',initials(n));s.setAttribute('aria-hidden','true');return s};
-const suCount=(s)=>[suw(s.invoices===1?'one':'many',{n:s.invoices}),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).join(', ');
+/** How many: a line that breaks, breaks between two counts. */
+const suCount=(s)=>[suw(s.invoices===1?'one':'many',{n:s.invoices}),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).map((w)=>w.replace(/ /g,'\u00a0')).join(', ');
 const supplierName=(s,p)=>{if(!p)return el('b','',s.name);const a=el('a','',s.name);a.href='#/suppliers/'+encodeURIComponent(p.beneficiary_id);return a};
 /** One payee on file (#/suppliers/BEN-…): what its bank said about the account, the question again, and its invoices. */
 async function payeeView(id){

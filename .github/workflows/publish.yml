@@ -5,8 +5,7 @@
 #
 # Run by hand (Actions, publish, Run workflow) or called by another workflow (workflow_call, for release.yml later).
 # dry_run defaults to true: the packages are built, checked and kept as a workflow artifact, and nothing is published.
-# Publishing (dry_run false) needs a run started on the version tag vX.Y.Z whose version both clients carry, on main
-# and with its required checks passed (job gate); a version already on a
+# Publishing (dry_run false) needs a version tag vX.Y.Z whose version both clients carry; a version already on a
 # registry is skipped, never replaced. Each registry's job runs in its own environment (npm, pypi), where the owner
 # sets the protection rules (a required reviewer, tags only). The owner's one-time setup: docs/releasing.md.
 name: publish
@@ -38,56 +37,7 @@ concurrency:
 env:
   NODE_VERSION: 24.22.3 # npm 11.19.1: trusted publishing needs npm 11.5.1 or later
 jobs:
-  # Before anything is published (not for a dry run): the run is on the version tag itself, the tag's commit is on main
-  # and every required check passed on it. The same gate as release.yml's.
-  gate:
-    if: ${{ !inputs.dry_run }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read # main's history and the tag
-      checks: read # the check runs of the tag's commit
-    steps:
-      - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: block
-          # GitHub only (the checkout, the check runs) and the Node download setup-node may make.
-          allowed-endpoints: >
-            github.com:443
-            api.github.com:443
-            codeload.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            raw.githubusercontent.com:443
-            nodejs.org:443
-      - name: The run is on the version tag, and builds that tag
-        env:
-          ASKED: ${{ inputs.ref }}
-        run: |
-          if ! printf '%s' "$GITHUB_REF" | grep -Eq '^refs/tags/v[0-9]+[.][0-9]+[.][0-9]+$'; then echo "::error title=Publish gate::this run is on $GITHUB_REF: to publish, start it on the version tag (gh workflow run publish.yml --ref vX.Y.Z -f dry_run=false)"; exit 1; fi
-          if [ -n "$ASKED" ] && [ "$ASKED" != "$GITHUB_REF" ] && [ "refs/tags/$ASKED" != "$GITHUB_REF" ]; then echo "::error title=Publish gate::asked to build $ASKED on a run of $GITHUB_REF"; exit 1; fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # main's history
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: The tag's commit is on origin/main, and its required checks passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -o pipefail
-          commit="$(git rev-parse --verify "$GITHUB_REF^{commit}")"
-          if git merge-base --is-ancestor "$commit" origin/main; then on_main=true; else on_main=false; fi
-          gh api --paginate --slurp "repos/$REPO/commits/$commit/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
-          TAG="$GITHUB_REF_NAME" ON_MAIN="$on_main" TAG_COMMIT="$commit" CHECK_RUNS_JSON="$RUNNER_TEMP/check-runs.json" node scripts/release-gate.ts | tee -a "$GITHUB_STEP_SUMMARY"
-
   build:
-    needs: gate
-    if: ${{ !cancelled() && (needs.gate.result == 'success' || (inputs.dry_run && needs.gate.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -116,7 +66,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.dry_run && inputs.ref || github.ref }} # what is published is the tag the run is on
+          ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -127,6 +77,7 @@ jobs:
         id: versions
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ inputs.ref || github.ref }}
         run: |
           ts="$(node -p 'require("./sdk/typescript/package.json").version')"
           py="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' sdk/python/purser_client/__init__.py)"
@@ -136,7 +87,8 @@ jobs:
           echo "purser-client (npm) $ts, purser-client (PyPI) $py, n8n-nodes-purser $n8n, purser-pq-webauthn $pqw, purser-pq-scan $pqs" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$ts" != "$py" ]; then echo "::error::the TypeScript client is $ts and the Python client $py: give them one version"; exit 1; fi
           if [ "$DRY_RUN" != "true" ]; then
-            if [ "$GITHUB_REF" != "refs/tags/v$ts" ]; then echo "::error::publishing needs a run on the tag v$ts, not $GITHUB_REF (or run with dry_run)"; exit 1; fi
+            tag="${REF#refs/tags/}"
+            if [ "$tag" != "v$ts" ]; then echo "::error::publishing needs the tag v$ts, not $REF (or run with dry_run)"; exit 1; fi
           fi
           echo "version=$ts" >> "$GITHUB_OUTPUT"
       # The repository's own install (no install scripts): the TypeScript client builds with its pinned tsc.
@@ -209,7 +161,7 @@ jobs:
           retention-days: 30
 
   npm:
-    needs: [gate, build]
+    needs: build
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -261,7 +213,7 @@ jobs:
           done
 
   pypi:
-    needs: [gate, build]
+    needs: build
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

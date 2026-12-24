@@ -108,7 +108,7 @@ export function limitationsFile(site = SITE_URL) {
       { what: "No real money", detail: "Test money only: the Airwallex sandbox and the Alta testnet. No live key, production endpoint or real account number." },
       { what: "No customer yet", detail: "No company uses Purser with real money. The pilot is free and runs on the sandbox." },
       { what: "No compliance certification", detail: "No SOC 2, ISO 27001 or PCI DSS report exists. The controls and their evidence are in the repository; no auditor has attested them." },
-      { what: "Nothing on sale yet", detail: "The pilot is free. The pilot prices on /one-pager (src/config/pricing.ts) are not on sale and no customer has paid one; there is no pricing.json until the owner decides." },
+      { what: "Nothing on sale yet", detail: "The pilot is free. No price is set for after it and no customer has paid anything; there is no pricing.json until the owner decides." },
       { what: "Not every integration is live", detail: "Rows marked 'built, not tested live' in integrations.json have no recorded live run yet." },
       { what: "An agent never approves", detail: "By design: above the CFO's limit only the CFO's passkey approves. An agent can prepare, propose and check." },
     ],

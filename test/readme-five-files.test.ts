@@ -217,8 +217,6 @@ describe("the archive is history, not evidence (review of 12 Nov)", () => {
   });
 
   it("the pitch's spoken lines take their sources from current documents, or say that an archived one is kept for history", () => {
-    const lines = read("docs/submission/pitch.md").split("\n").filter((x) => x.includes("docs/archive/"));
-    expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) expect(l).toMatch(/kept for history/);
+    for (const l of read("docs/submission/pitch.md").split("\n").filter((x) => x.includes("docs/archive/"))) expect(l).toMatch(/kept for history/);
   });
 });

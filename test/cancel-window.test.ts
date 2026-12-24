@@ -267,7 +267,7 @@ describe("the confirmation on a second channel", () => {
     const c = confirmationOf(db, id)!;
     expect(c).toMatchObject({ proposal_id: id, terms_sha256: hash, amount: "1850.00", currency: "EUR", payee: "Bergtex Textil GmbH", account_last4: "3000", invoice_no: `BTX-${id}`, not_before: at(30).toISOString(), test_money: true });
     const { subject, text } = confirmationText(c, "sign in to Purser Cloud and press Cancel");
-    expect(subject).toBe("[TEST MONEY] You approved a payment");
+    expect(subject).toBe(`[TEST MONEY] You approved EUR 1,850.00 to Bergtex Textil GmbH (${id})`);
     for (const s of ["EUR 1,850.00", "Bergtex Textil GmbH", "ending 3000", `BTX-${id}`, id, hash.slice(0, 12), "2026-11-30 10:30 UTC", "sign in to Purser Cloud and press Cancel", "If you did not approve exactly this"]) expect(text).toContain(s);
   });
 

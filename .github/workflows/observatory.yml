@@ -34,17 +34,11 @@ jobs:
       - name: Scan and grade
         run: |
           curl -fsS --retry 3 -X POST "https://observatory-api.mdn.mozilla.net/api/v2/scan?host=$HOST" -o scan.json
-          node --input-type=commonjs -e '(async () => {
+          node -e '
             const r = require(process.argv[1]);
             const line = `${process.env.HOST}: ${r.grade} (${r.score}), ${r.tests_passed} tests passed, ${r.tests_failed} failed, scanned ${r.scanned_at}; ${r.details_url}`;
             console.log(line);
             require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n");
-            // Which test failed, by name (21 and 22 Dec 2026: "1 failed" and no more).
-            if (r.tests_failed) {
-              const a = await fetch(`https://observatory-api.mdn.mozilla.net/api/v2/analyze?host=${process.env.HOST}`).then((x) => x.json()).catch(() => null);
-              const failed = Object.entries(a?.tests ?? {}).filter(([, t]) => t.pass === false).map(([n, t]) => `${n}: ${t.result}`);
-              console.log(`::error title=${process.env.HOST}, failed tests::${failed.join("; ") || "Mozilla did not say which"}`);
-            }
             if (r.error) { console.log(`::error::${r.error}`); process.exit(1); }
             if (!["A+", "A"].includes(r.grade) || r.tests_failed !== 0) { console.log(`::error::${process.env.HOST} graded ${r.grade} with ${r.tests_failed} failed tests`); process.exit(1); }
-          })()' "$PWD/scan.json"
+          ' "$PWD/scan.json"

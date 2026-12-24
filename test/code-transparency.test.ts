@@ -374,6 +374,11 @@ describe("after a deploy: the live site against its manifest", () => {
     expect((await liveCodeCheck(record, trust, site({ appJs: "evil()" }).f)).problems).toEqual(expect.arrayContaining([expect.stringMatching(/^\/assets\/app\.js: serves sha384-/), expect.stringMatching(/its bytes differ from the published build/)]));
     expect((await liveCodeCheck(record, trust, site({ integrity: null }).f)).problems).toEqual([expect.stringMatching(/carries integrity none/)]);
     expect((await liveCodeCheck(record, trust, site({ inline: "steal()" }).f)).problems).toEqual(expect.arrayContaining([expect.stringMatching(/an inline script the manifest does not list/)]));
+    // A file the page's own script loads later (Purser Cloud's screens): listed, so fetched and held to the manifest too.
+    const later = await publish({ ...manifestOf(), pages: record.signed.manifest.pages.map((p) => ({ ...p, scripts: [...p.scripts, { src: "/assets/portal/books.js", sha384: sha384("books()") }] })) });
+    const withLater = (body?: string) => { const s = site({ served: later }); return async (u: string) => (new URL(u).pathname === "/assets/portal/books.js" && body !== undefined ? new Response(body) : s.f(u)); };
+    expect((await liveCodeCheck(later, trust, withLater("books()"))).problems).toEqual([]);
+    for (const body of ["evil()", undefined]) expect((await liveCodeCheck(later, trust, withLater(body))).problems.join(" "), String(body)).toContain("/assets/portal/books.js");
     const older = await publish(manifestOf({ sequence: 1_600_000_000 }));
     expect((await liveCodeCheck(record, trust, site({ served: older }).f)).problems).toEqual([expect.stringMatching(/is not the record published/)]);
   });

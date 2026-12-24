@@ -117,7 +117,7 @@ export const CONTROLS: readonly Control[] = [
     does: "Above the limits the CFO set, only a passkey signature (Face ID) over the SHA-256 of the exact terms approves a payment or a policy change; a person can also reject.",
     code: ["src/policy/approvals.ts", "src/passkey/webauthn.ts", "src/passkey/process.ts", "src/lib/terms.ts"], docs: ["docs/phone-approval.md", "docs/compliance/psd2-sca.md"],
     evidence: ev({
-      events: ["proposal.created", "proposal.approved", "proposal.rejected", "proposal.withdrawn", "proposal.cosigned", "proposal.factor_signed", "approval.too_late"],
+      events: ["proposal.created", "proposal.approved", "proposal.rejected", "proposal.cosigned", "proposal.factor_signed", "approval.too_late"],
       tables: [{ table: "approvals", at: "created_at", cite: ["proposal_id", "decision", "method", "approved_sha256"] }],
       how: "each proposal made and each decision on it, with the approval rows (method, approved terms hash) of the period",
     }),

@@ -18,7 +18,6 @@
 // whichever invoice it was filed for, and a copy that is blocked as a duplicate or was marked as not to be paid holds it as
 // well. "Do not pay this" takes no passkey, so it can never be what frees a payment; the owner's release on that copy is.
 
-import { outOfTheWay } from "./saidNo.js";
 import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -148,7 +147,7 @@ export function paymentsHeldBy(db: DB, invoiceId: string): string[] {
 export function holdsAnother(db: DB, invoiceId: string): boolean {
   const h = heldBills(db).find((x) => x.id === invoiceId);
   if (!h) return false;
-  const others = (db.prepare("SELECT id, invoice_no, vendor, status FROM ap_invoices WHERE status <> 'paid'").all() as (Bill & { status: string })[]).filter((x) => !outOfTheWay(db, x));
+  const others = db.prepare("SELECT id, invoice_no, vendor FROM ap_invoices WHERE status NOT IN ('rejected', 'paid')").all() as Bill[];
   return others.some((o) => sameBill(o, h)) || paymentsHeldBy(db, invoiceId).length > 0;
 }
 

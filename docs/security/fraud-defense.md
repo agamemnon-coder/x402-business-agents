@@ -59,7 +59,10 @@ to type.
   nobody answered, signed with a passkey under a tag of its own ("purser/bill-call/v1") over the bill, its account and the
   number called. It ends no hold, adds no payee and no payment check reads it, so when the company pays that account for
   real, the call-back above is still asked. A "no" is named first on every later bill with that account, whoever sends
-  it. A number put on file after the bill came counts only with the place it was found, and never when the bill prints it.
+  it. A number put on file after the first bill of that supplier with that account came counts only with
+  the place it was found, and never when such a bill prints it; one typed on the card that may not be used is not stored.
+  A "no" noted by mistake can be withdrawn by another owner than the one who noted it, with a passkey over a statement
+  of its own: both stay on file and on the page, and no hold ends with it.
 - **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
   print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
   came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
@@ -79,8 +82,10 @@ to type.
   already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
   recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
   (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
-  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
-  or a changed supplier.
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so the call-back itself
+  does not stop them. Four eyes does: while it is on, as a company in Purser Cloud starts, adding a supplier or changing
+  its account takes the signatures of two different people, so one person alone can do neither
+  ([cfo-policy.md](../cfo-policy.md#four-eyes-two-people-above-a-threshold)).
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's

@@ -24,7 +24,8 @@ describe("why Face ID", () => {
   it("is on the console's approval card and on the dedicated approval screen, closed by default", () => {
     const console = consolePage("n", { ...cfg, mailDomain: "", engine: true });
     // In the one fold under the button, with the rest of what only explains (22 Dec 2026).
-    expect(console).toMatch(/noChannel\(p\),needs,p\.spc&&mine&&!keyNext\?el\('p','sub',t\('cs\.spc\.check'\)\):null,\s*mine\?signSay\(signTerms\(p\),b,\{[^}]*\}\):null,el\('div','acts',\[b\]\),mine\?otherWay\(\):null,said,bankLine\(p\),signFold\(/);
+    expect(console).toMatch(/const say=mine\?signSay\(signTerms\(p\),b,\{/);
+    expect(console).toMatch(/noChannel\(p\),needs,p\.spc&&mine&&!keyNext\?el\('p','sub',t\('cs\.spc\.check'\)\):null,\s*say,el\('div','acts',\[b\]\),mine\?otherWay\(\):null,said,bankLine\(p\),signFold\(/);
     expect(SIGN_CARD_JS).toContain("t('cs.eng.why_h')");
     expect(SIGN_CARD_JS, "closed").not.toMatch(/\.open\s*=|'open'/);
     const view = approveViewPage("n", cfg);
@@ -37,7 +38,7 @@ describe("why Face ID", () => {
   it("the fold hides nothing a signer has to know: a warning, a hold, a waiting time and a needed payment window stay above the button", () => {
     const page = consolePage("n", { ...cfg, mailDomain: "", engine: true });
     const card = /const needs=el\('div',''\);\n[^\n]*\n[^\n]*\n/.exec(page)![0], at = (x: string) => { const i = card.indexOf(x); expect(i, x).toBeGreaterThan(0); return i; };
-    for (const x of ["pmw('twin_btn')", "t('cs.eng.cooling'", "...terms(p)", "noChannel(p)", "needs,"]) expect(at(x), x).toBeLessThan(at("el('div','acts',[b])"));
+    for (const x of ["pmw('twin_btn')", "t('cs.eng.cooling'", "...shown", "noChannel(p)", "needs,"]) expect(at(x), x).toBeLessThan(at("el('div','acts',[b])"));
     expect(at("bankLine(p)")).toBeLessThan(at("signFold("));
     expect(SIGN_CARD_JS.slice(SIGN_CARD_JS.indexOf("function signFold"))).not.toMatch(/warnings|cooling|copy_held|no_channel|practice_now|second_key/);
     expect(page).toMatch(/if\(m==='needed'&&needs\)needs\.replaceChildren\(note\(w,'warn'\)\)/);

@@ -207,11 +207,6 @@ const EVENTS: Record<string, Pick> = {
   "proposal.needs_reapproval": (p) => ({ after_failure: p.from === "FAILED" ? true : undefined }),
   // 30 Nov (layer 4): an approved payment the CFO cancelled before it ran (src/policy/approvals.ts cancelApproved).
   "proposal.cancelled": copy("by", "not_before"),
-  // 24 Dec 2026: before anybody signed, taken back or refused by a person (src/policy/withdraw.ts): who, never their words.
-  "proposal.withdrawn": copy("as", "by"),
-  "ap.said_no": copy("by"),
-  "ap.taken_back": copy("by"),
-  "ap.reopened": copy("by"),
   "proposal.superseded": NONE,
   "approval.too_late": NONE,
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop

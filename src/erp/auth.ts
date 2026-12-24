@@ -13,7 +13,6 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-import { z } from "zod";
 import { errorForStatus, ErpError, type Transport } from "./connector.js";
 
 export interface TokenProvider {
@@ -40,7 +39,7 @@ const LOCK_WAIT_MS = 30_000;
  * happen under an O_EXCL lock file. The file is written to a temporary file, flushed and renamed, so a crash leaves the
  * old file or the new one, never half of one.
  */
-export function fileTokenStore(path: string, whose = "Exact Online", seed = "ERP_EXACT_REFRESH_TOKEN"): TokenStore {
+export function fileTokenStore(path: string): TokenStore {
   const lock = `${path}.lock`;
   return {
     load: () => {
@@ -50,7 +49,7 @@ export function fileTokenStore(path: string, whose = "Exact Online", seed = "ERP
         if (typeof t?.refresh_token !== "string" || !t.refresh_token) throw new Error("no refresh token in it");
         return t;
       } catch (e) {
-        throw new ErpError("config", `the ${whose} token file ${path} cannot be read (${(e as Error).message}); remove it and authorise ${whose} again (${seed})`);
+        throw new ErpError("config", `the Exact Online token file ${path} cannot be read (${(e as Error).message}); remove it and authorise Exact Online again (ERP_EXACT_REFRESH_TOKEN)`);
       }
     },
     save: (t) => {
@@ -78,7 +77,7 @@ export function fileTokenStore(path: string, whose = "Exact Online", seed = "ERP
           try {
             if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) { unlinkSync(lock); continue; }
           } catch { continue; }
-          if (Date.now() > until) throw new ErpError("config", `another run has held the ${whose} token lock (${lock}) for over ${LOCK_WAIT_MS / 1000} s`);
+          if (Date.now() > until) throw new ErpError("config", `another run has held the Exact Online token lock (${lock}) for over ${LOCK_WAIT_MS / 1000} s`);
           await new Promise((r) => setTimeout(r, 25));
         }
       }
@@ -98,10 +97,8 @@ export function memoryTokenStore(initial: StoredTokens | null = null): TokenStor
 
 const form = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
 
-const TokenAnswer = z.object({ access_token: z.string().min(1), expires_in: z.coerce.number().nonnegative().nullish(), refresh_token: z.string().nullish() });
-
-async function postToken(transport: Transport, url: string, body: Record<string, string>, where: string, headers: Record<string, string> = {}): Promise<{ access_token: string; expires_in: number; refresh_token?: string }> {
-  const res = await transport.send({ method: "POST", url, headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json", ...headers }, body: form(body) });
+async function postToken(transport: Transport, url: string, body: Record<string, string>, where: string): Promise<{ access_token: string; expires_in: number; refresh_token?: string }> {
+  const res = await transport.send({ method: "POST", url, headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: form(body) });
   if (res.status !== 200) {
     // The body of a refused token request can echo what was sent; only its error code is kept.
     let code = "";
@@ -109,12 +106,9 @@ async function postToken(transport: Transport, url: string, body: Record<string,
     const e = errorForStatus(res.status, res.headers, where, code);
     throw res.status === 400 ? new ErpError("auth", e.message, { status: 400 }) : e;
   }
-  // Never the parser's own message: it can quote a piece of the answer, and so of a token.
-  let answer: unknown;
-  try { answer = JSON.parse(res.body); } catch { throw new ErpError("auth", `${where}: the answer is not JSON`); }
-  const j = TokenAnswer.safeParse(answer);
-  if (!j.success) throw new ErpError("auth", `${where}: no access token in the answer`);
-  return { access_token: j.data.access_token, expires_in: j.data.expires_in ?? 600, ...(j.data.refresh_token ? { refresh_token: j.data.refresh_token } : {}) };
+  const j = JSON.parse(res.body) as { access_token?: string; expires_in?: number | string; refresh_token?: string };
+  if (!j.access_token) throw new ErpError("auth", `${where}: no access token in the answer`);
+  return { access_token: j.access_token, expires_in: Number(j.expires_in ?? 600), ...(j.refresh_token ? { refresh_token: j.refresh_token } : {}) };
 }
 
 /** Exact Online: refresh only in the token's last 30 seconds; save the rotated refresh token before using the new access token. */
@@ -157,47 +151,6 @@ export function entraTokens(o: { tenantId: string; clientId: string; clientSecre
       if (cached && cached.until > now()) return cached.token;
       const r = await postToken(o.transport, `${o.authority ?? "https://login.microsoftonline.com"}/${encodeURIComponent(o.tenantId)}/oauth2/v2.0/token`,
         { grant_type: "client_credentials", client_id: o.clientId, client_secret: o.clientSecret, scope: "https://api.businesscentral.dynamics.com/.default" }, "Microsoft Entra token");
-      cached = { token: r.access_token, until: now() + Math.max(0, r.expires_in - 60) * 1000 };
-      return r.access_token;
-    },
-    invalidate() { cached = null; },
-  };
-}
-
-/**
- * A refresh token kept in a file, traded for access tokens with the client's id and secret as HTTP Basic: Visma
- * eAccounting (developer.vismaonline.com, access token 3600 s) and QuickBooks Online (developer.intuit.com, "always
- * store the newest refresh token"), both read on 24 December 2026. The newest refresh token is saved before the access
- * token is used, under the store's lock, as for Exact.
- */
-export function refreshingTokens(o: { whose: string; tokenUrl: string; clientId: string; clientSecret: string; store: TokenStore; seedRefreshToken?: string; seedName: string; transport: Transport; now?: () => number }): TokenProvider {
-  const now = o.now ?? Date.now;
-  const locked = <T>(fn: () => Promise<T>) => (o.store.withLock ? o.store.withLock(fn) : fn());
-  let refused: string | null = null;
-  let handed: string | null = null;
-  return {
-    token: () => locked(async () => {
-      const t = o.store.load() ?? (o.seedRefreshToken ? { refresh_token: o.seedRefreshToken } : null);
-      if (!t) throw new ErpError("config", `no ${o.whose} refresh token: set ${o.seedName} once, from the authorization step`);
-      if (t.access_token && t.access_token !== refused && t.expires_at && t.expires_at - now() > 60_000) return (handed = t.access_token);
-      const basic = Buffer.from(`${encodeURIComponent(o.clientId)}:${encodeURIComponent(o.clientSecret)}`).toString("base64");
-      const r = await postToken(o.transport, o.tokenUrl, { grant_type: "refresh_token", refresh_token: t.refresh_token }, `${o.whose} token`, { authorization: `Basic ${basic}` });
-      o.store.save({ access_token: r.access_token, expires_at: now() + r.expires_in * 1000, refresh_token: r.refresh_token ?? t.refresh_token });
-      refused = null;
-      return (handed = r.access_token);
-    }),
-    invalidate() { refused = handed; },
-  };
-}
-
-/** Client credentials (RFC 6749 section 4.4) at a package's own address, kept in memory until a minute before the end. */
-export function clientTokens(o: { whose: string; tokenUrl: string; clientId: string; clientSecret: string; transport: Transport; now?: () => number }): TokenProvider {
-  const now = o.now ?? Date.now;
-  let cached: { token: string; until: number } | null = null;
-  return {
-    async token() {
-      if (cached && cached.until > now()) return cached.token;
-      const r = await postToken(o.transport, o.tokenUrl, { grant_type: "client_credentials", client_id: o.clientId, client_secret: o.clientSecret }, `${o.whose} token`);
       cached = { token: r.access_token, until: now() + Math.max(0, r.expires_in - 60) * 1000 };
       return r.access_token;
     },

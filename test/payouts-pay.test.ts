@@ -15,6 +15,7 @@ import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { executePayeeAdd, checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
+import { payeeOnFile } from "../src/engine/payeeOnFile.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { decide } from "../src/policy/approvals.js";
@@ -83,6 +84,8 @@ describe("a supplier in each country, paid in its own currency on its route", ()
     expect(t).toMatchObject({ kind: "supplier_payment", currency: "USD", amount: "2400.00", method: "LOCAL", clearing: "ACH", account: "account …1121, ABA 021000021 (US)", conversion: null });
     expect(apInvoice(db, id)!.status).toBe("paid");
     expect(awx.transfers.at(-1)).toMatchObject({ currency: "USD", amountCents: 240_000, status: "PAID" });
+    // Beside the terms, from the request that made this supplier's record (src/engine/payeeOnFile.ts).
+    expect(payeeOnFile(db, t)).toEqual([{ state: "match", account: "50001121" }]);
     const pay_ = apJournal(db).filter((e) => e.invoice_id === id && e.event === "payment");
     expect(pay_.map((e) => [e.account, e.debit, e.credit, e.currency])).toEqual([["2100", "2400.00", "", "USD"], ["1201", "", "2400.00", "USD"]]);
   });

@@ -7,8 +7,7 @@
 //              relays its webhook into chat itself; approval alerts (./alerts.ts) post the same formats to a Slack or
 //              Teams incoming webhook an owner sets.
 //   csv        supplier invoices and ledger journals as files Xero, QuickBooks Online and Exact Online import: FORMAT
-//              EXPORTS, built from each product's published import columns (read 13 Nov), not live integrations. The
-//              journal files for SnelStart, Twinfield and Yuki: ./books/journalFiles.ts.
+//              EXPORTS, built from each product's published import columns (read 13 Nov), not live integrations.
 
 import { isClosingKey } from "../../src/ledger/reports.js";
 import type { SyncBatch } from "./sync.js";
@@ -64,8 +63,7 @@ const WORDS: Record<BusinessEvent["type"], (d: Record<string, string>) => { titl
 export function chatMessage(e: BusinessEvent, to: "slack" | "teams"): Record<string, unknown> {
   const w = WORDS[e.type](e.data);
   if (to === "slack") {
-    // `text` is what Slack shows in the notification, on a lock screen too: the title alone, the rest stands in the blocks.
-    return { text: w.title, blocks: [
+    return { text: `${w.title}: ${w.text}`, blocks: [
       { type: "header", text: { type: "plain_text", text: w.title } },
       { type: "section", text: { type: "mrkdwn", text: w.text } },
       ...(w.url.startsWith("https://") ? [{ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: w.button }, url: w.url }] }] : []),
@@ -214,13 +212,6 @@ const EXTRA: Record<string, Omit<Extra, "record"> & { record?: string }> = {
   "QuickBooks Online (API)": { id: "quickbooks", company: ["quickbooks"], needs: "Purser must first register its app with Intuit, the maker of QuickBooks. Then you press Connect QuickBooks and sign in." },
   "Moneybird (API)": { id: "moneybird", company: ["moneybird"], record: "docs/runs/2026-11-12-moneybird-sandbox.md", needs: "You make a key in Moneybird and run Purser on your own computer. Connecting without a key comes once Purser registers its app with Moneybird." },
   "Business Central and Odoo (API)": { id: "bc-odoo", company: [], needs: "You run Purser on your own computer, with access to your system. First you do a trial run: it shows what would be sent and sends nothing." },
-  "QuickBooks Online bills (from your own computer)": { id: "quickbooks-runner", company: [], needs: "You make an app at Intuit, the maker of QuickBooks, and run Purser on your own computer. A trial run shows what would be sent." },
-  "e-Boekhouden.nl (API)": { id: "eboekhouden", company: [], needs: "You make a key in the settings of e-Boekhouden and run Purser on your own computer. A trial run shows what would be sent." },
-  "Visma eAccounting (API)": { id: "visma", company: [], needs: "You ask Visma for an app, run Purser on your own computer and approve it at Visma. A trial run shows what would be sent." },
-  "AFAS Profit (API)": { id: "afas", company: [], needs: "You ask your AFAS administrator for a key, and run Purser on your own computer. A trial run shows what would be sent." },
-  "SnelStart": { id: "snelstart", company: [], needs: "You download the file in Purser, under Books, and import it in SnelStart 12 on your computer. The first time, check the accounts and the VAT." },
-  "Twinfield": { id: "twinfield", company: [], needs: "You download the file in Purser, under Books, and upload it in Twinfield. The first time, check the accounts, the suppliers and the VAT." },
-  "Yuki (now Nmbrs Accounting)": { id: "yuki", company: [], needs: "You download the file in Purser, under Books. Your bookkeeper imports it in Yuki, where it counts at once. First check the accounts and the VAT." },
   "Peppol invoices (UBL, BIS Billing 3.0)": { id: "peppol-ubl", company: [], needs: "You add the file to your inbox in Purser, as you add a PDF. Purser has never received one over the Peppol network." },
   "ISO 20022 pacs.008": { id: "iso20022", company: [], needs: "You run Purser on your own computer and give the command from the guide." },
   "Slack and Microsoft Teams messages": { id: "slack-teams", company: ["slack", "teams"], needs: "You make a webhook in Slack or Teams, paste it in Purser and press Send a test." },
@@ -284,13 +275,6 @@ export function connectionsCatalogue(origin: string): ConnectionsCatalogue {
       { name: "QuickBooks Online (API)", kind: "built, not tested live", direction: "export", group: "accounting", where: `${origin}/v1/connect/quickbooks/start`, what: "Links your QuickBooks Online to Purser. Sending bills is planned; until then you download the file.", doc: doc("docs/integrations/quickbooks-plan.md") },
       { name: "Moneybird (API)", kind: "built, run once in a sandbox", direction: "export", group: "accounting", where: "src/erp/moneybird.ts (the runner); docs/moneybird.md", what: "Sends your purchase invoices and journal entries to Moneybird, with the PDF.", doc: doc("docs/moneybird.md") },
       { name: "Business Central and Odoo (API)", kind: "built, not tested live", direction: "export", group: "accounting", where: "src/erp/businessCentral.ts, src/erp/odoo.ts (the runner)", what: "Sends your suppliers, purchase invoices and journal entries to Business Central or Odoo.", doc: doc("docs/erp.md") },
-      { name: "QuickBooks Online bills (from your own computer)", kind: "built, not tested live", direction: "export", group: "accounting", where: "src/erp/quickbooks.ts (the runner)", what: "Puts your bills, payments and journal entries in QuickBooks. They count there at once.", doc: doc("docs/integrations/quickbooks.md") },
-      { name: "e-Boekhouden.nl (API)", kind: "built, not tested live", direction: "export", group: "accounting", where: "src/erp/eboekhouden.ts (the runner)", what: "Puts your bills, payments and journal entries in e-Boekhouden, and reads each bill and payment back.", doc: doc("docs/integrations/e-boekhouden.md") },
-      { name: "Visma eAccounting (API)", kind: "built, not tested live", direction: "export", group: "accounting", where: "src/erp/visma.ts (the runner)", what: "Puts your bills and journal entries in Visma eAccounting as drafts, for your bookkeeper.", doc: doc("docs/integrations/visma-eaccounting.md") },
-      { name: "AFAS Profit (API)", kind: "built, not tested live", direction: "export", group: "accounting", where: "src/erp/afas.ts (the runner)", what: "Books your bills in AFAS, blocked for payment there. Your suppliers must already be in AFAS.", doc: doc("docs/integrations/afas.md") },
-      { name: "SnelStart", kind: "format export", direction: "export", group: "accounting", where: `${origin}/v1/export/csv/snelstart/journals`, what: "Your journal entries as a file, in the columns of SnelStart's own import.", doc: doc("docs/integrations/snelstart.md") },
-      { name: "Twinfield", kind: "format export", direction: "export", group: "accounting", where: `${origin}/v1/export/csv/twinfield/journals`, what: "Your journal entries as a file, in the columns of Twinfield's own import.", doc: doc("docs/integrations/twinfield.md") },
-      { name: "Yuki (now Nmbrs Accounting)", kind: "format export", direction: "export", group: "accounting", where: `${origin}/v1/export/csv/yuki/journals`, what: "Your journal entries as a file, in the columns of Yuki's own import.", doc: doc("docs/integrations/yuki.md") },
       { name: "Peppol invoices (UBL, BIS Billing 3.0)", kind: "built, not tested live", direction: "read", group: "more", where: "src/ap/peppol.ts (the payables inbox)", what: "Reads a Peppol invoice or credit note from its file and checks it like a PDF.", doc: doc("docs/integrations/peppol.md") },
       { name: "ISO 20022 pacs.008", kind: "format export", direction: "export", group: "more", where: "npm run iso20022 (src/finance/iso20022.ts)", what: "Writes one paid invoice as a standard bank message. No bank sent it: it lets your own systems read what was paid.", doc: doc("docs/connections.md#accounting-exports-format-exports") },
       { name: "Slack and Microsoft Teams messages", kind: "built, not tested live", direction: "notify", group: "more", where: `${origin}/v1/chat-hooks`, what: "Posts in your channel when a payment waits, when one is paid and when the books close. Nobody can approve there.", doc: doc("docs/connections.md#slack-and-microsoft-teams") },

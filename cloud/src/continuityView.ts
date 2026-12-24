@@ -30,7 +30,8 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
   const fail=(box,e)=>{if(!a.quiet(e))say(box,(e&&e.message)||String(e),'bad')};
   const status=()=>{const d=el('div','');d.setAttribute('role','status');return d};
   const words=(w)=>t('cs.cont.w.'+w.code,{name:w.name||'',until:w.until?f.stamp(w.until):''});
-  const kids=[el('h2','',t('cs.cont.title')),el('p','',t('cs.cont.lede')),
+  const know=[el('p','',t('cs.cont.lede'))];
+  const kids=[el('h2','',t('cs.cont.title')),
     ...(c.ready?[el('p','note-ok',t('cs.cont.ready'))]:(c.warnings||[]).map((w)=>el('p','note-warn',words(w))))];
   // The signed-in approver's own keys.
   const mayApprove=scopes.includes('approve');
@@ -57,12 +58,13 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
     for(const k of second){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
       rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};
       list.append(el('li','',[el('span','',k.label+' · '+t('cs.cont.second')),' ',rm]))}
-    kids.push(el('h2','sub-h',t('cs.cont.mine_h')),...(mayApprove&&!mine.length?[el('p','sub',t('cs.cont.none'))]:[]),...(mine.length||second.length?[list]:[]),...(mayApprove?[el('p','sub',t('cs.cont.add_lede')),el('div','row2',[add])]:[]),msg);
+    kids.push(el('h2','sub-h',t('cs.cont.mine_h')),...(mayApprove&&!mine.length?[el('p','sub',t('cs.cont.none'))]:[]),...(mine.length||second.length?[list]:[]),...(mayApprove?[el('div','row2',[add])]:[]),msg);
+    if(mayApprove)know.push(el('p','',t('cs.cont.add_lede')));
     // The company's "require hybrid approvals" (src/passkey/pqLegGuard.ts hybridPolicyOf): in force from its first
     // post-quantum leg and never lifted, so it is shown, not switched.
     const rh=eng.require_hybrid;
     if(mayApprove&&rh){const words=rh.enforced?t('cs.pq.policy_enforced'):rh.on?t('cs.pq.policy_waiting'):t('cs.pq.policy_off');
-      kids.push(el('h2','sub-h',t('cs.pq.policy_h')),el('p',rh.enforced?'note-ok':'note-info',words))}
+      know.push(el('h3','',t('cs.pq.policy_h')),el('p','',words))}
   }
   // Other people's keys in their cooling-off: the veto, for an owner or an approver past their own cooling-off.
   const mayVeto=m.role==='owner'||(mayApprove&&ready.length>0);
@@ -82,7 +84,8 @@ function continuityViewOf(m,eng,recs,t,el,btn,a,f){
       x.onclick=async()=>{x.disabled=true;try{await a.cancelRecovery(r.id);say(msg,t('cs.cont.rec_cancelled'),'ok');a.reload()}catch(e){x.disabled=false;fail(msg,e)}};
       return el('li','',[el('span','',t(r.status==='issued_not_redeemed'?'cs.cont.rec_issued':'cs.cont.rec_open',{owner:r.owner_id,check:r.check,when:f.stamp(r.expires_at)})),' ',x])})),msg);
   }
-  kids.push(el('p','sub',t('cs.cont.no_codes')));
+  know.push(el('p','',t('cs.cont.no_codes')));
+  kids.push(el('details','set-fold',[el('summary','',el('b','',t('cs.cont.how'))),...know]));
   return kids;
 }
 // The console's wiring: the actions on this page's own api() (which asks for Face ID when the API wants a fresh passkey

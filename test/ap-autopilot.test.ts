@@ -21,7 +21,6 @@ import { apInvoices } from "../src/ap/store.js";
 import { executePayeeAdd, recordPayeeAddVerification } from "../src/ap/vendors.js";
 import { openDb, type DB } from "../src/db/open.js";
 import type { ErpConnector } from "../src/erp/connector.js";
-import { startRun } from "../src/erp/sync.js";
 import { AirwallexError } from "../src/airwallex/client.js";
 import { approvalOrigin } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -254,19 +253,6 @@ describe("a batch of twelve documents, from the folder to the end, with no manua
     await drain(w.db, w.deps);
     expect(w.awx.transfers).toHaveLength(2);
     expect(originsCheck(w.db).missing).toEqual([]);
-  }, 120_000);
-
-  it("while another run sends to the books, the autopilot sends nothing there and does it on a later pass", async () => {
-    const w = await world({ gate: standInGate("500.00") });
-    writeFileSync(join(w.folder, "02-small.pdf"), await pdfOf(SMALL));
-    const other = startRun(w.db, "exact")!;
-    await drain(w.db, w.deps);
-    expect(w.awx.transfers).toHaveLength(1);
-    expect(w.erp.objects.size).toBe(0);
-    other.end();
-    await drain(w.db, w.deps);
-    expect(w.erp.objects.size).toBeGreaterThan(0);
-    expect([...w.erp.objects.values()].every((n) => n === 1)).toBe(true);
   }, 120_000);
 });
 

@@ -14,7 +14,7 @@ import { agentRun, type AgentRun } from "../src/redesign/run.js";
 import { vic3Run, type Vic3Record } from "../src/redesign/vic3Run.js";
 import { ASSET_VERSIONS } from "../src/ui/assetVersions.js";
 import { RAIL_STILLS, RAIL_STILLS_OF, RAILS_BODY, RAILS_FILE, RAILS_JS, RAILS_SRI, railSceneHtml, railStamp, railsTag } from "../src/ui/railScenes.js";
-import { HOME_CSP, LOGOS } from "../src/servers/dashboard.js";
+import { HOME_CSP, LOGOS, VISA_CSP } from "../src/servers/dashboard.js";
 
 const run = agentRun();
 const copy = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -70,7 +70,7 @@ describe("Built on names you know", () => {
     expect(rows.map((r) => r.award).filter(Boolean).sort()).toEqual([...AWARDS.awards].sort());
   });
 
-  it("drops a row and its scene together", () => {
+  it("drops a row whose record no longer says so", () => {
     const t = copy(transferReadback()!); t.rec.transfer.metadata = {};
     const cases: [string, ReturnType<typeof builtOnRows>][] = [
       ["Airwallex", builtOnRows(run, vic3Run(), t)],
@@ -82,16 +82,15 @@ describe("Built on names you know", () => {
     for (const [gone, rows] of cases) {
       expect(names(rows)).toEqual(["Airwallex", "Alta", "Visa", "T:0", "Claude"].filter((n) => n !== gone));
       const html = builtHtml(rows);
-      expect(html).not.toContain(`data-rail="${gone.toLowerCase().replace(":", "")}"`);
-      expect(html.match(/data-rail="/g)).toHaveLength(3);
+      expect(html.match(/<li>/g)).toHaveLength(4); expect(html).not.toContain(`href="${{ Airwallex: "/airwallex", Alta: "/alta", Visa: "/visa", "T:0": "/books" }[gone]}"`);
     }
   });
 
-  it("says each figure of a scene in words beside it, for a reader who cannot see it", () => {
-    const html = homePage(), part = html.slice(html.indexOf('id="built"'), html.indexOf('id="connects"'));
+  it("says on Home, in words, what each record shows (24 Dec 2026: the scenes stand on the partners' own pages)", () => {
+    const html = homePage(), part = html.slice(html.indexOf('id="built"'), html.indexOf('class="cx-home"'));
     const text = part.replace(/<div [^>]*aria-label="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " "); // the scene's own name is read out too
     const a = airwallexRail()!, m = altaRail()!, v = visaRail()!, l = t0Rail()!;
-    for (const want of [`${a.currency} ${a.amount}`, m.limit, m.refused, `${v.currency} ${v.amount}`, v.last4, `${l.currency} ${l.amount}`, `${l.entries} entries`]) expect({ want, there: text.includes(want) }).toEqual({ want, there: true });
+    for (const want of [`${a.currency} ${a.amount}`, m.limit, m.refused, `${v.currency} ${v.amount}`, `${l.entries} entries`]) expect({ want, there: text.includes(want) }).toEqual({ want, there: true });
     expect(text).not.toMatch(/\bpartner/i); expect(text).toContain("sandbox");
     expect(part).not.toMatch(/logo-visa|visa\.png/);
   });
@@ -121,7 +120,7 @@ describe("the scenes", () => {
   it("come as one file the page asks for by its hash; no library, no address, no request", () => {
     expect(railsTag()).toContain(`/assets/${RAILS_FILE}?v=${ASSET_VERSIONS[RAILS_FILE]}`); expect(railsTag()).toContain(RAILS_SRI);
     expect(createHash("sha256").update(RAILS_BODY).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[RAILS_FILE]);
-    expect(HOME_CSP).toContain(`'${RAILS_SRI}'`);
+    expect(VISA_CSP).toContain(`'${RAILS_SRI}'`); expect(HOME_CSP).not.toContain(RAILS_SRI); // Home has no scene since 24 Dec 2026
     expect(RAILS_JS).not.toMatch(/https?:|fetch\(|XMLHttpRequest|import\(|eval\(|new Function/);
     // The script holds no figure: it draws what the page's own data says.
     for (const n of ["45.00", "240.00", "0.03", "1111", "268.30", "November", airwallexRail()!.sha]) expect({ n, typed: RAILS_JS.includes(n) }).toEqual({ n, typed: false });

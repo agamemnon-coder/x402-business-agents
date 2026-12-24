@@ -182,10 +182,9 @@ describe("EUR reserve floor, at execution: a balance that drops between the FX q
     const { id, terms } = await approved(db, awx, "BTX-2026-11");
     // The process dies on the ledger-behind lookup: EXECUTING is committed, no money step has started.
     const lookup = awx.findTransferByRequestIdStrict.bind(awx);
-    await new Promise<void>((reached) => {
-      awx.findTransferByRequestIdStrict = () => { reached(); return new Promise(() => {}); };
-      void executeInvoicePayment(db, awx, awx, id);
-    });
+    awx.findTransferByRequestIdStrict = () => new Promise(() => {});
+    void executeInvoicePayment(db, awx, awx, id);
+    await new Promise((r) => setTimeout(r, 20));
     awx.findTransferByRequestIdStrict = lookup;
     expect(statusOf(db, id)).toBe("EXECUTING");
     expect(db.prepare("SELECT COUNT(*) AS n FROM money_steps WHERE action_id = ?").get(id)).toEqual({ n: 0 });
@@ -205,10 +204,9 @@ describe("EUR reserve floor, at execution: a balance that drops between the FX q
   /** Dies on the ledger-behind lookup, as R2446: EXECUTING committed, no money step started. */
   async function diedBeforeAnyStep(db: DB, awx: FakeAirwallex, id: string): Promise<void> {
     const lookup = awx.findTransferByRequestIdStrict.bind(awx);
-    await new Promise<void>((reached) => {
-      awx.findTransferByRequestIdStrict = () => { reached(); return new Promise(() => {}); };
-      void executeInvoicePayment(db, awx, awx, id);
-    });
+    awx.findTransferByRequestIdStrict = () => new Promise(() => {});
+    void executeInvoicePayment(db, awx, awx, id);
+    await new Promise((r) => setTimeout(r, 20));
     awx.findTransferByRequestIdStrict = lookup;
     expect(statusOf(db, id)).toBe("EXECUTING");
   }

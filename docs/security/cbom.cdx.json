@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:64331f8b-e942-5090-92fb-e525a2d03bc8",
+  "serialNumber": "urn:uuid:2f2605da-aae8-58a2-bedf-035183b59ffb",
   "version": 1,
   "metadata": {
     "component": {
@@ -510,9 +510,6 @@
             "location": "src/policy/vop.ts"
           },
           {
-            "location": "src/policy/watchFacts.ts"
-          },
-          {
             "location": "src/proof/awxDeepLive.ts"
           },
           {
@@ -552,13 +549,7 @@
             "location": "src/redesign/attackWords.ts"
           },
           {
-            "location": "src/redesign/auditCheck.ts"
-          },
-          {
             "location": "src/redesign/business.ts"
-          },
-          {
-            "location": "src/redesign/home.ts"
           },
           {
             "location": "src/redesign/homeDemo.ts"
@@ -595,15 +586,6 @@
           },
           {
             "location": "src/relay/state.ts"
-          },
-          {
-            "location": "src/sealedout/aead.ts"
-          },
-          {
-            "location": "src/sealedout/bytes.ts"
-          },
-          {
-            "location": "src/sealedout/passphrase.ts"
           },
           {
             "location": "src/seller/humanProof.ts"
@@ -669,6 +651,9 @@
             "location": "src/try/verify.ts"
           },
           {
+            "location": "src/ui/paper.ts"
+          },
+          {
             "location": "src/ui/plate.ts"
           },
           {
@@ -714,9 +699,6 @@
             "location": "src/workplace/googleSignIn.ts"
           },
           {
-            "location": "cloud/src/a2a/push.ts"
-          },
-          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -738,6 +720,9 @@
             "location": "cloud/src/blobSweep.ts"
           },
           {
+            "location": "cloud/src/breach/page.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
           },
           {
@@ -750,6 +735,9 @@
             "location": "cloud/src/console.ts"
           },
           {
+            "location": "cloud/src/consoleFaq.ts"
+          },
+          {
             "location": "cloud/src/consoleHolds.ts"
           },
           {
@@ -760,9 +748,6 @@
           },
           {
             "location": "cloud/src/consoleStart.ts"
-          },
-          {
-            "location": "cloud/src/consoleWelcome.ts"
           },
           {
             "location": "cloud/src/crypto.ts"
@@ -801,6 +786,9 @@
             "location": "cloud/src/holdActions.ts"
           },
           {
+            "location": "cloud/src/keepsReport.ts"
+          },
+          {
             "location": "cloud/src/keyLogView.ts"
           },
           {
@@ -813,6 +801,9 @@
             "location": "cloud/src/oidc.ts"
           },
           {
+            "location": "cloud/src/parts/page.ts"
+          },
+          {
             "location": "cloud/src/pwa.ts"
           },
           {
@@ -823,9 +814,6 @@
           },
           {
             "location": "cloud/src/sealed.ts"
-          },
-          {
-            "location": "cloud/src/sealedExportUi.ts"
           },
           {
             "location": "cloud/src/securityCheckpoints.ts"
@@ -1009,6 +997,9 @@
           },
           {
             "location": "src/pwa/appPage.ts"
+          },
+          {
+            "location": "cloud/src/parts/page.ts"
           }
         ]
       },
@@ -1417,9 +1408,6 @@
             "location": "src/tokenize/record.ts"
           },
           {
-            "location": "cloud/src/a2a/push.ts"
-          },
-          {
             "location": "cloud/src/awxPlatform.ts"
           },
           {
@@ -1549,9 +1537,6 @@
           },
           {
             "location": "src/policy/payeeCooling.ts"
-          },
-          {
-            "location": "src/sealedout/aead.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -1684,9 +1669,6 @@
           },
           {
             "location": "src/passkey/pqClient.ts"
-          },
-          {
-            "location": "src/sealedout/aead.ts"
           },
           {
             "location": "cloud/src/engine/fileKey.ts"
@@ -1971,9 +1953,6 @@
             "location": "src/proof/verifyIndependent.ts"
           },
           {
-            "location": "src/sealedout/statement.ts"
-          },
-          {
             "location": "src/time/roughtime.ts"
           },
           {
@@ -2157,9 +2136,6 @@
           },
           {
             "location": "src/proof/verifyIndependent.ts"
-          },
-          {
-            "location": "src/sealedout/statement.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -2461,9 +2437,6 @@
             "location": "src/notary/link.ts"
           },
           {
-            "location": "src/sealedout/kem.ts"
-          },
-          {
             "location": "cloud/src/tenantDek.ts"
           },
           {
@@ -2517,9 +2490,6 @@
         "occurrences": [
           {
             "location": "src/crypto/pqenc/mlkem1024.ts"
-          },
-          {
-            "location": "src/sealedout/kem.ts"
           }
         ]
       },
@@ -3365,6 +3335,9 @@
             "location": "src/try/verify.ts"
           },
           {
+            "location": "src/ui/paper.ts"
+          },
+          {
             "location": "cloud/src/headless/push.ts"
           },
           {
@@ -4117,9 +4090,6 @@
             "location": "src/erp/moneybird.ts"
           },
           {
-            "location": "src/erp/sync.ts"
-          },
-          {
             "location": "src/evals/heldout/seal.ts"
           },
           {
@@ -4261,21 +4231,6 @@
             "location": "src/redteamApi/net.ts"
           },
           {
-            "location": "src/sealedout/accountantKey.ts"
-          },
-          {
-            "location": "src/sealedout/kem.ts"
-          },
-          {
-            "location": "src/sealedout/passkey.ts"
-          },
-          {
-            "location": "src/sealedout/passphrase.ts"
-          },
-          {
-            "location": "src/sealedout/seal.ts"
-          },
-          {
             "location": "src/servers/approvals.ts"
           },
           {
@@ -4316,12 +4271,6 @@
           },
           {
             "location": "src/witness/ots.ts"
-          },
-          {
-            "location": "cloud/src/a2a/offers.ts"
-          },
-          {
-            "location": "cloud/src/a2a/serve.ts"
           },
           {
             "location": "cloud/src/a2aCounterparty.ts"

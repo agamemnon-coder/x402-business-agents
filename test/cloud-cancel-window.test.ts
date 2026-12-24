@@ -69,7 +69,7 @@ describe("the cancel window in Purser Cloud", () => {
     expect(await home()).toEqual({ [invoiceId]: "signed" });
     const mail = mails.find((m) => m.text.includes(p.id))!;
     expect(mail.to).toBe(EMAIL);
-    expect(mail.subject).toBe("[TEST MONEY] You approved a payment");
+    expect(mail.subject).toMatch(new RegExp(`^\\[TEST MONEY\\] You approved [A-Z]{3} [\\d,]+\\.\\d{2} to .+ \\(${p.id}\\)$`));
     expect(mail.text).toContain(p.terms_sha256.slice(0, 12));
     expect(mail.text).not.toMatch(/It runs now/);
     expect(whatsapp.some((w) => w.includes(p.id) && w.includes(p.terms_sha256.slice(0, 12)))).toBe(true);

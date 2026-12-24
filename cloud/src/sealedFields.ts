@@ -29,7 +29,7 @@ import { CustomerKeyUnavailable, enforceCustomerKey, hasCustomerKey, openForTena
 
 /** The sealed column of each table. */
 // headless_push_subs.auth (13 Dec 2026, the money-path review): a device's push endpoint and keys, sealed together as one JSON.
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth", a2a_push_configs: "secret" } as const;
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential", headless_push_subs: "auth" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */
@@ -190,7 +190,7 @@ export interface ResealReport {
  * nothing changes.
  */
 export async function resealAll(sql: Sql, now: Date = new Date()): Promise<ResealReport> {
-  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, a2a_push_configs: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
+  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   if (!ring) return out;

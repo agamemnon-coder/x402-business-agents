@@ -18,7 +18,6 @@ import { maskTarget } from "./alerts.js";
 import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { notify, type Outbound } from "./monitor.js";
-import { outwardDetail } from "./outwardDetail.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -42,13 +41,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "invoice.hold_cleared": "An owner checked a held invoice and carried on",
   "invoice.debit_released": "An owner lets a bill be paid that its supplier says it collects",
   "own_account.set": "The company's own bank account for bank files was set",
-  "accountant_key.added": "An accountant's key was added and waits for a check by phone",
-  "accountant_key.mismatch": "The code typed for an accountant's key was not that key's",
-  "accountant_key.checked": "An accountant's key was checked: files can be sealed for it",
-  "accountant_key.removed": "An accountant's key was removed",
-  "sealed_export.signed": "A file was sealed for an accountant",
   "supplier_contact.added": "A contact was added to a supplier's master data",
   "bill_call.noted": "Somebody noted a call to a supplier about a held bill",
+  "bill_call.withdrawn": "A note that an account is not the supplier's was withdrawn",
   "bill_call.refused": "A note of a call to a supplier was refused",
   "supplier_contact.erased": "A supplier's contact person was erased",
   "own_bank.check_cleared": "An owner recorded that a bank statement line was checked with the bank",
@@ -89,9 +84,6 @@ export const NOTICE_WORDS: Record<string, string> = {
   "payments.stopped": "All payments were stopped",
   "payments.started": "Payments were started again with an approval passkey",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
-  "payment.not_paid": "A person said not to pay a payment that waited for a signature",
-  "payment.taken_back": "A payment request was taken back before it was signed",
-  "invoice.reopened": "An invoice a person had said not to pay was opened again",
   "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
   "confirmation.partly_undelivered": "The confirmation of an approval did not reach every alert target",
   "payment.hold_released": "A payment held for its confirmation was released",
@@ -111,6 +103,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",
+  "pilot.agreement_withdrawn": "Purser withdrew the record of your pilot agreement: no new invoices of your own come in",
   "pilot.settings_changed": "The platform changed the company's pilot sandbox settings",
   "pilot.ending": "Your Purser pilot ends soon",
   "pilot.ended": "Your Purser pilot has ended",
@@ -134,7 +127,7 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * Tells every owner of `tenantId` about `kind`: the company's security event (unless `event: false`, when the caller
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address.
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string; /** The whole e-mail, in place of the notice's (./keepsMail.ts): the monthly one. */ mail?: { subject: string; text: string; html: string } }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
@@ -150,19 +143,17 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
       await t.apply([t.insert("security_events", { id: out.event_id, at: iso, kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: out.owners.join(" "), ...said }) })]);
       out.recorded = true;
     }
-    // `told`: what of the detail may leave Purser (a sealed export's reason stays in); `said`: why no mail went, when none did.
-    const told = outwardDetail(n.kind, n.detail);
-    const data = Object.fromEntries(Object.entries({ ...told, by: n.actor, at: iso, owners_told: String(out.owners.length), ...said }).map(([k, v]) => [k, v ?? ""]));
+    const data = Object.fromEntries(Object.entries({ ...n.detail, by: n.actor, at: iso, owners_told: String(out.owners.length), ...said }).map(([k, v]) => [k, v ?? ""]));
     await notify(env.sql, tenantId, n.hook, data, now, env.outbound, env.retryDelayMs);
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
-      const facts = Object.entries(told).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
+      const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
       const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email) continue;
         const key = `${out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
         let ok = false;
-        try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text, idempotencyKey: key })).ok; } catch { ok = false; }
+        try { ok = (await email.send({ to: o.email, ...(n.mail ?? { subject: `[Purser] ${words}`, text }), idempotencyKey: key })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }

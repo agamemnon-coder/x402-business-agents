@@ -15,16 +15,17 @@ import { publicEvent } from "../src/engine/events.js";
 import { RECON_FLAGS, RECON_OUTCOMES } from "../src/payouts/statementRecon.js";
 import { OWN_BANK_WORDS, ownBankWords, type OwnBankStateName } from "../src/lib/ownBankWords.js";
 import { consolePage } from "../cloud/src/console.js";
+import { TRACE_JS } from "../cloud/src/consoleTrace.js";
 import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 
 interface Own { state: OwnBankStateName; on?: string | null; flag?: string | null; reopened?: true; reopens?: true; lines?: { key: string; flag: string; amount: string; currency: string; on: string | null }[] }
 interface Page {
   obState(o: Own): string; obSays(o: Own): [string, boolean?][]; payState(i: object, p: object | null): string;
-  happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; trailOf(i: object, entries: object[] | null): [string, string, string, string][];
+  happenedOf(i: object, evs: object[], x: object | null): { b: string; s: string; bad: boolean; no?: boolean }[]; threadOf(i: object, x: null, o?: object): { steps: string[]; by: string | null }; stepSays(k: string, i: object, x: null, p: object, pr: null): { s: string };
 }
 const load = (nl: boolean): Page => runInNewContext(
   `${I18N_JS};const toCents=(v)=>Math.round(Number(v)*100);const snWords=()=>({signed:'a passkey'});const ENG_ON=true,AWX_ON=false,ME=null,S=null;const today='2026-12-22';
-   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};({obState,obSays,payState,happenedOf,trailOf})`,
+   ${OWN_BANK_JS};${TODAY_JS};${HELD_JS};const nx=(s)=>s;${PAYMENT_JS};${UI_JS};${TRACE_JS};({obState,obSays,payState,happenedOf,threadOf,stepSays})`,
   { L: { lang: nl ? "nl" : "en", m: MESSAGES[nl ? "nl" : "en"], data: {} }, Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as Page;
 const EN = load(false), NL = load(true);
 const inv = (o: object = {}) => ({ id: "AP-0001", vendor: "Bergtex Textil GmbH", invoice_no: "BER-1", currency: "EUR", total: "491.81", status: "waiting_cfo", proposal_id: "P-1", findings: [], ...o });
@@ -34,11 +35,14 @@ const CONFIRMED: Own = { state: "confirmed" };
 /** "paid" said as a fact, not as "not paid". */
 const PAID = /(?<!not )(?<!nothing )\bpaid\b(?! from)|(?<!niet )\bbetaald\b/i;
 
+/** What the thread's Paid step says of such a file. */
+const paid = (P: Page, own_bank: object): string => { const i = inv({ own_bank }); return P.stepSays("paid", i, null, P.threadOf(i, null), null).s; };
+
 describe("where a bank file stands, in one sentence", () => {
-  it("no state is ever called paid or sent, in either language, on the page, in its head and in the trail", () => {
+  it("no state is ever called paid or sent, in either language, on the page, in its head and in its thread", () => {
     for (const [P, w] of [[EN, "Sent"], [NL, "Verstuurd"]] as const) for (const o of STATES) {
       const own_bank = { on: null, flag: null, ...o };
-      for (const s of [P.obState(own_bank), P.payState(inv({ own_bank }), { kind: "bank_file_payment", status: "EXECUTED" }), P.trailOf(inv({ own_bank }), [])[3]![3]]) {
+      for (const s of [P.obState(own_bank), P.payState(inv({ own_bank }), { kind: "bank_file_payment", status: "EXECUTED" }), paid(P, own_bank)]) {
         expect(s, o.state).not.toMatch(PAID);
         expect(s, o.state).not.toMatch(new RegExp(`^${w}`));
       }
@@ -49,7 +53,11 @@ describe("where a bank file stands, in one sentence", () => {
     expect(NL.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Je bank boekte hem op /);
   });
   it("the paid step stays open however the statement reads: the books do not follow it", () => {
-    for (const o of STATES) expect(EN.trailOf(inv({ own_bank: { on: null, flag: null, ...o } }), [])[3]![2], o.state).toBe("now");
+    for (const o of STATES) {
+      const steps = EN.threadOf(inv({ own_bank: { on: null, flag: null, ...o } }), null).steps;
+      expect(steps.slice(0, 3), o.state).toEqual(["done", "done", "done"]);
+      expect(steps.slice(3), o.state).not.toContain("done");
+    }
     expect(EN.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/books do not follow your bank statement yet/);
     expect(NL.obSays({ state: "booked", on: "2026-12-03" })[0]![0]).toMatch(/boeken volgen je bankafschrift nog niet/);
   });
@@ -88,17 +96,6 @@ describe("where a bank file stands, in one sentence", () => {
       expect(first![0], flag).not.toMatch(/^f_|h_check|undefined/);
     }
     expect(EN.obSays({ state: "check", flag: "amount_mismatch" })[0]![0]).toBe("The amount on the statement is not the amount that was signed.");
-  });
-  it("the trail's last step says since when the bill is in the books, or nothing: never an entry's own words or a count", () => {
-    const acc = { source_key: "ap-accrual|AP-0001", posting_date: "2026-12-01" }, pay = { source_key: "pay|P-1", posting_date: "2026-12-05" };
-    const last = (P: Page, i: object, es: object[] | null) => { const s = P.trailOf(inv(i), es); return [s.at(-1)![3], s.at(-1)![2]]; };
-    expect(last(EN, {}, null)).toEqual(["", "todo"]);
-    expect(last(EN, {}, [])).toEqual(["", "todo"]);
-    expect(last(EN, {}, [acc])[0]).toMatch(/^In your books since 1 Dec/);
-    expect(last(NL, {}, [acc])[0]).toMatch(/^In je boeken sinds 1 dec/);
-    expect(last(EN, {}, [acc])[1]).toBe("todo"); // in the books is not paid
-    expect(last(EN, { status: "paid", paid_at: "2026-12-05" }, [acc, pay])).toEqual([expect.stringMatching(/^In your books since 5 Dec/), "done"]);
-    expect(last(EN, { status: "rejected" }, [acc])[0]).toBe("");
   });
   it("after a person's own passkey the card says they signed it; the key's id and the engine's words are in the fold", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });

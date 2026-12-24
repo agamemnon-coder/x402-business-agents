@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: MIT
-# A FIDO security key leaves: every agent pauses (purser-key-away.service). 90-purser-lock-on-key-removal.rules locks the
-# screen at the same moment. Nothing here runs when a key comes back.
-ACTION=="remove", SUBSYSTEM=="hidraw", ENV{ID_SECURITY_TOKEN}=="1", RUN+="/usr/bin/systemctl start --no-block purser-key-away.service"

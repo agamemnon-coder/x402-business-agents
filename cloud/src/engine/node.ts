@@ -187,10 +187,10 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       invoices: async () => (await host()).invoices(),
       invoice: async (id) => (await host()).invoice(id),
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId, via, from, filer) => {
+      propose: async (invoiceId, via, from) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await (await acts()).propose(invoiceId, via, from, filer);
+        const out = await (await acts()).propose(invoiceId, via, from);
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -212,9 +212,6 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       changeSecurity: async (changes, a) => (await host()).changeSecurity(changes, a),
       proposeCooldown: async (minutes, by, byId) => (await host()).proposeCooldown(minutes, by, byId),
       cancel: async (proposalId, by) => (await host()).cancel(proposalId, by),
-      withdrawRequest: async (proposalId, who) => (await host()).withdrawRequest(proposalId, who),
-      mayWithdraw: async (proposalId, who) => (await host()).mayWithdraw(proposalId, who),
-      reopen: async (invoiceId, who) => (await host()).reopen(invoiceId, who),
       retry: async (proposalId, o) => (await acts()).retry(proposalId, o),
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
@@ -254,10 +251,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       readInvoiceAgain: async (a) => { const h = await host(), r = await h.readInvoiceAgain(a); if (r.ok && r.read) await h.sync(); return r; },
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       payees: async () => (await host()).payees(),
+      payeeOnFile: async (id) => (await host()).payeeOnFile(id),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
-      earlyPayment: async (id, o) => (await host()).earlyPayment(id, o),
-      earlyPaymentAgreed: async (id, o, amount) => (await host()).earlyPaymentAgreed(id, o, amount),
       suppliers: async () => (await host()).suppliers(),
       compose: async (input) => (await host()).compose(input),
       fileSandbox: async (doc, inbox, sha, practice) => (await host()).fileSandbox(doc, inbox, sha, practice),
@@ -297,7 +293,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         return simulatePayout({ company: tenantId, proposalId, source: env.livePayout.source, allowed: env.livePayout.allowed, db, keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } } });
       },
       addSupplier: async (invoiceId, v) => (await acts()).addSupplier(invoiceId, v),
-      proposeBatch: async (ids, filer) => (await acts()).proposeBatch(ids, filer),
+      proposeBatch: async (ids) => (await acts()).proposeBatch(ids),
       depositIn: async (a) => (await acts()).depositIn(a),
       airwallex: async () => (await acts()).view(),
       exportBatch: async () => (await host()).exportBatch(),
@@ -322,6 +318,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackStatement: async (a) => (await host()).callbackStatement(a),
       callbackRecord: async (a) => (await host()).callbackRecord(a),
       billCalls: async () => (await host()).billCalls(),
+      billCall: async (id) => (await host()).billCall(id),
+      billCallWithdrawStatement: async (a) => (await host()).billCallWithdrawStatement(a),
+      billCallWithdraw: async (a) => (await host()).billCallWithdraw(a),
       billCallStatement: async (a) => (await host()).billCallStatement(a),
       billCallRecord: async (a) => (await host()).billCallRecord(a),
       keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },

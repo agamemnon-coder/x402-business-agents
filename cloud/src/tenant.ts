@@ -58,8 +58,9 @@ const COLUMNS = {
   claude_reads: ["doc", "reader", "reason", "started_at", "ms", "practice"],
   sandbox_generated: ["invoice_id", "scenario", "fraud", "doc", "at"],
   // What the company says invoices cost it today (23 Dec; cloud/src/savings.ts).
-  accountant_keys: ["id", "label", "public_key", "fingerprint", "status", "added_by", "added_at", "checked_by", "checked_at", "removed_at"],
   time_told: ["id", "invoices", "invoices_per", "hours", "hours_per", "told_by", "told_at"],
+  // What the company was shown about a data leak that touched it (24 Dec 2026, ./breach/store.ts).
+  breach_notices: ["case_id", "version", "at", "body_json"],
   // The company's own say over Claude (17 Dec; cloud/src/pilotReads.ts): purged and exported with the rest; restored with
   // the company, so a company that turned Claude off keeps it off.
   company_claude: ["claude", "set_by", "set_at"],
@@ -93,11 +94,6 @@ const COLUMNS = {
   // A2A tasks a supplier's agent started over POST /v1/a2a (21 Dec 2026; cloud/src/a2aCounterparty.ts): which supplier,
   // which key, the message's id and hash, and the invoice it filed. No invoice text; never restored into another company.
   a2a_tasks: ["id", "counterparty", "key_id", "message_id", "request_sha256", "skill", "state", "invoice_id", "invoice_no", "doc_sha256", "filed_kind", "failure", "created_at", "updated_at"],
-  // Beside them (24 Dec 2026; cloud/src/a2a/): when each was last seen to change, where its supplier is nudged, and its
-  // supplier's early-payment offers. Never restored into another company.
-  a2a_task_states: ["task_id", "counterparty", "state", "since"],
-  a2a_push_configs: ["id", "given_id", "version", "counterparty", "key_id", "task_id", "url", "secret", "state", "told_state", "failures", "next_at", "created_at", "last_attempt_at", "last_status", "off_reason"],
-  a2a_offers: ["id", "counterparty", "key_id", "message_id", "request_sha256", "task_id", "invoice_id", "invoice_no", "currency", "original_cents", "percent_bps", "agreed_cents", "pay_by", "state", "made_at", "decided_at", "decided_by", "replacement_id", "replacement_no", "proposal_id"],
 } as const;
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */
@@ -121,7 +117,7 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
 /** Tables whose rows may be deleted at all (a person's credentials on erasure, a removed webhook, alert target or chat
  *  hook, an unlinked sign-in identity, a sync proof's nonce once it has expired, an erased person's push devices, a leaving
  *  company's ask-mail senders; nothing else). */
-const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders", "a2a_push_configs"]);
+const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
 
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;

@@ -73,17 +73,6 @@
       "source": "docs/compliance/marketing-outreach.md"
     },
     {
-      "id": "review:docs/compliance/nis2.md",
-      "kind": "review",
-      "title": {
-        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
-        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
-      },
-      "due": "2027-03-21",
-      "when": "21 March 2027, and when a trigger below is near",
-      "source": "docs/compliance/nis2.md"
-    },
-    {
       "id": "review:docs/compliance/regulatory-perimeter.md",
       "kind": "review",
       "title": {
@@ -93,6 +82,17 @@
       "due": "2027-03-21",
       "when": "21 March 2027; and before the first paid pilot, the first payment with real money, the first sale of a device and the first financial-entity customer",
       "source": "docs/compliance/regulatory-perimeter.md"
+    },
+    {
+      "id": "review:docs/compliance/nis2.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: NIS2 and the Cyberbeveiligingswet: scope",
+        "nl": "Lees opnieuw: NIS2 and the Cyberbeveiligingswet: scope"
+      },
+      "due": "2027-03-24",
+      "when": "24 March 2027, and when a trigger below is near",
+      "source": "docs/compliance/nis2.md"
     },
     {
       "id": "security-txt",
@@ -293,17 +293,6 @@
       "source": "docs/compliance/transfers.md"
     },
     {
-      "id": "review:docs/accessibility-statement.md",
-      "kind": "review",
-      "title": {
-        "en": "Read again: Accessibility statement",
-        "nl": "Lees opnieuw: Accessibility statement"
-      },
-      "due": "2027-05-30",
-      "when": "When the axe run changes, and at least on 30 May 2027",
-      "source": "docs/accessibility-statement.md"
-    },
-    {
       "id": "review:docs/compliance/breach-register.md",
       "kind": "review",
       "title": {
@@ -480,6 +469,17 @@
       "source": "docs/compliance/templates/tia-anthropic.md"
     },
     {
+      "id": "review:docs/accessibility-statement.md",
+      "kind": "review",
+      "title": {
+        "en": "Read again: Accessibility statement",
+        "nl": "Lees opnieuw: Accessibility statement"
+      },
+      "due": "2027-06-24",
+      "when": "When a check below changes, and at least on 24 June 2027",
+      "source": "docs/accessibility-statement.md"
+    },
+    {
       "id": "law:2027-06-30",
       "kind": "law",
       "title": {
@@ -558,7 +558,7 @@
         "nl": "Schrijf op wanneer elke sleutel is gezet"
       },
       "due": null,
-      "when": "98 keys have a longest life and no date they were set on",
+      "when": "94 keys have a longest life and no date they were set on",
       "source": "docs/security/key-management.md#when-each-was-last-set"
     },
     {

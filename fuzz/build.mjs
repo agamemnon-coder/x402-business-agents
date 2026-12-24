@@ -50,9 +50,9 @@ for (const name of names) {
     plugins: [ownMeta],
     logLevel: "error",
     // Optional native and test-only modules some dependencies try to load, never reached by the targets; and the large
-    // libraries the targets' modules import but whose code no target input reaches (the chain clients, pdfkit, the x402 and
+    // libraries the targets' modules import but whose code no target input reaches (the chain clients, the x402 and
     // Alta SDKs, WebSockets). Left out of the bundle, they load from node_modules, which Jazzer.js does not instrument.
-    external: ["@jazzer.js/*", "playwright", "playwright-core", "better-sqlite3", "fsevents", "pdfkit", "viem", "viem/*", "ox", "ox/*", "@metalntwx/*", "@x402/*", "ws"],
+    external: ["@jazzer.js/*", "playwright", "playwright-core", "better-sqlite3", "fsevents", "viem", "viem/*", "ox", "ox/*", "@metalntwx/*", "@x402/*", "ws"],
   });
   console.log(`built fuzz/.out/${name}.cjs`);
 }

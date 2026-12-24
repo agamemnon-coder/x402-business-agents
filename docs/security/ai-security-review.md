@@ -66,13 +66,12 @@ job reaches GitHub alone. The script that writes the comment is copied out of th
 that copy runs, so nothing Claude does in the checkout changes the script. The comment travels between the two jobs as
 a run artifact kept for a day; it holds what the pull request then shows.
 
-## When there was no review (11 December, changed 24 December 2026)
+## When the model API refuses (11 December 2026)
 
-A change the AI did not review is a **red** run named "This change was not reviewed by the AI". There are three causes:
-no key, the model service refused before any token was used (the key's credit, its limit or the key itself), or the run
-began and broke. `scripts/ai-refused.ts` says which. It posts no comment. Until 24 December a refusal passed with a
-warning, and every review of 23 and 24 December showed as passed although no AI had read the change. The check is not a
-required one, so a lapsed key still blocks no merge.
+When the model call is refused before any token is used (the key's credit or its limit), the job passes with a
+warning that the change was **not** reviewed by the AI, and posts no comment; a review that ran and then failed still
+fails the job. The review was always advisory; this keeps a lapsed key from blocking a merge while it says plainly that
+no AI review took place.
 
 ## Its limits, said plainly
 
@@ -82,7 +81,7 @@ required one, so a lapsed key still blocks no merge.
 - **Advisory.** It is not a required check, and nothing merges or deploys on its say-so. Every finding is a claim to
   verify, as with any reviewer, human or not.
 - **The key.** It uses the repository secret `KIT11_ANTHROPIC_API_KEY`, the same key as the weekly red team. If that
-  secret is missing, the run is red and says the change was not reviewed; CI itself (`ci.yml`) does not depend on it.
+  secret is missing, the job says so and passes, so it never turns CI red.
 - **Public, like any review.** The comment is on the pull request, as any reviewer's is. What the weekly audit finds
   stays private, in code scanning.
 - **The Scorecard.** OpenSSF Scorecard's Code-Review check counts approvals on merged pull requests. An AI's comments

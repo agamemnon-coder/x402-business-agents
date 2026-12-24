@@ -1,14 +1,13 @@
 // Search and answer engines (21 Dec 2026, the owner: purseragent.com should come up first when people or AI assistants
 // search for Purser, its founder or its category, in English and Dutch). One table of the public pages' search titles,
 // their short names for breadcrumbs, and the renderer files each is built from (for the sitemap's lastmod, written by
-// `npm run seo:lastmod`). No imports but the site's origin and the list of legal pages, both without I/O: the site's Worker reads it through src/lib/siteIndex.ts.
+// `npm run seo:lastmod`). No imports but the site's origin: the site's Worker reads it through src/lib/siteIndex.ts.
 //
 // "Purser" alone is a common English word (a ship's officer), so the brand is said as "Purser AI" where a title needs
 // it, and every title leads with the category a person searches for and ends with the brand. Nothing in this file is a
 // figure: the pages' own descriptions, read from their records, stay as they are (src/redesign/seoHead.ts).
 
 import { SITE_URL } from "../ui/siteUrl.js";
-import { LEGAL_ROUTES } from "./legalEntity.js";
 
 export interface SeoPage {
   /** The <title>: the category first, the brand last ("· Purser" or "· Purser AI"). */
@@ -36,34 +35,29 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
   nl: ["AI-agents die leveranciersfacturen betalen", "crediteurenadministratie met AI", "crediteurenadministratie met goedkeuring door de CFO", "agentic banking voor bedrijven", "betalingen door AI-agents met passkey-goedkeuring"],
 };
 
-/** The pages that exist in English and in Dutch, each pair one another's language alternates (hreflang): Home and /nl, the free invoice check. */
+/** The Dutch landing page and Home: each the other's language alternate (hreflang). */
 export const NL_PATH = "/nl";
 export const HOME_PATH = "/home";
-export const CHECK_PATHS = { en: "/check", nl: "/nl/factuur-check" } as const;
-/** Home and /nl, the free invoice check, and the policies that exist in both languages (src/lib/legalEntity.ts `pair`); an agreement only the live entity serves is not among them. */
-const HREFLANG_PAIRS: readonly { en: string; nl: string }[] = [
-  { en: HOME_PATH, nl: NL_PATH }, CHECK_PATHS,
-  ...LEGAL_ROUTES.flatMap((r) => (r.pair && !r.gated && r.lang === "en" ? [{ en: r.path, nl: r.pair }] : [])),
+/** The questions people ask (src/redesign/faqPage.ts), in English and Dutch: each the other's alternate. */
+export const FAQ_PATH = "/faq";
+export const FAQ_NL_PATH = "/nl/faq";
+export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
+  { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
 ];
-/** A page's language alternates, itself among them, English the default; none for a page in one language. */
-export function hreflangOf(path: string): { lang: "en" | "nl" | "x-default"; path: string }[] {
-  const at = path === "/" ? HOME_PATH : path, pair = HREFLANG_PAIRS.find((p) => p.en === at || p.nl === at);
-  return pair ? [{ lang: "en", path: pair.en }, { lang: "nl", path: pair.nl }, { lang: "x-default", path: pair.en }] : [];
-}
 /** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", ...HREFLANG_PAIRS.flatMap((p) => [p.en, p.nl])]);
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH, FAQ_PATH, FAQ_NL_PATH]);
+/** The alternates of one page: the questions' own pair on /faq and /nl/faq, Home's everywhere else. */
+export const hreflangOf = (path: string): typeof HREFLANG_PAGES => (path === FAQ_PATH || path === FAQ_NL_PATH
+  ? [{ lang: "en", path: FAQ_PATH }, { lang: "nl", path: FAQ_NL_PATH }, { lang: "x-default", path: FAQ_PATH }] : HREFLANG_PAGES);
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
 export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
-  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
+  "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homePaper.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
+  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homePaper.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
-  // 24 Dec 2026: the free invoice check (src/redesign/invoiceCheckPage.ts), in Dutch and in English.
-  "/nl/factuur-check": { title: "Factuur controleren: gratis, in je browser · Purser", name: "Factuur controleren", parent: "/nl", lang: "nl", sources: [`${R}invoiceCheckPage.ts`, `${R}invoiceCheckText.ts`] },
-  "/check": { title: "Check a supplier invoice: free, in your browser · Purser", name: "Check an invoice", sources: [`${R}invoiceCheckPage.ts`, `${R}invoiceCheckText.ts`] },
+  "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`, `${R}homePaper.ts`] },
   "/watch": { title: "Demo video: AI agents pay invoices within CFO limits · Purser", name: "Demo video", sources: [`${R}filmWatch.ts`] },
   "/proof": { title: "Proof: every AI agent payment with its record · Purser", name: "Proof", sources: [`${R}proof.ts`] },
   "/verify": { title: "Verify an AI agent payment's passkey signature · Purser", name: "Verify a payment", sources: ["src/proof/verifyPage.ts"] },
@@ -84,6 +78,8 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/for-agents": { title: "Guide for AI assistants and buying agents · Purser AI", name: "For agents", sources: [`${R}forAgents.ts`] },
   "/partners/airwallex": { title: "Airwallex partnership: agent payments built on Airwallex · Purser", name: "Purser on Airwallex", parent: "/airwallex", sources: [`${R}partnersAirwallex.ts`] },
   "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
+  "/faq": { title: "Questions about AI paying your bills, answered plainly · Purser", name: "Questions", sources: [`${R}faqPage.ts`, "src/lib/faq.ts"] },
+  "/nl/faq": { title: "Vragen over AI die je facturen betaalt, eerlijk beantwoord · Purser", name: "Vragen", parent: "/nl", lang: "nl", sources: [`${R}faqPage.ts`, "src/lib/faq.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
@@ -123,7 +119,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
 /** A public page's search entry; undefined for a path that is not a public page. */
 export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
 
-/** The <link rel="alternate" hreflang> tags of a page in two languages (each names both, and x-default). */
-export function hreflangLinks(path: string, site = SITE_URL): string {
+/** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
+export function hreflangLinks(site = SITE_URL, path = HOME_PATH): string {
   return hreflangOf(path).map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
 }

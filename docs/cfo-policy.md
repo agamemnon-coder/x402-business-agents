@@ -126,15 +126,17 @@ a setting in *USDZ. The other asked for a total across all three cards, which no
 
 ## Four eyes: two people above a threshold
 
-The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) is off by default. Once
-it is set, these proposals need the Face ID of **two different people**, each with their own passkey:
+The CFO policy setting **"Payments above this need two people"** (`approval.four_eyes_eur`) starts at **EUR
+10,000.00 for a company in Purser Cloud** (since 5 December, recorded as its default) and **off on the runner**; the
+`/try` demo company has it off too. While it is set, these proposals need the
+Face ID of **two different people**, each with their own passkey:
 
 - an invoice payment above the threshold;
 - an outside agent's card with a monthly limit above it;
 - a currency conversion above it, valued in euros (what it buys or may sell in EUR; a conversion between two other
   currencies always counts as above), together with the other conversions to the same currency that one person
   approved within the split window (27 days, or the company's own); one conversion cut into parts is still one;
-- a supplier's new bank details, at any amount.
+- a new supplier, and a supplier's new bank details, at any amount.
 
 ```mermaid
 stateDiagram-v2
@@ -167,7 +169,12 @@ types the code. Then confirm the fingerprint her phone shows with `npm run passk
 Each person has one active passkey. Replacing yours leaves the others alone.
 
 Turning four eyes on, or lowering its threshold, tightens the policy. Turning it off, or raising the threshold, needs a
-proposal and Face ID.
+proposal and Face ID, and whoever proposed it cannot approve it.
+
+**A company with one person who may sign** therefore cannot add a supplier, or change one's bank details, while four
+eyes is on. An owner who works alone cannot turn it off either: they would approve their own proposal. With an owner and
+one CFO, the owner can propose turning it off and the CFO signs that; from then on one signature is enough for large
+payments and changed bank details too. A second person who may sign is the safer way.
 
 ### Two people for an unusual amount (on by default)
 

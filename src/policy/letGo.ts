@@ -8,7 +8,6 @@
 import type { DB } from "../db/open.js";
 import { CLONE_HELD, cloneHoldRefusal } from "./cloneHold.js";
 import { directDebitRefusal } from "./debitHold.js";
-import { outOfTheWay } from "./saidNo.js";
 
 /** The audit row of a failed payment let through to look up and adopt only, though its invoice is held or let go. */
 export const CLONE_LOOKUP_ONLY = "clone.lookup_only";
@@ -42,8 +41,8 @@ export function invoiceRefusal(db: DB, proposalId: string, opts: { replacement?:
       if (i.status === "rejected") return `invoice ${i.id} was rejected; nothing is sent for it, whoever signed`;
       if (i.proposal_id !== proposalId) return `invoice ${i.id} no longer waits for this payment (${i.proposal_id ? `it is filed as ${i.proposal_id}` : "it was given back to be filed again"}); nothing is sent on the old signature`;
       if (!opts.replacement) continue;
-      const copy = (db.prepare(`SELECT a.id, a.status FROM ap_invoices a, json_each(a.findings_json) f WHERE a.id <> @id
-        AND json_extract(f.value, '$.other_supplier') = 1 AND json_extract(f.value, '$.of') = @id ORDER BY a.id`).all({ id: i.id }) as { id: string; status: string }[]).find((x) => !outOfTheWay(db, x));
+      const copy = db.prepare(`SELECT a.id FROM ap_invoices a, json_each(a.findings_json) f WHERE a.id <> @id AND a.status <> 'rejected'
+        AND json_extract(f.value, '$.other_supplier') = 1 AND json_extract(f.value, '$.of') = @id ORDER BY a.id LIMIT 1`).get({ id: i.id }) as { id: string } | undefined;
       if (copy) return `${CLONE_HELD}: invoice ${i.id} has the same number and total as another supplier's invoice ${copy.id}; nothing is sent again until a person decides`;
     }
   } catch (e) {

@@ -58,6 +58,6 @@ you change what one reads, run its generator and commit the result: `npm run pro
 
 Work on your own branch and open a pull request; never push to `main` (its ruleset requires a pull request). Every
 pull request goes through CI; those from this repository's own branches, except Dependabot's, also through the AI
-security review, which fails, and says so, when the service refuses or the key is not set (forks never reach it); people review and merge. Do not edit `.github/workflows/`
+security review, which passes without running while the key is not set (forks never reach it); people review and merge. Do not edit `.github/workflows/`
 from an `@claude` run. Style: TypeScript strict, ES modules with `.js` import paths, money as integer cents
 ([CONTRIBUTING.md](CONTRIBUTING.md)).

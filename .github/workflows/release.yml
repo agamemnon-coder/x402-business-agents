@@ -102,80 +102,8 @@ jobs:
           echo "::error title=Release gate::the required checks on $commit did not finish within 40 minutes; run the release again once they have"
           exit 1
 
-  # Builds and scans what the release will carry, with every development tool installed (tsx for the scan) and no right
-  # but to read: no signing key, no OIDC token, no write token (24 December 2026). The job `release` below, which has
-  # those, installs no development package and checks both files against the tag itself before it signs.
-  build:
-    needs: gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read # check out the tag
-    env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-    steps:
-      - name: Harden the runner (block all but the listed hosts)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
-        with:
-          egress-policy: block
-          # GitHub (the checkout, the Node download setup-node may make), npm (the install) and the artifact upload.
-          allowed-endpoints: >
-            github.com:443
-            api.github.com:443
-            codeload.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            raw.githubusercontent.com:443
-            nodejs.org:443
-            registry.npmjs.org:443
-            pipelines.actions.githubusercontent.com:443
-            results-receiver.actions.githubusercontent.com:443
-      - name: Check the tag's name
-        run: |
-          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ env.TAG }}
-          persist-credentials: false
-      # The Node version the tag names in .nvmrc; a tag from before .nvmrc (30 November) has none and was built with
-      # 22.22.0, so that is used for it. The file written here is not in the tarball (git archive of the tag).
-      - name: Node version (the tag's .nvmrc)
-        run: test -f .nvmrc || echo 22.22.0 > .nvmrc
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - name: Source tarball (git archive of the tag)
-        run: |
-          commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
-          test "$(git rev-parse HEAD)" = "$commit"
-          mkdir dist
-          git archive --format=tar.gz --prefix="x402-business-agents-$TAG/" -o "dist/x402-business-agents-$TAG.tar.gz" "$commit"
-          echo "TAG_COMMIT=$commit" >> "$GITHUB_ENV"
-      # The same commands as ci.yml's security job, on a clean npm ci of the tag's lockfile (no install scripts: the
-      # bill of materials reads the installed packages' metadata, nothing is built or run). The serial number and the
-      # time, which npm makes up on every run, are the commit's (scripts/sbom-reproducible.mjs normalise).
-      - name: Bill of materials (CycloneDX, runtime dependencies)
-        run: |
-          set -o pipefail # a check piped into tee must still fail the step
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm sbom --sbom-format cyclonedx > "$RUNNER_TEMP/full.cdx.json"
-          node scripts/sbom-reproducible.mjs runtime "$RUNNER_TEMP/full.cdx.json" package-lock.json "$RUNNER_TEMP/runtime.cdx.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          node scripts/sbom-reproducible.mjs normalise "$RUNNER_TEMP/runtime.cdx.json" "dist/x402-business-agents-$TAG.sbom.cdx.json" "$TAG_COMMIT" "$(git log -1 --format=%ct "$TAG_COMMIT")"
-      # P04-018 (10 Dec): the release archive is scanned for credentials before anything is signed or published
-      # (src/ops/artifactSecrets.ts); the test suite's fake values are accepted by exact file and kind only
-      # (security/policies/artifact-secrets-allow.json). Any other finding stops the release.
-      - name: Secret scan of the release archive
-        shell: bash # with pipefail: a finding must stop the release, not only show in the summary
-        run: npx tsx scripts/secret-scan-artifacts.ts --allow security/policies/artifact-secrets-allow.json "dist/x402-business-agents-$TAG.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-files
-          path: dist
-          if-no-files-found: error
-          retention-days: 5
-
   release:
-    needs: [gate, build]
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The GitHub environment that holds the post-quantum signing key (PQ_RELEASE_SIGNING_KEY, 4 Dec 2026), so it can be
@@ -197,8 +125,8 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (the checkout, the release and its uploads, the Node download setup-node may make), npm (the signing
-          # scripts' runtime dependencies), and Sigstore with the Actions OIDC token for the attestations.
+          # GitHub (the checkout, the release and its uploads, the Node download setup-node may make), npm (the bill of
+          # materials' install), and Sigstore with the Actions OIDC token for the attestations.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -243,27 +171,27 @@ jobs:
             if (bad.length) { for (const b of bad) console.log(`::error::${b}`); process.exit(1); }
             console.log(`${tag}: package.json and server.json both ${p}`);
           '
-      - name: The files the build job made
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-files
-          path: dist
-      # The build job ran the development tools, so its files are not taken on its word: the tarball must be, byte for
-      # byte, git's own archive of the tag, and the bill of materials the one committed in the tag (which CI held to the
-      # lockfile). Nothing else may be in the folder.
-      - name: Check both files against the tag
+      - name: Source tarball (git archive of the tag)
         run: |
           commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
           test "$(git rev-parse HEAD)" = "$commit"
+          mkdir dist
+          git archive --format=tar.gz --prefix="x402-business-agents-$TAG/" -o "dist/x402-business-agents-$TAG.tar.gz" "$commit"
           echo "TAG_COMMIT=$commit" >> "$GITHUB_ENV"
-          test "$(ls -A dist | sort | tr '\n' ' ')" = "x402-business-agents-$TAG.sbom.cdx.json x402-business-agents-$TAG.tar.gz "
-          git archive --format=tar.gz --prefix="x402-business-agents-$TAG/" -o "$RUNNER_TEMP/again.tar.gz" "$commit"
-          cmp "$RUNNER_TEMP/again.tar.gz" "dist/x402-business-agents-$TAG.tar.gz"
-          node scripts/sbom-reproducible.mjs compare docs/security/sbom.cdx.json "dist/x402-business-agents-$TAG.sbom.cdx.json"
-      # The two signing scripts below need @noble/post-quantum and @noble/curves: the runtime dependencies alone, from
-      # the lockfile, without install scripts. No development package is ever in this job.
-      - name: The runtime dependencies (for the signing scripts)
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      # The same command as ci.yml's security job, on a clean npm ci of the tag's lockfile (no install scripts: the
+      # bill of materials reads the installed packages' metadata, nothing is built or run).
+      - name: Bill of materials (CycloneDX, runtime dependencies)
+        run: |
+          set -o pipefail # a check piped into tee must still fail the step
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm sbom --sbom-format cyclonedx --omit dev > "dist/x402-business-agents-$TAG.sbom.cdx.json"
+          node -e 'const d=require(process.argv[1]); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' "$PWD/dist/x402-business-agents-$TAG.sbom.cdx.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      # P04-018 (10 Dec): the release archive is scanned for credentials before anything is signed or published
+      # (src/ops/artifactSecrets.ts); the test suite's fake values are accepted by exact file and kind only
+      # (security/policies/artifact-secrets-allow.json). Any other finding stops the release.
+      - name: Secret scan of the release archive
+        shell: bash # with pipefail: a finding must stop the release, not only show in the summary
+        run: npx tsx scripts/secret-scan-artifacts.ts --allow security/policies/artifact-secrets-allow.json "dist/x402-business-agents-$TAG.tar.gz" | tee -a "$GITHUB_STEP_SUMMARY"
       # SHA256SUMS is sha256sum's output for the tarball and the bill of materials, so its base64 is exactly the subject
       # list the SLSA generator takes (base64-subjects, job slsa-provenance).
       - name: SHA256SUMS

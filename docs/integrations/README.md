@@ -36,8 +36,7 @@ label here is stronger than its record.
 **Setting it up.** Each company connects its own systems in Purser Cloud, Connections (each card shows what is
 connected, not connected, or not available yet). What the platform registers once (OAuth apps, redirect URIs, secrets,
 costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail or Outlook:
-[email-forwarding.md](email-forwarding.md). QuickBooks bills from Purser Cloud, planned: [quickbooks-plan.md](quickbooks-plan.md).
-What each bookkeeping connection really does today: [books.md](books.md).
+[email-forwarding.md](email-forwarding.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
 
 ## What you can build today
 
@@ -70,7 +69,7 @@ Planned, not built yet: each is in [ROADMAP.md](../../ROADMAP.md) and [roadmap-v
 | **Portable agent mandates** | An outside agent carries a short-lived mandate (SD-JWT signed by the CFO's passkey) and presents it over RFC 9421 HTTP signatures |
 | **A native signer app** | The CFO signs on a phone app that shows the parsed terms itself, with hardware attestation |
 | **A transparency log** | Every invoice and refusal gets an inclusion proof in a Merkle-tree log, checkable offline |
-| **QuickBooks bills from Purser Cloud** | Your bills sent to QuickBooks with one button; today the connector on your own computer does it ([quickbooks.md](quickbooks.md)) |
+| **QuickBooks bills** | Bills from QuickBooks, as the ERP-is-the-master mode does today | 
 
 ## At a glance
 
@@ -125,11 +124,9 @@ run on record?**
 | Zapier and Make | ![READY](badges/ready.svg) | built, not tested live | Recipes on the HTTP modules ([no-code.md](no-code.md)); not run in Zapier or Make. |
 | n8n | ![READY](badges/ready.svg) | built, not tested live | On npm as `n8n-nodes-purser` since 1 Dec (the tarball's node and credential load as n8n loads them); not yet tried in an n8n instance ([n8n](#n8n)). |
 | Xero | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, the runner's API and the Purser Cloud connect; needs Xero's OAuth app ([owner-setup.md](owner-setup.md#16-xero)). |
-| QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; built, not tested live | CSV export, the connect flow and the runner's connector ([quickbooks.md](quickbooks.md)); sending bills from Purser Cloud is planned ([quickbooks-plan.md](quickbooks-plan.md)). |
+| QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; built, not tested live | CSV export and the connect flow; sending bills is planned ([quickbooks-plan.md](quickbooks-plan.md)). |
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
 | Business Central and Odoo | ![READY](badges/ready.svg) | built, not tested live | The runner's connectors; need a sandbox or trial ([erp.md](../erp.md)). |
-| e-Boekhouden.nl, Visma eAccounting, AFAS Profit | ![READY](badges/ready.svg) | built, not tested live | The runner's connectors, on stand-ins only; each needs a trial, sandbox or test environment first ([books.md](books.md)). |
-| SnelStart, Twinfield, Yuki | ![PARTIAL](badges/partial.svg) | format export | A file of journal entries in each package's columns; none has been imported yet, and there is no live link ([books.md](books.md#why-three-packages-get-a-file)). |
 | Slack and Microsoft Teams | ![READY](badges/ready.svg) | built, not tested live | Needs a company's own webhook URL; no real channel has received a post ([setup](#slack-and-microsoft-teams-approval-notifications)). |
 | WhatsApp and e-mail alerts | ![READY](badges/ready.svg) | built, not tested live | Needs Twilio's WhatsApp sandbox or a Resend key ([cloud.md](../cloud.md#approval-alerts)). |
 | Gmail and Outlook (invoices by e-mail) | ![PARTIAL](badges/partial.svg) | built, not tested live | No mail domain routed yet; the SPF, DKIM and DMARC results of incoming mail are read on arrival, tested with header fixtures only ([email-forwarding.md](email-forwarding.md)). |
@@ -289,13 +286,6 @@ or Make app.
 | Exact Online (API) | built, not tested live | Each company: Connections, **Connect Exact Online**; its runner sets `ERP_EXACT_OAUTH=on`. `npm run erp -- sync --connector exact --dry-run` shows the requests and sends nothing. | [erp.md](../erp.md#exact-online), [owner-setup.md](owner-setup.md#18-exact-online) |
 | Moneybird (API) | built, run once in a sandbox | `npm run erp -- sync --connector moneybird --dry-run`, then `--live` with the runner's Moneybird token. | [moneybird.md](../moneybird.md) |
 | Business Central and Odoo (API) | built, not tested live | `npm run erp -- sync --connector bc --dry-run` (or `--connector odoo`). | [erp.md](../erp.md) |
-| QuickBooks Online bills (from your own computer) | built, not tested live | `npm run erp -- sync --connector quickbooks --dry-run` shows the requests and sends nothing. Each booking counts at once. | [quickbooks.md](quickbooks.md) |
-| e-Boekhouden.nl (API) | built, not tested live | `npm run erp -- sync --connector eboekhouden --dry-run` shows the requests and sends nothing. Each booking counts at once. | [e-boekhouden.md](e-boekhouden.md) |
-| Visma eAccounting (API) | built, not tested live | `npm run erp -- sync --connector visma --dry-run` shows the requests and sends nothing. Bills and journals arrive as drafts. | [visma-eaccounting.md](visma-eaccounting.md) |
-| AFAS Profit (API) | built, not tested live | `npm run erp -- sync --connector afas --dry-run` shows the requests and sends nothing. Bills arrive blocked for payment. | [afas.md](afas.md) |
-| SnelStart | format export | `GET /v1/export/csv/snelstart/journals?daybook=<number>`: SnelStart 12's own import columns. | [snelstart.md](snelstart.md) |
-| Twinfield | format export | `GET /v1/export/csv/twinfield/journals`: Twinfield's own general journal template. | [twinfield.md](twinfield.md) |
-| Yuki (now Nmbrs Accounting) | format export | `GET /v1/export/csv/yuki/journals`: Yuki's own financial import file. | [yuki.md](yuki.md) |
 
 ## Peppol, ISO 20022, chat, workplace and the full export
 

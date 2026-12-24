@@ -119,9 +119,7 @@ export function casesFromAudit(rows: readonly AuditLike[], facts: (proposalId: s
     if (c && c.outcome === "waiting") {
       if (r.event === "proposal.approved") Object.assign(c, { outcome: "signed", at: r.ts, reason: str(p.note) });
       else if (r.event === "proposal.rejected") Object.assign(c, { outcome: "rejected", at: r.ts, reason: str(p.note) ?? str(p.reason) });
-      // A person's no before anybody signed (src/policy/withdraw.ts): their own words stay in the audit log.
-      else if (r.event === "proposal.withdrawn" && p.as === "no") Object.assign(c, { outcome: "rejected", at: r.ts });
-      else if (r.event === "proposal.expired" || r.event === "proposal.superseded" || (r.event === "proposal.withdrawn" && p.as !== "no")) Object.assign(c, { outcome: "expired", at: r.ts });
+      else if (r.event === "proposal.expired" || r.event === "proposal.superseded") Object.assign(c, { outcome: "expired", at: r.ts });
       continue;
     }
     if (r.event === "card.charge_declined" && r.subject && str(p.agent)) {

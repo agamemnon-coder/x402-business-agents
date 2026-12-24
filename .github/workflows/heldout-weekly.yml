@@ -93,7 +93,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts # secrets in this job: no package runs code at install
+      - run: npm ci
       - name: Seal a fresh set (only its seal and counts are shown; the set stays in the runner's temp)
         id: seal
         run: |

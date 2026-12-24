@@ -320,7 +320,7 @@ and `appliance/workstation/rootfs/etc/containers/registries.d/purser.yaml` to `/
 on the image carries the policy and the key itself; `bootc status` shows it as signed.
 
 **W3a. A preview before the security key arrives.** The image boots and logs in with the password alone until a key is
-enrolled: the screen lock's key requirement starts only in Settings, *Your key* (W7a), and until then the Security
+enrolled: the screen lock's key requirement starts only with `purser-unlock-enrol` (W7a), and until then the Security
 panel says it is not on. Everything that needs the PIN and the key (outward actions, an export of the passwords, a
 payment's approval) stays refused until the key is there; nothing is loosened for the preview. For a quicker unlock in
 the meantime, a ThinkPad's fingerprint reader works with Fedora's own `fprintd` (`fprintd-enroll`, then Settings,
@@ -353,8 +353,8 @@ summary. Everything is copied from a
 read-only mount; nothing on Windows changes. Import the bookmarks in Purser Browser (Bookmarks and lists, Import
 bookmarks and settings, Bookmarks HTML file, `~/Windows/bookmarks.html`).
 
-**W7a. The upgrade's protections (5 December 2026).** In Settings, *Your key*: your recovery key on
-paper, then a normal FIDO2 key and a spare for login and unlock ([YOUR-KEY.md](workstation/YOUR-KEY.md)). As root, once: `purser-seal new` (photograph the bottom cover's screws with the
+**W7a. The upgrade's protections (5 December 2026).** As root, once: `purser-unlock-enrol <you>` (touch the key: login
+and unlock then need it; enrol a spare the same way), `purser-seal new` (photograph the bottom cover's screws with the
 printed nonce, docs/security/purser-os-hardening.md section 15), and, if first boot ran before this image,
 `purser-integrity init`. A USB device you use (a stick, a dock's keyboard) is blocked until `purser-usb-enrol` lists
 it and `purser-usb-enrol <n>` enrols it; a YubiKey needs its OTP keyboard off (`ykman config usb --disable OTP`).

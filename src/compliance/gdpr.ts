@@ -86,7 +86,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // process (marks and its payments file: invoice numbers, amounts, the day paid; who marked it, an internal id).
     // 21 Dec: two invoices that look like copies of each other: their ids, who released the pair and that person's note.
     // 22 Dec: what a person corrected in an invoice's reading, by the name they sign in with (src/ap/correct.ts).
-    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "a2a_task_states", "a2a_push_configs", "a2a_offers", "ap_clone_holds"],
+    rows: ["invoices", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_corrections", "ap_file_quarantine", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "ap_clone_holds"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -217,10 +217,10 @@ export const ACTIVITIES: readonly Activity[] = [
     // it becomes a pilot, with the sanctions screening of the company and its signatory (cloud/src/pilotKyb.ts).
     id: "R17", controller: "purser", name: "Pilot customer checks and agreements", purpose: "Check who a company is, who signs for it and that neither is on the official sanctions list, before it becomes a pilot; and record which agreement it signed, before its own invoices are taken in",
     basis: "Art. 6(1)(b) steps before the pilot agreement the company asked for, and that agreement (the identity check, the record of who signed); Art. 6(1)(c) the EU sanctions regulations, which bind everyone in the EU (the screening)",
-    subjects: "The person who signs for a company that asks for a pilot, and anyone the sanctions list names in a hit",
-    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file)",
-    rows: ["pilot_kyb", "pilot_agreement"], recipients: ["cloudflare"],
-    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job ([retention](../privacy/retention.md))",
+    subjects: "The person who signs for a company that asks for a pilot, the person it names to call about a data leak, the person who read a subprocessor's agreement for Purser, and anyone the sanctions list names in a hit",
+    data: "The company's name, registration number as given and country, the signatory's name and only the domain of their e-mail address (never the address) and whether it matched the company's, the screening (result, list version and SHA-256, the listed names and ids of any hit), the owner's words for a potential hit or a domain mismatch, who confirmed it and when; screened on the owner's machine against the committed list, so no name is sent to any list's publisher; of the signed agreement, its version, the day and the name and role of who signed (never the signed file); the name, e-mail address and phone number of whom to call at the company when its data may have leaked; and of Purser's own agreement with each subprocessor, who read it for Purser",
+    rows: ["pilot_kyb", "pilot_agreement", "pilot_leak_contacts", "subprocessor_agreements"], recipients: ["cloudflare"],
+    retention: "Until 31 December of the seventh year after the check, or after the agreement was recorded (and as long as the company is open), then deleted by the daily job; whom to call about a leak as long as Purser holds the company's data; Purser's own agreements as long as Purser Cloud runs ([retention](../privacy/retention.md))",
   },
   {
     // 21 Dec 2026 (the owner: agents for lead generation): the Growth desk behind /inbox (worker/src/growthDesk.ts), under
@@ -232,6 +232,14 @@ export const ACTIVITIES: readonly Activity[] = [
     rows: ["growth_leads", "crm_companies", "crm_links"], recipients: ["cloudflare", "anthropic"],
     sources: "The company's own website, its listing in the Dutch trade register (KvK), LinkedIn as the owner read it by hand, or the person's own invitation; each first message says which",
     retention: "90 days when nothing was sent, 12 months after the last message or answer, and while a pilot or contract runs, erased at once on a stop or on request; the do-not-contact hashes as long as Purser writes to companies ([inventory](../privacy/data-inventory.md#the-growth-desk-the-sites-worker))",
+  },
+  {
+    // 24 Dec 2026 (cloud/src/breach/): the register the GDPR asks of whoever holds data, and what a touched company was told.
+    id: "R19", controller: "purser", name: "Register of data breaches", purpose: "Write down every possible data leak, what was decided and why, and tell each company whose data it touched",
+    basis: "Art. 6(1)(c) legal obligation (GDPR Art. 33(2) and 33(5))", subjects: "The platform admin who decides, by the id of their key; nobody whose data leaked is named",
+    data: "Which company, how many people, suppliers and invoices, times, decisions with their reasons and the admin's id; the forms refuse e-mail addresses, account numbers, phone numbers and keys",
+    rows: ["breach_notices", "breach_events"], recipients: ["cloudflare"],
+    retention: "The register has no end set yet (the owner to choose); what a company was told goes with that company's data",
   },
 ];
 

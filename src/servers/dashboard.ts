@@ -5,9 +5,11 @@
 import { TESTNET_NOTE, TESTNET_READ } from "../ui/testnetNote.js";
 import { GLOBE_STILLS, LAND_FILE } from "../ui/engravedGlobe.js";
 import { MOTION_BODY, MOTION_FILE, MOTION_SRI } from "../ui/sealMotion.js";
-import { PLATE_BODY, PLATE_FILE, PLATE_SRI, PLATE_STILLS } from "../ui/plate.js";
+import { PAPER_BODY, PAPER_FILE, PAPER_SRI, PEN_STILL } from "../ui/paper.js";
+import { PLATE_BODY, PLATE_FILE, PLATE_SERVED } from "../ui/plate.js";
 import { RAIL_STILLS, RAILS_BODY, RAILS_FILE, RAILS_SRI } from "../ui/railScenes.js";
 import { connectionsPage } from "../redesign/connectionsPage.js";
+import { faqPage } from "../redesign/faqPage.js";
 import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
@@ -62,8 +64,7 @@ import { runsPage } from "../redesign/runs.js";
 import { securityPage } from "../redesign/security.js";
 import { docsPage } from "../redesign/docs.js";
 import { privacyPage } from "../redesign/privacy.js";
-import { businessPage } from "../redesign/business.js";
-import { onePagerPage } from "../redesign/onePager.js";
+import { businessPage, onePagerPage } from "../redesign/business.js";
 import { statusPage } from "../redesign/status.js";
 import { agentPages } from "../redesign/agents.js";
 import { monthEndPack, PACK_LINK, PACK_NAME } from "../accounting/monthPack.js";
@@ -79,10 +80,6 @@ import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalEntityProblem, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
-import { invoiceCheckPage } from "../redesign/invoiceCheckPage.js";
-import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
-import { checkWorkerSource } from "../check/bundle.js";
-import { CHECK_PATHS } from "../lib/seo.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
@@ -135,9 +132,12 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   ...Object.fromEntries(Object.values(GLOBE_STILLS).map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // Home's motion (21 Dec 2026, src/ui/sealMotion.ts): the page loads it by its hash.
   [MOTION_FILE]: { type: "text/javascript; charset=utf-8", body: MOTION_BODY },
+  // Home's first screen (24 Dec 2026, src/ui/paper.ts): its script, by its hash, and the pen as a picture per theme (npx tsx scripts/paper-pen-stills.ts).
+  [PAPER_FILE]: { type: "text/javascript; charset=utf-8", body: PAPER_BODY },
+  ...Object.fromEntries([PEN_STILL.light, PEN_STILL.dark].map((f) => [f, { type: "image/webp", body: readFileSync(new URL(`../ui/${f}`, import.meta.url)) }])),
   // The seal of Home's live demo, in relief, and the pen (22 Dec 2026, src/ui/plate.ts), with its stills (npx tsx scripts/plate-stills.ts).
   [PLATE_FILE]: { type: "text/javascript; charset=utf-8", body: PLATE_BODY },
-  ...Object.fromEntries(PLATE_STILLS.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
+  ...Object.fromEntries(PLATE_SERVED.map(({ file }) => [file, { type: "image/webp", body: readFileSync(new URL(`../ui/${file}`, import.meta.url)) }])),
   // The four scenes of "Built on" (22 Dec 2026, src/ui/railScenes.ts): the script, by its hash, and each scene's still picture
   // per theme (npx tsx scripts/rail-stills.ts).
   [RAILS_FILE]: { type: "text/javascript; charset=utf-8", body: RAILS_BODY },
@@ -316,7 +316,6 @@ function tryPage(mode: "hosted" | "offline"): string {
   for (const [key, words] of Object.entries(TRY_WORDS)) html = html.replace(key, () => text(words[mode]));
   // 12 Dec 2026 (the owner): agent to agent, under "Or change the world" (src/redesign/agentToAgent.ts): markup built here, never from data.
   html = html.replace("__TRY_A2A__", () => a2aTryHtml());
-  html = html.replace("__TRY_WORLDS__", () => WORLD_CHANGES.map((w) => `<button type="button" aria-pressed="false" data-world="${text(w.id)}" title="${text(w.detail).replace(/"/g, "&quot;")}">${text(w.label)}</button>`).join(""));
   return withMeta(html.replace("__TRY_PROOF_RUN__", () => text(`the run recorded on ${dayLong(rec.recorded_at)}`)).replace("__TRY_JSON__", () => JSON.stringify(data).replace(/</g, "\\u003c")), { description: "Give an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves." });
 }
 /** The hosted page (the relay): Claude reads each request. */
@@ -409,6 +408,12 @@ export const PILOT_SCOPE_CSP = styleAndScriptCsp(PILOT_SCOPE_PAGE).replace("img-
 /** /connections (22 Dec 2026): every connection with how far it is, from Purser Cloud's own list (src/redesign/connectionsPage.ts). */
 export const CONNECTIONS_PAGE = withSeo(connectionsPage(), "/connections");
 export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
+
+/** /faq and /nl/faq (24 Dec 2026): what people ask before they use Purser, from the one file of questions (src/redesign/faqPage.ts). */
+export const FAQ_PAGE = withSeo(faqPage("en"), "/faq");
+export const FAQ_CSP = styleAndScriptCsp(FAQ_PAGE);
+export const FAQ_NL_PAGE = withSeo(faqPage("nl"), "/nl/faq");
+export const FAQ_NL_CSP = styleAndScriptCsp(FAQ_NL_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
@@ -426,15 +431,8 @@ export const LEGAL_PAGES: Record<string, { page: string; csp: string }> = Object
 export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
-export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
-/**
- * The free invoice check, in Dutch and in English (24 Dec 2026): the page may start its worker and make no connection of any
- * kind; the worker (CHECK_WORKER_PATH) has a policy of its own (src/check/bundlePaths.ts).
- */
-export const CHECK_PAGES: Record<"nl" | "en", { page: string; csp: string }> = (() => {
-  const entry = (lang: "nl" | "en") => { const html = withSeo(invoiceCheckPage(lang), CHECK_PATHS[lang]); return { page: html, csp: `${styleAndScriptCsp(html)}; connect-src 'none'; worker-src 'self'` }; };
-  return { nl: entry("nl"), en: entry("en") };
-})();
+/** Its one script file is Home's first screen (src/ui/paper.ts), named by its hash. */
+export const NL_CSP = (NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE)).replace(/script-src [^;]+/, (s) => `${s} '${PAPER_SRI}'`);
 /** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
 export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
@@ -478,7 +476,7 @@ export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 // nobody (src/redesign/homeDemo.ts); the globe and the note load their own files.
 // worker-src 'self': the post-quantum signature's worker (cloud/src/pqHybridUi.ts), the one script URL its policy names.
 // Home's motion file is allowed by its hash (the tag's integrity), never by an address or 'self': only those bytes run.
-const homeCsp = (html: string) => { const csp = withRails(cspFor(html)).replace(/script-src [^;]+/, (s) => `${s} '${PLATE_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
+const homeCsp = (html: string) => { const csp = cspFor(html).replace(/script-src [^;]+/, (s) => `${s} '${MOTION_SRI}' '${PAPER_SRI}'`); return csp.includes("worker-src") ? csp : `${csp}; worker-src 'self'`; };
 export const HOME_CSP = homeCsp(HOME_PAGE);
 /** /try/sign (TRY_SIGN_ENABLED): the page, under the same kind of hash-based CSP; the bundle carries it only when on. */
 export const TRY_SIGN_PAGE = trySignPage();
@@ -694,17 +692,6 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", NL_CSP);
     res.type("html").send(NL_PAGE);
   });
-  for (const lang of ["nl", "en"] as const) {
-    app.get(CHECK_PATHS[lang], (_req, res) => {
-      res.setHeader("Content-Security-Policy", CHECK_PAGES[lang].csp);
-      res.type("html").send(CHECK_PAGES[lang].page);
-    });
-  }
-  app.get(CHECK_WORKER_PATH, (req, res) => {
-    res.setHeader("Content-Security-Policy", checkWorkerCsp(`${req.protocol}://${req.get("host") ?? "localhost"}`));
-    res.type("text/javascript").send(checkWorkerSource());
-  });
-  app.get(PDFJS_PATH, (_req, res) => { res.type("text/javascript").send(readFileSync(new URL(import.meta.resolve("unpdf/pdfjs")))); });
   for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
     app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {
       res.setHeader("Content-Security-Policy", entry.csp);
@@ -718,6 +705,14 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/connections", (_req, res) => {
     res.setHeader("Content-Security-Policy", CONNECTIONS_CSP);
     res.type("html").send(CONNECTIONS_PAGE);
+  });
+  app.get("/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_CSP);
+    res.type("html").send(FAQ_PAGE);
+  });
+  app.get("/nl/faq", (_req, res) => {
+    res.setHeader("Content-Security-Policy", FAQ_NL_CSP);
+    res.type("html").send(FAQ_NL_PAGE);
   });
   app.get("/one-pager", (_req, res) => {
     res.setHeader("Content-Security-Policy", ONE_PAGER_CSP);

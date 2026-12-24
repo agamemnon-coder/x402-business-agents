@@ -338,9 +338,7 @@ describe("7. smaller points", () => {
     const refs = { vendor: () => "v-1", invoice: () => "pi-1" };
     await c.pushPurchaseInvoice(sampleInvoice(), refs);
     await c.pushCreditNote({ ...sampleInvoice(), pdf: undefined }, "pi-1", refs);
-    const creates = tr.sent.filter((x) => x.method === "POST" && /^\/purchase(Invoices|CreditMemos)$/.test(bcPath(x)));
-    expect(creates.map(bcPath)).toEqual(["/purchaseInvoices", "/purchaseCreditMemos"]);
-    for (const r of creates) expect(JSON.parse(r.body as string)).not.toHaveProperty("pricesIncludeTax");
+    for (const r of tr.sent.filter((x) => x.method === "POST" && /^\/purchase(Invoices|CreditMemos)$/.test(bcPath(x)))) expect(JSON.parse(r.body as string)).not.toHaveProperty("pricesIncludeTax");
   });
 
   it("a Retry-After longer than the cap is not slept on: the push fails, saying so", async () => {

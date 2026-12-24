@@ -13,12 +13,6 @@
 //     metadata.timestamp to the commit's time (SOURCE_DATE_EPOCH), so the file itself is reproducible. This is what
 //     release.yml would run after `npm sbom`; it is not wired in yet (the owner's step, in the doc above).
 //
-//   node scripts/sbom-reproducible.mjs runtime <full.json> <package-lock.json> <out.json>
-//     Keeps, of a full bill (`npm sbom` WITHOUT --omit dev, CycloneDX or SPDX, on a full `npm ci`), what the lockfile
-//     installs at runtime. `npm sbom --omit dev` cannot be used for that: it also leaves out every runtime package that a
-//     development tool happens to need too (24 December 2026: 18 of 205, zod among them). Exit 1 when a runtime package
-//     of the lockfile is not in the result.
-//
 // Plain Node (no dependencies, no TypeScript loader), so it runs before `npm ci`.
 /* global process, console, structuredClone */
 import { createHash } from "node:crypto";
@@ -56,31 +50,6 @@ export function uuidFromCommit(commit) {
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
 }
 
-/** The runtime part of a full bill, by the lockfile's own `dev` marks. Throws when a runtime package is missing. */
-export function runtimeOnly(bom, lock) {
-  const runtime = Object.entries(lock.packages).filter(([path, p]) => path !== "" && !p.dev);
-  const paths = new Set(runtime.map(([path]) => path));
-  const out = structuredClone(bom);
-  let have;
-  if (bom.bomFormat === "CycloneDX") {
-    const at = (c) => c.properties?.find((p) => p.name === "cdx:npm:package:path")?.value;
-    out.components = bom.components.filter((c) => paths.has(at(c)));
-    have = new Set(out.components.map(at));
-    const refs = new Set([bom.metadata.component["bom-ref"], ...out.components.map((c) => c["bom-ref"])]);
-    out.dependencies = bom.dependencies.filter((d) => refs.has(d.ref)).map((d) => ({ ...d, dependsOn: d.dependsOn.filter((r) => refs.has(r)) }));
-  } else if (typeof bom.spdxVersion === "string") {
-    const roots = new Set(bom.documentDescribes);
-    out.packages = bom.packages.filter((p) => roots.has(p.SPDXID) || paths.has(p.packageFileName));
-    have = new Set(out.packages.map((p) => p.packageFileName));
-    const ids = new Set(["SPDXRef-DOCUMENT", ...out.packages.map((p) => p.SPDXID)]);
-    out.relationships = bom.relationships.filter((r) => ids.has(r.spdxElementId) && ids.has(r.relatedSpdxElement));
-  } else throw new Error("neither a CycloneDX nor an SPDX bill");
-  // An optional package for another platform is in the lockfile and not on this machine: nothing to list.
-  const missing = runtime.filter(([path, p]) => !have.has(path) && !p.optional).map(([path]) => path);
-  if (missing.length) throw new Error(`runtime packages of the lockfile that the bill does not list: ${missing.join(", ")}`);
-  return out;
-}
-
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "compare" && args.length === 2) {
   const [a, b] = args.map((p) => stable(withoutVolatile(load(p))).split("\n"));
@@ -100,12 +69,7 @@ if (mode === "compare" && args.length === 2) {
   bom.metadata = { ...bom.metadata, timestamp: new Date(Number(epoch) * 1000).toISOString() };
   writeFileSync(output, `${JSON.stringify(bom, null, 2)}\n`);
   console.log(`${output}: serialNumber ${bom.serialNumber}, timestamp ${bom.metadata.timestamp}`);
-} else if (mode === "runtime" && args.length === 3) {
-  const [full, lock, output] = args;
-  const bom = runtimeOnly(load(full), load(lock));
-  writeFileSync(output, `${JSON.stringify(bom, null, 2)}\n`);
-  console.log(`${output}: ${(bom.components ?? bom.packages).length} entries`);
 } else {
-  console.error("usage: sbom-reproducible.mjs compare <published.json> <rebuilt.json> | runtime <full.json> <package-lock.json> <out.json> | normalise <in> <out> <commit> <epoch>");
+  console.error("usage: sbom-reproducible.mjs compare <published.json> <rebuilt.json> | normalise <in> <out> <commit> <epoch>");
   process.exit(2);
 }

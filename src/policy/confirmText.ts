@@ -34,8 +34,7 @@ const lineWords = (l: ConfirmedLine) =>
  */
 export function confirmationText(c: Confirmation, cancelHow: string): { subject: string; text: string } {
   const tag = c.test_money ? "[TEST MONEY] " : "";
-  // The title is on a lock screen and in a mail provider's index: no amount, name or number. What was signed is in the text.
-  const subject = `${tag}You approved ${c.lines.length ? `${c.lines.length} payments` : "a payment"}`;
+  const subject = `${tag}You approved ${money(c.currency, c.amount)} to ${inert(c.payee, 80)} (${c.proposal_id})`;
   const runs = c.not_before
     ? `It runs at ${when(c.not_before)}, at the end of your cancel window (${c.minutes} minutes). To cancel it before then: ${cancelHow}.`
     : c.practice ? `It goes out now: this is a practice invoice that Purser made, paid by the made-up bank inside Purser. Your own payments wait in your cancel window first.`

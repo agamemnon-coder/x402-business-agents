@@ -19,7 +19,7 @@ export const PAYMENT_WORDS = {
     h: "What happened", rest_h: "Every step, entry and id", none: "Nothing is recorded yet.", utc: "Times in UTC", inv_h: "The invoice",
     got: "The invoice came in", got_mail: "The invoice came in by e-mail", by_claude: "Claude read it: supplier, amount, due date and bank account. A model can make mistakes, so code checks what it read.", by_code: "Purser's code read it, without a model.",
     pass: "All checks passed", found: "Purser held it", c_not_paid_before: "not paid before", c_bank_on_file: "the bank account on file", c_known_supplier: "a known supplier",
-    n_h: "This one needs a signature", n_alone_h: "Purser can pay this one", n_over: "It is above your limit of {amount}, so Purser does not pay it alone.", n_prac: "Practice invoices above {amount} wait for you.", n_check: "{why}. So you sign this one, whatever the limit.", n_none: "No limit is on for this one, so a person signs.", n_rule: "Your rules leave this one to a person.", n_alone: "It is within your limit of {amount}. If a check still asks for you, you sign.", n_pay: "Pay it", n_send: "Send for signing",
+    n_h: "This one needs a signature", n_alone_h: "Purser can pay this one", n_over: "It is above your limit of {amount}, so Purser does not pay it alone.", n_prac: "Above {amount} Purser never pays alone.", n_check: "{why}. So you sign this one, whatever the limit.", n_none: "No limit is on for this one, so a person signs.", n_rule: "Your rules leave this one to a person.", n_alone: "It is within your limit of {amount}. If a check still asks for you, you sign.", n_pay: "Pay it", n_send: "Send for signing",
     ask: "Purser asked for a signature", ask_none: "No limit to pay this one alone is set, so a person decides.", ask_over: "It is above your limit of {amount}.", ask_rule: "The rules leave this one to a person.",
     alone: "Purser approved it within the limit, without a signature", sign: "{who} signed", sign_anon: "Signed", sign_s: "{with}, for exactly {amount}.", no: "Rejected", no_s: "Nothing is paid.", no_pay: "Someone said: do not pay this", cleared: "Someone checked it and carried on", cleared_s: "With their passkey, over what held it. The payment still needs a signature.", held_again: "Something changed, so it is held again", cancel: "Cancelled before it was sent", expired: "The request ran out", again: "It needs a new signature",
     booked_off: "Paid, but not booked", p: "Paid once{where}", p_sent: "Sent, waiting for the bank", fail: "The bank did not pay it", st: "Now: {status}",
@@ -42,7 +42,7 @@ export const PAYMENT_WORDS = {
     h: "Wat er gebeurde", rest_h: "Elke stap, boeking en id", none: "Er is nog niets vastgelegd.", utc: "Tijden in UTC", inv_h: "De factuur",
     got: "De factuur kwam binnen", got_mail: "De factuur kwam binnen per e-mail", by_claude: "Claude las hem: leverancier, bedrag, vervaldatum en rekening. Een model kan fouten maken, dus code controleert wat het las.", by_code: "Pursers code las hem, zonder model.",
     pass: "Alle controles goed", found: "Purser hield hem vast", c_not_paid_before: "niet eerder betaald", c_bank_on_file: "de bekende bankrekening", c_known_supplier: "een bekende leverancier",
-    n_h: "Deze vraagt een handtekening", n_alone_h: "Deze kan Purser betalen", n_over: "Het bedrag is hoger dan je limiet van {amount}, dus Purser betaalt hem niet alleen.", n_prac: "Oefenfacturen boven {amount} wachten op jou.", n_check: "{why}. Daarom teken jij deze, wat de limiet ook is.", n_none: "Voor deze staat geen limiet aan, dus een mens tekent.", n_rule: "Volgens je regels beslist hier een mens.", n_alone: "Het bedrag valt binnen je limiet van {amount}. Vraagt een controle toch om jou, dan teken je.", n_pay: "Betaal hem", n_send: "Laat hem tekenen",
+    n_h: "Deze vraagt een handtekening", n_alone_h: "Deze kan Purser betalen", n_over: "Het bedrag is hoger dan je limiet van {amount}, dus Purser betaalt hem niet alleen.", n_prac: "Boven {amount} betaalt Purser nooit alleen.", n_check: "{why}. Daarom teken jij deze, wat de limiet ook is.", n_none: "Voor deze staat geen limiet aan, dus een mens tekent.", n_rule: "Volgens je regels beslist hier een mens.", n_alone: "Het bedrag valt binnen je limiet van {amount}. Vraagt een controle toch om jou, dan teken je.", n_pay: "Betaal hem", n_send: "Laat hem tekenen",
     ask: "Purser vroeg om een handtekening", ask_none: "Er is geen limiet om deze zelf te betalen, dus een mens beslist.", ask_over: "Het bedrag is hoger dan je limiet van {amount}.", ask_rule: "Volgens je regels beslist iemand zelf over deze factuur.",
     alone: "Purser keurde hem goed binnen de limiet, zonder handtekening", sign: "{who} tekende", sign_anon: "Getekend", sign_s: "{with}, voor precies {amount}.", no: "Afgewezen", no_s: "Er is niets betaald.", no_pay: "Iemand zei: deze niet betalen", cleared: "Iemand keek hem na en ging door", cleared_s: "Met een passkey, over wat hem tegenhield. De betaling vraagt nog een handtekening.", held_again: "Er veranderde iets, dus hij wordt weer vastgehouden", cancel: "Geannuleerd voor verzending", expired: "Het verzoek verliep", again: "Er is een nieuwe handtekening nodig",
     booked_off: "Betaald, maar niet geboekt", p: "Eén keer betaald{where}", p_sent: "Verzonden, wacht op de bank", fail: "De bank betaalde hem niet", st: "Nu: {status}",
@@ -86,8 +86,7 @@ function askWhy(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why
   const L=x.alone_limit,bare=(s)=>s.replace(/[.,]00(?=\D*$)/,''),cents=(v)=>Math.round(Number(v)*100);if(L&&L.within)return {alone:true,why:pmw('n_alone',{amount:bare(ma(L.currency,L.amount))})};
   if(pl&&x.practice&&x.currency===pl.currency&&cents(x.total)<=cents(pl.amount))return {alone:true,why:pmw('n_alone',{amount:bare(ma(pl.currency,pl.amount))})};
   if(L&&L.currency===x.currency&&cents(x.total)>cents(L.amount))return {alone:false,why:pmw('n_over',{amount:bare(ma(L.currency,L.amount))})};
-  // No limit of the company's own: a person signs every payment, but for the practice limit while an owner has it on.
-  if(!L&&pl&&x.practice&&x.currency===pl.currency)return {alone:false,why:pmw('n_prac',{amount:bare(ma(pl.currency,pl.amount))})};
+  if(!L&&x.practice&&x.currency==='EUR'&&cents(x.total)>WL_MAX)return {alone:false,why:pmw('n_prac',{amount:bare(mc('EUR',WL_MAX))})};
   return {alone:false,why:pmw(L?'n_rule':'n_none')}}
 /** Where the money is now, in one sentence. p: the engine's payment request, when there is one; eng: its status. */
 function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECUTING'].includes(p.status),open=s==='waiting_cfo'&&!twin,ag=open&&p?ppAgain(p.again):'',way=open?wayOf(p,eng):null;
@@ -96,7 +95,7 @@ function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECU
   if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
   if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
-  if(s==='rejected')return i.withdrawn&&i.withdrawn.closed?wdSaid(i.withdrawn):pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
+  if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
 function detailTop(i,p,twin,bank,eng,copy){
   const late=i.due_date&&i.due_date<today,open=!['paid','rejected'].includes(i.status)&&!obDone(i.own_bank);
@@ -110,7 +109,7 @@ function happenedOf(i,evs,x){
   const passed=(at)=>add(at,pmw('pass'),pass.length?cap(pass.join(', '))+'.':'');
   const note=p&&p.signed_note,ap=why&&why.approval;
   const signed=(at)=>{const who=ap&&ap.by?String(ap.by).replace(/ \(.*$/,''):'';add(at,who&&!/^Purser/.test(who)?pmw('sign',{who}):pmw('sign_anon'),note?pmw('sign_s',{with:snWords(note).signed,amount:ma(note.currency,note.amount)}):'')};
-  const asked=(at)=>{const r=why&&why.rule,lim=r?r.key==='ap.alone_eur'?r.value:null:x&&x.alone_limit===null?'':null;const L=x&&x.alone_limit;add(at,pmw('ask'),!r&&L&&!L.within?pmw('ask_over',{amount:ma(L.currency,L.amount)}):lim===''&&x.practice&&x.pl&&x.currency===x.pl.currency&&Number(x.total)>Number(x.pl.amount)?pmw('n_prac',{amount:ma(x.pl.currency,x.pl.amount)}):pmw(lim===''&&!(x.practice&&x.pl)?'ask_none':'ask_rule'))};
+  const asked=(at)=>{const r=why&&why.rule,lim=r?r.key==='ap.alone_eur'?r.value:null:x&&x.alone_limit===null?'':null;const L=x&&x.alone_limit;add(at,pmw('ask'),!r&&L&&!L.within?pmw('ask_over',{amount:ma(L.currency,L.amount)}):lim===''&&x.practice&&x.total&&x.currency==='EUR'&&Number(x.total)*100>WL_MAX?pmw('n_prac',{amount:mc('EUR',WL_MAX)}):pmw(lim===''&&!x.practice?'ask_none':'ask_rule'))};
   if(!evs){ // No engine: the invoice's own dates, in order.
     if(i.received_at)add(i.received_at,pmw('got'),read);
     if(!fs.length&&i.received_at)passed(i.received_at);else if(fs.length)add(i.received_at,pmw('found'),heldWhy(i)+'.',true);
@@ -120,14 +119,13 @@ function happenedOf(i,evs,x){
   let paid=false;
   for(const e of evs){const f=e.fields||{},at=e.ts;
     if(e.subject===i.id){
-      const w=/^ap\.(said_no|taken_back|reopened)$/.test(e.event)?wdHappened(e):null;if(w)add(at,...w);
       if(e.event==='ap.do_not_pay')add(at,pmw('no_pay'),'','no');else if(e.event==='ap.hold_cleared')add(at,pmw('cleared'),pmw('cleared_s'));else if(e.event==='ap.hold_clearance_ended')add(at,pmw('held_again'),'',true);else if(e.event==='ap.corrected')add(at,...fixSaid(f));
       if(e.event==='ap.received'){add(at,pmw(f.source==='email'?'got_mail':'got'),read);if(['ready','waiting_cfo','paid'].includes(f.status))passed(at);else add(at,pmw('found'),heldWhy({...i,status:f.status})+'.',f.status==='blocked'?'no':true)}
       else if(e.event==='ap.status'&&f.status!=='waiting_cfo'){
         if(f.status==='paid'){if(!paid)add(at,pmw('p',{where:ppWhere(x&&x.bank)}));paid=true}
         else if(f.status==='needs_review'&&(f.from==='waiting_cfo'||f.from==='paid')){paid=false;add(at,pmw('fail'),'',true)}
         // Rejected on the invoice itself (./consoleHolds.ts); a rejected payment has its own event, below.
-        else if(f.status==='rejected'){if(!evs.some((y)=>(y.subject===i.id&&(y.event==='ap.do_not_pay'||y.event==='ap.said_no'&&y.ts===at))||pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),'no')}
+        else if(f.status==='rejected'){if(!evs.some((y)=>(y.subject===i.id&&y.event==='ap.do_not_pay')||pid.has(y.subject)&&y.event==='proposal.rejected'))add(at,pmw('no'),pmw('no_s'),'no')}
         else add(at,pmw('st',{status:statusWords(f.status,'')}))}
       else if(e.event==='ap.booking_refused')add(at,pmw('booked_off'),'',true)}
     // The company's own bank (src/payouts/ownBank.ts): the file, and what the bank's statement said of it.

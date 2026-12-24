@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { PRICING_LEAD } from "../src/redesign/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
-import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, PILOT_AGREEMENT, FOUNDING_NAME, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, PILOT_NEXT, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
+import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, PILOT_NEXT, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { checkPow, makeChallenge, powKey } from "../worker/src/pilotPow.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FORM_FIELDS, PILOT_FUNNEL_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
@@ -44,8 +44,11 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   const btn = { disabled: false };
   const attrs: Record<string, string> = {};
   let valid = true;
+  // The one field the browser finds wrong while `valid` is off.
+  const wrong: Record<string, string> = {};
+  const mail = { name: "email", willValidate: true, validity: { get valid() { return valid; } }, labels: [{ querySelector: () => ({ textContent: "Work e-mail" }) }], setAttribute: (k: string, v: string) => { wrong[k] = v; } };
   const form = {
-    elements: { namedItem: (n: string) => els[n] ?? null },
+    elements: { namedItem: (n: string) => els[n] ?? null, length: 1, 0: mail },
     querySelector: () => btn, classList: { add: () => undefined }, reportValidity: () => valid,
     addEventListener: (t: string, f: (e: { preventDefault(): void }) => void) => { (listeners[t] ??= []).push(f); },
     setAttribute: (k: string, v: string) => { attrs[k] = v; },
@@ -63,7 +66,7 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, attrs, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, wrong, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -206,7 +209,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     const f = browserForm({ name: "Ada", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
     f.setValid(false);
     f.fire("submit");
-    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING]);
+    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING.replace("{fields}", "Work e-mail")]);
+    // Named, and tied to its field: never told by a colour alone.
+    expect(f.wrong).toEqual({ "aria-invalid": "true", "aria-describedby": "pilot-status" });
     f.setValid(true);
     f.fire("submit");
     await f.settle();
@@ -310,7 +315,7 @@ describe("what the pages claim", () => {
     expect(cost.a).toBe("The 30-Day Founding Partner Pilot is free: no credit card, no billing. Pricing after the pilot is agreed with each company.");
     expect(cost.a.replace(FOUNDING_NAME, "")).not.toMatch(/€|\d/);
     expect(cost.links).toEqual([["business#pilot", "The pilot"]]);
-    expect(text(main(ONE_PAGER_PAGE))).toContain("No credit card, nothing is billed. Pricing after the pilot is agreed with each company.");
+    expect(text(main(ONE_PAGER_PAGE))).toContain("Pricing after the pilot is agreed with each company; nothing is billed.");
     expect(text(main(ONE_PAGER_PAGE))).not.toMatch(/discount|% off|free plan|free forever/i);
   });
 
@@ -320,10 +325,9 @@ describe("what the pages claim", () => {
     const f = moneyFlowFacts()!;
     expect([f.amount, `${f.cent!.currency} ${f.cent!.asked}`]).toEqual(["EUR 1,850.00", "EUR 1,850.01"]);
     const t = text(main(ONE_PAGER_PAGE));
-    // 24 Dec 2026: the sheet made anew (src/redesign/onePager.ts, test/one-pager.test.ts).
-    expect(t).toContain("One cent more, and it is refused");
-    expect(t).toMatch(/Paid\s+EUR 1,850\.00\s+The CFO signed exactly this with a passkey\. Test money, on a simulated bank\./);
-    expect(t).toMatch(/Refused\s+EUR 1,850\.01\s+The terms changed after the signature, so it no longer counts\./);
+    expect(t).toContain("What makes Purser different");
+    expect(t).toContain("EUR 1,850.00 approved.");
+    expect(t).toContain("EUR 1,850.01 refused. The same payment one cent higher: the signed terms changed, so the signature no longer matched and nothing was paid.");
     expect(ONE_PAGER_PAGE).toContain('data-rec="docs/proof/try-paid.json docs/proof/try-refused.json"');
     expect(t).not.toMatch(/blind trust|by hand|two options|The problem|spend or AP tool|existing tool/i);
     // Without both records' facts, nothing is said.
@@ -344,7 +348,7 @@ describe("what the pages claim", () => {
     }
   });
 
-  it("keeps the buyer's and the judges' answers (the README uses them), each from what is built", () => {
+  it("keeps the buyer's and the judges' answers (the README and /one-pager use them), each from what is built", () => {
     expect(faqs().map((f) => f.q)).toEqual(["What if the AI is wrong?", "Who is liable for a payment?", "Where is my data?", "Do I change banks?", "What does it cost?",
       "Can an agent bypass Purser?", "What is the moat if the code is open source?", "Why not an existing spend or AP tool?", "Why isn't this just Airwallex?", "How long does it take to start?"]);
     expect(faqs().find((f) => f.id === "bypass")!.a).toMatch(/^Only routes connected to Purser are protected\./);
@@ -353,6 +357,7 @@ describe("what the pages claim", () => {
     const z = Object.fromEntries(residency().map((r) => [r.id, r]));
     expect([z.db!.zone, z.docs!.zone, z.engine!.zone, z.ai!.zone]).toEqual(["eu", "eu", "open", "out"]);
     expect(faqs().find((f) => f.id === "data")!.a).toMatch(/not pinned to a region yet/);
+    expect(text(main(ONE_PAGER_PAGE))).toContain(faqs().find((f) => f.id === "data")!.a);
     expect(faqs().find((f) => f.id === "liable")!.a).toContain(PILOT_AGREEMENT);
     expect(faqs().find((f) => f.id === "liable")!.links.map(([h]) => h)).toContain(repoHref(GO_LIVE_DOC));
     expect(faqs().find((f) => f.id === "start")!.a).toContain(TRY_TAG);
@@ -366,10 +371,12 @@ describe("what the pages claim", () => {
     expect(ONE_PAGER_PAGE).not.toContain(PRIVACY_CONTACT);
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));
-    expect(t).toContain("A free pilot, 30 days");
-    expect(t).toContain(BUSINESS_RUN);
+    expect(t).toContain(FOUNDING_TEXT);
+    expect(t).toContain(FOUNDING_NAME);
+    expect(t).toContain(POSITION);
     expect(FIRST_TARGET).toMatch(/^Our first target group: EU companies of 20 to 200 employees using Airwallex/);
-    expect(t).toContain(FIRST_TARGET);
+    expect(t).toContain(FIRST_TARGET_NOTE);
+    expect(ONE_PAGER_PAGE).toContain(">Have a starter key?</a>");
   });
 });
 
@@ -404,7 +411,7 @@ describe("served as the site serves its pages", () => {
 
   it("prints /one-pager on paper, light, without the site's header and footer", () => {
     expect(ONE_PAGER_PAGE).toMatch(/@media print \{[\s\S]*@page \{ size: A4;/);
-    expect(ONE_PAGER_PAGE).toMatch(/@media print \{[\s\S]*header\.top, section\.end, footer\.foot, a\.skip, \.noprint/);
+    expect(ONE_PAGER_PAGE).toMatch(/@media print \{[\s\S]*header\.top, \.awx-row, footer\.foot, \.op-bar, \.noprint \{ display: none !important; \}/);
     expect(ONE_PAGER_PAGE).toContain('<button class="btn primary" id="print" type="button" hidden>');
   });
 });

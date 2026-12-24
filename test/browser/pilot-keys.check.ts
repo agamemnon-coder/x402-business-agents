@@ -84,10 +84,10 @@ async function walk(how: { key: string } | { link: string }, pay: boolean, snaps
     await page.waitForSelector("#sbx-first", { timeout: 15_000 });
     if (snaps) await look(page, "4b-practice-invoices", true);
     await page.click("#sbx-first"); await page.waitForSelector("#pay .btn", { timeout: 15_000 });
-    await page.click("#pay :is(.btn.sign, .btn.primary)"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
-    await page.click("#pay :is(.btn.sign, .btn.primary)"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
+    await page.click("#pay .btn"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
+    await page.click("#pay .btn"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
     const res = page.waitForResponse((r) => /\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
-    await page.click("#pay :is(.btn.sign, .btn.primary)");
+    await page.click("#pay .btn");
     const said = (await (await res).json()) as { status: string };
     ok(["approved", "executed"].includes(said.status), `the payment is signed with the passkey (${said.status})`);
     await page.waitForTimeout(1500);

@@ -80,7 +80,8 @@ describe("the keys that can approve for you", () => {
   it("the console carries the card and its words", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example", mailDomain: "in.example", engine: true });
     expect(html).toContain("async function keyLogCard()");
-    expect(html).toContain("const kt=await keyLogCard()");
+    expect(html).toContain("const kt=await asked.kt.catch(");
+    expect(html).toContain("kt:ask(true,()=>keyLogCard())");
     for (const k of Object.keys(MESSAGES.en).filter((x) => x.startsWith("cs.kt."))) {
       expect(k in MESSAGES.nl, k).toBe(true);
       expect(html).toContain(`"${k}":`);

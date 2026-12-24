@@ -110,8 +110,6 @@ export interface HistoryInvoice {
   /** When it came in (an ISO time); what "earlier" means. */
   receivedAt: string;
   state: ApStatus;
-  /** Closed because a person said not to pay it (src/policy/saidNo.ts): compared as an open bill, but for its own number with another total (src/ap/checks.ts invoiceCase). */
-  saidNo?: true;
   /** The account it asked to be paid to, as accountOfReading gives it; null when it named none. */
   accountKey: string | null;
   /** It was itself blocked as a second copy: a refused copy is never what a later invoice is compared with. */
@@ -568,7 +566,7 @@ function examine(c: InvoiceCase): Examined {
     // 22 Dec 2026: an invoice a person corrected is compared as it was first read too: another copy of that same document
     // reads as the first one did. A person looks, as the first reading may have been the wrong one.
     const asRead = same || loose ? undefined : every.find((x) => x.asRead && x.state !== "rejected" && !x.blockedAsDuplicate && sameParty(x) && sameInvoiceNo(x.invoiceNo, r.invoice_no));
-    if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${same.saidNo ? "a person said not to pay it" : same.state.replace(/_/g, " ")}); a second copy is never paid` });
+    if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${same.state.replace(/_/g, " ")}); a second copy is never paid` });
     else if (loose) f.push({ code: "possible_duplicate", level: "review", of: loose.id, detail: `${loose.id} is invoice ${loose.invoiceNo} from the same supplier, written differently; a person checks it is not the same invoice` });
     else if (c.alreadyInLedger) f.push({ code: "duplicate", level: "block", detail: `${c.alreadyInLedger}; a second copy is never paid` });
     else if (asRead) f.push({ code: "possible_duplicate", level: "review", of: asRead.id, detail: `${asRead.id} was first read as this invoice, ${asRead.invoiceNo} from ${asRead.vendor}, before a person corrected it: a person checks it is not the same document again` });
@@ -594,7 +592,7 @@ function examine(c: InvoiceCase): Examined {
     // one line more, it came back ready to pay as if never rejected).
     if (!same && !f.some((x) => x.code === "duplicate")) {
       const rejected = every
-        .filter((x) => x.state === "rejected" && (!self || x.saidNo || copyOf.has(x.id) || cameAt(x) <= self))
+        .filter((x) => x.state === "rejected" && (!self || copyOf.has(x.id) || cameAt(x) <= self))
         // Rejected as the copy of this very invoice (it came in first, and was read last): that was a word about the
         // copy, never about this one, which else could not be paid any more either (joined review of 22 Dec, finding 49).
         .filter((x) => !c.invoice.id || !x.rejectedCopyOf?.includes(c.invoice.id))

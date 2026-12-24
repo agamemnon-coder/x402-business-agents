@@ -23,7 +23,7 @@ import VIC from "../../docs/runs/2026-11-14-vic-5.json" with { type: "json" };
 import { STOP_WORDS } from "../../src/lib/stopWords.js";
 import { ROSTER } from "./agentRoster.js";
 import { ASK_WHERE } from "./pilot.js";
-import { AGREEMENT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
+import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
 import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
@@ -151,13 +151,6 @@ export const CONNECTIONS_NL: Readonly<Record<string, { name?: string; what: stri
   quickbooks: { what: "Koppelt je QuickBooks Online aan Purser. Facturen versturen staat gepland; tot dan download je het bestand.", needs: "Purser moet eerst zijn app aanmelden bij Intuit, de maker van QuickBooks. Daarna druk je op Koppel QuickBooks en log je in." },
   moneybird: { what: "Stuurt je inkoopfacturen en memoriaalposten naar Moneybird, met de pdf.", needs: "Je maakt een sleutel in Moneybird en draait Purser op je eigen computer. Koppelen zonder sleutel kan zodra Purser zijn app bij Moneybird aanmeldt." },
   "bc-odoo": { name: "Business Central en Odoo (API)", what: "Stuurt je leveranciers, inkoopfacturen en journaalposten naar Business Central of Odoo.", needs: "Je draait Purser op je eigen computer, met toegang tot je systeem. Eerst doe je een proefrun: die toont wat er verstuurd zou worden en verstuurt niets." },
-  "quickbooks-runner": { name: "QuickBooks Online-facturen (vanaf je eigen computer)", what: "Zet je inkoopfacturen, betalingen en memoriaalposten in QuickBooks. Ze tellen daar meteen mee.", needs: "Je maakt een app bij Intuit, de maker van QuickBooks, en draait Purser op je eigen computer. Een proefrun toont eerst wat er verstuurd zou worden." },
-  eboekhouden: { what: "Zet je inkoopfacturen, betalingen en memoriaalposten in e-Boekhouden en leest elke factuur en betaling terug.", needs: "Je maakt een sleutel in de instellingen van e-Boekhouden en draait Purser op je eigen computer. Een proefrun toont eerst wat er verstuurd zou worden." },
-  visma: { what: "Zet je inkoopfacturen en memoriaalposten als concept in Visma eAccounting. Je boekhouder controleert ze daar.", needs: "Je vraagt bij Visma een app aan, draait Purser op je eigen computer en geeft bij Visma toestemming. Een proefrun toont eerst wat er verstuurd zou worden." },
-  afas: { what: "Boekt je inkoopfacturen in AFAS, daar geblokkeerd voor betaling. Je leveranciers moeten al in AFAS staan.", needs: "Je vraagt je AFAS-beheerder om een sleutel en draait Purser op je eigen computer. Een proefrun toont eerst wat er verstuurd zou worden." },
-  snelstart: { what: "Je memoriaalposten als bestand, in de kolommen van de import van SnelStart.", needs: "Je downloadt het bestand in Purser, bij Boeken, en importeert het in SnelStart 12 op je computer. Controleer de eerste keer de rekeningen en de btw." },
-  twinfield: { what: "Je memoriaalposten als bestand, in de kolommen van de import van Twinfield.", needs: "Je downloadt het bestand in Purser, bij Boeken, en uploadt het in Twinfield. Controleer de eerste keer de rekeningen, de leveranciers en de btw." },
-  yuki: { name: "Yuki (nu Nmbrs Accounting)", what: "Je memoriaalposten als bestand, in de kolommen van de import van Yuki.", needs: "Je downloadt het bestand in Purser, bij Boeken. Je boekhouder importeert het in Yuki, waar het meteen meetelt. Controleer de eerste keer de rekeningen en de btw." },
   "peppol-ubl": { name: "Peppol-facturen (UBL, BIS Billing 3.0)", what: "Leest een Peppol-factuur of -creditnota uit het bestand en controleert die als een pdf.", needs: "Je voegt het bestand toe aan je inbox in Purser, net als een pdf. Purser heeft er nog nooit een ontvangen via het Peppol-netwerk." },
   iso20022: { what: "Schrijft één betaalde factuur als een standaard bankbericht. Geen bank heeft het verstuurd: je eigen systemen lezen ermee wat er betaald is.", needs: "Je draait Purser op je eigen computer en geeft het commando uit de handleiding." },
   "slack-teams": { name: "Berichten in Slack en Microsoft Teams", what: "Plaatst een bericht in je kanaal als een betaling wacht, als er betaald is of als de boeken sluiten. Goedkeuren kan daar niemand.", needs: "Je maakt een webhook in Slack of Teams, plakt die in Purser bij Slack en Teams en drukt op Stuur een test." },
@@ -266,17 +259,6 @@ const SENTENCES: Readonly<Record<string, string>> = {
 /** What the engine answers about the company's own bank account and a bill paid from it (src/payouts/ownBank.ts). */
 const OWN_BANK_NL: Readonly<Record<string, string>> = {
   "the account's name is missing: letters and digits, as your bank has it": "de naam van de rekening ontbreekt: letters en cijfers, zoals je bank hem kent",
-  // The sealed export (./sealedExportUi.ts; src/sealedout/, ./accountantKeys.ts).
-  "The passphrase needs at least 16 characters.": "De wachtzin heeft minstens 16 tekens nodig.",
-  "The passphrase is too long.": "De wachtzin is te lang.",
-  "The passphrase repeats the same few characters.": "De wachtzin herhaalt steeds dezelfde paar tekens.",
-  "this passkey, or this browser, cannot do this. The passphrase can.": "Deze passkey of deze browser kan dit niet. De wachtzin wel.",
-  "this export is larger than 512 MB, too large to seal in a browser: nothing was saved": "Deze export is groter dan 512 MB, te groot om in een browser te verzegelen. Er is niets opgeslagen.",
-  "this is not an accountant's public key file": "Dit is geen publiek sleutelbestand van een accountant.",
-  "the key in this file is not the one its fingerprint names": "De sleutel in dit bestand past niet bij zijn eigen vingerafdruk.",
-  "this key is already on the list": "Deze sleutel staat al op de lijst.",
-  "type all 32 characters the accountant reads out: eight groups of four, 0 to 9 and A to F": "Typ alle 32 tekens die de accountant voorleest: acht groepen van vier, 0 tot 9 en A tot F.",
-  "that is not this key's code. Do not use this key: ask the accountant to send their public file again, and call them on a number you already know": "Dat is niet de code van deze sleutel. Gebruik deze sleutel niet: vraag de accountant het publieke bestand opnieuw te sturen, en bel op een nummer dat je al kent.",
   "this is not a valid IBAN: check the number": "dit is geen geldige IBAN: controleer het nummer",
   "Purser takes test IBANs only for now: use one of the published example IBANs. A real account number is never used in the pilot, and nothing was saved": "Purser neemt nu alleen test-IBANs aan: gebruik een van de gepubliceerde voorbeeld-IBANs. Een echt rekeningnummer wordt in de pilot nooit gebruikt, en er is niets bewaard",
   "this is not a BIC: 8 or 11 letters and digits, such as ABNANL2A": "dit is geen BIC: 8 of 11 letters en cijfers, zoals ABNANL2A",
@@ -311,6 +293,9 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(FROZEN_ACCOUNT_WORDS, "Purser Cloud is stilgezet door de beheerder wegens een incident op het platform. Log in met je passkey: inloggen met een account kan weer als het voorbij is");
   // The agreement gate (./pilotAgreement.ts): what happened, what to do, what still works.
   add(AGREEMENT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft je getekende pilotovereenkomst nog niet vastgelegd. Er is niets binnengekomen. Stuur de getekende overeenkomst naar je contactpersoon bij Purser, die legt hem vast; tot dan kun je met oefenfacturen werken.");
+  add(AGREEMENT_WITHDRAWN, "Je eigen facturen kunnen niet meer binnenkomen: de vastlegging van je pilotovereenkomst is ingetrokken. Er is niets binnengekomen. Wat hier al is, blijft. Vraag je contactpersoon bij Purser; tot die tijd kun je met oefenfacturen werken.");
+  add(AGREEMENT_DRAFT, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft geen definitieve tekst vastgelegd van de pilotovereenkomst die je tekende; het is een concept, of er zijn open punten. Er is niets binnengekomen. Purser maakt de tekst af en vraagt je die te tekenen; tot die tijd kun je met oefenfacturen werken.");
+  add(LEAK_CONTACT_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft niet vastgelegd wie het bij jouw bedrijf moet bellen als er misschien gegevens zijn gelekt. Er is niets binnengekomen. Geef je contactpersoon bij Purser een naam, een e-mailadres en een telefoonnummer; tot die tijd kun je met oefenfacturen werken.");
   add(TRANSFER_MISSING, "Je eigen facturen kunnen nog niet binnenkomen: Pursers vastlegging van een dienst die ze zou verwerken is niet compleet. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot dan kun je met oefenfacturen werken.");
   for (const r of ROSTER) {
     const nl = ROSTER_NL[r.id];
@@ -342,6 +327,8 @@ const ASK_NL = "(het feedbackvak op de pagina Pilotprogramma of in Instellingen,
 
 /** Templates, first match wins. The receivables', feed's and learning's sentences, the authority map's figures. */
 export const NL_PATTERNS: readonly (readonly [string, string])[] = [
+  // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
+  ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
   // The pilot's end (./pilotWindow.ts endedWords).
   ["^This payment does not wait any more, so nothing was let go\\. It may be cancelled or paid already$", "Deze betaling wacht niet meer, dus er is niets vrijgegeven. Ze is misschien al geannuleerd of betaald"],
   ["^Purser is still telling your alert channels what was signed, so there is nothing to let go yet$", "Purser meldt nog aan je meldkanalen wat er is getekend, dus er is nog niets om vrij te geven"],

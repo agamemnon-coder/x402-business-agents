@@ -285,14 +285,21 @@ describe("more hardening, each a file in the image", () => {
     expect(cf).toMatch(/pam_u2f\.so authfile=\/etc\/security\/purser-u2f-keys origin=pam:\/\/purser-workstation appid=pam:\/\/purser-workstation cue nouserok/);
     expect(cf).toMatch(/gdm-password changed shape: the unlock key cannot be added/);
   });
-  it("purser-unlock-enrol adds no key by itself: it starts the checked step, for the desktop's owner only", () => {
-    const d = temp(), bin = join(d, "bin"), log = join(d, "log"); mkdirSync(bin); writeFileSync(log, "");
-    exe(join(bin, "getent"), "#!/bin/bash\ncase \"$2\" in owner|guest) echo \"$2:x:1000:1000::/home/$2:/bin/bash\";; *) exit 2;; esac\n");
-    exe(join(bin, "id"), "#!/bin/bash\n[ \"$2\" = owner ] && echo 'owner purser-desktop' || echo \"$2\"\n");
-    exe(join(bin, "systemctl"), `#!/bin/bash\necho "$*" >>${log}\n`); exe(join(bin, "pamu2fcfg"), `#!/bin/bash\necho pamu2fcfg >>${log}\n`);
-    const run = (u: string) => spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-unlock-enrol"), [u], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } }).status;
-    expect([run("../root"), run("nobody-here"), run("guest")]).toEqual([2, 1, 1]); expect(readFileSync(log, "utf8")).toBe("");
-    expect(run("owner")).toBe(0); expect(readFileSync(log, "utf8")).toBe("start purser-key-setup@login.service\n");
+  it("purser-unlock-enrol adds the key to root's mappings file, a second key on the same line, and refuses a bad user name", () => {
+    const d = temp(), bin = join(d, "bin");
+    mkdirSync(bin);
+    let n = 0;
+    exe(join(bin, "getent"), "#!/bin/bash\n[ \"$2\" = owner ] && echo 'owner:x:1000:1000::/home/owner:/bin/bash'\n");
+    exe(join(bin, "pamu2fcfg"), `#!/bin/bash\necho "owner:KH$(date +%N),PK,es256,+presence"\n`);
+    const run = (u: string) => { n++; return spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-unlock-enrol"), [u], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PURSER_U2F_MAPPINGS: join(d, "keys") } }); };
+    expect(run("owner").status).toBe(0);
+    expect(run("owner").status).toBe(0);
+    const lines = readFileSync(join(d, "keys"), "utf8").trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.split(":")).toHaveLength(3);
+    expect(run("../root").status).toBe(2);
+    expect(run("nobody-here").status).toBe(1);
+    expect(n).toBe(4);
   });
   it("AIDE: its exit bits, its report's paths, and an update's own /etc defaults are not incidents", () => {
     expect(aideBits(0)).toEqual({ added: false, removed: false, changed: false, error: false });

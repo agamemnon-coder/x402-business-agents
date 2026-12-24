@@ -127,8 +127,8 @@ describe("the events, in each product's format", () => {
     db.prepare("UPDATE ap_invoices SET status = 'waiting_cfo', updated_at = ? WHERE id = ?").run("2026-11-08T13:00:00.000Z", inv.id);
     await pushToCloud(db, target(), NOW);
     const slack = JSON.parse(to("hooks.slack.com")[0]!.body) as { text: string; blocks: { type: string; elements?: { type: string; url?: string }[] }[] };
-    expect(slack.text).toBe("Waiting for the CFO's Face ID");
-    expect(JSON.stringify(slack.blocks)).toContain(inv.id);
+    expect(slack.text).toMatch(/Waiting for the CFO's Face ID/);
+    expect(slack.text).toContain(inv.id);
     expect(slack.blocks.find((b) => b.type === "actions")!.elements!.map((e) => [e.type, e.url])).toEqual([["button", `${ORIGIN}/#/invoices`]]);
     const teams = JSON.parse(to(TEAMS_HOST)[0]!.body) as { type: string; attachments: { contentType: string; content: { actions: { type: string; url: string }[] } }[] };
     expect(teams.type).toBe("message");
@@ -146,9 +146,8 @@ describe("the events, in each product's format", () => {
     await postEvent(env, { type: "payment.paid", data: { invoice_id: "AP-0007", amount: "99.00", currency: "EUR", paid_at: "2026-11-08", link: `${ORIGIN}/#/invoices`, iban: "NL91ABNA0417164300", secret: "whsec_x" } });
     await postEvent(env, { type: "books.closed", data: { year: "2025", entry_id: "41", posting_date: "2025-12-31", entry_hash: "ab".repeat(32), link: "https://evil.example/phish" } });
     const [paid, closed] = to("hooks.slack.com").map((s) => JSON.parse(s.body) as { text: string; blocks: { type: string }[] });
-    expect(paid!.text).toBe("Payment paid");
-    expect(JSON.stringify(paid!.blocks)).toContain("Invoice AP-0007 was paid: EUR 99.00.");
-    expect(JSON.stringify(closed)).toContain("Books closed");
+    expect(paid!.text).toBe("Payment paid: Invoice AP-0007 was paid: EUR 99.00.");
+    expect(closed!.text).toContain("Books closed for 2025");
     // A link that is not Purser Cloud's own is dropped, and with it the button.
     expect(closed!.blocks.some((b) => b.type === "actions")).toBe(false);
     expect(sent.map((s) => s.body).join("\n")).not.toMatch(FORBIDDEN);

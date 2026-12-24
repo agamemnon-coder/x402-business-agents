@@ -4,7 +4,7 @@
 // (the transactions register) and the awx_accounts table; nothing is estimated. Never a key, never an account number.
 import type { Sql } from "./store.js";
 import { companyMode, PILOT_DEFAULTS } from "./pilot.js";
-import { agreementsByCompany } from "./pilotAgreement.js";
+import { agreementsByCompany, type CompanyAgreement } from "./pilotAgreement.js";
 import { pilotWindow } from "./pilotWindow.js";
 
 type Totals = Record<string, string>;
@@ -19,7 +19,7 @@ export interface CompanyRow {
   limits: { invoice_max_eur: number; day_eur: number; month_eur: number; budget_eur: number; invoice_quota: number | null } | null;
   slug: string; name: string; created_at: string; closed: boolean;
   /** The signed agreement on record (./pilotAgreement.ts): its version and day, or null: none, so no invoice of its own comes in. */
-  agreement: { version: string; signed_on: string } | null;
+  agreement: CompanyAgreement | null;
   airwallex: { account_id: string | null; status: string } | null;
   payouts: { count: number; totals: Totals };
   waiting: number;

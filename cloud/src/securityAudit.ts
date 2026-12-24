@@ -97,10 +97,6 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/engine/payment-stop": "policy.change",
   "POST /v1/company": "policy.change",
   "POST /v1/company/pages": "policy.change",
-  "POST /v1/accountant-keys": "policy.change",
-  "POST /v1/accountant-keys/{id}/check": "policy.change",
-  "DELETE /v1/accountant-keys/{id}": "policy.change",
-  "POST /v1/accountant-keys/{id}/statement": "data.export",
   "GET /v1/export": "data.export",
   "POST /v1/export/staged": "data.export",
   "GET /v1/export/csv/{format}/{kind}": "data.export",
@@ -109,6 +105,9 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/transactions/export.csv": "data.export",
   "GET /v1/engine/export": "data.export",
   "GET /v1/engine/export.pdf": "data.export",
+  "GET /v1/sandbox/report.pdf": "data.export",
+  "GET /v1/sandbox/accountant.pdf": "data.export",
+  "GET /v1/sandbox/time.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
@@ -162,7 +161,10 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   if (audit.honeytoken) detail.honeytoken_id = audit.honeytoken;
   // Where a passkey was used or added, by country only (Cloudflare's cf-ipcountry; never more than the address already
   // logged): what Sentinel Guard's impossible-travel detector reads (src/guard/detectors.ts, 21 Dec 2026).
-  if (kind === "passkey.success" || kind === "passkey.enrolled") {
+  // Since 24 Dec 2026 also where an API key read or exported from: a key used from two countries is an early sign of a
+  // leak (src/breach/signs.ts). The country only, and never of a person's own reading.
+  const byKey = (kind === "data.access" || kind === "data.export") && /^k[A-Za-z0-9]{12}$/.test(audit.actor ?? "");
+  if (kind === "passkey.success" || kind === "passkey.enrolled" || byKey) {
     const cc = req.headers.get("cf-ipcountry");
     if (cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1") detail.country = cc;
   }

@@ -33,7 +33,6 @@ import { approveWithinLimit, cancelApproved } from "../policy/approvals.js";
 import { aloneLimit, getSetting, setSetting } from "../world/settings.js";
 import { ErpError, type ConnectorName } from "./connector.js";
 import type { MoneybirdBill, MoneybirdConnector } from "./moneybird.js";
-import { busy, startRun, type ErpRun } from "./sync.js";
 
 /** How the ERP holds a bill, in Purser's words; only `approved` is ever planned or paid. */
 export type ErpBillStatus = "approved" | "unapproved" | "pending_payment" | "paid" | "void" | "unknown";
@@ -274,48 +273,17 @@ export async function payErpBills(db: DB, rail: AirwallexRail, sim: SandboxSim |
 
 /** Each paid bill whose transfer the ledger holds as PAID, written to the ERP once (by the transfer's id). */
 export async function writeBack(db: DB, source: ErpBillSource, now = new Date()): Promise<MasterLine[]> {
-  const run = startRun(db, source.name);
-  if (!run) return [{ erp_id: "", number: "", step: "failed", detail: busy(source.name) }];
-  try { return await writeEach(db, source, now, run); } finally { run.end(); }
-}
-
-/**
- * A person looked in the ERP for a payment whose booking was unclear: "booked" with its id there when it holds it,
- * "retry" when it does not, so the next run writes it.
- */
-export function settleWriteBack(db: DB, connector: string, erpId: string, as: { booked: string } | "retry", by: string, now = new Date()): void {
-  table(db);
-  const r = rowOf(db, connector, erpId);
-  if (!r || r.status !== "paid" || !r.reason) throw new Error(`the payment of bill ${erpId} does not wait for a person in ${connector}`);
-  if (!by.trim()) throw new Error("say who settles it");
-  const id = as === "retry" ? null : as.booked.trim();
-  if (id === "") throw new Error(`say which payment ${connector} holds for it`);
-  put(db, { ...r, reason: null, ...(id ? { status: "written_back" as const, erp_payment_id: id } : {}) }, now);
-  audit(db, "treasury", "erp_master.settled", `${connector}:${erpId}`, { number: r.number, transfer_id: r.transfer_id, by, as: id ? "booked" : "retry", erp_payment_id: id }, now);
-}
-
-async function writeEach(db: DB, source: ErpBillSource, now: Date, run: ErpRun): Promise<MasterLine[]> {
   table(db);
   const out: MasterLine[] = [];
   for (const r of masterRows(db, source.name).filter((x) => x.status === "paid" && x.transfer_id)) {
     const t = db.prepare("SELECT amount, currency, status, updated_at FROM transfers WHERE transfer_id = ?").get(r.transfer_id) as { amount: string; currency: string; status: string; updated_at: string } | undefined;
     if (!t || t.status !== "PAID") continue;
-    if (r.reason) { out.push({ erp_id: r.erp_id, number: r.number, step: "failed", detail: r.reason }); continue; }
-    if (!run.keep()) { out.push({ erp_id: r.erp_id, number: r.number, step: "failed", detail: busy(source.name) }); continue; }
     try {
       const id = await source.recordPayment(r.erp_id, { transactionId: r.transfer_id!, date: t.updated_at.slice(0, 10), amountCents: toCents(t.amount), currency: t.currency });
       put(db, { ...r, status: "written_back", erp_payment_id: id }, now);
       audit(db, "treasury", "erp_master.written_back", `${source.name}:${r.erp_id}`, { number: r.number, transfer_id: r.transfer_id, erp_payment_id: id }, now);
       out.push({ erp_id: r.erp_id, number: r.number, step: "written_back", detail: `payment ${id} in ${source.name}` });
     } catch (e) {
-      if (e instanceof ErpError && e.kind === "needs_review") {
-        // It may be booked there: kept with its reason, and not sent again until a person settles it.
-        const reason = `the payment waits for a person in ${source.name}: ${e.message}`.slice(0, 600);
-        put(db, { ...r, reason }, now);
-        audit(db, "treasury", "erp_master.needs_review", `${source.name}:${r.erp_id}`, { number: r.number, transfer_id: r.transfer_id, reason }, now);
-        out.push({ erp_id: r.erp_id, number: r.number, step: "failed", detail: reason });
-        continue;
-      }
       out.push({ erp_id: r.erp_id, number: r.number, step: "failed", detail: `the payment could not be written to ${source.name} (${(e as Error).message.slice(0, 300)}); tried again next run` });
     }
   }

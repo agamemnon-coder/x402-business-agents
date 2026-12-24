@@ -93,11 +93,11 @@ async function company(slug: string) {
   };
   const put = async (p: Phone, invoice: string) => {
     await go(p.page, `invoices/${invoice}`, "#pay .btn");
-    const filed = answer(p.page, /\/pay$/); await p.page.click("#pay :is(.btn.sign, .btn.primary)"); await filed;
+    const filed = answer(p.page, /\/pay$/); await p.page.click("#pay .btn"); await filed;
     await p.page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   };
-  const setUp = async (p: Phone) => { const key = answer(p.page, /\/v1\/engine\/passkey\/finish$/); await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click(); await key; await p.page.waitForTimeout(1200); };
-  const sign = async (p: Phone) => { const said = answer(p.page, /\/approve$/); await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click(); const r = await said; await p.page.waitForTimeout(1500); return await r.json() as { status: string; settled: unknown; cooldown_until?: string; message: string }; };
+  const setUp = async (p: Phone) => { const key = answer(p.page, /\/v1\/engine\/passkey\/finish$/); await p.page.locator("#pay .btn:visible").first().click(); await key; await p.page.waitForTimeout(1200); };
+  const sign = async (p: Phone) => { const said = answer(p.page, /\/approve$/); await p.page.locator("#pay .btn:visible").first().click(); const r = await said; await p.page.waitForTimeout(1500); return await r.json() as { status: string; settled: unknown; cooldown_until?: string; message: string }; };
   const close = () => { ok(errors.length === 0, `no console error ${errors.slice(0, 3).join(" | ").slice(0, 400)}`); ok(!calls.some((x) => x.startsWith("5")), `no answer of 5xx ${calls.filter((x) => x.startsWith("5")).slice(0, 3).join(" | ")}`); server.close(); c.close(); };
   return { c, t, ORIGIN, later, phone, tab, text, go, answer, count, paid, start, enter, typed, put, setUp, sign, calls, close };
 }
@@ -150,7 +150,7 @@ const walks: Record<string, () => Promise<void>> = {
     const a = await w.sign(p); ok(a.status === "approved", "signed in the first tab");
     // The second tab still shows the button. Its press reads the payment again first, so no signature is even asked for (23 Dec 2026).
     const sent: string[] = []; q.page.on("request", (r) => { if (r.method() === "POST" && /\/approve$/.test(new URL(r.url()).pathname)) sent.push(r.url()); });
-    await q.page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click();
+    await q.page.locator("#pay .btn:visible").first().click();
     await q.page.waitForSelector("#held-look", { timeout: 20_000 }); await q.page.waitForTimeout(700);
     const said = flat(await q.page.locator("#pay").innerText());
     ok(sent.length === 0 && await w.paid() === 0 && said.includes(MESSAGES[nl ? "nl" : "en"]["cs.eng.changed_open"]!), "the second tab, still showing the button, signs nothing and sends nothing");
@@ -196,13 +196,13 @@ const walks: Record<string, () => Promise<void>> = {
     ok((await pay.innerText()).includes(words["cs.spc.check"]!), "in sight by the button: check the payee and amount");
     // The reading right before the prompt fails, and then says it was cancelled: no prompt, nothing signed, and the page says so.
     const one = (u: URL) => /^\/v1\/engine\/proposals\/P-\d+$/.test(u.pathname);
-    await p.ctx.route(one, (r) => r.abort()); await pay.locator(":is(.btn.sign, .btn.primary):visible").first().click(); await p.page.waitForTimeout(1500);
+    await p.ctx.route(one, (r) => r.abort()); await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(1500);
     const failed_ = flat(await pay.innerText()); ok(failed_.includes(flat(words["cs.eng.not_checked"]!)) && !failed_.includes(flat(words["cs.eng.no_answer"]!)), "it could not be read again: the page says this press signed nothing");
     await p.ctx.unroute(one); await p.ctx.route(one, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replaceAll("PENDING_APPROVAL", "REJECTED") }); });
-    await pay.locator(":is(.btn.sign, .btn.primary):visible").first().click(); await p.page.waitForTimeout(2000);
+    await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(2000);
     ok(flat(await pay.innerText()).includes(flat(words["cs.eng.changed_open"]!)) && !w.calls.some((x) => x.endsWith("/approve")), "it was cancelled meanwhile: said, and no passkey asked");
-    await p.ctx.unroute(one); await p.page.reload(); await pay.locator(":is(.btn.sign, .btn.primary):visible").first().waitFor(); await p.page.waitForTimeout(800);
-    await pay.locator(":is(.btn.sign, .btn.primary):visible").first().click(); await p.page.waitForTimeout(2500);
+    await p.ctx.unroute(one); await p.page.reload(); await pay.locator(".btn:visible").first().waitFor(); await p.page.waitForTimeout(800);
+    await pay.locator(".btn:visible").first().click(); await p.page.waitForTimeout(2500);
     const now = flat(await pay.innerText());
     ok(!w.calls.some((x) => x.endsWith("/approve")) && await w.paid() === 0, "it changed since: nothing was signed or sent on that press");
     ok(now.includes(flat(promise)) && now.includes(flat(words["cs.eng.timing_changed"]!)), `and the page says so, and how it is now: ${now.slice(0, 200)}`);
@@ -232,7 +232,7 @@ const walks: Record<string, () => Promise<void>> = {
     await s.page.waitForTimeout(2000);
     await w.go(s.page, `invoices/${invoice}`, "#pay");
     const cardS = flat(await s.page.locator("#pay").innerText()); console.log(`      Sam's card: ${cardS.slice(0, 260)}`);
-    await s.page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click(); await s.page.waitForTimeout(3500);
+    await s.page.locator("#pay .btn:visible").first().click(); await s.page.waitForTimeout(3500);
     const stuck = flat(await s.page.locator("#pay").innerText());
     ok(!w.calls.some((x) => /^200 .*\/approve$/.test(x)), `on Sam's phone alone the new key is not added: ${stuck.slice(-260)}`);
     // The owner's phone is near and confirms it: their approval key answers only once Sam's own key is made, as a scanned
@@ -240,7 +240,7 @@ const walks: Record<string, () => Promise<void>> = {
     await s.page.exposeFunction("ownerNear", () => copyKeys(p, s));
     await s.page.addInitScript(() => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = async (o) => { await (window as unknown as { ownerNear(): Promise<void> }).ownerNear(); return get(o); }; });
     await s.page.reload(); await s.page.waitForSelector("#pay .btn", { timeout: 20_000 });
-    await s.page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click(); await s.page.waitForTimeout(4500);
+    await s.page.locator("#pay .btn:visible").first().click(); await s.page.waitForTimeout(4500);
     const cooling = flat(await s.page.locator("#pay").innerText());
     ok(await w.count("SELECT COUNT(*) AS n FROM invoices WHERE tenant_id = ? AND status IN ('approved','paid')") === 0 && cooling.includes(MESSAGES[nl ? "nl" : "en"]["cs.eng.cooling"]!.split("{")[0]!), "confirmed by the owner: Sam's new key is in, waits, and signs nothing yet");
     console.log(`      Sam's card after it: ${cooling.slice(0, 700)}`);

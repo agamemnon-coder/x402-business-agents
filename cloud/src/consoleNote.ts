@@ -50,7 +50,7 @@ function signedNote(n){
   try{art=el('div','purser-note');drawn=PurserSeal.note(art,noteFields(n))}catch(e){art=null;drawn=null}
   const share=btn(sn('share'),'primary r'),print=btn(sn('print'),''),check=btn(sn('check'),''),save=drawn?btn(sn('save'),''):null;
   const text=[w.amount+' '+w.to,w.detail,w.signed+', '+w.at,sn('fp')+': '+n.terms_sha256,w.sandbox].filter(Boolean).join('\n');
-  const file=()=>'purser-signed-'+String(n.terms_sha256||'').slice(0,12)+'.png';
+  const file=()=>'purser-'+snInv(n).replace(/[^\w.-]+/g,'_')+'.png';
   share.onclick=async()=>{try{
       if(navigator.share){const png=drawn&&typeof navigator.canShare==='function'?new File([await drawn.png()],file(),{type:'image/png'}):null;
         await navigator.share(png&&navigator.canShare({files:[png]})?{title:'Purser',text,files:[png]}:{title:'Purser',text});return}

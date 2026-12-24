@@ -108,7 +108,7 @@ export const V2_COPY = {
       ],
       cloudGo: "See a full company in Purser Cloud (demo)",
       cloudNote: `Opens ${DEMO_NAME}: made-up data, read only, no sign-up. Not your test company: that one is deleted automatically within 24 hours.`,
-      cloudOwn: "Have a pilot key? Set up your company",
+      cloudOwn: "Have a starter key? Set up your company",
       hood: "Under the hood: how every step is verified",
       /**
        * 11 Dec 2026 (Max: "after the try people should be taken to the pilot or Purser Cloud, in a smooth animated screen

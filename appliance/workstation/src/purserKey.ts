@@ -117,7 +117,7 @@ export function parseGetInfo(frame: Uint8Array): KeyInfo {
 }
 
 // --- CTAPHID (CTAP 2.1 §11.2): 64-byte reports ---------------------------------------------------------------------------
-export const CTAPHID = { INIT: 0x06, CBOR: 0x10, PURSER: 0x50, KEEPALIVE: 0x3b, ERROR: 0x3f, BROADCAST: 0xffffffff, REPORT: 64, MAX: 7609 } as const;
+export const CTAPHID = { INIT: 0x06, CBOR: 0x10, KEEPALIVE: 0x3b, ERROR: 0x3f, BROADCAST: 0xffffffff, REPORT: 64, MAX: 7609 } as const;
 export const GET_INFO = 0x04;
 
 /** One message as CTAPHID reports: an init packet (cid, cmd|0x80, length, 57 bytes), then continuation packets (59 bytes). */
@@ -160,10 +160,8 @@ export function getInfoExchange(io: { write: (report: Buffer) => void; read: () 
   for (let i = 0; ; i++) { init = ctaphidAnswer(io.read, CTAPHID.BROADCAST, CTAPHID.INIT); if (init.length >= 17 && Buffer.from(init.subarray(0, 8)).equals(Buffer.from(nonce))) break; if (i > 8) throw new Error("the key never answered our INIT"); }
   const cid = Buffer.from(init).readUInt32BE(8);
   if (cid === 0 || cid === CTAPHID.BROADCAST) throw new Error("the key gave no channel");
-  // A key with Purser's own firmware speaks CTAP only on Purser's vendor command (0x50) and answers a standard CBOR
-  // message with a CTAPHID error: then, and only then, the same getInfo is asked once more on that command.
-  const ask = (cmd: number) => { for (const p of ctaphidPackets(cid, cmd, Uint8Array.of(GET_INFO))) io.write(p); return ctaphidAnswer(io.read, cid, cmd); };
-  try { return ask(CTAPHID.CBOR); } catch (e) { if (!/CTAPHID error 0x1$/.test((e as Error).message)) throw e; return ask(CTAPHID.PURSER); }
+  for (const p of ctaphidPackets(cid, CTAPHID.CBOR, Uint8Array.of(GET_INFO))) io.write(p);
+  return ctaphidAnswer(io.read, cid, CTAPHID.CBOR);
 }
 
 // --- Finding the keys: /sys/class/hidraw -----------------------------------------------------------------------------------

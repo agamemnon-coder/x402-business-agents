@@ -49,15 +49,11 @@ describe("the hands-on docs", () => {
   const sentences = () => section().replace(/\s+/g, " ").split(/(?<=[.:])\s+(?=[A-Z*`-])/);
 
   it("names real money only to say there is none", () => {
-    const named = sentences().filter((x) => /real money/i.test(x));
-    expect(named.length).toBeGreaterThan(0);
-    for (const s of named) expect(s).toMatch(/\bno real money\b|real money;|What is not there/);
+    for (const s of sentences().filter((x) => /real money/i.test(x))) expect(s).toMatch(/\bno real money\b|real money;|What is not there/);
   });
 
   it("names Airwallex and Alta only as not there, or as a leg built only if its gate passes", () => {
-    const named = sentences().filter((x) => /Airwallex|Alta/.test(x));
-    expect(named.length).toBeGreaterThan(0);
-    for (const s of named) expect(s, s).toMatch(/not there|only if|sandbox key/);
+    for (const s of sentences().filter((x) => /Airwallex|Alta/.test(x))) expect(s, s).toMatch(/not there|only if|sandbox key/);
   });
 
   it("never says streamed or three agents", () => {

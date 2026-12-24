@@ -184,6 +184,6 @@ describe("the console's view", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.cloud.test" });
     expect(html).toContain(PARTNER_VIEW_JS.trim());
     expect(html).toContain("partnerTokenBlock(ctx.P,rec.id)");
-    expect(html).toContain("partnerBooks(view())");
+    expect(html).toContain("partnerBooks(second)");
   });
 });

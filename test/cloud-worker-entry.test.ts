@@ -8,9 +8,11 @@ import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
 import { isSealed, useFieldKey } from "../cloud/src/sealedFields.js";
+import { testAgreementRows } from "./support/pilotAgreement.js";
 
 /** The company's signed agreement on record: without one its mail is bounced (test/pilot-agreement.test.ts). */
-const AGREED = "INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES ('t_acme01', '1.0', '2026-11-01', 'Test Signatory', 'Director', 'platform:test', '2026-11-01T00:00:00.000Z', '2033-12-31')";
+/** What the agreement gate asks, for the company of these tests. */
+const agreed = (db: { prepare: (q: string) => { run: (...a: string[]) => unknown } }) => { for (const r of testAgreementRows("t_acme01", new Date("2026-11-01T00:00:00.000Z"))) db.prepare(r.sql).run(...r.params); };
 
 type V = string | number | null;
 /** D1's interface over better-sqlite3: bind, all, first, run, a batch in one transaction, exec. */
@@ -153,7 +155,7 @@ describe("e-mail and the inbox queue", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     const m = mail("acme@in.cloud.test");
     await worker.email(m.msg, b);
     expect(m.rejected).toEqual([]);
@@ -296,7 +298,7 @@ describe("the Worker with its bindings", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     const msg = (to: string, body = "body") => ({ from: "s@x.test", to, raw: new TextEncoder().encode(`Subject: hi\r\n\r\n${body}`), rawSize: 18 + body.length, setReject: () => undefined });
     await worker.email(msg("acme@in.cloud.test"), b);
     expect(sent).toHaveLength(1);
@@ -316,7 +318,7 @@ describe("the Worker with its bindings", () => {
     b.INBOX_QUEUE = { send: async (m) => { sent.push(m); } };
     await worker.fetch(new Request("https://cloud.test/v1/health"), b);
     b.DB.db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES ('t_acme01', 'acme', 'Acme', '2026-11-01T00:00:00Z')").run();
-    b.DB.db.prepare(AGREED).run();
+    agreed(b.DB.db);
     b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
     b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
     const before = calls.length;

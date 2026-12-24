@@ -471,7 +471,7 @@ export const STARTER_IDLE_MS = SESSION_IDLE_MS.viewer;
  * (the route asks ./pilot.ts) and only from a live starter key.
  */
 export async function starterSession(sql: Sql, secret: string, c: Caller, now: Date, client: { userAgent: string | null; ip: string | null }): Promise<{ token: string; role: Role; user_id: string; idle_ms: number; absolute_ms: number }> {
-  if (c.kind !== "key" || c.purpose !== "first-owner" || !c.user) throw new AuthError(403, "only a new company's pilot key opens a look around");
+  if (c.kind !== "key" || c.purpose !== "first-owner" || !c.user) throw new AuthError(403, "only a new company's starter key opens a look around");
   const u = await new TenantDb(sql, c.tenantId).one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: c.user });
   if (!u || u.erased_at || u.role !== "owner" || (await isDeactivated(sql, c.tenantId, c.user))) throw new AuthError(401, "this person has no access");
   const sid = await recordSession(sql, { tenantId: c.tenantId, userId: c.user, ...client, now, expiresAt: new Date(now.getTime() + STARTER_IDLE_MS) });

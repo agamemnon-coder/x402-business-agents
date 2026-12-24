@@ -33,7 +33,7 @@ const TOKEN = /^[0-9a-f]{32}$/;
  * load no script from another host, since one that Cloudflare can change in place could change what is signed
  * (21 Dec 2026). Their views are counted by the site itself, the page's name and the day only (worker/src/pilotDesk.ts).
  */
-export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/pilot-scope", "/", "/home", "/pilot", "/try/full", "/check", "/nl/factuur-check"]);
+export const NOT_COUNTED: ReadonlySet<string> = new Set(["/verify", "/pilot-scope", "/", "/home", "/pilot", "/try/full"]);
 
 /** A page whose script asks for a passkey, whatever its address: the beacon is refused there too (withWebAnalytics). */
 export const signsWithPasskey = (html: string): boolean => /navigator\.credentials\b/.test(html);

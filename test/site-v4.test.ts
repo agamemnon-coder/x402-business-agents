@@ -153,9 +153,6 @@ describe("the site after v4", () => {
     // 23 Dec 2026 (the owner: "add a FAQ", "works with every ai"): Home 880 (875 as built): the names it works with and the seven
     // questions, their answers folded; the visitor's own run of the demo and its states went to the full demo.
     Object.assign(budget, { home: 880, business: 890, onePager: 600 });
-    // 24 Dec 2026: /tasks' example buttons and world changes stand in the HTML, no longer added by its script (they made the page jump):
-    // the same words a visitor always read, now counted (343 as built).
-    Object.assign(budget, { try: 345 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

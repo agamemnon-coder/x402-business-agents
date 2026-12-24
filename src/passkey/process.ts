@@ -2,7 +2,6 @@
 // a body is hostile input until parsed, every signature is verified against the pinned public key, and only then
 // does decide() run, in one transaction with the counter update and the stored signature.
 
-import { withdrawnWords } from "../policy/saidNo.js";
 import { BATCH_KIND, batchRemovalSha256, removeBatchLine } from "../policy/batch.js";
 import { passkeyOwnersOn } from "../config/agents.js";
 import { approvalHashOf, OWNERS_EXECUTE, ownerSignerOf, type OwnersExecuteTerms } from "../metal/ownersExecute.js";
@@ -143,9 +142,6 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   if (!p) return refuse("unknown_proposal", null, `no proposal ${body.proposal_id}`);
   if (body.decision === "REJECTED") return processRejection(db, item, p, response, sha, now);
   if (body.decision === "REMOVE_LINE") return processLineRemoval(db, item, p, body.line, response, sha, now);
-  // 24 Dec 2026: withdrawn before it was signed (src/policy/withdraw.ts): whoever signs too late is told who did, and when.
-  const gone = withdrawnWords(db, p.proposal_id);
-  if (gone) return refuse("not_pending", p.proposal_id, gone);
   if (DECIDED.has(p.status)) return { status: "already", proposalId: p.proposal_id, message: `${p.proposal_id} is already ${p.status}` };
   // An EXPIRED proposal still gets its signature checked, so a late approval is recorded as too late (F1).
   if (p.status !== "PENDING_APPROVAL" && p.status !== "EXPIRED") return refuse("not_pending", p.proposal_id, `${p.proposal_id} is ${p.status}, not waiting for approval`);

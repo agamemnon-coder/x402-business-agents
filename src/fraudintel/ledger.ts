@@ -20,7 +20,6 @@
 // Nothing here stores, logs or sends an identifier in the clear: the client blinds it, and the records carry the
 // proposal, the terms hash, the identifier's kind and the outcome (invariant 7; test/fraudintel.test.ts reads them all).
 
-import { withdrawnOf } from "../policy/saidNo.js";
 import { randomUUID } from "node:crypto";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -190,8 +189,6 @@ export function confirmFraud(db: DB, proposalId: string, by: { actor: "human"; n
   const p = proposal(db, proposalId);
   if (!p || !CHECKABLE.has(p.kind)) throw new FraudIntelError("no_binding", `no payment ${proposalId.slice(0, 40)}`);
   if (p.status !== "REJECTED") throw new FraudIntelError("no_binding", `${p.proposal_id} is ${p.status}: only a rejected payment is confirmed as fraud`);
-  // 24 Dec 2026: a "do not pay this" before anybody signed is no signed rejection (src/policy/withdraw.ts).
-  if (withdrawnOf(db, p.proposal_id)) throw new FraudIntelError("no_binding", `${p.proposal_id} was closed before it was signed: only a rejection somebody signed is confirmed as fraud`);
   audit(db, "human", FRAUD_CONFIRMED, p.proposal_id, { proposal_id: p.proposal_id, terms_sha256: p.terms_sha256, by: by.name }, now);
 }
 

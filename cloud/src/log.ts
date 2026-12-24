@@ -6,8 +6,7 @@
 // capitals does (../../src/lib/personalData.ts accountsMasked); an address written "name (at) domain" loses its name;
 // and the credentials of a known form (../../src/lib/secretForms.ts: an Anthropic, GitHub, AWS, Slack, Stripe key, a
 // private key) are cut. Every log line of the cloud goes through here: test/cloud-log-redaction.test.ts reads the code
-// for any other console call. Since 24 Dec 2026 an amount with its currency inside an error or a reason is "[amount]", and
-// such a text is cut at 300 characters; test/data-guard.test.ts holds the names of the fields a line may have.
+// for any other console call.
 import { accountsMasked } from "../../src/lib/personalData.js";
 import { withoutSecretForms } from "../../src/lib/secretForms.js";
 
@@ -24,13 +23,6 @@ const EMAIL = /\b[A-Za-z0-9._%+-]+(?:@|\s*[([]\s*at\s*[)\]]\s*)([A-Za-z0-9.-]+\.
 const PHONE = /(?<![\w+])\+\d(?:[\s().-]{0,2}\d){7,14}(?!\d)|(?<![\w.,/-])0\d(?:[\s-]?\d){8}(?![\w.,])/g;
 const PHONE_NAME = /^(phone|phone_number|mobile|tel|telephone|msisdn|whatsapp)$/i;
 
-/** Free text of an error or a reason: written by code and partners, so it can quote a payment. */
-const FREE_TEXT = /^(error|reason|cause|why|what|note|detail|message|change_reason)$/i;
-/** An amount with its currency, either way round: "EUR 1,850.00", "€ 12", "1850.00 USD". */
-const MONEY = /(?:\b(?:EUR|USD|GBP|CHF|JPY|AUD|CAD|SGD|HKD|SEK|NOK|DKK|PLN|CNY)|[€$£¥])\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:EUR|USD|GBP|CHF|JPY|AUD|CAD|SGD|HKD|SEK|NOK|DKK|PLN|CNY)\b/g;
-const MAX_TEXT = 300;
-const freeText = (s: string) => redact(s).replace(MONEY, "[amount]").slice(0, MAX_TEXT);
-
 const last4 = (s: string) => `…${s.replace(/\s+/g, "").slice(-4)}`;
 
 /** A text with every account number, key, token and e-mail address taken out. */
@@ -42,11 +34,11 @@ export function redact(s: string): string {
 function clean(v: unknown, name: string, depth: number): unknown {
   if (SECRET_NAME.test(name) && !/_id$/i.test(name)) return "[redacted]";
   if (PHONE_NAME.test(name) && (typeof v === "string" || typeof v === "number")) return "[phone]";
-  if (typeof v === "string") return ACCOUNT_NAME.test(name) ? last4(v) : FREE_TEXT.test(name) ? freeText(v) : redact(v);
+  if (typeof v === "string") return ACCOUNT_NAME.test(name) ? last4(v) : redact(v);
   if (v === null || typeof v !== "object") return v;
   if (depth > 4) return "[nested]";
   if (Array.isArray(v)) return v.slice(0, 20).map((x) => clean(x, name, depth + 1));
-  if (v instanceof Error) return freeText(v.message);
+  if (v instanceof Error) return redact(v.message).slice(0, 300);
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, clean(x, k, depth + 1)]));
 }
 

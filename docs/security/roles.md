@@ -67,7 +67,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
 | The remote attestation view: each Purser OS laptop's last verdict and whether its notary key counts (X-591-053) | `GET /v1/engine/notary/devices` | yes | yes | no | no | no | no | admin |
-| See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
+| See the exact terms as signed (/try signing view); the payee's whole account number on file comes with them only for a signed-in person who may approve, never a key | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: Purser's decision beside the company's, per invoice | `GET /v1/shadow/decisions` | yes | yes | yes | yes | yes | yes | read |
 | The approvals register: who decided, when, the terms hash, the amount and the outcome (approvers' names as the audit log holds them, also of a person since erased: the log is statutory and hash-chained) | `GET /v1/approvals/register` | yes | yes | yes | yes | yes | yes | read |
 | Suppliers: invoice counts and totals per currency | `GET /v1/suppliers/summary` | yes | yes | yes | yes | yes | yes | read |
@@ -86,9 +86,6 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
-| Say no to a payment before anybody signed it ("Do not pay this": the CFO or an owner), or take back a request that person filed themselves; no passkey, since it can only stop money and sets nothing else free (24 Dec, [withdraw.md](../withdraw.md)) | `POST /v1/engine/proposals/{id}/withdraw` | yes | yes | yes | yes | yes | yes | none (session only) |
-| See which of the two the caller could do with a payment | `GET /v1/engine/proposals/{id}/withdraw` | yes | yes | yes | yes | yes | yes | read |
-| Open an invoice again that a person said not to pay; the route itself then admits only the CFO or an owner; it is checked from the start and nothing is filed (24 Dec) | `POST /v1/engine/invoices/{id}/reopen` | yes | yes | yes | yes | yes | yes | none (session only) |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |
 | Draft a delegation's terms (a record of who may prepare; never makes a deputy an approver) | `POST /v1/headless/delegations/draft` | no | yes | yes | no | no | no | never |
@@ -122,8 +119,6 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
-| Add an accountant's key (24 Dec; a signed-in owner, with a fresh passkey check) | `POST /v1/accountant-keys` | yes | yes | no | no | no | no | none (session only) |
-| Say an accountant's key was checked by phone (24 Dec; the same) | `POST /v1/accountant-keys/{id}/check` | yes | yes | no | no | no | no | none (session only) |
 | Close the company | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
@@ -153,7 +148,8 @@ call-back's own routes (`GET /v1/engine/callbacks`, `POST /v1/engine/callbacks/o
 /v1/engine/callbacks/{id}/statement`, `POST /v1/engine/callbacks/{id}/outcome`) let a reader in, then admit only a
 signed-in owner, CFO or AP clerk (never a viewer, an accountant or a key), and the outcome is recorded only with that
 person's own approval passkey, past its cooling-off ([fraud-defense.md](fraud-defense.md)). A note of a call about a held bill
-(`GET /v1/engine/bill-calls`, `GET /v1/engine/bill-calls/{id}/statement`, `POST /v1/engine/bill-calls/{id}/note`) asks
+(`GET /v1/engine/bill-calls`, `GET /v1/engine/bill-calls/{id}/statement`, `GET
+/v1/engine/bill-calls/{id}`, `POST /v1/engine/bill-calls/{id}/note`; withdrawing one: an owner, another than who noted it) asks
 exactly the same of the person, and pays nothing; "Ask again before sensitive changes" is on by default (since 5
 December 2026, for new and existing companies), so sensitive routes need a fresh passkey check unless an owner switched
 it off, and a policy, limit, payee, role or key change needs one always (cloud/src/stepUp.ts `CONTROL_ROUTES`). The

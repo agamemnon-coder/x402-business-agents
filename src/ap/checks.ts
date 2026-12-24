@@ -7,7 +7,6 @@
 // implementation for this ledger, for the Checker agent's tools and for a Worker. Every database lookup is here: this
 // module builds the case from the ledger (invoiceCase) and hands it over.
 
-import { saidNoStands } from "../policy/saidNo.js";
 import type { Precedent } from "../learning/precedent.js";
 import { invoicePrecedents } from "../learning/records.js";
 import { ibanSha } from "../agents/invoice.js";
@@ -100,11 +99,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
     { id: string; vendor: string; invoice_no: string; total: string; currency: string; issue_date: string; own_issue_date: string | null; scan: number; read_by: string; received_at: string; status: ApStatus; doc_kind: string; findings_json: string; reading_json: string; period: string | null; lines: string | null }[])
     .map((x): HistoryInvoice => ({
       ...((): { rejectedCopyOf?: string[] } => { const of = x.status === "rejected" ? numberCopies(JSON.parse(x.findings_json) as Finding[]) : []; return of.length ? { rejectedCopyOf: of } : {}; })(),
-      id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at,
-      // 24 Dec 2026: one a person said not to pay stands beside this one as an open bill in every comparison (a near copy, the
-      // bill as issued of an agreed one), so nothing it held is set free. The one exception is its own number with another
-      // total: that may be the supplier's corrected invoice, so a person looks (rejected_before), as after any rejection.
-      ...(saidNoStands(db, x) ? { state: r.invoice_no && sameInvoiceNo(x.invoice_no, r.invoice_no) && (x.total !== r.total || x.currency !== r.currency) ? "rejected" as const : "waiting_cfo" as const, saidNo: true as const } : { state: x.status }),
+      id: x.id, vendor: x.vendor, invoiceNo: x.invoice_no, total: x.total, currency: x.currency, issueDate: x.issue_date, receivedAt: x.received_at, state: x.status,
       // The date the parser read, kept since 22 Dec 2026; before that, an invoice code read was dated by code, and one a
       // model read says so (null: the day it came in counts too, src/ap/checkerCore.ts).
       // A scan's text is a model's own transcription: the parser read no date of its own in it, whatever was kept.

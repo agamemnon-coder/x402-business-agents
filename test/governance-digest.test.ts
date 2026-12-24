@@ -115,6 +115,8 @@ describe("the digest", () => {
     await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z' WHERE id IN (?, ?)", [A.id, B.id]);
     await c.env.sql.run("UPDATE users SET email = 'owner@digest.test' WHERE tenant_id = ? AND role = 'owner'", [A.id]);
     await invoice(A, "AP-0001", "paid", "2026-11-05T10:00:00Z", { outcome: "executed", amount: "10.00", currency: "EUR", payee: "P", approval: { by: "Clara", method: "passkey", at: "2026-11-05T09:58:00Z" } });
+    // Two wait for a signature here, one at another company: its name and sum never reach this mail.
+    for (const [t, id, vendor, total] of [[A, "AP-W1", "Klein BV", "40.00"], [A, "AP-W2", "Groot BV", "1200.50"], [B, "AP-W3", "Vreemd BV", "999.00"]] as const) await c.env.sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, '2026-12-31', 'EUR', ?, 'waiting_cfo', 'x', '2026-12-01T09:00:00Z', '2026-12-01T09:00:00Z', 1, '{}', 'x')", [t.id, id, vendor, id, total]);
     const env = { sql: c.env.sql, alerts: c.env.alerts };
     const dec2 = new Date("2026-12-02T03:00:00Z");
     expect(await runMonthlyDigests(env, dec2)).toBeGreaterThanOrEqual(2);
@@ -124,7 +126,13 @@ describe("the digest", () => {
     const one = await c.req("GET", "/v1/records/digests/2026-11", { key: A.session });
     expect((one.json.digest as { paid: unknown[] }).paid).toHaveLength(1);
     expect(mails.filter((m) => m.to === "owner@digest.test")).toHaveLength(1);
-    expect(mails[0]!.text).toMatch(/^Purser's monthly report for 2026-11: 1 paid, 0 held/);
+    // Counts and sums inside; the subject says which month and nothing else (cloud/src/keepsMail.ts).
+    expect(mails[0]!.subject).toBe("Purser in november 2026");
+    expect(mails[0]!.text).toMatch(/Betaald: 1\nDaarvan getekend: 1\nNog tegengehouden: 0/);
+    expect(mails[0]!.text).toContain("Samen betaald: € 10,00");
+    expect(mails[0]!.text).toContain("Wacht op handtekening: 2 · € 1.240,50");
+    expect(mails[0]!.text).toContain("Wacht op 2 december 2026 nog: Groot BV en Klein BV.");
+    expect(mails[0]!.text).not.toMatch(/Vreemd|999/);
     // Another company reads only its own.
     expect(((await c.req("GET", "/v1/records/digests/2026-11", { key: B.session })).json.digest as { paid: unknown[] }).paid).toEqual([]);
     // The mail off: the next month is still kept and every owner still reads it in the portal, no e-mail goes out.
@@ -182,6 +190,16 @@ describe("review fixes (a6246, 22 Dec 2026)", () => {
     const broken = { ...real, all: (q: string, p?: unknown[]) => (/FROM invoices/.test(q) && (p ?? [])[0] === A.id ? Promise.reject(new Error("bad row")) : real.all(q, p as never)) } as typeof real;
     await runMonthlyDigests({ sql: broken }, new Date("2026-12-02T03:00:00Z"));
     expect((await real.all<{ tenant_id: string }>("SELECT tenant_id FROM monthly_digests WHERE month = '2026-11'")).map((r) => r.tenant_id)).toEqual([B.id]);
+  });
+
+  it("is mailed in English and without a name when the company's own row, or what waits, cannot be read", async () => {
+    await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z', language = 'nl' WHERE id = ?", [A.id]);
+    await c.env.sql.run("UPDATE users SET email = 'owner@digest.test' WHERE tenant_id = ? AND role = 'owner'", [A.id]);
+    const real = c.env.sql, down = { ...real, run: real.run.bind(real), first: (q: string, p?: unknown[]) => (/language, name FROM tenants/.test(q) ? Promise.reject(new Error("down")) : real.first(q, p as never)),
+      all: (q: string, p?: unknown[]) => ((p ?? []).includes("waiting_cfo") ? Promise.reject(new Error("down")) : real.all(q, p as never)) } as typeof real;
+    await runMonthlyDigests({ sql: down, alerts: c.env.alerts }, new Date("2026-12-02T03:00:00Z"));
+    const m = mails.filter((x) => x.to === "owner@digest.test");
+    expect(m).toHaveLength(1); expect(m[0]!.subject).toBe("Purser in November 2026"); expect(m[0]!.text).not.toMatch(/digest-co|to be signed/i);
   });
 
   it("a closed or swept company gets no report; a swept trial's report goes with it", async () => {

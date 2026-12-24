@@ -408,6 +408,8 @@ describe("the console's delegation chains (cloud/src/consoleDelegations.ts)", ()
     expect(all(gone.box, (n) => n.className === "pill warn").map(textOf)).toEqual(["revoked"]);
     expect(textOf(gone.box)).toContain("expired");
     const none = await run([], true, ps);
-    expect(textOf(none.box)).toContain("No sub-passports yet.");
+    // Nothing to show is not on the page (24 Dec 2026).
+    expect(none.box.hidden).toBe(true);
+    expect(gone.box.hidden).toBe(false);
   });
 });

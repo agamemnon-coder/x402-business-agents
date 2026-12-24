@@ -3,7 +3,7 @@
 // same version number, a version nobody committed, a hash the caller brings.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AgreementBody, acceptedTexts } from "../cloud/src/pilotAgreement.js";
+import { AgreementBody, acceptedTexts, isDraftVersion } from "../cloud/src/pilotAgreement.js";
 import { BINDING_KEYS, bindingTexts, LEGAL_DOCS, legalTermsStamp } from "../src/redesign/legal.js";
 
 interface Text { doc: string; version: string; sha256: string }
@@ -37,6 +37,10 @@ describe("the committed hash of each binding text", () => {
     expect(drift()).toEqual([]);
   });
 
+  it("version 0.2 stays the draft it was signed as: a final text has a new number, so that a company signs it", () => {
+    for (const l of ["en", "nl"] as const) expect(isDraftVersion("0.2", l), l).toBe(true);
+  });
+
   it("holds one hash per text and version, five texts in each language, and the same hash the site's terms stamp shows", () => {
     const seen = new Map<string, string>();
     for (const [version, both] of Object.entries(FILE.agreements)) {
@@ -58,7 +62,7 @@ describe("the committed hash of each binding text", () => {
 });
 
 describe("what the gate stores", () => {
-  const body = { version: "0.2", language: "nl", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+  const body = { version: "0.2", language: "nl", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
 
   it("a hash or a list of texts given by the caller is refused, and so is a missing or unknown language", () => {
     expect(AgreementBody.safeParse(body).success).toBe(true);

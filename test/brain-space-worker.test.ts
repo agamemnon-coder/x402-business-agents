@@ -28,18 +28,15 @@ describe("the brain's space is built in a worker, never on the desk's thread", (
     const t0 = performance.now();
     const built = worker.space(docs);
     let done = false, worst = 0, probes = 0;
-    const delays: number[] = [];
     void built.finally(() => { done = true; });
     while (!done) {
       const s = performance.now();
       await new Promise<void>((r) => setTimeout(r, 0));
-      delays.push(performance.now() - s); worst = Math.max(worst, delays.at(-1)!); probes++;
+      worst = Math.max(worst, performance.now() - s); probes++;
     }
     const tookMs = performance.now() - t0, got = await built;
     expect(probes).toBeGreaterThan(10);
-    // 19 of 20 timers within 50 ms: one pause of a busy machine is not the build holding the thread, which the comparison
-    // with the work in place, below, catches on its own.
-    expect(delays.sort((a, b) => a - b)[Math.floor(delays.length * 0.95)]!).toBeLessThan(50);
+    expect(worst).toBeLessThan(50);
     // The same work in place holds the thread for as long as it takes: the measure above is of something real.
     const s0 = performance.now(), here = space(docs), inPlace = performance.now() - s0;
     expect(inPlace).toBeGreaterThan(worst);

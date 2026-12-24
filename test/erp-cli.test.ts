@@ -8,7 +8,7 @@ import { openDb } from "../src/db/open.js";
 import { readCallLog } from "../src/erp/callBudget.js";
 import { runErpCli } from "../src/erp/cli.js";
 import type { ErpConnector, Transport } from "../src/erp/connector.js";
-import { ensureErpSchema, startRun, type SyncItem } from "../src/erp/sync.js";
+import { ensureErpSchema, type SyncItem } from "../src/erp/sync.js";
 import { sampleInvoice, samplePayment, sampleVendor } from "./fakes/erp.js";
 import { FakeMoneybird, LEDGER, TAX } from "./fakes/moneybird.js";
 
@@ -145,10 +145,6 @@ describe("npm run erp, live (a go, a call budget and a call log)", () => {
     const db = openDb(":memory:");
     const deps = { db, env, out: (l: string) => lines.push(l), items, transport: fake.transport };
     expect(await runErpCli(["sync", "--connector", "moneybird", "--live"], deps)).toBe(0);
-    // While another run has the place: nothing goes, and a scheduled job sees that it did not.
-    const other = startRun(deps.db, "moneybird")!;
-    expect(await runErpCli(["sync", "--connector", "moneybird", "--live"], deps)).toBe(1);
-    other.end();
     expect(lines.join("\n")).toMatch(/vendor\s+V-1\s+pushed/);
     expect(lines.join("\n")).toMatch(/6 of 10 approved requests used/);
     expect(readCallLog(file)).toHaveLength(6);

@@ -86,7 +86,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   // Two steps: the account typed, then read back in full, and only then the passkey over exactly that account.
   const save = async (iban: string, bic: string) => { await p.fill("#own-iban", iban); await p.fill("#own-bic", bic); await p.click("#own-next"); await p.waitForSelector("#own-save"); };
   if (first) { // From Connections, Your bank: its own row leads to the same form.
-    await open("connections", ".cx-own");
+    await open("connections", ".cx-door");
+    await p.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door, #view details.cx-door")) d.open = true; });
     ok(/Not set up yet/.test(await text(".cx-own")), `${at}: Connections has the company's own bank, not set up yet`);
     await p.click(".cx-own .btn"); await p.waitForSelector("#own-bank");
     ok(/#\/connections\/own-bank$/.test(p.url()), `${at}: "Set it up" opens the account's form`);
@@ -120,7 +121,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
   ok(/^File ready, not paid yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
-  await p.waitForSelector("#happened li");
+  await p.waitForSelector("#happened li", { state: "attached" });
+  await p.click("details.inv-rest > summary"); // everything on record: closed until asked for
   ok(/The test file was made, not paid yet/.test(await text("#happened")), `${at}: what happened names the file`);
   ok(!(await p.evaluate((x) => document.documentElement.outerHTML.includes(x), OWN)), `${at}: the page does not carry the full account number`);
   await shot("filed"); if (shots) await shot("file-card", "#own-bank-file");

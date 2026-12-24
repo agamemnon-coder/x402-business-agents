@@ -83,7 +83,7 @@ describe("the pull request threat-model gate (V1.1.2)", () => {
     const wf = readFileSync(".github/workflows/threat-model.yml", "utf8");
     expect(wf).toMatch(/on:\n {2}pull_request:\n {4}types: \[opened, edited, synchronize, reopened\]/);
     expect(wf).toContain("PR_BODY: ${{ github.event.pull_request.body }}");
-    expect(wf).toContain("node scripts/pr-threat-model.ts");
+    expect(wf).toContain("tsx@4.23.15 scripts/pr-threat-model.ts");
     expect(wf).not.toMatch(/run: [^\n]*\$\{\{ github\.event/);
     expect(wf).toMatch(/permissions: \{\}/);
   });

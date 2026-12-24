@@ -1,17 +1,13 @@
 // What a visitor meets from the outside (24 Dec 2026): faults found by opening every public page, each kept fixed here.
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { presentExtra } from "../cloud/src/try/presentMode.js";
 import { ANSWER_PATHS } from "../src/redesign/answers.js";
 import { legalDocPage } from "../src/redesign/legal.js";
 import { buildPages } from "../src/relay/assets.js";
-import { TRY_PAGE_OFFLINE } from "../src/servers/dashboard.js";
-import { WORLD_CHANGES } from "../src/try/world.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 
-const tryPageSource = readFileSync("cloud/src/tryPage.ts", "utf8");
 const BASE = "https://purseragent.com";
 const pages = buildPages() as unknown as Pages;
 const get = async (path: string) => { const res = pageResponse(new Request(`${BASE}${path}`), pages); return res ? { status: res.status, html: await res.text() } : null; };
@@ -143,37 +139,10 @@ describe("the portal", () => {
   it("on a phone the people, the agents and a page's buttons stay inside the page", () => {
     expect(portal).toContain("#view table.ppl td:nth-child(3) { grid-column: 1 / -1; }");
     expect(portal).toContain(".head .tools { min-width: 0; max-width: 100%; }");
-    expect(portal).toContain(".rg-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;");
+    expect(portal).toContain(".rg-table tr { display: flex; flex-wrap: wrap;");
   });
   it("every scope has its word in both languages", () => {
     for (const k of ["cs.scope.approve", "cs.scope.admin"] as const) for (const l of ["en", "nl"] as const) expect(MESSAGES[l][k], `${l} ${k}`).toBeTruthy();
     expect(MESSAGES.nl["cs.scope.approve"]).toBe("goedkeuren");
-  });
-});
-
-describe("the recorded runs (?recorded, ?autonomy)", () => {
-  const html = readFileSync("src/dashboard/page.html", "utf8"), light = html.slice(0, html.indexOf("prefers-color-scheme: dark"));
-  const v = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(light)![1]!;
-  it("light: links, labels and the state of a card are readable on what they stand on (WCAG 1.4.3)", () => {
-    for (const [ink, on] of [["accent", "accent-soft"], ["accent-ink", "accent"], ["ok", "ok-soft"]] as const) expect(contrast(v(ink), v(on)), `${ink} on ${on}`).toBeGreaterThan(4.5);
-  });
-  it("what scrolls inside the page takes the keyboard's focus and has a name (WCAG 2.1.1)", () => {
-    for (const id of ["cards", "budgets"]) expect(html).toMatch(new RegExp(`id="${id}" aria-label="[^"]+" tabindex="0"`));
-    expect(html).toMatch(/log\.tabIndex = 0; log\.setAttribute\("aria-label"/);
-  });
-});
-
-describe("the full demo from /for-agents", () => {
-  it("keeps #agents in the address until its start has read it, and still drops a token at once", () => {
-    expect(tryPageSource).toContain("if(location.hash&&location.hash!=='#agents')history.replaceState(null,'',location.pathname+location.search)");
-  });
-});
-
-describe("/tasks", () => {
-  it("has its example buttons in the page, so nothing jumps when the script starts, and no script adds them again", () => {
-    const list = (id: string) => [...new RegExp(`id="${id}"[^>]*>(.*?)</div>`).exec(TRY_PAGE_OFFLINE)![1]!.matchAll(/<button type="button"[^>]*>([^<]+)</g)].map((m) => m[1]!);
-    expect(list("examples")).toHaveLength(8);
-    expect(list("worlds")).toHaveLength(WORLD_CHANGES.length);
-    expect(TRY_PAGE_OFFLINE).not.toMatch(/ex\.appendChild|worlds\.appendChild|__TRY_/);
   });
 });

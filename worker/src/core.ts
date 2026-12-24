@@ -34,8 +34,6 @@ import { readSubscription, type PushSend } from "./webPush.js";
 import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
-import { CHECK_PATHS } from "../../src/lib/seo.js";
-import { CHECK_WORKER_PATH, checkWorkerCsp } from "../../src/check/bundlePaths.js";
 import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
@@ -101,6 +99,9 @@ export interface Pages {
   onePager?: string;
   /** /connections (22 Dec 2026, src/redesign/connectionsPage.ts): every connection with how far it is. */
   connections?: string;
+  /** /faq and /nl/faq (24 Dec 2026, src/redesign/faqPage.ts): what people ask before they use Purser. */
+  faq?: string;
+  faqNl?: string;
   /** /pilot-scope, the pilot's Annex A drafted in the browser (src/redesign/pilotScope.ts): it can send nothing. */
   pilotScope?: string;
   /** /press, the award and the press contact (src/redesign/press.ts); absent in older bundles. */
@@ -126,8 +127,6 @@ export interface Pages {
   markdown?: Record<string, string>;
   /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
   answers?: Record<string, { page: string; csp: string }>;
-  /** The free invoice check (src/redesign/invoiceCheckPage.ts, 24 Dec 2026), each language with its CSP, and its worker's source; absent in older bundles. */
-  check?: { nl: { page: string; csp: string }; en: { page: string; csp: string }; worker: string };
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -186,7 +185,7 @@ export interface Pages {
   font: string;
   /** The sponsors' logos (base64), served as /assets/<name>. */
   images: Record<string, { type: string; data: string }>;
-  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
+  csp: { dashboard: string; month: string; demo: string; live: string; film: string; try: string; lab: string; metal: string; metalReport: string; visa: string; airwallex?: string; awxCalls?: string; partnersAirwallex?: string; claude?: string; security?: string; docs?: string; privacy?: string; business?: string; onePager?: string; connections?: string; faq?: string; faqNl?: string; pilotScope?: string; press?: string; trust?: string; nl?: string; status?: string; t0?: string; books?: string; home?: string; watch?: string; replay?: string; proof?: string; verify?: string; adminKey?: string; inbox?: string; trace?: string; runs?: string; notFound?: string; trySign?: string; tryVerify?: string; approve: string; enrol: string; policy: string };
 }
 
 const MAX_STATE_BYTES = 1_500_000;
@@ -425,6 +424,8 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   if (path === "/business" && pages.business && pages.csp.business) return page(pages.business, pages.csp.business);
   if (path === "/one-pager" && pages.onePager && pages.csp.onePager) return page(pages.onePager, pages.csp.onePager);
   if (path === "/connections" && pages.connections && pages.csp.connections) return page(pages.connections, pages.csp.connections);
+  if (path === "/faq" && pages.faq && pages.csp.faq) return page(pages.faq, pages.csp.faq);
+  if (path === "/nl/faq" && pages.faqNl && pages.csp.faqNl) return page(pages.faqNl, pages.csp.faqNl);
   if (path === "/pilot-scope" && pages.pilotScope && pages.csp.pilotScope) return page(pages.pilotScope, pages.csp.pilotScope);
   if (path === "/press" && pages.press && pages.csp.press) return page(pages.press, pages.csp.press);
   if (path === "/trust" && pages.trust && pages.csp.trust) return page(pages.trust, pages.csp.trust);
@@ -434,11 +435,6 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   const legalEntry = legalRoute && pages.legal && Object.hasOwn(pages.legal, legalRoute.key) ? pages.legal[legalRoute.key] : undefined;
   if (legalEntry) return page(legalEntry.page, legalEntry.csp);
   if (path === "/nl" && pages.nl && pages.csp.nl) return page(pages.nl, pages.csp.nl);
-  // The free invoice check (24 Dec 2026): its two pages, and the worker that reads the file in the visitor's browser. The
-  // worker's own policy lets it load pdf.js from this site (passed on from Purser Cloud, ./tryEngine.ts) and reach nothing else.
-  if (pages.check && path === CHECK_PATHS.nl) return page(pages.check.nl.page, pages.check.nl.csp);
-  if (pages.check && path === CHECK_PATHS.en) return page(pages.check.en.page, pages.check.en.csp);
-  if (pages.check && path === CHECK_WORKER_PATH) return new Response(pages.check.worker, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "content-security-policy": checkWorkerCsp(url.origin) } });
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.

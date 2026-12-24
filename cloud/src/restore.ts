@@ -18,10 +18,9 @@ export class RestoreRefused extends Error {}
  * not restored, nonces are spent, and the new company already holds its own setting; or (pending_changes,
  * key_ip_allowlist, 5 Dec) a change a key proposed names keys and people that were not restored, and the new company's
  * owners set its own network for keys; or (passkey_aaguid_policy, 12 Dec) the new company's owners choose the models
- * of authenticator they enrol approval keys from; or (accountant_keys, 24 Dec) a person of the new company checks an
- * accountant's key by phone again.
+ * of authenticator they enrol approval keys from.
  */
-const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "pilot_program", "pilot_releases", "claude_reads", "time_told", "accountant_keys", "sandbox_generated", "agent_passports", "agent_spend_nonces", "agent_spend_days", "agent_spend_months", "agent_spend_asks", "agent_delegations", "agent_status_entries", "try_second_invites", "try_ask_rules", "headless_asks", "headless_channel_links", "headless_email_senders", "headless_quarantine", "headless_delegations", "headless_auditor_links", "headless_push_subs", "headless_kyb", "a2a_tasks", "a2a_task_states", "a2a_push_configs", "a2a_offers"]);
+const NOT_RESTORED = new Set<Table>(["api_keys", "enrolments", "webhooks", "alert_targets", "awx_accounts", "exports", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_keys", "sync_channel_nonces", "sync_channel_settings", "pending_changes", "key_ip_allowlist", "passkey_aaguid_policy", "pilot_program", "pilot_releases", "claude_reads", "time_told", "sandbox_generated", "agent_passports", "agent_spend_nonces", "agent_spend_days", "agent_spend_months", "agent_spend_asks", "agent_delegations", "agent_status_entries", "try_second_invites", "try_ask_rules", "headless_asks", "headless_channel_links", "headless_email_senders", "headless_quarantine", "headless_delegations", "headless_auditor_links", "headless_push_subs", "headless_kyb", "a2a_tasks", "breach_notices"]);
 /** The bookkeeping tables: the target must hold none of these yet. */
 const BOOKS: Table[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
 

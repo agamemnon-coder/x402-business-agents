@@ -1454,7 +1454,7 @@ paths:
       operationId: exportCsv
       tags:
         - Company
-      summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact, snelstart, twinfield, yuki) as a CSV file in that product's import columns; from and to (days) narrow it. daybook is the general journal there: SnelStart's number (required), Twinfield's code (MEMO unless given). Entries a file cannot hold (no euro column) are left out and counted in x-purser-left-out. A format export, not a live integration: the file is imported by a person."
+      summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person."
       parameters:
         - name: format
           in: path
@@ -2180,7 +2180,7 @@ paths:
       operationId: getMe
       tags:
         - Access
-      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or agreement_missing or transfer_record_missing (docs/pilot/agreement-gate.md)."
+      summary: "Who is calling: the company, and the key's scopes or the person's role; approves says why a person may approve (cfo, or owner_without_cfo: an owner of a company with no CFO), null when they may not; frozen says since when the platform freeze stands ({ since }), null when it does not, never who set it or why; own_invoices says whether the company's own invoices are taken in: open, or the code of what is missing, such as agreement_missing (docs/pilot/agreement-gate.md)."
       security:
         - bearer:
             - read
@@ -4631,157 +4631,16 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-  "/v1/accountant-keys":
-    get:
-      operationId: listAccountantKeys
-      tags:
-        - Company
-      summary: "The accountants' public keys this company seals files for (docs/security/sealed-export.md): each with its label, fingerprint and whether a person checked it by phone; and sender_code, the code the company reads out to its accountant. A signed-in owner only."
-      security:
-        - bearer:
-            - admin
-      x-purser-needs: admin
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-    post:
-      operationId: addAccountantKey
-      tags:
-        - Company
-      summary: "Add an accountant's public key: { label, public_file }. It is pending: nothing is sealed for it until a person has checked it by phone. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
-      security:
-        - session:
-            - admin
-      x-purser-needs: admin
-      x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  "/v1/accountant-keys/{id}/check":
-    post:
-      operationId: checkAccountantKey
-      tags:
-        - Company
-      summary: "Check an accountant's key: { heard }, the 32 characters the accountant read out on the phone, compared with the key's own fingerprint. The same: the key can be used, and an earlier key under the same label is removed. Another: 409, and the key stays unusable. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      security:
-        - session:
-            - admin
-      x-purser-needs: admin
-      x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  "/v1/accountant-keys/{id}":
-    delete:
-      operationId: removeAccountantKey
-      tags:
-        - Company
-      summary: "Remove an accountant's key: nothing is sealed for it again. A file made before still opens with the accountant's own key. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      security:
-        - session:
-            - admin
-      x-purser-needs: admin
-      x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  "/v1/accountant-keys/{id}/statement":
-    post:
-      operationId: signSealedExport
-      tags:
-        - Company
-      summary: "Sign the statement inside one file sealed for a checked accountant's key: { file_id, pack_sha256 }. It says which company, which file, for which key and the SHA-256 of what is in it, as the browser that made the file sent it; Ed25519 and ML-DSA-65, both. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      security:
-        - session:
-            - admin
-      x-purser-needs: admin
-      x-purser-session-only: true
-      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
   "/v1/export":
     get:
       operationId: exportCompany
       tags:
         - Company
-      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a session's passkey checked again first, as for the staged export."
+      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK
@@ -5373,7 +5232,7 @@ paths:
       operationId: addSupplierContact
       tags:
         - Engine (payments)
-      summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref? }. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address)."
+      summary: "Add a contact to a supplier's master data (a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key, an agent or a model): { vendor, kind (phone or email), value, source (master_data, contract, onboarding_call or prior_correspondence; never the invoice or an e-mail), source_ref?, bill? }. With bill (an invoice held for its account, AP-…) the number is for a call about that bill, and one that may not be used for it is refused (409 not_usable) with nothing stored. A call-back uses only a contact added before the change it verifies, never one the change's own document carries, and only a phone number confirms: an e-mail address may bring a no. Answers 201 { contact }; every owner is told. 409 with the reason when it is refused (a value that is not a phone number or an address)."
       requestBody:
         required: true
         content:
@@ -5404,6 +5263,9 @@ paths:
                 source_ref:
                   type: string
                   maxLength: 120
+                bill:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{1,40}$"
               required:
                 - vendor
                 - kind
@@ -6187,6 +6049,116 @@ paths:
       tags:
         - Engine (payments)
       summary: "The bills held because of their bank account, to call the supplier about (a signed-in owner, CFO or AP clerk; never a key): { outcomes (THEIRS, NOT_THEIRS, NO_ANSWER), bills: [{ invoice_id, invoice_no, vendor, account_last4, received_at, contacts (the numbers on file that may be called: from before the bill came, or put on file since with where else it was found and printed on no bill with this account), notes (for this very account, each with who, when and whether its signature stands), denied (the first time somebody said this account is not theirs) }] }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls/{id}":
+    get:
+      operationId: getBillCall
+      tags:
+        - Engine (payments)
+      summary: "One bill, as GET /v1/engine/bill-calls lists it (a signed-in owner, CFO or AP clerk; never a key): { bill }, null when it is not held for its bank account. 404 for no such invoice. Reads only."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls/{id}/withdrawal":
+    get:
+      operationId: getBillCallWithdrawal
+      tags:
+        - Engine (payments)
+      summary: "What to sign to withdraw a \"this is not our account\" that was noted by mistake (a signed-in owner, and another one than who noted it; never a key): ?note= (BC-…, denied.note_id of a bill that asks for that account). Answers { note_id, recorded_at, statement, statement_sha256, challenge (SHA-256(\"purser/bill-call-withdraw/v1\" || statement_sha256)), rp_id, allow }. 403 with the reason when this person may not."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bill-calls/{id}/withdraw":
+    post:
+      operationId: withdrawBillCall
+      tags:
+        - Engine (payments)
+      summary: "Withdraw a \"this is not our account\" that was noted by mistake, with the owner's own approval passkey (a signed-in owner, and another one than who noted it; never a key, an agent or a model): { note_id, recorded_at (the statement's), credential (the assertion over its challenge) }. The note is kept and shown with the withdrawal; it warns again when the withdrawal's key is revoked. Nothing becomes payable, no hold ends, and a denial recorded on a call-back stays. Answers 200 { denied (what the bill now says), approves: false }; every owner is told, also of a refusal (403)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                recorded_at:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                note_id:
+                  type: string
+                  pattern: "^BC-\\d{4,9}$"
+              required:
+                - recorded_at
+                - credential
+                - note_id
+              additionalProperties: false
       security:
         - bearer:
             - read
@@ -7356,112 +7328,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-  "/v1/engine/proposals/{id}/withdraw":
-    get:
-      operationId: getProposalWithdrawal
-      tags:
-        - Engine (payments)
-      summary: "What the caller could do with a payment nobody signed yet: { take_back, no } as true or false, why with the reason where it is false, and proposal and payments: what is withdrawn (the batch, for a line of one) and how many payments that is. Always false for a key."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      security:
-        - bearer:
-            - read
-      x-purser-needs: read
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-    post:
-      operationId: withdrawProposal
-      tags:
-        - Engine (payments)
-      summary: "Close a payment before anybody signed it (a signed-in person's own passkey session only; never a key, an agent or a model; no fresh passkey check, since it only stops money): { as: take_back (the person who filed it: the invoice is ready again) or no (the CFO or an owner: the invoice stays closed until one of them opens it again), reason? (at most 300 characters, kept in the audit log) }. A batch is closed with all its lines. Answers { as, by, at, again, withdrawn }; again is true when it was done before. 403 for whoever may not, 409 with the reason and the way that does work once somebody signed or anything may have left."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: object
-              properties:
-                as:
-                  type: string
-                  enum:
-                    - take_back
-                    - "no"
-                reason:
-                  type: string
-                  maxLength: 300
-              required:
-                - as
-              additionalProperties: false
-      security:
-        - session:
-            - read
-      x-purser-needs: read
-      x-purser-session-only: true
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  "/v1/engine/invoices/{id}/reopen":
-    post:
-      operationId: reopenInvoice
-      tags:
-        - Engine (payments)
-      summary: "Open an invoice again that a person said not to pay (the CFO or an owner, in their own passkey session; never a key): it is checked from the start and nothing is filed or paid; its payment takes a new signature. Answers { invoice }. 409 for an invoice that is closed for another reason, or not closed."
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      security:
-        - session:
-            - read
-      x-purser-needs: read
-      x-purser-session-only: true
-      responses:
-        "200":
-          description: OK
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/release":
     post:
       operationId: releaseProposal
@@ -8284,7 +8150,7 @@ paths:
       operationId: getProposalTerms
       tags:
         - Engine (payments)
-      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
+      summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; for a signed-in person who may approve also payee_on_file, one answer for each payment, never part of what is signed: { state (match, differs, none), account (the supplier's whole account number on file, only when it is the account in the terms) }; 404 for a proposal the company's engine does not hold. A payment from the company's own bank: only someone who may approve, or an admin, since its terms hold the company's full account number."
       parameters:
         - name: id
           in: path
@@ -8647,6 +8513,52 @@ paths:
       tags:
         - Company
       summary: "A sandbox company only: the hours saved as a statement (PDF), with every finished invoice; 409 until the two questions are answered. ?lang= en or nl, else the company's language."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/report.pdf":
+    get:
+      operationId: getPilotReportPdf
+      tags:
+        - Company
+      summary: "A sandbox company only: the pilot's report (PDF) for whoever decides: what came in, what was paid and by whose decision, what was held and why, what went wrong, and every payment with its fingerprint. ?lang= en or nl, else the company's language."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/sandbox/accountant.pdf":
+    get:
+      operationId: getAccountantPagePdf
+      tags:
+        - Company
+      summary: "A sandbox company only: one page (PDF) for the company's accountant: what they get, how an invoice goes into the books, with one from the company's own ledger, and how to check it. ?lang= en or nl, else the company's language."
       security:
         - bearer:
             - read
@@ -9100,6 +9012,58 @@ paths:
       x-purser-needs: ap
       x-purser-session-only: true
       x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incident":
+    get:
+      operationId: listDataIncidents
+      tags:
+        - Company
+      summary: "What Purser told your company about a data leak that touched your data, newest version of each: what happened, which data and how much, what is unknown, what you must do. For the owner, CFO or accountant, signed in; a key is refused. Empty when nothing was."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/incident/{id}/register.csv":
+    get:
+      operationId: downloadDataIncidentRegister
+      tags:
+        - Company
+      summary: "One such leak as a file for your own register of data breaches (?lang=nl or en): the facts from Purser, and marked places for what only your company can write."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK
@@ -10120,7 +10084,7 @@ paths:
       operationId: proposeHeadlessAsk
       tags:
         - Company
-      summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or transfer_record_missing) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored."
+      summary: "An AI or an integration asks (the propose scope; a read-only key is refused, 403): { kind: payment | supplier | limit_change | rule | pause_agent, terms } (src/headless/terms.ts, parsed strictly; memos and names are data). Answers 201 { ask } with its terms, their SHA-256, and the CFO app's signing link; executed is always false. 30 a minute per key, 300 an hour per company. Terms from an invoice of the company's own (extracted) and a new supplier are 403 agreement_missing (or another code of docs/pilot/agreement-gate.md) until the company's signed pilot agreement is recorded, as an upload is; nothing is stored."
       requestBody:
         required: true
         content:
@@ -10590,7 +10554,7 @@ paths:
       operationId: proposeAcpCheckout
       tags:
         - Company
-      summary: "An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant. 403 agreement_missing (or transfer_record_missing) until the company's signed pilot agreement is recorded."
+      summary: "An Agentic Commerce Protocol checkout as a proposal source (the propose scope): { checkout_session (as the merchant returned it), merchant? }. Read strictly (status ready_for_payment, a total, line items); answers 201 { ask } of kind payment. Purser does not complete an ACP checkout: it holds no delegated payment token and calls no merchant. 403 agreement_missing (or another code of docs/pilot/agreement-gate.md) until the company's signed pilot agreement is recorded."
       requestBody:
         required: true
         content:

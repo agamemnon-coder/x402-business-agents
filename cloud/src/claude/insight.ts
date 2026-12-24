@@ -8,6 +8,7 @@ import { agentOf, feedLine, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
 import { ON_ITS_WAY, paymentStands, type Standing } from "../portalHome.js";
 import { report } from "../read.js";
+import { RECONCILIATION_WORDS } from "../../../src/money/registerShape.js";
 import type { TenantDb } from "../tenant.js";
 
 type Json = Record<string, unknown>;
@@ -77,10 +78,7 @@ export async function cashPosition(db: TenantDb, now: Date, weeks = 4): Promise<
   };
 }
 
-export const ENDS_OF_PROPOSAL: readonly string[] = ["proposal.approved", "proposal.rejected", "proposal.expired", "proposal.executed", "proposal.executing", "proposal.cancelled",
-  // 24 Dec 2026: and those a person withdrew before anybody signed, or that were closed for a new one.
-  "proposal.withdrawn", "proposal.needs_reapproval", "proposal.superseded"];
-const ENDS = new Set(ENDS_OF_PROPOSAL);
+const ENDS = new Set(["proposal.approved", "proposal.rejected", "proposal.expired", "proposal.executed", "proposal.executing", "proposal.cancelled"]);
 
 /** Where a payment somebody decided on stands (../portalHome.ts), as one line for an AI client; it waits for no Face ID over its terms any more. */
 export function standWords(s: Standing): string {
@@ -218,7 +216,7 @@ export function explain(t: TxBody, trail: Json): { sentence: string; lines: stri
     ? ap.approved_at ? `The CFO approved ${ap.proposal_id ?? "it"} on ${new Date(ap.approved_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })} by signing its exact terms${ap.method === "passkey" || ap.method === "webauthn" ? " with Face ID" : ""}${ap.terms_sha256 ? ` (terms ${ap.terms_sha256.slice(0, 12)}…)` : ""}.` : `It needs the CFO's Face ID and has none yet (${ap.authority}).`
     : `No CFO approval was needed: ${ap.authority}.`;
   const booked = t.booking?.entry_ids?.length ? `Booked in ledger entr${t.booking.entry_ids.length === 1 ? "y" : "ies"} ${t.booking.entry_ids.join(", ")} (accounts ${t.booking.accounts.join(", ")}).` : "Not booked yet.";
-  const rec = `Reconciliation: ${t.reconciliation_words ?? t.reconciliation ?? "unknown"}${t.flags?.length ? `; flags: ${t.flags.join(", ")}` : ""}.`;
+  const rec = `Reconciliation: ${(t.reconciliation === "matched" ? RECONCILIATION_WORDS.matched : t.reconciliation_words) ?? t.reconciliation ?? "unknown"}${t.flags?.length ? `; flags: ${t.flags.join(", ")}` : ""}.`;
   const sentence = `${verb} on ${when} ${why}`.trim().replace(/\s+/g, " ") + ` via ${t.rail_label ?? t.rail}; ${t.status_words ?? t.status}.`;
   return { sentence, lines: [allowed, booked, rec, ...(t.proof ? [`Proof at the rail: ${t.proof}.`] : [])], data: { payment: (trail as { payment: Json }).payment, explanation: { what: sentence, allowed_by: allowed, booked, reconciliation: rec }, approval: ap, steps: (trail as { steps: unknown[] }).steps, books: (trail as { books: unknown[] }).books } };
 }

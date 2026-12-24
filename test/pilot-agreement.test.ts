@@ -203,8 +203,24 @@ describe("without a recorded agreement, every way in is refused before anything 
       expect(pays).not.toThrow();
       expect(await reported()).toBe(c.clock.now.toISOString());
 
+      // The same for every reason the gate has: the runner goes on paying what was signed.
+      for (const [k, close] of ["DELETE FROM pilot_leak_contacts WHERE tenant_id = ?", "DELETE FROM pilot_agreement_texts WHERE tenant_id = ?",
+        "INSERT INTO pilot_agreement_withdrawals (tenant_id, recorded_at, version, withdrawn_at, withdrawn_by) SELECT tenant_id, recorded_at, version, 'x', 'x' FROM pilot_agreement WHERE tenant_id = ?",
+        "UPDATE subprocessor_agreements SET withdrawn_at = 'x' WHERE provider = 'resend' AND ? <> ''"].entries()) {
+        await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+        await c.env.sql.run(close, [T.id]);
+        c.clock.now = new Date(start.getTime() + (125 + k * 62) * 60_000);
+        expect(pays, close).toThrow(/binding expired/);
+        await expect(push(), close).rejects.toThrow(/403 Your own invoices/);
+        expect(pays, close).not.toThrow();
+        expect(await reported(), close).toBe(c.clock.now.toISOString());
+      }
+      expect([await count("invoices", T), await count("documents", T)]).toEqual(held);
+      await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+      await c.env.sql.run("DELETE FROM pilot_agreement WHERE tenant_id = ?", [T.id]);
+
       // Any other refusal still stops the push where it is: no health report is taken for a run that failed.
-      c.clock.now = new Date(start.getTime() + 62 * 60_000);
+      c.clock.now = new Date(c.clock.now.getTime() + 60_000);
       const broken: typeof c.fetch = async (u, i) => (new URL(String(u)).pathname === "/v1/sync" ? new Response(JSON.stringify({ error: "away" }), { status: 503 }) : c.fetch(u, i));
       await expect(pushToCloud(db, { url: ORIGIN, key: T.key, fetch: broken }, c.clock.now)).rejects.toThrow(/503 away/);
       expect(await reported()).not.toBe(c.clock.now.toISOString());
@@ -288,7 +304,7 @@ describe("what stays open without one", () => {
 
 // ---- Recording it ------------------------------------------------------------------------------------------------------
 
-const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", leak_contact: { name: "Test Contact", email: "privacy@firm.example", phone: "+31 20 000 0000" }, confirmed: true };
 /** A platform admin: the named key, and the person signed in with that admin's passkey, each with a fresh step-up. */
 async function person(x: TestCloud, id: string) {
   const k = await newAdminKey({ id, scopes: ["tenants", "recovery", "read", "try"], days: 30, now: x.clock.now });
@@ -332,7 +348,10 @@ describe("recording the agreement", () => {
     const ok = await put(c, T.id, A.session, A.sessionUp);
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
     expect(ok.json).toMatchObject({ replaced: null, agreement: { version: "0.2", language: "en", texts: BINDING.agreements["0.2"].en, signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", recorded_by: "platform:agreement-admin" } });
-    // The same upload goes in now, and only this company's: another without a record is still refused.
+    // Version 0.2 is a draft with open notes: recorded, and still closed (test/pilot-gate-records.test.ts).
+    expect((await upload(T.session)).json.code).toBe("agreement_draft");
+    // With a final text the same upload goes in, and only this company's: another without a record is still refused.
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
     const up = await upload(T.session);
     expect(up.status, JSON.stringify(up.json).slice(0, 300)).toBe(200);
     expect(await invoices(T)).toBe(1);
@@ -340,7 +359,7 @@ describe("recording the agreement", () => {
 
     // Audited: the version and the day, never who signed. A new record replaces the old one and says which.
     const again = await put(c, T.id, A.session, A.sessionUp, { ...signed, language: "nl" });
-    expect(again.json).toMatchObject({ replaced: "0.2", agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
+    expect(again.json).toMatchObject({ replaced: "1.0", agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
     const events = await c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'pilot.agreement_recorded' ORDER BY at, id", [T.id]);
     expect(events).toHaveLength(2);
     expect(events.map((e) => e.actor)).toEqual(["platform:agreement-admin", "platform:agreement-admin"]);
@@ -348,7 +367,7 @@ describe("recording the agreement", () => {
     expect(events.map((e) => e.detail_json).join()).not.toContain("Signatory");
     // On the platform's page: the version and the day only. In the company's export: what it signed and who signed.
     const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
-    expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02" });
+    expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02", draft: true });
     const exported = JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement);
     expect(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement_texts)).toContain(BINDING.agreements["0.2"].nl[0]!.sha256);
     expect(exported).toContain("Test Signatory");
@@ -360,9 +379,9 @@ describe("recording the agreement", () => {
     expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "1.1", language: null, texts: null });
     await c.env.sql.run("UPDATE pilot_agreement SET version = '0.2', recorded_at = '2026-12-30T00:00:00.000Z' WHERE tenant_id = ?", [T.id]);
     expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "0.2", language: null, texts: null });
-    // Nor does a missing table of texts close the gate, and a record from before them says so: nothing is made up.
+    // A record from before the texts says so: nothing is made up, and what is not known to be final opens nothing.
     await c.env.sql.run("ALTER TABLE pilot_agreement_texts RENAME TO texts_away");
-    expect(await ownInvoicesState(c.env.sql, T.id, c.clock.now)).toBe("open");
+    expect(await ownInvoicesState(c.env.sql, T.id, c.clock.now)).toBe("agreement_draft");
     expect((await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } })).json).toMatchObject({ agreement: { language: null, texts: null } });
 
     await c.env.sql.run("ALTER TABLE texts_away RENAME TO pilot_agreement_texts");
@@ -476,6 +495,9 @@ describe("the third-party register's rows", () => {
     await alertTo(S, "whatsapp");
     await expect(gate(S, all({ twilio: undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
     useBedrockSetting(true);
+    // Its own agreement comes first; with that on record, the transfer record is what is missing.
+    await expect(gate(S, all({ "aws-bedrock": undefined }))).rejects.toMatchObject({ code: "subprocessor_agreement_missing" });
+    await c.env.sql.run("INSERT INTO subprocessor_agreements (provider, counterparty, document, agreed_on, read_by, recorded_by, recorded_at) VALUES ('aws-bedrock', 'Test Provider', 'Test document', '2026-01-01', 'Test Reader', 'platform:test', '2026-01-01T00:00:00.000Z')");
     await expect(gate(S, all({ "aws-bedrock": undefined }))).rejects.toMatchObject({ code: "transfer_record_missing" });
     // Claude turned off by the company: neither of its two routes is asked.
     await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_by, set_at) VALUES (?, 'off', 'u', '2026-11-01T00:00:00.000Z')", [S.id]);
@@ -632,8 +654,10 @@ describe("no way around the check", () => {
       expect(Object.keys(AGREEMENT_WORDS.nl)).toEqual(Object.keys(AGREEMENT_WORDS.en));
       // The platform's form asks for the language of the text and sends no hash.
       const form = new Function("NL", `${AGREEMENT_JS}\nreturn agreementBody;`)(false) as (f: Record<string, unknown>) => { error?: string; field?: string; body?: unknown };
-      expect(form({ ...signed, language: "" })).toMatchObject({ field: "language", error: "Fill in: Language of the text." });
-      expect(form({ ...signed, sha256: "a".repeat(64) })).toEqual({ body: signed });
+      const { leak_contact: k, ...rest } = signed, typedIn = { ...rest, leak_name: k.name, leak_email: k.email, leak_phone: k.phone };
+      expect(form({ ...typedIn, leak_phone: " " })).toMatchObject({ field: "leak_phone" });
+      expect(form({ ...typedIn, language: "" })).toMatchObject({ field: "language", error: "Fill in: Language of the text." });
+      expect(form({ ...typedIn, sha256: "a".repeat(64) })).toEqual({ body: signed });
     } finally { delete c.env.mailDomain; }
   }, 60_000);
 

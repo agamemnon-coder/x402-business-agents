@@ -10,7 +10,6 @@
 //      the partner-rails run of 20 Nov), then T:0's section with its independent close check (./t0Page.ts).
 //   5. Two small charts, the invoices Claude sorted, and the details folded.
 // A record that is missing or does not balance leaves its block out; nothing here is typed in as a figure.
-import { PRINT_CSS } from "./printCss.js";
 import { readFileSync } from "node:fs";
 import { DEMO_JS, LEDGER_CSS, demoHtml } from "./booksLedger.js";
 import { REPO_BLOB } from "./metalStory.js";
@@ -176,14 +175,7 @@ main.bkp.sk .bk-bar .bar { fill: var(--muted); } main.bkp.sk .bk-inv .chip.ai { 
 main.bkp.sk .sk-hero { padding-bottom: 8px; }
 main.bkp.sk .bk-doc { align-self: center; }
 main.bkp.sk ul.bl-pay .rl.awx, main.bkp.sk ul.bl-pay .rl.metal { color: var(--muted); background: var(--raise); }
-.sk-sec > .bk-recs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 0; }
-${PRINT_CSS}
-/* On paper: the statements, the ledger and the invoices. What only works on a screen (the cent to change, the check to
-   run, the two drawings, the download) stays off it, and so does a fold that is closed. */
-@media print { .bkp #flow, .bkp #close, .bkp #cent, .bkp #t0-close-check, .bkp .bk-doc, .bkp .bk-acts, .bkp a.open, .bkp details:not([open]), .bkp .bk-folds { display: none !important; }
-  main.bkp.sk .bk-card, main.bkp.sk section.card { padding: 0 0 14px !important; border: 0 !important; background: none !important; } .bk-two { display: block !important; } .bk-two > * + * { margin-top: 26px; }
-  .bk-kpi { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } main.bkp.sk .bk-kpi b { font-size: 19px; }
-  .bkp ul.bl-pay { margin-bottom: 14px; } .bk-chart { max-width: 600px; padding-left: 62px; box-sizing: border-box; margin: 0 auto; } .bk-chart .ax, .bk-chart .val { font-size: 15px !important; } .bk-chart, .bkp table { break-inside: avoid; } }`;
+.sk-sec > .bk-recs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -6px 0 0; }`;
 
 const rec = (file: string, label = "record") => `<a class="bk-rec" href="${esc(`${REPO_BLOB}${file}`)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`;
 const tr = (cls: string, name: string, cents: number | null) => `<tr${cls ? ` class="${cls}"` : ""}><td>${esc(name)}</td><td class="r">${cents === null ? "" : esc(money(cents))}</td></tr>`;

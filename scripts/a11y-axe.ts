@@ -23,7 +23,7 @@ const AXE = readFileSync(axePath, "utf8");
 const AXE_VERSION = /axe v(\d+\.\d+\.\d+)/.exec(AXE.slice(0, 200))?.[1] ?? "unknown";
 
 /** The judge's pages: the site's main pages under the menu and "More" (src/ui/more.ts), and the money pages. */
-export const SITE_PAGES = ["/", "/home", "/tasks", "/proof", "/runs", "/airwallex", "/alta", "/visa", "/connections", "/claude", "/books", "/security", "/docs", "/status", "/business", "/verify", "/month", "/lab", "/trace", "/privacy"];
+export const SITE_PAGES = ["/", "/home", "/tasks", "/proof", "/runs", "/airwallex", "/alta", "/visa", "/connections", "/faq", "/nl/faq", "/claude", "/books", "/security", "/docs", "/status", "/business", "/verify", "/month", "/lab", "/trace", "/privacy"];
 /** The relay's pages: Home as the bundle with /try/sign builds it, and /try. */
 export const RELAY_PAGES = ["/", "/try"];
 const VIEWS = [{ w: 390, h: 844, scheme: "light" }, { w: 1440, h: 900, scheme: "dark" }] as const;

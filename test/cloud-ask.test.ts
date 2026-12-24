@@ -26,6 +26,7 @@ import { ACTIVITIES } from "../src/compliance/gdpr.js";
 import { ASK_TOOL_NAMES } from "../cloud/src/ask/tools.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { ORIGIN, testCloud, type TestCloud } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 let c: TestCloud;
 const asked: AskRequest[] = [];
@@ -645,10 +646,12 @@ describe("the page and its button", () => {
     expect(r.headers.get("content-type")).toMatch(/javascript/);
     expect(await r.text()).toBe(ASK_BUTTON_JS);
     expect(ASK_BUTTON_JS).toContain("aria-haspopup");
-    const consoleHtml = await (await c.fetch(`${ORIGIN}/`)).text();
-    // On the console the button is part of its one script, under its nonce: no second script, no src.
-    expect(consoleHtml).toContain(`${ASK_BUTTON_JS}</script>`);
-    expect(consoleHtml).not.toMatch(/<script[^>]*\bsrc=/);
+    // On the console the button is part of the shell's one script, without its comments (cloud/src/parts/page.ts).
+    const { document, parts } = await portalWhole((path) => c.fetch(`${ORIGIN}${path}`));
+    const shell = [...parts].find(([path]) => path.includes("/shell-en."))![1], lines = ASK_BUTTON_JS.split("\n").filter((l) => l.trim().length > 30 && !l.includes("//") && !l.includes("/*"));
+    expect(lines.length).toBeGreaterThan(5);
+    for (const l of lines) expect(shell.includes(l), l).toBe(true);
+    expect(document).not.toMatch(/<script[^>]*\bsrc=/);
     expect(isTryEngineRequest("GET", "/ask")).toBe(true);
     expect(isTryEngineRequest("GET", "/ask/button.js")).toBe(true);
     expect(isTryEngineRequest("POST", "/v1/ask")).toBe(true);

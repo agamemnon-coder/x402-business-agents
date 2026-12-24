@@ -5,11 +5,10 @@
 // (CloudEnv.engine(tenantId)); no method names a company.
 //
 // Only types are imported here: nothing of the engine reaches the Worker's bundle through this file.
-import type { EarlyOffer, EarlyView } from "../../../src/engine/earlyPayment.js";
 import type { EngineEvent } from "../../../src/engine/events.js";
 import type { ProposeVia } from "../../../src/engine/requestedBy.js";
 export type { ProposeVia } from "../../../src/engine/requestedBy.js";
-import type { Withdrawer, Withdrawn, WithdrawOptions } from "../../../src/policy/withdraw.js";
+import type { PayeeOnFile } from "../../../src/engine/payeeOnFile.js";
 import type { InvoiceView, NegotiatedFacts, PayeeView, PaySignedResult, ProposalView, Settled, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { SandboxInvoice } from "../../../src/sandbox/generator.js";
@@ -85,8 +84,7 @@ export interface EngineApi {
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */
   /** `via` (v1.7.0, agent identity): an outside agent's channel and key id, recorded on the proposal (src/engine/requestedBy.ts). */
   /** `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts): always a person's Face ID, never paid alone. */
-  /** `filer`: the id of the signed-in person whose session files it (src/engine/filedBy.ts), who can take it back; none for a key or an agent. */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", filer?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
   proposal(id: string): Promise<ProposalView | null>;
   /**
    * `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. `add`: one more
@@ -137,12 +135,6 @@ export interface EngineApi {
   proposeCooldown(minutes: number, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
   /** The CFO cancels an approved payment before it is paid (a batch with its lines); closed for good and audited. */
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }>;
-  /** A payment nobody signed yet, taken back by who filed it or refused by the CFO or an owner (docs/withdraw.md); the route proves the person. */
-  withdrawRequest(proposalId: string, who: Withdrawer): Promise<Withdrawn>;
-  /** What this person may do with it now, or with the open batch it is a line of; null for no such proposal. */
-  mayWithdraw(proposalId: string, who: { by_id: string; may_refuse: boolean }): Promise<WithdrawOptions | null>;
-  /** A bill a person said no to, opened again by the CFO or an owner: checked from the start, nothing filed. */
-  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; again: boolean; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }>;
   /**
    * Try again: an approved payment whose execution failed while its payout may be at the bank is run once more by the
    * executor's own resume path (never a second payment), then followed, booked, archived and fed. One that failed before
@@ -242,10 +234,6 @@ export interface EngineApi {
    * filed and recorded as replacing it; withdrawn again when it cannot be (src/engine/host.ts agreed).
    */
   agreed(input: ComposeInput, facts: NegotiatedFacts): Promise<{ ok: true; invoice: InvoiceView; superseded: InvoiceView | null } | { ok: false; code: "not_recorded" | "not_ready"; reason: string; invoice?: InvoiceView } | ComposeRefusal>;
-  /** A supplier's early-payment offer on one invoice, worked out for a person to decide: reads only (src/engine/host.ts earlyPayment). */
-  earlyPayment(invoiceId: string, offer: EarlyOffer): Promise<{ ok: true; view: EarlyView } | { ok: false; reason: string }>;
-  /** That offer accepted by a person: the agreed invoice filed and recorded as replacing the original; proposes and pays nothing. */
-  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** A signed-in owner's rejection of an invoice, which may end a possible clone's hold (src/engine/host.ts rejectInvoice). */
   rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** The invoices a rejection of this one would set free, sorted (src/engine/host.ts rejectionFrees). */
@@ -296,6 +284,8 @@ export interface EngineApi {
    * the note on the FX quote the terms carry (./liveFx.ts), not part of what is signed (the terms themselves are).
    */
   terms(proposalId: string): Promise<(TermsView & { fx_quote?: FxQuoteNote }) | null>;
+  /** The whole account number on file for each payment of a proposal (src/engine/payeeOnFile.ts): for a person who may sign it, never part of what is signed. */
+  payeeOnFile(proposalId: string): Promise<PayeeOnFile[]>;
   /** The one pay route: the sent terms with the browser's own signature, through the verifier and the executor's gate; pays only the signed terms. */
   paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown, pq?: unknown): Promise<(PaySignedResult & { airwallex_payout?: PayoutNote }) | { bad: string } | null>;
   /**
@@ -308,7 +298,7 @@ export interface EngineApi {
   /** A new supplier from an invoice waiting for one: the owner's verification, the payee's bank check, a payee_add for the CFO's passkey. */
   addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }): Promise<{ ok: true; proposal: ProposalView; name_check: NameCheckView | null } | { ok: false; reason: string; name_check: NameCheckView | null }>;
   /** Pay all ready invoices with one passkey signature: one batch proposal over each invoice's own exact terms. */
-  proposeBatch(invoiceIds: string[], filer?: string): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }>;
+  proposeBatch(invoiceIds: string[]): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }>;
   /** Money in: a deposit on the bank's simulation into the USD account, booked. */
   depositIn(a: { amountCents: number; reference: string; payer: string }): Promise<{ ok: true; deposit_id: string; status: string; amount: string; currency: string; settled: Settled } | { ok: false; reason: string }>;
   /** Which bank each invoice was planned and paid at, with Airwallex's ids, the bank check, the caps and the labels. */
@@ -365,13 +355,13 @@ export interface EngineApi {
    */
   callbacks(): Promise<CallbackQueue>;
   /** A contact added to a supplier's master data by a signed-in person (`by`: the cloud's id for them). */
-  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null }): Promise<{ ok: true; contact: ContactView } | { ok: false; reason: string }>;
+  callbackContactAdd(a: { by: string; vendor: string; kind: string; value: string; source: string; source_ref?: string | null; bill?: string }): Promise<{ ok: true; contact: ContactView } | { ok: false; code?: "not_usable" | "not_found"; reason: string }>;
   /** A phone number a person found themselves for an account whose supplier has none from before the change (its id in the queue). */
   callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }>;
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<(ContactPerson & { bill_calls: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }) | null>;
   /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */
-  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure>;
+  callbackContactErase(a: { by: string; contact_id: string }): Promise<ContactErasure & { bill_calls?: { note_id: string; vendor: string; outcome: string; recorded_at: string }[] }>;
   /** A call-back task opened for a new or changed account (its id in the queue), on a contact from before the change. */
   callbackOpen(a: { by: string; account: string; contact_id?: string }): Promise<{ ok: true; task: CallbackTaskView } | { ok: false; code: "not_found" | "conflict"; reason: string }>;
   /** The statement the person's passkey signs for this outcome now, its challenge, and the person's own keys to sign with. */
@@ -380,6 +370,11 @@ export interface EngineApi {
   callbackRecord(a: { person: string; task_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; task: CallbackTaskView; lifted: boolean } | { ok: false; code: "not_found" | "conflict" | "refused"; reason: string }>;
   /** The bills held for their account, the numbers a person may call and what was noted (src/policy/billCall.ts). A note pays nothing and ends no hold. */
   billCalls(): Promise<BillCalls>;
+  /** One bill's, for its own page: its `bill` is null when it is not held for its account; null when there is no such bill. */
+  billCall(id: string): Promise<{ bill: BillCallView | null } | null>;
+  /** Another owner withdraws a "this is not our account" noted by mistake: what to sign, and the signed withdrawal. */
+  billCallWithdrawStatement(a: { person: string; invoice_id: string; note_id: string }): Promise<{ ok: true; note_id: string; recorded_at: string; statement: Record<string, string>; statement_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "refused"; reason: string }>;
+  billCallWithdraw(a: { person: string; invoice_id: string; note_id: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; denied: BillCallView["denied"] } | { ok: false; code: "not_found" | "refused"; reason: string }>;
   /** What a person's passkey signs for a note of such a call. */
   billCallStatement(a: { person: string; invoice_id: string; contact_id: string; outcome: string }): Promise<{ ok: true; outcome: string; recorded_at: string; statement: Record<string, string>; statement_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "refused"; reason: string }>;
   /** The note, signed. */
@@ -399,4 +394,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["earlyPayment", "earlyPaymentAgreed", "status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "withdrawRequest", "mayWithdraw", "reopen", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCallStatement", "billCallRecord"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "payeeOnFile", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "securitySettings", "moneySlo", "changeSecurity", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "guardFreeze", "guardFrozen", "alarmPause", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "notaryDevice", "notaryReenrolRequest", "notaryReenrolConfirm", "notaryReenrolCancel", "notaryAttestNonce", "notaryDeviceView", "notaryAttest", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "rejectInvoice", "rejectionFrees", "releaseCopyMatch", "correctInvoice", "readInvoiceAgain", "askPayeeBank", "payees", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "ownBankFlags", "clearOwnBankCheck", "ownAccount", "setOwnAccount", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps", "pqLegRecoveryRequest", "pqLegRecoveryConfirm", "pqLegRecoveryCancel", "callbacks", "callbackContactAdd", "callbackContactExport", "callbackContactErase", "callbackOpen", "callbackStatement", "callbackRecord", "fileSandbox", "sandboxDocument", "readFiled", "sandboxReset", "evidence", "evidenceReveal", "paymentStop", "paymentStart", "practiceCopy", "practiceLimit", "doNotPay", "clearInvoiceHold", "callbackPhoneFound", "releaseDebit", "billCalls", "billCall", "billCallWithdrawStatement", "billCallWithdraw", "billCallStatement", "billCallRecord"] as const);

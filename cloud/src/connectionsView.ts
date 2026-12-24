@@ -26,7 +26,7 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
 // The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
 // listed goes under developers.
-const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','quickbooks-runner','eboekhouden','snelstart','twinfield','yuki','afas','visma','bc-odoo','t0','peppol-ubl','peppol-network']],
+const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
   ['bank',['airwallex','iso20022']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
 const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
@@ -38,12 +38,11 @@ const CX_RANK={works:0,test:1,file:2,built:3,planned:4};
 // logos), else letters; an icon for Purser's own ways in and out.
 const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp'],chatgpt:['chatgpt'],cursor:['cursor'],vscode:['vscode'],
   gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],
-  'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'quickbooks-runner':['quickbooks'],'exact-csv':['exact'],exact:['exact'],
+  'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'exact-csv':['exact'],exact:['exact'],
   moneybird:['moneybird'],'bc-odoo':['microsoft','odoo'],'slack-teams':['slack','teams'],inbox:['gmail','microsoft'],'sign-in':['google','microsoft','apple'],
   alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
-// The Dutch bookkeeping packages by their letters: no logo of theirs is on record.
-const CX_MARK={'visa-airi':'Visa',eboekhouden:'eB',snelstart:'SS',twinfield:'TF',yuki:'Yu',afas:'AF',visma:'Vi',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
+const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
 const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download'};
 // "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
 // (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the
@@ -75,6 +74,9 @@ function connectionsViewOf(cat,t,tk,el,o){
     if(icon&&o.icon)return el('span','cx-mark ic-mark',[o.icon(icon)]);
     return el('span','cx-mark cx-letters',letters||'?')};
   const mark=(x)=>tile(x.id,CX_LOGO[x.id],CX_ICON[x.id],CX_MARK[x.id]||String(x.name||'?').slice(0,2));
+  // A wordmark cannot be read in a small square and may not be cut: it stands where the name is, whole; the square says what it is.
+  const word=(x)=>(CX_LOGO[x.id]||[]).find((k)=>(k==='airwallex'||k==='alta')&&o.logos&&o.logos[k]);
+  const named=(x)=>{const k=word(x),b=el('b',k?'vh':'',cxName(x.name));if(!k)return [b];const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt=cxName(x.name);i.decoding='async';b.ariaHidden='true';return [el('span','cx-logos cx-word',[i]),b]};
   // The status on the row itself: in words, with a dot that only repeats them.
   const said=(k,soft)=>el('span','cx-st s-'+k+(soft?' soft':''),[el('i',''),t('cs.cx.st.'+k)]);
   const rows=[];
@@ -83,7 +85,7 @@ function connectionsViewOf(cat,t,tk,el,o){
   const facts=(x)=>[el('p','',x.what),x.needs?el('p','cx-needs',[el('b','',t('cs.cx.needs')+' '),x.needs]):null,refs(x)];
   const row=(it)=>{
     const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',cxName(x.name)),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[word(x)?tile(x.id,null,CX_ICON[x.id]||'landmark',CX_MARK[x.id]):mark(x),el('div','cx-tx',[...named(x),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
       el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
     return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
   // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
@@ -118,6 +120,9 @@ function connectionsViewOf(cat,t,tk,el,o){
   const ownRow=()=>{const short=own.set?t('cs.cx.own_set',{last4:own.last4}):t('cs.cx.own_none'),st=own.set?'file':'not_set';
     return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st),'iban sepa'])};
   const sections=[],folds=[];
+  // A door: its name, and the logos of what stands behind it (a picture of the list; the names are read inside).
+  const door=(h,ids,kids)=>{const seen=[...new Set(ids.flatMap((id)=>CX_LOGO[id]||[]))].filter((k)=>o.logos&&o.logos[k]&&k!=='alta').slice(0,5);
+    const d=el('details','cx-fold cx-door',[el('summary','',[h,el('span','cx-logos cx-peek',seen.map((k)=>{const i=el('img','k-'+k);i.src=o.logos[k].uri;i.alt='';i.decoding='async';return i}))]),...kids]);folds.push(d);return d};
   const group=(k,sub)=>{
     const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
     const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
@@ -130,17 +135,18 @@ function connectionsViewOf(cat,t,tk,el,o){
     const ul=(l)=>el('ul','plain cx-rows',l.map((e)=>e.li||row(e.it)));
     const other=later.length?el('details','cx-fold cx-other',[el('summary','',[el('span','',t('cs.cx.ai_more')),el('span','sub',t('cs.cx.ai_more_sub'))]),ul(later)]):null;
     if(other)folds.push(other);
-    const s=el('section','cx-g'+(sub?' sub':''),[el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other]);sections.push(s);return s};
+    const h=el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),inside=[groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other];
+    const s=el('section','cx-g'+(sub?' sub':''),sub?[h,...inside]:[door(h,items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id),inside)]);sections.push(s);return s};
   const main=CX_GROUPS.map(([k])=>group(k,false));
   const moreSubs=CX_MORE.map(([k])=>group(k,true)).filter(Boolean);
-  const fold=el('details','cx-fold',[el('summary','',[el('span','',t('cs.cx.g.more')),el('span','sub',t('cs.cx.more_sub'))]),...moreSubs]);folds.push(fold);
-  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),...main,fold]));
+  const fold=door(el('h3','cx-gh',t('cs.cx.g.more')),CX_MORE.flatMap(([k])=>items.filter((it)=>cxGroup(it.x.id)===k).map((it)=>it.x.id)),moreSubs);
+  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),el('p','cx-said',t('cs.cx.add_sub')),...main,fold]));
   kids.push(el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]));
   search.oninput=()=>{
     const q=String(search.value||'').trim().toLowerCase();
     for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);
     for(const s of [connSec,...sections]){const lis=s.querySelectorAll?[...s.querySelectorAll('li.cx-row')]:[];s.hidden=!!q&&lis.every((li)=>li.hidden)}
-    if(q)for(const f of folds)f.open=true;
+    for(const f of folds)f.open=!!q;
     none.hidden=!q||rows.some(([li])=>!li.hidden);
   };
   return kids;

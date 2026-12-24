@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { askPageResponse } from "../cloud/src/ask/page.js";
 import { PALETTE } from "../cloud/src/consoleLook.js";
 import { EXTRAS_CSS, EXTRAS_JS, EXTRAS_WORDS, PAGE_CLEAN_CSS, PANEL_FRAME_CSS, PANEL_LOOK_CSS } from "../cloud/src/ask/extras.js";
+import { VOICE_JS } from "../cloud/src/consoleVoice.js";
 import { ASK_BUTTON_JS } from "../cloud/src/ask/page.js";
 import { ASK_FAQ, ldScript } from "../cloud/src/geo.js";
 
@@ -42,6 +43,10 @@ describe("Ask Purser's extras", () => {
   it("voice: the browser's speech to text on this device where it can, the answer read aloud; the microphone only for /ask", async () => {
     expect(EXTRAS_JS).toContain("try { rec.processLocally = true; } catch (e) {}");
     expect(EXTRAS_JS).toContain("speechSynthesis.speak(u)");
+    // 24 Dec 2026: an answer can hold a company's figures, and some browsers' voices work on a server: only a voice of the
+    // device itself says it (pickVoice, test/everyone-say.test.ts), here and in the console's Talk to Purser.
+    expect(EXTRAS_JS).toContain("const v = text && pickVoice(speechSynthesis.getVoices(),");
+    expect(VOICE_JS).toContain("const v = text && pickVoice(speechSynthesis.getVoices(),");
     // No browser support: the button says so and does nothing.
     expect(EXTRAS_JS).toContain("if (!SR) { mic.disabled = true; mic.title = XW.noMic;");
     const { r } = await page();

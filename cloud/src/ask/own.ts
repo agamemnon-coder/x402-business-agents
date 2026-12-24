@@ -15,7 +15,7 @@ import { TenantDb } from "../tenant.js";
 import type { AskContext } from "./context.js";
 import type { AskLang } from "./plain.js";
 
-export interface OwnCtx { sql: Sql; tenantId: string; /** The person asking, by id: "you" where they did it themselves. */ user?: string | null; owner: boolean; now: Date; origin: string }
+export interface OwnCtx { sql: Sql; tenantId: string; owner: boolean; now: Date; origin: string }
 /** The step a person sees above the answer, in Dutch. */
 const LABELS_NL: Record<string, string> = { "Read one invoice": "Eén factuur gelezen", "Read the VAT summary": "Het btw-overzicht gelezen", "Read the limit": "De limiet gelezen", "Read who has access": "Gelezen wie toegang heeft", "Read spend by supplier": "Uitgaven per leverancier gelezen", "Read your invoices": "Je facturen gelezen" };
 
@@ -153,18 +153,6 @@ function named(question: string, items: readonly Inv[]): string[] {
   return [...new Set(items.map((i) => i.vendor ?? "").filter(Boolean))].filter((v) => v.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.length > 2 && !GENERIC.has(w) && words.has(w)));
 }
 
-/** What a person last said of this invoice's payment before anybody signed it (src/policy/withdraw.ts), while that is how it stands; "" otherwise. Never their reason. */
-async function withdrawnSay(ctx: OwnCtx, db: TenantDb, i: Inv, lang: AskLang): Promise<string> {
-  if (!["rejected", "ready", ...HELD].includes(i.status ?? "")) return "";
-  const last = (await db.select<{ event: string; ts: string; payload_json: string }>("audit_rows", { subject: i.id, event: { in: ["ap.said_no", "ap.taken_back", "ap.reopened"] } }, { order: ["seq"], desc: true, limit: 1 }))[0];
-  if (!last || last.event === "ap.reopened" || (last.event === "ap.said_no") !== (i.status === "rejected")) return "";
-  let p: { by?: unknown; by_id?: unknown } = {};
-  try { p = JSON.parse(last.payload_json) as typeof p; } catch { /* no name then */ }
-  const nl = lang === "nl", you = !!ctx.user && p.by_id === ctx.user, on = day(last.ts, lang), who = you ? (nl ? "Je" : "You") : typeof p.by === "string" && p.by ? name(p.by).replace(/[()]/g, " ") : nl ? "Iemand" : "Someone";
-  if (last.event === "ap.said_no") return nl ? `${who} zei op ${on} dat hij niet betaald wordt. Hij blijft dicht tot de CFO of een eigenaar hem weer opent.` : `${who} said no on ${on}: it is not paid. It stays closed until the CFO or an owner opens it again.`;
-  return nl ? `${who} nam het betaalverzoek terug op ${on}. ` : `${who} took the payment request back on ${on}. `;
-}
-
 /** The answer code reads from the company's own records, or null when the question asks for none of them. */
 export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, context: AskContext | null): Promise<OwnAnswer | null> {
   const db = new TenantDb(ctx.sql, ctx.tenantId), nl = lang === "nl";
@@ -182,14 +170,13 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const way = (await onTheWay(db, lang, raw)).get(i.id);
     // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
     const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
-    const person = await withdrawnSay(ctx, db, i, lang);
-    const said = back + (i.status === "rejected" && person ? person : person + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
+    const said = back + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
       : way ? `${nl ? "Hij is" : "It is"} ${WAY[way.way][lang].replace("{why}", way.stopped)}.`
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")
         : HELD.has(i.status ?? "") ? (nl ? `Hij wordt vastgehouden: ${why(i, lang)}. Er wordt niets betaald.` : `It is held: ${why(i, lang)}. Nothing is paid.`)
           : i.status === "ready" ? (nl ? "Alle controles zijn in orde. Hij is nog niet ter ondertekening gestuurd." : "Every check passed. It is not sent for signing yet.")
             : i.status === "bank_file" ? (nl ? "Er is voor getekend en het bestand voor je eigen bank is gemaakt. Dat zegt niet dat hij is betaald: alleen het afschrift van je bank zegt dat." : "It is signed and its file for your own bank is made. That does not say it is paid: only your bank's statement does.")
-              : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one.")));
+              : (nl ? "Er wacht niets op jou bij deze factuur." : "Nothing waits for you on this one."));
     return from("get_invoice", "Read one invoice", at, `${line(i, lang)}. ${said} [1]`);
   }
 

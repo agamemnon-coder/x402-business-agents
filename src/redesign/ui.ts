@@ -277,7 +277,7 @@ export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [s
 <details class="real" id="real"><summary>${nl ? "Wat is echt?" : "What's real?"}</summary><div class="pop"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 <li>${esc(nl ? MARKS_NOTE_NL : MARKS_NOTE)}</li>
-<li>${esc(source)}</li></ul>${links.length ? `<p>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join(" ")}</p>` : ""}${builtOn}</div></details>
+<li${nl ? ' lang="en"' : ""}>${esc(source)}</li></ul>${links.length ? `<p>${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join(" ")}</p>` : ""}${nl && builtOn ? `<div lang="en">${builtOn}</div>` : builtOn}</div></details>
 <p class="fbottom"><span>© ${YEAR_SLOT}Purser</span>${FOOTER_COMMIT}</p></div></footer>`;
 }
 
@@ -553,9 +553,9 @@ ${o.css}${tour ? TOUR_CSS : ""}
 ${SITE_LAST_CSS}${OPEN_CSS}${o.invite ? INVITE_CSS : ""}</style>
 </head>
 <body>
-${header(o.tab)}
+${header(o.tab, undefined, o.lang)}
 ${withTestnetNote(withMainId(o.body), `${o.js ?? ""}${o.data === undefined ? "" : JSON.stringify(o.data)}`)}
-${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal, o.inviteHead)}\n` : ""}${footer(o.source, o.real, o.links, o.builtOn, o.footerSays)}
+${o.invite ? `${pilotInviteHtml(o.invite, o.inviteSeal, o.inviteHead)}\n` : ""}${footer(o.source, o.real, o.links, o.builtOn, o.footerSays, o.lang)}
 ${script}
 </body>
 </html>`);
