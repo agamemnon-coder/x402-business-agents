@@ -93,6 +93,10 @@ const OFFERS: [line: string, quoted?: string][] = [
   ["PRO FORMA FACTUUR"], ["FACTURE PRO FORMA"], ["Pro forma"], ["Your payment constitutes acceptance of this offer"], ["Payment means that you accept this listing"],
   ["Door betaling bevestigt u uw inschrijving in het Europees Bedrijvenregister"], ["By paying you confirm your registration in the Trade Directory"],
   ["You are under no obligation to pay the amount stated above unless you accept"], ["You are not required to pay this invoice"],
+  // The condition is the offer itself.
+  ["You are under no obligation to pay if you do not accept this offer"], ["You are not required to pay if you do not want the listing"], ["You are not required to pay this amount if you decline our proposal"],
+  ["U bent niet verplicht te betalen als u geen vermelding wenst"], ["U bent niet verplicht dit bedrag te betalen als u het aanbod niet aanneemt"], ["U bent niet verplicht te betalen indien u de inschrijving niet wilt"],
+  ["You are not required to pay this invoice by law"], ["By paying you agree to the terms of this offer"],
   ["Dit is geen factuur maar een aanbod"], ["Dit is een vrijblijvend aanbod"], ["Door betaling accepteert u dit aanbod"], ["U bent niet verplicht dit bedrag te betalen"],
   ["By paying you accept this listing for one year"], ["This is not a bill. This is a solicitation"], ["Dies ist ein Angebot, keine Rechnung"], ["This document is not an invoice"],
   // Broken over two lines, as a narrow column prints it.
@@ -111,6 +115,11 @@ const LOOKALIKES = [
   "You are not required to pay this invoice before delivery", "You are not required to pay this invoice if you returned the goods", "You are not required to pay the amount of VAT shown",
   "You are not required to pay this invoice in full", "You are not required to pay anything for shipping", "You are not required to pay anything extra", "U bent niet verplicht het hele bedrag in een keer te betalen",
   "U bent niet verplicht het hele bedrag te betalen in een keer", "U bent niet verplicht deze btw te betalen", "U bent niet verplicht dit voorschot te betalen", "U bent niet verplicht dit bedrag te betalen als u de goederen terugstuurt",
+  "You are not required to pay if you did not receive the listing", "U bent niet verplicht te betalen als u de goederen niet hebt ontvangen",
+  // Nor how, or twice.
+  "U bent niet verplicht te betalen via iDEAL", "You are not required to pay this invoice by card", "You are not required to pay this bill twice", "U bent niet verplicht deze factuur te betalen met uw creditcard",
+  // The terms of an offer that came before are the terms of this order.
+  "Door betaling gaat u akkoord met de voorwaarden van onze offerte 2026-11", "By paying you agree to the terms of our offer",
   // Paying confirms a place on a course or at an event.
   "Met deze betaling bevestigt u uw inschrijving voor de cursus", "Door betaling bevestigt u uw inschrijving", "By paying you confirm your registration for the conference",
   "Payment means: SEPA credit transfer, please confirm with your registration number", "Payment means: SEPA credit transfer, please confirm our offer number",
@@ -139,6 +148,15 @@ describe("2. an offer or pro forma dressed as an invoice", () => {
       expect(offerLine(`Weber Handel GmbH\nInvoice no. ${title.split(" ").at(-1)!}\n${title}\nTotal EUR 495.00`), title).toBe(title);
     }
     expect(offerLine("Weber Handel GmbH\nPROFORMA INVOICE\nPF-88\nTotal EUR 495.00")).toBe("PROFORMA INVOICE");
+    // Nor under a label or a sentence with the word invoice in it: only a title or a bill's own number makes it a reference.
+    for (const [above, title] of [["Factuur aan: Northwind Outdoor", "Proformafactuur nr. 2026-3"], ["Factuur datum: 2 november 2026", "Proformafactuur nr. 2026-3"], ["Factuur 02-11-2026", "Proformafactuur nr. 2026-3"],
+      ["Customer invoice address", "Proforma Invoice No. PF-3"], ["Send invoice to: Northwind", "Proforma Invoice No. PF-3"], ["Invoice due date: 1 December 2026", "Proforma Invoice No. PF-3"],
+      ["Please pay this invoice within 14 days", "Proforma Invoice No. PF-3"], ["Please pay this invoice within 14 days", "Pro forma PF-3"]] as const) {
+      expect(offerLine(`Weber Handel GmbH\n${above}\n${title}\nTotal EUR 495.00`), above).toBe(title);
+    }
+    for (const real of ["Factuur", "TAX INVOICE", "BTW-factuur 2026-114", "Commercial invoice", "INVOICE BTX-2026-21", "Factuur nr. 2026-114", "Invoice #21"]) {
+      expect(offerLine(`Weber Handel GmbH\n${real}\nProforma Invoice No. PF-3\nTotal EUR 495.00`), real).toBeNull();
+    }
     // The bill's own number above it, with no title of its own: a reference.
     expect(offerLine("Weber Handel B.V.\nFactuurnummer: 2026-114\nProformafactuur nr. 2026-3\nTotaal EUR 495,00")).toBeNull();
   });
