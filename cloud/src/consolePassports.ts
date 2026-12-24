@@ -69,7 +69,7 @@ async function passportsView(q){const onPage=running();
     const card=el('div','agp-item'+(sheet?' focus':''),[sheet?el('p','fine',agpw('sheet')):null,sheet?el('h2','num',agpMoney(Number(r.amount_cents),String(r.currency||''))):null,
       el('div','l',[ic('scan-face'),sheet?null:el('b','',agpMoney(Number(r.amount_cents),String(r.currency||''))),(sheet?'':' ')+agpw('to')+' ',el('code','idc',String(r.payee||''))]),
       // Who really asks, from the company's own register (GET /v1/agents/asks agent), and the agent's own note, labelled.
-      a.agent&&a.agent.name?el('p','agp-who',[ic('bot'),el('b','',a.agent.name),a.agent.for?' '+agpw('for_main',{main:a.agent.for}):'']):null,el('p','fine',a.reason),
+      a.agent&&a.agent.name?el('p','agp-who',[ic('bot'),' ',el('b','',a.agent.name),a.agent.for?' '+agpw('for_main',{main:a.agent.for}):'']):null,el('p','fine',a.reason),
       r.memo?el('p','fine agp-memo',[agpw('memo')+' ',el('q','',String(r.memo))]):null,
       el('p','fine',[agpw('passport')+' ',el('code','idc',String(r.passport_sha256||'').slice(0,16)+'…'),r.category?' · '+String(r.category):'',r.checkout_session_id?' · '+String(r.checkout_session_id):'']),
       a.status==='first_approved'?el('p','fine',agpw('second')):null,el('p','fine',[el('code','idc',a.request_sha256.slice(0,16)+'…')]),el('div','row2',[ok,no]),msg]);
