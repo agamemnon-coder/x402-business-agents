@@ -17,8 +17,8 @@ let failed = 0;
 const ok = (cond: unknown, what: string) => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 const sha = (n: number) => createHash("sha256").update(`payment ${n}`).digest("hex");
 const W = {
-  en: { steps: ["Invoice", "Checked", "Signed", "Paid", "Booked", "Proof"], head: "Approval", you: "You sign", alone: "In your limit", held: "Held", refused: "Refused", bank: "At the bank", unknown: "Unknown", not_yet: "Not yet", not_done: "Not done", steps_of: "The steps of this payment" },
-  nl: { steps: ["Factuur", "Gecontroleerd", "Getekend", "Betaald", "Geboekt", "Bewijs"], head: "Akkoord", you: "Jij tekent", alone: "Binnen je limiet", held: "Vastgehouden", refused: "Geweigerd", bank: "Bij de bank", unknown: "Onbekend", not_yet: "Nog niet", not_done: "Niet gedaan", steps_of: "De stappen van deze betaling" },
+  en: { steps: ["Invoice", "Checked", "Signed", "Paid", "Booked", "Proof"], head: "Approval", you: "You sign", to_sign: "To sign", half: "One of two signed", alone: "In your limit", held: "Held", refused: "Refused", bank: "At the bank", unknown: "Unknown", not_yet: "Not yet", not_done: "Not done", steps_of: "The steps of this payment" },
+  nl: { steps: ["Factuur", "Gecontroleerd", "Getekend", "Betaald", "Geboekt", "Bewijs"], head: "Akkoord", you: "Jij tekent", to_sign: "Te tekenen", half: "Een van twee getekend", alone: "Binnen je limiet", held: "Tegengehouden", refused: "Geweigerd", bank: "Bij de bank", unknown: "Onbekend", not_yet: "Nog niet", not_done: "Niet gedaan", steps_of: "De stappen van deze betaling" },
 };
 const steps = (t: string) => t.split(" ");
 const PAY = {

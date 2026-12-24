@@ -7,7 +7,7 @@
  * one name, PurserThread, and touches nothing until it is called. It makes elements and text nodes only, so it runs under
  * the portal's CSP and Trusted Types, and a supplier's name in it is never markup.
  *
- *   p = { steps: [six of "done|wait|held|refused|bank|next|unknown"], by: "you" | "alone" | null, sha, signatures, checks }
+ *   p = { steps: [six of "done|wait|held|refused|bank|next|unknown"], by: "you" | "alone" | "other" | null, sha, signatures, checks }
  *
  * WHAT IT MAY NOT DO: claim a step the record does not hold. The caller says of each step what its record says of that
  * step, never what a later one lets it guess; a step that has not happened is dots, one that is not known is dots and the
@@ -23,7 +23,7 @@
  *   PurserThread.tabs(list, pick)    the arrow keys on the tabs; answers a function that chooses one
  *   PurserThread.tiny / glyph / name / say / seal            the small seal, an agent's drawing, and the words
  *
- * words: { steps: [6 names], head, you, alone, held, refused, bank, unknown, not_yet, not_done, steps_of }. `head` is the third step
+ * words: { steps: [6 names], head, you, to_sign, half, alone, held, refused, bank, unknown, not_yet, not_done, steps_of }. `head` is the third step
  * where nobody has signed, and in the head of a list: it has to be true of a signature and of a limit alike.
  */
 import { familyTokens } from "./family.js";
@@ -86,8 +86,8 @@ const PurserThread = (() => {
   // ---- What the record says ----------------------------------------------------------------------------------------
   /** A step's state. A third step that is done, and nobody said by whom, is not known. */
   const at = (p, i) => (i === 2 && p.steps[2] === "done" && !p.by ? "unknown" : p.steps[i] || "unknown");
-  const seal = (p) => ({ done: p.by === "alone" ? "alone" : "signed", refused: "broken", unknown: "unknown" })[at(p, 2)] || (p.part ? "half" : "empty");
-  const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? w.you : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : w.steps[2]; };
+  const seal = (p) => ({ done: p.by === "alone" || p.by === "other" ? "alone" : "signed", refused: "broken", unknown: "unknown" })[at(p, 2)] || (p.part ? "half" : "empty");
+  const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? (p.part ? w.half : p.yours === false ? w.to_sign : w.you) : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : p.by === "other" ? w.head : w.steps[2]; };
   const say = (p, w) => KEYS.map((_, i) => { const s = at(p, i); return s === "next" ? "" : name(p, i, w) + (s === "unknown" ? ": " + w.unknown.toLowerCase() : ""); }).filter(Boolean).join(", ");
 
   // ---- The seal, small: a few of its own lines. Above 40 px PurserSeal draws it ---------------------------------------
@@ -117,7 +117,7 @@ const PurserThread = (() => {
   const COLS = [1, 2.5, 1.45, 1, 1, 1], SUM = 7.95;
   const big = (el, p, wide) => {
     const W = wide || el.clientWidth; if (!W) return; const u = W / SUM, y = 88, s = Math.min(1.22, W / 900 * 1.22), gw = 56 * s, R = Math.min(56, u * .52);
-    const mid = COLS.map((c, i) => (COLS.slice(0, i).reduce((a, b) => a + b, 0) + c / 2) * u), S = svg("svg", { width: W, height: 146, viewBox: "0 0 " + W + " 146", class: "pt-svg", "aria-hidden": "true" }), solid = [[mid[2] - R - 4, mid[2] + R]], over = [], alone = p.by === "alone", rim = R * (seal(p) === "alone" ? .58 : seal(p) === "empty" ? .93 : .9);
+    const mid = COLS.map((c, i) => (COLS.slice(0, i).reduce((a, b) => a + b, 0) + c / 2) * u), S = svg("svg", { width: W, height: 146, viewBox: "0 0 " + W + " 146", class: "pt-svg", "aria-hidden": "true" }), solid = [[mid[2] - R - 4, mid[2] + R]], over = [], alone = seal(p) === "alone", rim = R * (seal(p) === "alone" ? .58 : seal(p) === "empty" ? .93 : .9);
     let run = null; const open = (x, inks, late) => { run = { pen: new Pen().raw(x, y), places: [], inks: inks || INK, late, x }; };
     const close = (x) => { if (!run) return; run.pen.raw(x, y); S.append(yarn(run.pen, run.places, run.inks, run.late)); solid.push([run.x, x]); run = null; };
     const put = (n, cx) => { const x = cx - gw / 2, q = run.pen; q.raw(x, y); q.at(x, y, s); q.f = 0; DRAW[n].d(q); q.f = 1; q.at(0, 0); run.places.push([n, x, y, s]); return x + gw; };
@@ -138,7 +138,7 @@ const PurserThread = (() => {
   const tall = (el, p, _w, high) => {
     const rows = [...el.children].filter((e) => e.tagName.toLowerCase() === "li"), H = high || el.clientHeight; if (!H || rows.length < 6) return; const x = 36, s = .88, R = 31, NAMES = ["invoice", "checker", 0, "payer", "books", "proof"], base = rows.map((r) => r.offsetTop + 52), S = svg("svg", { width: 72, height: H, class: "pt-svg", "aria-hidden": "true" }), top = svg("g"), c2 = base[2] - 10, solid = [[c2 - R, c2 + R]];
     let run = null; const open = (y, inks, late) => { run = { pen: new Pen().raw(x, y), inks: inks || INK, late, y }; }, close = (y) => { if (!run) return; run.pen.raw(x, y); S.append(yarn(run.pen, [], run.inks, run.late, 2.4, 38)); solid.push([run.y, y]); run = null; };
-    const drawn = (i) => i < 6 && at(p, i) !== "next" && at(p, i) !== "unknown", signed = at(p, 2) === "done", alone = p.by === "alone", rim = R * (seal(p) === "alone" ? .6 : .88);
+    const drawn = (i) => i < 6 && at(p, i) !== "next" && at(p, i) !== "unknown", signed = at(p, 2) === "done", alone = seal(p) === "alone", rim = R * (seal(p) === "alone" ? .6 : .88);
     for (let i = 0; i < 6; i++) {
       const st = at(p, i), y = base[i]; if (!drawn(i)) { if (i !== 2) top.append(svg("circle", { cx: x, cy: y - 8, r: 4.5, class: "pt-wait" })), solid.push([y - 14, y - 2]); continue; }
       if (i === 2) { close(c2 - rim); if (signed) { open(c2 + rim, alone ? INK : SEAL, true); if (!drawn(3)) close(c2 + R + 10); } else if (st === "refused") { solid.push([c2, c2 + R + 14]); top.append(svg("g", { transform: "translate(" + x + " " + (c2 + R - 3) + ") rotate(90)" }, [path(fray(0, 0, 18, .8), "pt-cut")])); } continue; }
