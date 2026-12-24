@@ -82,6 +82,66 @@ describe("purchase orders and goods receipts (P13-011)", () => {
     expect(() => addPurchaseOrder(db, { po_no: "PO-14-", vendor: BERGTEX, currency: "EUR", amount: "1.00", by: "cfo" }, now)).toThrow(PoRefused);
   });
 
+  describe("a supplier whose name is written without its legal form, or with another (outside reading of 24 Dec 2026)", () => {
+    const file = (db: DB, id: string, name: string) => db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES (?, ?, '0000', ?, 'COBADEFFXXX', 'EUR', 'SWIFT')").run(id, name, ibanSha(id));
+    const order = (db: DB, po_no: string, vendor: string, received?: string) => {
+      addPurchaseOrder(db, { po_no, vendor, currency: "EUR", amount: "1850.00", by: "cfo" }, now);
+      if (received) recordReceipt(db, { po_no, amount: received, by: "warehouse" }, now);
+    };
+
+    it("leaving the legal form out does not turn the match off, whichever side leaves it out", () => {
+      const db = openDb(":memory:");
+      order(db, "PO-4471", BERGTEX);
+      for (const name of ["Bergtex Textil", "BERGTEX TEXTIL", "Bergtex Textil G.m.b.H."]) {
+        expect(orderExpected(db, name, withPo("PO-4471"), "EUR"), name).toMatchObject({ amount: "0.00", reference: "PO-4471, nothing received yet" });
+        expect(orderExpected(db, name, EN, "EUR"), name).toMatchObject({ amount: "0.00", reference: "none of the supplier's open orders (PO-4471) is named" });
+      }
+      const short = openDb(":memory:");
+      order(short, "PO-4471", "Bergtex Textil");
+      expect(orderExpected(short, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "0.00", reference: "PO-4471, nothing received yet" });
+      // And it draws on the receipt as the full name does, so the next invoice does not count it again.
+      recordReceipt(db, { po_no: "PO-4471", amount: "1850.00", by: "warehouse" }, now);
+      linkInvoiceToOrder(db, "AP-0001", "Bergtex Textil", withPo("PO-4471"), "1850.00", "EUR", now);
+      expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "0.00" });
+    });
+
+    it("the whole check: an invoice in the short name, over what was received, is held", () => {
+      const db = openDb(":memory:");
+      onFile(db);
+      order(db, "PO-4471", BERGTEX, "1000.00");
+      const text = withPo("PO-4471");
+      const c = invoiceCase(db, { ...parseApFallback(text), vendor: "Bergtex Textil" }, text, ctx);
+      expect(codeRequires(c, codeFindings(c))).toMatchObject({ action: "hold", by: "amount_not_expected" });
+    });
+
+    it("never matches another supplier: two on file that differ in the legal form only keep their own orders", () => {
+      const db = openDb(":memory:");
+      file(db, "ben_bv", "Bergtex Textil B.V.");
+      file(db, "ben_gmbh", BERGTEX);
+      order(db, "PO-4471", BERGTEX, "1850.00");
+      expect(orderExpected(db, "Bergtex Textil B.V.", withPo("PO-4471"), "EUR")).toBeNull();
+      linkInvoiceToOrder(db, "AP-0001", "Bergtex Textil B.V.", withPo("PO-4471"), "1850.00", "EUR", now);
+      expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "1850.00", reference: "PO-4471, received in full" });
+      // Another word is another supplier, form or no form.
+      expect(orderExpected(db, "Bergtex", withPo("PO-4471"), "EUR")).toBeNull();
+      expect(orderExpected(db, "Bergtex Textiles GmbH", withPo("PO-4471"), "EUR")).toBeNull();
+    });
+
+    it("when the name could be either of two suppliers, or carries another legal form, nobody guesses: held, and no receipt is drawn", () => {
+      const either = openDb(":memory:");
+      file(either, "ben_bv", "Bergtex Textil B.V.");
+      order(either, "PO-4471", BERGTEX, "1850.00");
+      const form = openDb(":memory:");
+      order(form, "PO-4471", BERGTEX, "1850.00");
+      for (const [db, name] of [[either, "Bergtex Textil"], [form, "Bergtex Textil Limited"]] as const) {
+        expect(orderExpected(db, name, withPo("PO-4471"), "EUR"), name).toMatchObject({ source: "purchase_order", currency: "EUR", amount: "0.00", reference: expect.stringContaining("may be another supplier") as unknown as string });
+        linkInvoiceToOrder(db, "AP-0001", name, withPo("PO-4471"), "1850.00", "EUR", now);
+        expect(db.prepare("SELECT COUNT(*) AS n FROM purchase_order_invoices").get()).toEqual({ n: 0 });
+        expect(orderExpected(db, BERGTEX, withPo("PO-4471"), "EUR")).toMatchObject({ amount: "1850.00" });
+      }
+    });
+  });
+
   it("refusals: a partial receipt with a larger ask holds, and an open order the invoice does not name holds it", () => {
     const db = openDb(":memory:");
     onFile(db);
