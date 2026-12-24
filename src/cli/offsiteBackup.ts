@@ -20,7 +20,7 @@ import { oneNameOnly } from "../db/fileId.js";
 import { parsePublicKeyFile, parseSecretKeyFile } from "../crypto/pqenc/keys.js";
 import { PqEncError } from "../crypto/pqenc/suites.js";
 import { DEFAULT_LEDGER } from "../db/open.js";
-import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type BackupKind, type Fetch } from "../ops/offsiteBackup.js";
+import { backupSigner, BackupRefused, destinationFrom, parseSignerPub, fetchBackup, makeBackup, openBackup, pushBackup, restoreInto, type Fetch } from "../ops/offsiteBackup.js";
 import { randomBytes } from "node:crypto";
 import { parseArgs, readInput, readSecretFile, Refusal, refuseInsideGit, UsageError, writeNew } from "./sealedFiles.js";
 
@@ -33,7 +33,7 @@ type Env = Record<string, string | undefined>;
 type Print = (l: string) => void;
 
 /** The owner's backup-signing key: a 32-byte seed (hex or base64url) in PURSER_BACKUP_SIGNING_KEY_FILE (mode 0600) or PURSER_BACKUP_SIGNING_KEY. */
-function signer(env: Env) {
+export function signer(env: Env) {
   const file = env.PURSER_BACKUP_SIGNING_KEY_FILE?.trim();
   const raw = (file ? readSecretFile(file, "PURSER_BACKUP_SIGNING_KEY_FILE") : env.PURSER_BACKUP_SIGNING_KEY ?? "").trim();
   if (!raw) throw new UsageError("no backup-signing key: PURSER_BACKUP_SIGNING_KEY_FILE (npm run backup:offsite -- signing-keygen) or PURSER_BACKUP_SIGNING_KEY");
@@ -65,7 +65,7 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
       if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
       const dest = destinationFrom(flags.get("--dest"), env, fetchFn);
       const to = recipient(flags, env);
-      const kind: BackupKind = cmd === "ledger" ? "runner-ledger" : "d1";
+      const kind: "runner-ledger" | "d1" = cmd === "ledger" ? "runner-ledger" : "d1";
       let source: string, plaintext: Uint8Array;
       if (kind === "runner-ledger") {
         const path = flags.get("--db") ?? env.KIT11_DB ?? DEFAULT_LEDGER;
@@ -99,7 +99,7 @@ export async function run(argv: string[], out: Print = (l) => console.log(l), er
       if (positional.length) throw new UsageError(`unexpected ${positional[0]}`);
       const k = flags.get("--kind"), name = flags.get("--name"), key = flags.get("--key"), scratch = flags.get("--scratch");
       if ((k !== "ledger" && k !== "d1") || !name || !key || !scratch) throw new UsageError("restore needs --kind ledger|d1, --name, --key and --scratch");
-      const kind: BackupKind = k === "ledger" ? "runner-ledger" : "d1";
+      const kind: "runner-ledger" | "d1" = k === "ledger" ? "runner-ledger" : "d1";
       const source = kind === "runner-ledger" ? "runner" : flags.get("--database");
       if (!source) throw new UsageError("a d1 restore needs --database <name>");
       const dest = destinationFrom(flags.get("--dest"), env, fetchFn);
