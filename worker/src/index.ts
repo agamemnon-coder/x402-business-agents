@@ -51,7 +51,7 @@ import { mtaStsResponse } from "../../src/lib/mtaSts.js";
 import { accessCerts, inboxDoors, inboxSessionRequest, withInboxSession } from "./inboxSession.js";
 import { fetchWithoutHostLog, instrumentFetch } from "../../src/lib/tlsFailures.js";
 import { withRequestLine } from "./requestLine.js";
-import { addressKey, edgeLimit, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
+import { addressKey, edgeLimit, networkKey, withAddressKey, type RateLimitBinding } from "./edgeLimit.js";
 import { directoryResponse, signedFetch } from "./webBotAuth.js";
 
 // ASVS V9.2.5: every outbound call of this Worker that fails its TLS connection is logged (host and reason only).
@@ -597,8 +597,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // With /inbox's session cookie, the owner paths get the inbox key added here (./inboxSession.ts), never in the page.
   // Its own ten-minute window counts the address key (./edgeLimit.ts), never the network address itself.
   if (isPilotPath(path)) {
-    const ipKey = limit.key ?? await addressKey(req.headers.get("cf-connecting-ip"), env.RELAY_TOKEN, Date.now());
-    return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(withAddressKey(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()), ipKey));
+    const ip = req.headers.get("cf-connecting-ip"), ipKey = limit.key ?? await addressKey(ip, env.RELAY_TOKEN, Date.now());
+    return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(withAddressKey(await inboxSessionRequest(req, env as unknown as Record<string, unknown>, Date.now()), ipKey, await networkKey(ip, env.RELAY_TOKEN, Date.now())));
   }
   // /health's build is this Worker's own, the deployed version, whatever the relay instance still runs (./healthBuild.ts).
   if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });

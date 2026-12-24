@@ -3,7 +3,8 @@
 //
 //   POST /api/pilot-request   the form: JSON from the page's script, or a plain form post without script. Only from
 //                             this site's own pages (Origin), at most RATE_MAX a window per network address and
-//                             PER_EMAIL_DAY a day per e-mail address, DAY_CAP a day in all. Checked by
+//                             PER_EMAIL_DAY a day per e-mail address, ADDRESS_DAY a day per address and NETWORK_DAY per IPv6
+//                             /48; past DAY_CAP a day in all stored without a mail, past DAY_CEILING refused. Checked by
 //                             src/business/pilotRequest.ts (zod, strict: since 10 Dec only the name and the work e-mail
 //                             address); stored with those two, the time and a reference.
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
@@ -45,6 +46,7 @@ import { CompanyDesk, type CompanyOptions } from "./companyDesk.js";
 import { mondayOf } from "../../src/growth/content.js";
 import { GrowthDesk, type GrowthOptions } from "./growthDesk.js";
 import { COMMON_HEADERS, PAGE_HEADERS, isJsonType, rateKey, sameSecret, type Sql } from "./core.js";
+import { NETWORK_HEADER, prefix48 } from "./edgeLimit.js";
 import { PilotSealer, SEALED_TEXT_HEAD, SEALED_TEXT_PREFIX, SealKeyMissing, SealRefused, sealedFileHead, storedUnsealed, textKeyId, type SealPlace } from "./pilotSeal.js";
 import { SupportDesk } from "./supportDesk.js";
 
@@ -115,8 +117,18 @@ export const RATE_WINDOW_MS = 10 * 60 * 1000;
 export const RATE_MAX = 5;
 /** Requests one e-mail address may store in a day. */
 export const PER_EMAIL_DAY = 3;
-/** Requests stored in a day, in all: storage stays bounded whatever comes. */
+/** Requests one network address may store in a day (an office behind one address too), and one IPv6 /48 together. */
+export const ADDRESS_DAY = 10;
+export const NETWORK_DAY = 30;
+/** Of those, how many with a sample invoice. */
+export const ADDRESS_FILES_DAY = 3;
+export const NETWORK_FILES_DAY = 6;
+/**
+ * Requests stored in a day with a mail, a notice and room for a PDF. After it a request is still stored and answered
+ * (24 Dec 2026: a flood turned real visitors away), and the owner reads it at /inbox; past the ceiling nothing is.
+ */
 export const DAY_CAP = 200;
+export const DAY_CEILING = 1_000;
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
 /** Test notices the owner may send in the rate window (each reaches every channel). */
@@ -312,7 +324,8 @@ export class PilotDesk {
     this.sql.exec("DELETE FROM pilot_terms WHERE ref NOT IN (SELECT ref FROM pilot_requests)");
     this.sql.exec("DELETE FROM pilot_files WHERE ref NOT IN (SELECT ref FROM pilot_requests) OR at < ?", t - PILOT_INVOICE_KEEP_DAYS * DAY_MS);
     this.sql.exec("DELETE FROM pilot_idem WHERE at <= ?", t - IDEM_WINDOW_MS);
-    this.sql.exec("DELETE FROM hits WHERE at <= ?", t - RATE_WINDOW_MS);
+    // What an address stored today is counted for a day; every other count for the window.
+    this.sql.exec("DELETE FROM hits WHERE at <= ? OR (at <= ? AND ip NOT LIKE 'day-%')", t - DAY_MS, t - RATE_WINDOW_MS);
     this.sql.exec("DELETE FROM pilot_pow_used WHERE at <= ?", t - POW_TTL_MS);
     this.sql.exec("DELETE FROM pilot_funnel WHERE day < ?", new Date(t - PILOT_FUNNEL_DAYS * DAY_MS).toISOString().slice(0, 10));
     // The Growth desk's own deletions: a fault there never stops a pilot request.
@@ -536,6 +549,18 @@ export class PilotDesk {
     return (this.sql.exec("SELECT COUNT(*) AS n FROM hits WHERE ip = ?", key).toArray()[0] as { n: number }).n;
   }
 
+  /**
+   * This sender's own share of the day: its address, and its IPv6 /48 (the Worker's key for it, or read from the address
+   * where the desk is asked directly). Null while there is room; else what is full.
+   */
+  private shares(req: Request, file: boolean): { full: "requests" | "files" | null; take: () => void } {
+    const network = req.headers.get(NETWORK_HEADER) ?? prefix48(req.headers.get("cf-connecting-ip") ?? "");
+    const who: [string, number, number][] = [[this.addr(req), ADDRESS_DAY, ADDRESS_FILES_DAY], ...(network ? [[network, NETWORK_DAY, NETWORK_FILES_DAY] as [string, number, number]] : [])];
+    const full = who.some(([k, max]) => this.count(`day-sent:${k}`) >= max) ? "requests" : file && who.some(([k, , max]) => this.count(`day-file:${k}`) >= max) ? "files" : null;
+    const at = this.now().getTime();
+    return { full, take: () => { for (const [k] of who) for (const kind of file ? ["sent", "file"] : ["sent"]) this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", `day-${kind}:${k}`, at); } };
+  }
+
   private async submit(req: Request, url: URL): Promise<Response> {
     const type = req.headers.get("content-type");
     const form = /^application\/x-www-form-urlencoded\s*(?:;|$)/i.test((type ?? "").trim());
@@ -585,7 +610,12 @@ export class PilotDesk {
     }
     const v: PilotRequest = checked.value;
     const today = (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n;
-    if (today >= DAY_CAP) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
+    if (today >= DAY_CEILING) return refuse(503, "the day's pilot requests are full; please e-mail us instead");
+    // Past the day's number: stored, with no mail, no notice and no PDF.
+    const quiet = today >= DAY_CAP;
+    const SENT = "this network has sent its requests for today; please e-mail us instead", NO_FILE = "the day's sample invoices are full; please send the request without the PDF, or try tomorrow";
+    const early = this.shares(req, !!v.invoice).full;
+    if (early) return refuse(429, early === "files" ? NO_FILE : SENT);
     const mine = (await this.refsOf(v.email, at - DAY_MS)).length;
     if (mine >= PER_EMAIL_DAY) return refuse(429, "this e-mail address has sent its requests for today; we will answer those");
     // The bot check (./pilotPow.ts): a solved, signed, fresh challenge, used once; before anything is stored.
@@ -594,9 +624,11 @@ export class PilotDesk {
       if (!v.ok || this.sql.exec("SELECT 1 FROM pilot_pow_used WHERE rand = ?", v.rand).toArray().length) return refuse(403, POW_REFUSED, { code: "botcheck" });
       this.sql.exec("INSERT INTO pilot_pow_used (rand, at) VALUES (?, ?)", v.rand, at);
     }
-    if (v.invoice && (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP) {
-      return refuse(429, "the day's sample invoices are full; please send the request without the PDF, or try tomorrow");
-    }
+    if (v.invoice && (quiet || (this.sql.exec("SELECT COUNT(*) AS n FROM pilot_files WHERE at > ?", at - DAY_MS).toArray()[0] as { n: number }).n >= INVOICE_DAY_CAP)) return refuse(429, NO_FILE);
+    // Asked again and taken in one step, after the last wait: two sent at the same moment cannot share a place.
+    const share = this.shares(req, !!v.invoice);
+    if (share.full) return refuse(429, share.full === "files" ? NO_FILE : SENT);
+    share.take();
     // Signed in with a provider (./pilotSignin.ts): its name, when its ticket is good and names the e-mail sent.
     if (this.o.signin && typeof body.signin === "string" && body.signin) {
       const via = await this.o.signin(body.signin, v.email, at).catch(() => null);
@@ -611,7 +643,8 @@ export class PilotDesk {
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
     // The owner's notice and the visitor's confirmation, side by side.
-    await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
+    if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
+    else await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
   }
 

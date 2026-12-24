@@ -90,6 +90,17 @@ export async function addressKey(ip: string | null, secret: string, nowMs: numbe
   return hex(await crypto.subtle.sign("HMAC", await dayKey(secret, day), enc.encode(rateKey(ip ?? "unknown")))).slice(0, 32);
 }
 
+/** An IPv6 address's /48 (one network's 65,536 /64s), as "2001:db8:7::/48"; null for anything else. */
+export function prefix48(ip: string): string | null {
+  const m = /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):[0-9a-f]{1,4}::\/64$/.exec(rateKey(ip));
+  return m ? `${m[1]}::/48` : null;
+}
+/** The same key for an IPv6 address's /48, or null for one that has none; it is not the key of any address. */
+export async function networkKey(ip: string | null, secret: string, nowMs: number): Promise<string | null> {
+  const net = prefix48(ip ?? "");
+  return net ? hex(await crypto.subtle.sign("HMAC", await dayKey(secret, new Date(nowMs).toISOString().slice(0, 10)), enc.encode(net))).slice(0, 32) : null;
+}
+
 /** The isolate's token buckets: bucket and address key to the tokens left and when they were counted. */
 const buckets = new Map<string, { tokens: number; at: number }>();
 
@@ -149,9 +160,14 @@ export async function edgeLimit(req: Request, deps: EdgeLimitDeps): Promise<{ re
   return { refused: tooManyResponse(bucket), key, bucket };
 }
 
-/** The request as the pilot instance gets it: the address key in place of the network address (never the address itself). */
-export function withAddressKey(req: Request, key: string): Request {
+/** Names the /48's key to the pilot instance. Only this Worker sets it: what a visitor sends under it is dropped. */
+export const NETWORK_HEADER = "x-purser-network";
+
+/** The request as the pilot instance gets it: the address key in place of the network address (never the address itself), and its /48's. */
+export function withAddressKey(req: Request, key: string, network: string | null): Request {
   const headers = new Headers(req.headers);
   headers.set("cf-connecting-ip", key);
+  if (network) headers.set(NETWORK_HEADER, network);
+  else headers.delete(NETWORK_HEADER);
   return new Request(req, { headers });
 }
