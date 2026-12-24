@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { GOV_WORDS } from "../cloud/src/consoleGov.js";
 import { WAIT_WORDS } from "../cloud/src/consoleWait.js";
+import { AI_TOLD } from "../cloud/src/aiTold.js";
+import { PROOF_WORDS } from "../cloud/src/consoleProof.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { runPage, type PageAnswer } from "./support/pageScript.js";
 
@@ -179,4 +181,41 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
   });
 
   it("has every word in both languages", () => { expect(Object.keys(WAIT_WORDS.nl).sort()).toEqual(Object.keys(WAIT_WORDS.en).sort()); });
+});
+
+describe("proof of a period and who may do what, on the page", () => {
+  it("offers 12 months, 4 quarters and 2 years, over a new year too, with last month chosen", () => {
+    const p = open<{ periods(d: Date): Record<string, string[]>; name(p: string): string }>("({periods:pfPeriods,name:pfName})", "nl");
+    const x = p.periods(new Date("2027-01-15T10:00:00Z"));
+    expect([x.months!.length, x.months![0], x.months![1], x.months!.at(-1)]).toEqual([12, "2027-01", "2026-12", "2026-02"]);
+    expect([x.quarters, x.years]).toEqual([["2027-Q1", "2026-Q4", "2026-Q3", "2026-Q2"], ["2027", "2026"]]);
+    expect(p.name("2026-Q4")).toBe("Kwartaal 4, 2026");
+    expect(Object.keys(PROOF_WORDS.nl).sort()).toEqual(Object.keys(PROOF_WORDS.en).sort());
+  });
+
+  it("makes the file part by part and gives the download; a log that does not add up gets no file and says so", async () => {
+    let n = 0;
+    const mk = (broken: boolean) => open<(o: boolean) => FakeElement[]>("pfCards", "en", (_m, path) => broken ? { status: 409, json: { error: "row 2", code: "chain_broken" } } : path.endsWith("/next") ? { status: 200, json: ++n < 2 ? { status: "building", done: 1, of: 2 } : { status: "ready", url: "https://app.example/v1/export/download/xp_1/zip?x", files: 12, bytes: 40_000, signed: false } } : { status: 201, json: { id: "xp_1", done: 0, of: 2 } });
+    const [file] = mk(false)(true);
+    await (all(file!, "button")[0] as unknown as { onclick(): Promise<void> }).onclick();
+    expect(file!.textContent).toContain("Your file is ready: 12 files, 40 kB.");
+    expect(file!.textContent).toContain(PROOF_WORDS.en.unsigned);
+    expect(all(file!, "a").map((a) => a.href)).toEqual(["https://app.example/v1/export/download/xp_1/zip?x"]);
+    const [no] = mk(true)(true);
+    await (all(no!, "button")[0] as unknown as { onclick(): Promise<void> }).onclick();
+    expect(no!.textContent).toContain(PROOF_WORDS.en.broken);
+    expect(all(no!, "a")).toEqual([]);
+    expect(mk(false)(false)).toEqual([]);
+  });
+
+  it("the card about the AI shows until it is read; a person's rights read as sentences, with the limit in force", () => {
+    const p = open<{ card(m: unknown): FakeElement | null; say(m: string[], from: string | null): string; one(r: unknown): FakeElement | null }>("({card:aiCard,say:mySay,one:myOne})");
+    expect(all(p.card({ ...OWNER, ai_told_due: AI_TOLD.version })!, "li").map((l) => l.textContent)).toEqual([...AI_TOLD.en]);
+    expect(p.card({ ...OWNER, ai_told_due: null })).toBeNull();
+    expect(p.say(["approve", "read"], "5000.00")).toBe("Approves payments with their own passkey, together with a second person from €5,000. Sees everything.");
+    expect(p.say(["nothing"], null)).toBe("May do nothing: no longer has access.");
+    expect(p.one({ may: { one_approver: "Bea", no_approver: false } })!.textContent).toContain("Only Bea can approve a payment.");
+    expect(all(p.one({ may: { one_approver: null, no_approver: true } })!, "a").map((x) => x.href)).toEqual(["#/settings?at=passkeys"]);
+    expect(p.one({ may: { one_approver: null, no_approver: false } })).toBeNull();
+  });
 });

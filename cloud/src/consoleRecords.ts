@@ -71,7 +71,7 @@ function recDigest(d){
   const paid=d.paid.map((p)=>recRow(p.payee,[p.invoice,p.how==='code'?t('cs.rec.mo.by_code'):p.signed_by?t('cs.rec.mo.signed',{who:p.signed_by}):''].filter(Boolean).join(' · '),mon(p.currency,p.amount)));
   const held=d.held.map((h)=>recRow(h.payee,[h.invoice,h.why].filter(Boolean).join(' · '),mon(h.currency,h.amount)));
   const chg=(x)=>recRow(x.subject?x.what+': '+x.subject:x.what,[x.value?t('cs.rec.mo.to',{v:x.value}):null,x.by===null?t('cs.rec.mo.by_none'):x.by?t('cs.rec.mo.by',{who:x.by}):null].filter(Boolean).join(' · '),recDay(x.at));
-  const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
+  const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route==='POST /v1/records/proof'?pfw('h'):r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
   return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
@@ -88,7 +88,7 @@ REC_PAGES.monthly=async function(body){
     sw.onclick=async()=>{sw.disabled=true;out.replaceChildren();try{if(!(S.up&&S.up.exp>Date.now()))await stepUp();await api('/v1/records/digest-mail',{method:'POST',body:{on:!r.mail_on}});await REC_PAGES.monthly(body)}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{sw.disabled=false}}}
   const kept=r.items.map((x)=>{const f=el('details','rec-month',[el('summary','',[el('b','',recMonth(x.month)),el('span','rec-sub',t('cs.rec.mo.made',{at:recDay(x.made_at),sha:String(x.sha256).slice(0,12)+'…'}))])]);
     let done=false;f.addEventListener('toggle',async()=>{if(!f.open||done)return;done=true;try{const d=await api('/v1/records/digests/'+x.month);f.append(...recDigest(d.digest))}catch(e){if(!(e instanceof Expired))f.append(note(e.message,'bad'))}});return f});
-  body.replaceChildren(el('section','rec-sec rec-sum',[el('p','rec-state',t(!r.mail_ready?'cs.rec.mo.no_mail':r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),sw?el('div','row2',[sw]):null,out,r.mail_ready?el('p','fine',t('cs.rec.mo.fine')):null]),
+  body.replaceChildren(...pfCards(owner),el('section','rec-sec rec-sum',[el('p','rec-state',t(!r.mail_ready?'cs.rec.mo.no_mail':r.mail_on?'cs.rec.mo.on':'cs.rec.mo.off')),sw?el('div','row2',[sw]):null,out,r.mail_ready?el('p','fine',t('cs.rec.mo.fine')):null]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month)]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };

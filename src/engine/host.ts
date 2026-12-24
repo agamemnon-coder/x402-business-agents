@@ -45,6 +45,7 @@ import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from ".
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
+import { proofOutline, proofRows, type OutlineAnswer, type ProofPeriod, type RowsAnswer } from "../audit/proofPeriod.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type EvidenceAnswer } from "../evidence/disputePack.js";
 import type { DB } from "../db/open.js";
@@ -3803,6 +3804,10 @@ export class EngineHost {
   dossier(id: string): PaymentDossier | null {
     return paymentDossier(this.deps.db, id, this.now());
   }
+
+  /** What "Proof of a period" is made from (src/audit/proofPeriod.ts): the period's outline, then its log page by page. Reads only. */
+  proofOutline(period: ProofPeriod): OutlineAnswer { return proofOutline(this.deps.db, period); }
+  proofRows(a: { from: { seq: number; head: string }; to: number; limit: number }): RowsAnswer { return proofRows(this.deps.db, a.from, a.to, a.limit); }
 
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with this

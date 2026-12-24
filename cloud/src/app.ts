@@ -68,6 +68,7 @@ import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
 import { AI_TOLD, recordTold, toldOf } from "./aiTold.js";
 import { otherDeciders } from "./deciders.js";
+import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js";
 import { rolesFor, whoMay } from "./whoMay.js";
 import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
@@ -678,6 +679,9 @@ const deploymentOf = async (c: Ctx): Promise<Deployment> => {
 const personOptions = async (c: Ctx) => ({ nl: c.url.searchParams.get("lang") === "nl", deployment: await deploymentOf(c) });
 
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
+const proofAnswer = async (run: () => Promise<Response>): Promise<Response> => {
+  try { return await run(); } catch (e) { if (e instanceof ProofRefused) return json(e.status, { error: e.message, code: e.code }); throw e; }
+};
 function ownerPersonOnly(c: Ctx, what: string): void {
   if (!(c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via)) throw new AuthError(403, `only a signed-in owner ${what}`);
 }
@@ -2116,6 +2120,16 @@ export const ROUTES: Route[] = [
     }
   } },
   { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on and theirs to switch off, or off; place: where it keeps the data, as far as the register records it), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl", await deploymentOf(c), c.now)) },
+  { method: "POST", path: "/v1/records/proof", summary: "Start one file with all proof of a period (a signed-in owner, with a fresh passkey assertion): { period: 2026-11, 2026-Q4 or 2026, lang? }. Answers { id, period, done, of }; POST /v1/records/proof/{id}/next then makes it part by part. 409 chain_broken, with the row, when the audit log does not verify: then no file is made. Purser says what its records say; it is no audit opinion.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes the proof of a period");
+    const b = await body(c, ProofBody, 1_000);
+    c.audit.detail = { ...(c.audit.detail ?? {}), period: b.period };
+    return proofAnswer(async () => json(201, await startProof(c.env.sql, c.env.blobs, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, period: b.period, lang: b.lang ?? "en", now: c.now })));
+  } },
+  { method: "POST", path: "/v1/records/proof/{id}/next", summary: "Make the next part of a proof of a period, for the owner who started it (nobody else: 404): { status: building, done, of } until { status: ready, url, files, bytes, signed }; the url is good once, for 15 minutes. Every owner is told.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "takes the proof of a period");
+    return proofAnswer(async () => json(200, await nextPart(c.env, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, id: c.params[0]!, now: c.now })));
+  } },
   { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
     const tenantId = c.caller!.tenantId;
     return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });
@@ -2294,7 +2308,8 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/export/download/{id}/{part}", summary: "One part (or the manifest) of a staged export, by its signed link (no key): the signature in the x-purser-export-link header, or in the query; each link is good once, for 15 minutes. The manifest carries a signed link per part.", need: "public", run: async (c) => {
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
-    return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
+    if (r.zip) return new Response(r.body as ReadableStream<Uint8Array>, { status: 200, headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${r.zip}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body as Uint8Array), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
   { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7). The approval keys in its engine go right after: approval_keys says removed, or pending while they wait for the engine or a legal hold.", need: "admin", run: async (c) => {
     const id = c.caller!.tenantId, out = await closeTenant(c.env.sql, id, c.now, Boolean(c.env.engine));

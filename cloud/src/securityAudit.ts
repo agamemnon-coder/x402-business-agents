@@ -74,7 +74,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/users/{id}/deactivate": "access.change",
   "POST /v1/users/{id}/reactivate": "access.change",
   "POST /v1/users/{id}/role": "access.change",
-  "GET /v1/access-review.csv": "data.export",
+  "GET /v1/access-review.csv": "data.export", "POST /v1/records/proof": "data.export",
   // 21 Dec 2026 (GDPR Arts. 15, 20): a person downloading their own data.
   "GET /v1/me/data": "data.export",
   "GET /v1/users/{id}/data": "data.export",

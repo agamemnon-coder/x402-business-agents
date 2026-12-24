@@ -84,6 +84,8 @@ function bValue(path: string, param: string): string | null {
       ["/v1/engine/supplier-contacts/", "K-bravo-0001"],
       // A data breach in B's own record (24 Dec 2026): an id of its form (another company's real one: test/cloud-incidents.test.ts).
       ["/v1/incidents/", "inc_bravo0001"],
+      // Governance, 24 Dec 2026: B's own setting that waits a day, and B's file with all proof of a month, in the making.
+      ["/v1/waiting/", b.waiting!], ["/v1/records/proof/", b.proof!],
       ["/v1/engine/callbacks/", "CB-bravo-0001"], ["/v1/invoices/", b.invoice!], ["/v1/books/invoices/", b.invoice!], ["/v1/keys/", b.key!],
       ["/v1/users/", B.owner], ["/v1/mail/", b.mail!], ["/v1/export/staged/", b.staged!], ["/v1/export/download/", b.staged!], ["/v1/sessions/", b.session!], ["/v1/changes/", b.change!],
       ["/v1/alerts/targets/", b.target!], ["/v1/alerts/pending/", `alert.${b.target!}`], ["/v1/transactions/", b.invoice!],
@@ -152,6 +154,11 @@ beforeAll(async () => {
   if (target.status >= 300) throw new Error(`B's alert target: ${JSON.stringify(target.json)}`);
   const change = await c.req("POST", "/v1/keys", { key: B.key, body: { name: "bravo proposed", scopes: ["read"] } });
   if (change.status !== 202) throw new Error(`B's pending change: ${change.status} ${JSON.stringify(change.json)}`);
+  await addPerson(c, "bravo", B.session, "owner", "Bravo second"); // with one owner alone nothing waits
+  const waits = await c.req("POST", "/v1/security/settings", { key: B.session, headers: bUp, body: { step_up: false } });
+  if (waits.status !== 202) throw new Error(`B's waiting change: ${waits.status} ${JSON.stringify(waits.json)}`);
+  const proof = await c.req("POST", "/v1/records/proof", { key: B.session, headers: bUp, body: { period: NOW.toISOString().slice(0, 7) } });
+  if (proof.status !== 201) throw new Error(`B's proof of a period: ${proof.status} ${JSON.stringify(proof.json)}`);
   const sessions = (await c.req("GET", "/v1/sessions", { key: B.session })).json as { items?: { id: string }[]; sessions?: { id: string }[] };
   const doc = await c.env.sql.first<{ sha256: string }>("SELECT sha256 FROM documents WHERE tenant_id = ?", [B.id]);
   const admins = await twoRecoveryAdmins(c);
@@ -161,7 +168,7 @@ beforeAll(async () => {
     invoice: "AP-BRAVO-1", key: bKey, mail: "m_bravo", engineInvoice, engineClone, payee, proposal: (filed.json.proposal as { id: string }).id,
     staged: String((staged.json as { id?: string; export?: { id: string } }).id ?? (staged.json as { export?: { id: string } }).export?.id),
     target: String((target.json as { id?: string; target?: { id: string } }).id ?? (target.json as { target?: { id: string } }).target?.id),
-    change: (change.json.change as { id: string }).id,
+    change: (change.json.change as { id: string }).id, waiting: (waits.json.waiting as { id: string }).id, proof: proof.json.id as string,
     session: String((sessions.items ?? sessions.sessions ?? [])[0]?.id),
     sha256: doc!.sha256, credential: B.ownerPasskey.credential_id,
     recovery: asked.json.request_id as string,

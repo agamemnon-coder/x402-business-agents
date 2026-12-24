@@ -40,6 +40,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "incident.clock_moved": "The hours to report a data breach in your company's record end at another time now",
   "agent.model_changed": "An agent now runs another model",
   "access_review.due": "The access review is due",
+  "records.proof_made": "One file with all proof of a period was made: payments, names and bank details",
   "digest.monthly": "Your monthly report",
   "digest.mail_off": "The monthly report's e-mail was switched off",
   "digest.mail_on": "The monthly report's e-mail was switched on",

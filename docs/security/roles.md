@@ -128,6 +128,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
 | Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
 | Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
+| Take one file with all proof of a period (24 Dec); the route itself then admits only a signed-in owner with a fresh passkey | `POST /v1/records/proof` | yes | yes | no | no | no | no | none (session only) |
+| Make its next part; the route itself then admits only the owner who started it | `POST /v1/records/proof/{id}/next` | yes | yes | no | no | no | no | admin |
 | Close the company | `POST /v1/close` | yes | yes | no | no | no | no | admin |
 | Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
 | See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |

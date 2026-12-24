@@ -412,6 +412,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
+    proofOutline: async (period) => host.proofOutline(period),
+    proofRows: async (a) => host.proofRows(a),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),
     shadow: async (csv, o) => host.shadow(csv, o),

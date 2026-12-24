@@ -14,6 +14,7 @@ import { pdfOf } from "../fakes/pdf.js";
 import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
+import { AI_TOLD } from "../../cloud/src/aiTold.js";
 
 const shots = process.argv[2] ?? "";
 const AXE = process.argv[3] ? readFileSync(process.argv[3], "utf8") : "";
@@ -35,6 +36,11 @@ ok((await c.req("POST", "/v1/engine/sync", { key: t.session })).status === 200, 
 await addPerson(c, "northwind-gov", t.session, "viewer", "Vera de Vries");
 const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
 await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
+// A second owner makes two settings less strict: they wait a day, or for this owner's passkey.
+const bea = await addPerson(c, "northwind-gov", t.session, "owner", "Bea Visser");
+const lw = await c.req("POST", "/v1/security/settings", { key: bea.session, headers: await stepUpHeaders(c, bea.session, bea.passkey), body: { step_up: false } });
+ok(lw.status === 202 && !!lw.json.waiting, `the second owner's change waits (${JSON.stringify(lw.json).slice(0, 200)})`);
+await c.req("POST", "/v1/me/ai-told", { key: bea.session, body: { version: AI_TOLD.version } });
 await c.req("POST", "/v1/keys", { key: t.session, headers: h, body: { name: "Accounting export", scopes: ["read"] } });
 await c.req("POST", "/v1/claude/connectors", { key: t.session, headers: h, body: { name: "Claude (finance team)", propose: false } });
 const fp = (await c.req("GET", "/v1/access-review", { key: t.session, headers: h })).json.fingerprint as string;
@@ -125,6 +131,21 @@ PAGES.push(
     await b.scrollIntoViewIfNeeded();
     return [[/^purser-person-.+\.json$/.test(d?.suggestedFilename() ?? ""), `an owner downloads a person's data (${d?.suggestedFilename() ?? "nothing"})`]];
   } });
+PAGES.push(
+  { name: "waiting", hash: "#/settings?at=waiting", wait: "#waiting .wt-i", check: async (p) => [[/goes off/.test((await p.locator("#waiting").textContent()) ?? "") && /Bea Visser asked for this/.test((await p.locator("#waiting").textContent()) ?? ""), "what waits, and who asked"],
+    [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === "Start it now|Stop it", "the second person starts it or stops it"]] },
+  { name: "proof", hash: "#/records/monthly", wait: "#rec-proof", check: async (p) => {
+    await p.locator(".pf select").first().selectOption(new Date().toISOString().slice(0, 7));
+    await p.click("#rec-proof"); await p.waitForSelector(".pf-ready a", { timeout: 60_000 }).catch(() => null);
+    const said = (await p.locator(".pf-ready").textContent().catch(() => "")) ?? "";
+    await p.fill(".pf input", "Year-end audit"); await p.click("#rec-auditor"); await p.waitForSelector(".pf-ready code", { timeout: 15_000 }).catch(() => null);
+    return [[/Your file is ready: \d+ files/.test(said), `the file is made on the page (${said.slice(0, 60)})`], [/\/v1\/headless\/audit\//.test((await p.locator(".pf-ready code").textContent().catch(() => "")) ?? ""), "the auditor's link is shown once"]];
+  } },
+  { name: "role", hash: "#/settings?at=people", wait: 'select[aria-label="Role: Clara Jansen"]', check: async (p) => {
+    await p.selectOption('select[aria-label="Role: Clara Jansen"]', "viewer"); await p.waitForSelector(".may-to", { timeout: 15_000 }).catch(() => null);
+    await p.locator(".may-to").scrollIntoViewIfNeeded().catch(() => null);
+    return [[/Changes nothing\./.test((await p.locator(".may-to").textContent().catch(() => "")) ?? ""), "what the new role may do is said before it is changed"]];
+  } });
 /** An owner fills in a name; the answer names the invoice. */
 async function search(p: Page): Promise<boolean> {
   await p.fill(".gv-ps input", "bergtex"); await p.click(".gv-ps button");
@@ -170,7 +191,7 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "waiting" ? page.locator("#waiting") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });
