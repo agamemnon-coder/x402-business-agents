@@ -28,6 +28,11 @@ const NOTICE_NEXT: Record<string, string> = {
 
 /** What happened, in the words of the e-mail's subject (a kind not listed reads "A security setting changed"). */
 export const NOTICE_WORDS: Record<string, string> = {
+  "source.connected": "A folder or mailbox was connected for bills",
+  "source.folder": "The folder Purser takes bills from was chosen",
+  "source.disconnected": "A folder or mailbox was disconnected",
+  "source.sign_in": "Purser needs you to sign in again to keep taking in bills",
+  "source.stopped": "Purser can no longer read the folder your bills come from",
   "agent.model_changed": "An agent now runs another model",
   "access_review.due": "The access review is due",
   "digest.monthly": "Your monthly report",

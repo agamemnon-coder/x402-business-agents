@@ -132,6 +132,8 @@ import { pqRoutes } from "./pqStatus.js";
 import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
+import type { SourcesEnv } from "./sources/providers.js";
+import { SOURCES_BODIES, sourcesRoutes } from "./sources/routes.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
 import { AgreementBody, agreementOf, isGateRefusal, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen } from "./pilotAgreement.js";
@@ -281,6 +283,8 @@ export interface CloudEnv {
    * account and its Moneybird administration. Absent (the default): the /v1/connect routes answer 404.
    */
   connect?: ConnectEnv;
+  /** Bills from a folder or mailbox (cloud/src/sources/, docs/integrations/bills-from-folders.md). Absent (the default): nothing can be connected. */
+  sources?: SourcesEnv;
   /**
    * The live Airwallex tab (cloud/src/awxLive.ts): the site Worker's read-only gateway to the Airwallex sandbox, through
    * a service binding (AWX_READ). Purser Cloud holds no Airwallex key. Absent: each view says the sandbox is unavailable.
@@ -458,7 +462,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...SOURCES_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -2306,6 +2310,9 @@ export const ROUTES: Route[] = [
   ...headlessRoutes<Ctx>({ json, body, raw: (c, types, max) => textBody(c, types, max), stopped: (c, tenantId) => companyStop(c, tenantId),
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
     displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO" }),
+
+  // Bills from a folder or mailbox (cloud/src/sources/): connect, choose the one folder, disconnect.
+  ...sourcesRoutes<Ctx>({ json, body }),
 
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),

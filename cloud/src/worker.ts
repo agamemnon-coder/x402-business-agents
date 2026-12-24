@@ -49,6 +49,8 @@ import { logEvent } from "./log.js";
 import { GUARD_CRON, guardCron } from "./guard.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
+import { lookIntoSources } from "./sources/look.js";
+import { sourcesOf } from "./sources/providers.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
 import { forRequest } from "./hostOrigin.js";
 import type { AwxReadBinding } from "./awxLive.js";
@@ -183,6 +185,19 @@ export interface Bindings {
    */
   PURSER_OAUTH_CONNECT?: string;
   OAUTH_TOKEN_KEY?: string;
+  /**
+   * Bills from a folder or mailbox (./sources/, docs/integrations/owner-setup.md), off by default: a var with the
+   * providers switched on, by name, and per provider Purser's own app: its id and secret, Worker secrets.
+   */
+  PURSER_BILL_SOURCES?: string;
+  SOURCES_GOOGLE_CLIENT_ID?: string;
+  SOURCES_GOOGLE_CLIENT_SECRET?: string;
+  SOURCES_MICROSOFT_CLIENT_ID?: string;
+  SOURCES_MICROSOFT_CLIENT_SECRET?: string;
+  /** "organizations" unless set: one company's tenant id while Purser's Microsoft app is that company's only. */
+  SOURCES_MICROSOFT_TENANT?: string;
+  SOURCES_DROPBOX_CLIENT_ID?: string;
+  SOURCES_DROPBOX_CLIENT_SECRET?: string;
   /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
   OAUTH_TOKEN_KEY_PREVIOUS?: string;
   /**
@@ -360,9 +375,10 @@ function envOf(b: Bindings): CloudEnv {
   // (./sealedFiles.ts) at rest: the tokens' key, its hybrid wrap, and which KMS a company's own key may be in.
   useSealingKeys(b, sql);
   const connect = connectOf(b);
+  const sources = sourcesOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
+  return { ...(walletPass ? { walletPass } : {}), ...(sources ? { sources } : {}), sql, blobs: cloudBlobs(b, sql), sessionSecret: b.SESSION_SECRET, ...(b.SESSION_SECRET_PREVIOUS && b.SESSION_SECRET_PREVIOUS.length >= 32 ? { sessionSecretPrevious: b.SESSION_SECRET_PREVIOUS } : {}), adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}), ...(b.EDGE_LIMIT ? { edgeLimit: b.EDGE_LIMIT } : {}), ...(b.DEPLOYMENT === "production" ? { noSamples: true, adminPasskeys: "required" as const } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init), ...(b.MAIL_ROUTE_TOKEN && b.MAIL_ZONE_ID && b.MAIL_DOMAIN ? { mailRoute: { token: b.MAIL_ROUTE_TOKEN, zoneId: b.MAIL_ZONE_ID, domain: b.MAIL_DOMAIN, worker: "purser-cloud" } } : {}), ...(b.OPERATOR_NTFY_URL ? { operatorNtfy: { url: b.OPERATOR_NTFY_URL, ...(b.OPERATOR_NTFY_TOKEN ? { token: b.OPERATOR_NTFY_TOKEN } : {}) } } : {}),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The fonts (the console's and the full demo's Inter and Mona Sans) come from the site Worker (the same files it
@@ -476,6 +492,13 @@ export default {
         if (r.companies) logEvent("info", "pilot_drip", r);
       } catch (e) { logEvent("error", "pilot_drip_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // New bills in the folders and mailboxes companies connected (./sources/look.ts), on every cron.
+    const sources = async () => {
+      try {
+        const r = await lookIntoSources(env, new Date());
+        if (r.looked || r.failed) logEvent(r.failed ? "warn" : "info", "bill_sources", r);
+      } catch (e) { logEvent("error", "bill_sources_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // The end of a pilot (./pilotEnd.ts): its owners told five days before and at the end, the ones not extended closed
     // two weeks later, and the receipts of those whose data is gone.
     const pilotEnds = async () => {
@@ -487,8 +510,8 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
-    if (!frozen) await drip();
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) { await drip(); await sources(); } return; }
+    if (!frozen) { await drip(); await sources(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();

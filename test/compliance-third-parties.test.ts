@@ -47,6 +47,7 @@ const NOT_CALLED: Record<string, string> = {
   "developer.xero.com": "a link to Xero's documentation",
   "developer.moneybird.com": "a link to Moneybird's documentation",
   "developers.cloudflare.com": "links to Cloudflare's documentation and pricing",
+  "docs.dropboxapi.com": "links to Dropbox's documentation, in comments",
   "learn.microsoft.com": "links to Microsoft's documentation",
   // 18 Dec 2026: the connect page links each vendor's own steps for people to read; the code never calls them.
   "docs.github.com": "links to GitHub's documentation (the Copilot MCP steps on /connect-ai)",
