@@ -426,7 +426,8 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
 
 **What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
 key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
-that company, on either route. A person can still read, stop and reject.
+that company, on either route; no bank file is handed out, and the company's pages and archive in Purser Cloud take nothing new
+from this engine. A person can still read, stop and reject.
 
 **Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
 were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).

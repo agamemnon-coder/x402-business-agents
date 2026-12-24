@@ -43,23 +43,23 @@ function asAirwallex(fake: FakeAirwallex, state: { down: boolean; asked: string[
 }
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string }
-interface World { c: TestCloud; t: TestTenant; db: () => DB; awx: FakeAirwallex; awxState: { down: boolean; asked: string[] }; d1: { silent: boolean }; phone: FakeAuthenticator; restore(copy: Buffer): void }
+interface World { c: TestCloud; t: TestTenant; db: () => DB; awx: FakeAirwallex; awxState: { down: boolean; asked: string[] }; d1: { silent: boolean; writesFail: boolean }; phone: FakeAuthenticator; restore(copy: Buffer): void }
 let open: TestCloud | null = null, counter = 0;
 afterEach(() => { open?.close(); open = null; });
 
+/** The documents outlive a restore here, and come along with another company's copy, as the ledger's copy names them. */
+const kept = new Map<string, Buffer>();
 /** A company with its engine on both banks, its own bank account set and its approval key made. */
 async function world(): Promise<World> {
   const c = testCloud({ tryIt: {} });
   open = c;
-  const awx = new FakeAirwallex(), awxState = { down: false, asked: [] as string[] }, d1 = { silent: false };
-  // The register's D1, which can go silent; everything else of the cloud keeps its database.
+  const awx = new FakeAirwallex(), awxState = { down: false, asked: [] as string[] }, d1 = { silent: false, writesFail: false };
+  // The register's D1, which can go silent, or answer reads and refuse writes; everything else of the cloud keeps its database.
   const real = c.env.sql;
-  const say = <T>(q: string, f: () => Promise<T>): Promise<T> => (d1.silent && /filed_payouts/.test(q) ? Promise.reject(new Error("D1 timed out")) : f());
+  const say = <T>(q: string, f: () => Promise<T>): Promise<T> => ((d1.silent && /filed_payouts/.test(q)) || (d1.writesFail && /INSERT INTO filed_payouts/.test(q)) ? Promise.reject(new Error("D1 timed out")) : f());
   const sql: Sql = { ...real, run: (q, p) => say(q, () => real.run(q, p)), first: (q, p) => say(q, () => real.first(q, p)), all: (q, p) => say(q, () => real.all(q, p)), exec: (q) => say(q, () => real.exec(q)), batch: (s) => say(s.map((x) => x.sql).join(), () => real.batch(s)) };
   const ledgers = new Map<string, DB>();
   let copy: DB | null = null;
-  // The documents outlive a restore here, as the ledger's copy names them.
-  const kept = new Map<string, Buffer>();
   const docs: DocStore = { put: (sha, b) => { kept.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => kept.get(p)! };
   const engines = () => nodeEngines({ sql, blobs: c.env.blobs, rpId: RP, origin: ORIGIN, now: () => c.clock.now, companyDefaults: TEST_CLOUD_DEFAULTS,
     awxStandIn: { rail: asAirwallex(awx, awxState), payees: Object.assign(new FakePayeeNames(), { confirmAll: true }) },
@@ -408,18 +408,96 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect(files(w)).toBe(0);
   }, 60_000);
 
-  it("D1 silent while the engine opens: it opens, plans nothing until its files are written back, then a bill of its own is paid as usual", async () => {
-    const w = await world(), id = await plainBill(w);
-    await sign(w, await planned(w, id));
-    const other = ((await w.c.req("POST", "/v1/engine/samples/clean", { key: w.t.session })).json.invoice as { id: string }).id;
+  it("D1 takes no write while the engine opens: it opens, but no bill is planned on either route until its files are written back; then the other bill is paid", async () => {
+    const w = await world(), id = await plainBill(w), p = await planned(w, id);
+    await sign(w, p);
+    const other = await plainBill(w), waiting = await planned(w, await plainBill(w));
     await d1Before(w);
-    w.d1.silent = true;
+    // Reads of the register work, and it is empty: only the write back that failed says that something is missing.
+    w.d1.writesFail = true;
     w.restore(snapshot(w));
     expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
-    w.d1.silent = false;
-    await pay(w, other);
-    expect(await register(w)).toHaveLength(1);
+    for (const own of [true, false]) { const r = await pay(w, other, own); expect(r.status, JSON.stringify(r.json)).toBe(409); expect(r.json.error).toMatch(UNREAD); }
+    expect(JSON.stringify((await sign(w, waiting)).json)).toMatch(/Purser could not check whether this bill was already paid/);
+    expect(files(w)).toBe(1);
+    expect(w.db().prepare("SELECT request_id FROM transfers WHERE method = 'BANK_FILE'").all()).toEqual([{ request_id: ridOf(w, p) }]);
+    expect(await register(w)).toEqual([]);
+    w.d1.writesFail = false;
+    expect((await sign(w, await planned(w, other))).status).toBe(200);
+    expect(files(w)).toBe(2);
+    expect((await register(w)).map((r) => r.bill_id).sort()).toEqual([id, other].sort());
   }, 60_000);
+
+  /** A company that filed a bill, and another company's ledger with a file of its own, whose fingerprint and records D1 does not know. */
+  async function withAnothersCopy(): Promise<{ w: World; copy: Buffer; theirs: Proposal; keptRows: Awaited<ReturnType<typeof register>> }> {
+    const b = await world();
+    b.c.clock.now = new Date(b.c.clock.now.getTime() + 60_000);
+    const theirs = await planned(b, await plainBill(b));
+    await sign(b, theirs);
+    expect(files(b)).toBe(1);
+    const copy = snapshot(b);
+    b.c.close();
+    const w = await world();
+    await sign(w, await planned(w, await plainBill(w)));
+    const keptRows = await register(w);
+    expect(keptRows).toHaveLength(1);
+    return { w, copy, theirs, keptRows };
+  }
+  const prints = (w: World) => w.c.env.sql.all<{ print: string }>("SELECT print FROM engine_key_prints", []);
+  /** Opened twice on that copy, used, and asked to pay on both routes: refused each time, and nothing of it is in the register. */
+  async function refusedTwice(w: World, copy: Buffer, theirs: Proposal, keptRows: unknown): Promise<void> {
+    for (let i = 0; i < 2; i += 1) {
+      w.restore(copy);
+      expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
+      const bill = await plainBill(w);
+      for (const own of [true, false, true]) await refused(w, bill, own, KEY_WORDS);
+      // Told to bring everything up to date: neither the read model nor the archive takes a thing from it.
+      const synced = await w.c.req("POST", "/v1/engine/sync", { key: w.t.session });
+      expect(synced.json).toMatchObject({ fed: false, vault_added: [] });
+      expect(synced.json.error).toMatch(KEY_WORDS);
+      // Its own file, asked for again: not handed out, and not noted as this company's.
+      const got = await w.c.req("GET", `/v1/engine/proposals/${theirs.id}/bank-file`, { key: w.t.session });
+      expect(got.status, JSON.stringify(got.json)).toBe(409);
+      expect(got.json.error).toMatch(KEY_WORDS);
+      expect(files(w)).toBe(1);
+      expect(await register(w)).toEqual(keptRows);
+    }
+  }
+
+  it("no fingerprint, and the engine comes back as a ledger with another key and a file of its own: what it holds is no proof that it paid, at the first open or the second", async () => {
+    const { w, copy, theirs, keptRows } = await withAnothersCopy();
+    await w.c.env.sql.run("DELETE FROM engine_key_prints", []);
+    await refusedTwice(w, copy, theirs, keptRows);
+    expect(await prints(w)).toEqual([]);
+  }, 60_000);
+
+  it("the same with D1's audit rows gone too: a refused engine sends none of its own, so they never vouch for it", async () => {
+    const { w, copy, theirs, keptRows } = await withAnothersCopy();
+    for (const t of ["engine_key_prints", "audit_rows", "ledger_lines", "ledger_entries"]) await w.c.env.sql.run(`DELETE FROM ${t}`, []);
+    await refusedTwice(w, copy, theirs, keptRows);
+    expect(await w.c.env.sql.all("SELECT * FROM audit_rows WHERE tenant_id = ?", [w.t.id])).toEqual([]);
+    expect(await prints(w)).toEqual([]);
+  }, 60_000);
+
+  it("a fingerprint that does not match: nothing of the other company's files is stored under this one, and the right engine put back ends it", async () => {
+    const { w, copy, theirs, keptRows } = await withAnothersCopy();
+    const own = snapshot(w), print = await prints(w);
+    await refusedTwice(w, copy, theirs, keptRows);
+    expect(await prints(w)).toEqual(print);
+    w.restore(own);
+    expect((await pay(w, await plainBill(w))).status).toBe(200);
+    expect(await register(w)).toEqual(keptRows);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).json).toMatchObject({ fed: true, error: null });
+  }, 60_000);
+
+  it("both hosts of an engine, the Durable Object and its Node twin, ask before the register, the archive and the read model are written", () => {
+    for (const f of ["node.ts", "hostWorker.ts"]) {
+      const code = readFileSync(new URL(`../cloud/src/engine/${f}`, import.meta.url), "utf8");
+      expect(code, f).toContain("const accepted = acceptedOnly(otherLedger);");
+      expect(code, f).toMatch(/filedRegister\([^)]*, \{ db, accepted \}\)/);
+      expect(code, f).toMatch(/vault: blobVault\([^)]*, accepted\), feed: async \(d, now\) => \{ await accepted\(\); return feedCloud\(/);
+    }
+  });
 
   it("the engine comes back with another company key: the bill's request id is another one, so nothing is planned, signed or sent until a person has compared", async () => {
     const w = await world(), id = await plainBill(w);
@@ -518,6 +596,15 @@ describe("the register itself (cloud/src/engine/filedPayouts.ts)", () => {
     await expect(r.keep(f("a"))).rejects.toThrow(/nothing is filed again/);
     await r.drop(f("a")); // a file that was made is never forgotten
     expect(await r.filed(["r-1"])).toHaveLength(1);
+  });
+
+  it("an engine not accepted writes nothing to it: no file kept, marked, dropped or written back", async () => {
+    const sql = sqliteSql(":memory:"), db = openDb(":memory:"), ok = filedRegister(sql, "t_a");
+    await ok.keep(f("a"));
+    const before = await ok.filed(["r-1"]);
+    const r = filedRegister(sql, "t_a", { db, accepted: () => Promise.reject(new Error("another key")) });
+    for (const x of [() => r.refill(), () => r.filed(["r-1"]), () => r.keep({ ...f("b"), requestId: "r-2" }), () => r.made(f("a")), () => r.drop(f("a"))]) await expect(x()).rejects.toThrow("another key");
+    expect(await ok.filed(["r-1", "r-2"])).toEqual(before);
   });
 
   it("names the company in every statement: another company's same id is not theirs", async () => {

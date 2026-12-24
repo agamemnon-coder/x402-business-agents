@@ -8,7 +8,10 @@
 //
 // A company with no fingerprint yet (made before this, or its row went back with a restore of D1) gets one when nothing
 // it ever paid is on record, or when this ledger is the one that paid: its audit log starts as the copy in D1 does, or it
-// holds one of the request ids kept there. Otherwise it is refused, never learned. A read that fails is a no.
+// holds one of the request ids kept there. Otherwise it is refused, never learned. A read that fails is a no. That proof
+// must come from before: an engine not accepted writes neither its files (./filedPayouts.ts) nor its audit rows (the read
+// model's feed) to D1 (acceptedOnly), or its second look would find its own rows there and take them for this company's.
+// Nor does it file documents in the company's archive (./vaultR2.ts): they may be another company's.
 import { createHash } from "node:crypto";
 import type { DB } from "../../../src/db/open.js";
 import { companyKey } from "../../../src/payouts/requestId.js";
@@ -44,6 +47,12 @@ async function paidBefore(db: DB, sql: Sql, tenantId: string): Promise<{ any: bo
   const known = db.prepare("SELECT 1 FROM transfers WHERE request_id = ?");
   return { any: true, here: ids.some((id) => !!known.get(id)) };
 }
+
+/** Asked before an engine writes its files, its read model or its archive under the company's name: throws, in the same words, unless its key is accepted. */
+export const acceptedOnly = (otherLedger: () => Promise<string | null>) => async (): Promise<void> => {
+  const why = await otherLedger();
+  if (why) throw new Error(why);
+};
 
 /**
  * Why this engine may not plan or pay as far as its key goes, or null. Asked when it opens (so a new company's

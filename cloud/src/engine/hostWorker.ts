@@ -64,7 +64,7 @@ import type { Bank } from "../../../src/airwallex/routedRail.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { logEvent } from "../log.js";
-import { companyKeyKept } from "./companyKeyKept.js";
+import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
@@ -247,9 +247,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // the files this ledger holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both
   // stand from the start; a D1 that does not answer stops the payments, not the engine: each payment asks again.
   const otherLedger = companyKeyKept({ db, sql, tenantId });
-  const register = filedRegister(sql, tenantId, db);
-  await otherLedger();
-  await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+  // Until its key is accepted it writes nothing there, or its own files would prove it right the next time.
+  const accepted = acceptedOnly(otherLedger);
+  const register = filedRegister(sql, tenantId, { db, accepted });
+  if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
   const awx = wireAirwallex({ bank: rail, store: actStore, guard, port: env.AWX_GATEWAY ?? null, stop: companyStop(db, async () => await closedWords(sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // The policy the company starts with, decided in one place (src/policy/companyDefaults.ts companyDefaultsFor): the
   // demo's own values for a /try test company; for a real one Purser Cloud's secure defaults (among them the call-back
@@ -264,7 +265,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
+    vault: blobVault(blobs, tenantId, accepted), feed: async (d, now) => { await accepted(); return feedCloud(d, target, now); },
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).

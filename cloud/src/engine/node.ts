@@ -26,7 +26,7 @@ import type { PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
 import { logEvent } from "../log.js";
-import { companyKeyKept } from "./companyKeyKept.js";
+import { acceptedOnly, companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
@@ -125,9 +125,10 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // the files this ledger holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both
   // stand from the start; a D1 that does not answer stops the payments, not the engine: each payment asks again.
   const otherLedger = companyKeyKept({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
-  const register = filedRegister(env.sql, tenantId, db);
-  await otherLedger();
-  await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+  // Until its key is accepted it writes nothing there, or its own files would prove it right the next time.
+  const accepted = acceptedOnly(otherLedger);
+  const register = filedRegister(env.sql, tenantId, { db, accepted });
+  if (!await otherLedger()) await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
   const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
@@ -138,7 +139,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
-    vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
+    vault: blobVault(env.blobs, tenantId, accepted), feed: async (d, now) => { await accepted(); return feedCloud(d, target, now); },
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),

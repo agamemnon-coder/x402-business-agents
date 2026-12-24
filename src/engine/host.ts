@@ -3696,7 +3696,10 @@ export class EngineHost {
     };
     const why = await no();
     if (why) return { refused: why };
-    try { await outsideOf(this.deps.rails?.rail)?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
+    // A ledger that came back with another company key: its files may be another company's (src/payouts/outside.ts).
+    const outside = outsideOf(this.deps.rails?.rail), other = await outside?.otherLedger?.();
+    if (other) return { refused: other };
+    try { await outside?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
       return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
     }
     // Read again after the wait: a stop or a block set meanwhile holds.

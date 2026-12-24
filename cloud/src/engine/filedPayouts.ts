@@ -10,7 +10,8 @@
 //
 // A restore of D1 takes these rows back with everything else, so they are filled again (24 Dec 2026): each engine writes
 // every file its ledger holds back to D1 when it opens (the hourly run opens every engine), and plans and pays nothing
-// before it could. And npm run cloud:time-travel carries the table over a restore it makes (cloud/scripts/d1TimeTravel.ts).
+// before it could. Only an engine whose company key was accepted (./companyKeyKept.ts) writes here at all: what a wrong
+// engine holds is no proof that this company paid, and may be another company's. And npm run cloud:time-travel carries the table over a restore it makes (cloud/scripts/d1TimeTravel.ts).
 // Not covered: D1 restored by hand, past that command, and the engine restored too before it opened in between
 // (docs/ops/backup-and-restore.md).
 import type { DB } from "../../../src/db/open.js";
@@ -24,19 +25,22 @@ export const FILED_TABLE = "CREATE TABLE IF NOT EXISTS filed_payouts (tenant_id 
 export type FiledRegister = Pick<OutsidePayouts, "filed" | "sentToAirwallex" | "keep" | "made" | "drop" | "over">;
 
 /**
- * One company's register. Every statement names the company. `db`: the engine's ledger, whose own files are written back
- * to D1 before the first answer (refill); without it nothing is, and the register is D1's alone.
+ * One company's register. Every statement names the company. `engine.db`: the engine's ledger, whose own files are written
+ * back to D1 before the first answer (refill); without it nothing is, and the register is D1's alone. `engine.accepted`:
+ * throws unless this engine may write for the company (./companyKeyKept.ts), asked before every write.
  */
-export function filedRegister(sql: Sql, tenantId: string, db?: DB): FiledRegister & { refill(): Promise<void> } {
+export function filedRegister(sql: Sql, tenantId: string, engine?: { db: DB; accepted: () => Promise<void> }): FiledRegister & { refill(): Promise<void> } {
   const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
   const rowOf = (id: string) => sql.first<FiledPayout>("SELECT request_id, terms_sha256, bill_id, filed_at, made_at FROM filed_payouts WHERE tenant_id = ? AND request_id = ?", [tenantId, id]);
   const other = () => new Error("a file for this bill was already made for your own bank under other terms; nothing is filed again");
-  let filled = !db;
-  /** Every file this ledger holds, written to D1 where D1 does not hold it as made. Throws when D1 refuses. */
+  const accepted = async (): Promise<void> => { await engine?.accepted(); };
+  let filled = !engine;
+  /** Every file this ledger holds, written to D1 where D1 does not hold it as made. Throws when D1 refuses, or this engine is not accepted. */
   const refill = async (): Promise<void> => {
     if (filled) return;
+    await accepted();
     await sql.exec(FILED_TABLE);
-    const mine = db!.prepare(`SELECT f.request_id, f.terms_sha256, f.filed_at, COALESCE((SELECT i.id FROM ap_invoices i WHERE i.proposal_id = f.proposal_id LIMIT 1), '') AS bill_id
+    const mine = engine!.db.prepare(`SELECT f.request_id, f.terms_sha256, f.filed_at, COALESCE((SELECT i.id FROM ap_invoices i WHERE i.proposal_id = f.proposal_id LIMIT 1), '') AS bill_id
       FROM bank_files f ORDER BY f.filed_at, f.request_id`).all() as { request_id: string; terms_sha256: string; filed_at: string; bill_id: string }[];
     const made = mine.length ? new Set((await sql.all<{ id: string }>("SELECT request_id AS id FROM filed_payouts WHERE tenant_id = ? AND made_at IS NOT NULL", [tenantId])).map((r) => r.id)) : new Set<string>();
     const missing = mine.filter((f) => !made.has(f.request_id));
@@ -63,6 +67,7 @@ export function filedRegister(sql: Sql, tenantId: string, db?: DB): FiledRegiste
       return rows.map((r) => r.key.slice(tenantId.length + 1));
     },
     async keep(f) {
+      await accepted();
       await sql.exec(FILED_TABLE);
       const wrote = await sql.run("INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at, made_at) VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT(tenant_id, request_id) DO NOTHING", [tenantId, f.requestId, f.termsSha256, f.billId, f.at.toISOString()]);
       if (wrote.changes === 1) return true;
@@ -71,6 +76,7 @@ export function filedRegister(sql: Sql, tenantId: string, db?: DB): FiledRegiste
       return false;
     },
     async made(f) {
+      await accepted();
       await sql.exec(FILED_TABLE);
       // A file from before this register (or one whose note was lost) is written down here, when it is first read.
       await sql.run(`INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at, made_at) VALUES (?, ?, ?, '', ?, ?)
@@ -78,6 +84,7 @@ export function filedRegister(sql: Sql, tenantId: string, db?: DB): FiledRegiste
       if ((await rowOf(f.requestId))?.terms_sha256 !== f.termsSha256) throw other();
     },
     async drop(f) {
+      await accepted();
       await sql.run("DELETE FROM filed_payouts WHERE tenant_id = ? AND request_id = ? AND terms_sha256 = ? AND made_at IS NULL", [tenantId, f.requestId, f.termsSha256]);
     },
   };
