@@ -61,7 +61,7 @@ html:not(.js) :is(.ic-acts, #ic-ready) { display: none; }
 /* What to look at. */
 .ic-out { display: grid; gap: 16px; } .ic-out:empty, #ic-head:empty { display: none; } .ic-rest { display: grid; gap: 28px; min-width: 0; align-content: start; } .ic-top:not(.done) .ic-rest { display: none; }
 main.ic .ic-h { font-size: 28px; outline: none; } main.ic .ic-none { font-size: 24px; line-height: 1.3; }
-.ic-h2 { margin-top: 16px; }
+.ic-h2 { margin-top: 16px; } #ic-fold:not(.open) { display: none; } #ic-unfold { justify-self: start; }
 .ic-list { list-style: none; margin: 0; padding: 0; }
 .ic-f { position: relative; padding: 18px 0 20px 40px; border-top: 1px solid var(--line); display: grid; gap: 8px; scroll-margin-top: 16px; counter-reset: n; }
 .ic-f::before { content: attr(value); position: absolute; left: 0; top: 18px; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; border: 1.5px solid var(--teal); color: var(--ok); font-size: 14px; line-height: 1; font-weight: 640; }
@@ -97,11 +97,14 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 @media (min-width: 600px) { .ic-fields { grid-template-columns: 1fr 1fr; } .ic-fields .w { grid-column: 1 / -1; } .ic-call dl > div { grid-template-columns: 17em 1fr; } .ic-sheet { padding: 38px 34px 44px 62px; } .ic-n { left: -46px; } }
 @media (min-width: 980px) { main.ic h1 { font-size: 46px; } .ic-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); grid-template-rows: auto 1fr; gap: 24px 72px; } .ic-paper { grid-column: 2; grid-row: 1 / span 2; } .ic-top { padding: 40px 0 80px; } .done .ic-paper { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow: auto; padding: 8px 8px 40px; margin: -8px; } }
 @media (min-width: 980px) { .ic-sec { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); column-gap: 72px; padding: 56px 0; } .ic-sec > * { grid-column: 2; } .ic-sec > h2 { grid-column: 1; grid-row: 1 / span 2; } main.ic .ic-sec > h2 { font-size: 30px; } }
+/* The paper with the line itself stands beside the list. */
+@media screen and (min-width: 980px) { main.ic .ic-strip { display: none; } }
 @media print {
   @page { margin: 16mm; }
   :root { color-scheme: light; --bg: #fff; --card: #fff; --text: #000; --muted: #333; --line: #999; --teal: #000; --ok: #000; }
   header.top, footer.foot, .ic-acts, .ic-link, .ic-say, #ic-ready, .ic-form, .ic-sec, .noprint { display: none !important; }
   main.ic { font-size: 11pt; } main.ic .ic-h { font-size: 18pt; } .ic-top { display: block; padding: 0; } .ic-sheet, .ic-call { box-shadow: none; border: 1px solid #999; } .ic-paper { position: static !important; max-height: none !important; overflow: visible !important; margin: 6mm 0 !important; padding: 0 !important; }
+  #ic-fold { display: block !important; }
   .ic-f, .ic-row, .ic-facts > div { break-inside: avoid; } main.ic .ic-row { padding: 4px 0; font-size: 10pt; } main.ic .ic-sheet { padding-top: 20px; padding-bottom: 20px; } .ic-side, .ic-rest { display: block; } .ic-more { display: block; margin-top: 8mm; }
   body[data-print="call"] .ic-top, body:not([data-print]) .ic-top { display: none; }
   body[data-print="call"] .ic-sec.ic-back, body:not([data-print]) .ic-sec.ic-back { display: block !important; border: 0; padding: 0; } .ic-call { max-width: none; margin-top: 8mm; } .ic-call dl > div { min-height: 15mm; }
@@ -153,7 +156,7 @@ export function invoiceCheckPage(lang: Lang): string {
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, nothingFirst: t.nothingFirst, layered: t.layered, none: t.none, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, labels: t.form.labels, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, counted: t.counted, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, none: t.none, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, labels: t.form.labels, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

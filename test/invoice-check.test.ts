@@ -94,7 +94,7 @@ describe("each check, on a file that has it, names the line", () => {
   });
   it("a G-account beside the ordinary one is named as such", async () => {
     const { f } = await run({ extra: [`G-rekening: ${NL_IBAN_2}`] });
-    expect(f.find((x) => x.code === "several_accounts")!.why).toContain("G-rekening");
+    expect(f.find((x) => x.code === "second_account")!.title).toContain("G-rekening"); expect(codes(f)).not.toContain("several_accounts");
   });
 });
 
@@ -165,10 +165,10 @@ describe("the words", () => {
   const values = new Proxy({}, { get: (_t, k) => (k === "g" ? "1" : `[${String(k)}]`) }) as Record<string, string>;
   const all = Object.entries(findingWords).flatMap(([code, w]) => (["nl", "en"] as const).map((l) => [code, l, w(values)[l]] as const));
   it("every finding says what, why and what now, in both languages, in short sentences", () => {
-    for (const [code, l, w] of all) for (const s of [w.title, w.why, w.now]) { expect(s, `${code} ${l}`).toBeTruthy(); expect(s.length, `${code} ${l}: ${s}`).toBeLessThan(230); }
+    for (const [code, l, w] of all) for (const s of [w.title, w.why, w.now]) { if (s !== w.now) expect(s, `${code} ${l}`).toBeTruthy(); expect(s.length, `${code} ${l}: ${s}`).toBeLessThan(230); }
   });
   it("never says safe or genuine", () => {
-    expect(NOTHING.nl).toBe("We vonden niets. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.");
+    expect(NOTHING.nl).toBe("Wat we konden tellen klopt. Dat zegt niet dat de factuur eerlijk is.");
     for (const [, , w] of all) expect(`${w.title} ${w.why} ${w.now}`).not.toMatch(/\b(veilig|betrouwbaar|safe|genuine|trustworthy)\b/i);
   });
 });
@@ -177,8 +177,8 @@ describe("invoices laid out in other ways", () => {
   it.each([
     ["moneybird", { supplier: "Studio Noord", tax: "134.40", total: "774.40", due: "2026-12-31" }, []],
     ["footer", { supplier: "Kantoorhandel Van Dam B.V.", subtotal: "192.00", tax: "29.16", total: "221.16" }, []],
-    ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["several_accounts"]],
-    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, []],
+    ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["second_account"]],
+    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, ["second_account"]],
     ["english", { supplier: "Example Software Ltd", due: "2026-12-31", total: "49.00" }, ["no_account", "pay_elsewhere"]],
     ["korting", { supplier: "Groothandel Test B.V.", invoiceNo: "5512", date: "2026-12-10", total: "281.33" }, []],
   ] as [string, object, string[]][])("%s: the seller, the amounts, and no false alarm", async (name, facts, found) => {
@@ -187,10 +187,10 @@ describe("invoices laid out in other ways", () => {
     expect(codes(f)).toEqual(found);
     if (name !== "english") expect(p.facts.accounts.map((a) => a.iban)).toContain("NL91ABNA0417164300");
   });
-  it("a payment link is good to know; a wallet is a reason to stop", async () => {
+  it("a payment link and a wallet are sentences to look at, no stop", async () => {
     const ask = async (extra: string) => (await run({ extra: [extra] })).f.find((x) => x.code === "pay_elsewhere")?.ask;
     expect(await ask("Betaal eenvoudig via https://betaal.example/2026")).toBe(false);
-    expect(await ask("Betaal met USDT op onze wallet 0x000000000000000000000000000000000000dEaD")).toBe(true);
+    expect(await ask("Betaal met USDT op onze wallet 0x000000000000000000000000000000000000dEaD")).toBe(false);
   });
 });
 

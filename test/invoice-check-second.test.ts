@@ -85,10 +85,10 @@ describe("4. what lies over the text", () => {
   it.each(Object.keys(plain))("ordinary: %s", async (k) => { expect(codes(look(await read(await withOn(plain[k]!))))).toEqual([]); });
   it.each(["Square", "Redact", "Text", "Stamp"])("a note of the kind %s", async (Subtype) => {
     const f = look(await read(await withOn((d) => { (d as unknown as { annotate(x: number, y: number, w: number, h: number, o: object): void }).annotate(50, 360, 300, 20, { Subtype, ...(Subtype === "Text" ? { Contents: new String("Let op") } : {}) }); })));
-    expect(f.find((x) => x.code === "note")?.ask).toBe(true);
+    expect(f.find((x) => x.code === "note")?.ask).toBe(Subtype !== "Text");
   });
   it("the page names what is left under what it cannot see", () => { expect(CHECK_TEXT.nl.blind.items.join(" ")).toMatch(/niet elke manier/); expect(CHECK_TEXT.en.blind.items.join(" ")).toMatch(/not every way/); });
-  it("and that it misses sentences, marks ordinary ones, and does not check the VAT of each rate", () => { expect(CHECK_TEXT.nl.blind.items.join(" ")).toMatch(/ten onrechte opvallen[\s\S]*btw per tarief/); expect(CHECK_TEXT.en.blind.items.join(" ")).toMatch(/marked by mistake[\s\S]*VAT per rate/); });
+  it("and that it misses sentences", () => { expect(CHECK_TEXT.nl.blind.items.join(" ")).toMatch(/missen we vaak/); expect(CHECK_TEXT.en.blind.items.join(" ")).toMatch(/we often miss them/); });
 });
 
 describe("5 and 6. sentences", () => {
@@ -109,9 +109,9 @@ describe("7. a table of rates hides no wrong total", () => {
 });
 
 describe("9 to 13", () => {
-  it("an earlier invoice without an account that could be read is said, and is a stop", () => {
+  it("an earlier invoice without an account that could be read is said", () => {
     const before = factsOf(sample({ pay: ["Betaling per bank."] })), now = factsOf(sample().map((l) => l.replace("0412", "0413"))), f = compareInvoices(before, now, "en").find((x) => x.code === "not_compared")!;
-    expect(f?.ask).toBe(true); expect(f.title).toContain("account"); expect(codes(compareInvoices(now, factsOf(sample()), "en"))).not.toContain("not_compared");
+    expect(f.title).toContain("account"); expect(codes(compareInvoices(now, factsOf(sample()), "en"))).not.toContain("not_compared");
   });
   it.each([90, 180, 270])("a page turned by %i degrees reads the same", async (turn) => {
     const straight = await read(await withOn(() => {}));
@@ -119,7 +119,7 @@ describe("9 to 13", () => {
     const b = await pdfWith((d) => { (d.page as unknown as { dictionary: { data: Record<string, unknown> } }).dictionary.data.Rotate = turn; if (turn === 90) d.transform(0, -1, 1, 0, 0, h); else if (turn === 270) d.transform(0, 1, -1, 0, w, 0); else d.transform(-1, 0, 0, -1, w, h); drawInvoice(d); }, { size: [w, h] });
     const p = await read(b); expect(p.lines).toEqual(straight.lines); expect(codes(look(p))).toEqual([]);
   });
-  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual([]); });
+  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual(["second_account"]); });
   it.each([`Wij incasseren niet meer; betaal vanaf nu op ${LT_IBAN}.`, `Wij incasseren op 28 december niet van uw rekening. Betaal op ${LT_IBAN}.`])("but not: %s", (l) => { expect(text(sample({ extra: [l] }))).toContain("several_accounts"); });
   it("the only account on the paper is the one to pay, also when it is called old", () => { const l = [`Oude rekening ${LT_IBAN}`]; expect(factsOf(l).accounts.map((a) => a.old)).toEqual([false]); expect(text(sample({ pay: l }))).toContain("iban_country"); });
   it("a direction mark in hidden text does not reach our sentence", () => {

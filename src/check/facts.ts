@@ -10,7 +10,7 @@ import { plainDigits } from "../policy/numerals.js";
 import { isLabel, amountRows, cellsOf, headOf, plainDates, plainLabel } from "./labels.js";
 import { kvkIn, vatIdsIn, vatShaped, type KvkOn, type VatOn } from "./ids.js";
 
-export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean; old: boolean; /** The reader's own account, which a direct debit is taken from. */ yours?: boolean }
+export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean; old: boolean; /** The reader's own account, which a direct debit is taken from. */ yours?: boolean; /** "Your account" stands right before it. */ called?: boolean }
 export interface Facts {
   supplier: string; invoiceNo: string; date: string; due: string; currency: string;
   subtotal: string; tax: string; total: string;
@@ -71,7 +71,7 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
       const before = written.slice(Math.max(0, at - 90), at), after = written.slice(end, end + 60), above = lines[line - 1] ?? "";
       const lead = before.trim() ? before : `${above} `;
       const yours = (YOURS.test(lead) || TAKES.test(lead) || (YOUR_ACCOUNT.test(lead) && DEBITED.test(lead))) && !NOT_DEBITED.test(lead.replace(YOURS, ""));
-      out.push({ iban, ok, line, g: G_ACCOUNT.test(written) || (G_ACCOUNT.test(above) && !/\d{6}/.test(above)), old: OLD_BEFORE.test(before) || OLD_AFTER.test(after), ...(yours ? { yours: true } : {}) });
+      out.push({ iban, ok, line, g: G_ACCOUNT.test(written) || (G_ACCOUNT.test(above) && !/\d{6}/.test(above)), old: OLD_BEFORE.test(before) || OLD_AFTER.test(after), ...(yours ? { yours: true } : {}), ...(YOUR_ACCOUNT.test(lead) ? { called: true } : {}) });
     };
     for (const m of l.matchAll(/(?<![A-Z0-9])(?=[A-Z]{2}\d{2})/g)) {
       // From every word on, so a number printed right after another one (a VAT number, then the IBAN) is read too.

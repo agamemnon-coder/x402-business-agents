@@ -126,9 +126,9 @@ describe("6. what lies on top of the page", () => {
 });
 
 describe("7. when almost nothing was read", () => {
-  it("is said, and no account is a stop", () => {
+  it("is said, and no account is said without a stop", () => {
     const l = sample({ pay: [] }), f = checkInvoice({ lines: l, facts: factsOf(l), lang: "en", today: TODAY });
-    expect(f.find((x) => x.code === "no_account")?.ask).toBe(true);
+    expect(f.find((x) => x.code === "no_account")?.ask).toBe(false);
     expect(reach(factsOf(l))).toBe("little"); expect(reach(factsOf(sample()))).toBe("");
     expect(reach(factsOf(sample({ block: [] })))).toBe("little"); expect(reach(factsOf(["Hallo", `IBAN ${NL_IBAN}`, "Totaal € 10,00"]))).toBe("little");
   });

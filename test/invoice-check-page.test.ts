@@ -62,8 +62,8 @@ describe("the page's script and its worker", () => {
 
 describe("the summary line, the photo line and who makes it", () => {
   it("says what to do in one line, and before a file is chosen what it can't read", () => {
-    expect(CHECK_TEXT.en.first(6)).toBe("6 things to look at. Call the supplier before you pay."); expect(CHECK_TEXT.en.first(1)).toBe("1 thing to look at. Call the supplier before you pay.");
-    expect(CHECK_TEXT.nl.first(6)).toBe("6 dingen om naar te kijken. Bel de leverancier voor je betaalt."); expect(CHECK_TEXT.nl.first(1)).toBe("1 ding om naar te kijken. Bel de leverancier voor je betaalt.");
+    expect(CHECK_TEXT.en.first(6)).toBe("Do not pay yet. Sort out these 6 things first."); expect(CHECK_TEXT.en.first(1)).toBe("Do not pay yet. Sort out this first.");
+    expect(CHECK_TEXT.nl.first(6)).toBe("Betaal nog niet. Zoek eerst deze 6 dingen uit."); expect(CHECK_TEXT.nl.first(1)).toBe("Betaal nog niet. Zoek eerst dit uit.");
     for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page; expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeGreaterThan(0); expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeLessThan(h.indexOf('id="ic-file"')); }
   });
   it("has the paper right after that line, before the list: the order a phone and a screen reader follow", () => {

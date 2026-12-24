@@ -38,7 +38,7 @@ async function visit() {
   return { $, printed, sent, made, reply, choose };
 }
 const paper = (kind = "pdf") => ({ kind, lines: ["A"], layered: false, facts: { currency: "EUR" } });
-const answer = (id: number, o: object = {}) => ({ id, ok: true, paper: paper(), findings: [], rows: [], typed: {}, little: false, asked: false, ...o });
+const answer = (id: number, o: object = {}) => ({ id, ok: true, paper: paper(), findings: [], counted: ["iban", "sum"], rows: [], typed: {}, little: false, asked: false, ...o });
 
 describe("what the page tells a visitor", () => {
   it("nothing, when the warm-up fails and no file was chosen (9)", async () => {
@@ -79,6 +79,21 @@ describe("what the page tells a visitor", () => {
     await p.choose("ic-file"); const running = p.sent.at(-1)!.id; await p.choose("ic-file", 1e9);
     expect(p.$("ic-say").textContent).toBe(T.refusals.too_large); p.reply(answer(running)); expect(said(p.$("ic-head")).trim()).toBe(""); expect(p.$("ic-say").textContent).toBe(T.refusals.too_large);
   });
+  it("at most three things; the rest stands folded under one line, and a number on the paper opens it", async () => {
+    const p = await visit(); await p.choose("ic-file");
+    const f = (code: string, ask: boolean) => ({ code, ask, line: -1, title: code, why: "w", now: "" });
+    p.reply(answer(p.sent.at(-1)!.id, { findings: [f("a", true), f("b", true), f("c", false), f("d", false), f("e", false)] }));
+    const all = (e: El): El[] => [e, ...e.children.flatMap(all)], out = p.$("ic-out"), at = out.children.findIndex((e) => e.id === "ic-unfold");
+    expect(said(p.$("ic-head"))).toContain("Do not pay yet. Sort out these 2 things first."); expect(out.children[at]!.textContent).toBe("2 more things");
+    expect(out.children.slice(0, at).flatMap(all).filter((e) => e.className === "ic-f")).toHaveLength(3); expect(all(out.children[at + 1]!).filter((e) => e.className === "ic-f")).toHaveLength(2);
+    expect(pages.check!.en.page).toMatch(/#ic-fold:not\(\.open\) \{ display: none; \}/); expect(pages.check!.en.page).toMatch(/@media print[\s\S]*#ic-fold \{ display: block !important; \}/);
+  });
+  it("what was counted under the all-clear, and a credit note as the heading", async () => {
+    const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
+    expect(said(p.$("ic-head"))).toContain("What we could count is right."); expect(said(p.$("ic-out"))).toContain("Counted: check digits of the account, adding up to the total.");
+    await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id, { little: true, findings: [{ code: "credit_note", ask: false, line: 0, title: "This is a credit note", why: "There is nothing to pay.", now: "" }] }));
+    expect(said(p.$("ic-head"))).toContain("This is a credit note. There is nothing to pay."); expect(said(p.$("ic-out"))).not.toContain("credit note");
+  });
   it("that the earlier invoice was not laid beside it, and keeps the first one's result", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
     await p.choose("ic-older"); expect(p.sent.at(-1)).toHaveProperty("current"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "photo" });
@@ -86,7 +101,7 @@ describe("what the page tells a visitor", () => {
   });
   it("that almost nothing was read, never that nothing was found (7)", async () => {
     const p = await visit(); await p.choose("ic-file");
-    p.reply(answer(p.sent.at(-1)!.id, { little: true, findings: [{ code: "no_account", line: -1, ask: true, title: "t", why: "w", now: "n" }] }));
+    p.reply(answer(p.sent.at(-1)!.id, { little: true, findings: [{ code: "no_account", line: -1, ask: false, title: "t", why: "w", now: "n" }] }));
     expect(said(p.$("ic-head"))).toContain("We could not read this as an invoice, so we checked almost nothing."); expect(said(p.$("ic-head"))).not.toContain("found nothing");
     expect(CHECK_TEXT.nl.little).toBe("We konden dit niet als factuur lezen, dus we keken bijna niets na.");
     for (const l of ["nl", "en"] as const) expect(CHECK_TEXT[l].blind.items.join(" ")).toMatch(/Tekst in een plaatje|Text inside a picture/);

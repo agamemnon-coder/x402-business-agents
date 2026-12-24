@@ -1,7 +1,7 @@
 // The free invoice check's worker (/assets/invoice-check.mjs): the page hands it a file's bytes or typed fields, it
 // answers with what it read and what to look at. It runs apart from the page, so the page can stop it when a file takes
 // too long, and it can reach nothing: its own policy is connect-src 'none' (src/check/bundle.ts checkWorkerCsp).
-import { checkInvoice, compareInvoices, reach, type Finding } from "./check.js";
+import { checkInvoice, compareInvoices, countedOf, reach, type Counted, type Finding } from "./check.js";
 import type { Facts } from "./facts.js";
 import { Refused, readFile, type Paper, type PdfJs, type Refusal } from "./read.js";
 import { sheetRows, type Row } from "./sheet.js";
@@ -10,7 +10,7 @@ import type { Lang } from "./words.js";
 
 /** `current`: the bytes are an earlier invoice, to lay beside the one already checked. `of`: the file the fields put right. */
 type Ask = { id: number; lang: Lang; today: string } & ({ bytes: ArrayBuffer; current?: Paper } | { fields: TypedFields; of?: Paper } | { warm: true });
-type Answer = { id: number } & ({ ok: true; paper: Paper; findings: Finding[]; rows: Row[]; typed: TypedFields; /** Too little was read to say that nothing was found. */ little: boolean; /** Only typed fields: what is missing was left empty by the visitor. */ asked: boolean } | { ok: false; why: Refusal } | { ready: true });
+type Answer = { id: number } & ({ ok: true; paper: Paper; findings: Finding[]; /** What was counted and came out right. */ counted: Counted[]; rows: Row[]; typed: TypedFields; /** Too little was read to say that nothing was found. */ little: boolean; /** Only typed fields: what is missing was left empty by the visitor. */ asked: boolean } | { ok: false; why: Refusal } | { ready: true });
 
 // The site's own copy of pdf.js, the same file Purser Cloud shows invoices with. A name esbuild leaves alone.
 const PDFJS = "/assets/pdfjs.mjs";
@@ -29,6 +29,6 @@ async function answer(ask: Ask): Promise<Answer> {
     const current = "bytes" in ask ? ask.current : undefined, paper = current ?? read;
     const findings = [...(current ? compareInvoices(read.facts, current.facts, ask.lang) : []), ...checkInvoice({ ...paper, lang: ask.lang, today: ask.today, typed: "fields" in ask && !ask.of })]
       .sort((a, b) => Number(b.ask) - Number(a.ask));
-    return { id: ask.id, ok: true, paper, findings, rows: sheetRows(paper.lines, paper.facts, findings), typed: fieldsOf(paper.facts), little: reach(paper.facts) === "little", asked: "fields" in ask && !ask.of };
+    return { id: ask.id, ok: true, paper, findings, counted: countedOf(paper), rows: sheetRows(paper.lines, paper.facts, findings), typed: fieldsOf(paper.facts), little: reach(paper.facts) === "little", asked: "fields" in ask && !ask.of };
   } catch (e) { return { id: ask.id, ok: false, why: e instanceof Refused ? e.why : "warm" in ask ? "no_reader" : "broken" }; }
 }

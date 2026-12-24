@@ -57,13 +57,15 @@ export const INVOICE_CHECK_JS = `(function () {
     list.forEach(function (r) {
       if (r.kind === 'gap') { box.appendChild(el('p', 'ic-gap', r.skipped + ' ' + T.skipped)); return; }
       var p = el('div', 'ic-row' + (r.kind ? ' ' + r.kind : '') + (r.marks.length ? ' m' : ''));
-      if (r.marks.length) { p.id = 'ic-l' + r.marks[0]; var n = el('span', 'ic-n'); r.marks.forEach(function (k) { var a = el('a', '', String(k)); a.href = '#ic-f' + k; n.appendChild(a); }); p.appendChild(n); }
+      if (r.marks.length) { p.id = 'ic-l' + r.marks[0]; var n = el('span', 'ic-n'); r.marks.forEach(function (k) { var a = el('a', '', String(k)); a.href = '#ic-f' + k; if (k > 3) a.addEventListener('click', function () { fold(true); }); n.appendChild(a); }); p.appendChild(n); }
       var l = el('span', 'ic-t'); r.left.forEach(function (t) { l.appendChild(el('span', '', t)); }); p.appendChild(l);
       if (r.right) p.appendChild(el('span', 'ic-a', r.right));
       box.appendChild(p);
     });
     return box;
   }
+  // Three things stand there; the rest opens at one line.
+  function fold(on) { var r = $('ic-fold'), b = $('ic-unfold'); if (!r || !b) return; r.className = on ? 'open' : ''; b.setAttribute('aria-expanded', String(on)); }
   function item(f, i, lines) {
     var li = el('li', 'ic-f'); li.id = 'ic-f' + (i + 1); li.value = i + 1;
     var h = el('h3'); if (f.line >= 0) { var a = el('a', '', f.title); a.href = '#ic-l' + (i + 1); h.appendChild(a); } else h.textContent = f.title;
@@ -71,8 +73,8 @@ export const INVOICE_CHECK_JS = `(function () {
     var full = el('div', 'ic-full'), open = el('button', 'ic-open', T.why); full.id = 'ic-w' + (i + 1); open.type = 'button'; open.setAttribute('aria-expanded', 'false'); open.setAttribute('aria-controls', full.id); open.appendChild(el('span', 'vh', ': ' + f.title));
     open.addEventListener('click', function () { open.setAttribute('aria-expanded', String(li.classList.toggle('open'))); });
     li.appendChild(h); li.appendChild(open); li.appendChild(full); full.appendChild(el('p', '', f.why));
-    if (f.line >= 0) { var q = el('p', 'ic-strip'); q.appendChild(el('span', 'vh', T.lineOf + ' ')); q.appendChild(el('span', '', lines[f.line].trim().replace(/ {2,}/g, ' ').slice(0, 180))); full.appendChild(q); }
-    full.appendChild(el('p', 'ic-now', f.now));
+    if (f.line >= 0 && !f.said) { var q = el('p', 'ic-strip'); q.appendChild(el('span', 'vh', T.lineOf + ' ')); q.appendChild(el('span', '', lines[f.line].trim().replace(/ {2,}/g, ' ').slice(0, 180))); full.appendChild(q); }
+    if (f.now) full.appendChild(el('p', 'ic-now', f.now));
     return li;
   }
   function list(from, all, lines) { var o = el('ol', 'ic-list'); from.forEach(function (f) { o.appendChild(item(f, all.indexOf(f), lines)); }); return o; }
@@ -81,14 +83,26 @@ export const INVOICE_CHECK_JS = `(function () {
     now = a; paperIs('result'); if (a.paper.kind !== 'typed') base = a.paper; say.textContent = ''; say.className = 'ic-say'; form.hidden = true; $('ic-type').setAttribute('aria-expanded', 'false');
     var first = a.findings.filter(function (f) { return f.ask; }), also = a.findings.filter(function (f) { return !f.ask; }), lines = a.paper.lines;
     out.replaceChildren();
-    var some = first.some(function (f) { return f.code !== 'no_account'; });
-    var h = el('h2', 'ic-h', a.little && !some ? (a.asked ? T.littleTyped : T.little) : first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : also.length ? T.nothingFirst : T.nothing);
+    var credit = a.findings.filter(function (f) { return f.code === 'credit_note'; })[0];
+    var h = el('h2', 'ic-h', first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : credit ? credit.title + '. ' + credit.why : a.little ? (a.asked ? T.littleTyped : T.little) : T.nothing);
     if (!first.length) h.className = 'ic-h ic-none';
+    if (!first.length && credit) h.id = 'ic-f' + (a.findings.indexOf(credit) + 1);
+    if (!first.length && credit) also = also.filter(function (f) { return f !== credit; });
     h.tabIndex = -1; $('ic-head').replaceChildren(h);
-    if (a.little && some && !a.asked) out.appendChild(el('p', 'ic-soft', T.littleToo));
+    // Only what was counted, never more: what is not named here was not counted.
+    if (!first.length && a.counted.length) out.appendChild(el('p', 'ic-soft', T.counted + ' ' + a.counted.map(function (k) { return T.counts[k]; }).join(', ') + '.'));
+    if (a.little && first.length && !a.asked) out.appendChild(el('p', 'ic-soft', T.littleToo));
     if (a.paper.layered) out.appendChild(el('p', 'ic-soft', T.layered));
-    if (first.length) out.appendChild(list(first, a.findings, lines));
-    if (also.length) { out.appendChild(el('h2', 'ic-h2', T.also)); out.appendChild(list(also, a.findings, lines)); }
+    var top = first.slice(0, 3), then = also.slice(0, 3 - top.length), later = first.slice(3), last = also.slice(then.length);
+    if (top.length) out.appendChild(list(top, a.findings, lines));
+    if (then.length) { out.appendChild(el('h2', 'ic-h2', T.also)); out.appendChild(list(then, a.findings, lines)); }
+    if (later.length + last.length) {
+      var n = later.length + last.length, b = el('button', 'ic-link', n === 1 ? T.more1 : T.moreN.replace('#', n)), r = el('div'); b.type = 'button'; b.id = 'ic-unfold'; r.id = 'ic-fold'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'ic-fold');
+      b.addEventListener('click', function () { fold(r.className !== 'open'); });
+      if (later.length) r.appendChild(list(later, a.findings, lines));
+      if (last.length) { if (!then.length) r.appendChild(el('h2', 'ic-h2', T.also)); r.appendChild(list(last, a.findings, lines)); }
+      out.appendChild(b); out.appendChild(r);
+    }
     var dl = $('ic-facts'); dl.replaceChildren();
     a.typed && Object.keys(T.labels).forEach(function (k) { if (k === 'words') return; var v = a.typed[k]; var d = el('div'); d.appendChild(el('dt', '', T.labels[k])); d.appendChild(el('dd', v ? '' : 'no', v ? words(k, v) : T.none)); dl.appendChild(d); });
     $('ic-date').textContent = T.checkedOn + ' ' + new Date().toLocaleDateString(T.lang === 'nl' ? 'nl-NL' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });

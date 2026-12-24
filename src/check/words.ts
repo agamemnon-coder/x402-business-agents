@@ -5,7 +5,7 @@ import { findingWords } from "./findingWords.js";
 
 export type Lang = "nl" | "en";
 export type FindingCode =
-  | "iban_wrong" | "iban_country" | "several_accounts" | "holder_other" | "bank_change" | "pay_elsewhere"
+  | "iban_wrong" | "iban_country" | "several_accounts" | "second_account" | "holder_other" | "bank_change" | "pay_elsewhere"
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
   | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "lines_sum" | "vat_rate" | "totals_differ"
   | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "reminder" | "missing"
@@ -15,16 +15,16 @@ export type FindingCode =
 export interface Words { title: string; why: string; now: string }
 export type Values = Record<string, string>;
 
-/** The one sentence when nothing was found. It never says more. */
+/** The one sentence when no stop was found. What was counted stands under it. It never says more. */
 export const NOTHING: Record<Lang, string> = {
-  nl: "We vonden niets. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
-  en: "We found nothing. That does not prove it is real. Call the supplier on a number you already had.",
+  nl: "Wat we konden tellen klopt. Dat zegt niet dat de factuur eerlijk is.",
+  en: "What we could count is right. This does not say the invoice is honest.",
 };
 
 const names: Partial<Record<Lang, Intl.DisplayNames>> = {};
 /** A country's name in the page's language ("LT": Litouwen). VIES writes Greece as EL. */
 export function countryName(code: string, lang: Lang): string {
-  try { return (names[lang] ??= new Intl.DisplayNames([lang], { type: "region" })).of(code === "EL" ? "GR" : code) ?? code; } catch { return code; }
+  try { return (names[lang] ??= new Intl.DisplayNames([lang], { type: "region" })).of(code === "EL" ? "GR" : code)?.replace(/^(?=Netherlands|United |Czech Republic)/, "the ") ?? code; } catch { return code; }
 }
 /** An amount ("1210.00") as a reader of the language writes it. */
 export function moneyWords(amount: string, currency: string, lang: Lang): string {
