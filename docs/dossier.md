@@ -115,6 +115,9 @@ version recorded before that row, and its rules hash to what the log recorded. W
 approval from before policy versions were kept, today's policy decides, as in the guard. The execution guard itself is
 unchanged: it never reads old rules.
 
+How many people had to sign therefore rests on the ledger's own policy rows, and someone who can write the ledger's file
+can add to those: the number is what the ledger says, not something the CFO's signature proves.
+
 One thing still follows today's settings: the number of days in which conversions to the same currency are added up for
 four eyes (`ap.split_days`).
 
