@@ -569,7 +569,8 @@ the confirmation and again when it is used; the page works the hash out from the
   - A reason that ended by Claude's later answer stays on the invoice as a note (`checker_word_ended`: what was said, and
     after which change it ended) and in the audit log (`ap.checker_word_ended`). While Claude has something else against
     the invoice, also the same worry in other words, the note says so and never that it is over. Such an invoice is never
-    paid alone: the approver signs it with that note ([pay.ts](../../src/ap/pay.ts) `payAlone`).
+    paid alone ([pay.ts](../../src/ap/pay.ts) `payAlone`), and the note stands among the warnings where its payment is
+    signed, in both languages ([host.ts](../../src/engine/host.ts) `proposal`).
 - Deny by default. It is offered only where every reason is on the list of what looking can answer (`CLEARABLE_HOLDS`), at
   level review, or is the Checker agent's own refusal; a block of code's own checks is never cleared. It never clears:
   - a changed bank account, possible fraud (the BIC of plainly another bank too), or a change of bank or a doubtful bank

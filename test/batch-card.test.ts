@@ -150,6 +150,31 @@ describe("what the checks noted on one invoice, where its payment is signed", ()
   const NOTE = endedNote({ action: "hold", reason: REASON, decision_seq: 1, after: "supplier_added" }, false);
   const SPLIT = { code: "possible_split", level: "warn", detail: "possible split invoice: with AP-0040 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 the agent may pay alone, so the CFO decides" };
 
+  it("one payment: the approver reads, in both languages and above the button, that the Checker held it before and why", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const w = world(lang), t = pay(1), other = lang === "en" ? "nl" : "en";
+      w.file(t);
+      invoice(w.db, 1);
+      const clean = w.host.proposal("P-101")!;
+      expect(clean.warnings.join(" ")).not.toContain("Checker");
+      w.db.prepare("UPDATE ap_invoices SET findings_json = ? WHERE id = 'AP-1'").run(JSON.stringify([NOTE]));
+      const p = w.host.proposal("P-101")!, said = { [lang]: p.warnings, [other]: p.other_language!.warnings } as Record<"en" | "nl", string[]>;
+      expect(p.warnings).toHaveLength(clean.warnings.length + 1);
+      expect(said.en.at(-1)).toBe(`The Checker agent held this invoice for a person earlier: ${REASON} After the supplier was added it was asked again, and it no longer does`);
+      expect(said.nl.at(-1)).toMatch(/^De Checker, een AI-agent, hield deze factuur eerder tegen/);
+      expect(said.nl.at(-1)).toContain(`“${REASON}”`);
+      // What is signed is the same: the note is beside the terms, never in them.
+      expect([p.terms_sha256, p.facts]).toEqual([clean.terms_sha256, clean.facts]);
+      const r = await approvePage(p, t, lang);
+      expect(r.button).toBe(true);
+      expect(r.text).toContain(p.warnings.at(-1));
+      expect(r.warn).toContain(p.warnings.at(-1));
+      // Signed, cancelled or paid: no longer a question to anyone.
+      w.db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = 'P-101'").run();
+      expect(w.host.proposal("P-101")!.warnings.join(" ")).not.toContain("Checker");
+    }
+  });
+
   it("a line of a batch, for a Dutch reader: the other bill's number, the sum, the Checker's reason and any figure the check gives", () => {
     const w = world("nl"), get = w.fileBatch(batch([pay(1), pay(2)]));
     const unusual = { code: "unusual_amount", level: "warn", detail: "EUR 1002.02 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
