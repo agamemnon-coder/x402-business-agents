@@ -154,7 +154,7 @@ describe("pages in two languages: alternates", () => {
     const faq = one(ldOf(h), "FAQPage");
     expect((faq.mainEntity as { name: string }[]).map((q) => q.name)).toEqual(NL_FAQ.map(([q]) => q));
     for (const [q] of NL_FAQ) expect(h).toContain(`<h3>${q}</h3>`);
-    // (The page's own words say "voorheen Metal" once, so src/ui/formerly.ts adds nothing: never the English words here.)
+    // (The page's own words say "voorheen Metal" once, where the jury is named, so src/ui/formerly.ts adds nothing: never the English words here.)
     for (const a of AWARDS.awards) expect(h).toContain(a);
     expect(h).toContain("voorheen Metal"); expect(h).not.toContain("formerly Metal");
     expect(h).toContain("Alleen testgeld");

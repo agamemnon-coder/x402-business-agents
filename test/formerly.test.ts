@@ -61,7 +61,8 @@ describe("the site after the rename", () => {
       // A page in Dutch says it in Dutch, also beside a longer name ("Alta-testnet (voorheen Metal)"), and never in English.
       const said = dutch ? [...v.matchAll(/\bAlta(?:-testnet)? \(voorheen Metal\)/g)] : [...v.matchAll(/Alta \(formerly Metal\)/g)];
       expect({ k, n: said.length }).toEqual({ k, n: 1 });
-      expect({ k, first: said[0]!.index! <= v.search(/\bAlta\b/) }).toEqual({ k, first: true });
+      // (In Dutch the award's own name, "Alta Award", may stand before it: a name, not a mention.)
+      expect({ k, first: said[0]!.index! <= v.search(dutch ? /\bAlta\b(?! Award)/ : /\bAlta\b/) }).toEqual({ k, first: true });
       if (dutch) expect({ k, english: v.includes(ALTA_FIRST) }).toEqual({ k, english: false });
     }
   });
