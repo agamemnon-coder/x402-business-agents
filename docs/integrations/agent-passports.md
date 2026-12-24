@@ -76,7 +76,7 @@ The answers:
 | false | `revoked`, `expired`, `stale` | The passport was revoked or has ended, or the request's time is out of the window. |
 | false | `emergency_stop` | The company's CFO pulled the emergency stop, here or on the company's own Purser: nothing is spent. |
 
-`stop_unknown` beside an answer: the company's own Purser has not reported for an hour (the words say since when), so an
+`stop_unknown` beside an answer: the company's own Purser has not reported for an hour, or synced and never reported (the words say which), so an
 emergency stop pulled there since is not known here. The decision is the same as without it; ask again before you charge
 for something you cannot take back.
 

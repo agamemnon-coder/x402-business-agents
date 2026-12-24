@@ -413,6 +413,23 @@ describe("the stop of a company's own runner, with an engine in Purser Cloud too
     expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
   });
 
+  /** A runner's push whose rows arrived and whose health report, sent last, did not. */
+  const pushedOnly = () => c.req("POST", "/v1/sync", { key: t.key, body: { audit_rows: [] } });
+
+  it("refused: a stop in the log a runner synced before its first health report ever arrived", async () => {
+    const p = await issued();
+    expect((await pushedOnly()).status).toBe(200);
+    await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 999999, ?, 'cfo', 'policy.changed', 'freeze', ?, 'x', 'y')", [t.id, c.clock.now.toISOString(), JSON.stringify({ to: "on" })]);
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: false, code: "emergency_stop" });
+  });
+
+  it("a runner that synced and never reported: the answer says a stop there is not known", async () => {
+    const p = await issued();
+    expect((await check(p, spend(p))).json).not.toHaveProperty("stop_unknown"); // no runner of its own
+    await pushedOnly();
+    expect((await check(p, spend(p))).json).toMatchObject({ ok: true, stop_unknown: expect.stringMatching(/never reported .*is not known here/) });
+  });
+
   it("another company's runner stops nothing here", async () => {
     const p = await issued(), other = await c.tenant("southwind");
     await c.req("POST", "/v1/health/report", { key: other.key, body: { at: c.clock.now.toISOString(), status: "alert", alerts: [{ code: "emergency_stop", severity: "critical" }] } });
