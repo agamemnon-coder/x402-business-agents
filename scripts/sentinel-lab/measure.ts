@@ -1,0 +1,123 @@
+// What a guard catches in the laboratory, how fast, what was still paid, and how often it cries wolf.
+//
+// Assumed, against the guard: the person who must sign an attack's payment is fooled and signs it the next working day;
+// the call-back, the payee check at the bank and the Checker are all passed. So the figures are Sentinel's alone.
+
+import type { Fact, PaymentFact } from "../../src/guard/watch/facts.js";
+import { freezes } from "../../src/guard/watch/port.js";
+import { closed } from "../../src/guard/watch/holidays.js";
+import { Watch, type WatchFinding } from "../../src/guard/watch/watch.js";
+import { ATTACKS, lay, type AttackKind, type Laid } from "./attacks.js";
+import { rand } from "./rand.js";
+import { MoneyPath, passes, rowsOf, tick } from "./today.js";
+import { END, MEASURED, START, type Firm } from "./world.js";
+
+const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000;
+/** Purser's cancel window: code's own payment waits this long. */
+const WINDOW = 10 * MIN;
+/** Somebody who is told acts within a day. */
+export const REACTS = DAY;
+
+/** "rows", "whole": ./today.ts; "watch": the pattern watch alone; "joined": today's rows and the watch as one guard (src/guard/watch/port.ts join). */
+export type Guard = "rows" | "whole" | "watch" | "joined";
+export interface Alarm { at: number; firm: string; kind: string; stop: boolean; lead: string; words: string }
+export interface Quiet { months: number; alarms: Alarm[] }
+export interface Attacked {
+  kind: AttackKind; firm: string;
+  /** All it would take, in euro cents. */
+  total: number;
+  /** Paid when only the guard's stops count, and when somebody told acts within a day as well. */
+  lostStops: number; lostTold: number;
+  told: boolean; stopped: boolean;
+  /** Hours from its first act to the first word about it; null when nothing was said. */
+  hours: number | null;
+}
+
+/** When a payment leaves: after the cancel window when code pays it alone, else the next working day, signed. */
+function leaves(p: PaymentFact, alone: boolean, salt: string): number {
+  const at = Date.parse(p.at);
+  if (alone) return at + WINDOW;
+  const r = rand("sign", salt, p.id);
+  let d = Math.floor(at / DAY) * DAY + DAY;
+  while (closed(d)) d += DAY;
+  return d + (8 + r() * 8) * HOUR;
+}
+
+const watchAlarm = (firm: Firm, f: WatchFinding): Alarm => ({ at: tick(Date.parse(f.at)), firm: firm.id, kind: firm.kind, stop: f.level === "stop", lead: f.lead, words: f.words });
+
+/** The watch over a firm's honest facts between two moments, everything before remembered. */
+export function quietWatch(firm: Firm, from = START, to = END): Quiet {
+  const w = new Watch(), alarms: Alarm[] = [];
+  for (const f of firm.facts) { const at = Date.parse(f.at); if (at >= to) break; const r = w.see(f); if (r && at >= from) alarms.push(watchAlarm(firm, r)); }
+  return { months: (to - from) / (30.4 * DAY), alarms };
+}
+
+/** Today's detectors over the same honest facts. */
+export function quietToday(firm: Firm, how: "rows" | "whole", from = MEASURED, to = END, joined = false): Quiet {
+  const path = new MoneyPath(), events = firm.facts.flatMap((f) => { const at = Date.parse(f.at), out = at >= from - DAY && at < to ? rowsOf(firm.id, f, path, how) : []; path.see(f); return out; });
+  const alarms = passes(events, joined).filter((s) => s.at >= from).map((s): Alarm => ({ at: s.at, firm: firm.id, kind: firm.kind, stop: s.stop !== null, lead: how, words: "" }));
+  return { months: (to - from) / (30.4 * DAY), alarms };
+}
+
+export interface Case { firm: Firm; laid: Laid }
+/** The attacks of one firm: `many` kinds in turn, each on the firm as it was. */
+export function casesOf(firm: Firm, index: number, seed: number, many: number): Case[] {
+  const out: Case[] = [];
+  for (let i = 0; i < ATTACKS.length && out.length < many; i++) {
+    const kind = ATTACKS[(index + i * 4) % ATTACKS.length]!, laid = lay(kind, firm, rand(seed, "attack", firm.id, kind));
+    if (laid) out.push({ firm, laid });
+  }
+  return out;
+}
+
+const merge = (a: readonly Fact[], b: readonly Fact[]) => [...a, ...b].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.id < y.id ? -1 : 1));
+const isAttack = (id: string) => id.startsWith("X-");
+
+interface Word { at: number; stop: { proposals: ReadonlySet<string>; payees: ReadonlySet<string>; agents: ReadonlySet<string> } | null }
+
+function outcome(c: Case, words: readonly Word[], path: Map<string, number>): Attacked {
+  const first = Date.parse(c.laid.facts[0]!.at), total = [...c.laid.loot.values()].reduce((a, b) => a + b, 0);
+  const firstWord = words.reduce<number | null>((a, w) => (a === null || w.at < a ? w.at : a), null), stops = words.filter((w) => w.stop);
+  let lostStops = 0, lostTold = 0;
+  for (const f of c.laid.facts) {
+    if (f.t !== "payment") continue;
+    const out = path.get(f.id)!, loot = c.laid.loot.get(f.id)!;
+    const stopped = stops.some((w) => w.at < out && (w.stop!.proposals.has(f.id) || w.stop!.payees.has(f.supplier) || (f.agent !== null && w.stop!.agents.has(f.agent))));
+    if (stopped) continue;
+    lostStops += loot;
+    if (firstWord === null || firstWord + REACTS >= out) lostTold += loot;
+  }
+  return { kind: c.laid.kind, firm: c.firm.id, total, lostStops, lostTold, told: firstWord !== null, stopped: stops.some((w) => c.laid.facts.some((f) => f.t === "payment" && (w.stop!.proposals.has(f.id) || w.stop!.payees.has(f.supplier) || (f.agent !== null && w.stop!.agents.has(f.agent))))), hours: firstWord === null ? null : Math.max(0, firstWord - first) / HOUR };
+}
+
+/** The firm's cases, each run beside the firm's honest payments, by each guard. The firm's past is folded once. */
+export function attacked(cases: readonly Case[], guards: readonly Guard[]): Record<Guard, Attacked[]> {
+  const out: Record<Guard, Attacked[]> = { rows: [], whole: [], watch: [], joined: [] };
+  for (const c of cases) {
+    const facts = c.laid.facts, from = Date.parse(facts[0]!.at) - DAY, to = Date.parse(facts[facts.length - 1]!.at) + 2 * DAY;
+    const before = c.firm.facts.filter((f) => Date.parse(f.at) < from), during = merge(c.firm.facts.filter((f) => { const t = Date.parse(f.at); return t >= from && t < to; }), facts);
+    const way = new Map<string, number>(), path = new MoneyPath();
+    for (const f of before) path.see(f);
+    for (const f of during) { if (f.t === "payment" && isAttack(f.id)) way.set(f.id, leaves(f, path.ask(f).alone, c.firm.id)); path.see(f); }
+    const today = (how: "rows" | "whole", joined = false): Word[] => {
+      const p2 = new MoneyPath();
+      for (const f of before) p2.see(f);
+      const events = during.flatMap((f) => { const rows = rowsOf(c.firm.id, f, p2, how); p2.see(f); return rows; });
+      return passes(events, joined).filter((s) => s.evidence.some(isAttack)).map((s): Word => ({ at: s.at, stop: s.stop ? { proposals: new Set(s.stop.proposals), payees: new Set(s.stop.payees), agents: new Set(s.stop.agents) } : null }));
+    };
+    const words: Word[] = [];
+    if (guards.includes("watch") || guards.includes("joined")) {
+      const w = new Watch(), frozen = new Set<string>();
+      for (const f of before) w.see(f);
+      for (const f of during) {
+        if (f.t !== "payment") { w.note(f); continue; }
+        const r = w.judge(f), mine = r?.payments.some(isAttack) === true;
+        if (r && mine) { words.push({ at: tick(Date.parse(f.at)), stop: r.level === "stop" ? { proposals: new Set(r.payments), payees: new Set(freezes(r) ? [r.supplier] : []), agents: new Set() } : null }); if (r.level === "stop") frozen.add(freezes(r) ? r.supplier : f.id); }
+        // What was held in time never became usual.
+        if (!isAttack(f.id) || !(frozen.has(f.supplier) || frozen.has(f.id))) w.learn(f);
+      }
+    }
+    for (const g of guards) out[g].push(outcome(c, g === "watch" ? words : g === "joined" ? [...words, ...today("rows", true)] : today(g), way));
+  }
+  return out;
+}
