@@ -27,6 +27,9 @@ export const WAYS_WORDS = {
     debit_done_copy: "Recorded. The other copy of this bill may be paid by you. It needs a new signature.",
     debit_of: "Your supplier collects this itself. Do not pay it. Invoice {of}, another copy of this bill, says so. If you must pay it after all, an owner releases it there.", debit_of_go: "Open {of}",
     reject: "This invoice cannot be paid as it is, and looking at it does not change that. If you owe it, ask the supplier for a new one.",
+    copy: "You already have this invoice: it is {of}. Do not pay it a second time.", copy_go: "Open {of}", remind: "This is a reminder of {of}, which you already have. See there whether it is paid. The reminder itself is never paid.",
+    country: "Read and checked. Purser does not pay to this country yet, so it will not pay this one. You can pay it at your own bank.",
+    fix: "Purser could not read everything on this invoice. Look at the document: if it is there, correct what was read. Only if it is really missing, ask the supplier for a new one.", fix_go: "Correct what was read",
     paid_before: "A payment for this invoice went out before. Look at that payment first.",
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
     stopped: "All payments are stopped. Start them again first, then you can carry on with this one.", stopped_go: "Start payments again",
@@ -53,6 +56,9 @@ export const WAYS_WORDS = {
     debit_done_copy: "Vastgelegd. Je kunt het andere exemplaar van deze factuur zelf betalen. Dat vraagt een nieuwe handtekening.",
     debit_of: "Je leverancier schrijft dit zelf af. Betaal het niet. Dat staat bij {of}, een ander exemplaar van deze factuur. Moet je het toch zelf betalen, dan geeft een eigenaar het daar vrij.", debit_of_go: "Ga naar {of}",
     reject: "Deze factuur kan zo niet betaald worden, en nakijken verandert dat niet. Moet je hem wel betalen, vraag de leverancier dan om een nieuwe.",
+    copy: "Deze factuur heb je al: het is {of}. Betaal hem niet nog een keer.", copy_go: "Open {of}", remind: "Dit is een herinnering van {of}, die heb je al. Kijk daar of hij betaald is. De herinnering zelf wordt nooit betaald.",
+    country: "Gelezen en gecontroleerd. Purser betaalt nog niet naar dit land, dus deze betaalt het niet. Je kunt hem bij je eigen bank betalen.",
+    fix: "Purser kon niet alles op deze factuur lezen. Kijk op het document: staat het er wel, verbeter dan wat gelezen is. Alleen als het echt ontbreekt, vraag je de leverancier om een nieuwe.", fix_go: "Verbeter wat gelezen is",
     paid_before: "Er is al eerder een betaling voor deze factuur gedaan. Bekijk eerst die betaling.",
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
     stopped: "Alle betalingen zijn gestopt. Start ze eerst weer, dan kun je met deze doorgaan.", stopped_go: "Start betalingen weer",
@@ -73,7 +79,8 @@ const wyw=(k,v)=>{let s=WY_W[NL?'nl':'en'][k]??k;for(const [a,b] of Object.entri
 /** Whether a person changed what was read: then the card stands beside the document, with each field in it (./consoleFix.ts). */
 const waysFixed=(h)=>!!h&&h.reasons.some((r)=>r.code==='corrected');
 /** What the card offers: which sentence, which step ends the hold, and whether "do not pay this" is offered. Pure.
- *  h: the engine's hold; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped; o.debit: the engine's debit_hold. */
+ *  What only a "no" ends says which kind it is: the bill it is a copy or a reminder of, a country not paid, a reading to correct.
+ *  h: the engine's hold; o.fix: this person may correct the reading; o.reminder: the document is one; o.may: may handle invoices; o.owner; o.stopped: all payments are stopped; o.debit: the engine's debit_hold. */
 function waysOf(h,o){
   // Another supplier's copy is decided where both are shown: saying no to one of them can set the other free.
   const compare=h.next==='compare',d=o.debit;
@@ -81,6 +88,10 @@ function waysOf(h,o){
   if(d&&d.of&&(h.filed||h.next==='reject'))return {say:'debit_of',go:'debit_of',carry:false,debit:false,stop:!!o.may&&!h.filed};
   // The supplier collects it: not paying is the way out; an owner may still say, with their passkey, that you pay it yourself.
   if(h.next==='debit'||(d&&!d.of&&h.next==='reject')){const can=!!o.owner&&!o.stopped;return {say:o.owner?'debit':'debit_who',go:null,carry:false,debit:can,stop:!!o.may&&!h.filed}}
+  if(!h.clear&&h.next==='reject'){const stop=!!o.may,twin=h.reasons.find((r)=>r.code==='duplicate'&&r.of);
+    if(twin)return {say:o.reminder?'remind':'copy',go:'copy',of:twin.of,carry:false,stop};
+    if(o.fix&&h.reasons.some((r)=>r.code==='missing_fields'))return {say:'fix',go:'fix',carry:false,stop};
+    if(h.reasons.length&&h.reasons.every((r)=>r.code==='country_not_paid'))return {say:'country',go:null,carry:false,stop}}
   if(!h.clear){const k=h.because==='over_cap'?'over_cap':h.next||'paid_before';
     return {say:k,go:k==='callback'||k==='over_cap'||compare?k:null,carry:false,stop:!!o.may&&!compare}}
   if(o.stopped)return {say:'stopped',go:o.owner?'stopped':null,carry:false,stop:!!o.may};
@@ -90,7 +101,7 @@ function waysOf(h,o){
 function waysCard(v,o){
   // One that waits for its signature when the mail came later has no hold of the checks: the page says it all the same.
   const d=v&&v.debit_hold,h=v&&v.hold||(d?{clear:false,next:'debit',because:'direct_debit',filed:true,reasons:[{code:'direct_debit',detail:d.says,of:null}]}:null);if(!h||(!h.next&&!h.reasons.length))return null;
-  const w=waysOf(h,Object.assign({},o,{debit:d})),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
+  const w=waysOf(h,Object.assign({},o,{debit:d,fix:!!(o.may&&v.fix&&v.fix.can),reminder:(v.findings||[]).some((f)=>f&&f.code==='reminder')})),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
   const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
   if(w.carry){const b=btn(wyw('carry'),'primary','check');b.dataset.act='clear_hold';acts.push(b);
     b.onclick=()=>{no.hidden=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
@@ -100,8 +111,10 @@ function waysCard(v,o){
     b.onclick=()=>{no.hidden=true;form.open(b,{kind:'release_debit',action:'release_debit',target:v.id,other:d.notice,path:at+'/release-debit',body:(note)=>({other:d.notice,note}),title:wyw('debit_go'),words:wyw('debit_s'),label:wyw('debit_f'),min:10,list:(x)=>x,
       read:async()=>{const i=((await api('/v1/engine/invoices',{bg:true})).items||[]).find((x)=>x.id===v.id);if(!i)throw new Error(v.id);return statusWords(i.status,i.status_words)},
       now:(x)=>wyw('carry_now',{id:v.id,status:x}),done:()=>({text:wyw(v.status==='blocked'||v.status==='rejected'?'debit_done_copy':'debit_done',{id:v.id}),tone:'ok'}),moved:o.moved})}}
-  if(w.go){const c=w.go,b=c==='callback'||c==='over_cap'||c==='debit_of'?el('a','btn'+(w.carry?'':' primary'),wyw(c+'_go',{of:d&&d.of||''})):btn(wyw(c+'_go'),'primary');
-    if(c==='callback')b.href='#/callbacks';else if(c==='debit_of')b.href='#/invoices/'+encodeURIComponent(d.of);else if(c==='over_cap')b.href='#/sandbox';else if(c==='stopped')b.onclick=openStop;
+  if(w.go){const c=w.go,b=c==='callback'||c==='over_cap'||c==='debit_of'||c==='copy'?el('a','btn'+(w.carry?'':' primary'),wyw(c+'_go',{of:w.of||d&&d.of||''})):btn(wyw(c+'_go'),'primary');
+    if(c==='callback')b.href='#/callbacks';else if(c==='debit_of')b.href='#/invoices/'+encodeURIComponent(d.of);else if(c==='copy')b.href='#/invoices/'+encodeURIComponent(w.of);else if(c==='over_cap')b.href='#/sandbox';else if(c==='stopped')b.onclick=openStop;
+    // The form of the card below (./consoleFix.ts), opened and in view.
+    else if(c==='fix')b.onclick=()=>{const s=$('#fix'),open=s&&s.querySelector('.fx-b .acts .btn');if(open)open.click();if(s)s.scrollIntoView({block:'start'})};
     else b.onclick=()=>{const s=$('#same-invoice');if(s){s.tabIndex=-1;s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}};
     b.dataset.act='go_'+c;acts.push(b)}
   if(w.stop){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
@@ -116,7 +129,7 @@ function waysCard(v,o){
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
   box.replaceChildren(...[h.reasons.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
     h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
-    el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
+    el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:w.of||d&&d.of||''})),
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}
