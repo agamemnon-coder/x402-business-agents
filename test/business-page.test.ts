@@ -44,8 +44,11 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   const btn = { disabled: false };
   const attrs: Record<string, string> = {};
   let valid = true;
+  // The one field the browser finds wrong while `valid` is off.
+  const wrong: Record<string, string> = {};
+  const mail = { name: "email", willValidate: true, validity: { get valid() { return valid; } }, labels: [{ querySelector: () => ({ textContent: "Work e-mail" }) }], setAttribute: (k: string, v: string) => { wrong[k] = v; } };
   const form = {
-    elements: { namedItem: (n: string) => els[n] ?? null },
+    elements: { namedItem: (n: string) => els[n] ?? null, length: 1, 0: mail },
     querySelector: () => btn, classList: { add: () => undefined }, reportValidity: () => valid,
     addEventListener: (t: string, f: (e: { preventDefault(): void }) => void) => { (listeners[t] ??= []).push(f); },
     setAttribute: (k: string, v: string) => { attrs[k] = v; },
@@ -63,7 +66,7 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, attrs, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, wrong, sent, told, fire, challenges: () => challenges, setChallenge: (c: unknown) => { challengeAnswer = c; }, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -206,7 +209,9 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     const f = browserForm({ name: "Ada", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
     f.setValid(false);
     f.fire("submit");
-    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING]);
+    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING.replace("{fields}", "Work e-mail")]);
+    // Named, and tied to its field: never told by a colour alone.
+    expect(f.wrong).toEqual({ "aria-invalid": "true", "aria-describedby": "pilot-status" });
     f.setValid(true);
     f.fire("submit");
     await f.settle();
