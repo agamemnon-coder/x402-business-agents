@@ -44,6 +44,17 @@ describe("the figures", () => {
     expect(s.own).toEqual({ total: 6, clean: 1, unknown: 2, collected: 0, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 10_000 } });
     expect(s.own_rows.map((r) => r.found)).toEqual(["real_account", "new_supplier", "stopped", "held", "held", "new_supplier"]);
   });
+  it("an own invoice with any other remark is never counted as clean, nor as checked: a person had to look; past its due date still is", () => {
+    const own = (id: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, "blocked"), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });
+    const real: [string, string] = ["sandbox_real_iban", "block"], fresh: [string, string] = ["new_supplier", "wait"];
+    const remarks = ["unusual_amount", "text_not_read", "unusual_for_supplier", "text_under_picture", "read_from_scan", ""];
+    for (const code of remarks) for (const others of [[real], [real, fresh]]) {
+      const i = own("1", ...others, [code, "warn"]), s = savingsOf(told, [i], new Set(), null);
+      expect(s.own, code).toMatchObject({ total: 1, clean: 0, unknown: 0, held: 1 }); expect(s.own_rows[0]!.found, code).toBe("held");
+      expect(checkFigures([i]).yours, code).toMatchObject({ held_for_review: 1, real_account: 0, new_supplier: 0, other_review: 1 });
+    }
+    expect(savingsOf(told, [own("1", real, ["overdue", "warn"]), own("2", real, fresh, ["overdue", "warn"])], new Set(), null).own).toMatchObject({ clean: 1, unknown: 1, held: 0 });
+  });
   it("a bill the supplier collects itself is never fraud; one that is also a double or a suspect one still is", () => {
     const own = (id: string, status: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, status), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });
     const debit: [string, string] = ["direct_debit", "review"], real: [string, string] = ["sandbox_real_iban", "block"];
