@@ -91,7 +91,7 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   await page.waitForTimeout(400);
   ok(page.url().endsWith("#/connections/not-tried") && (await page.locator("#view h1").textContent())?.trim() === "Which one do you want to try?" && await page.locator("#view > a.cx-back").isVisible(), `${tag}: "Not tried yet" opens its own screen, with the way back on top`);
   await plain("the second screen");
-  const untried = cat.connections.concat(cat.money).filter((x) => x.kind === "built, not tested live").length + cat.planned.length;
+  const untried = [...cat.connections, ...cat.money].filter((x) => x.kind === "built, not tested live").length + cat.planned.length;
   const n = await page.locator(".connections li.cx-row:not(.cx-product)").count() + await page.locator(".connections li.cx-way").count();
   ok(n === untried, `${tag}: every untried connection is there, as a row or a product's way in (${n} of ${untried})`);
   if (shots) {
