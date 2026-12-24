@@ -90,7 +90,7 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
   for (const [p, id] of pids) {
     const u = open.get(id)!, s = of.get(p), decided = !!s && (s.signed || s.alone || s.run);
     // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began.
-    if (u.some((x) => x.why === "another" || x.why === "sent" && (x.proposal_id !== p || !decided))) { out.set(id, { stand: "unfinished" }); continue; }
+    if (u.some((x) => x.why === "another" || (x.why === "sent" || x.why === "out") && (x.proposal_id !== p || !decided))) { out.set(id, { stand: "unfinished" }); continue; }
     if (!s) continue;
     if (!s.signed && !s.alone && !s.run) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;

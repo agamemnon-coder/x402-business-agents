@@ -10,14 +10,19 @@ import type { TenantDb } from "./tenant.js";
 export const BLOCKED_EVENT = "execution.blocked", LOOKUP_CLEAR_EVENT = "execution.lookup_clear";
 export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
 
-/** sent: it began, and no record says that nothing of it is out. another: a check found another payment of the invoice.
+/** out: its payout is at the bank, sent or paid, or in a file for the company's own bank that a person took. sent: it began, and no
+ *  record says that nothing of it is out. another: a check found another payment of the invoice.
  *  unread: the record says nothing of this request. */
-export interface Unsettled { proposal_id: string; why: "sent" | "another" | "unread" }
+export interface Unsettled { proposal_id: string; why: "out" | "sent" | "another" | "unread" }
 export interface Bill { id: string; status: string; proposal_id: string | null }
 
 const obj = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
 /** A payout that ended with nothing out (the payments' status, in small letters). Any other status is out, or not known. */
 const OVER: ReadonlySet<string> = new Set(["failed", "cancelled", "refused"]);
+/** A payout the bank has (src/airwallex/port.ts TransferStatus). One without an answer (submitting) is not known to be there. */
+const AT_BANK: ReadonlySet<string> = new Set(["in_approval", "scheduled", "overdue", "processing", "sent", "paid"]);
+/** What became of a file for the company's own bank: taken, or seen on its statement, and what took that back. The last one counts. */
+const TAKEN = ["bank_file.downloaded", "bank_statement.pending", "bank_statement.booked"], CLEARED = "bank_statement.check_cleared", RETURNED = "bank_statement.returned";
 const FOUND: ReadonlySet<string> = new Set(ANOTHER_PAYMENT);
 interface Row { seq: number; event: string; subject: string; payload_json: string }
 interface Request { read: boolean; began: number; closed: number; batch: string | null; found: { check: string; reason: string }[] }
@@ -57,17 +62,21 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
   // Every payout of these invoices, and the request each belongs to (the register names it).
   const pays = await some([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string }>("payments", { invoice_id }));
   const named = new Map((await some(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
+  // A file's rows carry its request id; what a person said the bank did with it, the request's own.
+  const filed = pays.filter((p) => p.status.toLowerCase() === "filed"), took = new Map<string, boolean>();
+  const reqOf = (p: { id: string; invoice_id: string }): string => { const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
+  if (filed.length) for (const r of (await of([...new Set(filed.flatMap((p) => [p.id, reqOf(p)]))], [...TAKEN, CLEARED, RETURNED])).sort((a, b) => a.seq - b.seq)) for (const p of filed) if (r.subject === p.id || r.subject === reqOf(p)) took.set(p.id, r.event === CLEARED ? obj(r.payload_json).answer === "paid" : r.event !== RETURNED);
   const out = new Map<string, Unsettled[]>();
   for (const b of bills) {
-    const rows = pays.filter((p) => p.invoice_id === b.id).map((p) => { const q = named.get(`transfer:${p.id}`); return { over: OVER.has(p.status.toLowerCase()), q: typeof q === "string" ? q : b.proposal_id ?? p.id }; }), list: Unsettled[] = [];
+    const rows = pays.filter((p) => p.invoice_id === b.id).map((p) => ({ over: OVER.has(p.status.toLowerCase()), known: AT_BANK.has(p.status.toLowerCase()) || took.get(p.id) === true, q: reqOf(p) })), list: Unsettled[] = [];
     const m = requests.get(b.id)!;
     for (const [proposal_id, q] of m) {
       const mine = rows.filter((r) => r.q === proposal_id);
-      const why = mine.some((r) => !r.over) || q.began > q.closed && !mine.length ? "sent" : q.found.length ? "another" : q.read || mine.length ? null : "unread";
+      const why = mine.some((r) => r.known) ? "out" : mine.some((r) => !r.over) || q.began > q.closed && !mine.length ? "sent" : q.found.length ? "another" : q.read || mine.length ? null : "unread";
       if (why) list.push({ proposal_id, why });
     }
     // A payout of a request that this invoice's own moves do not name.
-    for (const r of rows) if (!r.over && !m.has(r.q) && !list.some((x) => x.proposal_id === r.q)) list.push({ proposal_id: r.q, why: "sent" });
+    for (const r of rows) if (!r.over && !m.has(r.q) && !list.some((x) => x.proposal_id === r.q)) list.push({ proposal_id: r.q, why: r.known ? "out" : "sent" });
     out.set(b.id, list);
   }
   return out;
@@ -78,4 +87,24 @@ export async function withUnsettled<T extends { id: string }>(db: TenantDb, item
   const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown };
   const at = await unsettledOf(db, items.filter((i) => of(i).status !== "paid").map((i) => ({ id: i.id, status: String(of(i).status ?? ""), proposal_id: typeof of(i).proposal_id === "string" ? of(i).proposal_id as string : null })));
   return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u } : i; });
+}
+
+/** What a page says beside the button that signs `proposalId`: another request of the invoice is known to be out, or nobody knows. */
+export type Earlier = "out" | "unknown";
+export function earlierOf(unsettled: readonly Unsettled[], proposalId: string): Earlier | null {
+  const others = unsettled.filter((u) => u.proposal_id !== proposalId);
+  return others.some((u) => u.why === "out") ? "out" : others.length ? "unknown" : null;
+}
+
+interface Signable { id: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
+/** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
+ *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. Display only: the engine decides. */
+export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
+  if (p.status !== "PENDING_APPROVAL") return p;
+  const ids = p.batch_card ? p.batch_card.lines.map((l) => l.id) : [p.id], at = new Map<string, string>();
+  for (const i of await db.select<{ id: string; body_json: string }>("invoices", { status: "waiting_cfo" })) { const q = obj(i.body_json).proposal_id; if (typeof q === "string" && ids.includes(q)) at.set(q, i.id); }
+  if (at.size < ids.length) for (const i of await engine()) if (i.proposal && ids.includes(i.proposal.id)) at.set(i.proposal.id, i.id);
+  const open = await unsettledOf(db, [...at].map(([proposal_id, id]) => ({ id, status: "waiting_cfo", proposal_id })));
+  const earlier = [...at].flatMap(([proposal_id, id]) => { const state = earlierOf(open.get(id)!, proposal_id); return state ? [{ proposal_id, state }] : []; });
+  return earlier.length ? { ...p, earlier } : p;
 }

@@ -41,11 +41,17 @@ describe("every request of an invoice, an older one beside a new one that waits"
     ["its answer was lost", [["proposal.executing", "P"], ["proposal.failed", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
     ["its answer was lost, and then its time was over", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
     ["its answer was lost, and the register has no row", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [], ["P sent"]],
-    ["at the bank, whatever the invoice says since", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "sent", proposal: "P" }], ["P sent"]],
-    ["paid by the bank, and the invoice does not say so", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "paid", proposal: "P" }], ["P sent"]],
+    ["at the bank, whatever the invoice says since", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "sent", proposal: "P" }], ["P out"]],
+    ["paid by the bank, and the invoice does not say so", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "paid", proposal: "P" }], ["P out"]],
     ["refused by the bank", [["proposal.executing", "P"], ["proposal.executed", "P"]], [{ id: "r1", status: "failed", proposal: "P" }], []],
-    ["refused, and sent once more", [["proposal.executing", "P"], ["proposal.executed", "P"]], [{ id: "r1", status: "cancelled", proposal: "P" }, { id: "r2", status: "processing", proposal: "P" }], ["P sent"]],
+    ["refused, and sent once more", [["proposal.executing", "P"], ["proposal.executed", "P"]], [{ id: "r1", status: "cancelled", proposal: "P" }, { id: "r2", status: "processing", proposal: "P" }], ["P out"]],
     ["in a file for the company's own bank", [["proposal.executing", "P"], ["proposal.executed", "P", { status: "FILED" }]], [], ["P sent"]],
+    ["in a file for its own bank that a person took", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"]], [{ id: "r1", status: "filed", proposal: "P" }], ["P out"]],
+    ["in a file nobody took yet", [["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and its bank sent the money back", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.returned", "r1"]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and its bank did not pay it", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.check_cleared", "P", { answer: "not_paid" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P sent"]],
+    ["in a file that was taken, and a person says its bank paid it", [["proposal.executed", "P", { status: "FILED" }], ["bank_file.downloaded", "r1"], ["bank_statement.check_cleared", "P", { answer: "paid" }]], [{ id: "r1", status: "filed", proposal: "P" }], ["P out"]],
+    ["at the bank in a state this code does not know", [["proposal.executed", "P"]], [{ id: "r1", status: "approval_recalled", proposal: "P" }], ["P sent"]],
     ...["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"].map((k): [string, Ev[], [], string[]] => [`a check found another payment (${k}), and it was cancelled`, [["proposal.approved", "P"], block(k), ["proposal.cancelled", "P"], back], [], ["P another"]]),
     ["another payment was found, and a later look-up found none", [["proposal.approved", "P"], block("filed_at_own_bank"), ["execution.lookup_clear", "P", { ends: ["filed_at_own_bank"] }], back], [], []],
     ["stopped by a check that says nothing of another payment", [["proposal.approved", "P"], block("eur_floor"), back], [], []],
@@ -58,6 +64,22 @@ describe("every request of an invoice, an older one beside a new one that waits"
     // The same request as the newest one: nothing of it is told as waiting for a signature either.
     const own = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ...evs.filter((e) => e !== back)], pays);
     if (want.length) expect(own.home.stands[own.id], "told as decided").toBeDefined();
+  });
+  it("what a page says beside the button that signs: from the other requests only, the known one first", async () => {
+    const U = (why: string, proposal_id = "P-1"): here.Unsettled => ({ proposal_id, why } as here.Unsettled);
+    expect([[], [U("out", "Q")], [U("sent", "Q")]].map((u) => here.earlierOf(u, "Q"))).toEqual([null, null, null]);
+    expect((["out", "sent", "another", "unread"] as const).map((w) => here.earlierOf([U(w)], "Q"))).toEqual(["out", "unknown", "unknown", "unknown"]);
+    expect(here.earlierOf([U("unread"), U("out", "P-2"), U("sent", "Q")], "Q")).toBe("out");
+  });
+  it("the proposals a person signs carry it: one payment, and each line of a batch; another company's never", async () => {
+    const r = await bill({ status: "waiting_cfo", proposal: "Q" }, [...filed("P"), ["proposal.executed", "P"], ...filed("Q")], [{ id: "r1", status: "sent", proposal: "P" }]), q = `Q-${n}`, db = new TenantDb(c.env.sql, A.id);
+    const one = { id: q, status: "PENDING_APPROVAL" }, batch = { id: "B", status: "PENDING_APPROVAL", batch_card: { lines: [{ id: q }, { id: "other" }] } }, none = async () => [];
+    expect(await here.withEarlier(db, one, none)).toEqual({ ...one, earlier: [{ proposal_id: q, state: "out" }] });
+    expect(await here.withEarlier(db, batch, none)).toEqual({ ...batch, earlier: [{ proposal_id: q, state: "out" }] });
+    // Filed a moment ago, and not in the company's copy yet: the engine names its invoice.
+    expect(await here.withEarlier(db, { id: "new", status: "PENDING_APPROVAL" }, async () => [{ id: r.id, proposal: { id: "new" } }])).toMatchObject({ earlier: [{ proposal_id: "new", state: "out" }] });
+    expect(await here.withEarlier(db, { ...one, status: "APPROVED" }, none)).not.toHaveProperty("earlier");
+    expect(await here.withEarlier(new TenantDb(c.env.sql, B.id), one, none)).not.toHaveProperty("earlier");
   });
   it("uses the engine's own words", () => { expect([here.BLOCKED_EVENT, here.LOOKUP_CLEAR_EVENT, here.ANOTHER_PAYMENT]).toEqual([engine.BLOCKED_EVENT, engine.LOOKUP_CLEAR_EVENT, engine.ANOTHER_PAYMENT]); });
   it("a request nobody read a word of is not a known one; no request at all is", async () => {

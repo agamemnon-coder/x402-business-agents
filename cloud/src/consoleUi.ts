@@ -316,7 +316,7 @@ async function invoiceView(id){
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();if(!live())return;
-  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
+  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled}):null;
   // Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
   // While nobody knows whether it was paid, "Why it was not paid" stays away.
   const whyEl=whyCard(i),stuck=mine&&pay?payAgain({write:who.scopes.includes('admin'),fresh:async()=>{engineStale();await route()}}):null;

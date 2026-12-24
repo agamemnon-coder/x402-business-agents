@@ -101,6 +101,7 @@ components:
               why:
                 type: string
                 enum:
+                  - out
                   - sent
                   - another
                   - unread
@@ -6155,7 +6156,7 @@ paths:
       operationId: getProposal
       tags:
         - Engine (payments)
-      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }."
+      summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown."
       parameters:
         - name: id
           in: path

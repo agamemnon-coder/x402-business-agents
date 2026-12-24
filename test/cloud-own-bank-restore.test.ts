@@ -16,6 +16,7 @@ import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
+import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { beginExecution } from "../src/policy/approvals.js";
 import { recordBlocked } from "../src/policy/blocked.js";
@@ -161,6 +162,15 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect([row.status, statusOf(w, p)]).toEqual(["waiting_cfo", "EXPIRED"]);
     expect(row.unsettled).toEqual([{ proposal_id: p.id, why: "sent" }]);
     expect([h.stands[id], h.terms[id]]).toEqual(["unfinished", undefined]);
+  }, 60_000);
+
+  it("the payment a person is asked to sign says what an older request of the same invoice is", async () => {
+    const w = await world(), id = await airwallexBill(w), p = await planned(w, id, false), read = async () => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { earlier?: object[] };
+    expect(await read()).not.toHaveProperty("earlier");
+    audit(w.db(), "system", "ap.status", id, { from: "ready", to: "waiting_cfo", proposal_id: "P-0900" }, w.c.clock.now); audit(w.db(), "system", "proposal.executing", "P-0900", {}, w.c.clock.now);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    expect((await read()).earlier).toEqual([{ proposal_id: p.id, state: "unknown" }]);
+    const other = await w.c.tenant("other-co"); expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: other.session })).status).toBe(404);
   }, 60_000);
 
   it("Airwallex silent or switched off: no plan, and no file for one already signed; a supplier it does not hold is not affected", async () => {

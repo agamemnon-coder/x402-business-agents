@@ -66,7 +66,7 @@ const NOT_LEFT=['expired','dead','stopped','not_started']; // the engine's own w
  *  (./billState.ts; without that answer nobody knows), and by the engine's newer word on the request it stands on. Then no
  *  sentence says "not paid" or "waits for a signature". A request too new for the server's copy is known by the engine,
  *  and one in a file for the company's own bank has its own exact state (own_bank). Pure. */
-const billOpen=(i,pr)=>!Array.isArray(i.unsettled)||i.unsettled.some((q)=>!(q.why==='unread'&&pr&&pr.id===q.proposal_id||q.why==='sent'&&i.own_bank&&q.proposal_id===i.proposal_id))||!!(pr&&pr.again&&(['unknown','mismatch'].includes(pr.again.state)||pr.again.state==='dead'&&OP_OTHER.includes(pr.again.check)));
+const billOpen=(i,pr)=>!Array.isArray(i.unsettled)||i.unsettled.some((q)=>!(q.why==='unread'&&pr&&pr.id===q.proposal_id||['out','sent'].includes(q.why)&&i.own_bank&&q.proposal_id===i.proposal_id))||!!(pr&&pr.again&&(['unknown','mismatch'].includes(pr.again.state)||pr.again.state==='dead'&&OP_OTHER.includes(pr.again.check)));
 function threadOf(i,x,o){
   const s=i.status,pr=s!=='ready'&&o&&o.pr||null,U='unknown',N='next',D='done',a=x&&x.approval||{},st=pr?String(pr.status):'',cur=!!(pr||i.proposal_id);
   // Who said yes: a passkey over terms this record names, Purser's code within the limit, or a person in another way.
