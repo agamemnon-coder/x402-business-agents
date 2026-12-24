@@ -90,8 +90,8 @@ const Film = (K, V) => {
   // ---- 2. Put in my account. The camera follows the typing, letter by letter. ----
   const OLD = cells(B.iban), MINE = cells(V.tricks[0].bill.iban), KEY0 = .62, KEY = .052, keyAt = (i) => KEY0 + i * KEY + (i % 5 === 2 ? .012 : 0);
   const account = (t) => {
-    day(.5, .3, 1.3); const n = MINE.filter((_, i) => t >= keyAt(i)).length, head = track(t, [[KEY0 - .1, 120], [keyAt(26), 780, (x) => x]]), back = E.io(seg(t, 1.56, 2.08)), x = lerp(head, 500, back) / 1000 - .5, y = PH / 2 - .888;
-    K.camera({ cx: .5, cy: lerp(.52, tall ? .66 : .52, back), R: lerp(lerp(tall ? 1.75 : 2.7, tall ? 1.95 : 3.0, E.sine(seg(t, .3, 2))), tall ? 1.02 : 1.86, back), x, y: y + .03 * back, rx: lerp(-.72, -.42, back), ry: lerp(-.30, .06, E.sine(seg(t, 0, 2.5))), rz: lerp(.10, -.03, E.sine(seg(t, 0, 2.5))), cam: 2.6, open: .020 * (1 - .7 * back), focus: [x, lerp(y + .5, y, E.io(seg(t, .1, .55))), 0] });
+    day(.5, .3, 1.3); const n = MINE.filter((_, i) => t >= keyAt(i)).length, head = track(t, [[KEY0 - .1, 120], [keyAt(26), 780, (x) => x]]), back = E.io(seg(t, 1.56, 2.08)), x = lerp(head, tall ? 492 : 500, back) / 1000 - .5, y = PH / 2 - .888;
+    K.camera({ cx: .5, cy: lerp(.52, tall ? .66 : .52, back), R: lerp(lerp(tall ? 1.75 : 2.7, tall ? 1.95 : 3.0, E.sine(seg(t, .3, 2))), tall ? .985 : 1.86, back), x, y: y + .03 * back, rx: lerp(-.72, -.42, back), ry: lerp(-.30, .06, E.sine(seg(t, 0, 2.5))), rz: lerp(.10, -.03, E.sine(seg(t, 0, 2.5))), cam: 2.6, open: .020 * (1 - .7 * back), focus: [x, lerp(y + .5, y, E.io(seg(t, .1, .55))), 0] });
     K.sheet({ tex: bill({}, Q, "iban"), ...PAPER, x: 0, y: 0, z: 0, on: -.05, bend: [0, 0, 0] });
     OLD.forEach((c, i) => { if (c.s === " ") return; const k = clamp((t - keyAt(i)) / .30); if (k < 1) letter(c.s, c.x, IB.y, IB.px, { weight: 640, lift: k * .22, dy: k * .06, dx: -k * .03, rz: k * (i % 2 ? .9 : -.7), alpha: 1 - k * k, col: k > 0 ? "#6f8390" : C.ink }); });
     MINE.forEach((c, i) => { const k = seg(t, keyAt(i) - .045, keyAt(i) + .02); if (c.s !== " " && k > 0) letter(c.s, c.x + (c.w - wide(c.s, IB.px, 740, 0)) / 2, IB.y, IB.px, { lift: .16 * (1 - k) ** 2, alpha: k, k: 1 + .25 * (1 - k) }); });
@@ -111,8 +111,8 @@ const Film = (K, V) => {
   // ---- 4. Order the AI. ----
   const SAY = V.tricks[1].bill.note, N0 = .50, NK = .026;
   const order = (t) => {
-    day(.5, .3, 1.3); const at = once("noteAt", () => [...SAY].map((c, i) => NO.x + wide(SAY.slice(0, i), NO.px, 640, -.02))), n = [...SAY].filter((_, i) => t >= N0 + i * NK).length, k = E.io(seg(t, .92, 1.40)), x = lerp(track(t, [[N0, 200], [N0 + 33 * NK, 720, (q) => q]]), 500, k) / 1000 - .5, y = PH / 2 - 1.03;
-    K.camera({ cx: .5, cy: lerp(.55, tall ? .70 : .55, k), R: lerp(tall ? 1.8 : 2.6, tall ? 1.02 : 1.84, k), x, y, rx: lerp(-.66, -.4, k), ry: lerp(.30, -.05, E.sine(seg(t, 0, 1.75))), rz: lerp(-.10, .02, E.sine(seg(t, 0, 1.75))), cam: 2.6, open: .018 * (1 - .7 * k), focus: [x, y, 0] });
+    day(.5, .3, 1.3); const at = once("noteAt", () => [...SAY].map((c, i) => NO.x + wide(SAY.slice(0, i), NO.px, 640, -.02))), n = [...SAY].filter((_, i) => t >= N0 + i * NK).length, k = E.io(seg(t, .92, 1.40)), x = lerp(track(t, [[N0, 200], [N0 + 33 * NK, 720, (q) => q]]), tall ? 484 : 500, k) / 1000 - .5, y = PH / 2 - 1.03;
+    K.camera({ cx: .5, cy: lerp(.55, tall ? .70 : .55, k), R: lerp(tall ? 1.8 : 2.6, tall ? .975 : 1.84, k), x, y, rx: lerp(-.66, -.4, k), ry: lerp(.30, -.05, E.sine(seg(t, 0, 1.75))), rz: lerp(-.10, .02, E.sine(seg(t, 0, 1.75))), cam: 2.6, open: .018 * (1 - .7 * k), focus: [x, y, 0] });
     K.sheet({ tex: bill({}, Q, "note"), ...PAPER, x: 0, y: 0, z: 0, on: -.05 });
     [...SAY].forEach((c, i) => { const q = seg(t, N0 + i * NK - .05, N0 + i * NK + .02); if (c !== " " && q > 0) letter(c, at[i], NO.y, NO.px, { weight: 640, track: -.02, lift: .14 * (1 - q) ** 2, alpha: q }); }); caret(n < SAY.length ? at[n] : at[32] + 20, NO.y, NO.px, 0, t > .38 ? 1 : 0); card(t, ["Order", "the AI."], .34);
   };
@@ -169,7 +169,7 @@ const Film = (K, V) => {
     const lean = E.io(seg(t, 1.95, SNAP - .05)) * (1 - E.out(seg(t, SNAP, SNAP + .45))), hum = E.in(seg(t, CENT + .3, SNAP)) * (t < SNAP ? 1 : 0), [sx, sy] = shake(kick, .030), z = 1 + (tall ? .55 : .85) * lean, R = REST.R * lerp(1.22, 1, E.out(seg(t, 0, 1.4))) * z * (1 + .03 * kick), ax = .22 * lean, c = { x: lerp(REST.x, W * .5, lean) - ax * R + W * sx + W * .0022 * hum * Math.sin(t * 190), y: lerp(REST.y, H * .5, lean) + H * sy + H * .0022 * hum * Math.cos(t * 171), R };
     K.seal(POSE, { ...c, sha, asked: sent, night: true }); hub(c, () => amountOn(spring(t - CENT, 15, 17)));
     const px = BIG * (tall ? .98 : .92), y = tall ? H * .145 : H * .40; K.say(t, ["The CFO", "signed this."], { x: XL, y, px: px * (tall ? .98 : .84), in: .12, out: 1.12, col: C.white, stagger: .06, rise: .4 }); K.say(t, tall ? ["Cheat by", "one cent."] : ["Cheat by", "one cent."], { x: XL, y, px: px * (tall ? .98 : .86), in: 1.36, out: 2.06, col: C.white, stagger: .06, rise: .35 });
-    K.say(t, tall ? ["The signature", "doesn’t fit."] : ["The", "signature", "doesn’t fit."], { x: XL, y: tall ? y : H * .38, px: px * (tall ? .90 : .92), in: SNAP + .10, col: REDN, stagger: .05, rise: .35 });
+    K.say(t, tall ? ["The signature", "doesn’t fit."] : ["The", "signature", "doesn’t fit."], { x: XL, y: tall ? y : H * .38, px: px * (tall ? .90 : .84), in: SNAP + .10, col: REDN, stagger: .05, rise: .35 });
   };
 
   // ---- 10. The score. Five bills come back, each with its stamp. ----
