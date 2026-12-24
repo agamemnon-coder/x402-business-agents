@@ -71,6 +71,8 @@ export const FINDER_WORDS = {
 
 export const FINDER_JS = String.raw`
 // --- The Finder (24 Dec 2026) ----------------------------------------------------------------------------------------
+// The page's name, apart from its words: the search window needs only this one, and stands in the portal's first script.
+const FIN_H=` + json({ en: FINDER_WORDS.en.h, nl: FINDER_WORDS.nl.h }) + String.raw`,finName=()=>FIN_H[L.lang]||FIN_H.en;
 const FIW=` + json(FINDER_WORDS) + String.raw`;
 const fiw=(k,v)=>vxw(FIW,k,v);
 const fiDay=(d)=>nb(stampDay(Date.parse(d+'T12:00:00Z'))),fiMonth=(m)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-15T12:00:00Z'));
