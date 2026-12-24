@@ -123,6 +123,7 @@ export const INVOICE_CHECK_JS = `(function () {
     var named = function (lead, keys) { if (!first.length && keys.length) out.appendChild(el('p', 'ic-soft', lead + ' ' + keys.map(function (k) { return T.counts[k]; }).join(', ') + '.')); };
     // Only the account and the amounts were asked: the rest is as we read it, and says so.
     var asked = function (k) { return !!a.said && ['iban', 'country', 'sum', 'rate'].indexOf(k) >= 0; };
+    if (a.verdict === 'good') out.appendChild(el('p', '', T.unseen));
     named(T.confirmed, a.counted.filter(asked)); named(a.said ? T.unconfirmed : T.counted, a.counted.filter(function (k) { return !asked(k); }));
     if (a.little && first.length && a.paper.kind !== 'typed') out.appendChild(el('p', 'ic-soft', T.littleToo));
     if (a.verdict !== 'credit' && !a.summed) { var s = el('p', 'ic-soft', T.unsummed + ' '), g = el('button', 'ic-link', T.sumOpen); g.type = 'button'; g.addEventListener('click', function () { back(true); }); s.appendChild(g); (a.verdict === 'good' ? $('ic-head') : out).appendChild(s); }

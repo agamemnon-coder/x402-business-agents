@@ -59,7 +59,7 @@ html:not(.js) :is(.ic-acts, #ic-ready) { display: none; }
 .ic-cap { margin-top: 14px !important; font-size: 15px; }
 .over .ic-sheet { outline: 3px solid var(--accent); outline-offset: 6px; }
 /* What to look at. */
-.ic-out { display: grid; gap: 16px; } .ic-out:empty, #ic-head:empty { display: none; } .ic-rest { display: grid; gap: 28px; min-width: 0; align-content: start; } .ic-top:not(.done) .ic-rest { display: none; }
+.ic-out { display: grid; gap: 16px; } #ic-head { display: grid; gap: 12px; } .ic-out:empty, #ic-head:empty { display: none; } .ic-rest { display: grid; gap: 28px; min-width: 0; align-content: start; } .ic-top:not(.done) .ic-rest { display: none; }
 main.ic .ic-h { font-size: 28px; outline: none; } main.ic .ic-none { font-size: 24px; line-height: 1.3; }
 .ic-h2 { margin-top: 16px; } #ic-fold:not(.open) { display: none; } #ic-unfold { justify-self: start; }
 .ic-list { list-style: none; margin: 0; padding: 0; }
@@ -80,7 +80,7 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 /* "Did we read this right?" */
 .ic-put { display: grid; gap: 5px; font-weight: 560; font-size: 16px; min-width: 0; align-content: end; } .ic-put input { width: 100%; height: 54px; padding: 0 14px; font-size: 18px; font-weight: 560; }
 #ic-ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } #ic-ask legend { padding: 0 0 4px; font-weight: 560; font-size: 16px; } #ic-ask [hidden] { display: none; }
-.ic-pay { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; } .ic-pay input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--text); } .ic-pay b { font-size: 18px; font-weight: 640; } .ic-pay span { grid-column: 2; }
+.ic-pay { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; } .ic-pay input { appearance: none; width: 22px; height: 22px; margin: 2px 0 0; border: 2px solid var(--text); border-radius: 50%; background: var(--card); } .ic-pay input:checked { border-width: 7px; } .ic-pay b { font-size: 18px; font-weight: 640; } .ic-pay span { grid-column: 2; }
 .ic-row.lit { background: var(--ic-lit); box-shadow: -8px 0 0 var(--ic-lit), 8px 0 0 var(--ic-lit); --ic-lit: color-mix(in srgb, var(--teal) 20%, transparent); }
 /* The typed fields. */
 .ic-form { display: grid; gap: 16px; padding-top: 8px; }
@@ -146,7 +146,6 @@ ${put("total")}
 <div class="ic-acts"><button class="btn primary" type="submit">${esc(t.ask.yes)}</button><button class="ic-link" type="button" id="ic-skip">${esc(t.ask.skip)}</button></div></form>
 <div id="ic-head"></div>
 </div>
-<div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
 <div class="ic-rest"><div class="ic-out" id="ic-out"></div>
 <div class="ic-more" id="ic-more" hidden>
 <div class="noprint"><h2>${esc(t.compare)}</h2><p>${esc(t.compareWhy)}</p><button class="ic-link" type="button" id="ic-beside">${esc(t.pick)}</button></div>
@@ -154,6 +153,7 @@ ${put("total")}
 <div class="ic-acts"><button class="btn primary" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-back">${esc(t.back)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
 </div>
 </div>
+<div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
 </section>
 <section class="ic-sec ic-back" id="${lang === "nl" ? "terugbellen" : "call-back"}"><h2>${esc(call.h)}</h2><p>${esc(call.p)}</p>
 <div class="ic-call"><dl>${(["supplier", "no", "total", "iban"] as const).map((k) => `<div><dt>${esc(call.prefilled[k])}</dt><dd id="ic-c-${k}"></dd></div>`).join("")}${call.rows.map((r) => `<div><dt>${esc(r)}</dt><dd></dd></div>`).join("")}</dl><p>${esc(call.rule)}</p></div>
@@ -168,7 +168,7 @@ ${put("total")}
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, unseen: t.unseen, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

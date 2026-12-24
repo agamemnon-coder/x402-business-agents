@@ -96,7 +96,7 @@ describe("what the page tells a visitor", () => {
   });
   it("the advice to call stands in the result itself when a changed account, haste or not calling is quoted", async () => {
     const p = await visit(), said1 = async (code: string) => { await p.judged({ findings: [{ code, ask: false, line: -1, title: "t", why: "w", now: "" }] }); return said(p.$("ic-out")); };
-    for (const c of ["bank_change", "speed", "bypass"]) expect(await said1(c), c).toContain("Call your supplier on a number you already have.");
+    for (const c of ["bank_change", "speed", "bypass"]) expect(await said1(c), c).toContain("Call your supplier on a number you already had.");
     expect(await said1("offer")).not.toContain("Call your supplier");
     await said1("date_future"); expect(said(p.$("ic-head"))).toContain("Check this yourself."); expect(said(p.$("ic-head"))).not.toContain("found nothing");
   });
@@ -131,10 +131,10 @@ describe("what the page tells a visitor", () => {
     p.$("ic-ask").on.submit!({ preventDefault() {} }); expect(p.sent).toHaveLength(n); expect(p.$("ic-choose").textContent).toBe(T.ask.choose);
   });
   it("a sum that was not checked is said right under the good headline, never passed over; and one checked without a rate too", async () => {
-    const p = await visit(); await p.judged(); expect(said(p.$("ic-head"))).toContain("We did not check the sum. "); expect(said(p.$("ic-head"))).toContain("Check the sum too");
+    const p = await visit(); await p.judged(); expect(said(p.$("ic-head"))).toContain("We did not check the sum. "); expect(said(p.$("ic-head"))).toContain("Check the sum too"); expect(said(p.$("ic-out"))).toContain("We cannot see whose account it is.");
     await p.judged({ findings: [{ code: "sum", title: "t", why: "w", now: "n", line: -1, ask: false }] }); expect(said(p.$("ic-out"))).toContain("We did not check the sum. ");
     await p.judged({ summed: true, rated: false, said: {}, counted: ["iban", "sum", "vat", "dates"] }); expect(said(p.$("ic-head"))).not.toContain("did not check the sum"); expect(said(p.$("ic-out"))).toContain(T.unrated);
-    expect(said(p.$("ic-out"))).toContain(`With the numbers you confirmed: ${T.counts.iban}, ${T.counts.sum}.`); expect(said(p.$("ic-out"))).toContain(`As we read it: ${T.counts.vat}, ${T.counts.dates}.`);
+    expect(said(p.$("ic-out"))).toContain(`With the numbers you confirmed, we checked: ${T.counts.iban}, ${T.counts.sum}.`); expect(said(p.$("ic-out"))).toContain(`As we read it, we checked: ${T.counts.vat}, ${T.counts.dates}.`);
     await p.judged({ summed: true, rated: true, said: {} }); expect(said(p.$("ic-out")) + said(p.$("ic-head"))).not.toContain("did not check");
   });
   it("the earlier invoice stays beside it when the answers are changed", async () => { const p = await visit(); await p.judged(); await p.judged({ earlier: { supplier: "x" } }, "ic-older"); p.$("ic-back").on.click!({}); p.$("ic-skip").on.click!({}); expect(p.sent.at(-1)!.earlier).toEqual({ supplier: "x" }); });

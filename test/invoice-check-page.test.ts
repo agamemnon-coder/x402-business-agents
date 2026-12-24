@@ -66,8 +66,8 @@ describe("the summary line, the photo line and who makes it", () => {
     expect(CHECK_TEXT.nl.first(6)).toBe("Betaal nog niet. Zoek eerst deze 6 dingen uit."); expect(CHECK_TEXT.nl.first(1)).toBe("Betaal nog niet. Zoek eerst dit uit.");
     for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page; expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeGreaterThan(0); expect(h.indexOf(CHECK_TEXT[lang].photos.slice(0, 20))).toBeLessThan(h.indexOf('id="ic-file"')); }
   });
-  it("has the paper right after that line, before the list: the order a phone and a screen reader follow", () => {
-    for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page, at = ['id="ic-head"', 'id="ic-sheet"', 'id="ic-out"', 'id="ic-more"'].map((x) => h.indexOf(x)); expect(at[0]).toBeGreaterThan(0); expect([...at].sort((a, b) => a - b)).toEqual(at); }
+  it("has the reasons right under the headline and the paper after them: the order a phone and a screen reader follow", () => {
+    for (const lang of ["nl", "en"] as const) { const h = pages.check![lang]!.page, at = ['id="ic-head"', 'id="ic-out"', 'id="ic-more"', 'id="ic-sheet"'].map((x) => h.indexOf(x)); expect(at[0]).toBeGreaterThan(0); expect([...at].sort((a, b) => a - b)).toEqual(at); }
   });
 });
 
