@@ -35,7 +35,7 @@ import { pushPayloadRefusal } from "../../src/lib/pushPayload.js";
 import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 import { CHECK_PATHS } from "../../src/lib/seo.js";
-import { CHECK_WORKER_PATH, checkWorkerCsp } from "../../src/check/bundlePaths.js";
+import { CHECK_WORKER_PATH, CHECK_XML_PATH, checkWorkerCsp } from "../../src/check/bundlePaths.js";
 import { markdownPath, prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
@@ -127,7 +127,7 @@ export interface Pages {
   /** The answer pages (src/redesign/answers.ts, 21 Dec 2026): "index" is /answers, each other key the slug at /answers/<slug>; absent in older bundles. */
   answers?: Record<string, { page: string; csp: string }>;
   /** The free invoice check (src/redesign/invoiceCheckPage.ts, 24 Dec 2026), each language with its CSP, and its worker's source; absent in older bundles. */
-  check?: { nl: { page: string; csp: string }; en: { page: string; csp: string }; worker: string };
+  check?: { nl: { page: string; csp: string }; en: { page: string; csp: string }; worker: string; xml: string };
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
   /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
@@ -439,7 +439,7 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // worker's own policy lets it load pdf.js from this site (passed on from Purser Cloud, ./tryEngine.ts) and reach nothing else.
   if (pages.check && path === CHECK_PATHS.nl) return page(pages.check.nl.page, pages.check.nl.csp);
   if (pages.check && path === CHECK_PATHS.en) return page(pages.check.en.page, pages.check.en.csp);
-  if (pages.check && path === CHECK_WORKER_PATH) return new Response(pages.check.worker, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": cacheFor(path) === IMMUTABLE_CACHE ? IMMUTABLE_CACHE : "no-cache", "content-security-policy": checkWorkerCsp(url.origin) } });
+  if (pages.check && (path === CHECK_WORKER_PATH || path === CHECK_XML_PATH)) return new Response(path === CHECK_XML_PATH ? pages.check.xml : pages.check.worker, { headers: { ...COMMON_HEADERS, "content-type": "text/javascript; charset=utf-8", "cache-control": cacheFor(path) === IMMUTABLE_CACHE ? IMMUTABLE_CACHE : "no-cache", "content-security-policy": checkWorkerCsp(url.origin) } });
   // IndexNow's key file (src/lib/indexNow.ts): the key, public by design, at the host's root; only its exact shape.
   if (pages.indexNowKey && /^[0-9a-f]{32}$/.test(pages.indexNowKey) && path === `/${pages.indexNowKey}.txt`) return new Response(pages.indexNowKey, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   // The answer pages (src/redesign/answers.ts): only the slugs the build carries.

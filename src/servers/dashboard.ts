@@ -79,8 +79,8 @@ import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
 import { invoiceCheckPage } from "../redesign/invoiceCheckPage.js";
-import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
-import { checkWorkerSource, withCheckWorker } from "../check/bundle.js";
+import { CHECK_WORKER_PATH, CHECK_XML_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
+import { checkWorkerSource, checkXmlSource, withCheckWorker } from "../check/bundle.js";
 import { CHECK_PATHS } from "../lib/seo.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
@@ -704,6 +704,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", checkWorkerCsp(`${req.protocol}://${req.get("host") ?? "localhost"}`));
     res.type("text/javascript").send(checkWorkerSource());
   });
+  app.get(CHECK_XML_PATH, (_req, res) => { res.type("text/javascript").send(checkXmlSource()); });
   app.get(PDFJS_PATH, (_req, res) => { res.type("text/javascript").send(readFileSync(new URL(import.meta.resolve("unpdf/pdfjs")))); });
   for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
     app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {

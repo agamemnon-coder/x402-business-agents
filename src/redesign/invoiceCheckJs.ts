@@ -8,7 +8,9 @@ export const CHECK_MS = 12_000;
 export const INVOICE_CHECK_JS = `(function () {
   var T = JSON.parse(document.getElementById('run-data').textContent), $ = function (id) { return document.getElementById(id); };
   var root = $('ic'), sheet = $('ic-sheet'), out = $('ic-out'), say = $('ic-say'), form = $('ic-form'), file = $('ic-file'), older = $('ic-older');
-  var example = sheet.cloneNode(true), worker = null, busy = 0, turn = 0, asked = 0, timer = 0, now = null, base = null, beside = false;
+  var askForm = $('ic-ask'), put = askForm.elements;
+  // paper: the file as read. said: what the visitor confirmed; nothing when they skipped. now: the last result. earlier: the invoice it was laid beside.
+  var example = sheet.cloneNode(true), worker = null, busy = 0, turn = 0, asked = 0, timer = 0, paper = null, places = {}, many = false, said, now = null, earlier, beside = false;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function stop() { if (worker) worker.terminate(); worker = null; clearTimeout(timer); }
@@ -19,7 +21,7 @@ export const INVOICE_CHECK_JS = `(function () {
       if (e.data.ready) { $('ic-ready').textContent = T.ready; return; }
       if (e.data.id !== busy) return;
       clearTimeout(timer); busy = 0; root.removeAttribute('aria-busy');
-      if (e.data.ok) show(e.data); else refuse(e.data.why);
+      if (!e.data.ok) refuse(e.data.why); else if (e.data.question) question(e.data); else show(e.data);
     };
     worker.onerror = function (e) { e.preventDefault(); var b = busy; stop(); if (b) { busy = 0; refuse('no_worker'); } };
     return worker;
@@ -46,24 +48,51 @@ export const INVOICE_CHECK_JS = `(function () {
     if (!f) return;
     drop();
     // Another invoice: what was found on the one before goes first, so its verdict and its fields never stand beside this one.
-    beside = !!older && !!now; if (!beside && now) clear();
+    beside = !!older && !!now; if (!beside && (now || paper)) clear();
     var mine = turn;
     say.className = 'ic-say';
     if (f.size > ${LIMITS.bytes}) { refuse('too_large'); return; }
-    f.arrayBuffer().then(function (b) { if (mine === turn) ask(beside ? { bytes: b, current: now.paper } : { bytes: b }, [b]); }, function () { if (mine === turn) refuse('broken'); });
+    f.arrayBuffer().then(function (b) { if (mine === turn) ask(beside ? { judge: now.paper, said: said, bytes: b } : { bytes: b }, [b]); }, function () { if (mine === turn) refuse('broken'); });
   }
   function rows(list) {
     var box = el('div', 'ic-rows');
     list.forEach(function (r) {
       if (r.kind === 'gap') { box.appendChild(el('p', 'ic-gap', r.skipped + ' ' + T.skipped)); return; }
       var p = el('div', 'ic-row' + (r.kind ? ' ' + r.kind : '') + (r.marks.length ? ' m' : ''));
-      if (r.marks.length) { p.id = 'ic-l' + r.marks[0]; var n = el('span', 'ic-n'); r.marks.forEach(function (k) { var a = el('a', '', String(k)); a.href = '#ic-f' + k; if (k > 3) a.addEventListener('click', function () { fold(true); }); n.appendChild(a); }); p.appendChild(n); }
+      p.id = 'ic-p' + r.line; if (r.marks.length) { p.id = 'ic-l' + r.marks[0]; var n = el('span', 'ic-n'); r.marks.forEach(function (k) { var a = el('a', '', String(k)); a.href = '#ic-f' + k; if (k > 3) a.addEventListener('click', function () { fold(true); }); n.appendChild(a); }); p.appendChild(n); }
       var l = el('span', 'ic-t'); r.left.forEach(function (t) { l.appendChild(el('span', '', t)); }); p.appendChild(l);
       if (r.right) p.appendChild(el('span', 'ic-a', r.right));
       box.appendChild(p);
     });
     return box;
   }
+  // The one question. Touching a value lights its line up on the paper; on a phone the line stands under the value.
+  var lit = null, strip = el('p', 'ic-strip');
+  function light(line, field) {
+    if (lit) lit.classList.remove('lit'); lit = line >= 0 ? $('ic-p' + line) : null; strip.remove();
+    if (!lit) return;
+    lit.classList.add('lit');
+    if (window.matchMedia('(min-width: 980px)').matches) lit.scrollIntoView({ block: 'nearest' });
+    else if (field) { strip.textContent = paper.lines[line].trim().replace(/ {2,}/g, ' ').slice(0, 180); field.appendChild(strip); }
+  }
+  function question(a) {
+    paper = a.paper; var q = a.question; places = q.at; many = q.accounts.length > 1; askForm.reset(); $('ic-another').hidden = true; sums(false);
+    put.supplier.value = q.supplier; put.iban.value = q.accounts[0] ? words('iban', q.accounts[0].no) : ''; places.iban = q.accounts[0] ? q.accounts[0].line : -1;
+    ['total', 'subtotal', 'tax'].forEach(function (k) { put[k].value = q[k] ? words(k, q[k]) : ''; }); put.rate.value = q.rate;
+    $('ic-one').hidden = many; $('ic-many').hidden = !many;
+    var l = $('ic-list'); l.replaceChildren();
+    if (many) q.accounts.concat({ no: '', line: -1, words: '' }).forEach(function (x) {
+      var o = el('label', 'ic-pay'), i = el('input'); i.type = 'radio'; i.name = 'pay'; i.value = x.no; o.appendChild(i); o.appendChild(el('b', '', x.no ? words('iban', x.no) : T.another)); if (x.words) o.appendChild(el('span', '', x.words));
+      i.addEventListener('change', function () { $('ic-choose').textContent = ''; $('ic-another').hidden = !!x.no; light(x.line); if (!x.no) put.another.focus(); }); l.appendChild(o);
+    });
+    sheet.replaceChildren(rows(a.rows)); sheet.classList.remove('ex'); $('ic-cap').hidden = true; asking();
+  }
+  function asking(sum) {
+    root.classList.remove('done'); root.classList.add('asking'); paperIs('call'); $('ic-head').replaceChildren(); $('ic-more').hidden = true; $('ic-start').hidden = true; form.hidden = true; askForm.hidden = false; say.textContent = ''; say.className = 'ic-say'; $('ic-choose').textContent = '';
+    if (sum) { sums(true); put.subtotal.focus({ preventScroll: true }); $('ic-sum').scrollIntoView({ block: 'center' }); } else { $('ic-ask-h').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' }); }
+  }
+  function sums(on) { $('ic-sums').hidden = !on; $('ic-sum').setAttribute('aria-expanded', String(on)); }
+  function judge() { ask({ judge: paper, said: said, earlier: earlier }); }
   // Three things stand there; the rest opens at one line.
   function fold(on) { var r = $('ic-fold'), b = $('ic-unfold'); if (!r || !b) return; r.className = on ? 'open' : ''; b.setAttribute('aria-expanded', String(on)); }
   function item(f, i, lines) {
@@ -79,12 +108,11 @@ export const INVOICE_CHECK_JS = `(function () {
   }
   function list(from, all, lines) { var o = el('ol', 'ic-list'); from.forEach(function (f) { o.appendChild(item(f, all.indexOf(f), lines)); }); return o; }
   function show(a) {
-    beside = false;
-    now = a; paperIs('result'); if (a.paper.kind !== 'typed') base = a.paper; say.textContent = ''; say.className = 'ic-say'; form.hidden = true; $('ic-type').setAttribute('aria-expanded', 'false');
+    beside = false; now = a; said = a.said; earlier = a.earlier; paper = a.paper; paperIs('result'); say.textContent = ''; say.className = 'ic-say'; form.hidden = true; askForm.hidden = true; light(-1); $('ic-type').setAttribute('aria-expanded', 'false');
     var first = a.findings.filter(function (f) { return f.ask; }), also = a.findings.filter(function (f) { return !f.ask; }), lines = a.paper.lines;
     out.replaceChildren();
     var credit = a.findings.filter(function (f) { return f.code === 'credit_note'; })[0];
-    var h = el('h2', 'ic-h', a.verdict === 'stop' ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : a.verdict === 'credit' ? credit.title + '. ' + credit.why : a.verdict === 'little' ? (a.asked ? T.littleTyped : T.little) : a.verdict === 'look' ? T.ahead : T.nothing);
+    var h = el('h2', 'ic-h', a.verdict === 'stop' ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : a.verdict === 'credit' ? credit.title + '. ' + credit.why : a.verdict === 'little' ? (a.paper.kind === 'typed' ? T.littleTyped : T.little) : a.verdict === 'look' ? T.ahead : T.nothing);
     if (!first.length) h.className = 'ic-h ic-none';
     if (!first.length && credit) h.id = 'ic-f' + (a.findings.indexOf(credit) + 1);
     if (!first.length && credit) also = also.filter(function (f) { return f !== credit; });
@@ -92,8 +120,13 @@ export const INVOICE_CHECK_JS = `(function () {
     // Only what was counted, never more: what is not named here was not counted.
     // A sentence about another account, haste or not calling: the one advice that settles it stands in the result itself.
     if (a.findings.some(function (f) { return f.code === 'bank_change' || f.code === 'speed' || f.code === 'bypass'; })) out.appendChild(el('p', 'ic-now', T.phone));
-    if (!first.length && a.counted.length) out.appendChild(el('p', 'ic-soft', T.counted + ' ' + a.counted.map(function (k) { return T.counts[k]; }).join(', ') + '.'));
-    if (a.little && first.length && !a.asked) out.appendChild(el('p', 'ic-soft', T.littleToo));
+    var named = function (lead, keys) { if (!first.length && keys.length) out.appendChild(el('p', 'ic-soft', lead + ' ' + keys.map(function (k) { return T.counts[k]; }).join(', ') + '.')); };
+    // Only the account and the amounts were asked: the rest is as we read it, and says so.
+    var asked = function (k) { return !!a.said && ['iban', 'country', 'sum', 'rate'].indexOf(k) >= 0; };
+    named(T.confirmed, a.counted.filter(asked)); named(a.said ? T.unconfirmed : T.counted, a.counted.filter(function (k) { return !asked(k); }));
+    if (a.little && first.length && a.paper.kind !== 'typed') out.appendChild(el('p', 'ic-soft', T.littleToo));
+    if (a.verdict !== 'credit' && !a.summed) { var s = el('p', 'ic-soft', T.unsummed + ' '), g = el('button', 'ic-link', T.sumOpen); g.type = 'button'; g.addEventListener('click', function () { back(true); }); s.appendChild(g); (a.verdict === 'good' ? $('ic-head') : out).appendChild(s); }
+    else if (a.summed && !a.rated) out.appendChild(el('p', 'ic-soft', T.unrated));
     if (a.paper.layered) out.appendChild(el('p', 'ic-soft', T.layered));
     var top = first.slice(0, 3), then = also.slice(0, 3 - top.length), later = first.slice(3), last = also.slice(then.length);
     if (top.length) out.appendChild(list(top, a.findings, lines));
@@ -105,25 +138,22 @@ export const INVOICE_CHECK_JS = `(function () {
       if (last.length) { if (!then.length) r.appendChild(el('h2', 'ic-h2', T.also)); r.appendChild(list(last, a.findings, lines)); }
       out.appendChild(b); out.appendChild(r);
     }
-    var dl = $('ic-facts'); dl.replaceChildren();
-    a.typed && Object.keys(T.labels).forEach(function (k) { if (k === 'words') return; var v = a.typed[k]; var d = el('div'); d.appendChild(el('dt', '', T.labels[k])); d.appendChild(el('dd', v ? '' : 'no', v ? words(k, v) : T.none)); dl.appendChild(d); });
     $('ic-date').textContent = T.checkedOn + ' ' + new Date().toLocaleDateString(T.lang === 'nl' ? 'nl-NL' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     sheet.replaceChildren(rows(a.rows)); sheet.classList.remove('ex'); $('ic-cap').hidden = true;
-    ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = a.typed[k] ? words(k, a.typed[k]) : ''; });
-    root.classList.add('done'); $('ic-more').hidden = false; $('ic-start').hidden = true;
+    ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = a.call[k] ? words(k, a.call[k]) : ''; });
+    root.classList.remove('asking'); root.classList.add('done'); $('ic-more').hidden = false; $('ic-start').hidden = true;
     h.focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
   }
   function words(k, v) {
-    if (k === 'iban') return v.replace(/(.{4})(?=.)/g, '$1 ');
-    if ((k === 'subtotal' || k === 'tax' || k === 'total') && now) { if (!now.paper.facts.currency) return T.lang === 'nl' ? v.replace('.', ',') : v; try { return new Intl.NumberFormat(T.lang === 'nl' ? 'nl-NL' : 'en-GB', { style: 'currency', currency: now.paper.facts.currency }).format(Number(v)); } catch (x) { return v; } }
-    if ((k === 'date' || k === 'due') && /^\\d{4}-\\d\\d-\\d\\d$/.test(v)) return new Date(v + 'T12:00:00').toLocaleDateString(T.lang === 'nl' ? 'nl-NL' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (k === 'iban') return /^[A-Z]{2}\\d/.test(v) && v.indexOf(' ') < 0 ? v.replace(/(.{4})(?=.)/g, '$1 ') : v;
+    if ((k === 'subtotal' || k === 'tax' || k === 'total') && paper) { if (!paper.facts.currency) return T.lang === 'nl' ? v.replace('.', ',') : v; try { return new Intl.NumberFormat(T.lang === 'nl' ? 'nl-NL' : 'en-GB', { style: 'currency', currency: paper.facts.currency }).format(Number(v)); } catch (x) { return v; } }
     return v;
   }
   function again() {
     clear(); $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
   }
   function clear() {
-    drop(); now = base = null; paperIs('call'); form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
+    drop(); now = paper = null; said = earlier = undefined; light(-1); paperIs('call'); form.reset(); form.hidden = true; askForm.hidden = true; root.classList.remove('asking'); say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
     sheet.replaceChildren.apply(sheet, Array.prototype.slice.call(example.cloneNode(true).childNodes)); sheet.classList.add('ex'); $('ic-cap').hidden = false;
     ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = ''; });
   }
@@ -138,14 +168,24 @@ export const INVOICE_CHECK_JS = `(function () {
   $('ic-beside').addEventListener('click', function () { older.click(); });
   older.addEventListener('change', function () { take(older.files[0], true); older.value = ''; });
   $('ic-type').addEventListener('click', function () { form.hidden = !form.hidden; this.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.elements.supplier.focus(); });
-  $('ic-fix').addEventListener('click', function () { openForm(); Object.keys(now.typed).forEach(function (k) { if (form.elements[k]) form.elements[k].value = words(k, now.typed[k]); }); form.elements.supplier.focus(); });
+  function back(sum) { if (now && now.paper.kind === 'typed') { $('ic-start').hidden = false; openForm(); form.elements[sum ? 'subtotal' : 'supplier'].focus(); } else asking(sum); }
+  $('ic-back').addEventListener('click', function () { back(false); });
+  askForm.addEventListener('focusin', function (e) { var k = e.target.name; if (k === 'pay' || !(k in places)) return; light(places[k], e.target.parentNode); });
+  $('ic-sum').addEventListener('click', function () { sums($('ic-sums').hidden); });
+  $('ic-skip').addEventListener('click', function () { said = undefined; judge(); });
+  askForm.addEventListener('submit', function (e) {
+    e.preventDefault(); var iban = put.iban.value;
+    if (many) { var c = Array.prototype.filter.call(put, function (i) { return i.name === 'pay' && i.checked; })[0]; iban = c ? c.value || put.another.value.trim() : ''; if (!iban) { $('ic-choose').textContent = T.choose; $('ic-many').scrollIntoView({ block: 'center' }); return; } }
+    said = { supplier: put.supplier.value, iban: iban, total: put.total.value }; if (!$('ic-sums').hidden) said.sum = { subtotal: put.subtotal.value, tax: put.tax.value, rate: put.rate.value, other: put.other.value };
+    judge();
+  });
   $('ic-again').addEventListener('click', again);
   $('ic-print').addEventListener('click', function () { print('result'); });
   $('ic-print-call').addEventListener('click', function () { print('call'); });
   form.addEventListener('submit', function (e) {
     e.preventDefault(); var f = {}; Array.prototype.forEach.call(form.elements, function (i) { if (i.name && i.value.trim()) f[i.name] = i.value; });
     if (!f.iban && !f.vat && !f.total) { $('ic-wrong').textContent = T.wrong; form.elements.iban.focus(); return; }
-    $('ic-wrong').textContent = ''; beside = false; ask(now ? { fields: f, of: base || undefined } : { fields: f });
+    $('ic-wrong').textContent = ''; beside = false; ask({ fields: f, earlier: earlier });
   });
   var depth = 0;
   document.addEventListener('dragenter', function (e) { e.preventDefault(); depth++; root.classList.add('over'); });

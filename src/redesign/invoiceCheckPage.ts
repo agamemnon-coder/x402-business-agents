@@ -30,7 +30,7 @@ const CSS = `
 main.ic { font-size: 17px; line-height: 1.5; }
 main.ic h1 { font-size: 36px; line-height: 1.04; }
 main.ic h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.03em; }
-main.ic h1:has(+ #ic-start[hidden]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } main.ic h3 { font-size: 18px; } main.ic .noprint > h2, main.ic h2:has(+ .ic-facts) { margin-bottom: 10px; }
+main.ic h1:has(+ #ic-start[hidden]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } main.ic h3 { font-size: 18px; } main.ic .noprint > h2 { margin-bottom: 10px; }
 main.ic p { margin: 0; }
 .ic-top { display: grid; gap: 32px; padding: 24px 0 48px; scroll-margin-top: 8px; }
 .ic-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
@@ -77,8 +77,11 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 .ic-now { font-weight: 600; }
 .ic-more { display: grid; gap: 28px; } .ic-more[hidden], #ic-start[hidden], .ic-form[hidden] { display: none; }
 #ic-start { display: grid; gap: 20px; }
-.ic-facts { margin: 8px 0 0; } .ic-facts > div { display: grid; grid-template-columns: minmax(0, 10.5em) minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-.ic-facts dt { color: var(--muted); } .ic-facts dd { margin: 0; overflow-wrap: anywhere; } .ic-facts dd.no { color: var(--muted); }
+/* "Did we read this right?" */
+.ic-put { display: grid; gap: 5px; font-weight: 560; font-size: 16px; min-width: 0; align-content: end; } .ic-put input { width: 100%; height: 54px; padding: 0 14px; font-size: 18px; font-weight: 560; }
+#ic-ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } #ic-ask legend { padding: 0 0 4px; font-weight: 560; font-size: 16px; } #ic-ask [hidden] { display: none; }
+.ic-pay { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 12px; padding: 14px 0; border-top: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; } .ic-pay input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--text); } .ic-pay b { font-size: 18px; font-weight: 640; } .ic-pay span { grid-column: 2; }
+.ic-row.lit { background: var(--ic-lit); box-shadow: -8px 0 0 var(--ic-lit), 8px 0 0 var(--ic-lit); --ic-lit: color-mix(in srgb, var(--teal) 20%, transparent); }
 /* The typed fields. */
 .ic-form { display: grid; gap: 16px; padding-top: 8px; }
 .ic-fields { display: grid; gap: 14px 16px; }
@@ -95,7 +98,7 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 .ic-call > p { margin-top: 16px !important; font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ic-sheet { --ic-shade: #000; } }
 @media (min-width: 600px) { .ic-fields { grid-template-columns: 1fr 1fr; } .ic-fields .w { grid-column: 1 / -1; } .ic-call dl > div { grid-template-columns: 17em 1fr; } .ic-sheet { padding: 38px 34px 44px 62px; } .ic-n { left: -46px; } }
-@media (min-width: 980px) { main.ic h1 { font-size: 46px; } .ic-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); grid-template-rows: auto 1fr; gap: 24px 72px; } .ic-paper { grid-column: 2; grid-row: 1 / span 2; } .ic-top { padding: 40px 0 80px; } .done .ic-paper { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow: auto; padding: 8px 8px 40px; margin: -8px; } }
+@media (min-width: 980px) { main.ic h1 { font-size: 46px; } .ic-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); grid-template-rows: auto 1fr; gap: 24px 72px; } .ic-paper { grid-column: 2; grid-row: 1 / span 2; } .ic-top { padding: 40px 0 80px; } .ic-top:is(.done, .asking) .ic-paper { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow: auto; padding: 8px 8px 40px; margin: -8px; } }
 @media (min-width: 980px) { .ic-sec { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); column-gap: 72px; padding: 56px 0; } .ic-sec > * { grid-column: 2; } .ic-sec > h2 { grid-column: 1; grid-row: 1 / span 2; } main.ic .ic-sec > h2 { font-size: 30px; } }
 /* The paper with the line itself stands beside the list. */
 @media screen and (min-width: 980px) { main.ic .ic-strip { display: none; } }
@@ -105,7 +108,7 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
   header.top, footer.foot, .ic-acts, .ic-link, .ic-say, #ic-ready, .ic-form, .ic-sec, .noprint { display: none !important; }
   main.ic { font-size: 11pt; } main.ic .ic-h { font-size: 18pt; } .ic-top { display: block; padding: 0; } .ic-sheet, .ic-call { box-shadow: none; border: 1px solid #999; } .ic-paper { position: static !important; max-height: none !important; overflow: visible !important; margin: 6mm 0 !important; padding: 0 !important; }
   #ic-fold { display: block !important; }
-  .ic-f, .ic-row, .ic-facts > div { break-inside: avoid; } main.ic .ic-row { padding: 4px 0; font-size: 10pt; } main.ic .ic-sheet { padding-top: 20px; padding-bottom: 20px; } .ic-side, .ic-rest { display: block; } .ic-more { display: block; margin-top: 8mm; }
+  .ic-f, .ic-row { break-inside: avoid; } main.ic .ic-row { padding: 4px 0; font-size: 10pt; } main.ic .ic-sheet { padding-top: 20px; padding-bottom: 20px; } .ic-side, .ic-rest { display: block; } .ic-more { display: block; margin-top: 8mm; }
   body[data-print="call"] .ic-top, body:not([data-print]) .ic-top { display: none; }
   body[data-print="call"] .ic-sec.ic-back, body:not([data-print]) .ic-sec.ic-back { display: block !important; border: 0; padding: 0; } .ic-call { max-width: none; margin-top: 8mm; } .ic-call dl > div { min-height: 15mm; }
 }
@@ -117,6 +120,7 @@ export function invoiceCheckPage(lang: Lang): string {
   const field = (k: (typeof TYPED)[number]) => (k === "words"
     ? `<label class="w">${esc(t.form.labels[k])}<textarea name="${k}" maxlength="4000"></textarea></label>`
     : `<label${k === "supplier" || k === "iban" ? ' class="w"' : ""}>${esc(t.form.labels[k])}<input name="${k}" maxlength="200" autocomplete="off" spellcheck="false"${t.form.hints[k] ? ` placeholder="${esc(t.form.hints[k]!)}"` : ""}></label>`);
+  const put = (k: "supplier" | "iban" | "another" | "total" | "subtotal" | "tax" | "rate" | "other") => `<label class="ic-put">${esc(t.ask[k])}<input name="${k}" maxlength="200" autocomplete="off" spellcheck="false"></label>`;
   const { call } = t;
   const body = `<main class="ic"><div class="wrap">
 <section class="ic-top" id="ic">
@@ -131,15 +135,23 @@ export function invoiceCheckPage(lang: Lang): string {
 <input type="file" id="ic-older" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden aria-label="${esc(t.compare)}">
 <p class="ic-say" id="ic-say" role="status"></p>
 <form class="ic-form" id="ic-form" hidden novalidate><h2>${esc(t.form.h)}</h2><p>${esc(t.form.p)}</p><div class="ic-fields">${TYPED.map(field).join("")}</div><p id="ic-wrong" role="alert"></p><div class="ic-acts"><button class="btn primary" type="submit">${esc(t.form.go)}</button></div></form>
+<form class="ic-form" id="ic-ask" hidden novalidate><h2 class="ic-h" id="ic-ask-h" tabindex="-1">${esc(t.ask.h)}</h2>
+${put("supplier")}
+<div id="ic-one">${put("iban")}</div>
+<fieldset id="ic-many" hidden><legend>${esc(t.ask.which)}</legend><div id="ic-list"></div><div id="ic-another" hidden>${put("another")}</div></fieldset>
+${put("total")}
+<button class="ic-link" type="button" id="ic-sum" aria-expanded="false" aria-controls="ic-sums">${esc(t.ask.open)}</button>
+<div class="ic-fields" id="ic-sums" hidden>${(["subtotal", "tax", "rate", "other"] as const).map(put).join("")}</div>
+<p id="ic-choose" role="alert"></p>
+<div class="ic-acts"><button class="btn primary" type="submit">${esc(t.ask.yes)}</button><button class="ic-link" type="button" id="ic-skip">${esc(t.ask.skip)}</button></div></form>
 <div id="ic-head"></div>
 </div>
 <div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
 <div class="ic-rest"><div class="ic-out" id="ic-out"></div>
 <div class="ic-more" id="ic-more" hidden>
 <div class="noprint"><h2>${esc(t.compare)}</h2><p>${esc(t.compareWhy)}</p><button class="ic-link" type="button" id="ic-beside">${esc(t.pick)}</button></div>
-<div><h2>${esc(t.read)}</h2><dl class="ic-facts" id="ic-facts"></dl><button class="ic-link" type="button" id="ic-fix">${esc(t.fix)}</button></div>
 <p id="ic-date"></p>
-<div class="ic-acts"><button class="btn primary" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
+<div class="ic-acts"><button class="btn primary" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-back">${esc(t.back)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
 </div>
 </div>
 </section>
@@ -156,7 +168,7 @@ export function invoiceCheckPage(lang: Lang): string {
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, none: t.none, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, labels: t.form.labels, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

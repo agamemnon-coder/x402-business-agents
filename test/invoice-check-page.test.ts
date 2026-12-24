@@ -2,7 +2,7 @@
 // counted, says only what it does, and its worker is the product's own checks without a model or a schema library.
 import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
-import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../src/check/bundlePaths.js";
+import { CHECK_WORKER_PATH, CHECK_XML_PATH, PDFJS_PATH, checkWorkerCsp } from "../src/check/bundlePaths.js";
 import { NOTHING } from "../src/check/words.js";
 import { INVOICE_CHECK_JS } from "../src/redesign/invoiceCheckJs.js";
 import { CHECK_TEXT } from "../src/redesign/invoiceCheckText.js";
@@ -50,9 +50,9 @@ describe("the page's script and its worker", () => {
     expect(r.headers.get("content-type")).toContain("javascript");
     expect(r.headers.get("content-security-policy")).toBe(checkWorkerCsp("https://purseragent.com"));
     expect(checkWorkerCsp("https://purseragent.com")).toContain("connect-src 'none'");
-    expect(js.length).toBeLessThan(500_000);
+    expect(js.length).toBeLessThan(300_000); expect((await get(CHECK_XML_PATH).text()).length).toBeLessThan(400_000);
     expect(js).not.toMatch(/ZodError|XMLHttpRequest|sendBeacon|WebSocket/);
-    expect([...js.matchAll(/\bimport\(([^)]*)\)/g)]).toHaveLength(1);
+    expect([...js.matchAll(/\bimport\(([^)]*)\)/g)]).toHaveLength(2);
   });
   it("pdf.js comes from this site, passed on from Purser Cloud", () => {
     expect(isTryEngineRequest("GET", PDFJS_PATH)).toBe(true);

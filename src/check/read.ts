@@ -3,8 +3,7 @@
 // run: no script, no form, no link, no attachment of a PDF is looked at, and an XML file may hold no DTD and no entity
 // (src/ap/xmlStrict.ts). Whatever goes wrong ends in one of Refusal's words, never in the file's own.
 import { scanPdfText, type PdfLib } from "../ap/pdfHidden.js";
-import { PeppolRefused, looksLikeXml, type PeppolResult } from "../ap/peppol.js";
-import { receiveStructured } from "../ap/structured.js";
+import type { PeppolResult } from "../ap/peppol.js";
 import { amountsOn, ibanValid, labelled } from "../ap/reading.js";
 import { TO_PAY_WORDS, plainLabel } from "./labels.js";
 import { factsOf, type AccountOn, type Facts } from "./facts.js";
@@ -32,10 +31,19 @@ function isPdf(b: Uint8Array): boolean {
 }
 const isPhoto = (b: Uint8Array) => starts(b, 0xff, 0xd8, 0xff) || starts(b, 0x89, 0x50, 0x4e, 0x47) || starts(b, 0x47, 0x49, 0x46) || (starts(b, 0x52, 0x49, 0x46, 0x46) && starts(b.subarray(8), 0x57, 0x45, 0x42, 0x50)) || (starts(b.subarray(4), 0x66, 0x74, 0x79, 0x70) && /hei|avif|mif/.test(String.fromCharCode(...b.subarray(8, 12))));
 
-export async function readFile(bytes: Uint8Array, pdfjs: () => Promise<PdfJs>): Promise<Paper> {
+/** The product's own reader of e-invoices (src/check/xml.ts), a file of its own: most visitors bring a PDF. */
+export interface XmlReader { receiveStructured(bytes: Uint8Array): PeppolResult; PeppolRefused: abstract new (...a: never[]) => Error }
+/** Whether it opens as XML does: "<?" or "<" and a letter, after a mark and blanks. */
+const isXml = (b: Uint8Array) => { let k = starts(b, 0xef, 0xbb, 0xbf) ? 3 : 0; while (k < 64 && [0x20, 0x09, 0x0a, 0x0d].includes(b[k] ?? 0)) k++; return b[k] === 0x3c && (b[k + 1] === 0x3f || (b[k + 1]! >= 0x41 && b[k + 1]! <= 0x7a)); };
+
+export async function readFile(bytes: Uint8Array, pdfjs: () => Promise<PdfJs>, xml: () => Promise<XmlReader>): Promise<Paper> {
   if (bytes.length === 0) throw new Refused("empty");
   if (bytes.length > LIMITS.bytes) throw new Refused("too_large");
-  if (looksLikeXml(bytes)) return readXml(bytes);
+  if (isXml(bytes)) {
+    let reader: XmlReader;
+    try { reader = await xml(); } catch { throw new Refused("no_reader"); }
+    return readXml(bytes, reader);
+  }
   if (isPhoto(bytes)) throw new Refused("photo");
   if (!isPdf(bytes)) throw new Refused("not_an_invoice_file");
   try { checkBudget(bytes, LIMITS.unpacked); } catch (e) { throw new Refused(e instanceof TooBig ? "too_big_inside" : "broken"); }
@@ -200,7 +208,7 @@ function sellerInColumn(cells: readonly Cell[]): string {
   return top !== from && /\p{L}{3}/u.test(top.s) && !REGISTRATION.test(top.s) && !/^(aan|bill to|to|factuur|invoice)\b/i.test(top.s) && !/\d{4}|:$/.test(top.s) ? top.s.trim() : "";
 }
 
-function readXml(bytes: Uint8Array): Paper {
+function readXml(bytes: Uint8Array, { receiveStructured, PeppolRefused }: XmlReader): Paper {
   let r: PeppolResult;
   try { r = receiveStructured(bytes); } catch (e) { throw new Refused(e instanceof PeppolRefused ? "xml_refused" : "broken"); }
   const inv = r.invoice;
@@ -210,7 +218,7 @@ function readXml(bytes: Uint8Array): Paper {
   const at = (needle: string) => lines.findIndex((l) => l.replace(/\s/g, "").includes(needle.replace(/\s/g, "")));
   // What stands in the payment field is the account to pay to, whatever it looks like; one without an IBAN's form is a country's own number.
   const paid = [...new Set(inv.payments.map((p) => p.account.toUpperCase()).filter(Boolean))], ibans = paid.filter((a) => /^[A-Z]{2}\d{2}/.test(a));
-  const accounts: AccountOn[] = ibans.map((iban) => ({ iban: iban.slice(0, 40), ok: ibanValid(iban), line: at(iban), g: false, old: false }));
+  const accounts: AccountOn[] = ibans.map((iban) => ({ iban: iban.slice(0, 40), ok: ibanValid(iban), line: at(iban) }));
   // The file's own fields are exact: they win over what the words read as.
   return { kind: "xml", lines, hidden: [], pages: 1, layered: false, facts: {
     ...f, second: undefined, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: inv.issueDate, due: inv.dueDate, currency: inv.currency,

@@ -19,8 +19,8 @@ import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
 import { T0_READBACK_PATH } from "../accounting/t0Readback.js";
-import { checkWorkerSource } from "../check/bundle.js";
-import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
+import { checkWorkerSource, checkXmlSource } from "../check/bundle.js";
+import { CHECK_WORKER_PATH, CHECK_XML_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
 import { CHECK_PATHS as INVOICE_CHECK_PATHS } from "../lib/seo.js";
 import { servedCheckPage, CONNECTIONS_CSP, CONNECTIONS_PAGE, T0_READBACK_TEXT, PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE, AWX_CALLS_CSP, AWX_CALLS_PAGE, AIRWALLEX_CSP, AIRWALLEX_PAGE, CLAUDE_CSP, CLAUDE_PAGE, HOME_CSP, HOME_PAGE, NOT_FOUND_CSP, NOT_FOUND_PAGE, PROOF_CSP, PROOF_PAGE, VERIFY_BUNDLE_CSP, VERIFY_BUNDLE_PAGE, PROOF_SAMPLE_TEXT, REDIRECTS, TRACE_CSP, TRACE_PAGE, RUNS_CSP, RUNS_PAGE, AGENT_PAGES, AGENT_CSPS, WATCH_CSP, WATCH_PAGE, FILM_WATCH_CSP, FILM_WATCH_PAGE, CSP, DEMO_CSP, FILM_CSP, FONT, LAB_CSP, LIVE_CSP, LOGOS, FILM_STILLS, DOWNLOADS, METAL_CSP, METAL_PAGE, METAL_REPORT, METAL_REPORT_CSP, MONTH_CSP, VISA_CSP, VISA_PAGE, PAGE, TRY_CSP, TRY_PAGE_OFFLINE, demoPage, filmPage, labPage, livePage, monthPage, BOOKS_CSP, BOOKS_PAGE, sendInspector, sendAltaTx, ALTA_TX_ROUTE,  SECURITY_CSP, SECURITY_PAGE, DOCS_CSP, DOCS_PAGE, PRIVACY_CSP, PRIVACY_PAGE, BUSINESS_CSP, BUSINESS_PAGE, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRESS_CSP, PRESS_PAGE, TRUST_CSP, TRUST_PAGE, PILOT_SCOPE_CSP, PILOT_SCOPE_PAGE, FOR_AGENTS_CSP, FOR_AGENTS_PAGE, MOVED, STATUS_OFFLINE_CSP, STATUS_PAGE_OFFLINE, LEGAL_PAGES } from "../servers/dashboard.js";
 import { SECURITY_TXT } from "../lib/securityTxt.js";
@@ -66,6 +66,7 @@ export async function startJudge(port: number): Promise<{ server: Server; url: s
   // The free invoice check, which every page's footer links to: its two pages, its worker and the PDF reader, all from this computer.
   for (const lang of ["nl", "en"] as const) { const c = servedCheckPage(lang); app.get(INVOICE_CHECK_PATHS[lang], page(c.csp, () => c.page)); }
   app.get(CHECK_WORKER_PATH, (req, res) => { res.setHeader("Content-Security-Policy", checkWorkerCsp(`${req.protocol}://${req.get("host") ?? "localhost"}`)); res.type("text/javascript").send(checkWorkerSource()); });
+  app.get(CHECK_XML_PATH, (_req, res) => { res.type("text/javascript").send(checkXmlSource()); });
   app.get(PDFJS_PATH, (_req, res) => { res.type("text/javascript").send(readFileSync(new URL(import.meta.resolve("unpdf/pdfjs")))); });
   app.get("/watch", page(FILM_WATCH_CSP, () => FILM_WATCH_PAGE));
   app.get("/replay", page(WATCH_CSP, () => WATCH_PAGE));

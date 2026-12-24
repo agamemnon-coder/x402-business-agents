@@ -10,27 +10,15 @@ import { plainDigits } from "../policy/numerals.js";
 import { isLabel, amountRows, cellsOf, headOf, plainDates, plainLabel } from "./labels.js";
 import { kvkIn, vatIdsIn, vatShaped, type KvkOn, type VatOn } from "./ids.js";
 
-export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean; old: boolean; /** The reader's own account, which a direct debit is taken from. */ yours?: boolean; }
+/** An account on the paper. What stands around it ("incasso", "G-rekening", "oud nummer") is shown to the visitor and means nothing here. */
+export interface AccountOn { iban: string; ok: boolean; line: number }
 export interface Facts {
   supplier: string; invoiceNo: string; date: string; due: string; currency: string;
   subtotal: string; tax: string; total: string;
   accounts: AccountOn[]; /** An account without an IBAN is on it. */ domestic?: boolean; /** British accounts, by sort code. */ british?: string[]; holder: string; /** The line where another invoice starts, when the file holds more than one. */ second?: number | undefined; /** Another amount to pay on a later page, beside the first. */ alsoToPay?: { line: number; first: string; other: string }; vat: VatOn[]; kvk: KvkOn[];
 }
 
-const G_ACCOUNT = /\bg[\s-]?(rek|rekening|account)\b/i;
 const ACCOUNT_WORD = "(?:iban|bank(?:rekening|konto|verbindung|account)?|rekening|account|konto|kontonr|kontonummer|compte|rib|cuenta|ccc|conto|conta|rachun(?:ek|ku)|nr rachunku|kontonr)";
-/** The number is said to be the reader's own: taken from it by direct debit. Only with those words directly before it. */
-const YOURS = new RegExp(`(?:afgeschreven|ge[ïi]ncasseerd|ge[ïi]nd|incasseren|incasseert|af|debited?|collect(?:ed)?|charged|abgebucht|eingezogen|ein|pr[ée]lev[ée]e?|addebitat[oa]|adeudad[oa]|debitad[oa]|pobran[ae])\\s+(?:van|from|von|vom|sur|de|del|da|dal|z)\\s+(?:(?:uw|jouw|je|your|the|ihrem|ihr|votre|su|vostro|sua)\\s+)?(?:bank)?\\s?${ACCOUNT_WORD}?(?:nummer|\\s?(?:number|no\\.?|nr\\.?|bancaire|bancaria|corrente))?\\s*(?:met nummer)?\\s*(?:iban)?\\s*[:(]?\\s*$`, "i");
-/** The same, with the words for a direct debit earlier in the sentence: "se cargará el 29 de diciembre en su cuenta ES…". */
-const YOUR_ACCOUNT = new RegExp(`(?:\\b(?:uw|jouw|your|ihrem|ihr|ihres|votre|su|sua|vostro|tw[óo]j|twojego|deres|din|ditt)|pa[ńn]stwa)\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer)?\\s*(?:iban|nr\\.?)?\\s*[:(]?\\s*$`, "iu");
-const DEBITED = /(?<!\p{L})(?:afgeschreven|ge[ïi]ncasseerd|afschrijven|incasseren|debited?|collected?|charged|afgehouden|domicili[ëe]ring|direct debit|(?:sepa-?)?lastschrift|incasso|abgebucht|eingezogen|abbuchen|pr[ée]lev[ée]\p{L}*|d[ée]bit[ée]\p{L}*|cargar[áa]n?|domiciliad\p{L}*|debitad\p{L}*|addebitat\p{L}*|pobran\p{L}*|tr[æe]kkes|trukket|dras)(?!\p{L})[^.!?]{0,90}$/iu;
-/** "Wij incasseren op 28 december van NL20…": the supplier takes it, and this is where from. */
-const TAKES = /(?<!\p{L})(?:(?:wij|we) (?:zullen |will )?(?:\p{L}+ ){0,3}?(?:incasseren|innen|schrijven|collect|debit|take)|(?:wir|nous|on) (?:\p{L}+ ){0,3}?(?:ziehen|buchen|einziehen|abbuchen|pr[ée]l[èe]ver\p{L}*))(?!\p{L})[^.!?;]{0,60}\s(?:van|from|von|sur|de)\s*$/iu;
-const NOT_DEBITED = /\b(niet|not|nicht|pas|no|non|n[ãa]o)\b[^.]{0,40}$/i;
-/** The number is said to be an old one: directly before it, or directly after it. */
-const OLD_BEFORE = new RegExp(`\\b(?:oude|vorige|voormalige|old|former|previous|alte[sn]?|bisherige[sn]?|ancien(?:ne)?|antigu[oa]|vecchi[oa]|antig[oa])\\s+(?:bank)?\\s?${ACCOUNT_WORD}(?:nummer|\\s?(?:number|no\\.?|nr\\.?))?\\s*(?:iban|is|was|nr\\.?)?\\s*[:(]?\\s*$`, "i");
-const OLD_AFTER = /^[\s),-]{0,3}(?:(?:is|wordt|has been|wurde|ist|a [ée]t[ée])\s+)?(?:\w+\s+)?(?:vervallen|vervalt|gesloten|opgeheven|niet meer|closed|no longer|expired|geschlossen|erloschen|aufgel[öo]st|ferm[ée]|cl[ôo]tur[ée])/i;
-
 /** One number as printed from `at` on: its characters, single separators skipped, as far as its groups go. */
 function runFrom(l: string, at: number, length: number): { iban: string; end: number } {
   let iban = "", i = at;
@@ -65,13 +53,10 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
     // Only a to z: "ß" in capitals is two letters, and every place in the line would move.
     const l = capitals(written);
     let past = 0;
-    const put = (iban: string, ok: boolean, at: number, end: number) => {
+    const put = (iban: string, ok: boolean, end: number) => {
       past = Math.max(past, end);
       if (out.some((x) => x.iban === iban)) return;
-      const before = written.slice(Math.max(0, at - 90), at), after = written.slice(end, end + 60), above = lines[line - 1] ?? "";
-      const lead = before.trim() ? before : `${above} `;
-      const yours = (YOURS.test(lead) || TAKES.test(lead) || (YOUR_ACCOUNT.test(lead) && DEBITED.test(lead))) && !NOT_DEBITED.test(lead.replace(YOURS, ""));
-      out.push({ iban, ok, line, g: G_ACCOUNT.test(written) || (G_ACCOUNT.test(above) && !/\d{6}/.test(above)), old: OLD_BEFORE.test(before) || OLD_AFTER.test(after), ...(yours ? { yours: true } : {}) });
+      out.push({ iban, ok, line });
     };
     for (const m of l.matchAll(/(?<![A-Z0-9])(?=[A-Z]{2}\d{2})/g)) {
       // From every word on, so a number printed right after another one (a VAT number, then the IBAN) is read too.
@@ -81,24 +66,22 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
       if (/^[A-Z]{2}\d{2} ?ZZZ/.test(l.slice(at))) { past = at + 8; continue; }
       const run = runFrom(l, at, length), first = run.iban.slice(0, length);
       // Glued to the words after it ("…4300BIC"): the number, when it is right and no figure follows.
-      if (first.length === length && ibanValid(first) && !/\d/.test(run.iban.slice(length))) { put(first, true, at, run.end); continue; }
+      if (first.length === length && ibanValid(first) && !/\d/.test(run.iban.slice(length))) { put(first, true, run.end); continue; }
       const said = saidBefore(l.slice(Math.max(0, at - 400), at)), token = run.iban;
       if (vatShaped(token) && said !== "account") continue;
       if (said === "vat" && token.length < length - 2) continue;
       // Broken off at the end of the line: the rest stands at the start of the next.
       const next = /^\s*([A-Z0-9][A-Z0-9 ]*)/.exec(capitals(plain[line + 1] ?? ""))?.[1]?.replace(/ /g, "") ?? "";
-      if (token.length < length && run.end >= l.trimEnd().length && token.length + next.length >= length && ibanValid(token + next.slice(0, length - token.length))) { put(token + next.slice(0, length - token.length), true, at, run.end); continue; }
+      if (token.length < length && run.end >= l.trimEnd().length && token.length + next.length >= length && ibanValid(token + next.slice(0, length - token.length))) { put(token + next.slice(0, length - token.length), true, run.end); continue; }
       // Without a word for it, only what is as long as this country's account numbers are, in capitals: an order number is neither.
       const near = Math.abs(token.length - length) <= 2 && /^[A-Z]{2}/.test(written.slice(at));
       if (said === "account" ? token.length < Math.min(12, length - 4) || token.replace(/\D/g, "").length < 8 : !near) continue;
-      put(token.slice(0, length + 3), false, at, run.end);
+      put(token.slice(0, length + 3), false, run.end);
     }
     // A Polish account is often printed without its country: 26 figures.
-    for (const m of l.matchAll(/(?<![A-Z0-9])(?:\d{2}(?: \d{4}){6}|\d{26})(?![A-Z0-9])/g)) if (m.index >= past && /RACHUN|KONTO/.test(`${lines[line - 1] ?? ""} ${l}`.toUpperCase())) { const iban = `PL${m[0].replace(/ /g, "")}`; put(iban, ibanValid(iban), m.index, m.index + m[0].length); }
+    for (const m of l.matchAll(/(?<![A-Z0-9])(?:\d{2}(?: \d{4}){6}|\d{26})(?![A-Z0-9])/g)) if (m.index >= past && /RACHUN|KONTO/.test(`${lines[line - 1] ?? ""} ${l}`.toUpperCase())) { const iban = `PL${m[0].replace(/ /g, "")}`; put(iban, ibanValid(iban), m.index + m[0].length); }
   });
-  // An old number is one beside another: the only account on the paper is the one to pay, whatever is said around it.
-  const pay = out.some((a) => !a.old && !a.yours);
-  return pay ? out : out.map((a) => ({ ...a, old: false }));
+  return out;
 }
 
 /** An account written without an IBAN (a British, American or Nordic one): there, but with nothing here to check it by. */

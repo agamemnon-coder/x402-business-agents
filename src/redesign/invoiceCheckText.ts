@@ -9,7 +9,7 @@ import type { TYPED } from "../check/typed.js";
 type Field = (typeof TYPED)[number];
 export interface CheckText {
   title: string; description: string; h1: string; lead: string; photos: string; legal: string; pick: string; type: string; drop: string; example: string; exampleMark: string; privacy: string; ready: string; noScript: string; busy: string;
-  first: (n: number) => string; why: string; also: string; nothing: string; ahead: string; phone: string; counted: string; counts: Record<Counted, string>; more1: string; moreN: string; little: string; littleTyped: string; littleToo: string; older: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
+  first: (n: number) => string; why: string; also: string; nothing: string; ahead: string; phone: string; counted: string; confirmed: string; unconfirmed: string; unsummed: string; unrated: string; counts: Record<Counted, string>; more1: string; moreN: string; little: string; littleTyped: string; littleToo: string; older: string; layered: string; ask: { h: string; supplier: string; iban: string; which: string; another: string; total: string; open: string; subtotal: string; tax: string; rate: string; other: string; yes: string; skip: string; choose: string }; back: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
   form: { h: string; p: string; go: string; labels: Record<Field, string>; hints: Partial<Record<Field, string>>; wrong: string };
   refusals: Record<Refusal | "no_worker", string>;
   call: { h: string; p: string; print: string; rows: string[]; prefilled: Record<"supplier" | "no" | "total" | "iban", string>; rule: string };
@@ -26,14 +26,14 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     legal: "Naar de privacypagina", pick: "Kies een factuur", type: "Of typ de gegevens over", drop: "Laat los om na te kijken", example: "Een verzonnen voorbeeld. De cijfers in de kantlijn horen bij wat we vonden.", exampleMark: "Voorbeeld",
     privacy: "Je factuur blijft op je eigen apparaat. Deze pagina stuurt hem nergens heen.", ready: "Alles is geladen. Je kunt nu zelfs je internet uitzetten en dan pas je factuur kiezen.",
     noScript: "Zonder JavaScript kan deze pagina je factuur niet lezen. Het terugbelformulier hieronder kun je wel afdrukken.", busy: "We lezen je factuur",
-    first: (n) => `Betaal nog niet. Zoek eerst ${n === 1 ? "dit" : `deze ${n} dingen`} uit.`, why: "Waarom", also: "Kijk hier ook naar", nothing: NOTHING.nl, ahead: "Kijk hier eerst naar.", phone: "Bel je leverancier op een nummer dat je al had.", counted: "Nageteld:", counts: { iban: "controlecijfers van de rekening", country: "land van de rekening", vat: "cijfers van het btw-nummer", sum: "optelling tot het totaal", rate: "btw bij het tarief", dates: "volgorde van de datums" }, more1: "Nog 1 ding", moreN: "Nog # dingen",
+    first: (n) => `Betaal nog niet. Zoek eerst ${n === 1 ? "dit" : `deze ${n} dingen`} uit.`, why: "Waarom", also: "Kijk hier ook naar", nothing: NOTHING.nl, ahead: "Kijk dit zelf na.", phone: "Bel je leverancier op een nummer dat je al had.", counted: "Nagekeken:", confirmed: "Met de gegevens die jij bevestigde:", unconfirmed: "Zoals wij het lazen:", unsummed: "De som keken we niet na.", unrated: "We rekenden niet na of de btw bij een tarief past.", counts: { iban: "controlecijfers van de rekening", country: "land van de rekening", vat: "cijfers van het btw-nummer", sum: "optelling tot het totaal", rate: "btw bij het tarief", dates: "volgorde van de datums" }, more1: "Nog 1 ding", moreN: "Nog # dingen",
     little: "We konden dit niet als factuur lezen, dus we keken bijna niets na.", littleTyped: "Je vulde weinig in, dus we keken weinig na.", littleToo: "We konden maar een klein deel van deze factuur lezen. De rest keken we niet na.", older: "De eerdere factuur konden we er niet naast leggen. Wat hieronder staat gaat alleen over de eerste.",
     layered: "Deze PDF is een scan met tekst eronder. Wij lazen die tekst. Vergelijk hem met wat je ziet.",
-    read: "Dit lazen we", none: "niet gevonden", fix: "Verbeter wat niet klopt", compare: "Leg er een eerdere factuur naast", compareWhy: "Kies een factuur van dezelfde leverancier die je al betaald hebt. We vergelijken het rekeningnummer, het factuurnummer en het bedrag.",
+    ask: { h: "Lazen we dit goed?", supplier: "Van wie is de factuur?", iban: "Rekeningnummer", which: "Naar welke ga je betalen?", another: "Een ander nummer", total: "Totaal om te betalen", open: "Reken ook de som na", subtotal: "Subtotaal zonder btw", tax: "Btw", rate: "Btw-tarief in %, als er één is", other: "Wat er nog bij of af gaat", yes: "Ja, dat klopt", skip: "Overslaan", choose: "Kies eerst naar welke rekening je gaat betalen." }, back: "Terug naar de gegevens", compare: "Leg er een eerdere factuur naast", compareWhy: "Kies een factuur van dezelfde leverancier die je al betaald hebt. We vergelijken het rekeningnummer, het factuurnummer en het bedrag.",
     again: "Kijk een andere factuur na", print: "Druk dit af", checkedOn: "Nagekeken op", lineOf: "Op de factuur:", skipped: "regels overgeslagen", hiddenLines: "Je factuur",
     form: { h: "Typ de gegevens over", p: "Vul in wat je hebt. Leeg laten mag.", go: "Kijk na", wrong: "Vul minstens een rekeningnummer, een btw-nummer of een totaal in.",
-      labels: { supplier: "Leverancier", iban: "Rekeningnummer (IBAN)", holder: "Ten name van", vat: "Btw-nummer", kvk: "KvK-nummer", no: "Factuurnummer", date: "Factuurdatum", due: "Vervaldatum", subtotal: "Subtotaal zonder btw", tax: "Btw", total: "Totaal", words: "Opvallende zinnen op de factuur" },
-      hints: { iban: "NL91 ABNA 0417 1643 00", vat: "NL123456782B01", kvk: "12345678", date: "24-12-2026", due: "23-01-2027", subtotal: "500,00", tax: "105,00", total: "605,00" } },
+      labels: { supplier: "Leverancier", iban: "Rekeningnummer (IBAN)", holder: "Ten name van", vat: "Btw-nummer", kvk: "KvK-nummer", no: "Factuurnummer", date: "Factuurdatum", due: "Vervaldatum", subtotal: "Subtotaal zonder btw", tax: "Btw", rate: "Btw-tarief in %, als er één is", other: "Wat er nog bij of af gaat", total: "Totaal om te betalen", words: "Opvallende zinnen op de factuur" },
+      hints: { iban: "NL91 ABNA 0417 1643 00", vat: "NL123456782B01", kvk: "12345678", date: "24-12-2026", due: "23-01-2027", subtotal: "500,00", tax: "105,00", rate: "21", total: "605,00" } },
     refusals: {
       too_large: `Dit bestand is groter dan ${MB} MB. Zo groot is een factuur bijna nooit. Typ de gegevens over, dan kijken we daar naar.`,
       too_many_pages: `Deze PDF heeft meer dan ${LIMITS.pages} bladzijden. Bewaar alleen de factuur zelf als PDF en probeer die.`,
@@ -58,17 +58,17 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "Van wie de rekening echt is. Dat weet alleen de bank.",
       "Of een nummer bij dit bedrijf hoort. We vragen het bij geen register na.",
       "Tekst in een plaatje, en niet elke manier om tekst te verbergen.",
-      "Wat een zin bedoelt. Haast, een nieuwe rekening, een betaallink of het verzoek om niet te bellen missen we vaak. Lees de factuur dus zelf.",
-      "Een fout in één regel of korting die daarna overal is doorgerekend.",
+      "Wat een zin bedoelt. Een zin over een nieuwe rekening, haast of niet bellen kunnen we missen of verkeerd begrijpen. Lees de factuur dus zelf.",
+      "Of de regels samen het subtotaal zijn. Tel die zelf na.",
       "Of je dit hebt besteld, gekregen of al betaald." ] },
     how: { h: "Zo werkt deze controle", p: [
-      "De factuurcontrole van Purser is gratis en werkt zonder account. Je kiest een PDF of een e-factuur (UBL), of je typt de gegevens over. Je browser leest het bestand zelf en controleert het met vaste regels, zonder AI-model.",
+      "De factuurcontrole van Purser is gratis en werkt zonder account. Je kiest een PDF of een e-factuur (UBL), of je typt de gegevens over. Je browser leest het bestand zelf, vraagt of hij het goed las, en controleert het met vaste regels, zonder AI-model.",
       "Het bestand gaat niet naar Purser of iemand anders. De browser verbiedt deze pagina om verbinding te maken (connect-src 'none'). We zien niet welke factuur je nakijkt en niet wat eruit komt.",
       "De controle zegt nooit dat een factuur echt is. Ze telt en vergelijkt. Terugbellen op een nummer dat je al had blijft nodig." ],
       listHead: "Dit kijken we na", list: [
         "Rekeningnummer: kloppen de controlecijfers, uit welk land komt het, staat er meer dan één op, en op wiens naam.",
         `Btw-nummer en KvK-nummer: is de vorm goed. Bij btw-nummers uit ${DIGIT_COUNTRIES.length} landen, waaronder Nederland, België en Duitsland, ook de cijfers.`,
-        "Bedragen: zijn de regels, het subtotaal en de btw samen het totaal, en past de btw bij elk tarief als erbij staat waarover.", "Datums: ligt de vervaldatum na de factuurdatum, en is hij al voorbij.",
+        "Bedragen, als jij ze bevestigt: zijn subtotaal en btw samen het totaal, en past de btw bij het tarief.", "Datums: ligt de vervaldatum na de factuurdatum, en is hij al voorbij.",
         "Tekst: verborgen tekst in de PDF, en een plaatje, vlak of notitie over de tekst. Zinnen die opvallen laten we zien, zonder oordeel.",
         "Soort: is het wel een factuur, of een aanbod, een herinnering of een creditnota.",
         "Met een eerdere factuur ernaast: is de rekening veranderd, en is dit dezelfde factuur nog een keer." ] },
@@ -91,14 +91,14 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     legal: "To the privacy page", pick: "Choose an invoice", type: "Or type the details", drop: "Let go to check it", example: "A made-up example. The numbers in the margin belong to what we found.", exampleMark: "Example",
     privacy: "Your invoice stays on your own device. This page sends it nowhere.", ready: "Everything is loaded. You can even switch off your internet now and only then choose your invoice.",
     noScript: "Without JavaScript this page cannot read your invoice. You can still print the call-back form below.", busy: "Reading your invoice",
-    first: (n) => `Do not pay yet. Sort out ${n === 1 ? "this" : `these ${n} things`} first.`, why: "Why", also: "Also look at this", nothing: NOTHING.en, ahead: "Look at this first.", phone: "Call your supplier on a number you already have.", counted: "Counted:", counts: { iban: "check digits of the account", country: "country of the account", vat: "digits of the VAT number", sum: "adding up to the total", rate: "VAT at its rate", dates: "order of the dates" }, more1: "1 more thing", moreN: "# more things",
+    first: (n) => `Do not pay yet. Sort out ${n === 1 ? "this" : `these ${n} things`} first.`, why: "Why", also: "Also look at this", nothing: NOTHING.en, ahead: "Check this yourself.", phone: "Call your supplier on a number you already have.", counted: "Checked:", confirmed: "With the numbers you confirmed:", unconfirmed: "As we read it:", unsummed: "We did not check the sum.", unrated: "We did not check the VAT against a rate.", counts: { iban: "check digits of the account", country: "country of the account", vat: "digits of the VAT number", sum: "adding up to the total", rate: "VAT at its rate", dates: "order of the dates" }, more1: "1 more thing", moreN: "# more things",
     little: "We could not read this as an invoice, so we checked almost nothing.", littleTyped: "You filled in little, so we checked little.", littleToo: "We could read only a small part of this invoice. We did not check the rest.", older: "We could not lay the earlier invoice beside it. What stands below is about the first one only.",
     layered: "This PDF is a scan with text underneath. We read that text. Compare it with what you see.",
-    read: "This is what we read", none: "not found", fix: "Correct what is wrong", compare: "Lay an earlier invoice beside it", compareWhy: "Choose an invoice from the same supplier that you already paid. We compare the account number, the invoice number and the amount.",
+    ask: { h: "Did we read this right?", supplier: "Who is the invoice from?", iban: "Account number", which: "Which one are you going to pay to?", another: "Another number", total: "Total to pay", open: "Check the sum too", subtotal: "Subtotal without VAT", tax: "VAT", rate: "VAT rate in %, if there is one", other: "What else goes on or comes off", yes: "Yes, that is right", skip: "Skip", choose: "First choose which account you are going to pay to." }, back: "Back to the details", compare: "Lay an earlier invoice beside it", compareWhy: "Choose an invoice from the same supplier that you already paid. We compare the account number, the invoice number and the amount.",
     again: "Check another invoice", print: "Print this", checkedOn: "Checked on", lineOf: "On the invoice:", skipped: "lines left out", hiddenLines: "Your invoice",
     form: { h: "Type the details", p: "Fill in what you have. You may leave fields empty.", go: "Check it", wrong: "Fill in at least an account number, a VAT number or a total.",
-      labels: { supplier: "Supplier", iban: "Account number (IBAN)", holder: "In the name of", vat: "VAT number", kvk: "Dutch trade register number (KvK)", no: "Invoice number", date: "Invoice date", due: "Due date", subtotal: "Subtotal without VAT", tax: "VAT", total: "Total", words: "Sentences on the invoice that stand out" },
-      hints: { iban: "NL91 ABNA 0417 1643 00", vat: "NL123456782B01", kvk: "12345678", date: "24-12-2026", due: "23-01-2027", subtotal: "500.00", tax: "105.00", total: "605.00" } },
+      labels: { supplier: "Supplier", iban: "Account number (IBAN)", holder: "In the name of", vat: "VAT number", kvk: "Dutch trade register number (KvK)", no: "Invoice number", date: "Invoice date", due: "Due date", subtotal: "Subtotal without VAT", tax: "VAT", rate: "VAT rate in %, if there is one", other: "What else goes on or comes off", total: "Total to pay", words: "Sentences on the invoice that stand out" },
+      hints: { iban: "NL91 ABNA 0417 1643 00", vat: "NL123456782B01", kvk: "12345678", date: "24-12-2026", due: "23-01-2027", subtotal: "500.00", tax: "105.00", rate: "21", total: "605.00" } },
     refusals: {
       too_large: `This file is larger than ${MB} MB. An invoice hardly ever is. Type the details and we look at those.`,
       too_many_pages: `This PDF has more than ${LIMITS.pages} pages. Save only the invoice itself as a PDF and try that.`,
@@ -123,17 +123,17 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "Whose account it really is. Only the bank knows.",
       "Whether a number belongs to this company. We ask no register.",
       "Text inside a picture, and not every way to hide text.",
-      "What a sentence means. Pressure, a new account, a payment link or a request not to call: we often miss them. So read the invoice yourself.",
-      "A mistake in one line or discount that was carried through to the total.",
+      "What a sentence means. A sentence about a new account, pressure or not calling we can miss or take wrongly. So read the invoice yourself.",
+      "Whether the lines make the subtotal. Add those up yourself.",
       "Whether you ordered this, received it or already paid it." ] },
     how: { h: "How this check works", p: [
-      "Purser's invoice check is free and works without an account. You choose a PDF or an e-invoice (UBL), or type the details. Your browser reads the file itself and checks it with fixed rules, without an AI model.",
+      "Purser's invoice check is free and works without an account. You choose a PDF or an e-invoice (UBL), or type the details. Your browser reads the file itself, asks whether it read it right, and checks it with fixed rules, without an AI model.",
       "The file does not go to Purser or anyone else. The browser forbids this page to make a connection (connect-src 'none'). We do not see which invoice you check or what comes out.",
       "The check never says that an invoice is real. It counts and compares. Calling back on a number you already had stays necessary." ],
       listHead: "What we look at", list: [
         "Account number: do its check digits fit, which country is it from, is there more than one, and in whose name.",
         `VAT number and Dutch KvK number: is the form right. For VAT numbers from ${DIGIT_COUNTRIES.length} countries, the Netherlands, Belgium and Germany among them, the digits too.`,
-        "Amounts: do the lines, the subtotal and the VAT make the total, and does the VAT fit each rate where the invoice says of what.", "Dates: is the due date after the invoice date, and has it passed.",
+        "Amounts, when you confirm them: do the subtotal and the VAT make the total, and does the VAT fit its rate.", "Dates: is the due date after the invoice date, and has it passed.",
         "Text: hidden text in the PDF, and a picture, shape or note over the text. Sentences that stand out we show, without a verdict.",
         "Kind: is it an invoice at all, or an offer, a reminder or a credit note.",
         "With an earlier invoice beside it: did the account change, and is this the same invoice again." ] },

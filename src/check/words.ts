@@ -5,20 +5,20 @@ import { findingWords } from "./findingWords.js";
 
 export type Lang = "nl" | "en";
 export type FindingCode =
-  | "iban_wrong" | "iban_country" | "several_accounts" | "holder_other" | "bank_change" | "pay_elsewhere"
+  | "iban_wrong" | "iban_country" | "several_accounts" | "account_typed" | "holder_other" | "bank_change" | "pay_elsewhere"
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
-  | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "lines_sum" | "vat_rate" | "totals_differ"
+  | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "vat_rate"
   | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "credit_asks" | "reminder" | "missing"
-  | "no_account" | "sum_unread" | "picture_over" | "note" | "several_invoices" | "two_to_pay" | "page_unread" | "not_compared"
+  | "no_account" | "picture_over" | "note" | "several_invoices" | "two_to_pay" | "page_unread" | "not_compared"
   | "account_changed" | "same_number" | "same_number_other_amount" | "same_amount" | "other_supplier" | "account_same";
 
 export interface Words { title: string; why: string; now: string }
 export type Values = Record<string, string>;
 
-/** The one sentence when no stop was found. What was counted stands under it. It never says more. */
+/** The one sentence when nothing was found: what was done, never what the invoice is. */
 export const NOTHING: Record<Lang, string> = {
-  nl: "Wat we konden tellen klopt. Dat zegt niet dat de factuur eerlijk is.",
-  en: "What we could count is right. This does not say the invoice is honest.",
+  nl: "We vonden niets dat niet past. Bel je leverancier als de rekening nieuw voor je is.",
+  en: "We found nothing that does not fit. Call your supplier if the account is new to you.",
 };
 
 const names: Partial<Record<Lang, Intl.DisplayNames>> = {};
