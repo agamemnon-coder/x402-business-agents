@@ -221,3 +221,40 @@ describe("the AP clerk's upload", () => {
     expect(p.file()).toBeUndefined();
   });
 });
+
+describe.each(["en", "nl"] as const)("a CFO adds an approval key in Settings, which only a CFO's own key confirms (%s)", (lang) => {
+  /** The Settings card; the engine asks for a CFO's key and names `keys`. The person says yes to every question and cancels the prompt. */
+  const settings = async (keys: string[]) => {
+    const bytes = new Uint8Array(8).buffer, asked: string[] = [], prompts: { allowCredentials?: unknown[] }[] = [], finished: string[] = [];
+    const made = { id: "AAAA", rawId: bytes, type: "public-key", response: { clientDataJSON: bytes, attestationObject: bytes, getTransports: () => [] }, getClientExtensionResults: () => ({}) };
+    const p = open<{ card(): Promise<FakeElement> }>("({card:()=>{window.confirm=(q)=>navigator.credentials.asked(q);return continuityCard()}})", { lang, session: true, credentials: {
+      create: () => Promise.resolve(made), get: (o: { publicKey: { allowCredentials?: unknown[] } }) => { prompts.push(o.publicKey); return cancelled(); }, asked: (q: string) => { asked.push(q); return true; },
+    }, answer: (_m, path, body) => {
+      if (path === "/v1/me") return ok({ ...ME, role: "cfo", scopes: ["read", "approve"], signed_in_with: "passkey", tenant: { ...ME.tenant, language: lang } });
+      if (path === "/v1/engine") return ok({ continuity: { ready: true, warnings: [] }, passkeys: [], my_passkeys: [{ credential_id: "BBBB", label: "Carla CFO", cooling_until: "2026-12-30T10:00:00Z" }] });
+      if (path === "/v1/engine/passkey/start") return ok({ code: "c1", challenge: "AAAA", rp: { id: RPID, name: "Purser" }, user: { id: "u1", name: "u1", displayName: "Carla CFO" }, exclude: [] });
+      if (path === "/v1/engine/passkey/finish") { finished.push(body!); return { status: 409, json: { error: "the engine's own words", code: "endorsement_required", endorse: { challenge: "AAAA", keys, needs: "cfo_key" } } }; }
+      return ok({ items: [] });
+    } });
+    const card = await p.card();
+    await press(card.descendants().find((e) => e.id === "cont-add")!);
+    return { card, asked, prompts, finished };
+  };
+
+  it("no CFO's key works yet: it says that the CFO's new key still waits, and asks for no passkey", async () => {
+    const { card, asked, prompts, finished } = await settings([]);
+    expect(finished, "the new key was sent once, without a confirmation").toHaveLength(1);
+    expect(JSON.parse(finished[0]!)).not.toHaveProperty("endorsement");
+    expect(prompts, "an empty list would let the browser offer any passkey").toEqual([]);
+    expect(asked).toEqual([]);
+    expect(textOf(card)).toContain(M[lang]["cs.eng.cfo_key_waits"]);
+  });
+
+  it("a CFO's key works: only that key is asked for, and no owner when the prompt is cancelled", async () => {
+    const { card, asked, prompts, finished } = await settings(["CCCC"]);
+    expect(asked).toEqual([M[lang]["cs.eng.cfo_key_q"]]);
+    expect(prompts.map((x) => x.allowCredentials?.length)).toEqual([1]);
+    expect(finished).toHaveLength(1);
+    expect(textOf(card)).toContain(M[lang]["cs.eng.cfo_key_needed"]);
+  });
+});
