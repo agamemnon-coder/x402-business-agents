@@ -1,5 +1,5 @@
 {
-  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
+  "what": "SHA-256 of each approval page's served HTML (script and stylesheet inline; Purser Cloud's console names each of its files with the SHA-384 a browser holds it to) and its Content-Security-Policy, from the code at this commit. Purser Cloud's console and approval screen: nonces and what the deployment sets in the config tag (origin, RP id, mail domain, trial, sign-in providers, demo company, alerts) set to placeholders first; the check prints those. Check a live page: npm run verify-approval-page -- <url>.",
   "pages": [
     {
       "name": "approve",
@@ -29,14 +29,14 @@
       "name": "cloud-console",
       "path": "/",
       "served_by": "cloud",
-      "sha256": "359d58a3258305b6ad9d0fdd4f765495c3e2d596d94a1e6d8483d75492d19859",
+      "sha256": "6d1b59e1a20521300ee1b8d905795db634d5585e207592807701a6304b7b8306",
       "csp": "default-src 'none'; script-src 'nonce-NONCE' 'self'; style-src 'nonce-NONCE'; img-src 'self' data: blob: https://purseragent.com; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     },
     {
       "name": "cloud-approve",
       "path": "/approve/*",
       "served_by": "cloud",
-      "sha256": "d264ff8d14ab162514b8397b7510e1818ae8c1a65f4e61c3dd6fc5460a6f314a",
+      "sha256": "adfc577ae9714cd98ea9477e7003178bff63e0b941b08165c5b7bc73bacb7990",
       "csp": "default-src 'none'; script-src 'nonce-NONCE'; style-src 'nonce-NONCE'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types default"
     }
   ]
