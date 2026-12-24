@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pdfLettersFile } from "../scripts/pdf-letters.js";
-import { savedHeadline as headlineOfSavings, type SavedRow, type Savings } from "../cloud/src/savings.js";
+import { savedHeadline as headlineOfSavings, type OwnRow, type SavedRow, type Savings } from "../cloud/src/savings.js";
 import { SAVINGS_PDF_WORDS, savedHeadline, savingsHash, savingsPdf } from "../cloud/src/savingsPdf.js";
 import { pdfText } from "../src/ap/pdfText.js";
 
@@ -16,7 +16,7 @@ function made(alone: number, signed: number, held: number, open: number, over: P
   const n = alone + signed + held, saved = Math.round((alone * 25.3 + signed * 24.3) * 10) / 10, share = n ? saved / (n * 25.3) : null, m = Math.floor(1520 * (share ?? 0));
   const rows = [...Array.from({ length: alone }, (_, i) => row("alone", i)), ...Array.from({ length: signed }, (_, i) => row("signed", i)), ...Array.from({ length: held }, (_, i) => row("held", i))];
   return { told: { invoices_per_month: 60, minutes_per_month: 1520, minutes_per_invoice: 25.3 }, sign_minutes: 1, seen: { alone, signed, held, open, total: n + open }, saved_minutes: saved, share,
-    month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, ...over };
+    month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, own: { total: 0, clean: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} }, own_rows: [], period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, ...over };
 }
 const NORMAL = made(7, 3, 2, 2, { stopped: { n: 1, cents: { EUR: 345161 } }, ai: { reads: 14, tokens: 182340 } });
 const make = (s: Savings, lang: "en" | "nl" = "en", company = COMPANY) => savingsPdf({ company, lang, asOf: AS_OF, s });
@@ -32,7 +32,7 @@ describe("what Purser saved you, as a statement", () => {
     const { text, pages } = await read(await make(NORMAL, lang)), nl = lang === "nl", u = nl ? "u" : "h", c = nl ? "," : ".", k = nl ? "." : ",";
     expect(pages).toBe(1);
     // 250 of 303.6 minutes saved in the test; the same share of 1,520 is 1,251, rounded down; 269 are left.
-    for (const t of [COMPANY, nl ? "20 uur per maand terug." : "20 hours a month back.", `1${k}520`, `303${c}6`, "250", `1${k}251`, `20 ${u} 51 min`, `25 ${u} 20 min`, `4 ${u} 29 min`, `14 ${nl ? "leesbeurten" : "reads"}, 182${k}340 tokens`,
+    for (const t of [COMPANY, nl ? "20 uur per maand terug, op oefenfacturen." : "20 hours a month back, on practice invoices.", `1${k}520`, `303${c}6`, "250", `1${k}251`, `20 ${u} 51 min`, `25 ${u} 20 min`, `4 ${u} 29 min`, `14 ${nl ? "leesbeurten" : "reads"}, 182${k}340 tokens`,
       nl ? "1–22 december 2026" : "1–22 December 2026", nl ? "23 december 2026" : "23 December 2026", `EUR 3${k}451${c}61`, nl ? "geen belofte" : "not a promise"]) expect(text, t).toContain(t);
     for (const r of NORMAL.rows) { expect(text).toContain(r.supplier); expect(text).toContain(r.invoice_no); if (r.ref) expect(text).toContain(r.ref); }
     // The sums of the lines: 7, 3 and 2 of 100.10, and all 12.
@@ -62,6 +62,19 @@ describe("what Purser saved you, as a statement", () => {
     }
   }, 60_000);
 
+  it.each(LANGS)("lists the company's own invoices on their own page, says their time is not measured yet, and never calls a real account fraud (%s)", async (lang) => {
+    const found = ["real_account", "stopped", "held", "paid", "rejected", "open"] as const, w = SAVINGS_PDF_WORDS[lang];
+    const own_rows: OwnRow[] = Array.from({ length: 60 }, (_, i) => ({ date: "2026-12-05", supplier: `Eigen ${i}!`, invoice_no: `OWN-${i}!`, amount: "10.00", currency: "EUR", found: found[i % 6]! }));
+    const s = made(7, 3, 2, 2, { own_rows, own: { total: 60, clean: 10, stopped: 10, held: 20, paid: 10, open: 10, stopped_cents: { EUR: 10_000 } } }), { text, pages } = await read(await make(s, lang));
+    expect(pages).toBe(3);
+    for (const r of own_rows) expect(times(text, r.invoice_no), r.invoice_no).toBe(1);
+    expect(times(text, w.own_time)).toBeGreaterThanOrEqual(1);
+    expect(text).toContain(w.f_real_account); expect(text).toContain(lang === "nl" ? "EUR 600,00" : "EUR 600.00");
+    // Its sums stay out of the practice ledger's.
+    expect(text).toContain(lang === "nl" ? "Totaal, 12 facturen" : "Total, 12 invoices");
+    expect(text).not.toMatch(/\b0 (hours|uur)\b/);
+  });
+
   it.each(LANGS)("with nothing finished says so and claims no saving (%s)", async (lang) => {
     const { text, pages } = await read(await make(made(0, 0, 0, 3), lang)), w = SAVINGS_PDF_WORDS[lang];
     expect(pages).toBe(1);
@@ -73,8 +86,8 @@ describe("what Purser saved you, as a statement", () => {
   it("everything held for a person: no time saved; one that was paid after all keeps its payment", async () => {
     const s = made(0, 0, 4, 0); s.rows[1]!.ref = "P-0042";
     const { text } = await read(await make(s));
-    expect(text).toContain("No time saved.");
-    expect(text).not.toContain("a month back.");
+    expect(text).toContain("No time saved on practice invoices.");
+    expect(text).not.toContain("a month back");
     expect(text).toContain("Held for you, 4 invoices");
     expect(text).toContain("P-0042");
     expect((await read(await make(s, "nl"))).text).toContain("Voor je tegengehouden, 4 facturen");

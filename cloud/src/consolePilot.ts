@@ -39,8 +39,8 @@ export const PILOT_WORDS = {
     checks_h: "Purser's checks", checks_sub: "The same figures as on Shadow mode and the pilot report.",
     t_yours: "Your invoices", t_practice: "Practice invoices", t_measured: "median {m} · {n} measured", t_unmeasured: "time not measured yet",
     pace_realtime: "In real time: over 30 days", pace_10x: "Ten times faster: over 3 days", pace_now: "Now: the rest at once",
-    a_label: "An assumption, change it if yours differs", a_how: "Reading, matching and preparing the approval. Time saved is the invoices handled times these minutes, less the time Purser measured. A group without a measurement counts nothing, and an invoice held for a person still takes that person's time.", a_clock: "Measured from the moment an invoice came in until it was filed, read and checked.",
-    t_saved: "Time saved", t_saved_s: "{min} minutes at {a} minutes an invoice by hand (assumption)", t_saved_none: "no measured invoice yet",
+    a_label: "An assumption, change it if yours differs", a_how: "Reading, matching and preparing the approval. Time saved is the invoices handled times these minutes, less the time Purser measured. Your own invoices are not measured yet, and an invoice held for a person still takes that person's time.", a_clock: "Measured from the moment an invoice came in until it was filed, read and checked.",
+    t_saved: "Saved on practice invoices", t_saved_told: "{min} minutes, at the {a} minutes an invoice you told us", t_saved_s: "{min} minutes at {a} minutes an invoice by hand (assumption)", t_saved_none: "no measured invoice yet",
     flow_from: "From this company's {n} invoices as they stand now; above the limit nothing is paid without the CFO's passkey over the exact terms.",
   },
   nl: {
@@ -65,8 +65,8 @@ export const PILOT_WORDS = {
     checks_h: "De controles van Purser", checks_sub: "Dezelfde cijfers als in de schaduwmodus en het pilotrapport.",
     t_yours: "Je facturen", t_practice: "Oefenfacturen", t_measured: "mediaan {m} · {n} gemeten", t_unmeasured: "tijd nog niet gemeten",
     pace_realtime: "In echte tijd: in 30 dagen", pace_10x: "Tien keer sneller: in 3 dagen", pace_now: "Nu: de rest in één keer",
-    a_label: "Een aanname, pas die aan als het bij jou anders is", a_how: "Lezen, vergelijken en de goedkeuring voorbereiden. Bespaarde tijd is het aantal verwerkte facturen keer deze minuten, min de tijd die Purser heeft gemeten. Een groep zonder meting telt niet mee, en een factuur die voor een persoon wordt vastgehouden kost die persoon nog steeds tijd.", a_clock: "Gemeten vanaf het moment dat een factuur binnenkwam tot hij was opgeslagen, gelezen en gecontroleerd.",
-    t_saved: "Tijd bespaard", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
+    a_label: "Een aanname, pas die aan als het bij jou anders is", a_how: "Lezen, vergelijken en de goedkeuring voorbereiden. Bespaarde tijd is het aantal verwerkte facturen keer deze minuten, min de tijd die Purser heeft gemeten. Je eigen facturen zijn nog niet gemeten, en een factuur die voor een persoon wordt vastgehouden kost die persoon nog steeds tijd.", a_clock: "Gemeten vanaf het moment dat een factuur binnenkwam tot hij was opgeslagen, gelezen en gecontroleerd.",
+    t_saved: "Bespaard op oefenfacturen", t_saved_told: "{min} minuten, bij de {a} minuten per factuur die je ons gaf", t_saved_s: "{min} minuten bij {a} minuten per factuur met de hand (aanname)", t_saved_none: "nog geen gemeten factuur",
     flow_from: "Uit de {n} facturen van dit bedrijf zoals ze nu staan; boven de limiet wordt niets betaald zonder de passkey van de CFO over de exacte voorwaarden.",
   },
 } as const;
@@ -193,9 +193,9 @@ async function pilotView(){const onPage=running();
     tile(ppw('t_yours'),'file-text',String(G.yours.invoices_handled),meas(G.yours.measured),'k-sky'),
     tile(ppw('t_practice'),'file-text',String(G.practice.invoices_handled),meas(G.practice.measured),'k-ok'),
     tile(vfw('held_for_review'),'shield-check',String(P.checks.all.held_for_review),vfw('stopped')+': '+P.checks.all.stopped,'k-wait'),
-    tile(ppw('t_saved'),'sparkles',hours,T.minutes_saved==null?ppw('t_saved_none'):ppw('t_saved_s',{min:T.minutes_saved,a:A.manual_minutes_per_invoice}),'k-vio')]);
+    tile(ppw('t_saved'),'sparkles',hours,T.minutes_saved==null?ppw('t_saved_none'):ppw(A.source==='told'?'t_saved_told':'t_saved_s',{min:T.minutes_saved,a:A.manual_minutes_per_invoice}),'k-vio')]);
   const codes=Object.entries(P.checks.all.by_code||{});
-  const saved=[tiles,el('div','pp-assume',[el('span','sub',ppw('a_label')),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',ppw('a_how')),el('p','fine',ppw('a_clock'))];
+  const saved=[tiles,...(A.source==='told'?[]:[el('div','pp-assume',[el('span','sub',ppw('a_label')),fld(t('cs.pp.assume'),mins),may?save:null]),el('p','fine',ppw('a_how'))]),el('p','fine',ppw('a_clock'))];
   // 18 Dec 2026 (the owner: no raw codes): each check by its short name, a bar for how often it held an invoice.
   const top=Math.max(1,...codes.map(([,n])=>Number(n)));
   const checks=[vxChecks(P.checks),codes.length?el('ul','plain pp-codes',codes.sort((a,b)=>b[1]-a[1]).map(([c,n])=>{const fill=el('i','');fill.setAttribute('data-w',String(Math.round(n/top*100)));const bar=el('span','pp-cbar',[fill]);

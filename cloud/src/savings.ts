@@ -8,16 +8,22 @@
 //   held      held for a person by Purser's checks, or turned down: no time saved is claimed, whatever happened next
 //   open      not finished: left out
 //
+// These are the practice invoices only (24 Dec 2026). What the company's own invoices cost it now is not measured yet: a
+// pilot pays test accounts, so a real one is still paid by hand. They are counted apart (own), and never as time saved.
+//
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
-import { heldByChecks, loadInvoices, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
+import { amountCents, heldByChecks, loadInvoices, realAccountOnly, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "held"; saved_minutes: number; ref: string | null }
+/** One of the company's own invoices and what Purser found; real_account: nothing wrong, but a pilot pays test accounts only. */
+export interface OwnRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; found: "paid" | "stopped" | "real_account" | "held" | "rejected" | "open" }
 export interface Savings {
   told: { invoices_per_month: number; minutes_per_month: number; minutes_per_invoice: number };
   sign_minutes: number;
+  /** The practice invoices. */
   seen: { alone: number; signed: number; held: number; open: number; total: number };
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
@@ -26,8 +32,11 @@ export interface Savings {
   month: { before_minutes: number; after_minutes: number; saved_minutes: number } | null;
   stopped: { n: number; cents: Record<string, number> };
   ai: { reads: number; tokens: number } | null;
-  /** Every finished invoice, oldest first. */
+  /** Every finished practice invoice, oldest first. */
   rows: SavedRow[];
+  /** The company's own invoices, counted apart; clean: only its real bank account kept Purser from paying it. */
+  own: { total: number; clean: number; stopped: number; held: number; paid: number; open: number; stopped_cents: Record<string, number> };
+  own_rows: OwnRow[];
   period: { from: string; to: string } | null;
 }
 
@@ -62,31 +71,58 @@ function ended(i: Invoice, alone: ReadonlySet<string>): SavedRow["how"] | null {
   return i.status === "paid" ? (i.body?.proposal_id && alone.has(i.body.proposal_id) ? "alone" : "signed") : null;
 }
 
+/** What Purser found on one of the company's own invoices. */
+function foundOf(i: Invoice): OwnRow["found"] {
+  if (i.status === "paid") return "paid";
+  if (stoppedAsFraud(i)) return "stopped";
+  return i.status === "rejected" ? "rejected" : realAccountOnly(i) ? "real_account" : heldByChecks(i) ? "held" : "open";
+}
+const OWN_COUNT = { paid: "paid", stopped: "stopped", real_account: "clean", held: "held", rejected: "held", open: "open" } as const;
+
+function addCents(to: Record<string, number>, i: Invoice): void {
+  const c = amountCents(i.row.total);
+  if (c !== null && /^[A-Z]{3}$/.test(i.row.currency)) to[i.row.currency] = (to[i.row.currency] ?? 0) + c;
+}
+
 /** The figures over these invoices: pure. */
 export function savingsOf(told: Savings["told"], invoices: readonly Invoice[], alone: ReadonlySet<string>, ai: Savings["ai"]): Savings {
-  const each = told.minutes_per_invoice, seen = { alone: 0, signed: 0, held: 0, open: 0, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
+  const oldest = [...invoices].sort((a, b) => (a.row.received_at < b.row.received_at ? -1 : a.row.received_at > b.row.received_at ? 1 : a.row.id < b.row.id ? -1 : 1));
+  const practice = oldest.filter((i) => i.group === "practice"), mine = oldest.filter((i) => i.group === "yours");
+  const each = told.minutes_per_invoice, seen = { alone: 0, signed: 0, held: 0, open: 0, total: practice.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
   const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), held: 0 };
-  for (const i of [...invoices].sort((a, b) => (a.row.received_at < b.row.received_at ? -1 : a.row.received_at > b.row.received_at ? 1 : a.row.id < b.row.id ? -1 : 1))) {
-    const how = ended(i, alone), m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(i.row.total), cur = /^[A-Z]{3}$/.test(i.row.currency) ? i.row.currency : null;
+  for (const i of practice) {
+    const how = ended(i, alone);
     if (!how) { seen.open++; continue; }
     seen[how]++;
-    if (stoppedAsFraud(i)) { stopped.n++; if (m && cur) stopped.cents[cur] = (stopped.cents[cur] ?? 0) + Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")); }
-    rows.push({ date: i.row.received_at.slice(0, 10), supplier: i.row.vendor, invoice_no: i.row.invoice_no, amount: i.row.total, currency: i.row.currency, how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
+    if (stoppedAsFraud(i)) { stopped.n++; addCents(stopped.cents, i); }
+    rows.push({ ...lineOf(i), how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
   }
+  const own: Savings["own"] = { total: mine.length, clean: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} };
+  const own_rows = mine.map((i): OwnRow => { const found = foundOf(i); own[OWN_COUNT[found]]++; if (found === "stopped") addCents(own.stopped_cents, i); return { ...lineOf(i), found }; });
   const done = seen.alone + seen.signed + seen.held, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
-  const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share);
+  const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share), dates = [...rows, ...own_rows].map((r) => r.date).sort();
   return {
-    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows,
-    period: rows.length ? { from: rows[0]!.date, to: rows.at(-1)!.date } : null,
+    told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows, own, own_rows,
+    period: dates.length ? { from: dates[0]!, to: dates.at(-1)! } : null,
   };
+}
+const lineOf = (i: Invoice) => ({ date: i.row.received_at.slice(0, 10), supplier: i.row.vendor, invoice_no: i.row.invoice_no, amount: i.row.total, currency: i.row.currency });
+
+/** The proposals code approved within a limit: paid with nobody touching them. */
+async function aloneIds(db: TenantDb): Promise<Set<string>> {
+  return new Set((await db.select<{ subject: string | null }>("audit_rows", { event: "proposal.within_limit" }, { order: ["seq"], desc: true, limit: 1000 })).map((r) => r.subject ?? ""));
+}
+/** The minutes saved on the practice invoices already read, by the company's own answer; null when nothing is finished. */
+export async function practiceMinutes(db: TenantDb, told: TimeTold, invoices: readonly Invoice[]): Promise<number | null> {
+  const s = savingsOf(toldOf(told), invoices, await aloneIds(db), null);
+  return s.share === null ? null : Math.floor(s.saved_minutes);
 }
 
 /** The company's savings, or null while it has not said what invoices cost it today. */
 export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
   const told = await readTold(db);
   if (!told) return null;
-  const { invoices } = await loadInvoices(db, sql), use = await claudeUse(db);
-  const alone = new Set((await db.select<{ subject: string | null }>("audit_rows", { event: "proposal.within_limit" }, { order: ["seq"], desc: true, limit: 1000 })).map((r) => r.subject ?? ""));
+  const { invoices } = await loadInvoices(db, sql), use = await claudeUse(db), alone = await aloneIds(db);
   return savingsOf(toldOf(told), invoices, alone, use.calls ? { reads: use.read.calls, tokens: use.tokens } : null);
 }
 

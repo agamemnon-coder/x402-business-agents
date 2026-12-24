@@ -24,6 +24,7 @@ import { companyMode, PilotRefused, reserveIntake } from "./pilot.js";
 import { ownInvoicesState } from "./pilotAgreement.js";
 import { checkFigures, fraudFigures, loadInvoices, measuredTime, minutesSaved, moneyFigures, periodOf, type Invoice } from "./pilotFigures.js";
 import { claudeReadsUsed, claudeReadsView, companyClaudeOff, PILOT_CLAUDE_READS } from "./pilotReads.js";
+import { practiceMinutes, readTold, toldOf } from "./savings.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { toCents } from "./valueRoutes.js";
@@ -43,6 +44,8 @@ export const RELEASE_IN_REQUEST = 5;
 /** The manual baseline's default, in minutes per invoice: an assumption (entry, matching, approval prep), never measured. */
 export const MANUAL_MINUTES_DEFAULT = 12;
 export const ASSUMPTION_LABEL = "assumption, change it";
+/** The baseline when the company answered the two questions itself (./savings.ts): the statement uses the same. */
+export const TOLD_LABEL = "your own answer";
 /** The roles that start the programme, set its pace and its baseline: a person who runs the company's money. */
 export const PILOT_ROLES = ["owner", "cfo"] as const;
 
@@ -285,11 +288,12 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
   const plannedFraud = p?.started_at ? planOf(tenantId, p.started_at.slice(0, 10), "-").slice(0, total).filter((x) => x.fraud).length : null;
   const fraud = await fraudFigures(d.sql, tenantId, invoices, plannedFraud);
   const measured = await measuredTime(d.sql, tenantId);
-  const manual = p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
+  // The company's own two answers when it gave them, as the statement (./savings.ts) reckons; else the assumption.
+  const told = await readTold(db), manual = told ? toldOf(told).minutes_per_invoice : p?.manual_minutes ?? MANUAL_MINUTES_DEFAULT;
   // Invoices handled: every invoice in the company's records, its own and the practice ones apart.
   const handled = { all: checks.all.invoices, yours: checks.yours.invoices, practice: checks.practice.invoices };
-  const sy = minutesSaved(handled.yours, manual, measured.yours.mean_ms), sp = minutesSaved(handled.practice, manual, measured.practice.mean_ms);
-  const saved = { all: sy === null && sp === null ? null : (sy ?? 0) + (sp ?? 0), yours: sy, practice: sp };
+  // The company's own invoices are still paid by hand in a pilot, so no time saved on them is measured yet (24 Dec 2026).
+  const practiceSaved = told ? await practiceMinutes(db, told, invoices) : minutesSaved(handled.practice, manual, measured.practice.mean_ms);
   const signed = await db.count("audit_rows", { event: "proposal.approved" });
   const releasedFiled = Number((await d.sql.first<{ n: number }>("SELECT COUNT(DISTINCT invoice_id) AS n FROM pilot_releases WHERE tenant_id = ? AND invoice_id IS NOT NULL AND filed <> 'duplicate_document'", [tenantId]))?.n ?? 0);
   const listed = await db.count("supplier_list");
@@ -313,14 +317,17 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     time_saved: {
       invoices_handled: handled.all,
       measured: { ...measured.all, how: "Purser's own clock: from the moment an invoice went into the inbox until it was filed, read and checked" },
-      assumption: { manual_minutes_per_invoice: manual, label: ASSUMPTION_LABEL, what: "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
-      minutes_saved: saved.all,
+      assumption: { manual_minutes_per_invoice: manual, label: told ? TOLD_LABEL : ASSUMPTION_LABEL, source: told ? "told" : "assumption",
+        what: told ? "Minutes a person takes per invoice by hand, from the invoices and hours you told us. Your answer, not a measurement" : "Minutes a person takes per invoice by hand: entry, matching, approval prep. An assumption you set, not a measurement" },
+      // On the practice invoices only.
+      minutes_saved: practiceSaved,
       // Your invoices and the practice ones apart: a buyer trusts its own numbers.
       groups: {
-        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: saved.yours },
-        practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: saved.practice },
+        yours: { invoices_handled: handled.yours, measured: measured.yours, minutes_saved: null },
+        practice: { invoices_handled: handled.practice, measured: measured.practice, minutes_saved: practiceSaved },
       },
-      how: "invoices handled × the assumption − Purser's measured time, per group; a group whose time was not measured saves nothing here; invoices held for a person still take that person's time",
+      how: (told ? "a practice invoice Purser paid saves all of its minutes, one a person signed all but one minute, one held for a person nothing" : "practice invoices handled × the assumption − Purser's measured time; invoices held for a person still take that person's time")
+        + "; the time saved on your own invoices is not measured yet, because a pilot pays test accounts only",
     },
     // The checks' figures (./pilotFigures.ts): held for review, of those stopped as fraud or duplicate, new supplier, other.
     checks,

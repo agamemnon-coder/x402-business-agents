@@ -34,7 +34,7 @@ const up = (c: TestCloud, t: { session: string; ownerPasskey?: TestTenant["owner
 
 const DAY = 86_400_000;
 /** The parts of GET /v1/pilot/program and GET /v1/shadow/decisions these tests read. */
-interface Figs { invoices: number; held_for_review: number; stopped: number; new_supplier: number; other_review: number }
+interface Figs { invoices: number; held_for_review: number; stopped: number; real_account: number; new_supplier: number; other_review: number }
 interface Group { invoices_handled: number; measured: { invoices: number }; minutes_saved: number | null }
 interface Prog {
   checks: { all: Figs; yours: Figs; practice: Figs }; summary: { would: { held: number }; agree: number };
@@ -348,7 +348,7 @@ describe("the pilot's figures, defined once and the same on every page", () => {
     expect(prog.checks.all.held_for_review).toBeGreaterThan(0);
     expect(prog.checks.all.stopped).toBeGreaterThan(0);
     expect(prog.checks.all.stopped).toBeLessThanOrEqual(prog.checks.all.held_for_review);
-    expect(prog.checks.all.held_for_review).toBe(prog.checks.all.stopped + prog.checks.all.new_supplier + prog.checks.all.other_review);
+    expect(prog.checks.all.held_for_review).toBe(prog.checks.all.stopped + prog.checks.all.real_account + prog.checks.all.new_supplier + prog.checks.all.other_review);
     expect(shadow.summary.would.held).toBe(prog.checks.all.held_for_review);
     expect(prog.stopped_cases.total).toBe(prog.checks.all.stopped);
     expect(prog.steps.checks).toMatchObject({ held_for_review: prog.checks.all.held_for_review, stopped: prog.checks.all.stopped });

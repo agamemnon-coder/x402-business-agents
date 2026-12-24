@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import PDFDocument from "pdfkit";
 import { PDF_CUTS, PDF_LETTERS } from "./pdfLetters.gen.js";
-import { savedHeadline, type SavedRow, type Savings } from "./savings.js";
+import { savedHeadline, type OwnRow, type SavedRow, type Savings } from "./savings.js";
 
 export { savedHeadline };
 
@@ -26,10 +26,10 @@ export const SAVINGS_PDF_WORDS = {
     title: "What Purser saved you", test_money: "Test money", no_name: "Your company",
     engraved: "Drawn from the figures in this statement:",
     company: "Company", period: "Period", date: "Date", number: "Statement", no_period: "Nothing finished yet",
-    back: "{x} a month back.", none: "No time saved.", early: "Not enough yet.",
+    back: "{x} a month back, on practice invoices.", none: "No time saved on practice invoices.", early: "Not enough yet.",
     invoice: "invoice", invoices: "invoices",
     working: "The working", in_minutes: "minutes",
-    a: "Your month by hand, {n} {invoices}", b: "This test by hand, {n} {invoices}", c: "Saved in this test",
+    a: "Your month by hand, {n} {invoices}", b: "Practice by hand, {n} {invoices}", c: "Saved on practice invoices",
     result: "Back each month", in_hours: "In hours", none_finished: "No invoice of the test is finished yet",
     ai: "Claude's part: {n} {reads}, {t} tokens", read: "read", reads: "reads",
     days: "Your month: {n} working days of 8 hours", by_hand: "By hand", left: "Left with Purser",
@@ -41,18 +41,21 @@ export const SAVINGS_PDF_WORDS = {
     how: "How we counted",
     note_told: "You told us that {n} {invoices} a month take you {t}: {m} minutes each.",
     note_counts: "An invoice Purser paid saves all of that. One you signed saves it less {s} {sign_minutes} to sign, which is our assumption. One held for you or turned down saves nothing, whatever happened next.", note_open: "{n} open {invoices} left out.",
-    note_promise: "We round down. This is an estimate from a test on test money, not a promise.",
+    note_own: "Only practice invoices count here. Your own invoices are listed apart.", note_promise: "We round down. This is an estimate from a test on test money, not a promise.",
     sign_minute: "minute", sign_minutes: "minutes",
+    own: "Your own invoices", own_sum: "{n} {invoices} put in", own_time: "Time saved on your own invoices: not measured yet.", own_none: "None of your own invoices went in.", own_line: "Your own invoices: {n}, from page {p}.",
+    own_why: "A pilot pays test accounts only. You pay an invoice with a real account yourself, at your own bank.", col_found: "What Purser found",
+    f_real_account: "Nothing wrong found, real account", f_stopped: "Possible fraud or a double bill", f_held: "Held for you to check", f_paid: "Paid on test money", f_rejected: "Turned down by you", f_open: "Not finished yet",
     page: "Page {n} of {of}", h: "h", min: "min",
   },
   nl: {
     title: "Wat Purser je bespaarde", test_money: "Testgeld", no_name: "Je bedrijf",
     engraved: "Getekend uit de cijfers van dit overzicht:",
     company: "Bedrijf", period: "Periode", date: "Datum", number: "Overzicht", no_period: "Nog niets afgerond",
-    back: "{x} per maand terug.", none: "Geen tijd bespaard.", early: "Nog niet genoeg.",
+    back: "{x} per maand terug, op oefenfacturen.", none: "Geen tijd bespaard op oefenfacturen.", early: "Nog niet genoeg.",
     invoice: "factuur", invoices: "facturen",
     working: "De berekening", in_minutes: "minuten",
-    a: "Je maand met de hand, {n} {invoices}", b: "Deze test met de hand, {n} {invoices}", c: "Bespaard in deze test",
+    a: "Je maand met de hand, {n} {invoices}", b: "Oefenen met de hand, {n} {invoices}", c: "Bespaard op oefenfacturen",
     result: "Elke maand terug", in_hours: "In uren", none_finished: "Nog geen factuur uit de test is afgerond",
     ai: "Het deel van Claude: {n} {reads}, {t} tokens", read: "leesbeurt", reads: "leesbeurten",
     days: "Je maand: {n} werkdagen van 8 uur", by_hand: "Met de hand", left: "Over met Purser",
@@ -64,8 +67,11 @@ export const SAVINGS_PDF_WORDS = {
     how: "Zo telden we",
     note_told: "Je vertelde ons dat {n} {invoices} per maand je {t} kosten: {m} minuten per stuk.",
     note_counts: "Een factuur die Purser betaalde, bespaart dat helemaal. Een die jij tekende, bespaart dat op {s} {sign_minutes} tekenen na; dat is onze aanname. Een die voor je is tegengehouden of afgewezen bespaart niets, wat er daarna ook gebeurde.", note_open: "{n} open {invoices} niet meegeteld.",
-    note_promise: "We ronden naar beneden af. Dit is een schatting uit een test met testgeld, geen belofte.",
+    note_own: "Alleen oefenfacturen tellen hier mee. Je eigen facturen staan apart.", note_promise: "We ronden naar beneden af. Dit is een schatting uit een test met testgeld, geen belofte.",
     sign_minute: "minuut", sign_minutes: "minuten",
+    own: "Je eigen facturen", own_sum: "{n} {invoices} ingediend", own_time: "Tijd bespaard op je eigen facturen: nog niet gemeten.", own_none: "Je deed er geen eigen facturen in.", own_line: "Je eigen facturen: {n}, vanaf pagina {p}.",
+    own_why: "Een pilot betaalt alleen testrekeningen. Een factuur met een echte rekening betaal je zelf, bij je eigen bank.", col_found: "Wat Purser vond",
+    f_real_account: "Niets mis, echte rekening", f_stopped: "Mogelijke fraude of dubbele factuur", f_held: "Voor jou om na te kijken", f_paid: "Betaald met testgeld", f_rejected: "Door jou afgewezen", f_open: "Nog niet klaar",
     page: "Pagina {n} van {of}", h: "u", min: "min",
   },
 } as const;
@@ -103,10 +109,11 @@ const exact = (minutes: number, lang: Lang) => {
 /** The statement's fingerprint: the SHA-256 of its figures, which the engraving is drawn from. */
 export function savingsHash(o: { company: string; asOf: string; s: Savings }): string {
   const { s } = o;
-  return createHash("sha256").update(JSON.stringify(["purser/savings/v1", o.company, o.asOf, s.told.invoices_per_month, s.told.minutes_per_month, s.told.minutes_per_invoice, s.sign_minutes,
+  return createHash("sha256").update(JSON.stringify(["purser/savings/v2", o.company, o.asOf, s.told.invoices_per_month, s.told.minutes_per_month, s.told.minutes_per_invoice, s.sign_minutes,
     s.seen.alone, s.seen.signed, s.seen.held, s.seen.open, s.seen.total, s.saved_minutes, s.share, s.month && [s.month.before_minutes, s.month.after_minutes, s.month.saved_minutes],
     s.stopped.n, Object.entries(s.stopped.cents).sort(([a], [b]) => (a < b ? -1 : 1)), s.ai && [s.ai.reads, s.ai.tokens], s.period && [s.period.from, s.period.to],
-    s.rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.how, r.saved_minutes, r.ref])])).digest("hex");
+    s.rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.how, r.saved_minutes, r.ref]),
+    s.own_rows.map((r) => [r.date, r.supplier, r.invoice_no, r.amount, r.currency, r.found])])).digest("hex");
 }
 
 // ---- Letters ----
@@ -304,11 +311,11 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
   const COL = columns(new Set(s.rows.map((r) => r.date.slice(0, 4))).size > 1, new Set(s.rows.map((r) => safe(r.currency, 5))).size === 1);
   const years = COL.supplier > L + 40, only = COL.amount - COL.invoice === 122 ? safe(s.rows[0]!.currency, 5) : "";
   const carryH = LINE_H + Math.max(0, amounts(total).length - 1) * 12;
-  const after_ledger = 22 + refusedLines.length * 13 + (missing > 0 && s.rows.length ? 13 : 0);
+  const after_ledger = 35 + refusedLines.length * 13 + (missing > 0 && s.rows.length ? 13 : 0);
 
   const notes = [fill(w.note_told, { n: n(s.told.invoices_per_month), invoices: invoices(s.told.invoices_per_month), t: exact(s.told.minutes_per_month, lang), m: decimal(each, lang) }),
     fill(w.note_counts, { s: decimal(s.sign_minutes, lang), sign_minutes: s.sign_minutes === 1 ? w.sign_minute : w.sign_minutes }),
-    s.seen.open > 0 ? fill(w.note_open, { n: n(s.seen.open), invoices: invoices(s.seen.open) }) : "", w.note_promise].filter(Boolean).join(" ");
+    s.seen.open > 0 ? fill(w.note_open, { n: n(s.seen.open), invoices: invoices(s.seen.open) }) : "", w.note_own, w.note_promise].filter(Boolean).join(" ");
   const noteLines = wrap(notes, W - 110, BODY), FOOT = PH - 30, notesTop = FOOT - 20 - noteLines.length * 12.5;
 
   const FIRST_TOP = 362, NEXT_TOP = 134, bottom = (p: number) => (p === 0 ? notesTop - 12 : FOOT - 22);
@@ -328,6 +335,11 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
   const last = pages[pages.length - 1]!, prior = pages[pages.length - 2], rowsIn = (x: Entry[]) => x.filter((e) => e.kind === "row").length;
   while (prior && ((rowsIn(last) < 6 && rowsIn(prior) > 12) || last[0]!.kind === "sum")) last.unshift(prior.pop()!);
 
+  // The company's own invoices, on pages of their own after the ledger: counted, never a saving.
+  const OWN_FIRST = 196, ownPages: OwnRow[][] = [];
+  for (let i = 0, room = Math.floor((FOOT - 60 - OWN_FIRST) / LINE_H); i < s.own_rows.length; i += room, room = Math.floor((FOOT - 60 - NEXT_TOP) / LINE_H)) ownPages.push(s.own_rows.slice(i, i + room));
+  const pageCount = pages.length + ownPages.length;
+
   const running = none();
   const sumLine = (label: string, t: Sums, at: number, cut: Cut) => {
     sheet.text(label, COL.date, at, { ...BODY, cut });
@@ -342,7 +354,7 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
   }
   const countOf = (label: string, k: number) => `${label}, ${n(k)} ${invoices(k)}`;
 
-  pages.forEach((lines, p) => {
+  const top = (p: number) => {
     sheet.page();
     // The engraving and what it is drawn from.
     sheet.engraving(24, 26, .9, H);
@@ -351,13 +363,21 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
     const small: Type = { size: 7.5, tab: true }, groups = hash.match(/.{4}/g)!, from = L + 158, room = (R - from - groups.reduce((a, g) => a + widthOf(g, small), 0)) / (groups.length - 1);
     groups.reduce((x, g) => x + sheet.text(g, x, 62, small) + room, from);
 
-    if (p === 0) first(); else {
+    if (p > 0) {
       sheet.feather(L - 1, 78, 13);
       sheet.text("Purser", L + 17, 89, { size: 10, cut: "strong" });
       sheet.text(`${w.title}, ${clip(company, 220, BODY)}`, L + 110, 89, BODY);
       sheet.text(hash.slice(0, 8).toUpperCase(), R, 89, { ...BODY, tab: true, align: "right" });
     }
+  };
+  const foot = (p: number) => {
+    sheet.text(`Purser, ${w.test_money.toLowerCase()}`, L, FOOT + 4, { size: 8 });
+    sheet.text(fill(w.page, { n: n(p + 1), of: n(pageCount) }), R, FOOT + 4, { size: 8, align: "right" });
+  };
 
+  pages.forEach((lines, p) => {
+    top(p);
+    if (p === 0) first();
     let at = p === 0 ? FIRST_TOP : NEXT_TOP;
     heads(at - 10);
     const carry = () => LINE_H + Math.max(0, amounts(running).length - 1) * 12;
@@ -387,9 +407,9 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
       sheet.text(w.how, L, notesTop + 10, { ...BODY, cut: "strong" });
       noteLines.forEach((t, i) => sheet.text(t, L + 110, notesTop + 10 + i * 12.5, BODY));
     }
-    sheet.text(`Purser, ${w.test_money.toLowerCase()}`, L, FOOT + 4, { size: 8 });
-    sheet.text(fill(w.page, { n: n(p + 1), of: n(pages.length) }), R, FOOT + 4, { size: 8, align: "right" });
+    foot(p);
   });
+  ownPages.forEach((rows, k) => { top(pages.length + k); ownPage(rows, k); foot(pages.length + k); });
   doc.end();
   return sheet.done;
 
@@ -425,6 +445,44 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
       const beside = refusedLines.length === 1 && said + 8 + widthOf(refusedLines[0]!, { ...BODY, cut: "strong", tab: true }) <= W;
       refusedLines.forEach((t, i) => sheet.text(t, beside ? L + said + 8 : L, beside ? at : at + 13 + i * 13, { ...BODY, cut: "strong", color: RED, tab: true }));
     } else sheet.text(w.refused_none, L, at, BODY);
+    at += 13 + (s.stopped.n > 0 && !(refusedLines.length === 1) ? refusedLines.length * 13 : 0);
+    sheet.text(s.own.total ? `${fill(w.own_line, { n: n(s.own.total), p: n(pages.length + 1) })} ${w.own_time}` : w.own_none, L, at, { ...BODY, cut: "strong" });
+  }
+
+  /** A page of the company's own invoices: each with what Purser found, and no minutes, because none were measured. */
+  function ownPage(rows: OwnRow[], k: number): void {
+    const X = { date: L, supplier: L + 49, invoice: L + 190, currency: L + 285, amount: L + 352, found: L + 366 };
+    let at = NEXT_TOP;
+    if (k === 0) {
+      sheet.text(w.own, L - 1, 128, { size: 22, track: -12 });
+      sheet.text(`${fill(w.own_sum, { n: n(s.own.total), invoices: invoices(s.own.total) })}. ${w.own_time}`, L, 146, { ...BODY, cut: "strong" });
+      if (s.own.clean) sheet.text(w.own_why, L, 159, BODY);
+      at = OWN_FIRST;
+    }
+    sheet.rule(L, R, at - 22, 1);
+    for (const [t, x] of [[w.col_date, X.date], [w.col_supplier, X.supplier], [w.col_invoice, X.invoice], [w.col_found, X.found]] as const) sheet.text(t, x, at - 8, HEAD);
+    sheet.text(w.col_amount, X.amount, at - 8, { ...HEAD, align: "right" });
+    sheet.rule(L, R, at, .5);
+    const cell = (t: string, x: number, width: number, o: Type, middle: boolean) => { const z = sized(t, width, o, 7.5); sheet.text(clip(t, width, z, middle), x, at - 4, z); };
+    for (const r of rows) {
+      const c = centsOf(r.amount), bad = r.found === "stopped";
+      at += LINE_H;
+      sheet.text(shortDay(r.date, lang, true), X.date, at - 4, FIG);
+      cell(safe(r.supplier, 80) || "–", X.supplier, X.invoice - X.supplier - 7, BODY, false);
+      cell(safe(r.invoice_no, 40) || "–", X.invoice, X.currency - X.invoice - 6, BODY, true);
+      if (c !== null) sheet.text(safe(r.currency, 5), X.currency, at - 4, BODY);
+      sheet.text(c === null ? clip(safe(r.amount, 20), 60, BODY) : moneyOf(c, lang), X.amount, at - 4, { ...sized(c === null ? "" : moneyOf(c, lang), X.amount - X.currency - 22, FIG, 7), align: "right" });
+      cell(w[`f_${r.found}`], X.found, R - X.found, { ...BODY, ...(bad ? { color: RED } : {}) }, false);
+      sheet.rule(L, R, at, .35, HAIR);
+    }
+    if (k < ownPages.length - 1) return;
+    // The sum per currency; none once an amount could not be read, as in the ledger.
+    const sums = new Map<string, number>();
+    for (const r of s.own_rows) { const c = centsOf(r.amount); if (c === null) return; const cur = safe(r.currency, 5); sums.set(cur, (sums.get(cur) ?? 0) + c); }
+    const t = [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([cur, c]) => `${cur} ${moneyOf(c, lang)}`).join("; ");
+    sheet.text(`${w.total}, ${n(s.own.total)} ${invoices(s.own.total)}`, L, at + 13, { ...BODY, cut: "strong" });
+    sheet.text(clip(t, 200, { ...BODY, cut: "strong" }), X.amount, at + 13, { ...BODY, cut: "strong", tab: true, align: "right" });
+    sheet.rule(L, R, at + 19, .6); sheet.rule(L, R, at + 21.6, .6);
   }
 
   /** The first page above the ledger: whose statement it is, the result, its working and the month as days. */

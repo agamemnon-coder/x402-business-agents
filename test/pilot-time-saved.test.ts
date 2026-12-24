@@ -3,7 +3,7 @@
 // Held: no time saved is claimed for a held or turned-down invoice; nothing is said before the company answered; another
 // company's figures never show; an ordinary company has neither route; a body that is not the two questions is refused.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Invoice } from "../cloud/src/pilotFigures.js";
+import { checkFigures, moneyFigures, type Invoice } from "../cloud/src/pilotFigures.js";
 import { claudeUse, savedHeadline, savingsOf, SIGN_MINUTES, TimeTold, toldOf } from "../cloud/src/savings.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -33,6 +33,23 @@ describe("the figures", () => {
   it("nothing finished: no share and no month; an invoice faster than a signature saves nothing, never less than nothing", () => {
     expect(savingsOf(told, [inv("1", "ready")], new Set(), null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
     expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P" })], new Set(), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
+  });
+  it("a clean own invoice with a real account is never fraud, whatever else waits; a real double one still is", () => {
+    const own = (id: string, status: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, status), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });
+    const real: [string, string] = ["sandbox_real_iban", "block"], all = [own("1", "blocked", real), own("2", "blocked", real, ["new_supplier", "wait"]), own("3", "blocked", real, ["duplicate", "block"]), own("4", "blocked", real, ["country_not_paid", "review"])];
+    expect(checkFigures(all).yours).toEqual({ invoices: 4, held_for_review: 4, stopped: 1, real_account: 2, new_supplier: 0, other_review: 1, by_code: { duplicate: 1 } });
+    expect(moneyFigures(all).yours.stopped).toEqual({ EUR: 10_000 });
+    const s = savingsOf(told, all, new Set(), null);
+    expect(s.stopped).toEqual({ n: 0, cents: {} });
+    expect(s.own).toEqual({ total: 4, clean: 2, stopped: 1, held: 1, paid: 0, open: 0, stopped_cents: { EUR: 10_000 } });
+    expect(s.own_rows.map((r) => r.found)).toEqual(["real_account", "real_account", "stopped", "held"]);
+  });
+  it("own invoices never enter the time saved, not even paid ones, and practice ones never the own count", () => {
+    const own: Invoice = { ...inv("9", "paid", { proposal: "P-9" }), group: "yours" }, s = savingsOf(told, [own, inv("1", "paid", { proposal: "P-1" })], new Set(["P-1", "P-9"]), null);
+    expect(s.seen).toEqual({ alone: 1, signed: 0, held: 0, open: 0, total: 1 }); expect(s.saved_minutes).toBe(30); expect(s.rows.map((r) => r.ref)).toEqual(["P-1"]);
+    expect(s.own).toMatchObject({ total: 1, paid: 1 });
+    // Only own ones: nothing is measured, so nothing is said, never "0 hours".
+    expect(savingsOf(told, [own], new Set(["P-9"]), null)).toMatchObject({ share: null, month: null, own: { total: 1 } });
   });
   it("the headline rounds down", () => {
     expect(savedHeadline(59.9, "en")).toEqual({ figure: "59", unit: "minutes" }); expect(savedHeadline(60, "en")).toEqual({ figure: "1", unit: "hour" });
@@ -67,6 +84,10 @@ describe("through the pilot's own routes", () => {
     const got = (await c.req("GET", "/v1/sandbox/time", { key: A.session })).json as { savings: { seen: { alone: number; held: number }; rows: { how: string; ref: string | null }[]; share: number } };
     expect(got.savings.seen.alone).toBe(3); expect(got.savings.seen.held).toBeGreaterThan(0); expect(got.savings.share).toBeGreaterThan(0); expect(got.savings.share).toBeLessThan(1);
     expect(got.savings.rows.filter((r) => r.how === "alone").every((r) => /^P-/.test(r.ref ?? ""))).toBe(true);
+    // The Pilot report reckons with the same answer and the same minutes, never with its own 12 minutes.
+    const P = await c.req("GET", "/v1/pilot/program", { key: A.session }), T = P.json.time_saved as { minutes_saved: number; assumption: { manual_minutes_per_invoice: number; label: string; source: string }; groups: { yours: { minutes_saved: number | null }; practice: { minutes_saved: number } } };
+    expect(T.assumption).toMatchObject({ manual_minutes_per_invoice: 30, label: "your own answer", source: "told" });
+    expect(T.groups.practice.minutes_saved).toBe(Math.floor((got.savings as unknown as { saved_minutes: number }).saved_minutes)); expect(T.groups.yours.minutes_saved).toBeNull();
     const pdf = await c.req("GET", "/v1/sandbox/time.pdf?lang=en", { key: A.session });
     expect(pdf.status).toBe(200); expect(pdf.res.headers.get("content-type")).toBe("application/pdf"); expect(pdf.res.headers.get("content-disposition")).toMatch(/purser-hours-saved-.*\.pdf/);
   }, 90_000);
