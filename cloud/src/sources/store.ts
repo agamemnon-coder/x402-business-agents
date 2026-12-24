@@ -60,6 +60,17 @@ function realCompany(tenantId: string): void {
 /** A file's own id here: which provider, which file, which version of it. Another version is another file. */
 export const fileId = (p: BillSource, f: Pick<ListedFile, "id" | "version">): Promise<string> => sha256Hex(`${p}|${f.id}|${f.version}`);
 
+/** The invoices a row names, as it keeps them. */
+export function idsOf(json: string): string[] { try { const v = JSON.parse(json) as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } }
+/**
+ * A mail of which some bills are in and some are not, in plain words (the Dutch: bsNoted in ../consoleSources.ts). `not`
+ * is null when a try ended without an answer: then nobody knows about the rest, and it says so. `yet`: Purser still tries.
+ */
+export function partWords(bills: number, not: number | null, yet: boolean): string {
+  const rest = not === null ? "; Purser does not know about the rest" : not > 0 ? `, ${not} ${not === 1 ? "is" : "are"} not${yet ? " yet" : ""}` : "";
+  return `${bills} ${bills === 1 ? "bill is" : "bills are"} in${rest}`;
+}
+
 // ---- What the page shows -----------------------------------------------------------------------------------------------
 
 export async function sourcesView(sql: Sql, tenantId: string, env: SourcesEnv | undefined): Promise<Record<string, unknown>> {
@@ -69,11 +80,12 @@ export async function sourcesView(sql: Sql, tenantId: string, env: SourcesEnv | 
   for (const p of Object.keys(SOURCES) as BillSource[]) {
     const r = rows.find((x) => x.provider === p), available = !!env?.apps[p];
     if (!r) { sources.push({ provider: p, name: SOURCES[p].name, available, status: "off" }); continue; }
-    const files = await t.select<{ id: string; name: string; state: string; note: string | null; invoice_id: string | null; seen_at: string; again: number }>("bill_source_files", { provider: p }, { order: ["seen_at"], desc: true, limit: FILES_SHOWN });
+    const files = await t.select<{ id: string; name: string; state: string; note: string | null; invoice_id: string | null; invoice_ids_json: string; not_in: number | null; seen_at: string; again: number }>("bill_source_files", { provider: p }, { order: ["seen_at"], desc: true, limit: FILES_SHOWN });
     sources.push({
       provider: p, name: SOURCES[p].name, available, status: r.status, folder: r.folder_name, connected_at: r.connected_at, connected_by: r.connected_by,
       last_look_at: r.last_look_at, problem: r.status === "again" ? "sign_in" : r.problem, taken: r.taken, refused: r.refused,
-      files: files.map((f) => ({ name: f.name, state: f.state, note: f.note, invoice_id: f.invoice_id, seen_at: f.seen_at, ...(f.state === "refused" && f.again ? { again: f.id } : {}) })),
+      files: files.map((f) => ({ f, ids: idsOf(f.invoice_ids_json) })).map(({ f, ids }) => ({
+        name: f.name, state: f.state, note: f.state === "taking" && ids.length ? partWords(ids.length, f.not_in, true) : f.note, invoice_id: f.invoice_id, invoice_ids: ids, bills_not_in: f.not_in, seen_at: f.seen_at, ...(f.state === "refused" && f.again ? { again: f.id } : {}) })),
     });
   }
   return { switched_on: Object.keys(env?.apps ?? {}).length > 0, sources };

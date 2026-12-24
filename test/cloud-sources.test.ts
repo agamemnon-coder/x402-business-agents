@@ -7,6 +7,7 @@ import { lookIntoSources, LOOK, safeName, SENDER_WORDS, subjectOf } from "../clo
 import { granted, sourcesOf, SOURCES, type SourcesEnv } from "../cloud/src/sources/providers.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { eicarForTests } from "../src/lib/fileScan.js";
+import { setCompanyMode } from "../cloud/src/pilot.js";
 import { chaos } from "../src/policy/saga.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeProviders, type FakeFile, type P } from "./fakes/billSources.js";
@@ -23,6 +24,8 @@ const bill = async (n: number) => pdfOf(EN.replace(/BTX-2026-\d+/g, `BTX-2026-${
 const mail = (pdf: Uint8Array | null, o: { subject?: string; headers?: string } = {}) => Buffer.from([
   ...(o.headers ? [o.headers] : []), "From: Bergtex <billing@bergtex.example>", "To: ap@company.example", `Subject: ${o.subject ?? "Invoice"}`, "Message-ID: <1@bergtex.example>", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b1"', "",
   "--b1", "Content-Type: text/plain", "", "See the invoice.", ...(pdf ? ["--b1", 'Content-Type: application/pdf; name="invoice.pdf"', "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="invoice.pdf"', "", Buffer.from(pdf).toString("base64").replace(/(.{76})/g, "$1\r\n")] : []), "--b1--", ""].join("\r\n"));
+/** One mail with several bills. */
+const mailOf = async (...n: number[]) => Buffer.from(mail(await bill(n[0]!)).toString().replace("--b1--", [...(await Promise.all(n.slice(1).map(async (x) => ["--b1", `Content-Type: application/pdf; name="bill-${x}.pdf"`, "Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="bill-${x}.pdf"`, "", Buffer.from(await bill(x)).toString("base64").replace(/(.{76})/g, "$1\r\n")].join("\r\n")))), "--b1--"].join("\r\n")));
 const isMail = (p: P) => p === "outlook" || p === "gmail";
 const file = async (p: P, n: number, o: Partial<FakeFile> = {}): Promise<FakeFile> => ({ id: FILE_ID[p](n), name: isMail(p) ? "Invoice" : `invoice-${n}.pdf`, bytes: isMail(p) ? mail(await bill(n)) : await bill(n), ...o });
 
@@ -287,7 +290,7 @@ describe("the look", () => {
     for (let i = 0; i < 3; i++) { later(7 * 60); await look({ engine }); }
     expect((await rows(A)).map((r) => r.state).sort()).toEqual(["filed", "refused"]);
     A.session = await freshSession(A);
-    expect((await view(A, "gdrive")).files.find((x) => x.state === "refused")!.note).toBe("Purser could not file it for three days");
+    expect((await view(A, "gdrive")).files.find((x) => x.state === "refused")!.note).toBe("Purser could not finish it for three days");
     expect(await told("source.file_refused")).toHaveLength(1);
   });
 
@@ -586,7 +589,7 @@ describe("an outage loses no bill", () => {
     const two = mail(await bill(1)).toString().replace("--b1--", ["--b1", 'Content-Type: application/pdf; name="second.pdf"', "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="second.pdf"', "", Buffer.from(await bill(2)).toString("base64").replace(/(.{76})/g, "$1\r\n"), "--b1--"].join("\r\n"));
     f.files.gmail = [await file("gmail", 1, { bytes: Buffer.from(two) })];
     stops(1, 1);
-    expect(await look()).toMatchObject({ taken: 0 });
+    expect(await look()).toMatchObject({ taken: 1 });
     expect(await invoices(A)).toHaveLength(1);
     expect(await rows(A)).toMatchObject([{ state: "taking", misses: 1 }]);
     later(11);
@@ -834,6 +837,186 @@ describe("a bill from a folder is never paid alone", () => {
     const id = (await view(A, "dropbox")).files[0]!.invoice_id!;
     const inv = (await invoices(A)).find((x) => x.id === id);
     expect(JSON.stringify(inv)).toContain('"origin":{"via":"dropbox","name":"Dropbox","folder":"Bills"}');
+  });
+});
+
+describe("a mail with several bills that stops halfway", () => {
+  /** Lets `skip` documents be read and stops the next `times`. */
+  const stops = (times: number, skip = 0) => { chaos.at = (point) => { if (point === "ap.ingest:filed" && skip-- <= 0 && times-- > 0) throw new Error("the engine stopped"); }; };
+  afterEach(() => { chaos.at = null; });
+  const quota = (n: number | null) => setCompanyMode(c.env.sql, A.id, { sandbox: false, pilot: false, invoice_quota: n }, "test", c.clock.now);
+  const used = async (channel = "mail") => (await c.env.sql.first<{ n: number }>("SELECT COALESCE(SUM(n), 0) AS n FROM intake_counts WHERE tenant_id = ? AND channel = ?", [A.id, channel]))!.n;
+  const shown = async () => { A.session = await freshSession(A); return (await view(A, "gmail")).files as unknown as { name: string; state: string; note: string | null; invoice_ids: string[]; bills_not_in: number | null; again?: string }[]; };
+  const ids = async () => ((A.session = await freshSession(A)), await invoices(A)).map((x) => x.id).sort();
+  const three = async () => { await quota(100); await connect(A, "gmail"); f.files.gmail = [await file("gmail", 1, { bytes: await mailOf(1, 2, 3) })]; };
+
+  it("2 in and 1 not yet, then all 3: said, linked, filed once each, and counted 2 and then 3", async () => {
+    await three();
+    stops(1, 2);
+    expect(await look()).toMatchObject({ taken: 2, refused: 0 });
+    expect(await shown()).toMatchObject([{ state: "taking", note: "2 bills are in, 1 is not yet", bills_not_in: 1 }]);
+    expect((await shown())[0]!.invoice_ids.sort()).toEqual(await ids());
+    expect(await used()).toBe(2);
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1 });
+    const [done] = await shown();
+    expect(done).toMatchObject({ state: "filed", note: null, bills_not_in: 0 });
+    expect(done!.invoice_ids).toHaveLength(3);
+    expect([...done!.invoice_ids].sort()).toEqual(await ids());
+    expect(await used()).toBe(3);
+    expect(await row(A, "gmail")).toMatchObject({ taken: 3 });
+    // Each still from the mailbox, and still held for a person.
+    for (const x of await invoices(A)) { expect((x as { origin?: { via: string } }).origin?.via).toBe("gmail"); expect(x.findings!.map((y) => y.code)).toContain("sender_unverified"); }
+    later(11); await look();
+    expect(await used()).toBe(3);
+  });
+
+  it("given up: 2 in, 1 not, on the page and to the owners, never that nothing could be filed; Try again brings in the third", async () => {
+    await three();
+    stops(999, 2);
+    for (let i = 0; i < LOOK.misses; i++) { await look(); later(7 * 60); }
+    const [f1] = await shown();
+    expect(f1).toMatchObject({ state: "refused", note: "2 bills are in, 1 is not" });
+    expect(f1!.invoice_ids.sort()).toEqual(await ids());
+    expect(await used()).toBe(2);
+    const said = await told("source.file_refused");
+    expect(said).toHaveLength(1);
+    expect(JSON.parse(said[0]!.detail_json!)).toMatchObject({ files: "1", files_partly_in: "1", bills_in: "2", bills_not_in: "1" });
+    expect(JSON.stringify([f1, said])).not.toMatch(/could not|bill-3/);
+    chaos.at = null;
+    expect((await as(A, "POST", "/v1/sources/gmail/again", { file: f1!.again })).json).toEqual({ again: true });
+    expect((await shown())[0]).toMatchObject({ state: "taking", note: "2 bills are in, 1 is not yet" });
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await used()).toBe(3);
+    expect(await ids()).toHaveLength(3);
+  });
+
+  it("a try without an answer: what is in is said, what is not is not known, and nothing is made up", async () => {
+    await three();
+    stops(1, 2);
+    await look();
+    const away = engineWith(async () => { throw new Error("no answer"); });
+    later(11); await look({ engine: away });
+    expect((await shown())[0]).toMatchObject({ note: "2 bills are in; Purser does not know about the rest", bills_not_in: null });
+    for (let i = 0; i < LOOK.misses; i++) { later(7 * 60); await look({ engine: away }); }
+    expect((await shown())[0]).toMatchObject({ state: "refused", note: "2 bills are in; Purser does not know about the rest" });
+    expect(JSON.parse((await told("source.file_refused"))[0]!.detail_json!)).toMatchObject({ bills_in: "2", bills_not_in: "not known" });
+    expect(await used()).toBe(2);
+  });
+
+  it("the Worker gone before or after the bills are filed: each counts once, whatever the month", async () => {
+    await three();
+    const limits = { lookMs: 3000, totalMs: 9000 }, gone = new Promise<never>(() => undefined);
+    // Before anything is filed: the place it held is given back at the next look.
+    await look({ limits, engine: engineWith(() => gone) });
+    expect(await used()).toBe(1);
+    later(31);
+    // After all three are filed, before the row knows.
+    await look({ limits, engine: engineWith(async (r, d) => { await r.upload(d); return gone; }) });
+    expect(await used()).toBe(1);
+    expect(await ids()).toHaveLength(3);
+    later(40 * 24 * 60);
+    expect(await look()).toMatchObject({ taken: 3 });
+    expect(await used()).toBe(3);
+    expect(await rows(A)).toMatchObject([{ state: "filed", counted: 3, held: null }]);
+  }, 30_000);
+
+  it("a single file whose answer was lost counts once too; a bill someone brought before does not count again", async () => {
+    await quota(100); await connect(A, "gdrive"); await connect(A, "gmail");
+    f.files.gdrive = [await file("gdrive", 1)];
+    await look({ engine: engineWith(async (r, d) => { await r.upload(d); throw new Error("no answer"); }) });
+    expect(await used("upload")).toBe(0);
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await used("upload")).toBe(1);
+    // Bill 1 is the folder's: the mail's own is bill 2.
+    f.files.gmail = [await file("gmail", 5, { bytes: await mailOf(1, 2) })];
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect([await used("upload"), await used("mail")]).toEqual([1, 1]);
+    expect((await shown())[0]).toMatchObject({ state: "filed" });
+    expect((await shown())[0]!.invoice_ids).toHaveLength(2);
+  });
+
+  it("the document another mail left unread counts for the one that brought its bill in", async () => {
+    await three();
+    stops(1);
+    f.files.gmail = [await file("gmail", 1)];
+    await look();
+    expect(await used()).toBe(0);
+    f.files.gmail.push(await file("gmail", 2, { bytes: await mailOf(1, 2) }));
+    later(5);
+    await look();
+    expect(await used()).toBe(2);
+    later(11); await look();
+    expect((await shown()).map((x) => x.state).sort()).toEqual(["duplicate", "filed"]);
+    expect(await used()).toBe(2);
+  });
+
+  it("no room for the rest: what is in stays said and counted, and the rest comes in when there is", async () => {
+    await three();
+    await quota(2);
+    stops(1, 2);
+    await look();
+    later(11);
+    expect(await look()).toMatchObject({ taken: 0 });
+    expect(await row(A, "gmail")).toMatchObject({ problem: "quota" });
+    expect((await shown())[0]).toMatchObject({ state: "taking", note: "2 bills are in, 1 is not yet" });
+    expect(await used()).toBe(2);
+    await quota(3); later(61);
+    expect(await look()).toMatchObject({ taken: 1 });
+    expect(await used()).toBe(3);
+  });
+
+  it("gone from the folder while it is tried: a file with nothing in is forgotten and stops nothing, a mail partly in is not", async () => {
+    await three();
+    stops(1, 2);
+    await look();
+    f.files.gmail = [await file("gmail", 7)];
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1, refused: 1 });
+    expect((await shown()).find((x) => x.state === "refused")).toMatchObject({ note: "2 bills are in, 1 is not" });
+    expect(JSON.parse((await told("source.file_refused"))[0]!.detail_json!)).toMatchObject({ bills_in: "2", bills_not_in: "1" });
+    expect(await used()).toBe(3);
+    await connect(A, "gdrive");
+    f.files.gdrive = [await file("gdrive", 8)];
+    stops(1);
+    await look();
+    f.files.gdrive = [await file("gdrive", 9)];
+    later(11);
+    expect(await look()).toMatchObject({ taken: 1, failed: 0 });
+    expect((await rows(A)).filter((r) => (r as unknown as { provider: string }).provider === "gdrive")).toHaveLength(1);
+  });
+
+  it("another company neither reads the numbers nor counts for them", async () => {
+    await three();
+    stops(1, 2);
+    await look();
+    expect(await rows(B)).toEqual([]);
+    expect(JSON.stringify((await as(B, "GET", "/v1/sources")).json)).not.toContain("bills are in");
+    expect(await c.env.sql.all("SELECT 1 AS x FROM intake_counts WHERE tenant_id = ?", [B.id])).toEqual([]);
+  });
+
+  it("the page says it in both languages and links each bill that is in; an attachment's name is only text", async () => {
+    const { SOURCES_JS } = await import("../cloud/src/consoleSources.js");
+    type El = { tag: string; kids: unknown[]; href?: string };
+    const page = async (nl: boolean, files: unknown[]) => {
+      const el = (tag: string, _c: string, kids?: unknown) => { const e = { tag, kids: [kids].flat(9).filter(Boolean), dataset: {}, setAttribute() {}, replaceChildren(...k: unknown[]) { e.kids = k; }, append(...k: unknown[]) { e.kids.push(...k); } }; return e; };
+      const api = async () => ({ sources: [{ provider: "gmail", name: "Gmail", available: true, status: "connected", folder: "Bills", taken: 2, refused: 0, files }] });
+      const make = new Function("NL", "el", "btn", "note", "settingsRow", "api", `${SOURCES_JS};return sourcesCard({kind:'session',scopes:['admin']})`);
+      const card = await make(nl, el, (t: string) => el("button", "", t), (t: string) => el("p", "", t), (...k: unknown[]) => el("div", "", k), api) as El;
+      await new Promise((ok) => setTimeout(ok, 10));
+      const all: El[] = [], walk = (x: unknown): string => (typeof x === "string" ? x : x && typeof x === "object" && "kids" in x ? (all.push(x as El), (x as El).kids.map(walk).join(" ")) : "");
+      const text = walk(card);
+      return { text, links: all.filter((x) => x.tag === "a").map((x) => x.href) };
+    };
+    const one = { name: "<b>Pay now</b>", state: "taking", note: "2 bills are in, 1 is not yet", invoice_id: "AP-1", invoice_ids: ["AP-1", "AP-2"] };
+    const en = await page(false, [one]), nl = await page(true, [one, { ...one, state: "refused", note: "1 bill is in; Purser does not know about the rest", invoice_ids: ["AP-1"] }, { ...one, state: "refused", note: "2 bills are in, 3 are not" }, { ...one, state: "refused", note: "2 bills are in, 1 is not: larger than 10 MB" }]);
+    expect(en.text).toContain("Being taken in: 2 bills are in, 1 is not yet Bill 1 Bill 2");
+    expect(en.text).toContain("<b>Pay now</b>");
+    expect(en.links).toEqual(["#/invoices/AP-1", "#/invoices/AP-2"]);
+    for (const s of ["2 facturen zijn binnen, 1 nog niet Factuur 1 Factuur 2", "Deels opgehaald: 1 factuur is binnen; van de rest weet Purser het niet", "Deels opgehaald: 2 facturen zijn binnen, 3 niet", "2 facturen zijn binnen, 1 niet: groter dan 10 MB"]) expect(nl.text).toContain(s);
+    expect(nl.text).not.toMatch(/bills are|bill is|Geweigerd/);
   });
 });
 

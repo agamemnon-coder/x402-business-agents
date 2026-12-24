@@ -12,6 +12,7 @@
 // It has no payables folder: the ledger must have its own document store (src/ap/docStore.ts useDocStore) before a
 // host is made over it, so no file is ever written.
 import { BillOrigin } from "../lib/billOrigin.js";
+import { metaObject } from "../lib/metaObject.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
 import { cashCheck, type CashView } from "../ap/cashCheck.js";
@@ -272,6 +273,12 @@ export interface UploadResult {
   filed?: number;
   /** Of an e-mail: the invoices on file already for PDFs in it, which an earlier try filed. */
   already?: string[];
+  /**
+   * With an origin (a connected folder or mailbox, brought again until all of it is in). `bills`: the invoice of every
+   * document of it that is in Purser now, whoever brought it. `mine`: those this very file or mail brought in, in this
+   * try or an earlier one, so each is counted once. `unread`: its documents without an invoice yet, `why` the first reason.
+   */
+  bills?: string[]; mine?: string[]; unread?: number; why?: string;
   /**
    * 17 Nov: an invoice ready to pay inside the agent's limit: its financial context and code's cash check (src/ap/cashCheck.ts),
    * read from the company's ledger and bank now. outcome hold: the agent does not pay it alone, and nothing is sent.
@@ -1006,7 +1013,7 @@ export class EngineHost {
    */
   upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; origin?: BillOrigin }): Promise<UploadResult> {
     // From a folder or mailbox it is brought again until it has its invoice: one filed whose reading stopped is read now.
-    return this.act(() => this.ingest(doc, doc.origin ? { resumeUnread: true } : {}));
+    return this.act(() => this.ingest(doc, doc.origin ? { resumeUnread: true, partly: true } : {}));
   }
 
   /** The inbox, inside the queue: filed, read (within the Claude caps when they are on) and checked, within the company's document cap. */
@@ -1038,7 +1045,7 @@ export class EngineHost {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
       const cash = was ? await this.cashOf(was) : null;
-      return { kind: out.kind, sha256: out.sha256, invoice: was, ...(cash ? { cash } : {}) };
+      return { kind: out.kind, sha256: out.sha256, invoice: was, ...this.billsFor(out, from?.data.ref), ...(cash ? { cash } : {}) };
     }
     // A sandbox company (deps.sandbox): every invoice filed with an IBAN that is not a test IBAN is blocked before anything else may pay it.
     const realIban = this.deps.sandbox ? allInvoices(out).map((each) => this.blockRealIban(each)).some(Boolean) : false;
@@ -1049,7 +1056,21 @@ export class EngineHost {
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
     // counts invoices counts each of them, not the e-mail once.
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...((ids) => (ids.length ? { already: ids } : {}))(knownInvoices(out)), ...(cash ? { cash } : {}) };
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...((ids) => (ids.length ? { already: ids } : {}))(knownInvoices(out)), ...this.billsFor(out, from?.data.ref), ...(cash ? { cash } : {}) };
+  }
+
+  /** What of one file or mail from a connected source is in (UploadResult `bills`, `mine`, `unread`); nothing for any other upload. */
+  private billsFor(out: IngestResult, ref: string | undefined): Pick<UploadResult, "bills" | "mine" | "unread" | "why"> {
+    if (!ref) return {};
+    const each = out.kind === "email" ? out.results : [out], stopped = out.kind === "email" ? out.stopped : undefined;
+    const bills = [...new Set(each.flatMap((r) => (r.kind === "invoice" ? [r.invoice.id] : r.kind === "duplicate_document" && r.invoice_id ? [r.invoice_id] : [])))];
+    const broughtBy = (id: string): unknown => {
+      const d = this.deps.db.prepare("SELECT d.meta_json FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256 WHERE i.id = ?").get(id) as { meta_json: string | null } | undefined;
+      const meta = metaObject(d?.meta_json ?? null);
+      return meta?.read_for ?? meta?.ref;
+    };
+    const known = each.filter((r) => r.kind === "duplicate_document" && !r.invoice_id).length;
+    return { bills, mine: bills.filter((id) => broughtBy(id) === ref), unread: known + (stopped?.n ?? 0), ...(stopped ? { why: stopped.why.slice(0, 200) } : {}) };
   }
 
   /**

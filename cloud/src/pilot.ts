@@ -27,7 +27,8 @@
 //
 // Every query names the company (tenant_id or tenant), as every Purser Cloud query does.
 import { isTestIban, plainIban, REAL_IBAN_REFUSED, TEST_IBANS } from "../../src/config/testIbans.js";
-import type { Sql } from "./store.js";
+import { randomToken } from "./crypto.js";
+import type { Sql, SqlValue } from "./store.js";
 import { OWN_CHANNELS, pilotWindow, requireOpenPilot } from "./pilotWindow.js";
 import { requireOwnInvoicesOpen } from "./pilotAgreement.js";
 import { kybOf } from "./pilotKyb.js";
@@ -174,6 +175,21 @@ export const QUOTA_MAIL_NOTE = "invoice_quota: ";
  * Atomic: the count moves in one UPDATE that also checks the month's total across the channels it counts with.
  */
 export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeChannel, now: Date): Promise<() => Promise<void>> {
+  const room = await intakeRoom(sql, tenantId, channel, now);
+  if (!room) return async () => {};
+  const { month } = room;
+  const done = await sql.run(`UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ? AND ${room.sql}`, [now.toISOString(), tenantId, month, channel, ...room.params]);
+  if (done.changes !== 1) return room.refuse();
+  let given = false;
+  return async () => {
+    if (given) return;
+    given = true;
+    await sql.run("UPDATE intake_counts SET n = MAX(n - 1, 0), updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ?", [new Date().toISOString(), tenantId, month, channel]);
+  };
+}
+
+/** Whether one more may come in through `channel`: the gates first (they throw), then the condition of the count. Null: this company is not counted. */
+async function intakeRoom(sql: Sql, tenantId: string, channel: IntakeChannel, now: Date): Promise<{ month: string; sql: string; params: SqlValue[]; refuse: () => Promise<never> } | null> {
   const mode = await companyMode(sql, tenantId);
   // 18 Dec 2026: a pilot's window (./pilotWindow.ts): after its 30 days nothing new is taken in; at its invoice limit none
   // of the company's own. The count below checks the limit again in the same statement, so two at once cannot pass it.
@@ -182,24 +198,74 @@ export async function reserveIntake(sql: Sql, tenantId: string, channel: IntakeC
   if (own) await requireOwnInvoicesOpen(sql, tenantId, now);
   const win = mode?.pilot ? await pilotWindow(sql, tenantId, now) : null;
   if (win) await requireOpenPilot(sql, tenantId, now, own ? "intake" : "practice");
-  if (!mode || mode.invoice_quota === null) return async () => {};
-  const month = monthOf(now), at = now.toISOString();
-  await sql.run("INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, 0, ?)", [tenantId, month, channel, at]);
+  if (!mode || mode.invoice_quota === null) return null;
+  const month = monthOf(now);
+  await sql.run("INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, 0, ?)", [tenantId, month, channel, now.toISOString()]);
   const windowSql = win && own ? ` AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month >= ? AND channel IN (${OWN_CHANNELS.map(() => "?").join(", ")})) < ?` : "";
   const windowParams = win && own ? [tenantId, win.started_at.slice(0, 7), ...OWN_CHANNELS, win.invoice_limit] : [];
   const with_: readonly string[] = own ? OWN_CHANNELS : ["generated"], quota = own ? mode.invoice_quota : Math.max(PRACTICE_QUOTA, mode.invoice_quota);
-  const done = await sql.run(`UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ?
-    AND (SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month = ? AND channel IN (${with_.map(() => "?").join(", ")})) < ?${windowSql}`, [at, tenantId, month, channel, tenantId, month, ...with_, quota, ...windowParams]);
-  if (done.changes !== 1) {
-    if (win && own) await requireOpenPilot(sql, tenantId, now, "intake");
-    throw new PilotRefused(429, "invoice_quota", own ? quotaUsedWords(quota, now) : practiceUsedWords(quota, now));
-  }
-  let given = false;
-  return async () => {
-    if (given) return;
-    given = true;
-    await sql.run("UPDATE intake_counts SET n = MAX(n - 1, 0), updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ?", [new Date().toISOString(), tenantId, month, channel]);
+  return {
+    month, sql: `(SELECT COALESCE(SUM(n), 0) FROM intake_counts WHERE tenant_id = ? AND month = ? AND channel IN (${with_.map(() => "?").join(", ")})) < ?${windowSql}`, params: [tenantId, month, ...with_, quota, ...windowParams],
+    refuse: async () => {
+      if (win && own) await requireOpenPilot(sql, tenantId, now, "intake");
+      throw new PilotRefused(429, "invoice_quota", own ? quotaUsedWords(quota, now) : practiceUsedWords(quota, now));
+    },
   };
+}
+
+// ---- The count of a file from a connected folder or mailbox (./sources/look.ts, 24 Dec 2026) ----------------------------
+//
+// Such a file is brought again until all of it is in, over many looks and after a crash, and one mail may hold several
+// bills. So what it counts for is kept on its own row (bill_source_files) and moves in the same transaction as the
+// month's count: `held`, the place kept while it is under way ("<month>:<random>"), and `counted`, its bills counted so
+// far. A crash at any point leaves the two in step, and the next look sets them right.
+
+/** The row of one file, and the way in it counts for. */
+export interface IntakeFile { id: string; channel: "mail" | "upload" }
+const FILE = "SELECT 1 FROM bill_source_files WHERE tenant_id = ? AND id = ?";
+
+/** Keeps one place in the month's count for the file, before it is filed; throws PilotRefused when there is none. One it still held (a look that never ended) is given back first. */
+export async function holdIntake(sql: Sql, tenantId: string, f: IntakeFile, now: Date): Promise<void> {
+  await dropIntake(sql, tenantId, f, now);
+  const room = await intakeRoom(sql, tenantId, f.channel, now);
+  if (!room) return;
+  const mark = `${room.month}:${randomToken(9)}`;
+  await sql.batch([
+    { sql: `UPDATE bill_source_files SET held = ? WHERE tenant_id = ? AND id = ? AND state = 'taking' AND held IS NULL AND ${room.sql}`, params: [mark, tenantId, f.id, ...room.params] },
+    { sql: `UPDATE intake_counts SET n = n + 1, updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ? AND EXISTS (${FILE} AND held = ?)`, params: [now.toISOString(), tenantId, room.month, f.channel, tenantId, f.id, mark] },
+  ]);
+  if ((await sql.first<{ held: string | null }>("SELECT held FROM bill_source_files WHERE tenant_id = ? AND id = ?", [tenantId, f.id]))?.held !== mark) await room.refuse();
+}
+
+/** Gives the place back that the file holds, if it holds one. */
+export async function dropIntake(sql: Sql, tenantId: string, f: IntakeFile, now: Date): Promise<void> {
+  const held = (await sql.first<{ held: string | null }>("SELECT held FROM bill_source_files WHERE tenant_id = ? AND id = ?", [tenantId, f.id]))?.held;
+  if (!held) return;
+  await sql.batch([
+    { sql: `UPDATE intake_counts SET n = MAX(n - 1, 0), updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ? AND EXISTS (${FILE} AND held = ?)`, params: [now.toISOString(), tenantId, held.slice(0, 7), f.channel, tenantId, f.id, held] },
+    { sql: "UPDATE bill_source_files SET held = NULL WHERE tenant_id = ? AND id = ? AND held = ?", params: [tenantId, f.id, held] },
+  ]);
+}
+
+/**
+ * The file has `bills` bills of its own in Purser: those not counted yet are counted now, the place it held first, and
+ * `set` is written on its row, all in one transaction. Answers how many were new. A bill that is in is counted even when
+ * that passes the quota: the quota decides what may come in next.
+ */
+export async function countIntake(sql: Sql, tenantId: string, f: IntakeFile, bills: number, set: { sql: string; params: SqlValue[] }, now: Date): Promise<number> {
+  const row = await sql.first<{ held: string | null; counted: number }>("SELECT held, counted FROM bill_source_files WHERE tenant_id = ? AND id = ? AND state = 'taking'", [tenantId, f.id]);
+  if (!row) return 0;
+  const fresh = Math.max(0, bills - row.counted), month = monthOf(now), at = now.toISOString();
+  const as = `EXISTS (${FILE} AND state = 'taking' AND counted = ? AND held IS ?)`, is: SqlValue[] = [tenantId, f.id, row.counted, row.held];
+  const statements: { sql: string; params: SqlValue[] }[] = [];
+  const move = (n: number, in_: string) => statements.push(
+    { sql: "INSERT OR IGNORE INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, 0, ?)", params: [tenantId, in_, f.channel, at] },
+    { sql: `UPDATE intake_counts SET n = MAX(n + ?, 0), updated_at = ? WHERE tenant_id = ? AND month = ? AND channel = ? AND ${as}`, params: [n, at, tenantId, in_, f.channel, ...is] });
+  // A company without a quota holds no place, and is not counted.
+  if (row.held && !fresh) move(-1, row.held.slice(0, 7));
+  if (row.held && fresh > 1) move(fresh - 1, month);
+  await sql.batch([...statements, { sql: `UPDATE bill_source_files SET held = NULL, counted = ?, ${set.sql} WHERE tenant_id = ? AND id = ? AND state = 'taking' AND counted = ? AND held IS ?`, params: [row.counted + fresh, ...set.params, ...is] }]);
+  return fresh;
 }
 
 export interface IntakeUsage {

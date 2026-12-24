@@ -32,6 +32,12 @@ Files that were already there stay out, unless you tick "Also take in what is al
   later; a fuller folder is refused when chosen.
 - One bad file does not stop the others. Purser tries it five times, then gives up on it. A file the service or Purser
   could not deliver is tried for three days. Then the owners are told, once, and can press **Try again**.
+- **A mail with several bills may stop halfway.** The bills that are in stay in; Purser brings in the rest at a later look.
+  The list says how many are in and how many are not, with a link to each bill that is in, for example "2 bills are in, 1
+  is not yet". When a try ended without an answer, the number that is not in is not known, and it says so. If Purser gives
+  up, or the mail leaves the folder, the owners are told the same numbers.
+- In a pilot each bill that comes in counts once against the month's invoices, however often its file was tried. A bill
+  that was in Purser already does not count again.
 - If the provider does not answer, Purser waits longer each time (5 minutes, up to 6 hours). If the permission has ended,
   the owners are told once and the card says to sign in again.
 - **Disconnect** removes the tokens at once. Purser also asks Google or Dropbox to end the permission where that ends no
