@@ -12,6 +12,7 @@
 // a test card, not a Visa network token.
 
 import { existsSync, readFileSync } from "node:fs";
+import { CARD_ART_CSS, CARD_ART_DEFS, CARD_LIVE_CSS, cardBackHtml, cardSvg, turnCardHtml } from "../../cloud/src/agentCardArt.js";
 import { VIC3_RUN_FILE } from "./vic3Run.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { esc, icon } from "./ui.js";
@@ -65,10 +66,12 @@ const rec = (file: string, label: string) => `<a class="pf" href="${esc(`${REPO_
 export function visaCardHeroHtml(s: VisaCardScene | null, file = VIC3_RUN_FILE): string {
   if (!s) return "";
   const c = s.currency;
-  const card = `<div class="vc-card" role="img" aria-label="${esc(`The agent's card: Airi's credential on Airi's test card ending ${s.last4}, single use, ${c} ${s.paid.amount}; paid in the Airwallex sandbox`)}">
-<span class="vc-top"><b>Purser</b><span>${esc(`${s.agent} agent`)}</span></span><span class="vc-mid"><span class="vc-chip" aria-hidden="true"></span><span class="vc-stamp">${icon("circle-check", 18)}${esc(`Paid ${c} ${s.paid.amount}`)}</span></span>
-<span class="vc-num">•••• •••• •••• ${esc(s.last4)}</span><span class="vc-bot"><span>${esc("Airi credential · single use")}</span><span>${esc("test card")}</span></span>
-</div>`;
+  // Purser's one card (cloud/src/agentCardArt.ts), turned over for what this credential was good for; "test card" where a
+  // network's name would stand.
+  const facts = [["Amount", `${c} ${s.paid.amount}`], ["Uses", "one"]] as const;
+  const front = `<span class="acard">${cardSvg({ agent: s.agent.toLowerCase(), name: `${s.agent} agent`, last4: s.last4, logo: null, initials: null, net: "Test card" }, esc)}<span class="ac-shine"></span></span>`;
+  const card = `<div class="vc-own">${CARD_ART_DEFS}${turnCardHtml({ id: "vc-turn", front, back: cardBackHtml(`${s.agent} agent`, facts, "Airi credential", esc), label: `Turn over the agent's card ending ${s.last4}: Airi's credential on Airi's test card`, facts }, esc)}
+<p class="vc-paid">${icon("circle-check", 18)}${esc(`Paid ${c} ${s.paid.amount}`)}</p></div>`;
   const step = (n: number, ic: string, k: string, b: string, sub = "", cls = "") => `<li class="vc-s v${n}${cls}"><span class="vc-ic">${icon(ic, 18)}</span><span class="vc-k">${esc(k)}</span><b>${esc(b)}</b>${sub ? `<small>${sub}</small>` : ""}</li>`;
   const steps = [
     step(1, "credit-card", "The spend", `${c} ${s.paid.amount}`, esc(s.paid.merchant)),
@@ -92,18 +95,12 @@ export function visaArchHtml(): string {
 <ol class="aa-flow">${box("agent", "Agent", "asks to buy; Claude picks the rail")}${box("shield-check", "Purser", "the CFO's limits, Face ID, the signed terms", " lock")}${box("credit-card", "Airi", "a single-use credential for those terms", " lock")}${box("landmark", "Airwallex checkout", "sandbox: pays, the terms read back")}</ol></section>`;
 }
 
-export const VISA_CARD_HERO_CSS = `.vcard { padding: 18px 20px 14px; display: grid; gap: 14px; }
+export const VISA_CARD_HERO_CSS = `${CARD_ART_CSS}${CARD_LIVE_CSS}.vcard { padding: 18px 20px 14px; display: grid; gap: 14px; }
 .vc-h { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
-.vc-grid { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 22px; align-items: center; }
+.vc-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 22px; align-items: center; }
 @media (max-width: 760px) { .vc-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
-.vc-card { position: relative; aspect-ratio: 1.586; width: 100%; max-width: 340px; margin: 0 auto; border-radius: 18px; padding: 18px 20px; box-sizing: border-box; color: var(--text);
-  background: var(--raise); border: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto auto; gap: 6px; overflow: hidden; }
-.vc-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; } .vc-top b { font-size: 16px; letter-spacing: -.01em; } .vc-top span { opacity: .85; }
-.vc-chip { width: 42px; height: 30px; border-radius: 7px; background: var(--track); align-self: center; }
-.vc-num { font: 600 clamp(16px, 2.2vw, 20px)/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
-.vc-bot { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; font-size: 14px; }
-.vc-mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.vc-stamp { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; }
+.vc-own { width: 100%; max-width: 380px; margin: 0 auto; display: grid; gap: 14px; }
+.vc-paid { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 600; } .vc-paid svg { color: var(--ok); }
 .vc-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .vc-s { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--sunken); min-width: 0; }
 .vc-s .vc-ic { grid-row: span 3; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); color: var(--text); }

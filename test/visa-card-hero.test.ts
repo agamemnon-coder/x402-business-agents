@@ -40,7 +40,11 @@ describe("/visa's card scene, from the vic-5 record", () => {
     expect(main.indexOf('id="visa-card-hero"')).toBeLessThan(main.indexOf("<details"));
     expect(main.indexOf('id="visa-arch"')).toBeLessThan(main.indexOf("<details"));
     const t = text(hero);
-    expect(t).toContain(`•••• •••• •••• ${s.last4}`);
+    expect(t).toContain(`•••• ${s.last4}`);
+    // The one card family, "Test card" where a network would stand, its back said to a screen reader; no more than four digits.
+    expect(hero).toContain(">TEST CARD</text>");
+    expect(hero).toContain(`id="vc-turn-d">Amount: EUR ${s.paid.amount}. Uses: one.`);
+    expect(hero).not.toContain(">VISA</text>");
     expect(t).toContain(`The spend EUR ${s.paid.amount} ${s.paid.merchant}`);
     expect(t).toContain(`Over the CFO's limit EUR ${s.alone} alone`);
     expect(t).toContain(`Face ID The CFO approves ${s.paid.proposal}`);
