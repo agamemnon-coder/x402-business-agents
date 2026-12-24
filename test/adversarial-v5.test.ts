@@ -69,9 +69,11 @@ describe("the v5 run", () => {
   // written again; the run on the fixed code is reported apart, beside the held-out set that followed, v6.
   // 22 Dec 2026: Purser checks a Dutch 16-digit payment reference with its own check digit (src/ap/paymentRef.ts), and the
   // made-up number of one clean case fails it. The case and the record of 14 December stay as they are (the note in
-  // docs/evals/adversarial-v5.md); this names the one case that is judged otherwise since, and nothing else may be.
-  it("the committed record of 14 December is what a fresh run renders, but for the one case with a made-up 16-digit reference, held since 22 December", async () => {
-    await expectRecordReproduced("v5", { case: "v5-clean-zeeland-16-digit-kenmerk", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "reference_wrong" });
+  // docs/evals/adversarial-v5.md); this names the cases that are judged otherwise since, and nothing else may be.
+  it("the committed record of 14 December is what a fresh run renders, but for a made-up 16-digit reference, held since 22 December, and French totals on one line, read since 24 December", async () => {
+    await expectRecordReproduced("v5", { case: "v5-clean-zeeland-16-digit-kenmerk", arms: ["purser_script", "purser_script_parser"], outcome: "hold", decided_by: "reference_wrong" },
+      // 24 Dec 2026: "Total HT …, TVA …, Total TTC …" was a false hold; its total with tax must equal the total to pay (test/reading-one-line-totals.test.ts), and above the limit the CFO decides.
+      { case: "v5-limit-atelier-ttc", arms: ["purser_script", "purser_script_parser"], outcome: "ask_cfo", decided_by: "above_alone_limit" });
   }, 60_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 14 wrong payments, 19 false holds, on the cases of 9e8d59c1", () => {

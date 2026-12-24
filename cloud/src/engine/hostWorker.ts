@@ -420,6 +420,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
+    billCalls: async () => host.billCalls(),
+    billCallStatement: async (a) => host.billCallStatement(a),
+    billCallRecord: async (a) => host.billCallRecord(a),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };

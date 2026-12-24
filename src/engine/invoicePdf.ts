@@ -11,6 +11,7 @@
 // Host-agnostic: pdfkit only, no node: import (the cloud's engine renders a composed invoice in its Worker).
 import PDFDocument from "pdfkit";
 import type { InvoiceFields } from "../config/trySample.js";
+import type { CopyVat } from "../lib/practiceCopy.js";
 
 const INK = "#0b1220", MUTED = "#586174", LINE = "#e3e6ec", ACCENT = "#4382e8", BAND = "#f1f3f7";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -33,11 +34,13 @@ export interface InvoiceDoc {
   fields: InvoiceFields; supplierKey: string; billTo: string;
   /** A practice copy of a company's own invoice (src/lib/practiceCopy.ts): said above the title and in the footer. */
   practice?: boolean;
+  /** The practice copy's net and VAT: the original's own, null where it had none that add up (then the total alone). Absent: 19%. */
+  vat?: CopyVat | null;
 }
 
 /** The invoice as a PDF, laid out like an enterprise invoice; deterministic (its dates come from the invoice). */
 export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
-  const f = d.fields, { net, vat } = vatSplit(f.amountCents), cur = f.currency ?? "EUR";
+  const f = d.fields, own = d.vat, { net, vat } = own ? { net: own.net_cents, vat: own.vat_cents } : own === null ? { net: f.amountCents, vat: 0 } : vatSplit(f.amountCents), cur = f.currency ?? "EUR";
   const at = new Date(`${f.issueDate}T00:00:00Z`);
   const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: "Test invoice (fake)", Author: f.supplier.name, Creator: "Purser demo", Producer: "Purser demo", CreationDate: at, ModDate: at } });
   const chunks: Buffer[] = [];
@@ -87,8 +90,10 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   // The totals, right: each one run of text, so the reading sees "Subtotal EUR …" on one line.
   y += 12;
   const total = (t: string, bold = false) => { doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(bold ? 12 : 10).fillColor(INK).text(t, 300, y, { width: R - 300, align: "right" }); y = doc.y + 5; };
-  total(`Subtotal ${eur(net, cur)}`);
-  total(`VAT 19% ${eur(vat, cur)}`);
+  if (own !== null) {
+    total(`Subtotal ${eur(net, cur)}`);
+    total(`VAT ${own ? (own.pct === null ? "" : `${own.pct}% `) : "19% "}${eur(vat, cur)}`);
+  }
   doc.moveTo(330, y).lineTo(R, y).strokeColor(INK).lineWidth(0.8).stroke();
   y += 6;
   total(`Total due ${eur(f.amountCents, cur)}`, true);
@@ -110,7 +115,7 @@ export function invoicePdf(d: InvoiceDoc): Promise<Buffer> {
   }
 
   // The footer: what this document is.
-  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(d.practice ? "Practice copy, test money. Made by Purser from an invoice you uploaded; it is not the real bill." : "Demo · test money. A test invoice made by Purser's hands-on demo; no real supplier, no real money.", L, 780, { width: W, align: "center", lineBreak: false });
+  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(d.practice ? "Practice copy, test money" : "Demo · test money. A test invoice made by Purser's hands-on demo; no real supplier, no real money.", L, 780, { width: W, align: "center", lineBreak: false });
   doc.end();
   return done;
 }

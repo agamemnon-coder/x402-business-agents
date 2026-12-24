@@ -17,15 +17,15 @@ export const OPENING_WORDS = {
   en: {
     n: ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"], label: "Your first ten invoices", skip: "Skip", look: "Look around first", again: "Play the first minute again",
     in: "You're in.", coming: "Invoices are coming in.", came: "{n} invoices came in.", came1: "One invoice came in.", reading: "Purser is reading them.", asks: "It asks for account", file: "On file is", so: "So Purser stopped it.",
-    stop: "Purser stopped {n}", sign: "You sign {n}", signed: "You signed {n}", pays: "Purser pays {n}", paid: "Purser paid {n}", bank: "It asks for account {a}, not {b}.",
-    pays_p: "Small amounts, every check passed. You switch it on once.", paid_p: "Small amounts, every check passed.", go: "Sign {amt}", to: "To {who}, account ending {acc}", to1: "The first goes to {who}, account ending {acc}", to0: "To {who}", back: "To your first steps", fail: "The invoices did not come in. Try it once more.",
+    stop: "Purser stopped {n}", sign: "You sign {n}", signed: "You signed {n}", pays: "Purser pays {n}", can: "Purser can pay {n}", paid: "Purser paid {n}", bank: "It asks for account {a}, not {b}.",
+    pays_p: "Small amounts, every check passed.", can_p: "Nothing yet. Switch it on, and Purser pays these small ones by itself.", paid_p: "Small amounts, every check passed.", go: "Sign {amt}", to: "To {who}, account ending {acc}", to1: "The first goes to {who}, account ending {acc}", to0: "To {who}", back: "To your first steps", fail: "The invoices did not come in. Try it once more.",
     p_inv: "Invoice", p_to: "To", p_no: "Number", p_date: "Date", p_due: "Due", p_total: "Total", p_pay: "Pay to", p_acc: "Account ending", p_test: "Test money",
   },
   nl: {
     n: ["Geen", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen", "Tien"], label: "Je eerste tien facturen", skip: "Overslaan", look: "Eerst rondkijken", again: "Speel de eerste minuut opnieuw af",
     in: "Je bent binnen.", coming: "Er komen facturen binnen.", came: "{n} facturen binnen.", came1: "Eén factuur binnen.", reading: "Purser leest ze.", asks: "Deze vraagt om rekening", file: "Bekend is", so: "Dus hield Purser hem tegen.",
-    stop: "Purser hield er {n} tegen", sign: "Jij tekent er {n}", signed: "Jij tekende er {n}", pays: "Purser betaalt er {n}", paid: "Purser betaalde er {n}", bank: "Vraagt om rekening {a}, niet {b}.",
-    pays_p: "Kleine bedragen, alles klopt. Je zet het één keer aan.", paid_p: "Kleine bedragen, alles klopt.", go: "Teken {amt}", to: "Aan {who}, rekening eindigt op {acc}", to1: "De eerste gaat naar {who}, rekening eindigt op {acc}", to0: "Aan {who}", back: "Naar je eerste stappen", fail: "De facturen kwamen niet binnen. Probeer het nog een keer.",
+    stop: "Purser hield er {n} tegen", sign: "Jij tekent er {n}", signed: "Jij tekende er {n}", pays: "Purser betaalt er {n}", can: "Purser kan er {n} betalen", paid: "Purser betaalde er {n}", bank: "Vraagt om rekening {a}, niet {b}.",
+    pays_p: "Kleine bedragen, alles klopt.", can_p: "Nog niets. Zet het aan, dan betaalt Purser deze kleine zelf.", paid_p: "Kleine bedragen, alles klopt.", go: "Teken {amt}", to: "Aan {who}, rekening eindigt op {acc}", to1: "De eerste gaat naar {who}, rekening eindigt op {acc}", to0: "Aan {who}", back: "Naar je eerste stappen", fail: "De facturen kwamen niet binnen. Probeer het nog een keer.",
     p_inv: "Factuur", p_to: "Aan", p_no: "Nummer", p_date: "Datum", p_due: "Vervalt", p_total: "Totaal", p_pay: "Betalen aan", p_acc: "Rekening eindigt op", p_test: "Testgeld",
   },
 } as const;
@@ -53,7 +53,7 @@ let PO=null;
 /** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */
 function pwOpening(o){return PO||(PO=pwPlay(o).finally(()=>{PO=null}))}
 /** From Help: the practice invoices that are there, once more. Where there are none, the first steps. */
-function playAgain(){if(ME)pwOpening({name:ME.tenant.name}).then((r)=>{if(r.bad)go('#/welcome')})}
+function playAgain(){if(ME)pwOpening({name:wlFirm(ME.tenant.name)}).then((r)=>{if(r.bad)go('#/welcome')})}
 async function pwPlay(o){
   const calm=WL_CALM(),NIGHT=matchMedia('(prefers-color-scheme: dark)').matches,cv=el('canvas','po-cv'),still=el('div','po-still'),say=el('p','po-say'),asks=el('div','po-asks'),head=el('h1','vh'),end=el('div','po-end'),skip=el('button','po-skip',po('skip')),d=el('dialog','po night',[cv,still,say,asks,end,skip]);
   cv.setAttribute('aria-hidden','true');still.setAttribute('aria-hidden','true');say.setAttribute('role','status');head.tabIndex=-1;end.hidden=true;d.id='opening';d.setAttribute('aria-label',po('label'));skip.type='button';
@@ -64,11 +64,12 @@ async function pwPlay(o){
   document.body.append(d);d.tabIndex=-1;d.showModal();d.focus({preventScroll:true});wlMark('opened');
 
   // The record: asked for at once, looked at while it fills. An invoice comes in when it has been read.
-  const seen=new Set(),got=[];let all=false,bad=null,by={};const wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
+  const seen=new Set(),got=[];let all=false,bad=null,by={},alone=false;// alone: the practice limit, as the engine has it now
+  const limit=engineStatus().then((e)=>{alone=!!(e&&e.practice_limit)},()=>{});const wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
   const look=async()=>{const ev=await api('/v1/engine/invoices',{bg:true}).catch(()=>null);for(const i of [...((ev&&ev.items)||[])].reverse())if(!seen.has(i.id)&&got.length<10&&wlLane(i,by)){seen.add(i.id);got.push(i)}};
   if(o.make)await look();
   if(o.make&&got.length)o={...o,make:false};if(o.make){run=api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}});run.catch(()=>{})}
-  const feed=(async()=>{if(!o.make){const H=await wlSoft('/v1/home').catch(()=>null);by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by]));await look();if(!got.length)bad=new Error(po('fail'));all=true;return}
+  const feed=(async()=>{await limit;if(!o.make){const H=await wlSoft('/v1/home').catch(()=>null);by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by]));await look();if(!got.length)bad=new Error(po('fail'));all=true;return}
     let on=true;const done=run.then((r)=>{if(!r.filed.length)bad=new Error(r.not_filed.length?r.not_filed[0].reason:po('fail'))},(e)=>{bad=e}).finally(()=>{on=false});
     while(on&&!shut){await look();await Promise.race([done,wait(600)])}if(!shut&&!bad){await look();if(!got.length)bad=new Error(po('fail'))}all=true;run=null})().catch((e)=>{bad=e;all=true});
 
@@ -86,7 +87,7 @@ async function pwPlay(o){
     const link=(i,cls,kids)=>{const a=el('a',cls,kids);a.href=href(i);a.onclick=(e)=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();open(i)};a.onpointerenter=a.onfocus=()=>{lift=i.id;wake()};a.onpointerleave=a.onblur=()=>{lift=null;wake()};return a};
     const first=L.sign.find((i)=>i.status!=='paid'),n=got.length,back=el('button','po-go',po('back'));back.type='button';back.onclick=()=>{location.hash='#/welcome';close()};head.textContent=n===1?po('came1'):po('came',{n:poN1(n)});
     end.replaceChildren(...[head,sec('stop',[h('stop','stop'),el('ul','',L.stop.map((i)=>el('li','',link(i,'',poWhy(i)))))]),
-      sec('pays',[h(paid('pays')?'paid':'pays','pays'),el('p','',po(paid('pays')?'paid_p':'pays_p'))]),
+      sec('pays',[h(paid('pays')?'paid':alone?'pays':'can','pays'),el('p','',po(paid('pays')?'paid_p':alone?'pays_p':'can_p'))]),
       sec('sign',[h(paid('sign')?'signed':'sign','sign'),first?el('p','',po(!first.account_ending?'to0':L.sign.filter((i)=>i.status!=='paid').length>1?'to1':'to',{who:String(first.vendor||first.id),acc:first.account_ending})):null,first?link(first,'po-go',[ic('scan-face'),po('go',{amt:maI(first)})]):back]),L.sign.length?null:secs.sign=el('section','po-sign',back)].filter(Boolean));end.hidden=false};
   const finish=()=>{skip.textContent=po('look');say.textContent='';say.classList.remove('on');for(const x of end.children)x.classList.add('on');for(const x of end.querySelectorAll('li'))x.classList.add('on');if([d,skip].includes(document.activeElement))head.focus({preventScroll:true})};
 

@@ -79,7 +79,7 @@ try {
   type Inv = { id: string; status: string; vendor: string; total: string; findings: { code: string }[] };
   const record = async (p: Page): Promise<Inv[]> => (await p.evaluate("fetch('/v1/engine/invoices',{headers:{authorization:'Bearer '+JSON.parse(sessionStorage.getItem('purser.cloud.session')).token}}).then((r)=>r.json()).then((x)=>x.items)")) as Inv[];
   const N = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"].map((x) => x.toLowerCase());
-  const one = await firm("pilot-een", "Bakker Techniek"), two = await firm("pilot-twee", "Van den Bergh & Zonen Installatietechniek B.V.");
+  const one = await firm("pilot-een", "Bakker Techniek"), two = await firm("pilot-twee", "Pilot 07");
   const { page, errors } = await person();
   // A stand-in for Claude's answer (no key here, and nothing leaves this machine): the tokens of ten calls.
   const calls = Array.from({ length: 10 }, (_x, k) => ({ at: new Date().toISOString(), what: k % 4 === 3 ? "decide" : "read", tokens: 2980 + (k * 733) % 1900, ms: 1200 + k * 90 }));
@@ -104,11 +104,12 @@ try {
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await look(page, "3-passkey");
   await page.click(".pkdlg .pk-b .btn:last-child"); await page.waitForSelector("dialog.pkdlg", { state: "detached" });
   ok((await record(page)).find((i) => i.id === big.id)!.status === "ready", "without the passkey nothing is asked or signed");
-  await page.reload(); await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-sign", { timeout: 20_000 });
+  await page.reload(); await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-small", { timeout: 20_000 });
   ok(await page.locator("#opening").count() === 0, "the first minute plays once: a reload shows the Welcome page");
   ok(await page.locator("#rqp").isHidden(), "somebody in a pilot is not asked to request one");
   await look(page, "4-welcome", true);
-  await page.click("#wl-sign"); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
+  ok(/Nothing yet/.test(await page.innerText("#wl-lane-pays")) && /Every payment/.test(await page.innerText("#wl-lane-sign")), "before the switch, the page says that every payment is signed");
+  await page.goto(`${ORIGIN}/${toSign}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await page.check("#privacy-ok"); await page.click("#pk-first");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   await look(page, "7b-terms", true);
@@ -138,13 +139,19 @@ try {
   await page.click("#wl-small");
   await page.waitForSelector("#wl-small-step.done", { timeout: 60_000 });
   ok(await page.locator("#wl-lane-pays .wl-why.ok").count() >= 2, `the small ones are paid without a signature (${(await page.innerText("#wl-lane-pays")).replace(/\s+/g, " ")})`);
+  ok(/up to €500/.test(await page.innerText("#wl-lane-pays")) && /Everything else/.test(await page.innerText("#wl-lane-sign")), "after the switch, the page says Purser pays up to the limit");
   await look(page, "10-small-paid", true);
   await page.click("#wl-held"); await page.waitForSelector(".dhead", { timeout: 20_000 }); await page.waitForTimeout(800);
   await look(page, "11-held", true);
   await page.click("a.wl-back"); await page.waitForSelector("#wl-n", { timeout: 20_000 }); await look(page, "12-questions", true);
   ok(await page.locator("#wl-skip").isVisible(), "the two questions come when the answer pays off, and can be skipped");
-  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26"); await page.click(".wl-q button[type=submit]");
-  await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
+  await page.click("#wl-skip"); await page.waitForSelector("#wl-ask", { timeout: 20_000 });
+  ok(await page.locator(".wl-all").count() === 1, "the two questions can be skipped, and are one button away"); await look(page, "12b-skipped", true);
+  await page.click("#wl-ask"); await page.waitForSelector("#wl-n");
+  await page.evaluate("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('purser.cloud.steps.')), v = JSON.parse(localStorage.getItem(k)); delete v.saved; localStorage.setItem(k, JSON.stringify(v)); })()");
+  await page.fill("#wl-n", "120"); await page.fill("#wl-h", "26");
+  ok(/Show what it saves me/.test(await page.innerText(".wl-q button[type=submit]")), "the button says what comes next");
+  await page.click(".wl-q button[type=submit]"); await page.waitForSelector("#wl-pdf", { timeout: 20_000 });
   await look(page, "13-saved", true);
   const file = page.waitForEvent("download"); await page.click("#wl-pdf");
   ok((await file).suggestedFilename() === "purser-hours-saved.pdf", "the statement is a PDF");
@@ -172,7 +179,13 @@ try {
   await B.page.keyboard.press("Tab"); ok(await B.page.evaluate("document.activeElement.className") === "po-skip", "Skip is the first stop of the Tab key"); await B.page.keyboard.press("Enter");
   await B.page.waitForSelector("#opening", { state: "detached" }); await B.page.waitForSelector("#wl-now .wl-w", { timeout: 30_000 });
   ok(await B.page.locator("#wl-now .wl-w").count() === 1 && await B.page.locator("#wl-get").count() === 0, "skipped: the page says they are being read, and offers no second ten"); await look(B.page, "21-skipped", true); let10();
-  await B.page.waitForSelector("#wl-sign", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 10, "ten came in, once");
+  await B.page.waitForSelector("#wl-small", { timeout: 30_000 }); ok(asked === 1 && (await record(B.page)).length === 10, "ten came in, once");
+  // Her key came from a batch: "Pilot 07" is nobody's name. The card says so, and takes the real one.
+  const card = async () => (await B.page.locator(".wl-cn").textContent())!;
+  ok(await card() === "Your company", "no made-up name is engraved"); await look(B.page, "21b-no-name", true);
+  await B.page.click("#wl-co"); await B.page.fill("#wl-name", "Van den Bergh & Zonen Installatietechniek B.V."); await look(B.page, "21c-name"); await B.page.click(".wl-askf button");
+  await B.page.waitForSelector(".wl-askf", { state: "detached", timeout: 20_000 });
+  ok(await card() === "Van den Bergh & Zonen Installatietechniek B.V." && await B.page.locator("#wl-co, dialog.pkdlg").count() === 0, "the name is kept, without a passkey, and not asked again");
   await B.page.click("#helpbtn"); await B.page.click("#again"); await B.page.waitForSelector("#opening .po-sign.on", { timeout: 30_000 }); await look(B.page, "22-still-end");
   ok(await B.page.locator("#opening .po-paper").count() === 10, "the still picture has all ten"); ok(B.errors.length === 0, `and logs no error ${B.errors.join(" | ").slice(0, 300)}`);
   ok(errors.length === 0, `no page logs an error ${errors.join(" | ").slice(0, 400)}`);

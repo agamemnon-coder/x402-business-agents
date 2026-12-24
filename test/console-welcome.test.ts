@@ -34,12 +34,30 @@ describe("the first steps of a sandbox company", () => {
     expect(stepsDone(got)).toMatchObject({ time: true, get: true, small: false, held: false, sign: false, saved: false });
     expect(stepsDone({ ...got, alone: 2 })).toMatchObject({ small: true, sign: false });
     expect(stepsDone({ ...got, alone: 2, signed: 1, marks: { held: true } })).toMatchObject({ small: true, held: true, sign: true, saved: false });
-    // The two questions can be skipped, and then there are no hours to take home; answered later, the statement counts again.
-    expect(stepsDone({ ...got, told: false, marks: { notime: true } })).toMatchObject({ time: true, saved: true });
-    expect(stepsDone({ ...got, told: true, marks: { notime: true } })).toMatchObject({ time: true, saved: false });
-    expect(Object.values(stepsDone({ ...none, marks: { notime: true } }))).toEqual([true, false, false, false, false, false]);
+    // Skipping the two questions counts only after the invoices came in: before that there is nothing to skip.
+    expect(stepsDone({ ...got, told: false }).time).toBe(false);
+    expect(stepsDone({ ...got, told: false, marks: { skip: true } }).time).toBe(true);
+    expect(stepsDone({ ...none, marks: { skip: true } }).time).toBe(false);
     // The page holds this very text, whatever built it.
     expect(page).toContain(`const stepsDone=${STEPS_DONE_JS};`);
+  });
+
+  it("shows Purser at work first, and asks its two questions just before the report", () => {
+    const order = JSON.parse(/WL_STEPS=(\[[^\]]*\])/.exec(page)![1]!.replace(/'/g, '"')) as string[];
+    expect(order).toEqual(["get", "small", "held", "sign", "time", "saved"]);
+  });
+
+  it("says who pays as it is now: nobody but you before the switch, Purser up to the limit after it", () => {
+    for (const w of [WELCOME_WORDS.en, WELCOME_WORDS.nl]) {
+      const rule = runInNewContext(`const wl=(k,v)=>W[k].split('{max}').join(v.max),wlMax=()=>'500';${/const rule=\(w,on\)=>.*/.exec(page)![0]};rule`, { W: w }) as (l: string, on: boolean) => string;
+      expect(rule("l_pays", false)).toMatch(/^(Nothing yet|Nog niets)\..*500/);
+      expect(rule("l_pays", true)).toMatch(/^(Practice invoices up to|Oefenfacturen tot) 500\./);
+      expect(rule("l_sign", false)).toMatch(/Every payment|elke betaling/);
+      expect(rule("l_sign", true)).toMatch(/^(Everything else|Al het andere)/);
+      expect(rule("l_stop", false)).toBe(rule("l_stop", true));
+      // A button says what happens, never only "go on".
+      for (const v of Object.values(w)) expect(v).not.toMatch(/^(Go on|Verder|Next|Volgende|Continue)$/);
+    }
   });
 
   it("hides Request a pilot for a company that is in one, and keeps no reset on the Sandbox page", () => {
@@ -125,6 +143,12 @@ describe("the first minute of a pilot (cloud/src/consoleOpening.ts)", () => {
     for (const x of [inv(undefined, "IBAN ...2051"), inv("IBAN ...2051", "IBAN ...2051"), inv("", ""), { findings: [{ code: "possible_duplicate" }] }, {}]) expect(bank(x), JSON.stringify(x)).toBeNull();
     // The two headings in the past tense hang on the status of every invoice in the pile, and on nothing else.
     expect(OPENING_JS).toContain("paid=(k)=>L[k].length&&L[k].every((i)=>i.status==='paid')");
-for (const w of ["po(paid('pays')?'paid_p':'pays_p')", "h(paid('pays')?'paid':'pays','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
+for (const w of ["po(paid('pays')?'paid_p':alone?'pays_p':'can_p')", "h(paid('pays')?'paid':alone?'pays':'can','pays')", "h(paid('sign')?'signed':'sign','sign')"]) expect(OPENING_JS).toContain(w);
+  });
+
+  it("engraves no placeholder: a key of a batch has no firm's name yet", () => {
+    const [named, firm] = runInNewContext(`const wl=()=>'Your company';${/const wlNamed=.*/.exec(page)![0]};[wlNamed,wlFirm]`) as [(n: unknown) => boolean, (n: unknown) => string];
+    for (const n of ["Pilot 07", "Pilot 123", "", null, undefined]) { expect(named(n)).toBe(false); expect(firm(n)).toBe("Your company"); }
+    for (const n of ["Bakker Techniek", "Pilot", "Pilot 07 Catering", "Pilot Pen B.V."]) expect(firm(n)).toBe(n);
   });
 });

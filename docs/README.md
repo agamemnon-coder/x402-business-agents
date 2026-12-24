@@ -47,7 +47,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 
 **Pilot companies and CFOs**
 
-- [pilot/guide.md](pilot/guide.md): the pilot, step by step; [pilot/sandbox.md](pilot/sandbox.md): the sandbox, test money and real checks; [pilot/onboarding-checklist.md](pilot/onboarding-checklist.md) and [pilot/acceptance-and-rollback.md](pilot/acceptance-and-rollback.md).
+- [pilot/guide.md](pilot/guide.md): the pilot, step by step ([in Dutch, one page](pilot/gids-proefmaand.md)); [pilot/sandbox.md](pilot/sandbox.md): the sandbox, test money and real checks; [pilot/onboarding-checklist.md](pilot/onboarding-checklist.md) and [pilot/acceptance-and-rollback.md](pilot/acceptance-and-rollback.md).
 - [finance-value.md](finance-value.md): the invoice job step by step, measured cost and time per invoice, the controls, the books, what is not proven yet.
 - [enterprise.md](enterprise.md): what a finance team gets beyond the demo, each with where to check it.
 - [cfo-policy.md](cfo-policy.md): the limits the agents work within, set by the CFO and changed only with the CFO's Face ID.

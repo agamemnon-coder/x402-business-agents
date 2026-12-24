@@ -86,7 +86,8 @@ function chartTable(cols,rows){
   return el('details','ctable',[el('summary','',t('cs.ch.table')),el('div','scroll',tb)])}
 const chartEmpty=(text)=>el('div','chempty',[ic('circle-dot'),el('span','',text)]);
 // The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied.
-const railWords=(r)=>tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
+// A pilot company pays test money, through the made-up bank inside Purser or an Airwallex sandbox: this figure holds both, so it names neither.
+const railWords=(r)=>r==='airwallex_transfer'&&ME&&ME.sandbox&&ME.sandbox.on?t('cs.rail.test_transfer'):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
 // The Monday of a day's week (UTC), as the dashboard counts weeks.
 const mondayOf=(day)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)};
 // Money in and out per week, from the dashboard's days (moved rows, the main currency; fees count as out).

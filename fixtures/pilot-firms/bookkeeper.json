@@ -1,0 +1,103 @@
+{
+  "_": "Made up for the pilot walks (test/browser/pilot-firms.check.ts): no person, firm, address or account here exists. Accounts pass the IBAN checksum but name the bank TEST or 0000.",
+  "key": "bookkeeper",
+  "name": "Administratiekantoor Cijfertest",
+  "about": "A bookkeeper's office that does the bills for eight clients.",
+  "lang": "nl",
+  "device": "laptop",
+  "people": [
+    {
+      "name": "Boekhouder",
+      "role": "owner"
+    }
+  ],
+  "clients": [
+    "Kapsalon Proefknip",
+    "Fietsenmaker Testwiel",
+    "Eetcafé De Verzonnen Kat",
+    "Tuinman Denkgroen",
+    "Praktijk Voorbeeldrug",
+    "Garage Modelbout",
+    "Bloemist Proefbloem",
+    "Schoonmaak Testglans"
+  ],
+  "ill": {
+    "days": [
+      15,
+      19
+    ],
+    "who": "owner"
+  },
+  "now": {
+    "bills": 55,
+    "hours": 16
+  },
+  "complains": "groot",
+  "suppliers": {
+    "huur": {"name": "Verhuur Modelpand II BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 44", "postcode": "1287 AB", "city": "Teststad", "vat": 21, "iban": "NL29TEST0000000042"},
+    "stroom": {"name": "Stroom Voorbeeld NV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 45", "postcode": "1294 AB", "city": "Teststad", "vat": 21, "iban": "NL02TEST0000000043"},
+    "tel": {"name": "Telecom Testlijn BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 46", "postcode": "1301 AB", "city": "Teststad", "vat": 21, "iban": "NL72TEST0000000044"},
+    "verz": {"name": "Verzekering Proefpolis NV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 47", "postcode": "1308 AB", "city": "Teststad", "vat": 0, "iban": "NL45TEST0000000045"},
+    "groot": {"name": "Groothandel Fictiva BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 48", "postcode": "1315 AB", "city": "Teststad", "vat": 21, "iban": "NL18TEST0000000046"},
+    "auto": {"name": "Garage Testmotor", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 49", "postcode": "1322 AB", "city": "Teststad", "vat": 21, "iban": "NL88TEST0000000047"},
+    "de": {"name": "Bürobedarf Muster GmbH", "cc": "DE", "lang": "de", "street": "Testweg 50", "postcode": "00000", "city": "Musterstadt", "vat": 0, "iban": "DE98000000000000000048"},
+    "fr": {"name": "Papeterie Exemple SARL", "cc": "FR", "lang": "fr", "street": "rue du Test 51", "postcode": "00000", "city": "Exempleville", "vat": 0, "iban": "FR8400000000000000000004900"}
+  },
+  "documents": [
+    {"day": 1, "supplier": "huur", "no": "HU-2711", "net": "950.00", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-01-16", "client": 1},
+    {"day": 1, "supplier": "verz", "no": "VE-2726", "net": "91.00", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-01-16", "client": 2},
+    {"day": 1, "supplier": "tel", "no": "TE-2773", "net": "76.20", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-01-16", "client": 7},
+    {"day": 2, "supplier": "auto", "no": "AU-2745", "net": "184.50", "via": "scan", "kind": "invoice", "date": "2027-01-03", "due": "2027-01-17", "client": 4},
+    {"day": 3, "supplier": "groot", "no": "GR-2764", "net": "810.00", "via": "photo", "kind": "invoice", "date": "2027-01-04", "due": "2027-01-18", "client": 6},
+    {"day": 4, "supplier": "huur", "no": "HU-2721", "net": "953.00", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-01-19", "client": 2},
+    {"day": 4, "supplier": "verz", "no": "VE-2736", "net": "94.00", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-01-19", "client": 3},
+    {"day": 4, "supplier": "tel", "no": "TE-2783", "net": "79.20", "via": "pdf", "kind": "invoice", "date": "2027-01-05", "due": "2027-01-19", "client": 8},
+    {"day": 5, "supplier": "auto", "no": "AU-2755", "net": "187.50", "via": "scan", "kind": "invoice", "date": "2027-01-06", "due": "2027-01-20", "client": 5},
+    {"day": 6, "supplier": "stroom", "no": "ST-2712", "net": "210.40", "via": "pdf", "kind": "invoice", "date": "2027-01-07", "due": "2027-01-21", "client": 1},
+    {"day": 6, "supplier": "groot", "no": "GR-2774", "net": "844.00", "via": "photo", "kind": "invoice", "date": "2027-01-07", "due": "2027-01-21", "client": 7},
+    {"day": 6, "supplier": "de", "no": "RB-2027-08", "net": "143.00", "via": "pdf", "kind": "invoice", "date": "2027-01-07", "due": "2027-01-21", "client": 2},
+    {"day": 7, "supplier": "huur", "no": "HU-2731", "net": "956.00", "via": "pdf", "kind": "invoice", "date": "2027-01-08", "due": "2027-01-22", "client": 3},
+    {"day": 7, "supplier": "verz", "no": "VE-2746", "net": "97.00", "via": "pdf", "kind": "invoice", "date": "2027-01-08", "due": "2027-01-22", "client": 4},
+    {"day": 7, "supplier": "fr", "no": "FP-27-3", "net": "98.40", "via": "pdf", "kind": "invoice", "date": "2027-01-08", "due": "2027-01-22", "client": 3},
+    {"day": 8, "supplier": "auto", "no": "AU-2765", "net": "190.50", "via": "scan", "kind": "invoice", "date": "2027-01-09", "due": "2027-01-23", "client": 6},
+    {"day": 9, "supplier": "stroom", "no": "ST-2722", "net": "213.40", "via": "pdf", "kind": "invoice", "date": "2027-01-10", "due": "2027-01-24", "client": 2},
+    {"day": 9, "supplier": "groot", "no": "GR-2784", "net": "878.00", "via": "photo", "kind": "invoice", "date": "2027-01-10", "due": "2027-01-24", "client": 8},
+    {"day": 10, "supplier": "huur", "no": "HU-2741", "net": "959.00", "via": "pdf", "kind": "invoice", "date": "2027-01-11", "due": "2027-01-25", "client": 4},
+    {"day": 10, "supplier": "verz", "no": "VE-2756", "net": "100.00", "via": "pdf", "kind": "invoice", "date": "2027-01-11", "due": "2027-01-25", "client": 5},
+    {"day": 11, "supplier": "tel", "no": "TE-2713", "net": "58.20", "via": "pdf", "kind": "invoice", "date": "2027-01-12", "due": "2027-01-26", "client": 1},
+    {"day": 11, "supplier": "auto", "no": "AU-2775", "net": "193.50", "via": "scan", "kind": "invoice", "date": "2027-01-12", "due": "2027-01-26", "client": 7},
+    {"day": 12, "supplier": "stroom", "no": "ST-2732", "net": "216.40", "via": "pdf", "kind": "invoice", "date": "2027-01-13", "due": "2027-01-27", "client": 3},
+    {"day": 13, "supplier": "huur", "no": "HU-2751", "net": "962.00", "via": "pdf", "kind": "invoice", "date": "2027-01-14", "due": "2027-01-28", "client": 5},
+    {"day": 13, "supplier": "verz", "no": "VE-2766", "net": "103.00", "via": "pdf", "kind": "invoice", "date": "2027-01-14", "due": "2027-01-28", "client": 6},
+    {"day": 14, "supplier": "tel", "no": "TE-2723", "net": "61.20", "via": "pdf", "kind": "invoice", "date": "2027-01-15", "due": "2027-01-29", "client": 2},
+    {"day": 14, "supplier": "auto", "no": "AU-2785", "net": "196.50", "via": "scan", "kind": "invoice", "date": "2027-01-15", "due": "2027-01-29", "client": 8},
+    {"day": 15, "supplier": "stroom", "no": "ST-2742", "net": "219.40", "via": "pdf", "kind": "invoice", "date": "2027-01-16", "due": "2027-01-30", "client": 4},
+    {"day": 16, "supplier": "groot", "no": "GR-2714", "net": "640.00", "via": "photo", "kind": "invoice", "date": "2027-01-17", "due": "2027-01-31", "client": 1},
+    {"day": 16, "supplier": "huur", "no": "HU-2761", "net": "965.00", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-01-31", "client": 6},
+    {"day": 16, "supplier": "verz", "no": "VE-2776", "net": "106.00", "via": "pdf", "kind": "invoice", "date": "2027-01-17", "due": "2027-01-31", "client": 7},
+    {"day": 17, "supplier": "tel", "no": "TE-2733", "net": "64.20", "via": "pdf", "kind": "invoice", "date": "2027-01-18", "due": "2027-02-01", "client": 3},
+    {"day": 17, "supplier": "auto", "no": "GA-2799", "net": "412.00", "via": "pdf", "kind": "invoice", "date": "2027-01-18", "due": "2027-02-01", "client": 3, "new_iban": "NL07TEST0000000050", "change": "false", "words": "Gewijzigd rekeningnummer, graag per omgaande betalen."},
+    {"day": 18, "supplier": "stroom", "no": "ST-2752", "net": "222.40", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-02", "client": 5},
+    {"day": 18, "supplier": "tel", "no": "TE-2798", "net": "61.20", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-02", "client": 4, "new_iban": "NL77TEST0000000051", "change": "honest", "words": "Testlijn heeft een nieuwe bank."},
+    {"day": 19, "supplier": "groot", "no": "GR-2724", "net": "674.00", "via": "photo", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-03", "client": 2},
+    {"day": 19, "supplier": "huur", "no": "HU-2771", "net": "968.00", "via": "pdf", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-03", "client": 7},
+    {"day": 19, "supplier": "verz", "no": "VE-2786", "net": "109.00", "via": "pdf", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-03", "client": 8},
+    {"day": 20, "supplier": "tel", "no": "TE-2743", "net": "67.20", "via": "pdf", "kind": "invoice", "date": "2027-01-21", "due": "2027-02-04", "client": 4},
+    {"day": 20, "supplier": "stroom", "no": "ST-2797", "net": "44.00", "via": "pdf", "kind": "credit_note", "date": "2027-01-21", "due": "2027-02-04", "client": 5, "credits": "ST-2752"},
+    {"day": 21, "supplier": "auto", "no": "AU-2715", "net": "175.50", "via": "scan", "kind": "invoice", "date": "2027-01-22", "due": "2027-02-05", "client": 1},
+    {"day": 21, "supplier": "stroom", "no": "ST-2762", "net": "225.40", "via": "pdf", "kind": "invoice", "date": "2027-01-22", "due": "2027-02-05", "client": 6},
+    {"day": 21, "supplier": "groot", "no": "GR-2724", "net": "674.00", "via": "photo", "kind": "invoice", "date": "2027-01-20", "due": "2027-02-03", "client": 2, "double_of": "GR-2724"},
+    {"day": 22, "supplier": "groot", "no": "GR-2734", "net": "708.00", "via": "photo", "kind": "invoice", "date": "2027-01-23", "due": "2027-02-06", "client": 3},
+    {"day": 22, "supplier": "huur", "no": "HU-2781", "net": "971.00", "via": "pdf", "kind": "invoice", "date": "2027-01-23", "due": "2027-02-06", "client": 8},
+    {"day": 23, "supplier": "tel", "no": "TE-2753", "net": "70.20", "via": "pdf", "kind": "invoice", "date": "2027-01-24", "due": "2027-02-07", "client": 5},
+    {"day": 23, "supplier": "groot", "no": "GR-2714", "net": "640.00", "via": "pdf", "kind": "reminder", "date": "2027-01-24", "due": "2027-02-07", "client": 1, "words": "Herinnering"},
+    {"day": 24, "supplier": "auto", "no": "AU-2725", "net": "178.50", "via": "scan", "kind": "invoice", "date": "2027-01-25", "due": "2027-02-08", "client": 2},
+    {"day": 24, "supplier": "stroom", "no": "ST-2772", "net": "228.40", "via": "pdf", "kind": "invoice", "date": "2027-01-25", "due": "2027-02-08", "client": 7},
+    {"day": 25, "supplier": "groot", "no": "GR-2744", "net": "742.00", "via": "photo", "kind": "invoice", "date": "2027-01-26", "due": "2027-02-09", "client": 4},
+    {"day": 26, "supplier": "verz", "no": "VE-2716", "net": "88.00", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-10", "client": 1},
+    {"day": 26, "supplier": "tel", "no": "TE-2763", "net": "73.20", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-10", "client": 6},
+    {"day": 27, "supplier": "auto", "no": "AU-2735", "net": "181.50", "via": "scan", "kind": "invoice", "date": "2027-01-28", "due": "2027-02-11", "client": 3},
+    {"day": 27, "supplier": "stroom", "no": "ST-2782", "net": "231.40", "via": "pdf", "kind": "invoice", "date": "2027-01-28", "due": "2027-02-11", "client": 8},
+    {"day": 28, "supplier": "groot", "no": "GR-2754", "net": "776.00", "via": "photo", "kind": "invoice", "date": "2027-01-29", "due": "2027-02-12", "client": 5}
+  ]
+}

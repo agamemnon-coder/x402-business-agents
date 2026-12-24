@@ -73,17 +73,19 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect((await pilotProgress(sql, "t_pilot")).next!.id).toBe("passkey");
     await event(sql, "t_pilot", "approval_key.added", { person: "u_owner" });
     await event(sql, "t_pilot", "approval_key.pq_bound", { person: "u_owner" });
-    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 5, id: "second_approver", href: "#/settings?at=people" });
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 5, id: "alerts", href: "#/connections?at=alerts" });
+    await event(sql, "t_pilot", "alert.target_added");
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 6, id: "second_approver", href: "#/settings?at=people" });
     await event(sql, "t_pilot", "approval_key.added", { person: "u_cfo" });
     await event(sql, "t_pilot", "policy.signed");
     await event(sql, "t_pilot", "supplier_contact.added");
-    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 8, id: "invoices", href: "#/sandbox" });
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 9, id: "invoices", href: "#/sandbox" });
     await sql.run("INSERT INTO intake_counts (tenant_id, month, channel, n, updated_at) VALUES (?, ?, ?, ?, ?)", ["t_pilot", "2026-12", "upload", 2, NOW.toISOString()]);
-    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 9, id: "payment", href: "#/pilot" });
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 10, id: "payment", href: "#/pilot" });
     await sql.exec(SPEND_TABLE);
     await sql.run("INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES (?, ?, ?, ?, ?, ?, ?)", ["k1", "t_pilot", "2026-12-16", "transfer", "EUR", 50_000, NOW.toISOString()]);
     // The walkthrough's link goes to the first of its three parts still missing.
-    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 10, id: "walkthrough", href: "#/register" });
+    expect((await pilotProgress(sql, "t_pilot")).next).toEqual({ n: 11, id: "walkthrough", href: "#/register" });
     await event(sql, "t_pilot", "payment.cancelled");
     expect((await pilotProgress(sql, "t_pilot")).next!.href).toBe("#/settings?at=estop");
     await event(sql, "t_pilot", "emergency_stop.on");
@@ -94,7 +96,7 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     await recordTestAgreement(sql, "t_pilot", NOW);
     const done = await pilotProgress(sql, "t_pilot");
     expect(done.next).toBeNull();
-    expect(done).toMatchObject({ done: 9, shown_here: 9 });
+    expect(done).toMatchObject({ done: 10, shown_here: 10 });
     expect(JSON.stringify(done)).not.toContain("Test Signatory");
     expect(JSON.stringify(done)).not.toMatch(/u_owner|u_cfo|u_x/);
   });
@@ -136,7 +138,7 @@ describe("onboarding progress: the one next step, in words, with its page", () =
     expect(textOf(next!)).toMatch(/cs\.ob\.next_h 4 cs\.ob\.s\.passkey cs\.ob\.do\.passkey/);
     expect(linksOf(next!)).toEqual(["#/settings?at=continuity"]);
     // In the list, a link on each open step that has a page; none on a step done, or outside, or Purser's.
-    expect(linksOf(list!)).toEqual(["#/settings?at=continuity", "#/settings?at=people", "#/settings?at=security", "#/callbacks", "#/sandbox", "#/pilot", "#/register"]);
+    expect(linksOf(list!)).toEqual(["#/settings?at=continuity", "#/connections?at=alerts", "#/settings?at=people", "#/settings?at=security", "#/callbacks", "#/sandbox", "#/pilot", "#/register"]);
     expect(textOf(list!)).not.toMatch(/approval_key\.|policy\.signed|supplier_contact/);
     expect(feedback!.cls).toBe("feedback");
     // A link the API answers that is not a page of this console is not drawn.

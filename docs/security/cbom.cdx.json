@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:9566a8a5-cf94-539b-86db-9c8b73f89f15",
+  "serialNumber": "urn:uuid:f680c3b0-c670-5824-8451-ba8011fa21c4",
   "version": 1,
   "metadata": {
     "component": {
@@ -478,6 +478,9 @@
           },
           {
             "location": "src/policy/agentTokens.ts"
+          },
+          {
+            "location": "src/policy/billCall.ts"
           },
           {
             "location": "src/policy/callbackVerify.ts"
