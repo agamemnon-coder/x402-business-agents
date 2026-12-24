@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
+import { KEY_PRINTS_TABLE, keyPrint } from "../cloud/src/engine/companyKeyKept.js";
 import { FILED_TABLE, filedRegister } from "../cloud/src/engine/filedPayouts.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
 import { sqliteSql } from "../cloud/src/node.js";
@@ -16,7 +17,7 @@ import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
-import type { DB } from "../src/db/open.js";
+import { openDb, type DB } from "../src/db/open.js";
 import { recordBlocked } from "../src/policy/blocked.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -68,12 +69,15 @@ async function world(): Promise<World> {
   for (const [k, v] of [["awx_act", "on"], ["awx_act_company_cents_day", "2000000"], ["awx_act_global_cents_day", "20000000"]] as const) await real.run("INSERT INTO try_switches (key, value, updated_at) VALUES (?, ?, '')", [k, v]);
   const t = await c.tenant("northwind");
   const phone = new FakeAuthenticator("platform");
-  const s = await c.req("POST", "/v1/engine/passkey/start", { key: t.session });
-  expect((await c.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
+  await enrol(c, t, phone);
   const w: World = { c, t, db: () => ledgers.get(t.id)!, awx, awxState, d1, phone,
     restore: (b) => { copy = new Database(b) as unknown as DB; c.env.engine = engines(); } };
   await setAccount(w);
   return w;
+}
+async function enrol(c: TestCloud, t: TestTenant, phone: FakeAuthenticator): Promise<void> {
+  const s = await c.req("POST", "/v1/engine/passkey/start", { key: t.session });
+  expect((await c.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
 }
 const setAccount = async (w: World) => { const r = await setOwnAccount(w.c, w.t, OWN); expect(r.status, JSON.stringify(r.json)).toBe(200); };
 const snapshot = (w: World) => (w.db() as unknown as { serialize(): Buffer }).serialize();
@@ -368,6 +372,114 @@ describe("a file made for the own bank, then the ledger restored", () => {
     expect((await register(w))[0]!.made_at).not.toBeNull();
     expect(taken()).toBe(1);
   }, 60_000);
+});
+
+/** The restore of the cloud's database (D1), as far as the register goes: to before the file, or gone. */
+const d1Before = (w: World) => w.c.env.sql.run("DELETE FROM filed_payouts", []);
+const freshLedger = () => { const db = openDb(":memory:"); try { return (db as unknown as { serialize(): Buffer }).serialize(); } finally { (db as unknown as { close(): void }).close(); } };
+/** Pays the bill again and signs it, as a person would who sees it unpaid: how many files this ledger then made. */
+async function paidAgain(w: World, id: string): Promise<number> {
+  const r = await pay(w, id);
+  if (r.status === 200) await sign(w, r.json.proposal as Proposal);
+  return files(w);
+}
+const KEY_WORDS = /came back with another company key/;
+
+describe("after any restore: the two ways round the register (24 Dec 2026)", () => {
+  it("D1 restored to before a file, then the engine too: the engine wrote its files back when it opened, so the bill is planned on neither route", async () => {
+    const w = await world(), id = await plainBill(w);
+    const before = snapshot(w);
+    const p = await planned(w, id);
+    await sign(w, p);
+    expect(files(w)).toBe(1);
+    await d1Before(w);
+    // The engine opens again (a deploy, the hourly run) on its own ledger, which holds the file: the register is whole again.
+    w.restore(snapshot(w));
+    await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session });
+    const rid = ridOf(w, p);
+    // And then the engine itself goes back to before the file.
+    w.restore(before);
+    await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session });
+    expect(await paidAgain(w, id), "a second file of a bill that was paid").toBe(0);
+    expect(await register(w)).toMatchObject([{ tenant_id: w.t.id, request_id: rid, terms_sha256: p.terms_sha256, bill_id: id }]);
+    expect((await register(w))[0]!.made_at).not.toBeNull();
+    await refused(w, id, true, FILED);
+    await refused(w, id, false, FILED);
+    expect(files(w)).toBe(0);
+  }, 60_000);
+
+  it("D1 silent while the engine opens: it opens, plans nothing until its files are written back, then a bill of its own is paid as usual", async () => {
+    const w = await world(), id = await plainBill(w);
+    await sign(w, await planned(w, id));
+    const other = ((await w.c.req("POST", "/v1/engine/samples/clean", { key: w.t.session })).json.invoice as { id: string }).id;
+    await d1Before(w);
+    w.d1.silent = true;
+    w.restore(snapshot(w));
+    expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
+    w.d1.silent = false;
+    await pay(w, other);
+    expect(await register(w)).toHaveLength(1);
+  }, 60_000);
+
+  it("the engine comes back with another company key: the bill's request id is another one, so nothing is planned, signed or sent until a person has compared", async () => {
+    const w = await world(), id = await plainBill(w);
+    await sign(w, await planned(w, id));
+    const first = (await register(w))[0]!.request_id;
+    w.restore(freshLedger());
+    await enrol(w.c, w.t, w.phone = new FakeAuthenticator("platform"));
+    await setAccount(w);
+    const again = await plainBill(w);
+    expect(await paidAgain(w, again), "a second file of a bill that was paid").toBe(0);
+    await refused(w, again, true, KEY_WORDS);
+    await refused(w, again, false, KEY_WORDS);
+    expect(files(w)).toBe(0);
+    expect((await register(w)).map((r) => r.request_id)).toEqual([first]);
+    // Its fingerprint gone as well (D1 restored): what was paid is still on record, and this is not the ledger that paid it.
+    await w.c.env.sql.run("DELETE FROM engine_key_prints", []);
+    await refused(w, again, true, KEY_WORDS);
+    expect(await w.c.env.sql.all("SELECT * FROM engine_key_prints", [])).toEqual([]);
+    // A person compared the records with the bank and says so, once: the key it has now is kept, and it pays again.
+    await w.c.env.sql.run("INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES (?, 'compared', '2026-12-24')", [w.t.id]);
+    expect((await pay(w, again)).status).toBe(200);
+    expect(await w.c.env.sql.all("SELECT print FROM engine_key_prints", [])).toEqual([{ print: keyPrint(w.db()) }]);
+  }, 60_000);
+
+  it("signed under its own key, then the engine comes back with another: the payment waiting is not sent, on either route", async () => {
+    for (const own of [true, false]) {
+      const w = await world(), p = await planned(w, await plainBill(w), own);
+      await w.c.env.sql.run("UPDATE engine_key_prints SET print = ?", ["f".repeat(64)]);
+      const sent = w.awx.transfers.length;
+      await sign(w, p);
+      expect(statusOf(w, p)).not.toBe("EXECUTED");
+      expect(files(w)).toBe(0);
+      expect(w.awx.transfers).toHaveLength(sent);
+      open?.close(); open = null;
+    }
+  }, 60_000);
+
+  it("a company from before the fingerprint that has paid bills keeps its own ledger's: it goes on paying", async () => {
+    const w = await world();
+    await sign(w, await planned(w, await plainBill(w)));
+    await w.c.env.sql.run("DELETE FROM engine_key_prints", []);
+    w.restore(snapshot(w));
+    const other = ((await w.c.req("POST", "/v1/engine/samples/clean", { key: w.t.session })).json.invoice as { id: string }).id;
+    expect((await pay(w, other)).status).toBe(200);
+    expect(await w.c.env.sql.all("SELECT tenant_id, print FROM engine_key_prints", [])).toEqual([{ tenant_id: w.t.id, print: keyPrint(w.db()) }]);
+    expect(JSON.stringify(await w.c.env.sql.all("SELECT * FROM engine_key_prints", []))).not.toContain((w.db().prepare("SELECT key FROM company_key").get() as { key: string }).key);
+  }, 60_000);
+
+  it("D1 cannot say which key the engine should have: nothing is planned, and it may be tried again", async () => {
+    const w = await world(), id = await plainBill(w);
+    await w.c.env.sql.run("DROP TABLE engine_key_prints", []);
+    await w.c.env.sql.exec("CREATE TABLE engine_key_prints (other TEXT)");
+    await refused(w, id, true, /could not check that this company's engine still has its own key/);
+    await w.c.env.sql.exec("DROP TABLE engine_key_prints");
+    expect((await pay(w, id)).status).toBe(200);
+  }, 60_000);
+
+  it("the migration makes the table the code makes", () => {
+    expect(readFileSync(new URL("../cloud/migrations/0058_engine_key_prints.sql", import.meta.url), "utf8")).toContain(KEY_PRINTS_TABLE);
+  });
 });
 
 describe("a file this ledger holds", () => {

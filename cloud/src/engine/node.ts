@@ -25,6 +25,8 @@ import type { Rails3 } from "../../../src/airwallex/routedRail.js";
 import type { PayeeNameVerifier } from "../../../src/airwallex/payeeName.js";
 import { cloudGuard } from "./awxGuard.js";
 import { companyStop, wireAirwallex } from "./awxWire.js";
+import { logEvent } from "../log.js";
+import { companyKeyKept } from "./companyKeyKept.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
@@ -119,7 +121,14 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // and first whether the company is still open: a payment under way while it closes stops there (./closedCompany.ts).
   // A pilot past its last day pays nothing at either bank, also not what was signed before it (../pilotWindow.ts).
   const over = () => pilotOver(env.sql, tenantId, env.now ? env.now() : new Date());
-  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over()), filed: { ...filedRegister(env.sql, tenantId), over } });
+  // After a restore (24 Dec 2026): an engine with another company key plans and sends nothing (./companyKeyKept.ts), and
+  // the files this ledger holds are written back to D1 before anything is planned (./filedPayouts.ts). Asked now, so both
+  // stand from the start; a D1 that does not answer stops the payments, not the engine: each payment asks again.
+  const otherLedger = companyKeyKept({ db, sql: env.sql, tenantId, ...(env.now ? { now: env.now } : {}) });
+  const register = filedRegister(env.sql, tenantId, db);
+  await otherLedger();
+  await register.refill().catch((e: unknown) => logEvent("error", "filed_payouts_refill_failed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }));
+  const awx = wireAirwallex({ bank: rail, store, guard, port: env.awxGateway ?? null, ...(env.awxStandIn ? { standIn: env.awxStandIn } : {}), stop: companyStop(db, async () => await closedWords(env.sql, tenantId) ?? await over() ?? await otherLedger()), filed: { ...register, over, otherLedger } });
   // A sandbox company (../pilot.ts): test IBANs only, as in the Durable Object (./hostWorker.ts).
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
   const sandbox = (await companyMode(env.sql, tenantId))?.sandbox ? { sandbox: { ibanAllowed: isTestIban } } : {};

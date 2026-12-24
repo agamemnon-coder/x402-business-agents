@@ -422,6 +422,27 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
    resumes them by their keys, never by sending again) and the proposals that expired while it was down (propose them
    again; never force).
 
+### An engine that came back with another key
+
+**What you see** (24 December): a company's payments are refused with "this company's engine came back with another company
+key", the log says `engine_key_changed`, and the security log holds an `integrity.alarm`. Nothing is planned, filed or sent for
+that company, on either route. A person can still read, stop and reject.
+
+**Why:** the ids that stop a second payment are made with a key in the engine. With another key Purser cannot see which bills
+were already paid ([backup-and-restore.md](ops/backup-and-restore.md#before-real-money)).
+
+1. Find out what happened to the engine first: a restore, an emptied object, a wrong object. The right engine put back ends
+   this by itself; nothing else is needed.
+2. Only if the old engine is gone for good: with the company, lay its open bills beside what the bank and Airwallex paid, and
+   take every bill that was paid out of the payments to make.
+3. Then, and only then, accept the new key, once, from `worker/`:
+
+   ```sh
+   npx wrangler d1 execute purser-cloud --remote -c ../cloud/wrangler.jsonc --command "INSERT INTO engine_key_prints (tenant_id, print, kept_at) VALUES ('<company id>', 'compared', '<now>') ON CONFLICT(tenant_id) DO UPDATE SET print = excluded.print, kept_at = excluded.kept_at"
+   ```
+
+   The next payment keeps the new key's fingerprint in its place (`engine_key_accepted` in the log). Write down who compared, and when.
+
 ## Purser Cloud (added 9 November)
 
 Purser Cloud (`cloud/`, [cloud.md](cloud.md)) is a Cloudflare Worker with one D1 database for every company, the
