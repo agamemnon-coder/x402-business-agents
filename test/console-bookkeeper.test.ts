@@ -240,9 +240,9 @@ describe.each(["en", "nl"] as const)("Home, the work first (%s)", (lang) => {
   });
   it("Claude is not said to be on where it read none of the bills there are", () => {
     const W = WELCOME_WORDS[lang], p = portal<{ work(c: object, had: boolean): FakeElement }>("work:(c,had)=>{const w=claudeWork();w.set(c,had);return w.el}", lang);
-    const none = { on: true, calls: 0, recent: [], read: {}, decide: {} }, pill = (e: FakeElement) => e.descendants().find((x) => x.classList.contains("wl-on"))!;
-    const miss = p.work(none, true); expect(textOf(miss)).toContain(W.c_miss); expect(pill(miss).style.display).toBe("none");
-    const fresh = p.work(none, false); expect(textOf(fresh)).toContain(W.c_none); expect(pill(fresh).style.display).not.toBe("none"); expect(textOf(pill(fresh))).toBe(W.c_on);
+    const none = { on: true, calls: 0, recent: [], read: {}, decide: {} }, pill = (e: FakeElement) => e.descendants().find((x) => x.classList.contains("wl-on"))!, shown = (e: FakeElement) => (pill(e).style as { display?: string }).display !== "none";
+    const miss = p.work(none, true); expect(textOf(miss)).toContain(W.c_miss); expect(shown(miss)).toBe(false);
+    const fresh = p.work(none, false); expect(textOf(fresh)).toContain(W.c_none); expect(shown(fresh)).toBe(true); expect(textOf(pill(fresh))).toBe(W.c_on);
     expect(textOf(pill(p.work({ ...none, on: false }, true)))).toBe(W.c_off);
   });
 });
