@@ -89,7 +89,7 @@ export function agentChat(db: DB, limit = 40): ChatLine[] {
     // A message from before authors were recorded carries no `by`: the page then claims neither.
     if (r.event === "agent.message") return { ts: r.ts, kind: "message" as const, who: str(p.from), to: str(p.to), ...(p.by === "claude" ? { by: "claude" as const } : p.by === "code" ? { by: "fallback" as const } : {}), text: str(p.text) };
     if (r.event === "agent.idle") return { ts: r.ts, kind: "idle" as const, who: r.actor, by: "idle" as const, text: str(p.why) };
-    if (r.event === "agent.cost_warning") return { ts: r.ts, kind: "cost" as const, who: r.actor, text: "80 % of its hourly Claude budget used" };
+    if (r.event === "agent.cost_warning") return { ts: r.ts, kind: "cost" as const, who: r.actor, text: p.cap === "month" ? `${Number(p.percent)} % of this month's Claude budget of all agents used` : "80 % of its hourly Claude budget used" };
     const by = p.source === "claude" ? "claude" as const : p.source === "idle" ? "idle" as const : "fallback" as const;
     return { ts: r.ts, kind: "decision" as const, who: r.actor, by, model: (p.model as string | null | undefined) ?? null, text: str(p.summary) };
   });

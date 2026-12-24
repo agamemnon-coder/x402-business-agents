@@ -832,7 +832,8 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
       : out(`Fallback (code) for ${agentWho(r.actor)}: ${str(p.summary)}`, "info");
     case "agent.message": return out(`${capFirst(agentWho(str(p.from)))} → ${agentWho(str(p.to))}: "${str(p.text)}"`, "info");
     case "agent.idle": return out(`${capFirst(agentWho(str(p.agent)))} does nothing: ${str(p.why)}`, "info");
-    case "agent.cost_warning": return out(`${capFirst(agentWho(str(p.agent)))} has used 80% of its hourly Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)`, "refusal");
+    case "agent.cost_warning": if (p.cap === "month") return out(`The agents together have used ${Number(p.percent)}% of this month's Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)${Number(p.percent) >= 100 ? "; code decides until next month" : ""}`, "refusal");
+      return out(`${capFirst(agentWho(str(p.agent)))} has used 80% of its hourly Claude budget (${(Number(p.spent_usd_micros) / 1e6).toFixed(4)} of ${(Number(p.cap_usd_micros) / 1e6).toFixed(2)} USD)`, "refusal");
     case "licence.timing_advised": return out(`The Treasury agent advised ${str(p.timing) === "pay_now" ? "paying" : `waiting until ${str(p.date)} to pay`} ${str(p.invoice_no)} (${s}), advisory: "${str(p.reason)}"`, "approval", { model: modelName(str(p.model)) });
     case "purchase.rail_refused": return out(`Code refused the Sourcing agent's payment to ${capFirst(s)}: ${str(p.why)}; nothing was charged`, "refusal");
     case "purchase.rails_chosen": {
