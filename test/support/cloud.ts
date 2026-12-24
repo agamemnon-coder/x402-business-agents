@@ -317,3 +317,16 @@ export async function listedSession(c: Pick<TestCloud, "env" | "clock">, a: { te
   const sid = await recordSession(c.env.sql, { tenantId: a.tenantId, userId: a.userId, userAgent: "test", ip: null, now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 15 * 60_000) });
   return sessionToken(c.env.sessionSecret, { tenantId: a.tenantId, userId: a.userId, role: a.role, gen: a.gen ?? 0, sid, ...(a.via ? { via: a.via } : {}) }, c.clock.now);
 }
+
+/**
+ * A counter race: just before the request's own counter write (alone or in a batch), another signature by the same key (a
+ * copy of it) has counted up to 900. Answers how often it stepped in (0 or 1).
+ */
+export function usedMeanwhile(c: Pick<TestCloud, "env">, table = "credentials"): () => number {
+  const { sql } = c.env, run = sql.run.bind(sql), batch = sql.batch.bind(sql);
+  let done = 0;
+  const step = async (qs: string[]) => { if (!done && qs.some((q) => q.startsWith(`UPDATE ${table} SET counter`))) { done++; await run(`UPDATE ${table} SET counter = 900`); } };
+  sql.run = async (q, p) => { await step([q]); return run(q, p); };
+  sql.batch = async (s) => { await step(s.map((x) => x.sql)); return batch(s); };
+  return () => done;
+}

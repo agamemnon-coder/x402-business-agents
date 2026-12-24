@@ -70,6 +70,7 @@ import { policyValue } from "../policy/rules.js";
 import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
+import { sendBack } from "../policy/sendBack.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
 import { secureTimes } from "../time/secureClock.js";
@@ -109,7 +110,7 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
 import { frozenPayee, frozenPayees, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
@@ -2297,19 +2298,8 @@ export class EngineHost {
         WHERE c.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
       const factors = ids(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN second_factors f ON f.proposal_id = p.proposal_id AND f.terms_sha256 = p.terms_sha256
         WHERE f.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
-      const closed: string[] = [];
       const detail = { error: `signed by an approval key that stopped before it ran (${why}); a person whose key is active signs it again`, key_stopped: why };
-      // A FAILED one whose payout may have gone out (a lost answer left its row SUBMITTING) is left alone, as one that is
-      // executing is: the money may have moved, and its retry or the reconciliation adopts exactly that payout.
-      const mayHavePaid = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string } | undefined)?.status === "FAILED" && payoutUnderWay(db, id) !== null;
-      for (const id of [...new Set([...signed, ...seconds, ...firsts, ...factors])].sort()) {
-        if (mayHavePaid(id)) continue;
-        if (closeAsStale(db, id, detail, {}, now)) closed.push(id);
-        // A signed batch's lines were approved with it: they go back with it.
-        const lines = (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND l.status IN ('APPROVED', 'FAILED') ORDER BY bl.position").all(id) as { proposal_id: string }[]).map((r) => r.proposal_id);
-        for (const line of lines) if (!mayHavePaid(line) && closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
-      }
-      return closed;
+      return sendBack(db, [...signed, ...seconds, ...firsts, ...factors], detail, now);
     })();
   }
 

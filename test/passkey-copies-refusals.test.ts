@@ -20,7 +20,7 @@ import { verifyAssertion as verifyPackage, verifyRegistration as registerPackage
 import { VirtualAuthenticator } from "../packages/pq-webauthn/test/virtualAuthenticator.js";
 import { Relay, viewKeyForWeek, type Sql } from "../worker/src/core.js";
 import { verifyAssertion } from "../worker/src/webauthn.js";
-import { signInAssertion, testCloud, type TestCloud } from "./support/cloud.js";
+import { signInAssertion, testCloud, usedMeanwhile, type TestCloud } from "./support/cloud.js";
 import { BASE, RP, call, challengeOf, desk, signBody, withPasskey } from "./support/trySign.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
@@ -85,23 +85,12 @@ describe("the relay's sign-in, where approval keys must be device-bound", () => 
 describe("Purser Cloud: another signature moved the counter while this one was checked", () => {
   let c: TestCloud;
   afterEach(() => c.close());
-  /** Just before the request's own counter write, another signature by the same key (a copy of it) has counted up to 900. */
-  const usedMeanwhile = (table: string) => {
-    const run = c.env.sql.run.bind(c.env.sql);
-    let done = 0;
-    c.env.sql.run = async (q, p) => {
-      if (!done && q.startsWith(`UPDATE ${table} SET counter`)) { done++; await run(`UPDATE ${table} SET counter = 900`); }
-      return run(q, p);
-    };
-    return () => done;
-  };
-
   it("the sign-in is refused, and the counter stays where the other one put it", async () => {
     c = testCloud();
     const t = await c.tenant("acme");
     const ch = await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } });
     const body = { tenant: "acme", challenge_id: ch.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: signInAssertion(t.ownerPasskey, ch.json.challenge as string) };
-    const seen = usedMeanwhile("credentials");
+    const seen = usedMeanwhile(c);
     const r = await c.req("POST", "/v1/auth/login", { body });
     expect(seen()).toBe(1);
     expect(r.status).toBe(401);
@@ -114,7 +103,7 @@ describe("Purser Cloud: another signature moved the counter while this one was c
     const t = await c.tenant("acme");
     const ch = await c.req("POST", "/v1/auth/step-up/start", { key: t.session });
     const body = { challenge_id: ch.json.challenge_id, credential_id: t.ownerPasskey.credential_id, assertion: signInAssertion(t.ownerPasskey, ch.json.challenge as string) };
-    const seen = usedMeanwhile("credentials");
+    const seen = usedMeanwhile(c);
     const r = await c.req("POST", "/v1/auth/step-up", { key: t.session, body });
     expect(seen()).toBe(1);
     expect(r.status).toBe(401);
@@ -131,7 +120,7 @@ describe("Purser Cloud: another signature moved the counter while this one was c
     const reg = await ask("register");
     expect((await c.req("POST", "/v1/admin/passkey", { key: k.key, body: { challenge_id: reg.challenge_id, credential_id: p.credential_id, ...xy, assertion: signInAssertion(p, reg.challenge) } })).status).toBe(201);
     const up = await ask("step-up");
-    const seen = usedMeanwhile("platform_admin_passkeys");
+    const seen = usedMeanwhile(c, "platform_admin_passkeys");
     const r = await c.req("POST", "/v1/admin/step-up", { key: k.key, body: { challenge_id: up.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, up.challenge) } });
     expect(seen()).toBe(1);
     expect(r.status).toBe(401);

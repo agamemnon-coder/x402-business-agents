@@ -635,7 +635,12 @@ fixed with tests that failed before the change.
   eligible (WebAuthn's BE flag, a synced passkey) is refused at enrolment and at every approval, in the runner and in
   Purser Cloud's engine (`src/passkey/process.ts`), and at the relay's sign-in (`worker/src/webauthn.ts`). An optional
   allowlist of authenticator models (`approval.aaguids`) is checked at enrolment; with attestation "none" an AAGUID is
-  the authenticator's own word. Proof: `test/device-bound-keys.test.ts`.
+  the authenticator's own word. Since 24 December the flag is also compared with the one the key was enrolled with, and
+  the execution guard asks again before money moves (`src/policy/deviceBound.ts`, `src/policy/signedApproval.ts`);
+  switching the setting on sends back every payment not begun that a synced key signed, to be signed again
+  (`src/policy/sendBack.ts`). Accepted: the enrolment record (`registration_json`) is not under the key's enrolment
+  seal, so someone who can write the ledger's file could change what the comparison reads; the signature must still
+  verify. Proof: `test/device-bound-keys.test.ts`, `test/passkey-small-repairs.test.ts`, `test/device-bound-switched-on.test.ts`.
 
 ## Security headers and rate limits (checked 2 November)
 

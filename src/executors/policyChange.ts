@@ -8,7 +8,9 @@ import type { DB } from "../db/open.js";
 import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
+import { DEVICE_BOUND_KEY } from "../policy/deviceBound.js";
 import { sodChanges } from "../policy/policySod.js";
+import { sendBackSynced } from "../policy/sendBack.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
 import { autonomyOn } from "../config/agents.js";
 import { publish, type AgentName } from "../autonomy/bus.js";
@@ -147,6 +149,8 @@ export function applyPolicyChanges(db: DB, proposalId: string, terms: PolicyChan
       audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from: c.from, to: c.to, proposal_id: proposalId }, now);
     }
     finishExecution(db, proposalId, "EXECUTED", { changes: String(terms.changes.length) }, now);
+    // From here the guard refuses what a synced key signed: what has not begun goes back with the switch, to be signed again.
+    if (terms.changes.some((c) => c.key === DEVICE_BOUND_KEY && c.to === "on")) sendBackSynced(db, now);
   }).immediate();
   // D19: with the autonomous agents on, an agent hears that the CFO changed its card's limit (it may now buy).
   if (autonomyOn()) {

@@ -152,6 +152,9 @@ function whereSql(table: Table, tenantId: string, where: Where): Stmt {
   return { sql: parts.join(" AND "), params };
 }
 
+/** The passkey while a signature with `counter` may still count: its counter is lower, or both are 0 (it never counts). */
+const counterFree = (credentialId: string, counter: number): Where => ({ credential_id: credentialId, counter: counter === 0 ? 0 : { op: "<", v: counter } });
+
 /**
  * A write that lost a race: another request for the same company committed first (a primary key or a guard row the
  * loser would have written already exists, or a guard's condition no longer holds). The whole batch was rolled back.
@@ -272,7 +275,30 @@ export class TenantDb {
    * another signature moved it meanwhile or the passkey is gone, and the caller then refuses.
    */
   async takeCounter(credentialId: string, counter: number): Promise<boolean> {
-    return (await this.change(this.update("credentials", { credential_id: credentialId, counter: counter === 0 ? 0 : { op: "<", v: counter } }, { counter }))) === 1;
+    return (await this.change(this.update("credentials", counterFree(credentialId, counter), { counter }))) === 1;
+  }
+
+  /**
+   * As takeCounter, with what the signature signs for in the same transaction (24 Dec 2026): both are written, or neither.
+   * False when another signature moved the counter meanwhile or the passkey is gone; any other lost race is a
+   * WriteConflict, and the counter then stands where it was, so the same signed request may be sent again.
+   */
+  async applySigned(credentialId: string, counter: number, stmts: Stmt[]): Promise<boolean> {
+    const free = counterFree(credentialId, counter), may = whereSql("credentials", this.tenantId, free);
+    // The guard's row (as notStartedGuard's) fails the whole batch when the counter is taken; it is gone when it commits.
+    const id = `s_${crypto.randomUUID()}`;
+    try {
+      await this.apply([
+        { sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'passkey-counter' WHERE EXISTS (SELECT 1 FROM credentials WHERE ${may.sql})), '')`, params: [this.tenantId, id, ...may.params] },
+        this.update("credentials", free, { counter }),
+        { sql: "DELETE FROM push_log WHERE tenant_id = ? AND id = ?", params: [this.tenantId, id] },
+        ...stmts,
+      ]);
+      return true;
+    } catch (e) {
+      if (e instanceof WriteConflict && (await this.count("credentials", free)) === 0) return false;
+      throw e;
+    }
   }
 
   /**

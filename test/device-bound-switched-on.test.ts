@@ -1,0 +1,172 @@
+// approval.device_bound switched on while payments a synced key signed have not begun (24 Dec 2026; src/policy/sendBack.ts).
+// The execution guard refuses such a payment from then on, so it goes back in the transaction that switches the setting
+// (NEEDS_REAPPROVAL, with the reason), as when a key is revoked, and the CFO signs a new request with a device-bound
+// key. Before, it stood APPROVED, unable to run or be signed again, until someone cancelled it or its terms expired. Left alone: what a
+// device-bound key signed, a payment that is executing, and a FAILED one whose payout may be out.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { openDb, type DB } from "../src/db/open.js";
+import { EngineHost, endorsementChallenge, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
+import { beginExecution } from "../src/policy/approvals.js";
+import { NOT_DEVICE_BOUND } from "../src/policy/deviceBound.js";
+import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
+import type { FakeAirwallex } from "../src/redteam/airwallex.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf } from "./fakes/pdf.js";
+
+const RP = "engine.test", ORIGIN = `https://${RP}`;
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
+afterEach(() => { vi.useRealTimers(); });
+
+interface World { db: DB; host: EngineHost; bank: FakeAirwallex; synced: FakeAuthenticator; bound: FakeAuthenticator; invoice: string }
+const signed = new Map<FakeAuthenticator, number>();
+const sign = (key: FakeAuthenticator, challenge: string) => { const n = (signed.get(key) ?? 0) + 1; signed.set(key, n); return key.sign({ challenge, origin: ORIGIN, rpId: RP, counter: n }); };
+
+/** Carla the CFO: a synced passkey (her phone) and a device-bound key beside it; one bill, not yet asked for. */
+async function world(): Promise<World> {
+  const db = openDb(":memory:"), kept = new Map<string, Buffer>();
+  useDocStore(db, { put: (sha, bytes) => { kept.set(sha, Buffer.from(bytes)); return sha; }, get: (p) => kept.get(p)! });
+  const store = { text: null as string | null, load() { return this.text; }, save(text: string) { this.text = text; } };
+  const bank = standInBank(store);
+  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: RP, origin: ORIGIN }, company: { name: "Device Co", lang: "en" }, vault: null, feed: null });
+  const synced = new FakeAuthenticator(), bound = new FakeAuthenticator("platform", { deviceBound: true });
+  for (const [key, by] of [[synced, null], [bound, synced]] as const) {
+    const s = await host.passkeyStart(undefined, by ? { person: "u_carla" } : undefined);
+    const out = await host.passkeyFinish({ code: s.code, credential: key.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }), label: "Carla CFO", person: "u_carla", coolingOffMs: 0,
+      ...(by ? { endorsement: sign(by, endorsementChallenge(key.credentialId, key.spkiSha256)) } : {}) });
+    expect(out).toMatchObject({ ok: true });
+  }
+  await host.seed();
+  const invoice = (await host.upload({ bytes: await pdfOf(EN), filename: "bergtex.pdf" })).invoice!.id;
+  return { db, host, bank, synced, bound, invoice };
+}
+const set = (w: World, key: string, value: string) => w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, '') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+const ask = async (w: World) => { const p = await w.host.propose(w.invoice); if (!p.ok) throw new Error(p.reason); return p.proposal; };
+const approve = (w: World, key: FakeAuthenticator, p: { id: string; terms_sha256: string }) => w.host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(key, challengeFor(p.terms_sha256)) });
+const statusOf = (w: World, id: string) => (w.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+const sentBack = (w: World) => (w.db.prepare("SELECT subject, payload_json FROM audit_log WHERE event = 'proposal.needs_reapproval' ORDER BY seq").all() as { subject: string; payload_json: string }[]).map((r) => ({ id: r.subject, ...(JSON.parse(r.payload_json) as { from: string; error: string; key_stopped: string }) }));
+/** The CFO switches the setting with this key's passkey signature, as a policy change. */
+async function switchTo(w: World, to: "on" | "off", key: FakeAuthenticator) {
+  const p = proposePolicyChange(w.db, { changes: [{ key: "approval.device_bound", to }], reason: "Approval keys stay on their device" }, "human");
+  expect((await approve(w, key, { id: p.proposal_id, terms_sha256: p.terms_sha256 })).status).toBe("approved");
+  expect(statusOf(w, p.proposal_id)).toBe("EXECUTED");
+  return p.proposal_id;
+}
+
+describe("switching on device-bound approval keys", () => {
+  it("sends back a payment a synced key approved that waits in the cancel window; the CFO signs it again with a device-bound key and it is paid once", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w);
+    expect((await approve(w, w.synced, p)).status).toBe("approved");
+    // The synced key itself signs the change (it tightens): that signature stands for what it already did.
+    const change = await switchTo(w, "on", w.synced);
+    expect(statusOf(w, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(sentBack(w)).toEqual([expect.objectContaining({ id: p.id, from: "APPROVED", key_stopped: expect.stringContaining("approval.device_bound") as string, error: expect.stringMatching(/signed by a synced passkey.*a device-bound key signs it again/) as string })]);
+    expect(approvalSignatureRefusal(w.db, change)).toBeNull();
+
+    const again = await ask(w);
+    expect(again.id).not.toBe(p.id);
+    expect(await approve(w, w.synced, again)).toMatchObject({ status: "refused", message: NOT_DEVICE_BOUND });
+    set(w, "approval.cooldown_minutes", "0");
+    expect((await approve(w, w.bound, again)).status).toBe("approved");
+    expect(statusOf(w, again.id)).toBe("EXECUTED");
+    expect((await w.host.retry(p.id)).status).toBe("nothing_to_retry");
+    expect(w.bank.transfers).toHaveLength(1);
+  });
+
+  it("sends back a first signature of two that still waits: with a second person's it could never run", async () => {
+    const w = await world();
+    set(w, "approval.four_eyes_eur", "1.00");
+    const p = await ask(w);
+    expect((await approve(w, w.synced, p)).status).toBe("cosigned");
+    await switchTo(w, "on", w.bound);
+    expect(statusOf(w, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(sentBack(w)).toEqual([expect.objectContaining({ id: p.id, from: "PENDING_APPROVAL" })]);
+  });
+
+  it("sends back what a synced key signed with its flag off: its enrolment says synced", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w), n = (signed.get(w.synced) ?? 0) + 1;
+    signed.set(w.synced, n);
+    expect((await w.host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: w.synced.sign({ challenge: challengeFor(p.terms_sha256), origin: ORIGIN, rpId: RP, counter: n, backupEligible: false }) })).status).toBe("approved");
+    await switchTo(w, "on", w.bound);
+    expect(statusOf(w, p.id)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  // Left with its signature: whether it still runs is the v3 terms gate's (as after any tightened approval rule), not this one's.
+  it("leaves what a device-bound key approved, and a request nobody signed yet", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w);
+    expect((await approve(w, w.bound, p)).status).toBe("approved");
+    const open = proposePolicyChange(w.db, { changes: [{ key: "approval.cooldown_minutes", to: "30" }], reason: "waits" }, "human");
+    await switchTo(w, "on", w.synced);
+    expect([statusOf(w, p.id), statusOf(w, open.proposal_id)]).toEqual(["APPROVED", "PENDING_APPROVAL"]);
+    expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
+    expect(sentBack(w)).toEqual([]);
+  });
+
+  it("switching it off, or changing something else, sends nothing back", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    set(w, "approval.device_bound", "on");
+    await switchTo(w, "off", w.bound);
+    const p = await ask(w);
+    expect((await approve(w, w.synced, p)).status).toBe("approved");
+    const other = proposePolicyChange(w.db, { changes: [{ key: "approval.cooldown_minutes", to: "30" }], reason: "longer" }, "human");
+    expect((await approve(w, w.synced, { id: other.proposal_id, terms_sha256: other.terms_sha256 })).status).toBe("approved");
+    expect(statusOf(w, p.id)).toBe("APPROVED");
+    expect(sentBack(w)).toEqual([]);
+  });
+
+  it("leaves a payment that is executing", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w);
+    expect((await approve(w, w.synced, p)).status).toBe("approved");
+    vi.setSystemTime(new Date("2026-11-10T09:11:00Z"));
+    beginExecution(w.db, p.id, () => {}, new Date());
+    await switchTo(w, "on", w.bound);
+    expect(statusOf(w, p.id)).toBe("EXECUTING");
+    expect(sentBack(w)).toEqual([]);
+  });
+
+  it("leaves a FAILED one whose payout may be out: the reconciliation adopts exactly that payout and nothing is sent", async () => {
+    const w = await world(), p = await ask(w);
+    const bank = w.bank as unknown as { createTransfer: (t: unknown) => Promise<unknown>; findTransferByRequestId: (r: string) => Promise<unknown> };
+    const make = bank.createTransfer.bind(w.bank), find = bank.findTransferByRequestId.bind(w.bank);
+    // The bank makes the transfer; its answer is lost and its list lags.
+    bank.createTransfer = async (t) => { await make(t); throw new AirwallexAmbiguous("/api/v1/transfers/create", new Error("socket hang up")); };
+    bank.findTransferByRequestId = async () => undefined;
+    await approve(w, w.synced, p);
+    bank.createTransfer = make; bank.findTransferByRequestId = find;
+    expect(statusOf(w, p.id)).toBe("FAILED");
+    await switchTo(w, "on", w.bound);
+    expect(statusOf(w, p.id)).toBe("FAILED");
+    expect(sentBack(w)).toEqual([]);
+    // Its retry is refused: the terms were filed under the looser rules (src/policy/termsV3.ts). The hourly reconciliation adopts.
+    await w.host.retry(p.id);
+    expect(statusOf(w, p.id)).toBe("FAILED");
+    expect((await w.host.reconcile(w.bank, () => true)).adopted).toEqual([expect.objectContaining({ outcome: "adopted" })]);
+    expect((await w.host.reconcile(w.bank, () => true)).adopted).toEqual([]);
+    expect(w.bank.transfers).toHaveLength(1);
+  });
+
+  it("is one transaction with the change: a change that cannot be applied sends nothing back", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w);
+    expect((await approve(w, w.synced, p)).status).toBe("approved");
+    const change = proposePolicyChange(w.db, { changes: [{ key: "approval.device_bound", to: "on" }], reason: "never signed" }, "human");
+    expect(() => executePolicyChange(w.db, change.proposal_id)).toThrow();
+    expect(statusOf(w, p.id)).toBe("APPROVED");
+    expect(sentBack(w)).toEqual([]);
+  });
+});

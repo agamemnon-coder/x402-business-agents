@@ -331,8 +331,8 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     if (!ch.ok) throw new Error(ch.reason);
     return ch;
   }
-  const record = (sql: ReturnType<typeof sqliteSql>, o: { challengeId: string; assertion: ReturnType<typeof signWith>; report?: unknown; user?: string; credential?: OwnerCredential | null; now?: Date }) =>
-    recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => true, origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
+  const record = (sql: ReturnType<typeof sqliteSql>, o: { challengeId: string; assertion: ReturnType<typeof signWith>; report?: unknown; user?: string; credential?: OwnerCredential | null; now?: Date; bump?: () => Promise<boolean> }) =>
+    recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: o.bump ?? (async () => true), origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
   const freshSql = async () => { const sql = sqliteSql(); await sql.exec("CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)"); await sql.exec("CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, purpose TEXT, revoked_at TEXT)"); return sql; };
 
   it("records the revocations after the owner's passkey over the report's one-time challenge; a replay is refused; the other company sees none", async () => {
@@ -347,6 +347,12 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     // The notary key, the vault key and the device itself (a device row for every report).
     expect((await deviceRevocations(sql, "t-north")).map((r) => r.kind).sort()).toEqual(["device", "notary", "vault"]);
     expect(await deviceRevocations(sql, "t-south")).toEqual([]);
+  });
+  it("refuses when the counter is no longer free (another signature by the same key moved it): nothing is revoked", async () => {
+    const sql = await freshSql(), ch = await begin(sql);
+    const out = await record(sql, { challengeId: ch.challenge_id, assertion: signWith(lostChallengeOf(ch.report_sha256, ch.nonce)), bump: async () => false });
+    expect(out).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("(counter)") });
+    expect(await deviceRevocations(sql, "t-north")).toEqual([]);
   });
   it("refuses a stale or future report, an expired challenge, another company's report, another report or person on the challenge, a stranger's passkey, a synced passkey, an approval-domain signature", async () => {
     const sql = await freshSql();

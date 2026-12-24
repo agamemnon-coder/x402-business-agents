@@ -266,17 +266,17 @@ export async function issue(c: AgentPassCtx, b: z.infer<typeof IssueBody>, stopp
   const sha = passportSha256(body);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: passportChallenge(sha), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the CFO's passkey did not sign this passport (${v.why})`);
-  // The passkey's counter moves on, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
-  if (!(await db.takeCounter(cred.credential_id, v.counter))) throw new AgentPassRefused(403, "cfo_signature", "the CFO's passkey did not sign this passport (counter)");
   const passport: Passport = {
     body,
     company_signature: signer.sign("agentPassport", new TextEncoder().encode(canonicalJson(body))),
     cfo_signature: { id: body.cfo.credential_id, rawId: body.cfo.credential_id, type: "public-key", response: { clientDataJSON: b.assertion.clientDataJSON, authenticatorData: b.assertion.authenticatorData, signature: b.assertion.signature } },
   };
-  await db.apply([
+  // The passkey's counter moves on in the same write, as at every other ceremony (cloud/src/auth.ts): a cloned key shows itself.
+  const counted = await db.applySigned(cred.credential_id, v.counter, [
     db.insert("agent_passports", { passport_id: body.passport_id, sha256: sha, agent_id: body.agent.id, body_json: JSON.stringify(body), company_sig_json: JSON.stringify(passport.company_signature), cfo_sig_json: JSON.stringify(passport.cfo_signature), issued_at: c.now.toISOString(), issued_by: who.user!, revoked_at: null, revoked_by: null }),
     db.callerGuard(who, c.now.toISOString()),
   ]);
+  if (!counted) throw new AgentPassRefused(403, "cfo_signature", "the CFO's passkey did not sign this passport (counter)");
   return { passport, sha256: sha };
 }
 
@@ -436,16 +436,12 @@ export async function approveAsk(c: AgentPassCtx, id: string, readBody: () => Pr
   if (!cred || cred.user_id !== who.user) throw new AgentPassRefused(403, "not_your_passkey", "that passkey is not one of yours");
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: approvalChallengeOf(ask.request_sha256), origin: c.env.origin, rpId: c.env.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AgentPassRefused(403, "cfo_signature", `the passkey did not sign this request (${v.why})`);
-  if (!(await db.takeCounter(cred.credential_id, v.counter))) throw new AgentPassRefused(403, "cfo_signature", "the passkey did not sign this request (counter)");
   const needsTwo = !alone;
   const at = c.now.toISOString();
   const next = ask.status === "waiting" && needsTwo
     ? db.update("agent_spend_asks", { id, status: "waiting" }, { status: "first_approved", first_by: who.user, first_at: at })
     : db.update("agent_spend_asks", { id, status: ask.status }, { status: "approved", decided_at: at, decided_by: who.user });
-  await db.apply([
-    next,
-    db.callerGuard(who, at),
-  ]);
+  if (!(await db.applySigned(cred.credential_id, v.counter, [next, db.callerGuard(who, at)]))) throw new AgentPassRefused(403, "cfo_signature", "the passkey did not sign this request (counter)");
   const after = await db.one<AskRow>("agent_spend_asks", { id });
   const want = ask.status === "waiting" && needsTwo ? "first_approved" : "approved";
   if (after?.status !== want) throw new AgentPassRefused(409, "decided", "this ask was decided by someone else meanwhile");
