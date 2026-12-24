@@ -50,6 +50,7 @@ function prefixesOf(text: string): Record<string, string> {
 
 export function compileSchemas(texts: string[]): CompiledSchema {
   const out: CompiledSchema = { elements: {}, types: {} };
+  const prohibited = new Set<string>();
   const ALLOWED = new Set(["annotation", "documentation", "import", "include", "element", "complexType", "simpleContent", "extension", "restriction", "sequence", "attribute", "any", "schema"]);
   for (const text of texts) {
     const root = parseXmlStrict(text, { maxBytes: 4 * 1024 * 1024, maxDepth: 64, maxElements: 200_000, maxAttrs: 32, maxNameLength: 256, maxTextLength: 1024 * 1024 });
@@ -69,7 +70,14 @@ export function compileSchemas(texts: string[]): CompiledSchema {
         }), attrs: [], text: null };
       } else if (sc) {
         const d = sc.children.find((c) => c.ns === XS && (c.local === "extension" || c.local === "restriction"))!;
-        const attrs = kidsOf(d, "attribute").map((a): [string, boolean] => [at(a, "name")!, at(a, "use") === "required"]);
+        const attrs = kidsOf(d, "attribute").flatMap((a): [string, boolean][] => {
+          const n = at(a, "name");
+          if (!n) throw new Error(`complexType ${name}: an attribute without a name (line ${a.line})`);
+          if (at(a, "use") !== "prohibited") return [[n, at(a, "use") === "required"]];
+          // Only a restriction can take an attribute away; in an extension the word does nothing.
+          if (d.local === "restriction") prohibited.add(`${name} ${n}`);
+          return [];
+        });
         out.types[name] = { seq: null, attrs, text: q(at(d, "base")!) };
       } else if (ct.children.every((c) => c.ns === XS && c.local === "annotation")) {
         out.types[name] = { seq: [], attrs: [], text: null };
@@ -82,9 +90,10 @@ export function compileSchemas(texts: string[]): CompiledSchema {
     if (!t || t.seq || !t.text || t.text.startsWith(`{${XS}}`) || seen > 8) return t!;
     const base = resolve(t.text, seen + 1);
     if (!base) throw new Error(`type ${t.text} (base of ${n}) is not in the schemas`);
-    const own = new Map(t.attrs);
-    // A restriction that names attributes narrows them; one that names none keeps the base's.
-    const attrs = t.attrs.length ? [...own.entries()] : base.attrs;
+    // XSD 1.0 part 1, 3.4.2: every attribute of the base stays, in a restriction as in an extension; one named again takes
+    // its new use, and only a restriction's use="prohibited" takes one away. (Until 24 December 2026 a restriction kept only the ones it
+    // names: a file's filename and the version of a currency list were refused in valid invoices.)
+    const attrs = [...new Map([...base.attrs, ...t.attrs])].filter(([a]) => !prohibited.has(`${n} ${a}`));
     return { seq: null, attrs, text: base.text };
   };
   for (const n of Object.keys(out.types)) out.types[n] = resolve(n);

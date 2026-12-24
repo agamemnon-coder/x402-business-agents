@@ -23,8 +23,8 @@ The ones that decide what is paid, from EN 16931-1 and Peppol BIS Billing 3.0 (`
 
 ### What is not covered
 
-- The full EN 16931 and Peppol schematrons (several hundred rules and code lists) and XSD validation. An Access Point validates every message against them before it delivers it; Purser's checks are its own, for what it pays.
-- Attachments: an `AdditionalDocumentReference`'s embedded file (often a PDF copy) is not opened; the UBL data is the invoice.
+- The full EN 16931 and Peppol schematrons (several hundred rules and code lists). An Access Point validates every message against them before it delivers it; Purser's checks are its own, for what it pays.
+- Attachments: an `AdditionalDocumentReference`'s embedded file (often a PDF copy) is not opened and a link to one is not followed; the UBL data is the invoice. A file whose name is a path, or of a kind outside Peppol's list (PDF, PNG, JPEG, CSV, XLSX, ODS), refuses the document; its size counts toward the 8 MB.
 - Sending (Purser issuing e-invoices) and the Peppol directory (SMP) registration.
 
 ## KSeF FA(2) invoices (v1.7.0)

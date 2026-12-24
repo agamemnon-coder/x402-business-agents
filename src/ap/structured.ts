@@ -13,10 +13,10 @@ import { PeppolRefused, receivePeppol, type PeppolResult } from "./peppol.js";
 export type StructuredFormat = "peppol-ubl" | "ksef-fa2";
 export type StructuredResult = PeppolResult & { format: StructuredFormat };
 
-/** Reads a structured invoice by its root: UBL to the Peppol reader, FA(2) to the KSeF reader; throws PeppolRefused otherwise. */
-export function receiveStructured(bytes: Uint8Array | string): StructuredResult {
+/** Reads a structured invoice by its root: UBL to the Peppol reader, FA(2) to the KSeF reader; throws PeppolRefused otherwise. `filed`: see receivePeppol. */
+export function receiveStructured(bytes: Uint8Array | string, opts: { filed?: boolean } = {}): StructuredResult {
   try {
-    return { ...receivePeppol(bytes), format: "peppol-ubl" };
+    return { ...receivePeppol(bytes, opts), format: "peppol-ubl" };
   } catch (e) {
     if (!(e instanceof PeppolRefused) || e.code !== "not_ubl") throw e;
   }

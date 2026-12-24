@@ -33,7 +33,7 @@ function checkText(el: XmlElement, base: string | null, path: string): XsdViolat
   if (ns !== XS) return null;
   const re = LEXICAL[local];
   const v = el.text.trim();
-  if (re && !re.test(v)) return { line: el.line, path, message: `"${v.slice(0, 40)}" is not a valid xsd:${local}` };
+  if (re && !re.test(v)) return { line: el.line, path, message: local === "base64Binary" ? "an attached file is not valid base64" : `"${v.slice(0, 40)}" is not a valid xsd:${local}` };
   return null;
 }
 

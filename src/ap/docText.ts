@@ -11,7 +11,7 @@ import { pdfText } from "./pdfText.js";
 export async function documentText(bytes: Uint8Array, ledger: object): Promise<{ text: string; peppol: PeppolResult | null; hidden?: HiddenText[]; layered?: true; unchecked?: true }> {
   if (looksLikeXml(bytes)) {
     // v1.7.0: a UBL / Peppol invoice or a KSeF FA(2) one (src/ap/structured.ts), by its root.
-    const peppol = receiveStructured(bytes);
+    const peppol = receiveStructured(bytes, { filed: true });
     return { text: peppol.text, peppol };
   }
   // A PDF's text is what a person sees on its pages; text hidden on a page is named beside it (./pdfHidden.ts).

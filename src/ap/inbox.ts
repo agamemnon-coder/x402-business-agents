@@ -249,7 +249,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   let peppol: StructuredResult | null = null;
   if (looksLikeXml(doc.bytes)) {
     try {
-      peppol = receiveStructured(doc.bytes);
+      const before = db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ?").get(createHash("sha256").update(doc.bytes).digest("hex"));
+      peppol = receiveStructured(doc.bytes, { filed: !!before });
     } catch (e) {
       throw new Error(`${doc.filename} is XML but not a Peppol invoice Purser can read (${(e as Error).message.slice(0, 200)}); nothing was filed`, { cause: e });
     }
