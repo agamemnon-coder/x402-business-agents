@@ -18,7 +18,7 @@ import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
-import { INVOICES_STAY, PERSON_SEARCH_MIN } from "../../../src/lib/personSearch.js";
+import { INVOICES_STAY, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
 import { randomToken } from "../crypto.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
@@ -692,14 +692,15 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.callbackContactExport(c.params[0]!);
       return out ? json(200, { contact_person: out }) : err(404, "no such contact");
     }) },
-    { method: "POST", path: "/v1/engine/person-search", summary: "The invoices that name a person (GDPR Art. 15; a signed-in owner with their passkey, never a key): { q } is a name, an e-mail address or an IBAN, sent in the body so it is in no address or log. Answers the numbers of the company's own invoices whose text carries it (at most 200; found_stopped: there may be more), those whose encrypted text did not open, and why they stay (?lang=nl in Dutch). Written to the company's security events: that a search was made and how much it found, never what was asked. Erases nothing.", need: "read", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/person-search", summary: "The invoices that name a person (GDPR Art. 15; a signed-in owner with their passkey, never a key): { q, after? }, where q is a name, an e-mail address or an IBAN, sent in the body so it is in no address or log. Answers the numbers of the company's own invoices that name them, a part at a time ({ looked } of { total }): send { q, after: next } until next is null, else not all of them were looked at. It looks in the text of each invoice (a scan's as Purser read it), its file name, and the sender and subject of the e-mail it came in; not in the rest of that e-mail, nor at words inside a picture, a form field or a note on the page (searched says so, and why they stay; ?lang=nl in Dutch). not_opened: those that could not be read whole, so nothing is known of them. Written to the company's security events: that a search was made and how much it found, never what was asked. Erases nothing.", need: "read", run: on(async (c, e) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user || who.role !== "owner" || who.via) throw new AuthError(403, "only a signed-in owner, with their passkey, searches the invoices for a person");
-      const { q } = await kit.body(c, z.object({ q: z.string().trim().min(1).max(200) }).strict(), 2_000);
-      const out = await e.personSearch(q);
+      const { q, after } = await kit.body(c, z.object({ q: z.string().trim().min(1).max(200), after: z.string().regex(/^[A-Za-z0-9-]{1,40}$/).optional() }).strict(), 2_000);
+      const out = await e.personSearch(q, after);
       if (!out) return err(400, `write at least ${PERSON_SEARCH_MIN} letters of a name, a whole e-mail address or a whole IBAN`);
-      await c.db!.apply([c.db!.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "person.searched", actor: who.user, detail_json: JSON.stringify({ found: out.found_in.length, not_opened: out.not_opened.length }) })]);
-      return json(200, { ...out, stays: INVOICES_STAY[c.url.searchParams.get("lang") === "nl" ? "nl" : "en"] });
+      await c.db!.apply([c.db!.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: "person.searched", actor: who.user, detail_json: JSON.stringify({ found: out.found_in.length, not_opened: out.not_opened.length, looked: out.looked, of: out.total }) })]);
+      const lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en";
+      return json(200, { ...out, searched: SEARCHED[lang], stays: INVOICES_STAY[lang] });
     }) },
     { method: "POST", path: "/v1/engine/supplier-contacts/{id}/erase", summary: "Erase a supplier's contact person (GDPR Art. 17; a signed-in owner with their passkey, after a fresh passkey assertion: x-purser-step-up; never a key): every row with their number or address, in place (value gone, row retired). 409 while a call-back names them: its outcome, signed with a passkey, covers that number's hash and is checked again before every payment to that account, so it is kept with the books. 409 under a legal hold, 503 when the hold cannot be read (nothing is erased). 409 too when the number is on file with two countries (which one?). The answer names the invoices that carry the number (found_in, bookkeeping, not erased; found_stopped when the look stopped at 200), those whose encrypted text did not open (not_opened), and what stays. Every owner is told.", need: "admin", run: on(async (c, e) => {
       const who = c.caller!;

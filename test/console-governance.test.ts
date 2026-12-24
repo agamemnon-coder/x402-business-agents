@@ -86,19 +86,42 @@ describe("one incident on its page", () => {
 });
 
 describe("the search for one person", () => {
-  const search = async (r: object, lang: "en" | "nl" = "en") => {
-    const el = open<{ el: FakeElement }>("({el:gvPersonSearch()})", lang, (_m, path) => (path.startsWith("/v1/engine/person-search") ? { status: 200, json: { found_in: [], found_stopped: false, not_opened: [], stays: "These invoices stay.", ...r } } : { status: 404, json: { error: "none" } })).el;
+  const LOOKED = "We looked at the text of each invoice.";
+  const search = async (r: object | object[], lang: "en" | "nl" = "en") => {
+    const answers = [r].flat();
+    const el = open<{ el: FakeElement }>("({el:gvPersonSearch()})", lang, (_m, path) => (path.startsWith("/v1/engine/person-search") ? answers.length ? { status: 200, json: { found_in: [], not_opened: [], looked: 1, total: 1, next: null, stays: "These invoices stay.", searched: LOOKED, ...answers.shift() } } : { status: 503, json: { error: "the engine is away" } } : { status: 404, json: { error: "none" } })).el;
     all(el, "input")[0]!.value = "Vera";
     await (all(el, "form")[0]!.onsubmit as (e: object) => Promise<void>)({ preventDefault: () => undefined });
     await settle();
     return el.descendants().find((e) => e.className === "gv-res")!;
   };
+  it("never says that no invoice names the person: only that they were not found, and in what", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const r = await search({}, lang);
+      expect(all(r, "b")[0]!.textContent).toBe(GOV_WORDS[lang].ps_none);
+      expect(GOV_WORDS[lang].ps_none).toMatch(/^(Not found in|Niet gevonden in)/);
+      expect(r.textContent).toContain(LOOKED);
+      expect(JSON.stringify(GOV_WORDS[lang])).not.toMatch(/No invoice names this person|staat op geen factuur/);
+    }
+    expect((await search({ found_in: ["AP-1"] })).textContent).toContain(LOOKED);
+  });
+  it("goes on until every invoice was looked at, and adds the parts up", async () => {
+    const r = await search([{ found_in: ["AP-1"], looked: 50, total: 90, next: "AP-0050" }, { found_in: ["AP-7"], not_opened: ["AP-8"], looked: 40, total: 90 }]);
+    expect(all(r, "b")[0]!.textContent).toBe("2 invoices name this person.");
+    expect(all(r, "a").map((a) => a.textContent)).toEqual(["AP-1", "AP-7", "AP-8"]);
+  });
+  it("cut off half way, it says how far it came, not that the person was not found", async () => {
+    const r = await search([{ looked: 50, total: 90, next: "AP-0050" }]);
+    expect(r.textContent).toContain("50 of 90");
+    expect(r.textContent).not.toContain(GOV_WORDS.en.ps_none);
+    expect(r.textContent).toContain("the engine is away");
+  });
   it("with nothing found and some not opened, it does not say that no invoice names the person", async () => {
     for (const lang of ["en", "nl"] as const) {
       const r = await search({ not_opened: ["AP-1", "AP-2", "AP-3"] }, lang);
       expect(all(r, "b")[0]!.textContent).toBe(GOV_WORDS[lang].ps_none_open);
       expect(r.textContent).not.toContain(GOV_WORDS[lang].ps_none);
-      expect(r.textContent).toContain("AP-1, AP-2, AP-3");
+      expect(all(r, "a").map((a) => a.textContent)).toEqual(["AP-1", "AP-2", "AP-3"]);
     }
     expect(all(await search({}), "b")[0]!.textContent).toBe(GOV_WORDS.en.ps_none);
   });

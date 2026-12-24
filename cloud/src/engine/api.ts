@@ -357,8 +357,8 @@ export interface EngineApi {
   callbackPhoneFound(a: { by: string; account: string; value: string; where: string; printed?: boolean }): Promise<{ ok: true; contact: ContactView; unreachable: string[] } | { ok: false; code: "not_found" | "conflict"; reason: string } | { ok: false; code: "printed_on_bill"; reason: string; printed_on: string }>;
   /** A supplier's contact person's own data (GDPR Art. 15): their rows on file and the call-backs naming them; null when unknown. */
   callbackContactExport(contactId: string): Promise<ContactPerson | null>;
-  /** The invoices whose text carries a person's name, e-mail address or IBAN (GDPR Art. 15): their numbers, at most 200; null when the question is too short. */
-  personSearch(q: string): Promise<{ found_in: string[]; found_stopped: boolean; not_opened: string[] } | null>;
+  /** The invoices that name a person (GDPR Art. 15; src/ap/personSearch.ts), one part at a time from the one after `after`: `next` is null when all were looked at; `not_opened` could not be read whole. Null when the question is too short. */
+  personSearch(q: string, after?: string): Promise<{ found_in: string[]; not_opened: string[]; looked: number; total: number; next: string | null } | null>;
   /** Which of these inbound mails (their ids) a document kept here came from (../mailEnds.ts: such a mail is never deleted). */
   mailsWithDocument(mailIds: string[]): Promise<string[]>;
   /** Erases a supplier's contact person (GDPR Art. 17); refused while a signed call-back names them (it is kept with the books). */

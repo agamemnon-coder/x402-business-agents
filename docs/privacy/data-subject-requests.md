@@ -55,9 +55,22 @@ as the success: another company's people are never read or changed, another pers
 
 Someone who is on a company's invoices (a sole trader, a contact person) may ask which. In the portal, Records, Your
 data, an owner fills in a name, an e-mail address or an IBAN (`POST /v1/engine/person-search`) and gets the numbers of
-the invoices whose text carries it, at most 200, and those that could not be opened. The answer says why they stay: the
-company must keep its books (Article 52 lid 4 AWR), so they are not erased (Article 17(3)(b)). The security events say
-that a search was made, never what was asked. Tests: `test/cloud-person-data.test.ts`.
+the invoices that name them ([src/ap/personSearch.ts](../../src/ap/personSearch.ts)). What the answer is worth depends on
+where it looked, so the page and the API say it with every answer:
+
+- **Looked at**: the text of each invoice (a PDF's text, every value of an e-invoice, a scan's text as Purser read it),
+  what was read and noted of it, the name of the file, and the sender and the subject of the e-mail it came in.
+- **Not looked at**: the rest of that e-mail, words inside a picture, a form field or a note on the page, and e-mails that
+  became no invoice. Ask the owner to look there when the person says they wrote.
+- **Listed as not read whole** (`not_opened`): a file that does not open, a scan without a text or with one cut short, an
+  e-invoice with another file inside it. Nothing is known of those: open them and look.
+- **Spelling**: whole words, whatever the case and accents. "Hofstra, Marieke" is not found by "Marieke Hofstra": search
+  the last name too.
+
+So "not found" is never "no invoice names you". The invoices are searched in parts; the page goes on until all were looked
+at and says so when it was cut off. The answer says why the invoices stay: the company must keep its books (Article 52 lid
+4 AWR), so they are not erased (Article 17(3)(b)). The security events say that a search was made, never what was asked.
+Tests: `test/cloud-person-data.test.ts`, `test/person-search.test.ts`, `test/console-governance.test.ts`.
 
 ### A supplier's contact person (22 December 2026)
 

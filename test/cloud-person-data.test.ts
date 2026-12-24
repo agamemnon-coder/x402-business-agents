@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PERSON_ELSEWHERE, PERSON_OWN, PERSON_ROWS } from "../cloud/src/personData.js";
 import { sealField } from "../cloud/src/sealedFields.js";
 import { EN } from "./fakes/apInvoices.js";
-import { pdfOf } from "./fakes/pdf.js";
+import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
 import { schemaTables } from "./support/schemaTables.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -168,7 +168,7 @@ describe("the search over the invoices", () => {
       expect(r.status, JSON.stringify(r.json)).toBe(200);
       expect(r.json.found_in, q).toEqual(["AP-0001"]);
       expect(r.json.stays).toMatch(/art\. 52 lid 4 AWR.*art\. 17 lid 3 b AVG/);
-      expect(r.json.found_stopped).toBe(false);
+      expect(r.json).toMatchObject({ not_opened: [], looked: 1, total: 1, next: null });
     }
     expect((await find("bergtex", A.session, "?lang=nl")).json.stays).toMatch(/Deze facturen blijven/);
     expect((await find("nobody-here@example.com")).json.found_in).toEqual([]);
@@ -177,6 +177,24 @@ describe("the search over the invoices", () => {
     expect(ev.length).toBeGreaterThan(0);
     expect(JSON.stringify(ev)).not.toMatch(/bergtex|DE89|nobody-here/i);
   });
+
+  const file = async (filename: string, mime: string, bytes: Buffer) => { const r = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename, mime, base64: bytes.toString("base64") } }); expect(r.status, JSON.stringify(r.json)).toBe(200); };
+
+  it("finds a contact person and an address printed on the page, and the sender of the e-mail an invoice came in", async () => {
+    await file("c.pdf", "application/pdf", await pdfOf(`${EN.replace(/BTX-2026-21/g, "BTX-2026-40")}\nAttn: Marieke\nHofstra, marieke.hofstra@bergtex.test`));
+    await file("m_1.eml", "message/rfc822", emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, "BTX-2026-41"))));
+    for (const [q, ids] of [["Marieke Hofstra", ["AP-0002"]], ["marieke.hofstra@bergtex.test", ["AP-0002"]], ["hofstra@bergtex.test", []], ["accounts@supplier.example", ["AP-0003"]]] as const) {
+      expect((await find(q)).json, q).toMatchObject({ found_in: ids, not_opened: [], next: null });
+    }
+    // What was looked at is said with every answer, in both languages: never that nobody names them.
+    expect((await find("nobody-here@example.com")).json.searched).toMatch(/text of each invoice.*sender and the subject.*not at.*picture/);
+    expect((await find("nobody-here@example.com", A.session, "?lang=nl")).json.searched).toMatch(/tekst van elke factuur.*afzender en het onderwerp.*niet naar.*plaatje/);
+  }, 90_000);
+
+  it("lists a scan without a text as not looked into, never as not found", async () => {
+    await file("s.pdf", "application/pdf", await scanPdf());
+    expect((await find("Marieke Hofstra")).json).toMatchObject({ found_in: [], not_opened: ["AP-0002"], looked: 2, total: 2 });
+  }, 60_000);
 
   it("never answers another company's invoice; only an owner searches; too little to go on is refused", async () => {
     expect((await find("bergtex", B.session)).json.found_in).toEqual([]);
