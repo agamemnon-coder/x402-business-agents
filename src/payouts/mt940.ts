@@ -113,7 +113,7 @@ export function parseMt940(text: string): Camt053 {
     if (!open && first.tag === "60M") throw new StatementRefused("incomplete", `${where} is a later page and its first page is not in the file`);
     open = last.tag === "62M" ? { iban: own.iban, cents: to.cents, currency: to.currency } : null;
 
-    let running = from.cents;
+    let running = from.cents, daysGiven = true;
     const read: { entry: StatementEntry; balanceAfter: number; raw: string }[] = [];
     m.tags.forEach((t, ti) => {
       if (t.tag !== "61") return;
@@ -131,6 +131,7 @@ export function parseMt940(text: string): Camt053 {
       const f = textFields(info);
       // Rabobank gives the counterparty's account on the movement's second line; two different ones name nobody.
       const second = ibanOrNull(t.lines[1]);
+      if (l[4] === undefined) daysGiven = false;
       const day = bookingDay(value, l[4], l[5], at);
       const entry = movement(read.length, {
         cents, currency: from.currency, credit, reversal: mark.length === 2, day, counterparty: second && f.iban && second !== f.iban ? null : second ?? f.iban, endToEndId: f.endToEndId,
@@ -139,7 +140,10 @@ export function parseMt940(text: string): Camt053 {
       read.push({ entry, balanceAfter: running, raw: JSON.stringify([t.lines, info]) });
     });
     if (running !== to.cents) throw new StatementRefused("balance", `${where}: the opening balance and the movements add up to ${running} cents, the closing balance is ${to.cents}: the file is not whole or was changed`);
-    nameLines("MT940", read);
+    // The statement before this one closed on an earlier day than the first movement: that day is here from its start, so
+    // a daily file and a weekly one that share it name its lines alike. Not on a later page (:60M:), not when the balance is
+    // of the day itself (a statement during the day), and not when a value day stands in for the booking day.
+    nameLines("MT940", read, first.tag === "60F" && daysGiven && read.length > 0 && from.day < read[0]!.entry.bookingDate!);
     if (to.day > lastDay) lastDay = to.day;
     const id = oneLine(`${m.tags[0]!.lines[0]!} ${get(/^28/).lines[0]!}`.replace(/[<>&]/g, ""), 35);
     return { id: id || `${mi + 1}`, accountIban: own.iban, accountCurrency: from.currency, entries: read.map((r) => r.entry) };

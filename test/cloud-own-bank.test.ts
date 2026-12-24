@@ -568,6 +568,9 @@ describe("a payment made by hand, without Purser's reference", () => {
     expect((await invoice(i.id)).unmatched_lines).toBeUndefined();
     expect((await statement(byHand(i, {}, `invoice ${(now as unknown as { invoice_no: string }).invoice_no}`))).status).toBe(200);
     expect((await invoice(i.id)).unmatched_lines).toHaveLength(1);
+    // Money in from the supplier's account for exactly the amount, without a reference: beside the bill, which stays booked.
+    expect((await statement(byHand(i, {}, "credit").replaceAll("<CdtDbtInd>DBIT</CdtDbtInd>", "<CdtDbtInd>CRDT</CdtDbtInd>"))).status).toBe(200);
+    expect(await invoice(i.id)).toMatchObject({ own_bank: { state: "booked" }, unmatched_lines: [{ amount: i.total, currency: "EUR", on: bankDay(), back: true }, { amount: i.total }] });
   }, 60_000);
 });
 

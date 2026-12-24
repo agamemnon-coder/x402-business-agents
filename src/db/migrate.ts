@@ -24,7 +24,7 @@ export function prepareDb(db: DB, schema: string, ledger: string): void {
   allowPasskeyApprovals(db);
   allowPolicyApprovals(db);
   allowPasskeyRejections(db);
-  allowBookedBeforeFile(db);
+  allowNewStatementOutcomes(db);
   allowCorrectedClears(db);
 }
 
@@ -262,20 +262,21 @@ function allowPasskeyRejections(db: DB): void {
 }
 
 /**
- * Ledgers from before a statement line dated before its file (22 Dec 2026, src/payouts/statementRecon.ts): the outcome
- * CHECK gains 'booked_before_file' (rebuilt once). The recorded lines are copied as they are, and the table's index and
- * its "recorded once" trigger, which go with the old table, are made again from their own text.
+ * Ledgers from before the newest outcomes of a statement line (22 and 24 Dec 2026, src/payouts/statementRecon.ts): the
+ * outcome CHECK gains 'booked_before_file', 'credit_unmarked' and 'dated_ahead' (rebuilt once). The recorded lines are
+ * copied as they are, and the table's index and its "recorded once" trigger, which go with the old table, are made again
+ * from their own text.
  */
-function allowBookedBeforeFile(db: DB): void {
-  const table = "bank_statement_entries", last = "'conflicting_restatement'))";
+function allowNewStatementOutcomes(db: DB): void {
+  const table = "bank_statement_entries", newest = "'dated_ahead'";
   const sqlOf = () => (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
-  if (sqlOf().includes("'booked_before_file'")) return;
-  const ddl = sqlOf().replace(/^CREATE TABLE "?bank_statement_entries"?/, `CREATE TABLE ${table}_v2`).replace(last, "'conflicting_restatement', 'booked_before_file'))");
-  if (!ddl.startsWith(`CREATE TABLE ${table}_v2`) || !ddl.includes("'booked_before_file'")) throw new Error("the bank_statement_entries table has an unexpected shape; not migrating it");
+  if (sqlOf().includes(newest)) return;
+  const ddl = sqlOf().replace(/^CREATE TABLE "?bank_statement_entries"?/, `CREATE TABLE ${table}_v2`).replace(/'conflicting_restatement'(, 'booked_before_file')?\)\)/, `'conflicting_restatement', 'booked_before_file', 'credit_unmarked', ${newest}))`);
+  if (!ddl.startsWith(`CREATE TABLE ${table}_v2`) || !ddl.includes(newest)) throw new Error("the bank_statement_entries table has an unexpected shape; not migrating it");
   db.pragma("foreign_keys = OFF");
   try {
     db.transaction(() => {
-      if (sqlOf().includes("'booked_before_file'")) return;
+      if (sqlOf().includes(newest)) return;
       const beside = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL").all(table) as { sql: string }[];
       db.exec(ddl);
       db.exec(`INSERT INTO ${table}_v2 SELECT * FROM ${table} ORDER BY rowid`);

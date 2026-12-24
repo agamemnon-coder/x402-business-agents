@@ -43,6 +43,10 @@ export const linesOf = (db: DB, proposalId: string): LineRow[] =>
   db.prepare(`SELECT e.entry_key, e.outcome, e.amount_cents, e.currency, e.booking_date, e.detail, e.recorded_at, c.answer, c.cleared_at FROM bank_statement_entries e
       LEFT JOIN bank_statement_clears c ON c.entry_key = e.entry_key AND (c.answer = 'paid' OR NOT EXISTS (SELECT 1 FROM bank_statement_clears p WHERE p.entry_key = e.entry_key AND p.answer = 'paid'))
       WHERE e.proposal_id = ? ORDER BY e.rowid`).all(proposalId) as LineRow[];
+/** Money in that names this payment: it left the bank once, so its file never opens again, whatever an owner answers. */
+const cameBackOnce = (l: LineRow) => l.outcome === "credit_unmarked";
+/** Whether this line, answered or not, keeps the payment's file closed: any line but one an owner answered with "the bank did not pay it". */
+export const keepsClosed = (l: LineRow) => l.answer !== "not_paid" || cameBackOnce(l);
 export const asks = (l: LineRow) => l.answer === null && RECON_FLAGS.has(l.outcome);
 
 /** Read from the statement lines recorded for this payment; null when no file was made. An unanswered flag wins: a person reads it first. */
@@ -63,7 +67,7 @@ export function ownBankState(db: DB, proposalId: string): OwnBankState | null {
   if (booked && !after(denied, booked)) return say("booked", booked);
   if (paid) return say("confirmed");
   if (pending && !booked && !after(denied, pending)) return say("pending", pending);
-  if (booked || pending) return say("unpaid");
+  if (booked || pending || all.some(cameBackOnce)) return say("unpaid");
   return all.length ? { ...say("filed"), reopened: true } : say("filed");
 }
 
@@ -80,7 +84,7 @@ export function openFlags(db: DB, proposalId: string, answer: BankAnswer): Flagg
 }
 
 /** Whether "the bank did not pay it" about the lines that ask now would hand the file out again: no other line keeps it closed. */
-export const reopens = (db: DB, proposalId: string): boolean => linesOf(db, proposalId).every((l) => asks(l) || l.answer === "not_paid");
+export const reopens = (db: DB, proposalId: string): boolean => linesOf(db, proposalId).every((l) => !cameBackOnce(l) && (asks(l) || l.answer === "not_paid"));
 
 /** The payment as the books hold it: the bank's own day and line, and the file it was made with. */
 export interface BankFileBooked { request_id: string; invoice_no: string; amount: string; currency: string; on: string; msg_id: string }

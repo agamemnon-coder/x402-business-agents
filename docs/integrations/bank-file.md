@@ -93,7 +93,8 @@ passkey, the guard and the file are the ones above (`src/payouts/ownBank.ts` pla
    we could not match: €X on <day>" (`unmatched_lines`), and so does the page where a payment of it is signed. Once the bill's
    file was made, a debit of that amount with no reference and no account counts too, and one still pending; the bill and the
    download then say "This may be this payment: ask your bank before you upload the file". It only tells: nothing is matched,
-   booked, cleared or refused from it. The one thing it stops is code paying the bill alone, within a company's own limit.
+   booked, cleared or refused from it. A bill the bank booked shows money in the same way: from the supplier's account, for
+   exactly its amount, on or after that day ("Money in we could not match"). The one thing it stops is code paying the bill alone, within a company's own limit.
 
 Refused, each with its reason in the company's language: no own account set; a payee without a BIC on file; a bill that
 asks to pay the company's own account; a bill agreed by negotiation (these terms cannot carry that agreement); a bill that
@@ -117,7 +118,7 @@ cannot say that the file was made.
 <statement file>` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a
 CAMT.053, an MT940 or a bank's CSV strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
 and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
-EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made, a statement restating an entry differently). The import only records and flags: no money moves, no file is resent, no payout or terms
+EndToEndId, a duplicate booking, a reversed return, a line dated before the file was made or still to come, money in that names the payment without being marked as a return, a statement restating an entry differently). The import only records and flags: no money moves, no file is resent, no payout or terms
 change, and the same statement twice changes nothing. [bank-statements.md](bank-statements.md), [camt053.md](camt053.md).
 
 ## Verification of Payee
