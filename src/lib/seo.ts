@@ -74,6 +74,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/connections": { title: "Connections: Airwallex, Alta, Visa, books, AI and chat · Purser", name: "Connections", sources: [`${R}connectionsPage.ts`, "cloud/src/connections.ts"] },
   "/pilot-scope": { title: "Pilot scope for AI accounts payable, in a sandbox · Purser", name: "Pilot scope", parent: "/business", sources: [`${R}pilotScope.ts`] },
   "/press": { title: "Press: Airwallex Agentic Banking Hackathon awards · Purser AI", name: "Press", sources: [`${R}press.ts`, "docs/evidence/airwallex-hackathon-2026.json"] },
+  "/bank-check": { title: "The bank's own check of a signed AI payment · Purser", name: "Bank check", sources: [`${R}bankCheck.ts`, "src/bankcheck/check.ts"] },
   "/trust": { title: "Trust: privacy and security answers for buyers · Purser", name: "Trust", sources: [`${R}trust.ts`] },
   // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
   "/answers": { title: "Answers: AI agents paying supplier invoices · Purser AI", name: "Answers", sources: [`${R}answers.ts`, "src/lib/answerPaths.ts"] },

@@ -75,6 +75,7 @@ import { disputeReportHtml } from "../seller/report.js";
 import { TT_CSP, ttDefaultJs } from "../ui/trustedTypes.js";
 import { pilotScopePage } from "../redesign/pilotScope.js";
 import { pressPage } from "../redesign/press.js";
+import { bankCheckPage } from "../redesign/bankCheck.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
@@ -406,6 +407,9 @@ export const CONNECTIONS_CSP = styleOnlyCsp(CONNECTIONS_PAGE);
 /** /press (15 Dec 2026): the award, its facts and quotes from the committed record, and the press contact (src/redesign/press.ts). */
 export const PRESS_PAGE = withSeo(pressPage(), "/press");
 export const PRESS_CSP = PRESS_PAGE.includes("<script>") ? styleAndScriptCsp(PRESS_PAGE) : styleOnlyCsp(PRESS_PAGE);
+/** /bank-check (24 Dec 2026): the bank's own check, by hand, in the browser; it can send nothing (connect-src 'none'). */
+export const BANK_CHECK_PAGE = withSeo(bankCheckPage(), "/bank-check");
+export const BANK_CHECK_CSP = cspFor(BANK_CHECK_PAGE).replace("connect-src 'self'", "connect-src 'none'");
 /** /trust (16 Dec 2026): the questions a buyer's privacy and security team asks, each routed to where it is held (src/redesign/trust.ts). */
 export const TRUST_PAGE = withSeo(trustPage(), "/trust");
 export const TRUST_CSP = TRUST_PAGE.includes("<script>") ? styleAndScriptCsp(TRUST_PAGE) : styleOnlyCsp(TRUST_PAGE);
@@ -662,6 +666,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/press", (_req, res) => {
     res.setHeader("Content-Security-Policy", PRESS_CSP);
     res.type("html").send(PRESS_PAGE);
+  });
+  app.get("/bank-check", (_req, res) => {
+    res.setHeader("Content-Security-Policy", BANK_CHECK_CSP);
+    res.type("html").send(BANK_CHECK_PAGE);
   });
   app.get("/trust", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRUST_CSP);

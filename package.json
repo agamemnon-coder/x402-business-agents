@@ -110,6 +110,8 @@
     "approval-page-record": "tsx src/cli/approvalPageRecord.ts",
     "airwallex-trail": "tsx src/cli/airwallexTrail.ts",
     "verify-receipt": "tsx src/cli/verifyReceipt.ts",
+    "bank-check": "tsx src/cli/bankCheck.ts",
+    "bank-check:sample": "tsx scripts/bank-check-sample.ts",
     "verify-evidence": "tsx src/cli/verifyEvidence.ts",
     "dispute-evidence": "tsx src/cli/disputeEvidence.ts",
     "verify-bundle": "tsx src/cli/verifyBundle.ts",

@@ -1,0 +1,26 @@
+{
+  "card": "purser.signature-card/v1",
+  "company": "Northwind Outdoor B.V.",
+  "account": "NL91ABNA0417164300",
+  "site": {
+    "rp_id": "purser.example",
+    "origin": "https://purser.example"
+  },
+  "keys": [
+    {
+      "credential_id": "3xB8wgWRVs5DHHh9xsm6vA",
+      "person": "Finance director",
+      "public_key": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "TacvqpGJOUbqo7VWDQ9tXPrU9KwXKKp8o4FC07TrdMM",
+        "y": "_JgZYWHaXFOoK3DyD0Rg1GbeXoSj2Ph_9acI39M9twQ"
+      }
+    }
+  ],
+  "rule": {
+    "up_to": "10000.00",
+    "signers": 1,
+    "signers_above": 2
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "proof": "purser.bank-proof/v1",
+  "terms": {
+    "schema": "kit11.approval-terms/v3",
+    "tenant": "5ed25a6585fb9c102bb3dec52e10033d",
+    "policy_version": "45a4e2355fe07b00a707d157cf35ec530ea1d59202c1539cdb9210ddd9b57de8",
+    "kind": "bank_file_payment",
+    "proposal_id": "P-0001",
+    "expires_at": "2026-12-02T10:20:00Z",
+    "invoice_no": "BTX-2026-12",
+    "vendor": "Bergtex Textil GmbH",
+    "amount": "1850.00",
+    "currency": "EUR",
+    "creditor": {
+      "name": "Bergtex Textil GmbH",
+      "iban_last4": "3000",
+      "iban_sha256": "faf7e1c0107370ff6f5d03205da7d8ae41ba8e22b31e94b986a65210075d9a1d",
+      "bic": "COBADEFFXXX",
+      "beneficiary_id": "ben-1"
+    },
+    "debtor": {
+      "name": "Northwind Outdoor B.V.",
+      "iban": "NL91ABNA0417164300",
+      "bic": "ABNANL2A"
+    },
+    "reference": "BTX-2026-12",
+    "requested_execution_date": "2026-12-10",
+    "transfer_request_id": "8c05f0f1-2cb1-5665-8699-36b6ccec0145",
+    "attempt": "1",
+    "rail": "bank_file",
+    "format": "pain.001.001.09",
+    "payee_check": {
+      "result": "match",
+      "checked_at": "2026-12-02T09:30:00Z",
+      "provider_ref": "vop-test-0001"
+    },
+    "evidence": [
+      {
+        "type": "invoice",
+        "ref": "BTX-2026-12",
+        "sha256": "d"
+      }
+    ],
+    "test_money": true
+  },
+  "terms_sha256": "dd1aa71a111ae28e43423d282c652abe682e9981be016c567b4efb64c495a65d",
+  "signatures": [
+    {
+      "credential_id": "3xB8wgWRVs5DHHh9xsm6vA",
+      "algorithm": "ES256",
+      "assertion": {
+        "authenticatorData": "CKVn_npm9ASy7yCn9ZPZA_FjUMdPCtHcv5DrgIu6XfUdAAAAAQ",
+        "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiVm5rcGQwb21FZUFHV3l0U0JBRjFSeTVmVWw2TzUxZ0dfdXlTcThpRVhGTSIsIm9yaWdpbiI6Imh0dHBzOi8vcHVyc2VyLmV4YW1wbGUiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+        "signature": "MEUCIQCAoMvfRZErF57M4BiPM8RpWuv0FB95amXoKTm_d2lBAAIgXPvGI4PZz8Nl7Jw4QymiLsdhLJ7hv65fyuZTWeulF6E"
+      }
+    }
+  ]
+}
