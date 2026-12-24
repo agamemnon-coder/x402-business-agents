@@ -183,6 +183,17 @@
       "source": "docs/compliance/regulatory-perimeter.md"
     },
     {
+      "id": "proof:redteam",
+      "kind": "proof",
+      "title": {
+        "en": "Run the red team again",
+        "nl": "Laat het red team opnieuw aanvallen"
+      },
+      "due": "2027-03-23",
+      "when": "Last on 2026-12-21; good for 92 days; npm run redteam -- --no-model --out docs/redteam/rerun-<today>.json",
+      "source": "docs/redteam/rerun-2026-12-21.json"
+    },
+    {
       "id": "proof:four-eyes",
       "kind": "proof",
       "title": {

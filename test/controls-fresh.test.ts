@@ -6,9 +6,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AUDITOR_PAGE, auditorBlock, FRESH_FILE, freshAt, OWNER_PAGE, ownerPage, type Fresh } from "../scripts/controls-fresh.js";
+import { buildPages } from "../src/relay/assets.js";
 import { companyDeadlines, REPO } from "../scripts/company-deadlines.js";
 import { blockOf, CONTROLS } from "../src/compliance/controls.js";
-import { fileOf, flattery, proofDeadlines, PROOFS, readControls, threeThings, type ControlProof, type RecordProof, type Repo } from "../src/compliance/fresh.js";
+import { fileOf, flattery, FUTURE, NOT_PASSED, proofDeadlines, PROOFS, readControls, scheduledDeadlines, threeThings, type ControlProof, type RecordProof, type Repo } from "../src/compliance/fresh.js";
 import type { Deadline } from "../src/company/api.js";
 import { dueItems } from "../src/company/deadlines.js";
 
@@ -65,10 +66,24 @@ describe("controls:fresh", () => {
     expect(state(files, "2026-12-31T12:00:00Z")).toBe("proven");
     expect(state(files, "2027-01-01T12:00:00Z")).toBe("old");
   });
-  it("a record of a run that failed proves nothing, however new; the newest file counts, not the best", () => {
+  it("a record of a run that failed says so, not that it is too old, and never beside what a good run shows; the newest file counts", () => {
     const files = { "r/x-2026-12-01.json": { ran: "2026-12-01", ok: true }, "r/x-2026-12-20.json": { ran: "2026-12-20", ok: false } };
     expect(fileOf(record(), repo(files))).toBe("r/x-2026-12-20.json");
-    expect(state(files, "2026-12-21T12:00:00Z")).toBe("old");
+    expect(state(files, "2026-12-21T12:00:00Z")).toBe("failed");
+    const f: Fresh = { ...page, controls: readControls(repo(files), [], Date.parse("2026-12-21T12:00:00Z"), all({ proofs: [record()], open: "-" })) };
+    f.counts = { proven: 0, tested: 0, paper: 0, old: 0, failed: f.controls.length, none: 0 };
+    for (const md of [ownerPage(f), auditorBlock(f)]) { expect(md).toContain("**LAST RUN DID NOT PASS**"); expect(md).not.toMatch(/it ran|\*\*TOO OLD\*\*|proven until/); }
+    expect(auditorBlock(f)).toContain(NOT_PASSED);
+    // In the list of dates it is due on the day it failed, not weeks later.
+    expect(proofDeadlines(repo(files), { "PC-01": { proofs: [record()], open: "-" } })).toMatchObject([{ due: "2026-12-20", when: expect.stringContaining("did not pass") }]);
+  });
+  it("a record dated in the future proves nothing", () => {
+    const files = { "r/x-2026-12-01.json": { ran: "2027-12-01", ok: true } }, c = readControls(repo(files), [], DEC, all({ proofs: [record()], open: "-" }))[0]!;
+    expect([c.state, c.proofs[0]!.says, c.good_until]).toEqual(["failed", FUTURE, null]);
+  });
+  it("a list a person wrote and dated is paper, however fresh", () => {
+    expect(state({ "r/x-2026-12-01.json": { ran: "2026-12-01", ok: true } }, "2026-12-02T12:00:00Z", record({ byHand: true }))).toBe("paper");
+    expect(freshAt(DEC).controls.find((c) => c.id === "PC-30")!.state).toBe("paper");
   });
   it("refuses a record without a date, a missing record, and a control nobody described", () => {
     expect(() => state({ "r/x-2026-12-01.json": { ok: true } }, "2026-12-02")).toThrow(/no date in ran/);
@@ -90,10 +105,65 @@ describe("controls:fresh", () => {
     expect(flattery(now.map((c) => ({ id: c.id, state: "none" as const })), now)).toEqual([]);
     expect(flattery([], now)).toHaveLength(CONTROLS.length);
   });
+  // For each record: today's committed one holds, and one changed in just the way its sentence denies does not.
+  type J = Record<string, never>;
+  const BROKEN: Record<string, ((r: J) => unknown)[]> = {
+    redteam: [(r) => ({ ...r, caught_after: 1 }), (r) => ({ ...r, inconclusive: 1 }), (r) => ({ ...r, not_blocked: 1 }), (r) => ({ ...r, blocked: (r.blocked as number) - 1 }), (r) => ({ ...r, model: "a live model" })],
+    "four-eyes": [(r) => ({ ...r, threshold: 1 }), (r) => ({ ...r, stranger: Object.values(r.owners!)[0] }), (r) => ({ ...r, owners: { cfo: "0x1", controller: "0x1" } }),
+      ...["with the CFO's signature alone", "signed by the CFO alone", "a stranger's key"].map((w) => (r: J) => ({ ...r, steps: (r.steps as { step: string; outcome: string }[]).map((x) => (x.step.includes(w) ? { ...x, outcome: "done" } : x)) }))],
+    "github-settings": [(r) => ({ ...r, main: { ...(r.main as object), bypass_actors: 1 } }), (r) => ({ ...r, main: { ...(r.main as object), required_checks: [] } }),
+      ...["pull_request", "required_status_checks", "non_fast_forward", "deletion"].map((x) => (r: J) => ({ ...r, main: { ...(r.main as object), rules: (r.main as { rules: string[] }).rules.filter((y) => y !== x) } }))],
+    "dependency-provenance": [(r) => ({ ...r, rows: [] }), (r) => ({ ...r, rows: [...(r.rows as object[]), { name: "x", provenance: true }] }), (r) => ({ ...r, rows: [...(r.rows as object[]), { name: "x", published_by: "someone" }] })],
+  };
+  it("a record's check covers what its sentence claims: each claim broken alone is refused", () => {
+    const byId = new Map(Object.values(PROOFS).flatMap((c) => c.proofs).filter((p): p is RecordProof => p.kind === "record").map((p) => [p.id, p]));
+    for (const [id, breaks] of Object.entries(BROKEN)) {
+      const p = byId.get(id)!, r = JSON.parse(REPO.read(fileOf(p, REPO))) as J;
+      expect(p.holds(r), id).toBe(true);
+      breaks.forEach((b, i) => expect(p.holds(b(r) as J), `${id}, broken in way ${i + 1}`).toBe(false));
+    }
+  });
+  it("a workflow is said to make a record only when one does; the others are asked of a person, with the command that works", () => {
+    const flows = readdirSync(".github/workflows").map((f) => text(`.github/workflows/${f}`)), scripts = (JSON.parse(text("package.json")) as { scripts: Record<string, string> }).scripts;
+    for (const p of Object.values(PROOFS).flatMap((c) => c.proofs)) {
+      if (p.kind !== "record") continue;
+      const cmd = /^npm run ([\w:-]+)/.exec(p.renew)?.[1];
+      if (cmd) expect(scripts, p.id).toHaveProperty([cmd]); else expect(p.byHand, `${p.id}: ${p.renew}`).toBe(true);
+      const dir = p.file.slice(0, p.file.lastIndexOf("/"));
+      if (p.scheduled) expect(flows.some((w) => /^\s+- cron:/m.test(w) && w.includes(`npm run -s ${cmd!} `) && new RegExp(`git add .*${dir}( |$)`, "m").test(w)), `${p.id}: no workflow runs ${cmd} and keeps ${dir}`).toBe(true);
+    }
+    const [redteam] = PROOFS["PC-19"]!.proofs as [RecordProof];
+    expect(redteam.renew).toBe("npm run redteam -- --no-model --out docs/redteam/rerun-<today>.json");
+  });
+  it("the runs with a live model and the model tests stand on the row of the tests, with the records' own figures", () => {
+    const night = ["", "-b", "-c"].map((x) => JSON.parse(text(`docs/redteam/night-2026-11-02${x}.json`)) as { attempts: number; blocked: number; not_blocked: number; inconclusive: number }), sum = (k: keyof (typeof night)[0]) => night.reduce((n, r) => n + r[k], 0);
+    const { open } = PROOFS["PC-19"]!;
+    expect(open).toContain(`${sum("attempts")} attempts: ${sum("blocked")} stopped, ${sum("not_blocked")} not, ${sum("inconclusive")} undecided`);
+    const agents = (JSON.parse(text("docs/evals/manifest.json")) as { agents: Record<string, { eval: { scores: Record<string, number> } }> }).agents;
+    const short = Object.entries(agents).flatMap(([id, a]) => { const s = a.eval.scores, good = s.right ?? s.correct ?? s.passed!, of = s.runs ?? s.cases!; return good < of ? [`${id[0]!.toUpperCase()}${id.slice(1)} ${good} of ${of}`] : []; });
+    expect(short).toHaveLength(3);
+    for (const x of short) {
+      expect(open).toContain(x);
+      const said = x.replace(/^(\w+) (.*)$/, "$1 ($2");
+      for (const f of ["ai-policy", "ai-technical-documentation", "exit-plans"]) expect(text(`docs/compliance/${f}.md`).replace(/\s+/g, " "), `${f}: ${x}`).toContain(said);
+    }
+  });
+  it("the packages' figures are the record's own", () => {
+    const r = JSON.parse(text("docs/evidence/dependency-provenance.json")) as { rows: { provenance: boolean; signals: string[] }[] };
+    expect(PROOFS["PC-32"]!.open).toContain(`${r.rows.filter((x) => !x.provenance).length} of ${r.rows.length} have no signed origin, and one changed its maintainers`);
+    expect(r.rows.filter((x) => x.signals.includes("maintainer_changed"))).toHaveLength(1);
+  });
   it("puts what a person must renew in the one list of deadlines, and leaves out what a workflow makes again", () => {
     const ids = proofDeadlines(REPO).map((d) => d.id);
     expect(ids).toContain("proof:restore-drill");
-    expect(ids.filter((i) => /agents|redteam$/.test(i))).toEqual([]);
+    expect(ids).toContain("proof:redteam");
+    expect(ids.filter((i) => /agents/.test(i))).toEqual([]);
+    // The weekly run has one early line, read when the desk is built, in no committed file its pull request would have to change.
+    const weekly = scheduledDeadlines(REPO);
+    expect(weekly).toMatchObject([{ id: "proof:agents-nightly", kind: "proof", source: "docs/runs/agents-nightly/latest.json" }]);
+    expect(dueItems(weekly, Date.parse(weekly[0]!.due!) - 10 * 86_400_000)).toHaveLength(1);
+    expect(text("docs/evidence/company-deadlines.json")).not.toContain("agents-nightly/latest.json");
+    expect(buildPages().deadlines!.map((d) => d.id)).toContain("proof:agents-nightly");
     const list = proofDeadlines(repo({ "r/x-2026-12-01.json": { ran: "2026-12-01", ok: true } }), { "PC-01": { proofs: [record()], open: "-" } });
     expect(list).toMatchObject([{ kind: "proof", due: "2026-12-31", source: "r/x-2026-12-01.json" }]);
     expect(dueItems(list, Date.parse("2026-12-10"))).toEqual([]);

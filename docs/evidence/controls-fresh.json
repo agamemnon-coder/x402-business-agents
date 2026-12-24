@@ -3,10 +3,11 @@
   "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
   "as_of": "2026-12-24",
   "counts": {
-    "proven": 18,
+    "proven": 17,
     "tested": 16,
-    "paper": 2,
+    "paper": 3,
     "old": 0,
+    "failed": 0,
     "none": 2
   },
   "controls": [
@@ -62,7 +63,7 @@
         }
       ],
       "good_until": "2027-01-18",
-      "open": "The limit in that run is the test company's default; no CFO signed it."
+      "open": "Not in this record: a policy version stored whole and hashed, and its number on each decision (tests only). The limit in that run is the test company's default; no CFO signed it."
     },
     {
       "id": "PC-04",
@@ -94,7 +95,7 @@
           "limit_days": 183,
           "good_until": "2027-05-01",
           "ok": true,
-          "says": "an account on the Alta testnet that needs two keys"
+          "says": "an account on the Alta testnet that needs two keys: one alone, or one with a stranger's, moved nothing"
         },
         {
           "kind": "test",
@@ -206,7 +207,7 @@
         }
       ],
       "good_until": "2027-01-18",
-      "open": "No outside auditor has read an audit pack."
+      "open": "Not in these records: the signed audit pack, and the database refusing an edit (tests only). No outside auditor has read a pack."
     },
     {
       "id": "PC-11",
@@ -314,7 +315,7 @@
         }
       ],
       "good_until": "2027-01-18",
-      "open": "Nobody reads the log every month on record."
+      "open": "The record counts the calls. Not in it: the row each reading leaves, with the hash of its input, and the row of a rejected reading (tests only). Nobody reads the log every month on record."
     },
     {
       "id": "PC-17",
@@ -364,7 +365,7 @@
           "limit_days": 92,
           "good_until": "2027-03-23",
           "ok": true,
-          "says": "every red-team attack blocked, each with a fixed input and no live model"
+          "says": "every red-team attack stopped before anything moved, each with a fixed input and no live model"
         },
         {
           "kind": "record",
@@ -386,7 +387,7 @@
         }
       ],
       "good_until": "2027-02-20",
-      "open": "These are the runs with fixed input; runs with a live model are not counted here. No outside tester has done a penetration test."
+      "open": "These runs have a fixed input. With a live model as the attacker, on 2 November, 119 attempts: 111 stopped, 5 not, 3 undecided; the 5 were repaired that month and are replayed on every change. How later live runs are reported: docs/redteam/learning-loop.md. The model tests do not all pass: Coder 24 of 35, Books 16 of 17, Schedule 15 of 16. No outside tester has done a penetration test."
     },
     {
       "id": "PC-20",
@@ -606,7 +607,7 @@
     {
       "id": "PC-30",
       "name": "ICT third-party register and exit plans",
-      "state": "proven",
+      "state": "paper",
       "proofs": [
         {
           "kind": "record",
@@ -615,11 +616,12 @@
           "limit_days": 183,
           "good_until": "2027-06-23",
           "ok": true,
-          "says": "the register of outside services, held to the hosts the code calls by a test"
+          "says": "the register of outside services, held to the hosts the code calls by a test",
+          "by_hand": true
         }
       ],
       "good_until": "2027-06-23",
-      "open": "No supplier's own audit report has been read on record."
+      "open": "A list the maintainer wrote and dated. No supplier's own audit report has been read on record, and no exit has been tried."
     },
     {
       "id": "PC-31",
@@ -669,11 +671,11 @@
           "limit_days": 92,
           "good_until": "2027-03-14",
           "ok": true,
-          "says": "who published each package Purser uses, read from the npm registry"
+          "says": "who published each package Purser uses, and whether with a signed origin, read from the npm registry"
         }
       ],
       "good_until": "2027-03-14",
-      "open": "Not every package is published with a signed origin."
+      "open": "This record covers the packages: 23 of 48 have no signed origin, and one changed its maintainers. One release with its list of components was signed and read back on 19 November (release-v1.2.0.json). The scanners' results are not kept as a record."
     },
     {
       "id": "PC-33",

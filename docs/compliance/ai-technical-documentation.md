@@ -74,9 +74,9 @@ parsers take over (`claude.fallback`).
 - **Documents are untrusted input.** An instruction found in an invoice or an e-mail is flagged and changes nothing;
   changed bank details are held for a check outside the system (PC-13; [fraud-and-injection.md](../fraud-and-injection.md)).
 - **What it optimises:** each agent's task within its mandate; the trade-off made is the model per agent, chosen as the
-  cheapest that passed every eval case, because the cheaper models fail some. One exception: no model passed every case
-  as the Coder (its own passes 24 of 35, [system card](../system-card.md#coder)); what it proposes is a booking,
-  never a payment, and a bookkeeper should check it ([instructions-for-use.md](instructions-for-use.md#6-accuracy-and-robustness-as-measured)).
+  cheapest that passed every eval case, because the cheaper models fail some. Three agents run on a model
+  that did not pass every case: the Coder (24 of 35), Books (16 of 17) and Schedule (15 of 16;
+  [system card](../system-card.md)). What the Coder proposes is a booking, never a payment, and a bookkeeper should check it ([instructions-for-use.md](instructions-for-use.md#6-accuracy-and-robustness-as-measured)).
 - **No decision about a person** is made by a model: the agents decide about payments to businesses, never about
   anyone's credit, employment or access to a service ([ai-act-classification.md](ai-act-classification.md#why-not-high-risk-annex-iii)).
 

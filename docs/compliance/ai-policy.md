@@ -121,7 +121,8 @@ machines (EU AI Act Art. 50; [ai-act-classification.md](ai-act-classification.md
 3. Every model reading is logged with the model, request id, input hash and token use (PC-16); a spend cap stops it.
 4. A model, an effort, a turn limit or a system prompt or tool of an agent is changed only through a pull request with
    its eval run on the cases of [docs/agent-evals.md](../agent-evals.md), the default model chosen as the cheapest that
-   passed every case (the Coder is the exception: no model passed them all, [system card](../system-card.md#coder)). How this is held: the eval scripts write [docs/evals/manifest.json](../evals/manifest.json) (per
+   passed every case. Three agents run on a model that did not: the Coder (24 of 35), Books (16 of 17) and Schedule
+   (15 of 16; [system card](../system-card.md)). How this is held: the eval scripts write [docs/evals/manifest.json](../evals/manifest.json) (per
    agent: the model, effort, turns, tokens, SHA-256 of the system prompt and tool schemas, and the eval's date, commit
    and scores), and `test/model-change-gate.test.ts`, run on every pull request, works the same hashes out from the code
    and fails when any differs. A hand edit of the manifest would get past the test; review of the pull request is what

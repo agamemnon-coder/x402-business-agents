@@ -85,6 +85,7 @@ flowchart LR
   No money rule depends on a model.
 - **Move.** Another model provider behind `src/claude/`, chosen as every model is: the eval cases of
   [agent-evals.md](../agent-evals.md) run on it first, and the default is the cheapest that passed every case.
+  Three agents run on a model that did not: the Coder (24 of 35), Books (16 of 17) and Schedule (15 of 16).
 
 ## Visa through Airwallex Airi
 
