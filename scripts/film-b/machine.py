@@ -203,8 +203,8 @@ def s_split(t=1.75):
         s = 1 if side else -1; far_ = lambda t, s=s: 1 - math.exp(-max(0, t - .80) * 2.6); moving(t, (o, lambda t, s=s, f=far_: (s * (.012 * (t > .78) + .060 * f(t)), -s * .030 * f(t), -.02 * f(t) * (s > 0), math.radians(-.8 * s) * f(t), math.radians(2.6 * s) * f(t), math.radians(-1.3 * s) * f(t))))
     box((5, 4, .1), (0, 0, -.62), obsidian(), 0); drum = rod(.215, .19, (0, 0, 0), metal((.10, .11, .125), (1, 60, 60), (.25, .4), .06, 6, "drum"), .004); drum.data.transform(__import__("mathutils").Matrix.Rotation(math.pi / 2, 4, "Y")); white = glow((.86, .92, .97), .82, "digit")
     for i, ch in enumerate("01"):
-        g = word(ch, .3, (0, 0, 0), (0, 0, 0), .012); g.hide_render = False; g.data.materials.append(white); f = .182 / g.dimensions.y; g.scale = (f, f, 1); g.parent = drum; a = math.radians(58 * i); g.location = (0, math.sin(a) * .2085, math.cos(a) * .2085); g.rotation_euler = (-a, 0, 0)
-    part = lambda t: 1 - math.exp(-max(0, t - .80) * 2.6); moving(t, (drum, lambda t: (wx - .012 * (t > .78) - .060 * part(t), wy + .030 * part(t), -.226, math.radians(58) * float(rise((t - .35) / .30)), 0, 0)))
+        g = word(ch, .3, (0, 0, 0), (0, 0, 0), .012); g.hide_render = False; g.data.materials.append(white); f = .182 / g.dimensions.y; g.scale = (f, f, 1); g.parent = drum; a = math.radians(88 * i); g.location = (0, math.sin(a) * .2085, math.cos(a) * .2085); g.rotation_euler = (-a, 0, 0)
+    part = lambda t: 1 - math.exp(-max(0, t - .80) * 2.6); moving(t, (drum, lambda t: (wx - .012 * (t > .78) - .060 * part(t), wy + .030 * part(t), -.226, math.radians(88) * float(rise((t - .35) / .30)), 0, 0)))
     soft((2.4, 2.4, 3.8), (.6, .2, 0), (3.4, 2.8), 1.5, COOL, 1.6); soft((-3.4, 2.0, 3.2), (-.6, 0, 0), (1.6, 4), 1.3, COOL, 1.6); lamp((3.4, -1.0, .8), (.6, 0, 0), (.2, 3), 34, COOL); lamp((-.6, 3.0, .8), (0, 0, 0), (3, .2), 26, COOL); lamp((.8, -1.0, 2.6), (.65, 0, -.1), (.12, .9), 10, COOL)
     camera((.16 + .04 * t, -1.02 + .03 * t, 2.62 - .10 * t), (.15 + .03 * t, -.03, 0), 40, 5.0, (.4, 0, 0), math.radians(-1.2 + .5 * t))
 def s_wait(t=2.6):
