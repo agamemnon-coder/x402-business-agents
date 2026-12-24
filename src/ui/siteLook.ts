@@ -63,7 +63,7 @@ ${selector}:checked::after { content: ""; width: 6px; height: 11px; margin-top: 
 /** The components, at the base of every public page's style (src/redesign/ui.ts CSS). */
 export const SITE_BASE_CSS = String.raw`
 body { margin: 0; background: var(--bg); color: var(--text); font: 450 18px/1.5 var(--font); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; overflow-x: clip; }
-h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1, h2, h3 { margin: 0; text-wrap: balance; overflow-wrap: break-word; }
 h1, h2, .h-hero, .h-sec { font-stretch: 112%; font-weight: 720; letter-spacing: -.045em; line-height: .98; }
 h1, .h-hero { font-size: 50px; }
 h2, .h-sec { font-size: 36px; }

@@ -104,11 +104,11 @@ export function worksWithHtml(href: string): string {
   return `<p class="ww"><span>Works with</span> <span class="ww-all">${esc(WORKS_WITH.map((b) => b.name).join(", "))}.</span> <a class="ww-a" href="${esc(href)}"><span class="ww-all">Every connection</span><span class="ww-v" aria-hidden="true">${WORKS_WITH.map(one).join("")}</span></a></p>`;
 }
 export const WORKS_WITH_CSS = `
-.ww { display: flex; align-items: center; gap: 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
+.ww { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 22px 0 0; font-size: 17px; color: var(--muted); }
 .ww-a { display: inline-block; color: var(--text); text-decoration: none; border-radius: 6px; } .ww-a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 .ww-all { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ww-v { display: grid; justify-items: start; min-height: 44px; }
-.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; white-space: nowrap; opacity: 0; }
+.ww-i { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 8px; height: 44px; font-weight: 500; opacity: 0; }
 .ww-i:first-child { opacity: 1; } .ww-i img { width: 18px; height: 18px; object-fit: contain; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ww-i img.mono { filter: invert(1); } }
 :root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
