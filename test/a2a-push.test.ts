@@ -73,6 +73,10 @@ describe("an address is not taken", { timeout: 60_000 }, () => {
     }
     expect(calls).toEqual([]);
   });
+  it("when it does not read one way only: a direction or control character, a space, a backslash, a name before the host", async () => {
+    for (const url of [`${URL_OK}/\u202e`, `${URL_OK}/\u0000`, `${URL_OK} `, "https://agent.stockline.test\\@127.0.0.1/", "https://@agent.stockline.test/", "https:agent.stockline.test", "https://\uff41gent.stockline.test/"]) expect((await set(stock, task, { url })).error?.code, JSON.stringify(url)).toBe(-32602);
+    expect(calls).toEqual([]);
+  });
   it("when its name resolves to a private address, also to one among public ones, or to none", async () => {
     for (const ips of [["10.0.0.7"], ["93.184.215.14", "192.168.1.1"], ["169.254.169.254"], ["::1"], ["fd00::1"], ["::ffff:10.0.0.1"], ["93.184.215.14", "64:ff9b::a00:1"], [], undefined]) {
       if (ips) dns["agent.stockline.test"] = ips; else delete dns["agent.stockline.test"];

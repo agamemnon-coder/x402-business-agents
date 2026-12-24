@@ -135,10 +135,12 @@ const TASK = z.string().regex(/^tsk_[0-9a-f]{32}$/);
 const ID = z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/);
 /** Characters a header may carry as they are: no space, no line break. */
 const visible = (min: number, max: number) => z.string().min(min).max(max).regex(/^[\x21-\x7e]+$/);
+const NOT_TAKEN_URL = "the address was not taken: it must be https on port 443 at a public host name, resolve only to public addresses, not redirect, and answer the challenge with an HMAC under your token";
 const SetIn = z.object({
   taskId: TASK,
   pushNotificationConfig: z.object({
-    url: z.string().min(1).max(500), token: visible(32, 200), id: ID.optional(),
+    // As typed it reads one way only: plain visible characters, no backslash, nothing before the host.
+    url: z.string().max(500).regex(/^https:\/\/[a-z0-9][a-z0-9.:-]*(?:[/?#][\x21-\x5b\x5d-\x7e]*)?$/i, NOT_TAKEN_URL), token: visible(32, 200), id: ID.optional(),
     authentication: z.object({ schemes: z.array(z.string().regex(/^bearer$/i)).length(1), credentials: visible(1, 1_000) }).strict().optional(),
   }).strict(),
 }).strict();
@@ -146,7 +148,6 @@ const RefIn = z.object({ id: TASK, pushNotificationConfigId: ID.optional() }).st
 
 const badParams = (m: string) => new A2aFault(V1_ERRORS.invalidParams, "invalid_params", m);
 const noTask = () => new A2aFault(V1_ERRORS.taskNotFound, "task_not_found", "no such task for this key");
-const NOT_TAKEN_URL = "the address was not taken: it must be https on port 443 at a public host name, resolve only to public addresses, not redirect, and answer the challenge with an HMAC under your token";
 
 async function ownRow(c: PushCtx, who: Supplier, id: string): Promise<TaskRow> {
   const row = await c.db!.one<TaskRow>("a2a_tasks", { id, counterparty: who.binding });
