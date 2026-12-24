@@ -100,6 +100,12 @@ describe("the meaning is always also in a word", () => {
   it("does not say not yet of what a refusal ended", () => {
     for (const p of [PAY.stopped, PAY.refused]) expect(T.steps(p, WORDS).children[3]!.textContent).toBe("PaidNot done");
   });
+  it("shows not yet once, at the first step to come; the later ones keep the word for a screen reader", () => {
+    const quiet = (e: FakeElement) => e.descendants().filter((x) => x.tagName === "span" && (cls(x) === "pt-sr" || x.className === "pt-sr")).map((x) => x.textContent);
+    for (const form of [T.steps(PAY.wait, WORDS), T.rows(PAY.wait, WORDS)]) expect(quiet(form)).toEqual(["Not yet", "Not yet"]);
+    expect(quiet(T.steps(PAY.stopped, WORDS))).toEqual(["Not done", "Not done", "Not done"]);
+    expect(quiet(T.steps(PAY.gap, WORDS)), "unknown is always in sight").toEqual([]);
+  });
   it("starts a row's line at its first step: no dots before the invoice", () => {
     for (const n of Object.keys(PAY) as Name[]) for (const [a] of dots(mini(n))) expect(a, n).toBeGreaterThan(372 / 12);
   });

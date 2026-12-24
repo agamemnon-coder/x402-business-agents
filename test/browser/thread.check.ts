@@ -43,7 +43,7 @@ await Promise.all(([[1160, "light", "en"], [1160, "dark", "nl"], [720, "light", 
   await p.goto(`http://127.0.0.1:${port}/?l=${l}`); await p.waitForTimeout(500);
   ok(errors.length === 0, `${at}: no error and nothing the policy refused ${errors.slice(0, 2).join(" | ")}`);
   ok((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `${at}: no wider than the screen`);
-  const cut = await p.evaluate(() => [...document.querySelectorAll(".pt b, .pt span span, .pt-step span")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
+  const cut = await p.evaluate(() => [...document.querySelectorAll(".pt b, .pt span span, .pt-step span")].filter((e) => !e.classList.contains("pt-sr") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
   const wide = await p.evaluate(() => [...document.querySelectorAll(".pt-step")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
   ok(cut.length + wide.length === 0, `${at}: every word fits its column ${[...cut, ...wide].slice(0, 4).join(" | ")}`);
   ok((await p.evaluate(() => document.getAnimations().length)) === 0, `${at}: nothing moves for who asked for less motion`);

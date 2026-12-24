@@ -170,7 +170,8 @@ const PurserThread = (() => {
   };
 
   // ---- The names of the steps ----------------------------------------------------------------------------------------------
-  const under = (p, i, w, o) => { const s = at(p, i), t = (o.subs || [])[i] || (s === "unknown" ? w.unknown : s === "next" ? (p.steps.includes("refused") ? w.not_done : w.not_yet) : ""); return [html("b", "", [name(p, i, w)]), html("span", "", [t])]; };
+  // "Not yet" is in sight once, at the first step to come. The later ones have their dots, and the same words for a screen reader.
+  const under = (p, i, w, o) => { const s = at(p, i), t = (o.subs || [])[i] || (s === "unknown" ? w.unknown : s === "next" ? (p.steps.includes("refused") ? w.not_done : w.not_yet) : ""); return [html("b", "", [name(p, i, w)]), html("span", s === "next" && i > p.steps.indexOf("next") && !(o.subs || [])[i] ? "pt-sr" : "", [t])]; };
   const part = (e, p, i) => { e.dataset.step = KEYS[i]; e.dataset.state = at(p, i); return e; };
   const steps = (p, w, o) => {
     o = o || {}; const box = html("div", "pt-steps", KEYS.map((k, i) => { const e = part(html(o.tabs ? "button" : o.href ? "a" : "div", "pt-step is-" + at(p, i), under(p, i, w, o)), p, i); if (o.tabs) { e.type = "button"; e.id = o.tabs + "-" + k; e.setAttribute("role", "tab"); e.setAttribute("aria-selected", String(i === o.on)); if (o.panel) e.setAttribute("aria-controls", o.panel); e.tabIndex = i === o.on ? 0 : -1; } else if (o.href) e.href = o.href(k); return e; }));
@@ -196,6 +197,7 @@ const NIGHT = '[data-theme="dark"] .pt', own = familyTokens(".pt", NIGHT);
 export const THREAD_CSS = own + `@media screen and (prefers-color-scheme: dark) { ${own.slice(own.indexOf(NIGHT)).trim().replace(NIGHT, ":root:not([data-theme]) .pt")} }
 @media (forced-colors: active) { :root .pt.pt { --ink: CanvasText; --ink-a: CanvasText; --ink-b: CanvasText; --ink-c: CanvasText; --teal: CanvasText; --teal-t: CanvasText; --red: CanvasText; --edge: CanvasText; --next: CanvasText; --soft: CanvasText; --sheet: Canvas; } }
 .pt { position: relative; color: var(--ink); }
+.pt .pt-sr.pt-sr { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pt-svg, .pt-gl, .pt-tiny { display: block; overflow: visible; max-width: none; flex: none; } .pt-svg path, .pt-gl path, .pt-tiny path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .pt-y { stroke: var(--ink); stroke-width: 1.5; } .pt-1, .pt-2, .pt-3 { stroke: var(--ink-a); stroke-width: 1.7; } .pt-2 { stroke: var(--ink-b); } .pt-3 { stroke: var(--ink-c); }
 .pt-o { stroke: var(--ink); stroke-width: 2; } :is(.pt-svg, .pt-gl) .pt-b { fill: var(--sheet); } :is(.pt-svg, .pt-gl) .pt-s { fill: var(--ink); } .pt-l { stroke: var(--ink); } .pt-c { stroke: var(--sheet); } .pt-l, .pt-c { stroke-width: 1.8; vector-effect: non-scaling-stroke; } .pt-gl .pt-o { vector-effect: non-scaling-stroke; }
