@@ -7,7 +7,7 @@
  * one name, PurserThread, and touches nothing until it is called. It makes elements and text nodes only, so it runs under
  * the portal's CSP and Trusted Types, and a supplier's name in it is never markup.
  *
- *   p = { steps: [six of "done|wait|held|refused|bank|next|unknown"], by: "you" | "alone" | "other" | null, sha, signatures, checks }
+ *   p = { steps: [six of "done|wait|held|refused|bank|back|failed|next|unknown"], by: "you" | "alone" | "other" | null, sha, signatures, checks }
  *
  * WHAT IT MAY NOT DO: claim a step the record does not hold. The caller says of each step what its record says of that
  * step, never what a later one lets it guess; a step that has not happened is dots, one that is not known is dots and the
@@ -85,6 +85,8 @@ const PurserThread = (() => {
 
   // ---- What the record says ----------------------------------------------------------------------------------------
   /** A step's state. A third step that is done, and nobody said by whom, is not known. */
+  /** Money that did not stay with the supplier: it came back, or it never went through. Open at its end, never cut: a cut is a no. */
+  const OFF = ["back", "failed"], hook = (x, y, k) => "M" + x.toFixed(1) + " " + y + "h" + 14 * k + "c" + 15 * k + " 0 " + 15 * k + " " + 20 * k + " 0 " + 20 * k + "h" + -26 * k, ends = (s) => OFF.includes(s) || s === "bank";
   const at = (p, i) => (i === 2 && p.steps[2] === "done" && !p.by ? "unknown" : p.steps[i] || "unknown");
   const seal = (p) => ({ done: p.by === "alone" || p.by === "other" ? "alone" : "signed", refused: "broken", unknown: "unknown" })[at(p, 2)] || (p.part ? "half" : "empty");
   const name = (p, i, w) => { const s = at(p, i); return s === "wait" ? (p.part ? w.half : p.yours === false ? w.to_sign : w.you) : w[s] && s !== "unknown" ? w[s] : i !== 2 ? w.steps[i] : s !== "done" ? w.head : p.by === "alone" ? w.alone : p.by === "other" ? w.head : w.steps[2]; };
@@ -128,7 +130,7 @@ const PurserThread = (() => {
       if (!run) open(i ? mid[i] - gw / 2 - 12 : 0, i > 2 && signed && !alone ? SEAL : INK, i > 2); let end;
       if (i === 1) { const a = (p.checks || ["reader", "checker", "coder"]).filter((n) => st === "done" || n !== "coder"), n = a.length + (st === "done" ? 0 : 1), x = (k) => mid[1] + (k - (n - 1) / 2) * u * .84; a.forEach((c, k) => { end = put(c, x(k)); }); if (st === "held") end = put("knot", x(n - 1)); if (st === "refused") { const f = x(n - 1) - 12; close(f); over.push(path(fray(f, y, 24, 1), "pt-cut")); solid.push([f, f + 26]); } }
       else end = put(["invoice", 0, 0, "payer", "books", "proof"][i], mid[i]);
-      if (st === "bank") over.push(svg("circle", { cx: end + 12, cy: y, r: 5, class: "pt-live" })); if (i === 5) end = W - 12; if (run && !(st === "done" && drawn(i + 1))) close(end + 12);
+      if (st === "bank") over.push(svg("circle", { cx: end + 12, cy: y, r: 5, class: "pt-live" })); if (st === "back") { over.push(path(hook(end + 12, y, 1), "pt-y pt-back")); solid.push([end, end + 40]); } if (st === "failed") { over.push(svg("circle", { cx: end + 17, cy: y, r: 5, class: "pt-wait pt-off" })); solid.push([end, end + 24]); } if (i === 5) end = W - 12; if (run && !(st === "done" && drawn(i + 1))) close(end + 12);
     }
     const free = gaps(solid, W); if (free.length) S.prepend(path(free.map(([a, b]) => "M" + (a + 10).toFixed(1) + " " + y + "H" + b.toFixed(1)).join(""), "pt-next"));
     S.append(...over); if (at(p, 2) === "wait") S.append(layer([["you", mid[2] - R * .34, y + 5, R / 36]], ["s", "c"])); hang(el, S, p, mid[2], y, R * 2);
@@ -145,7 +147,7 @@ const PurserThread = (() => {
       if (!run) open(i ? y - 46 : 0, i > 2 && signed && !alone ? SEAL : INK, i > 2); run.pen.raw(x, y - 44 * s); run.pen.f = 0; run.pen.raw(x, y); run.pen.f = 1;
       const g = glyph(NAMES[i], 44 * s, true); g.setAttribute("x", x - 28 * s); g.setAttribute("y", y - 42.5 * s); top.append(g);
       if (st === "held") { close(y + 4); S.append(path("M" + x + " " + (y + 3) + "c0 20 26 26 26 12c0 -12 -26 -9 -26 14", "pt-y")); solid.push([y, y + 30]); } else if (st === "refused") { close(y + 6); top.append(svg("g", { transform: "translate(" + x + " " + (y + 5) + ") rotate(90)" }, [path(fray(0, 0, 22, .9), "pt-cut")])); solid.push([y, y + 26]); }
-      else if (st === "bank") { close(y + 14); top.append(svg("circle", { cx: x, cy: y + 14, r: 5, class: "pt-live" })); } else if (!drawn(i + 1)) close(i === 5 ? y + 2 : y + 14);
+      else if (st === "bank") { close(y + 14); top.append(svg("circle", { cx: x, cy: y + 14, r: 5, class: "pt-live" })); } else if (st === "back") { close(y + 8); top.append(svg("g", { transform: "translate(" + x + " " + (y + 8) + ") rotate(90)" }, [path(hook(0, 0, .8), "pt-y pt-back")])); solid.push([y, y + 32]); } else if (st === "failed") { close(y + 10); top.append(svg("circle", { cx: x, cy: y + 15, r: 5, class: "pt-wait pt-off" })); solid.push([y, y + 22]); } else if (!drawn(i + 1)) close(i === 5 ? y + 2 : y + 14);
     }
     const free = gaps(solid, base[5]); if (free.length) S.prepend(path(free.map(([a, b]) => "M" + x + " " + (a + 8) + "V" + (b - 4)).join(""), "pt-next")); S.append(top); hang(el, S, p, x, c2, R * 2);
   };
@@ -154,10 +156,11 @@ const PurserThread = (() => {
   const mini = (el, p, label, wide) => {
     const W = wide || el.clientWidth, y = 16; if (!W) return; const X = KEYS.map((_, i) => (W < 330 ? 5 + i * (W - 10) / 5 : W / 6 * (i + .5))), S = svg("svg", { width: W, height: 32, viewBox: "0 0 " + W + " 32", class: "pt-svg pt-mini", role: "img", "aria-label": label }), st = KEYS.map((_, i) => at(p, i)), drawn = (i) => i < 6 && st[i] !== "next" && st[i] !== "unknown", r = seal(p) === "alone" ? 7.5 : 12.5, solid = [[0, X[0]], [X[2] - 13, X[2] + 13]], over = []; let d = "";
     for (let i = 0; i < 6; i++) {
-      const x = X[i]; if (!drawn(i)) continue; const f = i === 2 ? x + r : x, on = drawn(i + 1) && (i !== 2 || st[2] === "done") && st[i] !== "held" && st[i] !== "refused" && st[i] !== "bank";
+      const x = X[i]; if (!drawn(i)) continue; const f = i === 2 ? x + r : x, on = drawn(i + 1) && (i !== 2 || st[2] === "done") && st[i] !== "held" && st[i] !== "refused" && !ends(st[i]);
       if (on) { const b = X[i + 1] - (i === 1 ? r : 0); d += "M" + f.toFixed(1) + " " + y + "H" + b.toFixed(1); solid.push([f, b]); }
       if (st[i] === "held") { d += "M" + x + " " + y + "c14 0 18 -13 7 -13s-9 13 12 13"; solid.push([x, x + 20]); } if (st[i] === "refused") { over.push(path(fray(+f.toFixed(1), y, 16, .65), "pt-cut")); solid.push([f, f + 16]); }
-      if (i !== 2) { over.push(svg("circle", { cx: x.toFixed(1), cy: y, r: st[i] === "bank" ? 5 : 3.4, class: st[i] === "bank" ? "pt-live" : "pt-dot" })); solid.push([x - 4, x + 4]); }
+      if (st[i] === "back") { d += hook(x, y, .55); solid.push([x, x + 16]); }
+      if (i !== 2) { over.push(svg("circle", { cx: x.toFixed(1), cy: y, r: st[i] === "bank" ? 5 : st[i] === "failed" ? 4.2 : 3.4, class: st[i] === "bank" ? "pt-live" : st[i] === "failed" ? "pt-wait pt-off" : "pt-dot" })); solid.push([x - 4, x + 4]); }
     }
     const free = gaps(solid, X[5]); if (free.length) S.append(path(free.map(([a, b]) => "M" + (a + 7).toFixed(1) + " " + y + "H" + b.toFixed(1)).join(""), "pt-next")); if (d) S.append(path(d, "pt-y")); S.append(...over);
     const t = tiny(p.sha, seal(p), 26); t.setAttribute("x", (X[2] - 13).toFixed(1)); t.setAttribute("y", y - 13); S.append(t); el.replaceChildren(S);
@@ -171,7 +174,7 @@ const PurserThread = (() => {
 
   // ---- The names of the steps ----------------------------------------------------------------------------------------------
   // "Not yet" is in sight once, at the first step to come. The later ones have their dots, and the same words for a screen reader.
-  const under = (p, i, w, o) => { const s = at(p, i), t = (o.subs || [])[i] || (s === "unknown" ? w.unknown : s === "next" ? (p.steps.includes("refused") ? w.not_done : w.not_yet) : ""); return [html("b", "", [name(p, i, w)]), html("span", s === "next" && i > p.steps.indexOf("next") && !(o.subs || [])[i] ? "pt-sr" : "", [t])]; };
+  const under = (p, i, w, o) => { const s = at(p, i), t = (o.subs || [])[i] || (s === "unknown" ? w.unknown : s === "next" ? (p.closed || p.steps.some((x) => x === "refused" || OFF.includes(x)) ? w.not_done : w.not_yet) : ""); return [html("b", "", [name(p, i, w)]), html("span", s === "next" && i > p.steps.indexOf("next") && !(o.subs || [])[i] ? "pt-sr" : "", [t])]; };
   const part = (e, p, i) => { e.dataset.step = KEYS[i]; e.dataset.state = at(p, i); return e; };
   const steps = (p, w, o) => {
     o = o || {}; const box = html("div", "pt-steps", KEYS.map((k, i) => { const e = part(html(o.tabs ? "button" : o.href ? "a" : "div", "pt-step is-" + at(p, i), under(p, i, w, o)), p, i); if (o.tabs) { e.type = "button"; e.id = o.tabs + "-" + k; e.setAttribute("role", "tab"); e.setAttribute("aria-selected", String(i === o.on)); if (o.panel) e.setAttribute("aria-controls", o.panel); e.tabIndex = i === o.on ? 0 : -1; } else if (o.href) e.href = o.href(k); return e; }));
@@ -202,7 +205,7 @@ export const THREAD_CSS = own + `@media screen and (prefers-color-scheme: dark) 
 .pt-y { stroke: var(--ink); stroke-width: 1.5; } .pt-1, .pt-2, .pt-3 { stroke: var(--ink-a); stroke-width: 1.7; } .pt-2 { stroke: var(--ink-b); } .pt-3 { stroke: var(--ink-c); }
 .pt-o { stroke: var(--ink); stroke-width: 2; } :is(.pt-svg, .pt-gl) .pt-b { fill: var(--sheet); } :is(.pt-svg, .pt-gl) .pt-s { fill: var(--ink); } .pt-l { stroke: var(--ink); } .pt-c { stroke: var(--sheet); } .pt-l, .pt-c { stroke-width: 1.8; vector-effect: non-scaling-stroke; } .pt-gl .pt-o { vector-effect: non-scaling-stroke; }
 .pt-you .pt-o { stroke: var(--teal); } :is(.pt-svg, .pt-gl) .pt-you .pt-s, .pt-gl.pt-you .pt-s { fill: var(--teal); }
-.pt-next { stroke: var(--next); stroke-width: 2.4; stroke-dasharray: .1 9; } .pt-cut { stroke: var(--red); stroke-width: 1.7; } .pt-live, .pt-dot { fill: var(--ink); } .pt-wait { fill: var(--sheet); stroke: var(--next); stroke-width: 1.6; } .pt-mini .pt-y { stroke-width: 1.7; } .pt-mini .pt-next { stroke-width: 2; stroke-dasharray: .1 7; }
+.pt-next { stroke: var(--next); stroke-width: 2.4; stroke-dasharray: .1 9; } .pt-cut { stroke: var(--red); stroke-width: 1.7; } .pt-live, .pt-dot { fill: var(--ink); } .pt-wait { fill: var(--sheet); stroke: var(--next); stroke-width: 1.6; } .pt-wait.pt-off { stroke: var(--ink); } .pt-svg .pt-back { stroke-width: 2; } .pt-mini .pt-y { stroke-width: 1.7; } .pt-mini .pt-next { stroke-width: 2; stroke-dasharray: .1 7; }
 .pt-tiny circle { fill: none; stroke: var(--edge); stroke-width: 1.3; } .pt-tiny .pt-gate { stroke: var(--ink); stroke-width: 1.7; } .pt-tiny .pt-bad { stroke: var(--red); } .pt-tiny .pt-dots { stroke-width: 1.8; stroke-dasharray: .1 4; stroke-linecap: round; } .pt-tiny path { stroke-width: 1; } .pt-edge { stroke: var(--edge); }
 .pt-seal { position: absolute; display: block; pointer-events: none; } .pt-seal > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pt-steps { position: relative; display: grid; grid-template-columns: 1fr 2.5fr 1.45fr 1fr 1fr 1fr; margin-top: -146px; }
