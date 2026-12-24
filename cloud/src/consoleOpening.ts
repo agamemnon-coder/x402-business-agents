@@ -1,0 +1,199 @@
+// The first minute of a pilot (24 Dec 2026, the owner about the page before it: "this design looks horrible"). The key goes in
+// and the firm is in: its own black card turns into the light, ten practice invoices come in as paper, one that asks for the
+// wrong account is read from close by, and every sheet goes to its place: stopped, to sign, or Purser's to pay. Then one
+// button: sign one. Nothing to type, "Skip" always in sight, once per company in a browser and again from Help.
+//
+//   pwOpening(o)   plays it over the whole page; resolves when it closes. o.make: let ten invoices come in (POST
+//                  /v1/sandbox/generate); without it, and where some are there already, it plays the company's first ten.
+//
+// What is on the desk is what the record holds (GET /v1/engine/invoices): a sheet lands when its invoice is read, it goes where
+// wlLane (./consoleWelcome.ts) says it stands, and while the engine is busy the desk waits. "Paid" is said only of an invoice
+// whose status is paid. It decides nothing: signing is on the invoice's own page, with the passkey, as always.
+//
+// Two ways to draw it: ./openingStage.ts (WebGL), or, for a person who asked for less motion and where there is no good WebGL,
+// the last picture with the page's own elements.
+
+export const OPENING_WORDS = {
+  en: {
+    n: ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"], label: "Your first ten invoices", skip: "Skip", look: "Look around first", again: "Play the first minute again",
+    in: "You're in.", coming: "Invoices are coming in.", came: "{n} invoices came in.", came1: "One invoice came in.", reading: "Purser is reading them.", asks: "It asks for account", file: "On file is", so: "So Purser stopped it.",
+    stop: "Purser stopped {n}", sign: "You sign {n}", signed: "You signed {n}", pays: "Purser pays {n}", paid: "Purser paid {n}", bank: "It asks for account {a}, not {b}.",
+    pays_p: "Small amounts, every check passed. You switch it on once.", paid_p: "Small amounts, every check passed.", go: "Sign {amt}", to: "To {who}, account ending {acc}", to1: "The first goes to {who}, account ending {acc}", to0: "To {who}", back: "To your first steps", fail: "The invoices did not come in. Try it once more.",
+    p_inv: "Invoice", p_to: "To", p_no: "Number", p_date: "Date", p_due: "Due", p_total: "Total", p_pay: "Pay to", p_acc: "Account ending", p_test: "Test money",
+  },
+  nl: {
+    n: ["Geen", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen", "Tien"], label: "Je eerste tien facturen", skip: "Overslaan", look: "Eerst rondkijken", again: "Speel de eerste minuut opnieuw af",
+    in: "Je bent binnen.", coming: "Er komen facturen binnen.", came: "{n} facturen binnen.", came1: "Eén factuur binnen.", reading: "Purser leest ze.", asks: "Deze vraagt om rekening", file: "Bekend is", so: "Dus hield Purser hem tegen.",
+    stop: "Purser hield er {n} tegen", sign: "Jij tekent er {n}", signed: "Jij tekende er {n}", pays: "Purser betaalt er {n}", paid: "Purser betaalde er {n}", bank: "Vraagt om rekening {a}, niet {b}.",
+    pays_p: "Kleine bedragen, alles klopt. Je zet het één keer aan.", paid_p: "Kleine bedragen, alles klopt.", go: "Teken {amt}", to: "Aan {who}, rekening eindigt op {acc}", to1: "De eerste gaat naar {who}, rekening eindigt op {acc}", to0: "Aan {who}", back: "Naar je eerste stappen", fail: "De facturen kwamen niet binnen. Probeer het nog een keer.",
+    p_inv: "Factuur", p_to: "Aan", p_no: "Nummer", p_date: "Datum", p_due: "Vervalt", p_total: "Totaal", p_pay: "Betalen aan", p_acc: "Rekening eindigt op", p_test: "Testgeld",
+  },
+} as const;
+
+const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+
+export const OPENING_JS = String.raw`
+// --- The first minute (./consoleOpening.ts) --------------------------------------------------------------------------------
+const PO_W=` + json(OPENING_WORDS) + String.raw`;
+const po=(k,v)=>{let s=PO_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
+const poN=(n)=>{const w=PO_W[NL?'nl':'en'].n[n];return w?w.toLowerCase():String(n)},poN1=(n)=>PO_W[NL?'nl':'en'].n[n]||String(n);
+/** The two account endings a check compared: what the invoice asks for, and what is on file. Null when that is not why it was stopped. */
+const poBank=(i)=>{const s=(i.findings||[]).flatMap((f)=>f.signals||[]).find((x)=>x.code==='bank_details_changed'),e=(v)=>(/([A-Z0-9]{4})(?:\s|$)/.exec(String(v||'').replace(/^.*\.\.\./,''))||[])[1],a=s&&e(s.asked),b=s&&e(s.on_file);return a&&b&&a!==b?{a,b}:null};
+const poWhy=(i)=>{const b=poBank(i);return b?po('bank',b):heldWhy(i)+'.'};
+/** The firm's pass: the card of ./agentCardArt.ts without a number, a chip or a network, with the firm's own name. */
+async function pwCard(name,w,h){
+  const defs=document.querySelector('#pc-defs defs'),svg='<svg xmlns="http://www.w3.org/2000/svg" width="1498" height="945" viewBox="0 0 428 270">'+new XMLSerializer().serializeToString(defs)+'<use href="#pc-ground"/><g mask="url(#pc-fade)"><use href="#pc-rel-lines" opacity=".32"/><g mask="url(#pc-band)"><use href="#pc-rel-lines" opacity=".8"/></g></g><g transform="translate(0 -9)"><use href="#pc-medal"/><use href="#pc-quill"/></g><use href="#pc-frame"/><use href="#pc-word"/></svg>';
+  const im=new Image(),u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));try{await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u})}finally{URL.revokeObjectURL(u)}
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#070708';x.fillRect(0,0,w,h);x.scale(w/428,h/270);x.drawImage(im,0,0,428,270);
+  const g=x.createLinearGradient(34,0,300,40);[[0,'#b9ad95'],[.25,'#f3ead7'],[.45,'#fffaf0'],[.62,'#cfc3aa'],[.85,'#efe6d2'],[1,'#b3a78d']].forEach(([a,b])=>g.addColorStop(a,b));
+  const F='"Mona Sans",system-ui,sans-serif',set=(z,wt,st,ls)=>{x.font=wt+' '+z+'px '+F;try{x.fontStretch=st;x.letterSpacing=ls+'px'}catch(e){}};let z=21;x.textAlign='center';do{set(z,620,'expanded',z*.035);z-=.5}while(x.measureText(name).width>360&&z>9);
+  x.fillStyle='rgba(0,0,0,.9)';x.fillText(name,214,229.2);x.fillStyle=g;x.fillText(name,214,230);set(9.5,600,'normal',.2);x.fillStyle='#d9a441';x.fillText(po('p_test'),214,248);return c}
+
+let PO=null;
+/** Plays the first minute. Answers {run}: the ten still coming in when it was skipped, or null. One at a time. */
+function pwOpening(o){return PO||(PO=pwPlay(o).finally(()=>{PO=null}))}
+/** From Help: the practice invoices that are there, once more. Where there are none, the first steps. */
+function playAgain(){if(ME)pwOpening({name:ME.tenant.name}).then((r)=>{if(r.bad)go('#/welcome')})}
+async function pwPlay(o){
+  const calm=WL_CALM(),NIGHT=matchMedia('(prefers-color-scheme: dark)').matches,cv=el('canvas','po-cv'),still=el('div','po-still'),say=el('p','po-say'),asks=el('div','po-asks'),head=el('h1','vh'),end=el('div','po-end'),skip=el('button','po-skip',po('skip')),d=el('dialog','po night',[cv,still,say,asks,end,skip]);
+  cv.setAttribute('aria-hidden','true');still.setAttribute('aria-hidden','true');say.setAttribute('role','status');head.tabIndex=-1;end.hidden=true;d.id='opening';d.setAttribute('aria-label',po('label'));skip.type='button';
+  let shut=false,run=null,over=()=>{},st=null,raf=0;const closed=new Promise((ok)=>{over=ok});
+  const close=()=>{if(shut)return;shut=true;cancelAnimationFrame(raf);removeEventListener('resize',onSize);removeEventListener('hashchange',away);if(st)st.end();const gone=()=>{d.close();d.remove()};if(calm)gone();else{d.classList.add('out');setTimeout(gone,280)}over()};
+  const away=()=>{if(!/^#\/(?:welcome|start|sign-in)?(?:$|\?)/.test(location.hash))close()};addEventListener('hashchange',away);
+  skip.onclick=close;d.oncancel=(e)=>{e.preventDefault();close()};let onSize=()=>{};
+  document.body.append(d);d.tabIndex=-1;d.showModal();d.focus({preventScroll:true});wlMark('opened');
+
+  // The record: asked for at once, looked at while it fills. An invoice comes in when it has been read.
+  const seen=new Set(),got=[];let all=false,bad=null,by={};const wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
+  const look=async()=>{const ev=await api('/v1/engine/invoices',{bg:true}).catch(()=>null);for(const i of [...((ev&&ev.items)||[])].reverse())if(!seen.has(i.id)&&got.length<10&&wlLane(i,by)){seen.add(i.id);got.push(i)}};
+  if(o.make)await look();
+  if(o.make&&got.length)o={...o,make:false};if(o.make){run=api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}});run.catch(()=>{})}
+  const feed=(async()=>{if(!o.make){const H=await wlSoft('/v1/home').catch(()=>null);by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by]));await look();if(!got.length)bad=new Error(po('fail'));all=true;return}
+    let on=true;const done=run.then((r)=>{if(!r.filed.length)bad=new Error(r.not_filed.length?r.not_filed[0].reason:po('fail'))},(e)=>{bad=e}).finally(()=>{on=false});
+    while(on&&!shut){await look();await Promise.race([done,wait(600)])}if(!shut&&!bad){await look();if(!got.length)bad=new Error(po('fail'))}all=true;run=null})().catch((e)=>{bad=e;all=true});
+
+  const name=o.name,fonts=Promise.all(['700 40px "Mona Sans"','500 20px "Mona Sans"'].map((f)=>document.fonts.load(f))).catch(()=>{}),day=(v)=>v?new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(v+'T12:00:00')):'';
+  const W=Object.fromEntries(['inv','to','no','date','due','total','pay','acc','test'].map((k)=>[k,po('p_'+k)]));
+  /** One invoice on paper. The words in it are the supplier's: painted, never read as anything else. */
+  const sheet=(i,big)=>{const f=(i.findings||[]),q=f.map((x)=>/"([^"]{12,})"/.exec(x.message||'')).find(Boolean),k=heldKey(i),lane=wlLane(i,by),point=lane!=='stop'?null:poBank(i)?'account':k==='w_dup'?'number':q&&(k==='w_pressure'||k==='w_text')?'quote':'amount';
+    return Object.assign({point},pwPaper({id:i.id,vendor:String(i.vendor||i.id).slice(0,60),no:String(i.invoice_no||'').slice(0,30),date:day(i.issue_date),due:day(i.due_date),amount:maI(i),ending:i.account_ending||'',to:name.slice(0,44),point,quote:q?q[1].slice(0,150):''},W,big))};
+
+  // Who lies where at the end, and the words beside it. Every heading counts what is there.
+  const lanes=()=>{const L={stop:[],sign:[],pays:[]};for(const i of got)L[wlLane(i,by)].push(i);L.stop.sort((a,b)=>(poBank(b)?1:0)-(poBank(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));return L};
+  const href=(i)=>'#/invoices/'+encodeURIComponent(i.id),open=(i)=>{if(wlHeld(i))wlMark('held');location.hash=href(i);close()};
+  let L=null,lift=null;const secs={};
+  const words=()=>{L=lanes();const paid=(k)=>L[k].length&&L[k].every((i)=>i.status==='paid'),sec=(k,kids)=>{if(!L[k].length)return null;return secs[k]=el('section','po-'+k,kids)},h=(w,k)=>el('h2','',po(w,{n:poN(L[k].length)}));
+    const link=(i,cls,kids)=>{const a=el('a',cls,kids);a.href=href(i);a.onclick=(e)=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();open(i)};a.onpointerenter=a.onfocus=()=>{lift=i.id;wake()};a.onpointerleave=a.onblur=()=>{lift=null;wake()};return a};
+    const first=L.sign.find((i)=>i.status!=='paid'),n=got.length,back=el('button','po-go',po('back'));back.type='button';back.onclick=()=>{location.hash='#/welcome';close()};head.textContent=n===1?po('came1'):po('came',{n:poN1(n)});
+    end.replaceChildren(...[head,sec('stop',[h('stop','stop'),el('ul','',L.stop.map((i)=>el('li','',link(i,'',poWhy(i)))))]),
+      sec('pays',[h(paid('pays')?'paid':'pays','pays'),el('p','',po(paid('pays')?'paid_p':'pays_p'))]),
+      sec('sign',[h(paid('sign')?'signed':'sign','sign'),first?el('p','',po(!first.account_ending?'to0':L.sign.filter((i)=>i.status!=='paid').length>1?'to1':'to',{who:String(first.vendor||first.id),acc:first.account_ending})):null,first?link(first,'po-go',[ic('scan-face'),po('go',{amt:maI(first)})]):back]),L.sign.length?null:secs.sign=el('section','po-sign',back)].filter(Boolean));end.hidden=false};
+  const finish=()=>{skip.textContent=po('look');say.textContent='';say.classList.remove('on');for(const x of end.children)x.classList.add('on');for(const x of end.querySelectorAll('li'))x.classList.add('on');if([d,skip].includes(document.activeElement))head.focus({preventScroll:true})};
+
+  // The desk, in its own measure. Wide: the card above, the sheet to sign out from under it, the two piles beside it. Tall: the
+  // same picture in the upper half, the words under it. s: CSS pixels to one measure; (cx, cy): where its middle is on the screen.
+  const K=.5751,PW=.84,PH=PW*1.4145,mix=(a,b,x)=>a+(b-a)*x,cl=(x)=>Math.max(0,Math.min(1,x)),seg=(t,a,b)=>cl((t-a)/(b-a)),rnd=(i,n)=>((pwHash(i.id+n)%1000)/1000-.5);
+  const frame=()=>{const w=innerWidth,h=innerHeight,wide=w>=1000&&h>=600&&w/h>=1.28;const side=!wide&&h<520&&w>h*1.3;d.classList.toggle('wide',wide);d.classList.toggle('side',side);if(side)return {wide,side,w,h,s:h/3.3,cx:w*.27,cy:h*.5,half:1.5};if(wide)return {wide,w,h,s:h/4,cx:w/2,cy:h/2,half:Math.min(w/h*2-.32,3.15)};const s=Math.min(w/3.3,h*.46/2.75);return {wide,w,h,s,cx:w/2,cy:h*.075+s*1.42,half:1.5}};
+  let F=frame();
+  const cardEnd=()=>F.wide?{w:1.9,x:0,y:1.14}:{w:1.36,x:0,y:.92};
+  const place=(k,n,of,i)=>{const r=rnd(i,'z');if(F.wide){if(k==='sign')return n?{x:-.13*n,y:.12,rz:.055*n,z:.05-n*.01,s:1.42}:{x:0,y:-.02,rz:-.012,z:.16,s:1.5};
+      const sc=1.24,sw=sc*PW,room=Math.max(0,F.half-1.12-sw),step=of>1?Math.min(.27,room/(of-1)):0,m=of-1-n,fan=of>1?m/(of-1):0;return {x:k==='stop'?-F.half+sw/2+m*step:F.half-room+m*step-sw/2+0,y:.88-fan*.13,rz:.045-fan*.085+r*.02,z:.02+m*.012,s:sc}}
+    if(k==='sign')return n?{x:-.07*n,y:-.1,rz:.05*n,z:.05-n*.01,s:1.18}:{x:0,y:-.2,rz:-.012,z:.16,s:1.24};const m=of-1-n;return {x:(k==='stop'?-1:1)*1.1+(m-(of-1)/2)*.07,y:-.12-m*.03,rz:.05-(of>1?m/(of-1):0)*.09+r*.02,z:.02+m*.01,s:.84}};
+  // The hero of a pile lies on top, so it is put down last: n counts from the top.
+  const put=()=>{if(!F.wide){end.style.top=F.side?'':Math.round(F.cy+F.s*1.02)+'px';for(const x of Object.values(secs))for(const p of ['left','top','width'])x.style[p]='';return}end.style.top='';
+    const X=(x)=>Math.round(F.cx+x*F.s),Y=(y)=>Math.round(F.cy-y*F.s),col=(F.half-.98)*F.s;for(const [k,l,t,w] of [['stop',X(-F.half),Y(-.08),col],['pays',X(F.half)-col,Y(-.08),col],['sign',X(-1.05),Y(-.98),2.1*F.s]]){const x=secs[k];if(x){x.style.left=Math.round(l)+'px';x.style.top=t+'px';x.style.width=Math.round(w)+'px'}}};
+  const tell=(t)=>{if(say.textContent!==t){say.textContent=t;say.classList.remove('on');void say.offsetWidth;say.classList.toggle('on',!!t)}};
+  const cameN=()=>got.length===1?po('came1'):po('came',{n:poN1(got.length)});
+
+  // Less motion, or no good WebGL: the card, a line that says what is going on, and then the whole picture at once.
+  async function quiet(){d.classList.toggle('night',NIGHT);cv.remove();await fonts;const face=await pwCard(name,1498,945).catch(()=>null);if(shut)return;const E=[];
+    const lay=()=>{F=frame();put();const C=end.hidden?{w:F.wide?2.3:2.2,x:0,y:F.wide?.25:0}:cardEnd(),box=(c,x,y,w,h,r)=>{for(const [k,v] of [['left',F.cx+(x-w/2)*F.s],['top',F.cy-(y+h/2)*F.s],['width',w*F.s],['height',h*F.s]])c.style[k]=v.toFixed(1)+'px';c.style.transform='rotate('+(-r).toFixed(4)+'rad)'};
+      for(const [c,q] of E)box(c,q().x,q().y,PW*q().s,PH*q().s,q().rz);if(face){box(face,C.x,C.y,C.w,C.w*.6308,0);face.style.borderRadius=(C.w*.05*F.s).toFixed(1)+'px'}};
+    if(face){face.className='po-card';still.append(face)}onSize=lay;addEventListener('resize',onSize);lay();tell(po('in'));await wait(calm?900:1400);if(shut)return;if(!all)tell(po('coming'));await feed;if(shut)return;if(bad)return close();
+    words();for(const k of ['stop','pays','sign'])[...L[k]].forEach((i,n)=>{const p=sheet(i);if(p.point){const x=p.c.getContext('2d'),[a,b,c,e]=p.ring;x.strokeStyle=NIGHT?'#ed4d24':'#c42f08';x.lineWidth=5;x.beginPath();x.ellipse(a*760,b*1075,c*760,e*1075,-.01,0,6.3);x.stroke()}p.c.className='po-paper';E.push([p.c,()=>place(k,n,L[k].length,i)])});
+    E.sort((a,b)=>a[1]().z-b[1]().z);still.prepend(...E.map((x)=>x[0]));lay();finish()}
+
+  let wake=()=>{};
+  if(!calm)try{st=pwStage(cv)}catch(e){st=null}
+  if(!st){quiet().catch(()=>close());await closed;return {run,bad}}
+
+  // The stage. Every moving thing has keys on one clock; what is not known yet has none, so nothing plays ahead of the record.
+  await fonts;let face;try{face=st.tex(await pwCard(name,2048,1024))}catch(e){close();return {run,bad}}if(shut)return {run,bad};
+  let ratio=Math.min(devicePixelRatio||1,2),t0=performance.now(),last=0,slow=0,T={},hero=null,ended=false,busy=1e9;const things=[],mouse={x:0,y:0,tx:0,ty:0};
+  const COL={nightA:[.020,.045,.072],nightB:[.070,.135,.190],dayA:[.915,.937,.943],dayB:[.735,.785,.803]},LAY=2.7;
+  const card=pwThing({x:0,y:.12,z:.5,rx:.34,ry:-1.45,sweep:-1.1,w:F.wide?1.9:1.7});card.go(0,2.4,{ry:0,rx:0,sweep:.25},{e:'out5'});const cardHome=()=>{const C=cardEnd();card.keys.length=1;card.p.w=F.wide?1.9:1.7;card.go(LAY,1.5,{x:C.x,y:C.y,z:.42,w:C.w,sweep:.75})};cardHome();
+  onSize=()=>{F=frame();st.size(F.w,F.h,ratio);cardHome();if(T.sort)sorted();put();wake()};addEventListener('resize',onSize);st.size(F.w,F.h,ratio);
+  const heap=(i,n)=>({x:rnd(i,'x')*(F.wide?1.5:1.1),y:(F.wide?-.2:F.side?-.5:-1.25)+rnd(i,'y')*.35,z:.01+n*.006,rx:0,ry:0,rz:rnd(i,'r')*.5,k:.12+.08*rnd(i,'k'),ka:1.2+rnd(i,'k'),s:F.wide||F.side?1.05:1.3});
+  // One sheet is printed at a time, and goes to the graphics card in the frame after: no frame does the work of ten.
+  let nextLand=3.3;
+  const arrive=(t)=>{const l=things[things.length-1];if(l&&!l.tx){l.tx=st.tex(l.p.c);return}if(things.length<got.length){const i=got[things.length],n=things.length,p=sheet(i),a=Math.max(t+.05,nextLand),h=heap(i,n);nextLand=a+.24;const th=pwThing({x:(n%2?1:-1)*(F.wide?F.half+1.6:3),y:h.y-.5,z:2.2,rx:.85,ry:rnd(i,'x')*1.3,rz:h.rz*3,k:1,ka:rnd(i,'k')*3,s:h.s});th.go(a,1.05,h,{e:'out',bend:.45});things.push({i,n,th,a,p,tx:null,hv:0})}};
+  // All are in: the one with the changed account first, from close by; then each to its place.
+  const plan=(t)=>{words();const landed=Math.max(t,nextLand+1.0);hero=things.find((x)=>x.i===L.stop[0])||null;T.came=landed-.5;
+    if(hero){T.dive=landed+.5;T.near=T.dive+1.5;T.ring=T.near+1.5;T.hit=T.ring+.75;T.file=T.hit+1.3;T.so=T.file+1.1;T.back=T.so+1.5;hero.th.go(T.dive-.1,1.2,{x:F.wide?-1.3:0,y:F.wide?-.2:-2.9,z:.55,rz:.035,k:.05,ka:.4});hero.up=T.dive+.35;T.sort=T.back+.5}else T.sort=landed+.6;sorted()};
+  const sorted=()=>{let t=T.sort;const rows=[...L.stop.slice(1).reverse().map((i)=>['stop',i]),...L.stop.slice(0,1).map((i)=>['stop',i]),...L.pays.slice().reverse().map((i)=>['pays',i]),...L.sign.slice().reverse().map((i)=>['sign',i])];
+    for(const [k,i] of rows){const x=things.find((y)=>y.i===i),n=L[k].indexOf(i),to=place(k,n,L[k].length,i),isHero=x===hero;x.th.keys.length=isHero?2:1;x.k=k;
+      if(!isHero)x.th.go(t,.36,{z:.62+n*.02,rz:to.rz*.5,k:.1},{e:'out'});x.th.go(t+(isHero?0:.3),.85,Object.assign({rx:0,ry:0,k:.06+.05*rnd(i,'k'),ka:1.3},to),{e:'io',arc:.1,bend:.2});x.at=t+(isHero?.8:1.05);x.up=x.up||t;t+=k==='sign'?.42:.3}
+    T.end=t+1.2};
+
+  const camera=(t)=>{const dE=F.h/(F.s*K),out=1-pwE.io(seg(t,LAY-.1,LAY+1.6)),TX=3.4777,as=F.w/F.h,dI=Math.max(F.wide||F.side?4.3:0,1.7/((F.side?.46:.86)*K*as)+.5),d0=mix(dE,dI,out);
+    const z=hero&&T.dive?pwE.io(seg(t,T.dive,T.near))*(1-pwE.io(seg(t,T.back,T.back+1.7))):0,home=[(F.cx/F.w)*2-1,1-(F.cy/F.h)*2],sx=mouse.x*.035*(1-z),sy=mouse.y*.03*(1-z);
+    const base=[mix(home[0],F.side?home[0]:0,out),mix(home[1],F.wide||F.side?0:.12,out)];if(!z)return {fov:.56,at:[0,0,0],eye:[sx*d0,(-.05*(1-out)+sy)*d0,d0],shift:base,bg:COL.nightA};
+    const q=hero.th.at(T.near),P=st.on(q,PW*q.s,PH*q.s,hero.p.ring[0],hero.p.ring[1]),near=Math.min(F.w*(F.wide?.40:F.side?.38:F.h<720?.64:.86)/(hero.p.ring[2]*2*q.s*PW),F.h*1.9/(q.s*PW)),dM=F.h/(near*K)+P[2],dd=Math.exp(mix(Math.log(d0),Math.log(dM*mix(1.05,.97,seg(t,T.near,T.back))),z)),goal=F.wide?[.44,-.02]:F.side?[-.5,0]:[0,F.h<720?.68:.56];
+    const wideAt=[base[0]+P[0]*TX/(as*d0),base[1]+P[1]*TX/d0],n=[mix(wideAt[0],goal[0],z),mix(wideAt[1],goal[1],z)],a=[P[0]*z,P[1]*z];
+    return {fov:.56,at:[a[0],a[1],P[2]*z],eye:[a[0]+(.05*z+sx)*dd,a[1]+(mix(-.05,-.14,z)+sy)*dd,dd+0],shift:[n[0]-(P[0]-a[0])*TX/(as*dd),n[1]-(P[1]-a[1])*TX/dd],bg:COL.nightA}};
+  const draw=(t)=>{const cam=camera(t),k=pwE.io(seg(t,LAY-.1,LAY+1.6)),dy=NIGHT?0:pwE.io(seg(t,LAY-.1,LAY+1.7)),ink=NIGHT?[0,.008,.016]:[.05,.11,.16],str=NIGHT?1.05:mix(.9,.60,dy);
+    const hz=hero&&T.dive?pwE.io(seg(t,T.dive,T.near))*(1-pwE.io(seg(t,T.back,T.back+1.7))):0,hp=hz?hero.th.at(T.near):{x:0,y:0};st.begin(cam,[mix(mix(-1.2,-.5,k),hp.x-.5,hz),mix(mix(1.3,1.0,k),hp.y+.7,hz),mix(4.2,4.6,k),mix(2.1,NIGHT?4.6:3.4,k)],dy);st.desk(COL);
+    const c=card.at(t),sw=mouse.x*.35;c.sweep+=sw+.05*Math.sin(t*.7)*(ended?0:1);c.ry+=mouse.x*.05*k;c.rx+=-mouse.y*.04*k;
+    const rows=things.filter((x)=>x.tx&&t>x.a).map((x)=>{const q=x.th.at(t);q.z+=x.hv*.16;q.ring=x.p.ring;q.ringC=NIGHT?[.93,.30,.14]:[.77,.18,.03];q.ringP=!x.p.point?0:pwE.sine(x===hero?seg(t,T.ring,T.ring+.5):T.end?seg(t,x.at-.1,x.at+.4):0);
+      if(x===hero&&T.dive)q.scan=t<T.ring?mix(.30,.705,pwE.sine(seg(t,T.near-.5,T.ring-.35))):-1;else if(T.sort&&x.up)q.scan=mix(-.02,1.05,seg(t,x.up+.08,x.up+.6));if(q.scan<=.301&&x===hero)q.scan=-1;return {x,q,z:q.z}});
+    rows.push({c,z:c.z});rows.sort((a,b)=>a.z-b.z);
+    for(const r of rows){if(r.c){const w=c.w,h=w*.6308;st.shadow(c,w,h,mix(-.6,.03,k),k*str*1.15,ink);st.card(c,face,w,h,2048,1024)}else{const s=r.q.s;st.shadow(r.q,PW*s,PH*s,Math.max(0,Math.min(r.q.z-.004,.03)),str,ink);st.paper(r.q,r.x===hero&&hero.big&&t<T.back+1.7?hero.big:r.x.tx,PW*s,PH*s)}}
+    return {dy,rows}};
+
+  // The words, when their moment comes: each is set once.
+  const near=()=>{const b=poBank(hero.i);asks.replaceChildren(...(b?[el('p','k1',po('asks')),el('b','k1',b.a),el('p','k2',po('file')),el('b','k2',b.b)]:[el('h2','k1',heldWhy(hero.i)+'.')]),el('p','po-red k3',po('so')))};
+  const on=(q,v)=>{for(const x of asks.querySelectorAll(q))x.classList.toggle('on',v)};
+  const cues=(t)=>{if(t<.9)return;d.classList.toggle('night',NIGHT||t<LAY+.75);
+    if(!T.came)return tell(t<LAY-.1?po('in'):t<3.4?'':all||t<nextLand+3?po('coming'):po('reading'));
+    if(t<T.came)return tell(po('coming'));if(!ended&&t<(T.dive||T.sort)+.2)tell(cameN());else tell('');
+    if(hero){if(!asks.firstChild)near();d.classList.toggle('near',t>T.dive+.7&&t<T.back+.6);on('.k1',t>T.hit-.3&&t<T.back);on('.k2',t>T.file&&t<T.back);on('.k3',t>T.so&&t<T.back)}
+    // A heading comes when the last sheet of its pile lies there; on a phone, where the paper crosses the words, when all of it does.
+    const lies=(ks)=>Math.max(...ks.flatMap((k)=>L[k]).map((i)=>things.find((x)=>x.i===i).at));['stop','pays','sign'].forEach((k,n)=>{if(!secs[k]||!L[k].length)return;const a=F.wide?lies([k])-.15:lies(['stop','pays','sign'])-.1+n*.16;secs[k].classList.toggle('on',t>a);if(k==='stop')[...secs[k].querySelectorAll('li')].forEach((li,m)=>li.classList.toggle('on',t>a+.12+m*.09))});
+    if(!ended&&t>T.end){ended=true;finish();busy=t+1.5}};
+  const hit=(e)=>{if(!ended)return null;const q=[...lastRows].reverse();for(const r of q){const w=r.c?c0(r).w:PW*r.q.s,h=r.c?w*.6308:PH*r.q.s,P=[[0,0],[1,0],[1,1],[0,1]].map(([u,v])=>st.at(st.on(r.c||r.q,w,h,u,v)));let inn=true;for(let k=0;k<4;k++){const a=P[k],b=P[(k+1)%4];if((b[0]-a[0])*(e.clientY-a[1])-(b[1]-a[1])*(e.clientX-a[0])<0)inn=false}if(inn)return r.x||null}return null};
+  const c0=(r)=>r.c;let lastRows=[];
+  cv.onpointermove=d.onpointermove=(e)=>{if(e.pointerType==='touch')return;mouse.tx=e.clientX/F.w*2-1;mouse.ty=1-e.clientY/F.h*2;if(e.target===cv){const x=hit(e);lift=x?x.i.id:null;cv.style.cursor=x?'pointer':''}wake()};
+  cv.onclick=(e)=>{const x=hit(e);if(x)open(x.i)};
+  const step=(now)=>{raf=0;if(shut)return;const t=(now-t0)/1000,dt=Math.min(.1,Math.max(0,t-last));last=t;
+    // The desk is only as sharp as the machine can keep up with: eight slow frames in a row and it draws fewer pixels.
+    if(t>1.5&&!document.hidden){slow=dt>.024?slow+1:Math.max(0,slow-1);if(slow>7&&ratio>.8){ratio=Math.max(.8,ratio*.8);st.size(F.w,F.h,ratio);slow=-20}}
+    if(bad){close();return}
+    arrive(t);if(all&&!T.came&&t>3&&things.length===got.length&&things.every((x)=>x.tx))plan(t);if(hero&&!hero.big&&t>T.dive-.35){if(hero.fine){hero.big=st.tex(hero.fine);hero.fine=null}else hero.fine=sheet(hero.i,true).c}if(T.came&&!put.done){put();put.done=true}
+    const e=1-Math.exp(-dt*7);let move=0;for(const a of ['x','y']){const g=mouse['t'+a]-mouse[a];mouse[a]+=g*e;move+=Math.abs(g)}for(const x of things){const g=(ended&&lift===x.i.id?1:0)-x.hv;x.hv+=g*(1-Math.exp(-dt*12));move+=Math.abs(g)}
+    lastRows=draw(t).rows;cues(t);if(!ended||t<busy||move>.004)raf=requestAnimationFrame(step)};
+  wake=()=>{if(!raf&&!shut){last=(performance.now()-t0)/1000;raf=requestAnimationFrame(step)}};
+  t0=performance.now();raf=requestAnimationFrame(step);
+  await closed;return {run,bad}}
+`;
+
+export const OPENING_CSS = `
+/* --- The first minute of a pilot (./consoleOpening.ts): the whole screen, night first, then the day --------------------------- */
+dialog#opening { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0 !important; border-radius: 0 !important; background: #dfe8ea !important; color: #0b1c2c !important; font-family: var(--face); animation: po-in .4s both; } dialog#opening.night { background: #050c14 !important; color: #eef4f6 !important; } dialog#opening::backdrop { background: #050c14; } dialog#opening.out { opacity: 0; transition: opacity .26s; }
+@keyframes po-in { from { opacity: 0; } to { opacity: 1; } }
+.po-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.po-say, .po-asks > *, .po-end > section, .po-end li { opacity: 0; transform: translateY(14px); transition: opacity .3s, transform .5s cubic-bezier(.2, .7, .2, 1); } .po-say { transition: none; } .po .on { opacity: 1; transform: none; } .po-say.on { animation: po-up .5s cubic-bezier(.2, .7, .2, 1) both; } @keyframes po-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+:root .po .po-say { position: absolute; left: 24px; right: 24px; bottom: 7vh; margin: 0; text-align: center; font-size: clamp(34px, 4.6vw, 68px); line-height: 1.04; font-weight: 720; font-stretch: 112%; letter-spacing: -.04em; text-wrap: balance; pointer-events: none; color: inherit; }
+:root .po .po-skip { cursor: pointer; position: absolute; top: 14px; right: 16px; min-height: 48px; padding: 0 16px; border: 0 !important; border-radius: 10px; background: none; box-shadow: none; color: inherit; font: 620 17px/1 var(--face); transition: background-color .3s; } :root .po.near .po-skip { background: #e6edee; } :root .po.near.night .po-skip { background: #0b1826; } .po .po-skip:hover { text-decoration: underline; text-underline-offset: 5px; }
+.po :focus-visible { outline: 3px solid #007f78 !important; outline-offset: 3px; border-radius: 8px; } .po.night :focus-visible { outline-color: #3fd0bf !important; } dialog#opening:focus-visible, .po h1:focus-visible { outline: none !important; }
+.po-asks { position: absolute; left: 24px; right: 24px; bottom: 6vh; pointer-events: none; } :root .po .po-asks :is(p, b, h2) { display: block; margin: 0; color: inherit; font-stretch: 112%; letter-spacing: -.03em; } :root .po .po-asks p { font-size: clamp(22px, 2.5vw, 36px); line-height: 1.15; font-weight: 640; } :root .po .po-asks b { font-size: clamp(76px, 10.5vw, 160px); line-height: 1; font-weight: 740; letter-spacing: -.045em; font-variant-numeric: normal !important; font-feature-settings: normal !important; margin-bottom: 14px; } :root .po .po-asks h2 { font-size: clamp(36px, 4.4vw, 64px); line-height: 1.04; font-weight: 720; margin-bottom: 20px; } :root .po :is(.po-red, .po-stop h2) { color: #c42f08 !important; } :root .po.night :is(.po-red, .po-stop h2) { color: #ff7a52 !important; }
+.po.wide .po-asks { left: max(56px, 5vw); right: auto; width: 40vw; top: 50%; bottom: auto; transform: translateY(-50%); }
+.po.side :is(.po-say, .po-asks) { left: 54% !important; right: 20px; text-align: left !important; bottom: auto !important; top: 50%; translate: 0 -50%; } .po.side .po-asks { top: 0; bottom: 0 !important; right: 0; translate: none; padding: 0 20px 0 28px; display: grid; align-content: center; background: transparent; transition: background-color .3s; } .po.side.near .po-asks { background: #e6edee; } .po.side.near.night .po-asks { background: #0b1826; } .po.side .po-skip { z-index: 1; } :root .po.side .po-say { font-size: 34px; } :root .po.side .po-asks b { font-size: 68px; margin-bottom: 6px; } .po.side .po-end { left: 54%; top: 60px; gap: 8px; } .po.side .po-end li:nth-child(n+2) { display: none; } :root .po.side .po-end h2 { font-size: 21px; } :root .po.side .po-end :is(p, li a) { font-size: 16px; } .po.side .po-end ul { margin: 0; } :root .po.side .po-go { min-height: 50px; margin-top: 8px; }
+/* The end: three headings where the paper lies, and one button. */
+.po-end { position: absolute; left: 20px; right: 20px; bottom: 0; display: flex; flex-direction: column; gap: 18px; padding-bottom: max(18px, env(safe-area-inset-bottom)); } .po-end[hidden] { display: none; }
+:root .po .po-end h2 { margin: 0; font-size: 25px; line-height: 1.12; font-weight: 710; font-stretch: 110%; letter-spacing: -.03em; color: inherit; } :root .po .po-end p { margin: 5px 0 0; font-size: 17px; line-height: 1.4; color: inherit; text-wrap: balance; } .po-end ul { list-style: none; margin: 5px 0 0; padding: 0; } .po-end li { transform: none; } :root .po .po-end li a { display: block; padding: 3px 0; font-size: 17px; line-height: 1.35; color: inherit; text-decoration: none; } :root .po .po-end li a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.po .po-sign { margin-top: auto; } :root .po .po-go { border: 0; box-sizing: border-box; cursor: pointer; display: flex; width: 100%; min-height: 60px; margin-top: 14px; padding: 0 28px; justify-content: center; align-items: center; gap: 12px; border-radius: 12px; background: #0b1c2c; color: #eef3f4; font: 660 20px/1 var(--face); text-decoration: none; box-shadow: 0 1px 2px rgba(5, 25, 35, .3), 0 14px 30px -12px rgba(5, 25, 35, .55); transition: transform .16s; } :root .po .po-go:hover { transform: translateY(-1px); } :root .po .po-go:active { transform: scale(.985); } :root .po.night .po-go { background: #eef3f4; color: #07121d; } .po .po-go svg { width: 22px; height: 22px; }
+.po.wide .po-end { left: 0; right: 0; top: 0; padding: 0; pointer-events: none; } .po.wide .po-end > section { position: absolute; margin: 0; pointer-events: auto; } :root .po.wide .po-end h2 { font-size: clamp(25px, 2.3vw, 40px); } :root .po.wide .po-end :is(p, li a) { font-size: clamp(17px, 1.15vw, 22px); } .po.wide .po-sign { text-align: center; } :root .po.wide .po-go { width: auto; display: inline-flex; min-width: 260px; }
+@media (max-width: 999px) and (max-height: 779px) { .po-end li:nth-child(n+2) { display: none; } .po-end { gap: 12px; } :root .po .po-end h2 { font-size: 22px; } }
+.po-still > * { position: absolute; } .po-paper { box-shadow: 0 1px 2px rgba(5, 25, 35, .22), 0 14px 26px -10px rgba(5, 25, 35, .34); } .po-card { box-shadow: 0 0 0 1px rgba(255, 246, 228, .14), 0 2px 4px rgba(0, 0, 0, .3), 0 30px 50px -18px rgba(0, 0, 0, .55); }
+@media (prefers-reduced-motion: reduce) { dialog#opening, .po-say.on { animation: none; } .po-asks > *, .po-end > section, .po-end li, .po .po-go { transition: none; transform: none; } }
+`;
