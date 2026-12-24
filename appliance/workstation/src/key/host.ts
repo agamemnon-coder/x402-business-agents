@@ -1,7 +1,7 @@
 // The files behind "Your key" on the real machine, and the turn-taking around the key screen. Root only, but for the
 // record (dates and counts). Every write is a new file renamed over the old one, so a power cut leaves one or the other.
 import { execFile } from "node:child_process";
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { emptyRecord, parseRecord, PLAIN_LOOK, RECORD_FILE } from "./facts.js";
 import { hostRunner } from "./run.js";
@@ -12,13 +12,18 @@ import { parseDoors } from "./vaultKey.js";
 import { desktopOwner } from "../signin.js";
 
 export const KEY_PATHS = { mappings: "/etc/security/purser-u2f-keys", dir: "/var/lib/purser-key", run: "/run/purser-key", record: RECORD_FILE } as const;
-const SCREEN_VT = "8";
+/** The lost-key step starts on console 5, where there is nothing to go back to: then to the sign-in screen. */
+const SCREEN_VT = "8", LOST_VT = "5";
 
 export function writeWhole(file: string, text: string, mode: number): void {
   mkdirSync(dirname(file), { recursive: true, mode: 0o755 });
-  const part = `${file}.part`; rmSync(part, { force: true });
-  const fd = openSync(part, "wx", mode); try { writeSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
-  chmodSync(part, mode); renameSync(part, file);
+  const part = `${file}.${process.pid}.part`; rmSync(part, { force: true });
+  try {
+    const fd = openSync(part, "wx", mode); try { writeFileSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
+    // A full disk must never put half a file in the place of a whole one.
+    if (readFileSync(part, "utf8") !== text) throw new Error("the file was not written whole");
+    chmodSync(part, mode); renameSync(part, file);
+  } catch (e) { rmSync(part, { force: true }); throw e; }
   const d = openSync(dirname(file), "r"); try { fsyncSync(d); } finally { closeSync(d); }
 }
 const textOr = (f: string, none: string) => (existsSync(f) ? readFileSync(f, "utf8") : none);
@@ -38,6 +43,8 @@ export function fileHost(user: string, root = "", now = () => new Date()): Host 
     signer: {
       file: signer, there: () => existsSync(signer),
       pub: () => { const t = textOr(`${signer}.pub`, "").trim().split(" ").slice(0, 2).join(" "); return /^sk-ssh-ed25519@openssh\.com [A-Za-z0-9+/=]+$/.test(t) ? t : null; },
+      aside: () => { for (const x of ["", ".pub"]) if (existsSync(`${signer}${x}`)) renameSync(`${signer}${x}`, `${signer}.old${x}`); },
+      back: () => { for (const x of ["", ".pub"]) if (existsSync(`${signer}.old${x}`)) renameSync(`${signer}.old${x}`, `${signer}${x}`); },
       discard: () => { rmSync(signer, { force: true }); rmSync(`${signer}.pub`, { force: true }); },
     },
   };
@@ -59,17 +66,18 @@ export function xkbEnv(conf: string): string {
 // --- One at a time ---------------------------------------------------------------------------------------------------------
 /** Takes the turn, or says no: two questions at once on one screen would let one hide behind the other. */
 export function takeTurn(run: string = KEY_PATHS.run, pid = process.pid, alive = (p: number) => { try { process.kill(p, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } }): (() => void) | null {
-  const f = join(run, "busy");
+  // The number is in the file before the file has its name, so nobody ever sees an empty one and takes it for a dead one.
+  const f = join(run, "busy"), mine = join(run, `busy.${pid}`); writeFileSync(mine, String(pid), { mode: 0o600 });
   for (let i = 0; i < 2; i++) {
-    try { writeFileSync(f, String(pid), { flag: "wx", mode: 0o600 }); return () => rmSync(f, { force: true }); }
-    catch { const p = Number(textOr(f, "")); if (Number.isInteger(p) && p > 0 && alive(p)) return null; rmSync(f, { force: true }); }
+    try { linkSync(mine, f); rmSync(mine, { force: true }); return () => rmSync(f, { force: true }); }
+    catch { const p = Number(textOr(f, "")); if (Number.isInteger(p) && p > 0 && alive(p)) { rmSync(mine, { force: true }); return null; } rmSync(f, { force: true }); }
   }
-  return null;
+  rmSync(mine, { force: true }); return null;
 }
 /** Is one of the owner's own set-up steps on the key screen now (they may ask to swap keys)? A question from the desktop does
- *  not count: a program there could keep one open. */
+ *  not count, nor does the lost-key step: a program there could keep one open. */
 export function settingUp(run: string = KEY_PATHS.run, cmdline = (p: number) => textOr(`/proc/${p}/cmdline`, "")): boolean {
-  const p = Number(textOr(join(run, "busy"), "")); return Number.isInteger(p) && p > 0 && /purser-key-setup\.mjs\0/.test(cmdline(p));
+  const p = Number(textOr(join(run, "busy"), "")); return Number.isInteger(p) && p > 0 && /purser-key-setup\.mjs\0(?!lost\0)/.test(cmdline(p));
 }
 /** After a cancel the desktop may ask again only after a pause that grows, so no program can wear the owner down. */
 export const PAUSES = [0, 5, 30, 120] as const;
@@ -80,18 +88,20 @@ export function calm(run: string = KEY_PATHS.run, now = () => Date.now()) {
 }
 
 const sh = (cmd: string, args: string[]) => new Promise<string>((ok, bad) => execFile(cmd, args, { timeout: 20_000 }, (e, out) => (e ? bad(e) : ok(String(out)))));
+/** `known: false`: whoever is at the laptop has not signed in, so the owner's three words are not shown to them. */
 /** Show the key screen, do the work, and go back to where the owner was, whatever happens. Null: the screen is in use. */
-export async function withScreen<T>(user: string, work: (s: KeySteps) => Promise<T>): Promise<T | null> {
+export async function withScreen<T>(user: string, work: (s: KeySteps) => Promise<T>, o: { known?: boolean } = {}): Promise<T | null> {
   mkdirSync(KEY_PATHS.run, { recursive: true, mode: 0o750 });
   const release = takeTurn(); if (!release) return null;
   const host = fileHost(user); let from = "1";
   try {
-    from = /^\d{1,2}$/.exec((await sh("fgconsole", []).catch(() => "1")).trim())?.[0] ?? "1";
+    from = /^\d{1,2}$/.exec((await sh("fgconsole", []).catch(() => "1")).trim())?.[0] ?? "1"; if (from === SCREEN_VT || from === LOST_VT) from = "1";
+    writeFileSync(join(KEY_PATHS.run, "from"), from, { mode: 0o600 }); // for purser-key-tidy, when this program is ended
     const gid = Number(textOr("/etc/group", "").split("\n").find((l) => l.startsWith("purser-vaultui:"))?.split(":")[2] ?? NaN);
-    const screen = await socketScreen({ path: join(KEY_PATHS.run, "screen.sock"), gid: Number.isInteger(gid) ? gid : null, look: host.record.read()?.look ?? PLAIN_LOOK, words: words(), start: async () => { writeFileSync(join(KEY_PATHS.run, "xkb.env"), xkbEnv(textOr("/etc/X11/xorg.conf.d/00-keyboard.conf", "")), { mode: 0o644 }); await sh("systemctl", ["start", "purser-key-screen.service"]); await sh("chvt", [SCREEN_VT]); } });
+    const screen = await socketScreen({ path: join(KEY_PATHS.run, "screen.sock"), gid: Number.isInteger(gid) ? gid : null, look: host.record.read()?.look ?? PLAIN_LOOK, words: o.known === false ? null : words(), start: async () => { writeFileSync(join(KEY_PATHS.run, "xkb.env"), xkbEnv(textOr("/etc/X11/xorg.conf.d/00-keyboard.conf", "")), { mode: 0o644 }); await sh("systemctl", ["start", "purser-key-screen.service"]); await sh("chvt", [SCREEN_VT]); } });
     try { return await work(keySteps({ tools: keyTools(hostRunner(KEY_PATHS.run)), screen, host })); } finally { screen.close(); }
   } finally {
-    await sh("chvt", [from === SCREEN_VT ? "1" : from]).catch(() => undefined);
+    await sh("chvt", [from]).catch(() => undefined);
     await sh("systemctl", ["stop", "purser-key-screen.service"]).catch(() => undefined);
     release();
   }

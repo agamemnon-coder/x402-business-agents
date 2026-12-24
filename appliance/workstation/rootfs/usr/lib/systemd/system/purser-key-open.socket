@@ -10,5 +10,9 @@ SocketMode=0660
 DirectoryMode=0755
 Accept=yes
 MaxConnections=4
+# Too many questions slow the door down; they never close it until the next start.
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=2s
+PollLimitBurst=20
 [Install]
 WantedBy=sockets.target

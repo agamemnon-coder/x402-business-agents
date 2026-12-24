@@ -4,6 +4,7 @@ Description=Purser: one question to your key
 CollectMode=inactive-or-failed
 [Service]
 ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-open.mjs %i
+ExecStopPost=/usr/libexec/purser/purser-key-tidy
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
