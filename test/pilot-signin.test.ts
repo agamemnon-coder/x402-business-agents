@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
 import { FLOW_COOKIE, FLOW_TTL_MS, GITHUB_API, IDENTITY_COOKIE, PROVIDERS, SIGNIN_DONE, SIGNIN_FAILED, configuredProviders, pilotSigninResponse, signinTicketCheck, type SigninDeps } from "../worker/src/pilotSignin.js";
 import { PilotDesk } from "../worker/src/pilotDesk.js";
-import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, PORTAL_ORIGIN, SIGNIN_PROVIDERS, pilotNoticeWords, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
+import { PILOT_REQUESTS_ADMIN_PATH, PILOT_REQUEST_PATH, PILOT_SIGNIN_PATH, PORTAL_ORIGIN, SIGNIN_PROVIDERS, signinCallbackPath, signinStartPath, type SigninProvider } from "../src/business/pilotRequest.js";
 import { PILOT_JS, PILOT_LEAD, PILOT_SIGNIN_NOTE, PILOT_TITLE, SIGNIN_MARK_TTL_MS } from "../src/redesign/business.js";
 import { BUSINESS_PAGE } from "../src/servers/dashboard.js";
 
@@ -335,7 +335,7 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     const db = new Database(":memory:");
     const logs: Record<string, unknown>[] = [];
     const told: string[] = [];
-    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (_n, mail) => { told.push(mail!.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
+    const d = new PilotDesk(sqlOver(db), { adminToken: SECRET, now: () => new Date(T0), log: (l) => logs.push(l), signin: signinTicketCheck(SECRET), notify: async (n) => { told.push(n.text); return [{ channel: "ntfy", ok: true, status: 200, error: null }]; } });
     let ip = 0;
     const post = (body: Record<string, unknown>) => d.fetch(new Request(`${ORIGIN}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": `198.51.100.${++ip}` }, body: JSON.stringify(body) }));
     const list = async () => ((await (await d.fetch(new Request(`${ORIGIN}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { authorization: `Bearer ${SECRET}`, "cf-connecting-ip": "192.0.2.1" } }))).json()) as { requests: Record<string, unknown>[] });
@@ -347,14 +347,14 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     return ((await (await w.ask(PILOT_SIGNIN_PATH, `${IDENTITY_COOKIE}=${cookieOf(res, IDENTITY_COOKIE)}`))!.json()) as { profile: { ticket: string } }).profile.ticket;
   }
 
-  it("notes the provider when the ticket is good and names the e-mail sent; never the ticket or a token", async () => {
+  it("notes the provider when the ticket is good, for the inbox and not the owner's notice; never the ticket or a token", async () => {
     const k = await desk();
     const ticket = await ticketFor("microsoft");
     expect((await k.post({ name: "Ada Jansen", email: "ada@northwind.example", signin: ticket })).status).toBe(201);
     const [row] = (await k.list()).requests;
     expect(row).toMatchObject({ name: "Ada Jansen", email: "ada@northwind.example", signed_in_with: "microsoft" });
     expect(k.db.prepare("SELECT * FROM pilot_signin").all()).toEqual([{ ref: row!.reference, provider: "microsoft" }]);
-    expect(k.told[0]).toContain("Signed in with: Microsoft");
+    expect(k.told).toEqual([`Reference: ${row!.reference as string}\nRead it: https://purseragent.com/inbox`]);
     const dump = JSON.stringify(Object.fromEntries((k.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => [t.name, k.db.prepare(`SELECT * FROM ${t.name}`).all()])));
     for (const s of [ticket, ACCESS, REFRESH]) expect(dump).not.toContain(s);
     expect(JSON.stringify(k.logs)).not.toContain(ticket);
@@ -379,11 +379,6 @@ describe("the request keeps the provider's name, and nothing else of the sign-in
     expect(old).toBeNull();
     expect(await signinTicketCheck(SECRET)(ticket, "ADA@northwind.example ", T0)).toBe("google");
     expect(await signinTicketCheck("another-relay-token")(ticket, "ada@northwind.example", T0)).toBeNull();
-  });
-
-  it("says the provider in the owner's notice only when there is one", () => {
-    expect(pilotNoticeWords("PR-ABCDEFGHJK", { name: "Ada", email: "a@b.example" }, "2026-12-20T10:00:00.000Z").text).not.toContain("Signed in");
-    expect(pilotNoticeWords("PR-ABCDEFGHJK", { name: "Ada", email: "a@b.example", signedInWith: "github" }, "2026-12-20T10:00:00.000Z").text).toContain("Signed in with: GitHub");
   });
 });
 

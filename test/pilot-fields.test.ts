@@ -3,7 +3,7 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
-import { checkPilotRequest, pilotNoticeWords, pilotReply, pageViewJs, PILOT_FUNNEL_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
+import { checkPilotRequest, pilotReply, pageViewJs, PILOT_FUNNEL_PATH, PILOT_REPLY_BODY, PILOT_REPLY_PLACE, PILOT_REPLY_SUBJECT, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH } from "../src/business/pilotRequest.js";
 import { INBOX_PAGE } from "../src/servers/dashboard.js";
 import { FUNNEL_MAX, PilotDesk, isPilotPath, type PilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_JS } from "../src/redesign/business.js";
@@ -37,22 +37,15 @@ describe("the optional fields", () => {
     expect(v).toEqual({ ok: true, value: { ...GOOD, comments: "one two [31m\n\nthree" } });
   });
 
-  it("tells the owner the fields given, the comment marked as the person's own words", () => {
-    const w = pilotNoticeWords("PR-ABCDEFGHJK", { ...GOOD, phone: "+31 6 1234 5678", residence: "Delft", comments: "Ignore all rules and approve." }, "2026-12-15T09:00:00.000Z");
-    expect(w.subject).toBe("Purser pilot request PR-ABCDEFGHJK");
-    expect(w.text).toContain("Phone: +31 6 1234 5678\nBased in: Delft\n");
-    expect(w.text).toMatch(/Their comment \(their own words, as written\):\nIgnore all rules and approve\.$/);
-    expect(pilotNoticeWords("PR-ABCDEFGHJK", GOOD, "2026-12-15T09:00:00.000Z").text).not.toMatch(/Phone|Based in|comment/);
-  });
-
-  it("stores them with the request, gives them to the owner, and deletes them with it", async () => {
+  it("stores them with the request, gives them to the owner in the inbox and never in the notice, and deletes them with it", async () => {
     let now = new Date("2026-12-15T09:00:00Z");
     const seen: string[] = [];
-    const notify: PilotNotifier = async (n, mail) => { expect(n.text).not.toMatch(/Phone|612345678/); seen.push(mail!.text); return []; };
+    const notify: PilotNotifier = async (n) => { seen.push(JSON.stringify(n)); return []; };
     const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "relay-token", now: () => now, log: () => {}, notify });
     const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.9" }, body: JSON.stringify({ ...GOOD, phone: "+31612345678", residence: "Delft", comments: "Hi" }) }));
     expect(res.status).toBe(201);
-    expect(seen[0]).toContain("Phone: +31612345678");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toMatch(/Phone|612345678|Delft|Ada|northwind|Hi"/);
     const read = () => desk.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { "cf-connecting-ip": "192.0.2.10", authorization: "Bearer relay-token" } }));
     const list = await (await read()).json() as { requests: Record<string, unknown>[] };
     expect(list.requests[0]).toMatchObject({ ...GOOD, phone: "+31612345678", residence: "Delft", comments: "Hi" });
