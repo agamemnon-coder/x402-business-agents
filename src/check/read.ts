@@ -6,7 +6,7 @@ import { scanPdfText, type PdfLib } from "../ap/pdfHidden.js";
 import { PeppolRefused, looksLikeXml, type PeppolResult } from "../ap/peppol.js";
 import { receiveStructured } from "../ap/structured.js";
 import { amountsOn, ibanValid, labelled } from "../ap/reading.js";
-import { plainLabel } from "./labels.js";
+import { TO_PAY_WORDS, plainLabel } from "./labels.js";
 import { factsOf, type AccountOn, type Facts } from "./facts.js";
 import { vatId } from "./ids.js";
 import { notesOn, whatLiesOver, type Over, type OverlayPage } from "./overlay.js";
@@ -148,14 +148,15 @@ function secondInvoice(pages: readonly string[][], lines: readonly string[]): nu
   return lines.findIndex((l) => !!l.trim() && before-- === 0);
 }
 
-const TO_PAY = /(?<!\p{L})(?:te (?:betalen|voldoen)|amount (?:due|payable)|(?:total|balance) due|to pay|payable|zu zahlen\p{L}*|zahlbetrag|[àa] (?:payer|r[ée]gler)|a pagar|da pagare|do zap[łl]aty)(?!\p{L})/iu;
 /** Another amount to pay on a later page than the first one, which the first page does not print anywhere. */
 function otherToPay(pages: readonly string[][], lines: readonly string[]): Facts["alsoToPay"] {
-  const toPay = pages.map((rows) => rows.flatMap((l) => { const x = TO_PAY.test(l) ? labelled(plainLabel(l).trim()) : null; return x?.kind === "total" && Number(x.amount) > 0 ? [{ l, amount: x.amount }] : []; }));
+  const toPay = pages.map((rows) => rows.flatMap((l) => { const x = TO_PAY_WORDS.test(l) ? labelled(plainLabel(l).trim()) : null; return x?.kind === "total" && Number(x.amount) > 0 ? [{ l, amount: x.amount }] : []; }));
   const k = pages.findIndex((rows, i) => toPay[i]!.length > 0 || !!factsOf(rows).total), first = k < 0 ? "" : toPay[k]!.at(-1)?.amount ?? factsOf(pages[k]!).total;
   if (!first) return undefined;
   const printed = new Set(pages[k]!.flatMap((l) => amountsOn(plainLabel(l)).map((a) => a.amount)));
-  for (const p of toPay.slice(k + 1)) for (const o of p) if (o.amount !== first && !printed.has(o.amount)) return { line: lines.lastIndexOf(o.l), first, other: o.amount };
+  // Parts that together are the first amount (a G-account and the rest) are no other amount.
+  const parts = (p: { amount: string }[]) => Math.abs(p.reduce((n, o) => n + Number(o.amount), 0) - Number(first)) < 0.005;
+  for (const p of toPay.slice(k + 1)) if (!parts(p)) for (const o of p) if (o.amount !== first && !printed.has(o.amount)) return { line: lines.lastIndexOf(o.l), first, other: o.amount };
   return undefined;
 }
 

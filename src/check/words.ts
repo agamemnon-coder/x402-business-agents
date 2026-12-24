@@ -5,10 +5,10 @@ import { findingWords } from "./findingWords.js";
 
 export type Lang = "nl" | "en";
 export type FindingCode =
-  | "iban_wrong" | "iban_country" | "several_accounts" | "second_account" | "holder_other" | "bank_change" | "pay_elsewhere"
+  | "iban_wrong" | "iban_country" | "several_accounts" | "holder_other" | "bank_change" | "pay_elsewhere"
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
   | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "lines_sum" | "vat_rate" | "totals_differ"
-  | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "reminder" | "missing"
+  | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "credit_asks" | "reminder" | "missing"
   | "no_account" | "sum_unread" | "picture_over" | "note" | "several_invoices" | "two_to_pay" | "page_unread" | "not_compared"
   | "account_changed" | "same_number" | "same_number_other_amount" | "same_amount" | "other_supplier" | "account_same";
 

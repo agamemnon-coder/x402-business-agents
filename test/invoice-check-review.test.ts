@@ -60,7 +60,7 @@ describe("2. the account to pay is never set aside", () => {
   it("words about an old account are words about a change", () => {
     expect(text(sample({ pay: [`Oude rekening vervallen, betaal op ${NL_IBAN_2}`] }))).toContain("bank_change");
     const both = text(sample({ pay: [`Oude rekening ${NL_IBAN} is vervallen.`, `Betaal op ${NL_IBAN_2}`] }));
-    expect(both).toContain("bank_change"); expect(both).not.toContain("several_accounts");
+    expect(both).toContain("bank_change"); expect(both).toContain("several_accounts");
   });
   it("a direct debit's own account stays the reader's", () => {
     const l = sample({ pay: [`Het bedrag wordt automatisch afgeschreven van uw rekening ${NL_IBAN_2}.`] });
@@ -210,10 +210,10 @@ describe("what a second, unseen 200 taught", () => {
     const l = ["Lentyna  2  50,00  100,00", "Stalas  1  400,00  400,00", "Xyz  500,00", "PVM 21 %  105,00"];
     expect(factsOf([...l, "Abc  605,00"]).total).toBe("605.00"); expect(factsOf([...l, "Abc  655,00"]).total).toBe("");
   });
-  it("lines that are each right and do not make the subtotal: a stop; with a page before them, only a remark", () => {
+  it("lines that are each right and do not make the subtotal: a stop; with a page before them, not counted", () => {
     const rows = ["Artikel  Aantal  Prijs  Bedrag", "Folders  2  200,00  400,00", "Kaarten  1  50,00  50,00", "Subtotaal  500,00", "Btw 21%  105,00", "Totaal  605,00"];
     const ask = (l: string[]) => checkInvoice({ lines: l, facts: factsOf(l), lang: "nl", today: TODAY }).find((f) => f.code === "lines_sum")?.ask;
-    expect(ask(rows)).toBe(true); expect(ask(["Posters  3  10,00  30,00", ...rows])).not.toBe(true);
+    expect(ask(rows)).toBe(true); expect(ask(["Posters  3  10,00  30,00", ...rows])).toBeUndefined();
   });
   it.each(["Begunstigde  Bedrag|Ostrea Holding B.V.  € 605,00", "paid to Ostrea Holding Ltd at the account above|", "Name on account  Ostrea Holding Ltd|"])("the holder: %s", (two) => { expect(L(`IBAN ${NL_IBAN}`, ...two.split("|"))).toContain("holder_other"); });
   it("a holder printed nowhere else counts when the supplier's name was not read", () => {

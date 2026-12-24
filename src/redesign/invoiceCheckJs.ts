@@ -84,12 +84,14 @@ export const INVOICE_CHECK_JS = `(function () {
     var first = a.findings.filter(function (f) { return f.ask; }), also = a.findings.filter(function (f) { return !f.ask; }), lines = a.paper.lines;
     out.replaceChildren();
     var credit = a.findings.filter(function (f) { return f.code === 'credit_note'; })[0];
-    var h = el('h2', 'ic-h', first.length ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : credit ? credit.title + '. ' + credit.why : a.little ? (a.asked ? T.littleTyped : T.little) : T.nothing);
+    var h = el('h2', 'ic-h', a.verdict === 'stop' ? (first.length === 1 ? T.first1 : T.firstN.replace('#', first.length)) : a.verdict === 'credit' ? credit.title + '. ' + credit.why : a.verdict === 'little' ? (a.asked ? T.littleTyped : T.little) : a.verdict === 'look' ? T.ahead : T.nothing);
     if (!first.length) h.className = 'ic-h ic-none';
     if (!first.length && credit) h.id = 'ic-f' + (a.findings.indexOf(credit) + 1);
     if (!first.length && credit) also = also.filter(function (f) { return f !== credit; });
     h.tabIndex = -1; $('ic-head').replaceChildren(h);
     // Only what was counted, never more: what is not named here was not counted.
+    // A sentence about another account, haste or not calling: the one advice that settles it stands in the result itself.
+    if (a.findings.some(function (f) { return f.code === 'bank_change' || f.code === 'speed' || f.code === 'bypass'; })) out.appendChild(el('p', 'ic-now', T.phone));
     if (!first.length && a.counted.length) out.appendChild(el('p', 'ic-soft', T.counted + ' ' + a.counted.map(function (k) { return T.counts[k]; }).join(', ') + '.'));
     if (a.little && first.length && !a.asked) out.appendChild(el('p', 'ic-soft', T.littleToo));
     if (a.paper.layered) out.appendChild(el('p', 'ic-soft', T.layered));

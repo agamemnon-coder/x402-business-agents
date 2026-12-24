@@ -12,7 +12,7 @@ export interface Sums {
   /** "wrong": what stands between subtotal and total makes `sum`, not the total. "unread": there was nothing to add up, or not reliably. */
   verdict: "ok" | "wrong" | "unread"; sum: number;
   /** The item lines' own sum, when it is another than the total. */
-  lines?: { lines: number; withTotals: number; /** Every line down to the subtotal was read, and each is its own quantity times its price. */ sure?: boolean };
+  lines?: { lines: number; /** Every line down to the subtotal was read. Else we could not add them up. */ sure?: boolean };
   /** A VAT line that does not fit its own rate. */
   rate?: { line: number; rate: string; base: number; expected: number; tax: number };
   /** A VAT line was held against what it is of. */
@@ -30,6 +30,8 @@ const figures = (l: string): number[] => [...l.matchAll(/(?<![\p{L}\d.,/])\d[\d.
 /** A row whose last amount is one of its figures times another. */
 const itself = (r: { l: string; amounts: Found[]; amount: string }): boolean => { const end = r.amounts.at(-1); if (!end) return false; const f = figures(r.l.slice(0, end.start)), a = Number(end.amount); return f.some((x, i) => f.some((y, j) => i < j && Math.abs(x * y - a) < 0.011)); };
 
+/** "Folders  450,00": words, one amount, and no other figure of money. */
+const plainItem = (r: { w: string; l: string; amounts: Found[]; kind: string | null }): boolean => r.kind === null && r.amounts.length === 1 && figures(r.l).length === 1 && /\p{L}{3}.* {2,}\S*\s?[\d.,]+\s*\S{0,3}$/u.test(r.w);
 /** "PVM 21 %  259,64": a rate, and that rate of what stands before it. */
 const isRateOf = (l: string, tax: number, base: number): boolean => { const r = /(\d{1,2}(?:[.,]\d{1,2})?)\s?%/.exec(l); return !!r && tax > 0 && near(Math.round((base * Number(r[1]!.replace(",", "."))) / 100), tax, 2); };
 /** A row of a table of rates: a rate, what it is of, and the tax, with hardly a word. */
@@ -63,7 +65,7 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   const end = priced.findLastIndex((r) => r.kind === "total" && r.amount === f.total), head = priced.slice(0, Math.max(0, end)), net = head.findIndex((r) => r.kind === "subtotal" && (!f.subtotal || r.amount === f.subtotal));
   // Prices with the tax in them have no subtotal: from the first total on, what is taken off it.
   const begin = net >= 0 || sub !== null ? net : head.findIndex((r) => r.kind === "total" && r.amount !== f.total);
-  const perRate = byRate(rows, sub), rate = perRate?.wrong ?? rateOf(rows, sub, total), rated = !!perRate || rows.filter((r) => r.kind === "tax" && [...r.l.matchAll(RATE)].length === 1).length === 1 && sub !== null;
+  const perRate = byRate(rows, sub), rate = perRate?.wrong ?? rateOf(rows, sub, total, !!perRate), rated = !!perRate || rows.filter((r) => r.kind === "tax" && [...r.l.matchAll(RATE)].length === 1).length === 1 && sub !== null;
   let verdict: Sums["verdict"] = "unread", sum = total;
   if (begin >= 0) {
     // Every sum the block can stand for: a line whose part in it is not plain may count or not.
@@ -101,10 +103,12 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   const items = priced.slice(0, Math.max(0, begin)).filter((r) => r.kind === null && r.amount !== f.total).map((r) => cents(r.amount)!), plainSum = items.reduce((a, b) => a + b, 0), sure = begin < 0 || (items.length > 0 && !near(plainSum, sub ?? 0, 2));
   // The rows right above the subtotal, each its own sum, with nothing unread between them.
   const top = rows.indexOf(priced[Math.max(0, begin)]!); let first = top;
-  while (begin >= 0 && first > 0 && (itself(rows[first - 1]!) || !rows[first - 1]!.w.trim())) first--;
+  while (begin >= 0 && first > 0 && (itself(rows[first - 1]!) || plainItem(rows[first - 1]!) || !rows[first - 1]!.w.trim())) first--;
   const block = rows.slice(first, top).filter((r) => r.amounts.length), whole = block.reduce((a, r) => a + cents(r.amounts.at(-1)!.amount)!, 0);
-  if (verdict !== "wrong" && block.length > 1 && !rows.slice(0, first).some((r) => r.amounts.length) && !near(whole, sub ?? cents(priced[begin]!.amount)!, 2)) return { verdict, sum, lines: { lines: whole, withTotals: whole, sure: true }, rated, ...(rate ? { rate } : {}) };
-  return { verdict, sum, rated, ...(parts && !parts.agree && verdict !== "wrong" && sure ? { lines: { lines: parts.lines, withTotals: parts.withTotals } } : {}), ...(rate ? { rate } : {}) };
+  // A row that is the sum of those above it is a subtotal under a name we do not know.
+  const summed = block.some((r, i) => i > 1 && near(cents(r.amounts.at(-1)!.amount)!, block.slice(0, i).reduce((n, x) => n + cents(x.amounts.at(-1)!.amount)!, 0), 2));
+  if (verdict !== "wrong" && !summed && block.length > 1 && !rows.slice(0, first).some((r) => r.amounts.length) && !near(whole, sub ?? cents(priced[begin]!.amount)!, 2)) return { verdict, sum, lines: { lines: whole, sure: true }, rated, ...(rate ? { rate } : {}) };
+  return { verdict, sum, rated, ...(parts && !parts.agree && verdict !== "wrong" && sure ? { lines: { lines: parts.lines } } : {}), ...(rate ? { rate } : {}) };
 }
 
 /** VAT per rate against its own base, where the paper gives the bases: a table of rates, or a rate on every line. Trusted only when the bases together are the subtotal. */
@@ -133,18 +137,20 @@ function byRate(rows: readonly { w: string; l: string; line: number; amounts: Fo
   return null;
 }
 
+/** Part of the invoice carries no VAT, and the paper says so: then one rate is not of the whole subtotal. */
+const FREE = /(?<![\d.,])0\s?%|(?:geen|zonder|without|no|ohne|sans|sin|senza|bez)\s+(?:btw|vat|mwst|ust|tva|iva)(?!\p{L})|(?<!\p{L})(?:vrijgesteld|btw-?vrij|(?:vat )?exempt|zero.rated|steuerfrei|exon[ée]r|exent[oa]|esente|zwolnion)/iu;
 /** The first VAT line that is not its rate of anything it could be of: its own base, the subtotal, what stands before it, or the total it is in. */
-function rateOf(rows: readonly { w: string; l: string; line: number; amounts: Found[]; kind: string | null; amount: string }[], sub: number | null, total: number): Sums["rate"] | null {
+function rateOf(rows: readonly { w: string; l: string; line: number; amounts: Found[]; kind: string | null; amount: string }[], sub: number | null, total: number, /** The bases were found: only a line that names its own is still asked. */ based: boolean): Sums["rate"] | null {
   const taxes = rows.filter((r) => r.kind === "tax");
   for (const r of taxes) {
     const rates = [...r.l.matchAll(RATE)].map((m) => Number(m[1]!.replace(",", "."))), tax = cents(r.amount);
     if (rates.length !== 1 || tax === null) continue;
     const rate = rates[0]!, own = r.amounts.slice(0, -1).map((a) => cents(a.amount)!);
-    if (!own.length && (taxes.length > 1 || sub === null)) continue;
+    if (!own.length && (based || taxes.length > 1 || sub === null)) continue;
     let run = sub ?? 0;
     const bases = own.length ? own : [sub!, ...rows.filter((x) => x.line < r.line && x.kind === null && x.amounts.length && rows.some((s) => s.kind === "subtotal" && s.line < x.line)).map((x) => (run += (OFF.test(x.w) || minus(x.l, x.amounts.at(-1)!) ? -1 : 1) * cents(x.amount)!)), ...rows.filter((x) => x.kind === "subtotal").map((x) => cents(x.amount)!)];
     const of = (b: number) => Math.round((b * rate) / 100);
-    if (bases.some((b) => near(of(b), tax, 5)) || near(Math.round((total * rate) / (100 + rate)), tax, 5) || near(Math.round((total * rate) / 100), tax, 5)) continue;
+    if (bases.some((b) => near(of(b), tax, 5)) || near(Math.round((total * rate) / (100 + rate)), tax, 5) || near(Math.round((total * rate) / 100), tax, 5) || (!own.length && tax < of(bases[0]!) && rows.some((x) => FREE.test(x.w)))) continue;
     return { line: r.line, rate: String(rate).replace(".", ","), base: bases[0]!, expected: of(bases[0]!), tax };
   }
   return null;

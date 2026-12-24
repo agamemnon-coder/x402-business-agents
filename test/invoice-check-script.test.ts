@@ -1,6 +1,7 @@
 // The free invoice check's page script (src/redesign/invoiceCheckJs.ts), run against a small stand-in for the page: what a
 // visitor is told when the quiet warm-up fails, when a second file is refused, and when almost nothing was read; and how
 // the pages and the worker are served (24 Dec 2026, after two readers). No network, no browser.
+import { verdictOf } from "../src/check/check.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { startJudge } from "../src/cli/judge.js";
@@ -38,7 +39,7 @@ async function visit() {
   return { $, printed, sent, made, reply, choose };
 }
 const paper = (kind = "pdf") => ({ kind, lines: ["A"], layered: false, facts: { currency: "EUR" } });
-const answer = (id: number, o: object = {}) => ({ id, ok: true, paper: paper(), findings: [], counted: ["iban", "sum"], rows: [], typed: {}, little: false, asked: false, ...o });
+const answer = (id: number, o: { findings?: object[]; little?: boolean; [k: string]: unknown } = {}) => ({ id, ok: true, paper: paper(), findings: [], verdict: verdictOf((o.findings ?? []) as Parameters<typeof verdictOf>[0], !!o.little), counted: ["iban", "sum"], rows: [], typed: {}, little: false, asked: false, ...o });
 
 describe("what the page tells a visitor", () => {
   it("nothing, when the warm-up fails and no file was chosen (9)", async () => {
@@ -87,6 +88,12 @@ describe("what the page tells a visitor", () => {
     expect(said(p.$("ic-head"))).toContain("Do not pay yet. Sort out these 2 things first."); expect(out.children[at]!.textContent).toBe("2 more things");
     expect(out.children.slice(0, at).flatMap(all).filter((e) => e.className === "ic-f")).toHaveLength(3); expect(all(out.children[at + 1]!).filter((e) => e.className === "ic-f")).toHaveLength(2);
     expect(pages.check!.en.page).toMatch(/#ic-fold:not\(\.open\) \{ display: none; \}/); expect(pages.check!.en.page).toMatch(/@media print[\s\S]*#ic-fold \{ display: block !important; \}/);
+  });
+  it("the advice to call stands in the result itself when a changed account, haste or not calling is quoted", async () => {
+    const p = await visit(), said1 = async (code: string) => { await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id, { findings: [{ code, ask: false, line: -1, title: "t", why: "w", now: "" }] })); return said(p.$("ic-out")); };
+    for (const c of ["bank_change", "speed", "bypass"]) expect(await said1(c), c).toContain("Call your supplier on a number you already have.");
+    expect(await said1("offer")).not.toContain("Call your supplier");
+    await said1("date_future"); expect(said(p.$("ic-head"))).toContain("Look at this first."); expect(said(p.$("ic-head"))).not.toContain("is right");
   });
   it("what was counted under the all-clear, and a credit note as the heading", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));

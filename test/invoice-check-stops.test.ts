@@ -1,7 +1,7 @@
 // What the free invoice check may stop for (24 Dec 2026). On invoices it had never seen, its word rules stopped good ones
 // and missed bad ones: a stop is now only what was counted or compared, a sentence is only quoted. No network.
 import { describe, expect, it } from "vitest";
-import { checkInvoice, compareInvoices, countedOf, type Finding } from "../src/check/check.js";
+import { checkInvoice, compareInvoices, countedOf, verdictOf, type Finding } from "../src/check/check.js";
 import { factsOf } from "../src/check/facts.js";
 import { findingWords } from "../src/check/findingWords.js";
 import { sumsOf } from "../src/check/sums.js";
@@ -62,15 +62,21 @@ describe("2. a sentence is quoted, without a verdict", () => {
   });
 });
 
-describe("3 and 4. a credit note and a named second account are no stop", () => {
-  it("a credit note", () => {
-    const f = check(["Creditnota", ...paper()]).find((x) => x.code === "credit_note")!; expect(f.ask).toBe(false); expect(`${f.title}. ${f.why}`).toBe("Dit is een creditnota. Er valt niets te betalen.");
+describe("3. a credit note", () => {
+  const credit = (total: string) => check(["Creditnota", ...paper({ block: ["Subtotaal  € -500,00", "Btw 21%  € -105,00", total] })]);
+  it("has nothing to pay", () => {
+    for (const t of ["Totaal  € -605,00", "Totaal te betalen  € -605,00", "Totaal  € 605,00"]) { const f = credit(t).find((x) => x.code === "credit_note"); expect(f, t).toBeDefined(); expect(f!.ask).toBe(false); expect(`${f!.title}. ${f!.why}`).toBe("Dit is een creditnota. Er valt niets te betalen."); }
     expect(`${findingWords.credit_note({}).en.title}. ${findingWords.credit_note({}).en.why}`).toBe("This is a credit note. There is nothing to pay.");
   });
-  it.each([[`G-rekening: ${NL_IBAN_2}`, "G-rekening"], [`Het bedrag wordt op 28 december automatisch afgeschreven van uw rekening ${NL_IBAN_2}.`, "incasso"], [`Niet overmaken: wij schrijven af van uw rekening ${NL_IBAN_2}.`, "incasso"]])("%s", (l, name) => {
-    const f = check(paper({ extra: [l] })); expect(stops(f)).toEqual([]); expect(f.find((x) => x.code === "second_account")!.title).toContain(name);
+  it("that asks for money is counted like an invoice", () => { const f = check(["Creditnota", ...paper({ block: ["Subtotaal  € 500,00", "Btw 21%  € 105,00", "Totaal te betalen  € 9.605,00"] })]); expect(f.map((x) => x.code)).toContain("credit_asks"); expect(stops(f)).toContain("sum"); });
+});
+
+describe("4. two accounts on one paper are a stop, whatever stands beside them (fourth review)", () => {
+  it.each([[`G-rekening: ${NL_IBAN_2}`], [`Betaal op G-rekening ${NL_IBAN_2}`], ["De automatische incasso is gestopt.", `Rekening: ${NL_IBAN_2}`], ["Wij schrijven niet meer automatisch af.", `Rekening: ${NL_IBAN_2}`], ["Direct debit is no longer possible.", `Account: ${NL_IBAN_2}`], [`Rekening: ${NL_IBAN_2}`, "Geen automatische incasso."],
+    [`Incasso mislukt. Rekening: ${NL_IBAN_2}`], [`Machtiging verlopen. Gebruik ${NL_IBAN_2}`], [`Wij schrijven het bedrag af van uw rekening ${NL_IBAN_2}.`], [`Ons oude rekeningnummer was ${NL_IBAN_2}`], [`Rekening ${NL_IBAN_2} is opgeheven.`], [`IBAN ${NL_IBAN_2}`]].map((l) => [l.join(" / "), l] as const))("%s", (_n, extra) => {
+    const f = check(paper({ extra })); expect(stops(f)).toContain("several_accounts"); expect(verdictOf(f, false)).toBe("stop"); expect(f.find((x) => x.code === "several_accounts")!.why).toContain("INGB");
   });
-  it.each([`Wij incasseren niet meer; betaal vanaf nu op ${NL_IBAN_2}.`, `De incasso is gestopt, overmaken op ${NL_IBAN_2}.`])("but not: %s", (l) => { expect(stops(check(paper({ extra: [l] })))).toContain("several_accounts"); });
+  it("the same account twice is one", () => { expect(check(paper({ extra: [`IBAN ${NL_IBAN}`] }))).toEqual([]); });
 });
 
 describe("5. VAT per rate against what it is of", () => {
@@ -142,4 +148,33 @@ describe("a table of VAT beside the totals, on the same height (seen on a set of
   });
   it("nor lines that do not make the subtotal", () => { const l = paper({ items: ["Uren  4 uur  43,75  175,00", "Schilderwerk  30 m2  25,00  750,00"], block: ["Btw Tarief  Grondslag  Btw-bedrag  Totaal exclusief btw  € 900,00", "21%  € 900,00  € 189,00  Btw 21%  € 189,00", "Te voldoen  € 1.089,00"] }); expect(stops(check(l))).toEqual(["lines_sum"]); });
   it("sums that end below zero are said, not an error", () => { expect(of(["Subtotaal  € 500,00", "Korting  € -900,00", "Btw 21%  € 105,00", "Totaal te betalen  € 605,00"]).stop).toContain("sum"); });
+});
+
+describe("the headline follows the findings (fourth review)", () => {
+  // Everything that is counted or compared. A new kind has to be put in one of the two lists.
+  const COUNTED: FindingCode[] = ["account_changed", "iban_wrong", "iban_country", "several_accounts", "holder_other", "hidden_text", "picture_over", "several_invoices", "two_to_pay", "page_unread", "sum", "lines_sum", "vat_rate", "vat_digits", "vat_form", "kvk_form", "due_before", "same_number", "same_number_other_amount"], AHEAD: FindingCode[] = ["date_future", "totals_differ", "same_amount", "credit_asks"];
+  const REST: FindingCode[] = ["bank_change", "pay_elsewhere", "bypass", "speed", "orders", "approval_claim", "hidden_chars", "mixed_letters", "due_past", "offer", "credit_note", "reminder", "missing", "no_account", "sum_unread", "note", "not_compared", "other_supplier", "account_same"];
+  const all = Object.keys(findingWords) as FindingCode[], f = (code: FindingCode) => ({ code, ask: false });
+  it("every kind of finding is in one list", () => { expect([...COUNTED, ...AHEAD, ...REST].sort()).toEqual([...all].sort()); });
+  it("over every pair: a counted one is the stop, and never under the good headline", () => {
+    for (const little of [false, true]) for (const a of all) for (const b of all) {
+      const v = verdictOf([f(a), f(b)], little), counted = COUNTED.includes(a) || COUNTED.includes(b), ahead = AHEAD.includes(a) || AHEAD.includes(b);
+      if (counted) expect(v, `${a} ${b}`).toBe("stop"); else if (ahead) expect(v, `${a} ${b}`).not.toBe("good");
+    }
+    expect(verdictOf([], false)).toBe("good");
+  });
+  it("on the paper: a due date before the invoice date, lines that do not make the total, a date ahead", () => {
+    const due = check(paper().map((l) => l.replace("31 december 2026", "1 november 2026"))), lines = paper({ items: ["Folders  € 450,00", "Kaarten  € 150,00"] }), ahead = check(paper().map((l) => l.replace("1 december 2026", "28 december 2026")));
+    expect(stops(due)).toEqual(["due_before"]); expect(stops(check(lines))).toEqual(["lines_sum"]); expect(countedOf({ lines, facts: factsOf(lines) })).not.toContain("sum"); expect(verdictOf(ahead, false)).toBe("look");
+  });
+});
+
+describe("VAT where part of it carries none (fourth review)", () => {
+  const vat = (o: Parameters<typeof paper>[0]) => stops(check(paper(o)));
+  it("one rate and a 0% line", () => {
+    const block = ["Subtotaal  € 500,00", "Btw 21%  € 63,00", "Totaal te betalen  € 563,00"];
+    expect(vat({ items: ["Werk  21%  € 300,00", "Doorbelaste leges  0%  € 200,00"], block })).toEqual([]); expect(vat({ items: ["Werk  € 300,00", "Doorbelaste leges, geen btw  € 200,00"], block })).toEqual([]);
+    expect(vat({ items: ["Werk  € 300,00", "Leges  € 200,00"], block })).toEqual(["vat_rate"]); expect(vat({ items: ["Werk  21%  € 300,00", "Leges  0%  € 200,00"], block: ["Subtotaal  € 500,00", "Btw 21%  € 93,00", "Totaal te betalen  € 593,00"] })).toContain("vat_rate");
+  });
+  it("the tax before what it is of", () => { expect(vat({ block: ["Subtotaal  € 500,00", "Btw 21%  € 105,00 over € 500,00", "Totaal te betalen  € 605,00"] })).toEqual([]); expect(vat({ block: ["Subtotaal  € 500,00", "Btw 21%  € 115,00 over € 500,00", "Totaal te betalen  € 615,00"] })).toContain("vat_rate"); });
 });

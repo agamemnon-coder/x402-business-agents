@@ -51,6 +51,8 @@ export function plainLabel(written: string): string {
   return dated;
 }
 
+/** A label that asks for the money, not only a total. */
+export const TO_PAY_WORDS = /(?<!\p{L})(?:te (?:betalen|voldoen)|amount (?:due|payable)|(?:total|balance) due|to pay|payable|zu zahlen\p{L}*|zahlbetrag|[àa] (?:payer|r[ée]gler)|a pagar|da pagare|do zap[łl]aty)(?!\p{L})/iu;
 /** The cells of a line: two spaces, or a dash, a dot or a bar between spaces, end one. */
 export const cellsOf = (l: string): string[] => l.trim().split(/ {2,}| [-\u2013\u00b7|] /).map((c) => c.trim());
 /** A table of rates with the totals beside it, on the same height: "21%  400,00  84,00  Btw 21%  84,00", or its headings before "Subtotaal  500,00". The table's part and the total's part, each a row of its own; headings alone are none. */
@@ -61,6 +63,8 @@ function besideTable(l: string): string[] | null {
   const total = `${c[n - 2]}  ${c[n - 1]}`;
   return row ? [left.join("  "), total] : left.every((x) => !/\d/.test(x)) ? [total] : null;
 }
+/** "Btw 21%  105,00 over 500,00": the tax before what it is of, turned round. */
+const baseFirst = (l: string) => (/%/.test(l) ? l.replace(/((?:[€$£]|EUR)?\s?\d[\d.,]*[.,]\d{2})\s+(?:over|on|of|auf|von|sur|sobre|su|od)\s+((?:[€$£]|EUR)?\s?\d[\d.,]*[.,]\d{2})\s*$/iu, "over $2  $1") : l);
 /** The lines with every row of amounts under a row of labels ("Subtotaal  Btw 21%  Totaal", then three amounts) as labelled lines of its own, each with the line it came from. */
 export function amountRows(lines: readonly string[]): { text: string; line: number }[] {
   const out: { text: string; line: number }[] = [];
@@ -72,7 +76,7 @@ export function amountRows(lines: readonly string[]): { text: string; line: numb
     // A table of rates with one rate in it is the subtotal and the tax; with two it is not.
     const rated = (l: string) => /^\s*\d{1,2}(?:[.,]\d+)? ?%(?!\S)/.test(l), oneRate = rated(lines[at] ?? "") && !rated(lines[after] ?? "");
     if (heads.length > 1 && heads.length === values.length && values.every((v, k) => v.length < 24 && (amountsOn(plainLabel(v)).length === 1 || (oneRate && k === 0))) && (oneRate ? heads.slice(1).some((h) => known(h) === "subtotal") && heads.slice(1).some((h) => known(h) === "tax") : heads.some((h) => known(h) === "total"))) { heads.forEach((h, k) => { if (amountsOn(plainLabel(values[k]!)).length) out.push({ text: `${h}  ${values[k]!}`, line: at }); }); i = at; }
-    else out.push({ text: lines[i]!, line: i });
+    else out.push({ text: baseFirst(lines[i]!), line: i });
   }
   return out;
 }

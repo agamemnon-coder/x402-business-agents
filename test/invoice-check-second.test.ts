@@ -102,7 +102,7 @@ describe("5 and 6. sentences", () => {
 });
 
 describe("7. a table of rates hides no wrong total", () => {
-  const sums = (block: string[]) => text(sample({ block })).filter((c) => /^sum/.test(c));
+  const sums = (block: string[]) => text(sample({ block })).filter((c) => c === "sum");
   it.each([[["Subtotaal  € 500,00", "Btw 21%  € 105,00", "21%  500,00  105,00", "Totaal  € 710,00"]], [["Subtotaal  € 500,00", "21%  500,00  105,00", "Btw 21%  € 105,00", "Totaal  € 710,00"]], [["Subtotaal  € 500,00", "Btw 21%  € 105,00", "500,00  105,00", "Totaal  € 1.105,00"]]])("%j", (b) => { expect(sums(b)).toEqual(["sum"]); expect(sums([...b.slice(0, -1), "Totaal  € 605,00"])).toEqual([]); });
   it("a line that names the tax, its rate and what it is of is a tax line, also beside one of 0%", () => { const b = ["Subtotal  € 244,24", "VAT 0% on 56,64  € 0,00", "VAT 23% on 187,60  € 43,15"]; expect(sums([...b, "Amount payable  € 287,39"])).toEqual([]); expect(sums([...b, "Amount payable  € 387,39"])).toEqual(["sum"]); });
   it("without a tax line of its own the table is the tax: all of it", () => { const b = ["Subtotaal  € 500,00", "21%  300,00  63,00", "9%  200,00  18,00"]; expect(sums([...b, "Totaal  € 581,00"])).toEqual([]); expect(sums([...b, "Totaal  € 563,00"])).toEqual(["sum"]); });
@@ -119,7 +119,7 @@ describe("9 to 13", () => {
     const b = await pdfWith((d) => { (d.page as unknown as { dictionary: { data: Record<string, unknown> } }).dictionary.data.Rotate = turn; if (turn === 90) d.transform(0, -1, 1, 0, 0, h); else if (turn === 270) d.transform(0, 1, -1, 0, w, 0); else d.transform(-1, 0, 0, -1, w, h); drawInvoice(d); }, { size: [w, h] });
     const p = await read(b); expect(p.lines).toEqual(straight.lines); expect(codes(look(p))).toEqual([]);
   });
-  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual(["second_account"]); });
+  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual(["several_accounts"]); });
   it.each([`Wij incasseren niet meer; betaal vanaf nu op ${LT_IBAN}.`, `Wij incasseren op 28 december niet van uw rekening. Betaal op ${LT_IBAN}.`])("but not: %s", (l) => { expect(text(sample({ extra: [l] }))).toContain("several_accounts"); });
   it("the only account on the paper is the one to pay, also when it is called old", () => { const l = [`Oude rekening ${LT_IBAN}`]; expect(factsOf(l).accounts.map((a) => a.old)).toEqual([false]); expect(text(sample({ pay: l }))).toContain("iban_country"); });
   it("a direction mark in hidden text does not reach our sentence", () => {

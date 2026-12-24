@@ -17,12 +17,8 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: `The account is in ${v.bank}, not in ${v.home}`, why: `The company is registered in ${v.home}. That is allowed, and there can be an ordinary reason. On a false invoice the account may be the one thing that was changed.`, now: `Look up which account you paid before. ${CALL_EN}` },
   }),
   several_accounts: (v) => ({
-    nl: { title: "Er staat meer dan één rekeningnummer op", why: `We lazen ${v.list}. De factuur zegt niet waar de tweede voor is.`, now: `Kies niet zelf. ${CALL_NL}` },
-    en: { title: "There is more than one account number on it", why: `We read ${v.list}. The invoice does not say what the second one is for.`, now: `Do not choose yourself. ${CALL_EN}` },
-  }),
-  second_account: (v) => ({
-    nl: { title: v.kind === "g" ? "Een tweede rekening: G-rekening" : "Een tweede rekening: automatische incasso", why: v.kind === "g" ? `Bij ${v.iban} staat dat het een G-rekening is.` : `Bij ${v.iban} staat dat er wordt afgeschreven.`, now: "" },
-    en: { title: v.kind === "g" ? "A second account: G-account" : "A second account: direct debit", why: v.kind === "g" ? `Beside ${v.iban} it says it is a G-account.` : `Beside ${v.iban} it says the money is collected.`, now: "" },
+    nl: { title: "Er staat meer dan één rekeningnummer op", why: `We lazen ${v.list}. Welke klopt, kunnen we niet zien.`, now: `Kies niet zelf. ${CALL_NL}` },
+    en: { title: "There is more than one account number on it", why: `We read ${v.list}. We cannot see which one is right.`, now: `Do not choose yourself. ${CALL_EN}` },
   }),
   holder_other: (v) => ({
     nl: { title: "De rekening staat op een andere naam", why: v.supplier ? `De factuur is van ${v.supplier}, de rekening van ${v.holder}.` : `De rekening is van ${v.holder}. Die naam lazen we verder nergens op de factuur.`, now: "Vraag waarom. Vul bij je bank de naam van de leverancier in en lees wat de naamcontrole zegt." },
@@ -81,16 +77,16 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "The amounts do not make the total", why: `With everything between subtotal and total we count ${v.sum}. It says ${v.total}.`, now: "Ask for an invoice that adds up." },
   }),
   lines_sum: (v) => ({
-    nl: { title: "De regels zijn samen niet het totaal", why: `Wij tellen ${v.lines}${v.withTax ? `, met btw ${v.withTax}` : ""}. Er staat ${v.total}. Misschien misten we een regel.`, now: "Tel de regels zelf na. Klopt het niet, vraag dan om een nieuwe factuur." },
-    en: { title: "The lines do not make the total", why: `We count ${v.lines}${v.withTax ? `, with VAT ${v.withTax}` : ""}. It says ${v.total}. We may have missed a line.`, now: "Add the lines up yourself. If they do not fit, ask for a new invoice." },
+    nl: { title: "De regels zijn samen niet het totaal", why: `Wij tellen ${v.lines}. Er staat ${v.total}. Misschien misten we een regel.`, now: "Tel de regels zelf na. Klopt het niet, vraag dan om een nieuwe factuur." },
+    en: { title: "The lines do not make the total", why: `We count ${v.lines}. It says ${v.total}. We may have missed a line.`, now: "Add the lines up yourself. If they do not fit, ask for a new invoice." },
   }),
   vat_rate: (v) => ({
     nl: { title: "De btw past niet bij het percentage", why: `${v.rate}% van ${v.subtotal} is ${v.expected}. Er staat ${v.tax}.`, now: "Vraag de leverancier om uitleg of een nieuwe factuur. Anders krijg je de btw misschien niet terug." },
     en: { title: "The VAT does not fit the rate", why: `${v.rate}% of ${v.subtotal} is ${v.expected}. It says ${v.tax}.`, now: "Ask the supplier to explain or for a new invoice. Otherwise you may not get the VAT back." },
   }),
   totals_differ: () => ({
-    nl: { title: "Er staan verschillende totalen op", why: "We kunnen niet zien welk bedrag bedoeld is. Soms is het een aanbetaling of een oud bedrag.", now: "Vraag welk bedrag openstaat voor je betaalt." },
-    en: { title: "There are different totals on it", why: "We cannot see which amount is meant. It can be a deposit or an old amount.", now: "Ask which amount is open before you pay." },
+    nl: { title: "Er staan verschillende totalen op", why: "Soms is het een aanbetaling of een oud bedrag.", now: "Vraag welk bedrag openstaat voor je betaalt." },
+    en: { title: "There are different totals on it", why: "It can be a deposit or an old amount.", now: "Ask which amount is open before you pay." },
   }),
   due_before: (v) => ({
     nl: { title: "De vervaldatum ligt voor de factuurdatum", why: `Factuur van ${v.date}, te betalen voor ${v.due}. Dat kan niet allebei.`, now: "Vraag welke datum klopt." },
@@ -101,12 +97,16 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "The due date has passed", why: `It was to be paid by ${v.due}. Perhaps it already was.`, now: "Look the invoice number up in your books before you pay." },
   }),
   date_future: (v) => ({
-    nl: { title: "De factuurdatum ligt in de toekomst", why: `Er staat ${v.date}.`, now: "Vraag de leverancier om de juiste datum. Je btw-aangifte hangt eraan." },
-    en: { title: "The invoice date is in the future", why: `It says ${v.date}.`, now: "Ask the supplier for the right date. Your VAT return depends on it." },
+    nl: { title: "De factuurdatum ligt in de toekomst", why: `Er staat ${v.date}.`, now: "Vraag de leverancier om de juiste datum." },
+    en: { title: "The invoice date is in the future", why: `It says ${v.date}.`, now: "Ask the supplier for the right date." },
   }),
   offer: () => ({
     nl: { title: "Een zin over een aanbod", why: "Soms is een aanbod opgemaakt als een factuur.", now: "" },
     en: { title: "A sentence about an offer", why: "Sometimes an offer is laid out as an invoice.", now: "" },
+  }),
+  credit_asks: (v) => ({
+    nl: { title: "Creditnota, en toch te betalen", why: `Er staat creditnota op, en ook ${v.total} om te betalen.`, now: "Vraag de leverancier of je moet betalen of geld terugkrijgt." },
+    en: { title: "A credit note, and yet to be paid", why: `It says credit note, and also ${v.total} to pay.`, now: "Ask the supplier whether you must pay or get money back." },
   }),
   credit_note: () => ({
     nl: { title: "Dit is een creditnota", why: "Er valt niets te betalen.", now: "" },
@@ -141,8 +141,8 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "There are two amounts to pay", why: `First ${v.first}, on a later page ${v.other}.`, now: "Ask the supplier which amount to pay, and what the other is for." },
   }),
   page_unread: (v) => ({
-    nl: { title: `We konden bladzijde ${v.pages} niet goed lezen`, why: "Daar staat een plaatje of tekening. Wat erin staat, keken we niet na.", now: "Bekijk die bladzijde zelf. Staat er een rekeningnummer of bedrag, typ dat dan over bij de velden." },
-    en: { title: `We could not read page ${v.pages} well`, why: "It holds a picture or a drawing. We did not check what is in it.", now: "Look at that page yourself. If it holds an account number or an amount, type it into the fields." },
+    nl: { title: `We konden bladzijde ${v.pages} niet goed lezen`, why: "Daar staat een plaatje of tekening.", now: "Bekijk die bladzijde zelf. Staat er een rekeningnummer of bedrag, typ dat dan over bij de velden." },
+    en: { title: `We could not read page ${v.pages} well`, why: "It holds a picture or a drawing.", now: "Look at that page yourself. If it holds an account number or an amount, type it into the fields." },
   }),
   not_compared: (v) => ({
     nl: { title: `We konden het ${v.list} niet vergelijken`, why: v.more ? "In het eerdere bestand zit meer dan één factuur." : "We konden het niet op allebei de facturen lezen.", now: "Leg de twee facturen zelf naast elkaar." },
@@ -165,8 +165,8 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "The same invoice number, another amount", why: `Number ${v.no} is on both: first ${v.before}, now ${v.after}.`, now: "Ask which of the two counts." },
   }),
   same_amount: (v) => ({
-    nl: { title: "Hetzelfde bedrag, een ander factuurnummer", why: `Allebei ${v.total}. Bij een abonnement is dat gewoon. Het kan ook één levering zijn die twee keer is gefactureerd.`, now: "Kijk of je er twee leveringen of twee maanden bij hebt." },
-    en: { title: "The same amount, another invoice number", why: `Both ${v.total}. With a subscription that is ordinary. It can also be one delivery billed twice.`, now: "Look whether you have two deliveries or two months to match." },
+    nl: { title: "Hetzelfde bedrag, een ander factuurnummer", why: `Allebei ${v.total}. Gewoon bij een abonnement. Het kan ook één levering zijn, twee keer gefactureerd.`, now: "Kijk of je er twee leveringen of twee maanden bij hebt." },
+    en: { title: "The same amount, another invoice number", why: `Both ${v.total}. Ordinary with a subscription. It can also be one delivery billed twice.`, now: "Look whether you have two deliveries or two months to match." },
   }),
   account_same: (v) => ({
     nl: { title: "Het rekeningnummer is op allebei hetzelfde", why: `Op allebei staat ${v.iban}. Dat zegt iets als de eerdere betaling goed is aangekomen.`, now: "Weet je dat niet zeker, vraag het dan na bij de leverancier." },

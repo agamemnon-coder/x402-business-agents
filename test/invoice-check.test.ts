@@ -70,7 +70,7 @@ describe("each check, on a file that has it, names the line", () => {
     ["an invoice date in the future", { date: "1 maart 2027", due: "31 maart 2027" }, "date_future", /1 maart/],
     ["an offer that looks like an invoice", { extra: ["Door betaling gaat u akkoord met een vermelding voor 12 maanden."] }, "offer", /akkoord/],
     ["a reminder", { lead: ["Betalingsherinnering"] }, "reminder", /herinnering/],
-    ["a credit note", { lead: ["Creditnota"] }, "credit_note", /Creditnota/],
+    ["a credit note that asks for money", { lead: ["Creditnota"] }, "credit_asks", /Creditnota/],
     ["no VAT number", { vat: "" }, "missing", null],
   ];
   it.each(cases)("%s", async (_name, s, code, line) => {
@@ -92,9 +92,9 @@ describe("each check, on a file that has it, names the line", () => {
     expect(p.facts.total).toBe("605.00");
     expect(f.find((x) => x.code === "hidden_text")!.why).toContain("LT12");
   });
-  it("a G-account beside the ordinary one is named as such", async () => {
+  it("a G-account beside the ordinary one is a stop like any second account", async () => {
     const { f } = await run({ extra: [`G-rekening: ${NL_IBAN_2}`] });
-    expect(f.find((x) => x.code === "second_account")!.title).toContain("G-rekening"); expect(codes(f)).not.toContain("several_accounts");
+    expect(f.find((x) => x.code === "several_accounts")!.ask).toBe(true);
   });
 });
 
@@ -177,8 +177,8 @@ describe("invoices laid out in other ways", () => {
   it.each([
     ["moneybird", { supplier: "Studio Noord", tax: "134.40", total: "774.40", due: "2026-12-31" }, []],
     ["footer", { supplier: "Kantoorhandel Van Dam B.V.", subtotal: "192.00", tax: "29.16", total: "221.16" }, []],
-    ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["second_account"]],
-    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, ["second_account"]],
+    ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["several_accounts"]],
+    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, ["several_accounts"]],
     ["english", { supplier: "Example Software Ltd", due: "2026-12-31", total: "49.00" }, ["no_account", "pay_elsewhere"]],
     ["korting", { supplier: "Groothandel Test B.V.", invoiceNo: "5512", date: "2026-12-10", total: "281.33" }, []],
   ] as [string, object, string[]][])("%s: the seller, the amounts, and no false alarm", async (name, facts, found) => {
