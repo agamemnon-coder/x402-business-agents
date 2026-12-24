@@ -269,7 +269,7 @@ export function noticeToCompany(name: string, b: z.infer<typeof BreachBody>, now
   ].join("\n");
 }
 
-export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; name: string }, b: z.infer<typeof BreachBody>, by: string, now: Date): Promise<{ incident: string; due_at: string; told: NoticeResult }> {
+export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; name: string }, b: z.infer<typeof BreachBody>, by: string, now: Date): Promise<{ incident: string; due_at: string; told: NoticeResult; note?: string }> {
   if (b.confirm_name !== tenant.name) throw new IncidentRefused(400, "confirm_name", "type the company's name exactly as it stands: this tells its owners at once");
   notFuture(b.aware_at, now, "when Purser became aware");
   await incidentTable(env.sql);
@@ -291,7 +291,20 @@ export async function breachNotice(env: OwnerNoticeEnv, tenant: { id: string; na
   }
   const told = await tellEveryOwner(env, tenant.id, { kind: more ? "incident.breach_more" : "incident.breach_notice", actor: by, hook: more ? "incident.breach_more" : "incident.breach_notice", detail: { incident, reference: b.reference }, say: noticeToCompany(tenant.name, b, now, more) }, now);
   logEvent("warn", "breach_notice_sent", { tenant: tenant.id, reference: b.reference, by, mailed: told.emails.filter((e) => e.status === "sent").length }, now);
-  return { incident, due_at: new Date(Date.parse(aware) + NOTIFY_HOURS * HOUR).toISOString(), told };
+  const note = notTold(told);
+  if (note) logEvent("error", "breach_notice_not_told", { tenant: tenant.id, reference: b.reference, by, note }, now);
+  return { incident, due_at: new Date(Date.parse(aware) + NOTIFY_HOURS * HOUR).toISOString(), told, ...(note ? { note } : {}) };
+}
+
+/**
+ * What the operator must still do, or null when every owner got the e-mail and the event stands. tellEveryOwner never
+ * throws: when the owners cannot be read it answers with nobody, which must not look like "everybody was told".
+ */
+function notTold(told: NoticeResult): string | null {
+  const sent = told.emails.filter((e) => e.status === "sent").length, n = told.owners.length;
+  const mail = !n ? "Nobody got an e-mail: no owner was found, or the owners could not be read" : !sent ? `Nobody got an e-mail (${n} ${n === 1 ? "owner" : "owners"})` : sent < n ? `${n - sent} of ${n} owners got no e-mail` : null;
+  const event = told.recorded === true ? null : "the notice is not in the company's security log";
+  return mail ? `${mail}: reach them another way now${event ? `; ${event}` : ""}` : event ? `Every owner got the e-mail, but ${event}` : null;
 }
 
 // ---- The routes -------------------------------------------------------------------------------------------------------
@@ -331,15 +344,14 @@ export function incidentRoutes<C extends Ctx>(kit: Kit<C>): Route<C>[] {
       else if (moved) await tell(c, "incident.clock_moved", r.id, { due_was: moved.was, due_now: moved.now });
       return kit.json(201, r);
     }) },
-    { method: "POST", path: "/v1/admin/tenants/{id}/breach-notice", summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (INC-2026-001), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail.", need: "platform", run: guard(async (c) => {
+    { method: "POST", path: "/v1/admin/tenants/{id}/breach-notice", summary: "For the platform operator: tell a company of a data breach at Purser that touches its data (Art. 33(2) GDPR): { confirm_name (its name, typed), reference (INC-2026-001), aware_at, what, effects?, done?, propose?, unknown?, contact?, data?, people?, people_about?, records_about?, incident? (a further notice on the same one) }. Opens an entry in the company's own record and tells every owner in the words of the incident plan; the answer says who got the e-mail, with a note when not every owner did, or nobody.", need: "platform", run: guard(async (c) => {
       const b = await kit.body(c, BreachBody, 30_000);
       const id = c.params[0]!;
       const t = /^t_[A-Za-z0-9_-]{6,64}$/.test(id) && !kit.madeUp(id) ? await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ? AND name <> '[purged]'", [id]) : null;
       if (!t) return kit.json(404, { error: "no such company" });
       const r = await breachNotice(c.env, { id, name: t.name }, b, `platform:${c.audit.admin ?? "legacy"}`, c.now);
       c.audit.detail = { ...(c.audit.detail ?? {}), company: id, incident: r.incident, reference: b.reference };
-      const sent = r.told.emails.filter((e) => e.status === "sent").length;
-      return kit.json(201, { incident: r.incident, due_at: r.due_at, owners: r.told.owners, emails: r.told.emails, ...(sent < r.told.owners.length ? { note: `${r.told.owners.length - sent} of ${r.told.owners.length} owners got no e-mail: reach them another way now` } : {}) });
+      return kit.json(201, { incident: r.incident, due_at: r.due_at, owners: r.told.owners, emails: r.told.emails, ...(r.note ? { note: r.note } : {}) });
     }) },
   ];
 }

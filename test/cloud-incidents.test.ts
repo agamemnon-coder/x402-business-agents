@@ -1,7 +1,7 @@
 // The company's own record of data breaches (GDPR Art. 33(5)), with the 72-hour clock of Art. 33(1), and Purser's own
 // notice to a company whose data a breach at Purser touched (Art. 33(2)): cloud/src/incidents.ts.
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { INCIDENT_SCHEMA, NOTIFY_HOURS } from "../cloud/src/incidents.js";
 import { resealAll } from "../cloud/src/sealedFields.js";
@@ -216,6 +216,32 @@ describe("Purser tells a company whose data a breach at Purser touched", () => {
     await send(A.id, { ...notice({ what: "Bank numbers were taken after all." }), incident: id });
     expect((await list()).items[0]!.status).toBe("reported");
     expect(mails.at(-1)!.text).toMatch(/already reported it.*what is new/);
+  });
+
+  it("the operator is warned when the notice reached nobody: no owner found, the owners not readable, the event not written, no mail service", async () => {
+    const logged: string[] = [], log = vi.spyOn(console, "error").mockImplementation((x) => { logged.push(String(x)); }), sql = c.env.sql;
+    try {
+      await outbox();
+      expect((await send(A.id)).json.note).toBeUndefined();
+      const breakAt = (which: RegExp) => { c.env.sql = new Proxy(sql, { get: (t, k) => { const v = (t as unknown as Record<string | symbol, unknown>)[k]; return typeof v !== "function" ? v : (...a: unknown[]) => { if (which.test(JSON.stringify(a))) throw new Error("the database is away"); return (v as (...x: unknown[]) => unknown).apply(t, a); }; } }); };
+      const reads: [string, RegExp][] = [["the owners cannot be read", /FROM users WHERE[^"]*role/i], ["the event is not written", /INTO security_events/i]];
+      let n = 2;
+      for (const [why, which] of reads) {
+        breakAt(which);
+        const r = await send(A.id, notice({ reference: `INC-2026-00${n++}` }));
+        c.env.sql = sql;
+        expect(r.status, why).toBe(201);
+        expect(r.json.emails, why).toEqual([]);
+        expect(r.json.note, why).toMatch(/^Nobody got an e-mail.*reach them another way now/);
+        expect(r.json.note, why).toMatch(/not in the company's security log/);
+      }
+      await sql.run("UPDATE users SET role = 'viewer' WHERE tenant_id = ?", [B.id]);
+      const none = await send(B.id, notice({ confirm_name: "bravo test company" }));
+      expect(none.json).toMatchObject({ owners: [], emails: [], note: expect.stringMatching(/^Nobody got an e-mail: no owner was found/) });
+      c.env.alerts = undefined;
+      expect((await send(A.id, notice({ reference: "INC-2026-009" }))).json.note).toMatch(/^Nobody got an e-mail/);
+      expect(logged.filter((x) => x.includes("breach_notice_not_told")).length).toBe(4);
+    } finally { log.mockRestore(); c.env.sql = sql; }
   });
 
   it("refuses a wrong name, the owner, a key, and an entry that is not this company's own from Purser", async () => {
