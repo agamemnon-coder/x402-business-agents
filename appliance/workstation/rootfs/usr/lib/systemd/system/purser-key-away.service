@@ -1,0 +1,12 @@
+# A security key left the laptop: every agent pauses (bin/purser-key-away.ts, through the gate, which only tightens).
+# There is no unit for a key that comes back: nothing starts by itself.
+[Unit]
+Description=Purser: the key was taken out
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-key-away.mjs
+TimeoutStartSec=20
+PrivateNetwork=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

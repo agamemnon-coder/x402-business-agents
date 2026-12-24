@@ -72,6 +72,7 @@ import { systemCalls } from "../src/systemSettings.js";
 import { renderTurnstoneEgressConf, TURNSTONE_ALLOW_DEFAULT, turnstoneCalls } from "../src/turnstone.js";
 import { filteredDnsCalls } from "../src/filteredDns.js";
 import { sampleSystem } from "./sampleSystem.js";
+import { sampleYourKey } from "./sampleYourKey.js";
 import { planSigninRemoval, SIGNIN_PATHS, SigninRemoveBody } from "../src/signin.js";
 import { sampleAgentHttp } from "./sampleAgent.js";
 import { PROBES, status as uptimeStatus, type Round } from "../src/uptime.js";
@@ -412,6 +413,7 @@ export function sampleBackend(now: number, variant: Variant = "healthy", role: R
       "scan.get": async (b) => ok(sampleScans.get(hasId(b) ? b : { id: (sampleScans.list()[0] ?? await fullSampleScan()).id })),
       "firewall.read": async () => ok(sampleFirewall(now)),
       "panic.now": async () => ok(null, "Sample: radios off, screen locked"),
+      ...sampleYourKey(() => new Date(now), pwVault),
       ...agentsDesk.calls,
       ...payDemoCalls({ sample: true }),
       ...sampleObserve(now).calls,

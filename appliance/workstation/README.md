@@ -18,7 +18,7 @@ tested and built here; not booted on the ThinkPad yet.
 4. **Dual-boot (W2 to W7).** Shrink Windows (BitLocker stays on), install Fedora Silverblue 45 into the free space,
    then `bootc switch --enforce-container-sigpolicy` to the signed image.
 5. **The preview, until the security key arrives (W3a).** The password logs in until a key is enrolled with
-   `purser-unlock-enrol`. Everything that needs the PIN and the key stays refused; nothing is loosened.
+   Settings, *Your key* ([YOUR-KEY.md](YOUR-KEY.md)). Everything that needs the PIN and the key stays refused; nothing is loosened.
 
 The owner's full steps, each with its check: [INSTALL.md, part W](../INSTALL.md#part-w-purser-os-workstation). The
 image the workflow publishes has no vault: the vault's own image comes from `vault/build-vault.sh` on a machine with

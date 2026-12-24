@@ -1,0 +1,14 @@
+# The owner's desktop asks the key through this door (src/key/open.ts): open the passwords, show one, sign a text. Every
+# question is shown on the key screen and answered there by the owner; the caller's uid is checked again inside.
+[Unit]
+Description=Purser: ask your key
+[Socket]
+ListenStream=/run/purser-key-open/open.sock
+SocketUser=root
+SocketGroup=purser-desktop
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+[Install]
+WantedBy=sockets.target
