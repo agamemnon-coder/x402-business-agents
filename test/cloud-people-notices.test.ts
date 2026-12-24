@@ -6,6 +6,7 @@
 //   - a deactivated person gets their own deactivation's notice and nothing after it (cloud/src/ownerNotice.ts);
 //   - closing the company, also with an admin key, tells every owner (POST /v1/close).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeAuditLink } from "../cloud/src/headless/auditor.js";
 import { tellEveryOwner } from "../cloud/src/ownerNotice.js";
 import { addPerson, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
@@ -75,6 +76,42 @@ describe("an outside auditor's link", () => {
   });
 });
 
+describe("an outside auditor's link whose maker has left", () => {
+  const make = async (p: TestPerson) => (await by(p, "/v1/headless/auditor-links", { days: 30, label: "Annual audit" })).json.url as string;
+  const open = async (url: string) => (await c.req("GET", new URL(url).pathname)).status;
+  const set = (sql: string, ...params: (string | null)[]) => c.env.sql.run(sql, params);
+
+  it.each([
+    ["deactivated", "INSERT INTO people_access (tenant_id, user_id, deactivated_at, deactivated_by, last_sign_in_at, updated_at) VALUES (?, ?, '2026-01-01T00:00:00.000Z', 'x', NULL, '2026-01-01T00:00:00.000Z') ON CONFLICT (tenant_id, user_id) DO UPDATE SET deactivated_at = excluded.deactivated_at"],
+    ["no owner or CFO any more", "UPDATE users SET role = 'viewer' WHERE tenant_id = ? AND id = ?"],
+    ["erased", "UPDATE users SET erased_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ? AND id = ?"],
+  ])("does not open while its maker is %s, also when nothing ended the link's own row (one from before the rule, or one written at the same moment)", async (_, sql) => {
+    const url = await make(second), mine = (await asOwner("POST", "/v1/headless/auditor-links", { days: 30, label: "Mine" })).json.url as string;
+    expect(await open(url)).toBe(200);
+    await set(sql, t.id, second.id);
+    expect((await c.env.sql.first<{ revoked_at: string | null }>("SELECT revoked_at FROM headless_auditor_links WHERE tenant_id = ? AND created_by = ?", [t.id, second.id]))!.revoked_at).toBeNull();
+    expect(await open(url)).toBe(404);
+    expect(await open(mine)).toBe(200);
+  });
+
+  it("does not come back with its maker: a reactivation ends what their deactivation did not", async () => {
+    const url = await make(second);
+    expect((await asOwner("POST", `/v1/users/${second.id}/deactivate`)).status).toBe(200);
+    await set("UPDATE headless_auditor_links SET revoked_at = NULL WHERE tenant_id = ? AND created_by = ?", t.id, second.id);
+    expect((await asOwner("POST", `/v1/users/${second.id}/reactivate`)).status).toBe(200);
+    expect(await open(url)).toBe(404);
+    second.session = await signIn(c, "acme", second.passkey);
+    expect(await open(await make(second))).toBe(200);
+  });
+
+  it("is not made by someone who was erased before it commits", async () => {
+    const caller = { kind: "session" as const, tenantId: t.id, principal: second.id, user: second.id, role: "owner" as const, scopes: new Set<never>() };
+    await set("UPDATE users SET erased_at = '2026-01-01T00:00:00.000Z' WHERE tenant_id = ? AND id = ?", t.id, second.id);
+    await expect(makeAuditLink(c.env.sql, caller, { days: 1, label: "Late" }, { secret: "test-secret-not-a-real-one", origin: "https://x.example", now: c.clock.now })).rejects.toMatchObject({ status: 403 });
+    expect(await c.env.sql.first("SELECT 1 AS x FROM headless_auditor_links WHERE tenant_id = ?", [t.id])).toBeNull();
+  });
+});
+
 describe("where a person's notices go", () => {
   it("is not changed by a session alone, however fresh its sign-in", async () => {
     const r = await c.req("POST", `/v1/users/${second.id}/profile`, { key: await signIn(c, "acme", t.ownerPasskey), body: { email: "attacker@evil.example" } });
@@ -126,6 +163,46 @@ describe("a deactivated person", () => {
     mails.length = 0;
     expect((await asOwner("POST", `/v1/users/${cfo.id}/deactivate`)).status).toBe(200);
     expect(mails.filter((m) => m.to === "carla@acme.test")).toHaveLength(1);
+  });
+});
+
+describe("an erased person", () => {
+  const erased = () => mails.filter((m) => m.to === "carla@acme.test");
+  let cfo: TestPerson;
+  beforeEach(async () => {
+    cfo = await addPerson(c, "acme", t.session, "cfo", "Carla CFO");
+    await address(cfo.id, "carla@acme.test");
+    mails.length = 0;
+  });
+
+  it("is told once, at the address they had: that their access and keys stopped, and by whom; no link, and the address is in no event", async () => {
+    const r = await asOwner("POST", `/v1/users/${cfo.id}/erase`);
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(erased()).toHaveLength(1);
+    expect(erased()[0]!.text).toMatch(/access .* was stopped/);
+    expect(erased()[0]!.text).toContain(t.owner);
+    expect(erased()[0]!.text).not.toMatch(/https?:\/\//);
+    expect(JSON.stringify(r.json)).not.toContain("carla@acme.test");
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND detail_json LIKE '%carla@%'", [t.id]))!.n).toBe(0);
+    // Asked again: already erased, and nothing more is sent.
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`)).status).toBe(409);
+    expect(erased()).toHaveLength(1);
+  });
+
+  it("an erasure that is refused tells nobody (a legal hold; the last owner)", async () => {
+    await c.env.sql.run("INSERT INTO legal_holds (tenant_id, reason, set_by, set_at) VALUES (?, 'test', 'admin', '2026-01-01T00:00:00.000Z')", [t.id]);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`)).status).toBeGreaterThanOrEqual(400);
+    await c.env.sql.run("DELETE FROM legal_holds WHERE tenant_id = ?", [t.id]);
+    expect((await asOwner("POST", `/v1/users/${second.id}/erase`)).status).toBe(200);
+    mails.length = 0;
+    expect((await asOwner("POST", `/v1/users/${t.owner}/erase`)).status).toBeGreaterThanOrEqual(400);
+    expect(mails).toEqual([]);
+  });
+
+  it("one without an address is erased all the same", async () => {
+    await c.env.sql.run("UPDATE users SET email = NULL WHERE id = ?", [cfo.id]);
+    expect((await asOwner("POST", `/v1/users/${cfo.id}/erase`)).status).toBe(200);
+    expect(erased()).toEqual([]);
   });
 });
 
