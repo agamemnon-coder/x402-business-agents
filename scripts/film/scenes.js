@@ -139,12 +139,13 @@ const Film = (K, A, lang = "en") => {
   const PEN = [[0, 0], [1.5, 0], [2.4, .68], [5.4, 2.36], [5.75, 2.62], [7.75, 4.18], [8.4, 4.60], [9.0, 5.3]];
   const pathT = (t) => { for (let i = 1; i < PEN.length; i++) if (t < PEN[i][0]) return lerp(PEN[i - 1][1], PEN[i][1], seg(t, PEN[i - 1][0], PEN[i][0])); return 5.3; };
   const tip = (t) => { const p = PurserPlate.Plate.blank(); PurserPlate.Plate.pose(p, "signing", pathT(t), 0, false, K.sealPath(sha), K.hand, false); return [p.pen.x, p.pen.y]; };
+  const REST_ON = .006; // the finished seal keeps coming closer, very slowly: nothing in the film stands still
   const signs = (t) => {
     day(); const P = POSE, tp = pathT(t); PurserPlate.Plate.pose(P, tp > 0 ? "signing" : "waiting", tp, t, false, K.sealPath(sha), K.hand, false); P.enam = 0; if (tp <= 0) { P.wet = false; }
     // The light goes round with the engraving.
-    P.az = LAMP + .55 * Math.sin((t - 1.5) * .62) * E.soft(seg(t, 1.5, 3)) * (1 - E.soft(seg(t, 7.2, 9))); { const q = 1 - E.soft(seg(t, 1.2, 2)); if (q > 0) { P.az += .30 * Math.sin(t * 1.6) * q; P.tiltX = lerp(P.tiltX, .34 - .05 * E.sine(seg(t, 0, 2)), q); P.tiltY = lerp(P.tiltY, -.03 - .07 * E.sine(seg(t, 0, 2)), q); } }
+    P.az = LAMP + .55 * Math.sin((t - 1.5) * .62) * E.soft(seg(t, 1.5, 3)) * (1 - .6 * E.soft(seg(t, 7.2, 9))); { const q = 1 - E.soft(seg(t, 1.2, 2)); if (q > 0) { P.az += .30 * Math.sin(t * 1.6) * q; P.tiltX = lerp(P.tiltX, .34 - .05 * E.sine(seg(t, 0, 2)), q); P.tiltY = lerp(P.tiltY, -.03 - .07 * E.sine(seg(t, 0, 2)), q); } }
     // The camera: whole seal, down to the point of the pen, along with it, and back.
-    const close = E.io(seg(t, 1.35, 2.9)) * (1 - E.io(seg(t, 5.0, 7.3))), S0 = Math.min(W, H) * SEAL0.R, home = E.io(seg(t, 5.0, 7.3)), base = { x: lerp(W * .5, REST.x, home), y: lerp(H * .5, REST.y, home), R: lerp(S0, REST.R, home) * (1 + .035 * E.sine(seg(t, 0, 1.8)) * (1 - home)) }, R = base.R * (tall ? 2.3 : 2.9) ** close;
+    const close = E.io(seg(t, 1.35, 2.9)) * (1 - E.io(seg(t, 5.0, 7.3))), S0 = Math.min(W, H) * SEAL0.R, home = E.io(seg(t, 5.0, 7.3)), base = { x: lerp(W * .5, REST.x, home), y: lerp(H * .5, REST.y, home), R: lerp(S0, REST.R, home) * (1 + .035 * E.sine(seg(t, 0, 1.8)) * (1 - home) + REST_ON * Math.max(0, t - 7.3) * E.soft(seg(t, 7.3, 8.3))) }, R = base.R * (tall ? 2.3 : 2.9) ** close;
     let ax = 0, ay = 0; if (close > 0) { let n = 0; for (let j = -8; j <= 8; j++) { const q = tip(clamp(t + j * .07 + .10, 2.2, 5.6)), w = Math.exp(-j * j / 26); ax += q[0] * w; ay += q[1] * w; n += w; } ax /= n; ay /= n; }
     const c = { x: base.x - ax * R * close * .96 + W * (tall ? 0 : -.05) * close, y: base.y + ay * R * close * .90 - H * .02 * close, R };
     K.seal(P, { ...c, sha }); hub(c, () => { const look = seg(t, .12, .75), ok = seg(t, .92, 1.22), off = E.in(seg(t, 1.45, 1.75)); if (look > 0 && off < 1) { K.slab({ tex: face(look, ok), x: 0, y: .035 + .02 * off, z: K.HZ + .0012, w: .44 * (1 - .2 * off), h: .44 * (1 - .2 * off), shade: 0, radius: 0, alpha: 1 - off }); K.slab({ tex: once("fid", () => paint(700, 160, (g) => text(g, T.face, 350, 112, 104, 640, C.ink, "center"))), x: 0, y: -.29, z: K.HZ + .0012, w: .44, h: .44 * 160 / 700, shade: 0, radius: 0, alpha: E.soft(seg(t, .3, .6)) * (1 - off) }); } const on = E.soft(seg(t, 7.55, 8.0)); if (on > 0) amount(0, on); });
@@ -153,16 +154,16 @@ const Film = (K, A, lang = "en") => {
   };
   // ---- 6. One cent more. The seal no longer fits; put back, it does. ----
   const cent = (t) => {
-    day(); const P = POSE, B = PurserPlate.Plate.B; PurserPlate.Plate.pose(P, "signed", 9, t + 9, false, K.sealPath(sha), K.hand, false); P.enam = 0; P.az = LAMP + .16 * Math.sin(t * .8);
+    day(); const P = POSE, B = PurserPlate.Plate.B; PurserPlate.Plate.pose(P, "signed", 9, t + 9, false, K.sealPath(sha), K.hand, false); P.enam = 0; P.az = LAMP + .22 * Math.sin((t + 9.6 - 1.5) * .62) + .10 * t;
     const back = E.io(seg(t, 3.5, 3.98)), kick = Math.max(0, t - 2.4), v = kick / .9, broke = v <= 0 ? 0 : 1 - Math.exp(-5.2 * v) * Math.cos(9.5 * v);
     P.mix = t > 1.25 && back < 1 ? Math.max(.0001, E.soft(seg(t, 1.25, 2.3)) * (1 - back)) * 1.04 : 0; P.crack = (back >= .96 ? 0 : 1) * E.soft(seg(t, 2.05, 2.4)); P.split = broke * (1 - back); if (P.split < .0005) P.split = 0; if (kick > 0 && back < 1) { P.tiltY += Math.exp(-4 * kick) * Math.sin(14 * kick) * .022; P.tiltX += Math.exp(-5 * kick) * Math.sin(17 * kick) * .011; } if (t > 3.98) { const q = t - 3.98; P.tiltX += Math.exp(-7 * q) * Math.sin(22 * q) * .012; }
-    P.wipe = t > 4.02 && t < 4.8 ? (t - 4.02) / .78 : -1; const k = 1 + .05 * E.sine(seg(t, 0, 6)), c = { ...REST, R: REST.R * k };
+    P.wipe = t > 4.02 && t < 4.8 ? (t - 4.02) / .78 : -1; const k = 1 + REST_ON * 2.3 + .0075 * t, c = { ...REST, R: REST.R * k };
     K.seal(P, { ...c, sha, asked }); const r0 = t < .9 ? 0 : 1 - Math.exp(-(t - .9) * 13) * Math.cos((t - .9) * 17), r1 = E.io(seg(t, 3.4, 3.75)); hub(c, () => amount(r0 * (1 - r1)));
     const y = tall ? H * .13 : H * .46, px = big * (tall ? 1 : nl ? .93 : 1.16); K.say(t, T.cent, { x: XL, y, px, in: .1, out: 2.0, stagger: .1 }); K.say(t, T.refused, { x: XL, y: tall ? y : y + px * .30, px, in: 2.4, out: 3.36, col: C.bad }); test(t, -.4, 6.4);
   };
 
   // ---- 7. Paid, booked, proven. ----
-  const paid = (t) => { night(); const g = A.globe, k = E.out(seg(t, 0, 1.6)); if (g) { g.draw(lerp(.55, 2.75, seg(t, 0, 2.4)) + 3.4 * 2, { cx: tall ? .5 : .67, cy: tall ? .60 : .52, r: (tall ? .52 : .50) * lerp(1.12, 1, k) }); K.over(g.ball); K.over(g.dots); } K.say(t, T.paid, { x: XL, y: tall ? H * .17 : H * .55, px: big * 1.3, in: 0, col: C.white }); test(t, .1, 9, true); };
+  const paid = (t) => { night(); const g = A.globe, k = E.out(seg(t, 0, 1.6)); if (g) { g.draw(lerp(.55, 2.75, seg(t, 0, 2.4)) + 3.4 * 2, { cx: tall ? .5 : .67, cy: tall ? .60 : .52, r: (tall ? .52 : .50) * (lerp(1.12, 1.02, k) - .008 * t) }); K.over(g.ball); K.over(g.dots); } K.say(t, T.paid, { x: XL, y: tall ? H * .17 : H * .55, px: big * 1.3, in: 0, col: C.white }); test(t, .1, 9, true); };
 const booked = (t) => {
     day(); const d = E.sine(seg(t, 0, 2.4)); K.camera(tall ? { cx: .5, cy: .56, R: .92, x: lerp(-.42, .42, E.io(seg(t, .3, 1.9))), y: 0, rx: -.30, ry: -.16, rz: .02, cam: 5 } : { cx: .545, cy: .64, R: lerp(.80, .84, d), x: 0, y: 0, rx: -.30, ry: lerp(.26, .12, d), rz: -.015, cam: 4.8 });
     pageCard(A.done, [.2335, .2572, .9390, .5665], .1, E.io(seg(t, .15, .8)), false); K.say(t, T.booked, { x: XL, y: tall ? H * .17 : H * .215, px: big * 1.1, in: 0 });
@@ -174,7 +175,7 @@ const booked = (t) => {
 
   // ---- 8. The same table, empty. Evening sun; the pen lies where it lay. ----
   const evening = (t) => {
-    const go = seg(t, 0, 3.6); K.theme(false); const dusk = E.soft(seg(t, 3.0, 3.55)), k = [0, 1, 2].map((i) => lerp(lerp([.885, .925, .932][i], [.845, .875, .885][i], go), rgbOf(C.night)[i], dusk)); K.fill(k);
+    const go = seg(t, 0, 3.6); K.theme(false); const dusk = E.soft(seg(t, 3.0, 3.6)), k = [0, 1, 2].map((i) => lerp(lerp([.885, .925, .932][i], [.845, .875, .885][i], go), rgbOf(C.night)[i], dusk)); K.fill(k);
     K.camera({ cx: tall ? .5 : .80, cy: tall ? .60 : .55, R: lerp(.60, .54, E.sine(go)) * (tall ? 1.05 : 1), rx: -.40, ry: .04, rz: .20 - .02 * t, cam: 6 });
     K.window({ off: [lerp(-.35, .55, go), lerp(.25, -.20, go)], k: [lerp(.30, .62, go), lerp(1.0, .82, go)], on: (1 - dusk) * E.out(seg(t, -.3, .3)), soft: lerp(.018, .05, go), sun: [1, lerp(.994, .965, E.sine(go)), lerp(.98, .895, E.sine(go))] }); K.pen(PENLIES);
     if (dusk > 0) K.fill(C.night, dusk); K.say(t, T.hours, { x: XL, y: tall ? H * .15 : H * .44, px: big * (tall ? .86 : 1), in: .15, out: 2.75, stagger: .08 });
