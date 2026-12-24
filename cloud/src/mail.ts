@@ -3,7 +3,7 @@
 // the inbox (src/ap/inbox.ts, ingestEmail) and marks it done. An unknown address is refused at the door.
 
 import { scanUntrusted } from "../../src/lib/fileScan.js";
-import { isDemoTenant } from "./guest/guest.js";
+import { isDemoTenant } from "./demoTenant.js";
 import { bump } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";

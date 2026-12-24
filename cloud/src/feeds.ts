@@ -16,7 +16,7 @@ import { z } from "zod";
 import { withinRate, type Caller } from "./auth.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { CALENDAR_AHEAD_DAYS, CALENDAR_BACK_DAYS, CALENDAR_DONE_DAYS, CALENDAR_MAX, dayFrom, DONE, dueCalendar, invoicesCsv, SHEET_MAX, type FeedInvoice } from "./feedFiles.js";
-import { isDemoTenant } from "./guest/guest.js";
+import { isDemoTenant } from "./demoTenant.js";
 import { edgeKey } from "./netKey.js";
 import type { Sql } from "./store.js";
 import { TenantDb, type Stmt } from "./tenant.js";

@@ -22,7 +22,7 @@ import REGISTER from "../../docs/compliance/third-parties.json" with { type: "js
 import { kybKeepUntil } from "../../src/compliance/kyb.js";
 import { transferCheckOld, transferGaps, type TransferRow } from "../../src/compliance/transferRecord.js";
 import { randomToken } from "./crypto.js";
-import { isDemoTenant } from "./guest/guest.js";
+import { isDemoTenant } from "./demoTenant.js";
 import { logEvent } from "./log.js";
 import { PilotRefused } from "./pilot.js";
 import { companyClaudeOff } from "./pilotReads.js";

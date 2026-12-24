@@ -23,7 +23,8 @@ import { DEMO_END as SEED_END_OF_SEED, SEED_BATCHES } from "./seed.gen.js";
 import { DEMO_MONEY_LOOP } from "./moneyLoop.gen.js";
 import { moneyLoopSha, type MoneyLoopSnapshot } from "../moneyLoop.js";
 
-export const DEMO_TENANT = "t_demo_company";
+import { DEMO_TENANT, isDemoTenant } from "../demoTenant.js";
+export { DEMO_TENANT, isDemoTenant };
 export const DEMO_SLUG = "purser-demo";
 export const DEMO_NAME = "Northwind Outdoor (demo company)";
 export const GUEST_USER = "u_guest";
@@ -40,7 +41,6 @@ export const demoEnd = (now: Date): string => (shiftDays(now) ? new Date(Date.pa
  * Prefer demoEnd(now), which needs no company made first.
  */
 export let DEMO_END: string = SEED_END;
-export const isDemoTenant = (tenantId: string): boolean => tenantId === DEMO_TENANT;
 
 /** An ISO date (with or without its time) on its own: not part of an id, a number or a hash. */
 const ISO_DATE = /(?<![0-9A-Za-z])(\d{4})-(\d{2})-(\d{2})(?=T\d|(?![0-9A-Za-z-]))/g;
