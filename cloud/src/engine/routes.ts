@@ -18,7 +18,7 @@ import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
-import { withEarlier } from "../billState.js";
+import { withEarlier, withUnsettled } from "../billState.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
@@ -431,6 +431,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     return items.map((i) => (i.hold?.clear && /^\d{1,12}\.\d{2}$/.test(i.total) && Math.round(Number(i.total) * 100) > cap
       ? { ...i, hold: { ...i.hold, clear: false, because: "over_cap", next: null, refusal: `${i.id} is over this company's cap for one payment (${money(cap)} of test money): nobody can wave that through` } } : i));
   };
+  /** Each with `unsettled`, as the company's list has it (../billState.ts): a page that draws these (Welcome) says "waits for
+   *  your signature" only when no payment of the invoice may be out, and without this answer it says that nobody knows. */
+  const openSaid = async (c: C, items: InvoiceView[]) => (c.db ? withUnsettled(c.db, items.map((i) => ({ ...i, proposal_id: i.proposal?.id ?? null }))) : items);
   /** The hold a person is asked about, as the engine holds it now; throws the refusal in the engine's words. */
   const heldNow = async (c: C, e: EngineApi, id: string): Promise<NonNullable<InvoiceView["hold"]>> => {
     const inv = await e.invoice(id);
@@ -815,7 +818,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       await kit.tellOwners?.(c, "bill_call.noted", { person: user, invoice: out.bill.invoice_id, outcome: b.outcome, vendor: out.bill.vendor.slice(0, 120), account: out.bill.account_last4 });
       return json(201, { note_id: out.note_id, bill: out.bill, approves: false });
     }) },
-    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await withCap(c, await e.invoices()) })) },
+    { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; unsettled as on GET /v1/invoices, for each that is not paid; { items }.", need: "read", run: on(async (c, e) => json(200, { items: await openSaid(c, await withCap(c, await e.invoices())) })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file.", need: "propose", run: on(async (c, e) => {
       const inv = await e.invoice(c.params[0]!);
       if (!inv) return err(404, "no invoice");
