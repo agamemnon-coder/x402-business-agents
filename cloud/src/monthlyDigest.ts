@@ -95,7 +95,7 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
     const of = { invoice: k.id, payee: short(r?.payee ?? k.supplier, 120), amount: r?.amount ?? i.row.total, currency: r?.currency ?? k.currency };
     if (k.let_go_at && inMonth(k.let_go_at)) released++;
     if (k.turned_down && inMonth(log.turnedDownAt(k.copy?.id ?? k.id) ?? changed)) down++;
-    const own = i.body?.own_bank, day = own?.on && /^\d{4}-\d\d-\d\d/.test(own.on) ? own.on.slice(0, 10) : null, bankDay = day ? { bank_day: day } : {};
+    const own = (raw.get(k.copy?.id ?? k.id) ?? i).body?.own_bank, day = own?.on && /^\d{4}-\d\d-\d\d/.test(own.on) ? own.on.slice(0, 10) : null, bankDay = day ? { bank_day: day } : {};
     if (k.held_now && (k.how === "stopped" || k.how === "waiting")) still++;
     if (k.own_bank && (k.how === "way" || k.how === "waiting")) sent++; else if (k.how === "way") way++;
     if (PAID.has(k.how)) {

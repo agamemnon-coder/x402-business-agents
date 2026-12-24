@@ -205,6 +205,22 @@ describe("the monthly report and its mail", () => {
     expect(first).toContain("Paid by your own bank: 1 · €100.00"); expect(first).not.toContain("for an earlier month");
     expect(second).toContain("Paid by your own bank: 1 · €100.00\nRead from your bank later, for an earlier month: 1 · €100.00");
   });
+  it.each([
+    ["booked", { state: "booked", on: "2026-11-30" }, "bank_statement.booked", {}, "Read from your bank later, for an earlier month: 1 · €100.00"],
+    ["sent back", { state: "returned", on: "2026-11-30" }, "bank_statement.returned", {}, "Failed or came back: 1 · €100.00"],
+    ["said unpaid by an owner", { state: "unpaid", on: null }, "bank_statement.check_cleared", { answer: "not_paid" }, "Failed or came back: 1 · €100.00"],
+  ] as const)("an invoice paid by its practice copy from the own bank, and %s in December: in December's mail, for the invoice itself", async (_, state, event, said, line) => {
+    const t = await firm([bill("1", "copied")]);
+    const own = (x: object, updated: string) => c.env.sql.run("UPDATE invoices SET status = 'bank_file', updated_at = ?, body_json = json_set(json_remove(body_json, '$.paid_at'), '$.status', 'bank_file', '$.proposal_id', 'P-COPY', '$.own_bank', json(?)) WHERE tenant_id = ? AND id = 'AP-R-1-COPY'", [updated, JSON.stringify(x), t.id]);
+    await own({ state: "filed", on: null }, "2026-11-27T09:00:00Z");
+    expect(await mailOf(t)).toContain("In a file for your bank, not confirmed: 1");
+    // The statement is read on 3 December, and the row changes once more in January.
+    await own(state, "2027-01-20T09:00:00Z"); await row(t, event, "ref-copy", { proposal_id: "P-COPY", ...said }, "2026-12-03T08:00:00.000Z");
+    const text = await mailOf(t, new Date("2027-01-02T03:00:00Z")), dec = await digest(t, "2026-12"), jan = await digest(t, "2027-01");
+    expect(text).toContain(line); expect(text).not.toContain("not confirmed"); expect(text).not.toContain("Paid by your own bank");
+    expect([...dec.bank, ...dec.failed]).toEqual([expect.objectContaining({ invoice: "AP-R-1", at: "2026-12-03T08:00:00.000Z", ...(state.on ? { bank_day: state.on } : {}) })]);
+    expect([jan.bank, jan.failed]).toEqual([[], []]);
+  });
   it("a month that is kept is not read again", async () => {
     const t = await firm([bill("1", "alone")]), sql = c.env.sql; await mailOf(t); const n = mails.length; let reads = 0;
     const counted = new Proxy(sql, { get: (o, k) => { const f = Reflect.get(o, k) as unknown; return typeof f === "function" ? (...a: unknown[]) => { if (/audit_rows|FROM invoices/.test(String(a[0]))) reads++; return (f as (...x: unknown[]) => unknown).apply(o, a); } : f; } });
