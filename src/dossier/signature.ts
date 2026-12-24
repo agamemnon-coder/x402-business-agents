@@ -67,7 +67,7 @@ export function signDossier<T extends object>(dossier: T, by: DossierSigner): T 
  * keys it names. Whose keys they are is the reader's to say (a pinned key, src/dossier/verify.ts). `checkpoint`: the dossier's own; a dossier signed
  * with a weaker suite than its checkpoint is refused. Never throws.
  */
-export function checkCompanySignature(dossier: object, checkpoint: Checkpoint | null): { state: "none" | "bad"; detail: string } | { state: "good" | "unchecked"; detail: string; publicKey: string; pqPublicKey: string | null; keyId: string } {
+export function checkCompanySignature(dossier: object, checkpoint: Checkpoint | null): { state: "none"; detail: string } | { state: "bad"; detail: string } | { state: "good" | "unchecked"; detail: string; publicKey: string; pqPublicKey: string | null; keyId: string } {
   const c = (dossier as { company_signature?: unknown }).company_signature as Record<string, unknown> | null | undefined;
   if (c === undefined || c === null) return { state: "none", detail: "the company did not sign this dossier (made before dossiers were signed, or the signature was taken out)" };
   const bad = (detail: string) => ({ state: "bad" as const, detail });
