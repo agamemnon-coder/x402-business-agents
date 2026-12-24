@@ -43,7 +43,7 @@ describe("the token's life", () => {
     const html = consolePage("n0nce", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "" });
     expect(html).toContain(TOKEN_LIFE_JS.trim());
     expect(html).toContain(flatten(TOKEN_LIFE_CSS).trim());
-    expect(html).toContain("...tokenLifeSections(r.token_life),invoice");
+    expect(html).toContain("...tokenLifeSections(r.token_life,invoice))");
     expect(TOKEN_LIFE_JS).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
     expect(TOKEN_LIFE_JS).toContain("if(RM()||!('IntersectionObserver' in window))go();");
     expect(TOKEN_LIFE_CSS).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.tl-stop \{ transition: none; opacity: 1; transform: none; \}/);
