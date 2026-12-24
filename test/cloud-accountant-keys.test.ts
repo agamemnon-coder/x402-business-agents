@@ -2,6 +2,7 @@
 // for a key no person checked by phone, a changed key is a new check, one company never reaches another's, and no API key
 // or stale session does any of it. And the whole way: the company seals, only that accountant opens.
 import { readFileSync } from "node:fs";
+import { companySigner } from "../cloud/src/pqSigning.js";
 import { TenantDb, WriteConflict } from "../cloud/src/tenant.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newAccountantKey, openKeyFile, readPublicFile } from "../src/sealedout/accountantKey.js";
@@ -149,6 +150,20 @@ describe("an accountant's key", () => {
     await c.env.sql.run("UPDATE accountant_keys SET status = 'active' WHERE tenant_id = ? AND id = ?", [A.id, two]);
     expect(await sign(two)).toBe(409);
     await call(A, "DELETE", `/v1/accountant-keys/${two}`);
+  });
+
+  it("a signature Purser made for something else, over the very same words, is no phone check", async () => {
+    const id = (await add(A, "Purpose", mine)).json.id as string;
+    expect((await call(A, "POST", `/v1/accountant-keys/${id}/check`, { heard: spoken(mine.fingerprint) })).status).toBe(200);
+    const sign = async () => (await call(A, "POST", `/v1/accountant-keys/${id}/statement`, { file_id: newFileId(), pack_sha256: "a".repeat(64) })).status;
+    const r = (await c.env.sql.first<Record<"label" | "fingerprint" | "checked_by" | "checked_at", string>>("SELECT label, fingerprint, checked_by, checked_at FROM accountant_keys WHERE tenant_id = ? AND id = ?", [A.id, id]))!;
+    const words = new TextEncoder().encode(JSON.stringify(["purser.accountant-key-check/v1", A.id, id, r.label, r.fingerprint, r.checked_by, r.checked_at]));
+    const put = (p: "accountantKeyCheck" | "sealedExport") => c.env.sql.run("UPDATE accountant_keys SET check_sig = ? WHERE tenant_id = ? AND id = ?", [JSON.stringify(companySigner(A.id, p)!.sign(p, words)), A.id, id]);
+    await put("sealedExport");
+    expect(await sign()).toBe(409);
+    await put("accountantKeyCheck");
+    expect(await sign()).toBe(200);
+    await call(A, "DELETE", `/v1/accountant-keys/${id}`);
   });
 
   it("the database itself holds one key in use under a name, and one row for a key", async () => {
