@@ -1,0 +1,9 @@
+-- Push notifications for a supplier's agent (24 Dec 2026; cloud/src/a2a/push.ts, A2A 1.0 4.3). The same table is in
+-- 0001_init.sql for a new database. Every row carries the company's id, and every query names it.
+--
+-- a2a_push_configs: one address a supplier's agent asked to be nudged at when one of its own tasks changes, kept only
+-- after that address answered a challenge. secret: the signing secret and the supplier's own token, sealed together
+-- (cloud/src/sealedFields.ts). told_state: the state it was last nudged about. failures: tries in a row that failed, with
+-- next_at the earliest next one; off_reason says why it is off.
+CREATE TABLE IF NOT EXISTS a2a_push_configs (tenant_id TEXT NOT NULL, id TEXT NOT NULL, counterparty TEXT NOT NULL, key_id TEXT NOT NULL, task_id TEXT NOT NULL, url TEXT NOT NULL, secret TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('live', 'off')), told_state TEXT NOT NULL, failures INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0), next_at TEXT NOT NULL, created_at TEXT NOT NULL, last_attempt_at TEXT, last_status INTEGER, off_reason TEXT, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS a2a_push_configs_due ON a2a_push_configs (state, next_at);

@@ -12,3 +12,14 @@ export async function supplierKey(c: TestCloud, t: TestTenant, name: string): Pr
   if (r.status !== 201) throw new Error(JSON.stringify(r.json));
   return r.json.api_key as string;
 }
+
+export interface RpcAnswer { status: number; json: { id?: unknown; result?: Record<string, unknown>; error?: { code: number; message: string; data?: unknown } } }
+export type RpcAsk = (version: string | null, key: string | null, method: string, params: unknown, o?: { path?: string; raw?: string }) => Promise<RpcAnswer>;
+/** One JSON-RPC request over a fetch (./a2aNext.ts), in the version named (null: none, which is 0.3). */
+export function rpcOver(go: (input: string, init: RequestInit) => Promise<Response>): RpcAsk {
+  let n = 0;
+  return async (version, key, method, params, o = {}) => {
+    const r = await go(`https://cloud.test${o.path ?? "/v1/a2a"}`, { method: "POST", headers: { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}), ...(version === null ? {} : { "A2A-Version": version }) }, body: o.raw ?? JSON.stringify({ jsonrpc: "2.0", id: ++n, method, params }) });
+    return { status: r.status, json: JSON.parse(await r.text()) as RpcAnswer["json"] };
+  };
+}
