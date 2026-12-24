@@ -4,7 +4,7 @@
 // another body is a 422; an answer the client should try again (a 5xx, a 429) is not kept. npm run test:d1 runs it on D1.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngineApi } from "../cloud/src/engine/api.js";
-import { IDEMPOTENCY_HOURS, pruneIdempotency } from "../cloud/src/idempotency.js";
+import { IDEMPOTENCY_HOURS, IDEMPOTENT_ROUTES, pruneIdempotency } from "../cloud/src/idempotency.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -137,7 +137,8 @@ describe("Idempotency-Key on the engine's money routes", () => {
     expect(calls.proposeBatch ?? 0).toBe(0);
   });
 
-  it("only the money routes take it: elsewhere the header is ignored", async () => {
+  it("only the money routes and the routes where an agent asks or sends an invoice take it: elsewhere the header is ignored", async () => {
+    expect([...IDEMPOTENT_ROUTES].sort()).toEqual(["POST /v1/ai/invoices", "POST /v1/engine/batch", "POST /v1/engine/deposit", "POST /v1/engine/invoices/{id}/pay", "POST /v1/headless/acp/checkout-sessions", "POST /v1/headless/asks", "POST /v1/talk"]);
     const r = await c.req("POST", "/v1/engine/sync", { key: A.session, headers: idem("sync-1") });
     expect(r.status).toBe(200);
     expect(await c.env.sql.first("SELECT key FROM idempotency_keys WHERE tenant_id = ?", [A.id])).toBeNull();

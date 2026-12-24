@@ -117,7 +117,8 @@ export type OperationId = keyof typeof OPERATIONS;
  * client cannot use: not_json, or repeated_cursor and repeated_page while paging (invoices()).
  */
 export class PurserError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  /** retryAfter: the refused answer's Retry-After, when it had one. */
+  constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter: string | null = null) {
     super(message);
     this.name = "PurserError";
   }
@@ -225,7 +226,7 @@ export class Purser {
     try { answer = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
     if (!res.ok) {
       const e = (answer ?? {}) as { error?: string; code?: string };
-      throw new PurserError(res.status, e.code ?? "error", e.error ?? `HTTP ${res.status}`);
+      throw new PurserError(res.status, e.code ?? "error", e.error ?? `HTTP ${res.status}`, res.headers.get("retry-after"));
     }
     if (answer === null) throw new PurserError(res.status, "not_json", "the answer was not JSON");
     return answer as T;
@@ -350,8 +351,31 @@ export class Purser {
   async ask(kind: AskKind, terms: unknown, o: PostOptions = {}): Promise<Ask> {
     return (await this.#call<{ ask: Ask }>("proposeHeadlessAsk", undefined, undefined, o, { type: "application/json", text: JSON.stringify({ kind, terms }) })).ask;
   }
-  /** One ask, by its id: where it stands (waiting, filed, rejected, expired). */
+  /** One ask, by its id: where it stands (waiting, filed, rejected, expired) and, once filed, where its payment stands. */
   async getAsk(id: string): Promise<Ask> { return (await this.#call<{ ask: Ask }>("getHeadlessAsk", id)).ask; }
+  /**
+   * Reads an ask until it is decided: paid, rejected, expired or failed (an ask that pays nothing: until a person filed
+   * or rejected it). People decide in between, so this can take days: it gives up after `timeoutMs` (ten minutes by
+   * default) with a PurserError wait_timeout, and the ask goes on waiting. It only reads; it approves nothing.
+   */
+  async waitForAsk(id: string, o: WaitOptions = {}): Promise<Ask> {
+    const until = Date.now() + (o.timeoutMs ?? 600_000), every = Math.max(10, o.everyMs ?? 5_000);
+    for (;;) {
+      let wait = every;
+      try {
+        const a = await this.getAsk(id);
+        if (a.status === "rejected" || a.status === "expired") return a;
+        if (a.status === "filed" && (a.payment ? ["paid", "rejected", "expired", "failed"].includes(a.payment.status) : a.kind !== "payment")) return a;
+      } catch (e) {
+        // Too many questions, or the server's fault: ask again when it says. Anything else is the caller's to hear.
+        if (!(e instanceof PurserError) || !RETRYABLE(e.status)) throw e;
+        if (e.retryAfter !== null) wait = Math.max(every, retryDelay(1, e.retryAfter));
+      }
+      const left = until - Date.now();
+      if (left <= 0) throw new PurserError(0, "wait_timeout", `the ask ${id} is not decided yet: ask again later, it goes on waiting`);
+      await sleep(Math.min(wait, left), o.signal ?? this.#signal);
+    }
+  }
   /** The company's asks, newest first; `status` narrows them. */
   async listAsks(status?: Ask["status"]): Promise<Ask[]> { return (await this.#call<{ asks: Ask[] }>("listHeadlessAsks", undefined, { status })).asks; }
   /**
@@ -368,9 +392,32 @@ export class Purser {
 
 /** What an AI may ask (Headless Purser): the CFO files it and signs the exact terms with Face ID; nothing here approves. */
 export type AskKind = "payment" | "supplier" | "limit_change" | "rule" | "pause_agent";
-export interface Ask { id: string; kind: AskKind; status: "waiting" | "filed" | "rejected" | "expired"; terms: unknown; terms_sha256: string; executed: false; signing_link?: string; [field: string]: unknown }
+export interface Ask { id: string; kind: AskKind; status: "waiting" | "filed" | "rejected" | "expired"; terms: unknown; terms_sha256: string; executed: false; signing_link?: string; status_words?: string; payment?: AskPayment | null; [field: string]: unknown }
+/** Where a filed ask's payment stands, read from the company's engine now. paid null: not known now, never "not paid". */
+export interface AskPayment { proposal_id: string; status: "waiting_for_cfo" | "being_paid" | "paid" | "rejected" | "expired" | "failed" | "unknown"; status_words: string; paid: boolean | null; checked_at: string }
+/** How long waitForAsk waits in all, how often it reads, and a signal that stops it. */
+export interface WaitOptions { timeoutMs?: number; everyMs?: number; signal?: AbortSignal }
 export interface TalkAnswer { intent: string; text: string; executed: false; [field: string]: unknown }
 export interface DailyBrief { date: string; text: string; lines: string[]; source: string; sandbox: true }
+
+/**
+ * Whether a webhook is from your Purser: give the raw body exactly as it came (before any JSON parsing), the
+ * x-purser-signature header ("t=<seconds>,v1=<HMAC-SHA256 hex of t.body>") and your webhook's secret. False for a changed
+ * byte, a header that is missing or does not read, another secret, or a time more than five minutes off. The comparison
+ * takes the same time whatever differs. A true answer says who sent it, not that anything is approved or paid now: read
+ * the ask or the proposal before you act, and ignore an event you had before.
+ */
+export async function verifyWebhook(rawBody: string | Uint8Array, signature: string | null | undefined, secret: string, o: { now?: Date; toleranceSec?: number } = {}): Promise<boolean> {
+  const m = /^t=(\d{1,12}),v1=([0-9a-f]{64})$/.exec(signature ?? "");
+  const now = (o.now ?? new Date()).getTime();
+  if (!m || !secret || !(Math.abs(now - Number(m[1]) * 1000) <= (o.toleranceSec ?? 300) * 1000)) return false;
+  const enc = new TextEncoder();
+  const body = typeof rawBody === "string" ? enc.encode(rawBody) : rawBody, head = enc.encode(`${m[1]}.`);
+  const signed = new Uint8Array(head.length + body.length);
+  signed.set(head); signed.set(body, head.length);
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return crypto.subtle.verify("HMAC", key, Uint8Array.from(m[2]!.match(/../g)!, (h) => Number.parseInt(h, 16)), signed);
+}
 
 /** Waits, or rejects as soon as the signal fires. */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {

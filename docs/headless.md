@@ -68,6 +68,19 @@ existing approval routes and the phone sheet (`?ask=`).
 - **In Claude or ChatGPT:** their voice modes call the tools of a connector: add Purser's MCP server (`/mcp`, read) or
   `/mcp/headless` (asks). Built, not tested live by voice.
 
+## From ask to paid, once
+
+1. **Ask.** `POST /v1/headless/asks` with an `Idempotency-Key`: the same key and body within 24 hours gives the first
+   answer again, so a lost answer never makes a second ask. The same key with another body is a 422; nothing is made.
+2. **A person files it.** Someone at the company with the approve scope turns the ask into a proposal.
+3. **The CFO signs** the exact terms with Face ID.
+4. **Read it.** `GET /v1/headless/asks/{id}` (or `ask_status` on `/mcp/headless`) carries `payment`: null before step 2,
+   then `status`, `status_words` and `paid`, read from the company's engine at that moment. `paid: null` means "not known
+   now, ask again", never "not paid". `executed` stays false: the ask itself never pays.
+
+Both SDKs do the waiting (`waitForAsk`, `wait_for_ask`) and check a webhook's signature (`verifyWebhook`,
+`verify_webhook`). A 429 says in `Retry-After` when to come back. Held by `test/headless-to-paid.test.ts`.
+
 ## Dry run and agent files
 
 - **Would this payment pass?** `GET /for-agents/simulate` on the site, the A2A skill `payment_simulate` on

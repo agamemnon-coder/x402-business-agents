@@ -600,8 +600,6 @@ const askTool = (name: string, title: string, description: string, kind: AskKind
 });
 const TEXT = (max: number) => z.string().min(1).max(max);
 const EITHER_WORDS = "Send either invoice_id or the terms, not both and not neither. Nothing was proposed.";
-/** An ask's status in plain words, for the person the client tells. */
-const ASK_STANDS: Record<string, string> = { waiting: "waiting for a person to file it", filed: "filed: the CFO decides with Face ID", rejected: "rejected by the company; nothing was paid", expired: "expired; nothing was paid" };
 export const HEADLESS_TOOLS: Tool[] = [
   // One root object (24 Dec 2026): the protocol asks for it, and the official SDK refuses a list with a union at the root.
   askTool("propose_payment", "Propose a payment (ask only)", "File one payment for the CFO's Face ID. Send invoice_id for an invoice Purser already has, or the terms you read from a document, not both. Nothing is paid by this call. invoice_id looks like AP-0004; the terms go in extracted, and Purser treats them as data and never pays them until the invoice itself is in its inbox.", "payment",
@@ -620,14 +618,14 @@ export const HEADLESS_TOOLS: Tool[] = [
     z.object({ agent: z.enum(["all", "reader", "checker", "coder", "payer"]), reason: TEXT(300) }).strict() as unknown as z.ZodType<Json>, (a) => a),
   {
     name: "ask_status", title: "Where an ask stands",
-    description: "Read one ask you filed: waiting for a person, filed for the CFO's Face ID, rejected or expired. Reads only; nothing is paid or approved by this call.",
+    description: "Read one ask you filed: waiting for a person, waiting for the CFO's Face ID, paid, rejected or expired. Reads only; nothing is paid or approved by this call.",
     inputSchema: obj({ ask_id: { type: "string", description: "The ask's id, like hk_ and 32 characters (each ask tool answers it)", pattern: "^hk_[0-9a-f]{32}$" } }, ["ask_id"]),
     outputSchema: shape({ ask: shape({ id: S, kind: S, status: S, terms_sha256: S, signing_link: S }) }),
     args: z.object({ ask_id: z.string().regex(/^hk_[0-9a-f]{32}$/) }).strict(), readOnly: true,
     run: async (c, a) => {
       const ask = c.askStatus ? await c.askStatus(a.ask_id as string) : null;
       if (!ask) return refuse("not_found", "There is no such ask in this company's Purser.");
-      return answer(`The ask is ${ASK_STANDS[ask.status as string] ?? String(ask.status)}.`, { ask });
+      return answer(`Where the ask stands: ${String(ask.status_words)}.`, { ask });
     },
   },
 ];

@@ -138,11 +138,26 @@ An AI asks; the CFO decides with Face ID. A propose key can ask; nothing here ap
 
 ```ts
 const ask = await purser.ask("payment", { invoice_id: "AP-0004" }); // waiting, executed: false, signing_link for the CFO
-await purser.getAsk(ask.id);                                        // waiting, filed, rejected or expired
+await purser.getAsk(ask.id);                                        // status_words, and payment once a person filed it
+const done = await purser.waitForAsk(ask.id, { timeoutMs: 600_000 }); // done.payment.paid, or rejected, expired, failed
 await purser.talk("would €1,250 to a new supplier pass?");          // a dry run: who must act, and why
 await purser.talk("wat staat er klaar");                            // Dutch too
 await purser.brief();                                               // the day in a few sentences
 ```
+
+People decide in between: a person files the ask, then the CFO signs. `waitForAsk` only reads; past its time it throws
+a `PurserError` with code `wait_timeout` and the ask goes on waiting. Give `ask` your own `idempotencyKey` (an order id):
+the same request sent again within 24 hours answers with the same ask, never a second one.
+
+## Check a webhook
+
+```ts
+import { verifyWebhook } from "purser-client";
+const ok = await verifyWebhook(rawBody, request.headers.get("x-purser-signature"), secret); // the raw body, before JSON.parse
+```
+
+False for a changed byte, a missing header, another secret, or a time more than five minutes off. A webhook only tells:
+read the ask or the proposal before you act, and ignore an event you had before.
 
 ## It cannot approve
 

@@ -17,7 +17,7 @@ import type { TenantDb } from "../tenant.js";
 import { connectPage } from "./connectPage.js";
 import { isSandbox, LIVE_REFUSED, pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer, SUBMIT_PURPOSE, type AskOutcome } from "./mcp.js";
-import { askIdOk, askView, createAsk, HeadlessRefused, oneAsk, proposerOf } from "../headless/asks.js";
+import { askIdOk, askNow, createAsk, HeadlessRefused, oneAsk, proposerOf } from "../headless/asks.js";
 import { isGateRefusal } from "../pilotAgreement.js";
 import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, SUBMIT_ONLY_REFUSED, submitFor, submitTokenMay } from "./submit.js";
 import { requireSandbox } from "../sandboxRoutes.js";
@@ -165,8 +165,8 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
         if (!askIdOk(id)) return null;
         // Read under the token's own company (../headless/asks.ts oneAsk): another company's ask is not found.
         try {
-          const v = askView(await oneAsk(c.db!, id), c.env.origin, c.now);
-          return { id: v.id, kind: v.kind, status: v.status, terms_sha256: v.terms_sha256, signing_link: v.signing_link, expires_at: v.expires_at, engine_proposal_id: v.engine_proposal_id, executed: false };
+          const v = await askNow(await oneAsk(c.db!, id), c.env.origin, c.now, c.env.engine?.(caller.tenantId) ?? null);
+          return { id: v.id, kind: v.kind, status: v.status, status_words: v.status_words, payment: v.payment, terms_sha256: v.terms_sha256, signing_link: v.signing_link, expires_at: v.expires_at, engine_proposal_id: v.engine_proposal_id, executed: false };
         } catch (e) { if (e instanceof HeadlessRefused && e.status === 404) return null; throw e; }
       };
       const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: c.now, company, engine: null, demo, toolset: "headless", ask, askStatus }, text, c.req.headers);
