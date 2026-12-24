@@ -3,11 +3,13 @@
 // change ended it whatever had started the question. A word ends only on the answer to the question the change itself
 // started: a new supplier added, or a document read that could not be read before. Or by an owner's passkey. And when
 // one ends, the invoice and the audit log say so.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { UI_JS } from "../cloud/src/consoleUi.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ibanSha } from "../src/agents/invoice.js";
 import { CHECKER_RUNNER_MODEL, endedNote } from "../src/ap/checkerAgent.js";
@@ -24,7 +26,7 @@ import { CHECKER_ENDED, CHECKER_HOLD } from "../src/lib/holdClear.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { latestNotice } from "../src/policy/debitHold.js";
 import { eventLine } from "../src/ui/engineEvents.js";
-import { MESSAGES } from "../src/ui/i18n.js";
+import { clientI18n, findingNl, MESSAGES } from "../src/ui/i18n.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
@@ -256,5 +258,63 @@ describe("what a Dutch page says of it", () => {
     expect(MESSAGES.nl[key]).toBeTruthy();
     expect(MESSAGES.en[key]).toBeTruthy();
     expect(MESSAGES.nl[key]).not.toBe(MESSAGES.en[key]);
+  });
+
+  /** The page's own script, in Dutch: a finding's words, and what of its recorded text those words leave out. */
+  const page = runInNewContext(`${clientI18n("nl")};({finding,findingRest})`, {}) as { finding(f: object): string; findingRest(f: object): string };
+  const split = (detail: string) => ({ code: "possible_split", level: "warn" as const, detail });
+  const TWO = "from which two people must sign; this one alone is not above it, so one signature can be enough: compare them before you sign";
+
+  it("a word that ended: what the Checker said, after which change, and whether it has something against it now", () => {
+    for (const [action, was] of [["hold", "hield deze factuur eerder tegen"], ["reject", "zei eerder dat deze factuur zo niet betaald mag worden"]] as const)
+      for (const [after, change] of [["supplier_added", "Nadat de leverancier was toegevoegd"], ["reading", "Nadat het document gelezen kon worden"]] as const)
+        for (const stands of [false, true]) {
+          const f = endedNote({ action, reason: `<b>Odd</b> $& After the supplier was added it was asked again, and it no longer does`, decision_seq: 1, after }, stands), nl = page.finding(f);
+          expect(nl).toContain(`de Checker, een AI-agent, ${was}`);
+          // The reason as it was said: nothing in it is taken for the note's own words, or for a pattern of the replacement.
+          expect(nl).toContain("“<b>Odd</b> $& After the supplier was added it was asked again, and it no longer does.”");
+          expect(nl).toContain(`” ${change} is hij opnieuw gevraagd, en ${stands ? "ook nu heeft hij er iets op tegen" : "nu heeft hij er niets meer op tegen"}`);
+          expect(page.findingRest(f)).toBe("");
+          expect(findingNl(f)).toBe(nl);
+          expect(findingNl(f)).toBe(nl);
+        }
+  });
+
+  it("a bill that may be cut in parts: the other bill's number, the sum and the amount it passes", () => {
+    const one = page.finding(split(`possible split invoice: with AP-0001 (invoice BTX-2026-40, EUR 990.00, 2026-11-16) from the same supplier within 27 days, together EUR 1850.00, above the EUR 1000.00 ${TWO}`));
+    expect(one).toBe("dit kan één rekening zijn die in delen is gestuurd: met AP-0001 (factuur BTX-2026-40, EUR 990.00, 2026-11-16) van dezelfde leverancier binnen 27 dagen is het samen EUR 1850.00, meer dan de EUR 1000.00 vanaf waar twee mensen moeten tekenen; deze alleen komt daar niet boven, dus één handtekening kan genoeg zijn: vergelijk ze voordat je tekent");
+    const two = page.finding(split("possible split invoice: with AP-0303 (invoice BTX-2026-40, EUR 480.00, 2026-11-13) and AP-0304 (invoice BTX-2026-39, EUR 470.00, 2026-11-15) from the same supplier within 27 days, together EUR 1400.00, above the EUR 1000.00 the agent may pay alone, so the CFO decides"));
+    for (const x of ["met AP-0303 (factuur BTX-2026-40, EUR 480.00, 2026-11-13) en AP-0304 (factuur BTX-2026-39, EUR 470.00, 2026-11-15)", "samen EUR 1400.00", "EUR 1000.00 die de agent alleen mag betalen", "de CFO beslist"]) expect(two).toContain(x);
+    // More of them, or one with no number: named as recorded, none left out.
+    const many = page.finding(split(`possible split invoice: with AP-1 (invoice A(1), EUR 9.00, 2026-11-13), AP-2 (invoice with no number, EUR 8.00, 2026-11-13) and 3 more from the same supplier within 27 days, together EUR 1400.00, above the EUR 1000.00 ${TWO}`));
+    for (const x of ["AP-1 (invoice A(1), EUR 9.00, 2026-11-13), AP-2 (invoice with no number, EUR 8.00, 2026-11-13) and 3 more", "samen EUR 1400.00"]) expect(many).toContain(x);
+    const announced = page.finding(split("possible split invoice: it announces a separate invoice of EUR 200.00 for the same order, together EUR 1100.00, above the EUR 1000.00 the agent may pay alone; the CFO decides"));
+    for (const x of ["kondigt een aparte factuur van EUR 200.00 aan", "samen EUR 1100.00", "de CFO beslist"]) expect(announced).toContain(x);
+  });
+
+  it("every sentence the Checker's code makes of a split is one of those", () => {
+    // The words are read out of the code's own: when one side changes, this says that the other must too.
+    const src = readFileSync("src/ap/checkerCore.ts", "utf8");
+    for (const x of ["possible split invoice: it announces a separate invoice of ", "possible split invoice: with ", " from the same supplier within ", TWO.split(";")[0]!, TWO.split("; ")[1]!, "the agent may pay alone", "the CFO decides"]) expect(src, x).toContain(x);
+  });
+
+  it("any other note: its words in Dutch, and the recorded text beside them, never instead of it", () => {
+    const f = { code: "unusual_amount", level: "warn", detail: "EUR 900.00 is more than 3 times this supplier's usual EUR 100.00 (the median of 4 earlier invoices)" };
+    expect([page.finding(f), page.findingRest(f)]).toEqual([MESSAGES.nl["finding.unusual_amount"], f.detail]);
+    // A split in words the page does not know (an older one): the same.
+    const old = split("possible split invoice: some older words with AP-0007");
+    expect([page.finding(old), page.findingRest(old)]).toEqual([MESSAGES.nl["finding.possible_split"], old.detail]);
+    const en = runInNewContext(`${clientI18n("en")};({finding,findingRest})`, {}) as typeof page;
+    expect([en.finding(f), en.findingRest(f)]).toEqual([f.detail, ""]);
+  });
+
+  it("the list of checks on the invoice's page shows that text as text: markup in it stays letters", () => {
+    const from = UI_JS.indexOf("const findLine=");
+    expect(from).toBeGreaterThan(0);
+    const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids });
+    const { findLine } = runInNewContext(`${clientI18n("nl")};${UI_JS.slice(from, UI_JS.indexOf("\n", from))};({findLine})`, { el }) as { findLine(f: object, word: string): unknown };
+    const f = { code: "text_not_read", level: "warn", detail: "the document has <img src=x onerror=alert(1)> in it" };
+    const drawn = JSON.parse(JSON.stringify(findLine(f, "Let op"))) as { kids: { cls: string; kids: string }[] };
+    expect(drawn.kids.at(-1)).toMatchObject({ tag: "span", cls: "sub", kids: `${MESSAGES.nl["finding.recorded"]}: ${f.detail}` });
   });
 });

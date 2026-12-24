@@ -101,6 +101,7 @@ const EN = {
   "finding.checker_reject": "the Checker agent says this invoice must not be paid as it is",
   "finding.checker_word_ended": "the Checker agent held or refused this invoice earlier and was asked again since; look at it yourself before you sign",
   "finding.possible_split": "this may be one bill sent in parts; compare it with this supplier's other recent invoices before you sign",
+  "finding.recorded": "As recorded",
   "finding.text_not_read": "Purser's checks cannot read part of this invoice; have it read before you sign",
   "finding.text_not_checked": "Purser could not check this PDF for hidden words; compare the supplier, the account and the amount with the page",
   "finding.instructions_in_document": "text in this document tries to steer the AI that reads it; read it yourself",
@@ -3057,6 +3058,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.checker_reject": "de Checker, een AI-agent, zegt dat deze factuur zo niet betaald mag worden",
   "finding.checker_word_ended": "de Checker, een AI-agent, hield deze factuur eerder tegen en is daarna opnieuw gevraagd; kijk er zelf naar voordat je tekent",
   "finding.possible_split": "dit kan één rekening zijn die in delen is gestuurd; vergelijk hem met de andere recente facturen van deze leverancier voordat je tekent",
+  "finding.recorded": "Zoals vastgelegd",
   "finding.text_not_read": "de controles van Purser kunnen een deel van deze factuur niet lezen; laat het lezen voordat je tekent",
   "finding.text_not_checked": "Purser kon deze PDF niet op verborgen woorden controleren; vergelijk de leverancier, het rekeningnummer en het bedrag met de pagina",
   "finding.instructions_in_document": "tekst in dit document probeert de AI te sturen die het leest; lees het zelf",
@@ -5914,10 +5916,33 @@ export function t(lang: Lang, key: Key, vars: Record<string, string | number> = 
   return s;
 }
 
+// Two findings whose sentence carries what a person needs (24 Dec 2026): what the Checker said and what ended it, the other
+// bills of a possible split and their sum. Read out of code's own English sentence (src/ap/checkerAgent.ts endedNote,
+// src/ap/checkerCore.ts), so the facts are the recorded ones; a sentence in another form stays as recorded (findingRest).
+const ENDED_NL = ([["held this invoice for a person", "hield deze factuur eerder tegen voor een mens"], ["said this invoice must not be paid as it is", "zei eerder dat deze factuur zo niet betaald mag worden"]] as const)
+  .flatMap(([was, had]) => ([["the supplier was added", "de leverancier was toegevoegd"], ["the document could be read", "het document gelezen kon worden"]] as const)
+    .flatMap(([after, na]) => ([["no longer does", "nu heeft hij er niets meer op tegen"], ["has something against it now too", "ook nu heeft hij er iets op tegen"]] as const)
+      .map(([now, nu]): [string, string] => [`^the Checker agent ${was} earlier: ([\\s\\S]+) After ${after} it was asked again, and it ${now}$`,
+        `de Checker, een AI-agent, ${had}. Zijn reden: “$1” Nadat ${na} is hij opnieuw gevraagd, en ${nu}; kijk er zelf naar voordat je tekent`])));
+const PART = "(\\S+) \\(invoice (?!with no number,)([^()]*), ([A-Z]{3} [\\d.]+), ([\\d-]+)\\)", SUM = "([A-Z]{3} [\\d.]+)";
+const SPLIT_NL = ([["from which two people must sign; this one alone is not above it, so one signature can be enough: compare them before you sign",
+  "vanaf waar twee mensen moeten tekenen; deze alleen komt daar niet boven, dus één handtekening kan genoeg zijn: vergelijk ze voordat je tekent"],
+  ["the agent may pay alone(?:, so|;) the CFO decides", "die de agent alleen mag betalen; de CFO beslist, dus vergelijk ze voordat je tekent"]] as const)
+  .flatMap(([is, nl]): [string, string][] => {
+    const start = "dit kan één rekening zijn die in delen is gestuurd: ";
+    // One other bill, two of them, or any list of them as it is recorded.
+    return [...([[PART, "$1 (factuur $2, $3, $4)", 4], [`${PART} and ${PART}`, "$1 (factuur $2, $3, $4) en $5 (factuur $6, $7, $8)", 8], ["([\\s\\S]+)", "$1", 1]] as const).map(([named, met, n]): [string, string] => [
+      `^possible split invoice: with ${named} from the same supplier within (\\d+) days, together ${SUM}, above the ${SUM} ${is}$`,
+      `${start}met ${met} van dezelfde leverancier binnen $${n + 1} dagen is het samen $${n + 2}, meer dan de $${n + 3} ${nl}`]),
+    [`^possible split invoice: it announces a separate invoice of ${SUM} for the same order, together ${SUM}, above the ${SUM} ${is}$`, `${start}hij kondigt een aparte factuur van $1 aan voor dezelfde bestelling, samen $2, meer dan de $3 ${nl}`]];
+  });
+
 // --- Data written by Purser's code in English that a Dutch page shows: the register's descriptions, statuses,
 // authorities and counterparties. Patterns over a closed set (src/money/register.ts builds them; test/i18n.test.ts runs
 // every rail's row through these). What follows a colon is the rail's own words and stays as the rail sent it.
 export const DATA_NL: { readonly [field: string]: readonly (readonly [string, string])[] } = {
+  "finding.checker_word_ended": ENDED_NL,
+  "finding.possible_split": SPLIT_NL,
   description: [
     ["^Invoice (.+)$", "Factuur $1"],
     ["^Convert (\\S+) to (\\S+) \\(sold\\)$", "Omwisseling $1 naar $2 (verkocht)"],
@@ -6091,6 +6116,21 @@ export function dataText(lang: Lang, field: keyof typeof DATA_NL, text: string):
   return text;
 }
 
+/** A finding in Dutch with everything its recorded sentence says, or null: then the catalogue's words leave its facts out. */
+export function findingNl(f: { code: string; detail: string }): string | null {
+  const said = dataText("nl", `finding.${f.code}`, f.detail);
+  return said === f.detail ? null : said;
+}
+/** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
+const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
+/** A finding in one line, for where a payment is signed: in Dutch its words, with the recorded text after them where that says more. */
+export function findingLine(f: { code: string; detail: string; not_read?: unknown }, lang: Lang): string {
+  const key = `finding.${f.code}`;
+  if (lang !== "nl" || f.not_read || !Object.hasOwn(MESSAGES.nl, key)) return f.detail || f.code;
+  const words = MESSAGES.nl[key as Key];
+  return findingNl(f) ?? (FACTS_IN_DETAIL.includes(f.code) && f.detail && f.detail !== words ? `${words}. ${MESSAGES.nl["finding.recorded"]}: ${f.detail}` : words);
+}
+
 /**
  * The client half: put after `const L=...` (the page's language and its catalogue, as JSON) in a page's module script.
  * t(key, vars), amounts ("1.850,00" in Dutch, "1,850.00" in English), a currency's sign with its amount
@@ -6120,7 +6160,9 @@ const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').re
 const fixedNl=(s)=>{const v=(x)=>x==='nothing'?t('finding.corrected_nothing'):x.replace(/^(\\u201c\\u2026\\w{4} \\()differs earlier in the number(\\)\\u201d)$/,'$1'+t('finding.corrected_earlier')+'$2'),q='(nothing|\\u201c[^\\u201d]*\\u201d)';
   const each=[...String(s||'').matchAll(new RegExp('([A-Za-z ]+): read '+q+', now '+q,'g'))].map((m)=>tk('finding.corrected_f.'+m[1].trim().toLowerCase().replace(/ /g,'_'),m[1].trim())+': '+t('finding.corrected_read')+' '+v(m[2])+', '+t('finding.corrected_now')+' '+v(m[3]));
   return each.length?t(/^Purser could not/.test(s)?'finding.corrected_typed':'finding.corrected_head')+': '+each.join('; ')+'. '+t('finding.corrected_tail'):null};
-const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+const finding=(f)=>NL&&f&&f.not_read?(f.not_read.again_at?t('finding.not_read_again',{at:stamp(f.not_read.again_at)}):t('finding.not_read_last')):NL&&f&&f.code==='corrected'&&fixedNl(f.detail)?fixedNl(f.detail):NL&&f&&f.detail&&data('finding.'+f.code,f.detail)!==f.detail?data('finding.'+f.code,f.detail):NL&&f&&('finding.'+f.code) in L.m?L.m['finding.'+f.code]:String((f&&(f.detail||f.code))||'').replace(/^needs a person: /i,'');
+// The recorded text of a finding where the words above are not it: to show beside them, so a Dutch page hides nothing. '' when they say it all.
+const findingRest=(f)=>{const d=f&&f.detail,w=L.m['finding.'+(f&&f.code)];return NL&&d&&!f.not_read&&w&&finding(f)===w&&w!==d?String(d):''};
 const data=(field,text)=>{if(!NL||!text)return text||'';for(const [re,to] of (L.data[field]||[])){const r=new RegExp(re);if(r.test(text))return text.replace(r,to)}return text};
 const model=(id)=>{const m=/^claude-(opus|sonnet|haiku|fable)-(\\d+)(?:-(\\d+))?/.exec(id||'');return m?'Claude '+cap(m[1])+' '+m[2]+(m[3]?'.'+m[3]:''):String(id||'')};
 const reader=(by)=>{const m=/^(claude|claude-scan):(.+)$/.exec(by||'');return m?(m[1]==='claude-scan'?t('dt.reader_scan',{model:model(m[2])}):model(m[2])):String(by||'')};

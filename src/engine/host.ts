@@ -77,7 +77,7 @@ import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
 import { browserConfirmRequired } from "../policy/browserConfirmed.js";
-import { MESSAGES, phonePhrases, t } from "../ui/i18n.js";
+import { findingLine, phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
 import { closedPeriods, invoiceDocs, receipts } from "../vault/data.js";
 import { yearIndexPath } from "../vault/layout.js";
@@ -612,7 +612,7 @@ const LOOSENS_NL = (w: string): string => (w.startsWith("This loosens ") ? `Dit 
 const hashIs = (terms: unknown, sha: unknown): boolean => { try { return termsHash(terms as Terms) === sha; } catch { return false; } };
 /** What a check found on an invoice, in the reader's language where the catalogue has it (the invoice's own page says the same). */
 const findingWords = (f: Finding, lang: "en" | "nl"): string => {
-  const w = lang === "nl" && !f.not_read && `finding.${f.code}` in MESSAGES.nl ? t("nl", `finding.${f.code}` as Parameters<typeof t>[1]) : f.detail || f.code;
+  const w = findingLine(f, lang);
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
 

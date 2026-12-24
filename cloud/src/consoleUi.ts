@@ -240,6 +240,8 @@ async function booksView(){const onPage=running();
 const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 // EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines.
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
+// One thing a check found, and under it the recorded text where the words leave it out (findingRest): a Dutch page hides no figure, no other bill and no reason.
+const findLine=(f,word)=>{const rest=findingRest(f);return el('span','',[el('b','',word+': '),finding(f),rest?el('br'):null,rest?el('span','sub',t('finding.recorded')+': '+rest):null].filter(Boolean))};
 // The accrual that stands: a booking a person changed is taken back by a later entry, and posted anew (src/ledger/feed.ts).
 const standsFor=(entries)=>(entries||[]).filter((e)=>/^ap-accrual\|/.test(e.source_key||'')&&!entries.some((x)=>x.reverses===e.entry_id)).pop();
 // p, eng: the engine's payment request and its status, when there are any: signed is signed, whatever still holds it.
@@ -354,7 +356,7 @@ async function invoiceView(id){
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   // What holds it stands in the card on top: here only what that card does not say.
   const told=new Set(ways&&mine.hold?mine.hold.reasons.map((r)=>r.code+'\n'+r.detail):[]),more=fs.filter((f)=>!told.has(f.code+'\n'+f.detail));
-  for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),el('span','',[el('b','',m[1]+': '),finding(f)])]))}
+  for(const f of more){const m=RES[f.level]||['circle-minus',f.level];fl.append(el('li',f.level,[ic(m[0]),findLine(f,m[1])]))}
   const checks=ways&&!more.length&&!held()?null:el('div','card panel',[el('h2','',t('dt.checks')),fl]);if(ways&&pay&&pay.dataset.idle==='true')pay.hidden=true;
   const getDoc=btn(t('cs.download'),'','download');
   getDoc.onclick=async()=>{getDoc.disabled=true;try{await download('/v1/invoices/'+encodeURIComponent(id)+'/document',(i.invoice_no||i.id).replace(/[^\w.-]+/g,'_')+'.pdf')}catch(e){if(!(e instanceof Expired))getDoc.after(note(e.message,'bad'))}finally{getDoc.disabled=false}};
