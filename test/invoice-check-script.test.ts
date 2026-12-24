@@ -56,6 +56,12 @@ describe("what the page tells a visitor", () => {
     await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id)); expect(p.printed.at(-1)).toBe("result");
     await p.choose("ic-file"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "scan" }); expect(p.printed.at(-1)).toBe("call");
   });
+  it("each finding by its title and a Why that opens the rest", async () => {
+    const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id, { findings: [{ code: "speed", ask: true, line: 0, title: "It presses you", why: "Because of this", now: "Do that" }] }));
+    const all = (e: El): El[] => [e, ...e.children.flatMap(all)], els = all(p.$("ic-out")), open = els.find((e) => e.className === "ic-open")!;
+    expect(said(open)).toBe("Why : It presses you"); expect(said(els.find((e) => e.className === "ic-full")!)).toContain("Because of this");
+    expect(pages.check!.en.page).toMatch(/@media screen and \(max-width: 599px\)[\s\S]*\.ic-f:not\(\.open\) > \.ic-full \{ display: none; \}/);
+  });
   it("only about the second file, when that one is refused (13)", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
     expect(said(p.$("ic-head"))).toContain(T.nothing);

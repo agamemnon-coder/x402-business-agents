@@ -62,9 +62,12 @@ export const INVOICE_CHECK_JS = `(function () {
   function item(f, i, lines) {
     var li = el('li', 'ic-f'); li.id = 'ic-f' + (i + 1); li.value = i + 1;
     var h = el('h3'); if (f.line >= 0) { var a = el('a', '', f.title); a.href = '#ic-l' + (i + 1); h.appendChild(a); } else h.textContent = f.title;
-    li.appendChild(h); li.appendChild(el('p', '', f.why));
-    if (f.line >= 0) { var q = el('p', 'ic-strip'); q.appendChild(el('span', 'vh', T.lineOf + ' ')); q.appendChild(el('span', '', lines[f.line].trim().replace(/ {2,}/g, ' ').slice(0, 180))); li.appendChild(q); }
-    li.appendChild(el('p', 'ic-now', f.now));
+    // On a phone the list is the titles; the rest of a finding opens at "Why". On a wide screen and on paper all of it stands there.
+    var full = el('div', 'ic-full'), open = el('button', 'ic-open', T.why); full.id = 'ic-w' + (i + 1); open.type = 'button'; open.setAttribute('aria-expanded', 'false'); open.setAttribute('aria-controls', full.id); open.appendChild(el('span', 'vh', ': ' + f.title));
+    open.addEventListener('click', function () { open.setAttribute('aria-expanded', String(li.classList.toggle('open'))); });
+    li.appendChild(h); li.appendChild(open); li.appendChild(full); full.appendChild(el('p', '', f.why));
+    if (f.line >= 0) { var q = el('p', 'ic-strip'); q.appendChild(el('span', 'vh', T.lineOf + ' ')); q.appendChild(el('span', '', lines[f.line].trim().replace(/ {2,}/g, ' ').slice(0, 180))); full.appendChild(q); }
+    full.appendChild(el('p', 'ic-now', f.now));
     return li;
   }
   function list(from, all, lines) { var o = el('ol', 'ic-list'); from.forEach(function (f) { o.appendChild(item(f, all.indexOf(f), lines)); }); return o; }

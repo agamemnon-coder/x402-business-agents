@@ -65,6 +65,12 @@ main.ic .ic-h { font-size: 28px; outline: none; } main.ic .ic-none { font-size: 
 .ic-list { list-style: none; margin: 0; padding: 0; }
 .ic-f { position: relative; padding: 18px 0 20px 40px; border-top: 1px solid var(--line); display: grid; gap: 8px; scroll-margin-top: 16px; counter-reset: n; }
 .ic-f::before { content: attr(value); position: absolute; left: 0; top: 18px; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; border: 1.5px solid var(--teal); color: var(--ok); font-size: 14px; line-height: 1; font-weight: 640; }
+.ic-full { display: grid; gap: 8px; } .ic-open { display: none; }
+@media screen and (max-width: 599px) {
+  .ic-f { display: block; padding: 14px 0 14px 40px; } .ic-f::before { top: 14px; } main.ic .ic-f h3 { display: inline; margin-right: 10px; } .ic-open::after { content: ""; position: absolute; inset: -11px -10px; }
+  .ic-open { display: inline-block; position: relative; margin: 0; padding: 0; border: 0; background: none; color: var(--ok); font: inherit; font-weight: 560; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  .ic-open:focus-visible { outline-offset: 0; } .ic-full { padding-top: 10px; } .ic-f:not(.open) > .ic-full { display: none; }
+}
 .ic-f h3 a { text-decoration: none; } .ic-f h3 a:hover { text-decoration: underline; }
 .ic-f:target h3, .ic-row:target .ic-t { text-decoration: underline; text-decoration-color: var(--teal); text-decoration-thickness: 3px; text-underline-offset: 5px; }
 main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 3px; padding: 7px 12px; font-size: 16px; overflow-wrap: anywhere; }
@@ -147,7 +153,7 @@ export function invoiceCheckPage(lang: Lang): string {
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), also: t.also, nothing: t.nothing, nothingFirst: t.nothingFirst, layered: t.layered, none: t.none, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, labels: t.form.labels, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, nothingFirst: t.nothingFirst, layered: t.layered, none: t.none, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, labels: t.form.labels, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

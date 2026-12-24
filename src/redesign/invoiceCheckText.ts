@@ -8,7 +8,7 @@ import type { TYPED } from "../check/typed.js";
 type Field = (typeof TYPED)[number];
 export interface CheckText {
   title: string; description: string; h1: string; lead: string; photos: string; legal: string; pick: string; type: string; drop: string; example: string; exampleMark: string; privacy: string; ready: string; noScript: string; busy: string;
-  first: (n: number) => string; also: string; nothing: string; nothingFirst: string; little: string; littleTyped: string; littleToo: string; older: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
+  first: (n: number) => string; why: string; also: string; nothing: string; nothingFirst: string; little: string; littleTyped: string; littleToo: string; older: string; layered: string; read: string; none: string; fix: string; compare: string; compareWhy: string; again: string; print: string; checkedOn: string; lineOf: string; skipped: string; hiddenLines: string;
   form: { h: string; p: string; go: string; labels: Record<Field, string>; hints: Partial<Record<Field, string>>; wrong: string };
   refusals: Record<Refusal | "no_worker", string>;
   call: { h: string; p: string; print: string; rows: string[]; prefilled: Record<"supplier" | "no" | "total" | "iban", string>; rule: string };
@@ -25,7 +25,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     legal: "Naar de privacypagina", pick: "Kies een factuur", type: "Of typ de gegevens over", drop: "Laat los om na te kijken", example: "Een verzonnen voorbeeld. De cijfers in de kantlijn horen bij wat we vonden.", exampleMark: "Voorbeeld",
     privacy: "Je factuur blijft op je eigen apparaat. Deze pagina stuurt hem nergens heen.", ready: "Alles is geladen. Je kunt nu zelfs je internet uitzetten en dan pas je factuur kiezen.",
     noScript: "Zonder JavaScript kan deze pagina je factuur niet lezen. Het terugbelformulier hieronder kun je wel afdrukken.", busy: "We lezen je factuur",
-    first: (n) => `${n} ${n === 1 ? "ding" : "dingen"} om naar te kijken. Bel de leverancier voor je betaalt.`, also: "Ook goed om te weten", nothing: NOTHING.nl, nothingFirst: "We vonden niets waar je voor moet stoppen. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
+    first: (n) => `${n} ${n === 1 ? "ding" : "dingen"} om naar te kijken. Bel de leverancier voor je betaalt.`, why: "Waarom", also: "Ook goed om te weten", nothing: NOTHING.nl, nothingFirst: "We vonden niets waar je voor moet stoppen. Dat bewijst niet dat hij echt is. Bel de leverancier op een nummer dat je al had.",
     little: "We konden dit niet als factuur lezen, dus we keken bijna niets na.", littleTyped: "Je vulde weinig in, dus we keken weinig na.", littleToo: "We konden maar een klein deel van deze factuur lezen. De rest keken we niet na.", older: "De eerdere factuur konden we er niet naast leggen. Wat hieronder staat gaat alleen over de eerste.",
     layered: "Deze PDF is een scan met tekst eronder. Wij lazen die tekst. Vergelijk hem met wat je ziet.",
     read: "Dit lazen we", none: "niet gevonden", fix: "Verbeter wat niet klopt", compare: "Leg er een eerdere factuur naast", compareWhy: "Kies een factuur van dezelfde leverancier die je al betaald hebt. We vergelijken het rekeningnummer, het factuurnummer en het bedrag.",
@@ -88,7 +88,7 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
     legal: "To the privacy page", pick: "Choose an invoice", type: "Or type the details", drop: "Let go to check it", example: "A made-up example. The numbers in the margin belong to what we found.", exampleMark: "Example",
     privacy: "Your invoice stays on your own device. This page sends it nowhere.", ready: "Everything is loaded. You can even switch off your internet now and only then choose your invoice.",
     noScript: "Without JavaScript this page cannot read your invoice. You can still print the call-back form below.", busy: "Reading your invoice",
-    first: (n) => `${n} ${n === 1 ? "thing" : "things"} to look at. Call the supplier before you pay.`, also: "Also good to know", nothing: NOTHING.en, nothingFirst: "We found nothing to stop for. That does not prove it is real. Call the supplier on a number you already had.",
+    first: (n) => `${n} ${n === 1 ? "thing" : "things"} to look at. Call the supplier before you pay.`, why: "Why", also: "Also good to know", nothing: NOTHING.en, nothingFirst: "We found nothing to stop for. That does not prove it is real. Call the supplier on a number you already had.",
     little: "We could not read this as an invoice, so we checked almost nothing.", littleTyped: "You filled in little, so we checked little.", littleToo: "We could read only a small part of this invoice. We did not check the rest.", older: "We could not lay the earlier invoice beside it. What stands below is about the first one only.",
     layered: "This PDF is a scan with text underneath. We read that text. Compare it with what you see.",
     read: "This is what we read", none: "not found", fix: "Correct what is wrong", compare: "Lay an earlier invoice beside it", compareWhy: "Choose an invoice from the same supplier that you already paid. We compare the account number, the invoice number and the amount.",

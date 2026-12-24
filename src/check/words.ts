@@ -38,4 +38,6 @@ export function dateWords(iso: string, lang: Lang): string {
 }
 export const ibanWords = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");
 
-export const wordsFor = (code: FindingCode, lang: Lang, v: Values): Words => findingWords[code](v)[lang];
+/** A quoted text or a name with its own full stop ("B.V.") ends the sentence: no second one. */
+const oneStop = (s: string): string => s.replace(/(?<!\.)\.(”?)\.(?=\s|$)/g, ".$1");
+export const wordsFor = (code: FindingCode, lang: Lang, v: Values): Words => { const w = findingWords[code](v)[lang]; return { ...w, why: oneStop(w.why), now: oneStop(w.now) }; };

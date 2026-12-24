@@ -13,8 +13,8 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "This account number is not right", why: `The check digits of ${v.iban} do not fit the rest. Something was copied wrongly or changed.`, now: `Do not pay to this number. ${CALL_EN}` },
   }),
   iban_country: (v) => ({
-    nl: { title: `De rekening loopt in ${v.bank}, het bedrijf is geregistreerd in ${v.home}`, why: "Dat mag, en er kan een gewone reden voor zijn. Op een valse factuur kan juist de rekening zijn veranderd.", now: `Kijk naar welke rekening je eerder betaalde. ${CALL_NL}` },
-    en: { title: `The account is in ${v.bank}, the company is registered in ${v.home}`, why: "That is allowed, and there can be an ordinary reason. On a false invoice the account may be the one thing that was changed.", now: `Look up which account you paid before. ${CALL_EN}` },
+    nl: { title: `De rekening loopt in ${v.bank}, niet in ${v.home}`, why: `Het bedrijf is geregistreerd in ${v.home}. Dat mag, en er kan een gewone reden voor zijn. Op een valse factuur kan juist de rekening zijn veranderd.`, now: `Kijk naar welke rekening je eerder betaalde. ${CALL_NL}` },
+    en: { title: `The account is in ${v.bank}, not in ${v.home}`, why: `The company is registered in ${v.home}. That is allowed, and there can be an ordinary reason. On a false invoice the account may be the one thing that was changed.`, now: `Look up which account you paid before. ${CALL_EN}` },
   }),
   several_accounts: (v) => ({
     nl: { title: "Er staat meer dan één rekeningnummer op", why: `We lazen ${v.list}.${v.g ? " Eén ervan heet een G-rekening: daar hoort soms maar een deel van het bedrag op." : " Soms heeft een bedrijf twee banken. Soms is er één bijgezet."}`, now: `Kies niet zelf. Vraag op welke rekening dit bedrag hoort. ${CALL_NL}` },
@@ -25,7 +25,7 @@ export const findingWords: Record<FindingCode, Two> = {
     en: { title: "The account is in another name", why: v.supplier ? `The invoice is from ${v.supplier}, the account belongs to ${v.holder}.` : `The account belongs to ${v.holder}. We read that name nowhere else on the invoice.`, now: "Ask why. Enter the supplier's name at your bank and read what its name check says." },
   }),
   bank_change: () => ({
-    nl: { title: "Er staat dat het rekeningnummer is veranderd", why: "Zo'n zin kan kloppen, maar hij staat ook op valse facturen. De factuur kan zichzelf niet bewijzen.", now: `Betaal nog niet. ${CALL_NL} Laat ze het nummer zelf oplezen.` },
+    nl: { title: "Er wordt een nieuwe rekening gemeld", why: "Zo'n zin kan kloppen, maar hij staat ook op valse facturen. De factuur kan zichzelf niet bewijzen.", now: `Betaal nog niet. ${CALL_NL} Laat ze het nummer zelf oplezen.` },
     en: { title: "It says the account number has changed", why: "A line like this can be true, but it is on false invoices too. The invoice cannot prove itself.", now: `Do not pay yet. ${CALL_EN} Let them read the number out to you.` },
   }),
   pay_elsewhere: () => ({
