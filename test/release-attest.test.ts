@@ -152,7 +152,7 @@ describe("the appliance's update check (the Updates centre) requires the attesta
       for (const l of LEGS) writeFileSync(join(keysDir, `${l}.pem`), cli(["spki", "--key", k.pub, "--alg", l]).out);
     }
     writeFileSync(join(d, "os-release"), "IMAGE_VERSION=2026.12.04.1\n");
-    return run("bash", [VERIFY, stage], { env: { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: join(d, "release.pem"), PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ATTEST_KEYS: keysDir } });
+    return run("bash", [VERIFY, stage], { env: { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_UPDATE_FRESHNESS: "/bin/true", PURSER_RELEASE_KEY: join(d, "release.pem"), PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ATTEST_KEYS: keysDir } });
   }
 
   it("accepts a release whose attestation's three legs verify and whose commit is the image's", () => {

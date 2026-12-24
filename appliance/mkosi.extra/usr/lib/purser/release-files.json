@@ -1,0 +1,18 @@
+{
+  "schema": "purser.release-files/v1",
+  "about": "The one list of the keys this image checks a release with, and of the signed files a release must carry. Read by the build (appliance/scripts/install-release-keys.sh), purser-update-stage, purser-update-verify, the freshness check and the Updates centre.",
+  "keys": [
+    { "id": "slh-dsa-pem", "path": "/usr/lib/purser/appliance-release-key.pem", "starts": "-----BEGIN PUBLIC KEY-----", "need": "always" },
+    { "id": "slh-dsa", "path": "/usr/lib/purser/appliance-release-key.pub", "starts": "purser-appliance-key-v1 slh-dsa-sha2-192s ", "need": "always" },
+    { "id": "hss", "path": "/usr/lib/purser/appliance-hss-key.pub", "starts": "purser-hss-key-v1 hss-lms-sha256 ", "need": "when-pinned" },
+    { "id": "timestamp", "path": "/usr/lib/purser/appliance-timestamp-keys.json", "starts": "[", "need": "always" },
+    { "id": "sigstore", "path": "/usr/lib/purser/sigstore.json", "starts": "{", "need": "always" }
+  ],
+  "release": [
+    { "name": "SHA256SUMS", "need": "always", "made_by": "appliance/scripts/build.sh" },
+    { "name": "SHA256SUMS.slh-dsa.sig", "need": "always", "made_by": "appliance/scripts/sign-release.sh" },
+    { "name": "timestamp.json", "need": "always", "made_by": "appliance/scripts/sign-release.sh --timestamp" },
+    { "name": "SHA256SUMS.hss.sig", "need": "hss", "made_by": "appliance/scripts/sign-release.sh --hss" }
+  ],
+  "attestation_suffix": ".purser-attestation"
+}

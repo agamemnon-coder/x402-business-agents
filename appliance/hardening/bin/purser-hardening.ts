@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from "node:path";
 import { parsePublicKey, parseSecretKey } from "../../../scripts/appliance-pq-sign.js";
 import { parsePublicKeyFile } from "../../../src/crypto/pqenc/keys.js";
-import { Settings, defaults as mainDefaults } from "../../shell/src/settings.js";
+import { canonical, Settings, defaults as mainDefaults } from "../../shell/src/settings.js";
 import { BACKUP, newPassword, plan, wrapPassword } from "../src/backup.js";
 import { convert, deviceBoot, DISPVM } from "../src/dispvm.js";
 import { installDispvmPdfReader } from "../src/dispvmPdfReader.js";
@@ -37,7 +37,7 @@ import { verifyLostNotice } from "../../../src/notary/revocation.js";
 import type { PasskeyRow } from "../../../src/passkey/ledger.js";
 import { hardening } from "../src/service.js";
 import { HPATHS } from "../src/settings.js";
-import { checkFreshness, FILE, signTimestamp, TPATHS, Trusted, type Signed } from "../src/tuf.js";
+import { checkFreshness, FILE, signTimestamp, TPATHS, Trusted, type Keys, type Signed } from "../src/tuf.js";
 import { newHybridKeys, publicOf, type HybridKeys, type PublicHybrid } from "../../shell/src/admin.js";
 
 const run = (cmd: string[], input?: string) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { input, encoding: "utf8", timeout: 120_000, maxBuffer: 8 << 20 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; };
@@ -89,15 +89,17 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "freshness": {
       const dir = args[0];
       if (!dir) { process.stderr.write("usage: purser-hardening freshness <release dir> [--status-only]\n"); return 2; }
-      const statusOnly = args.includes("--status-only");
+      const statusOnly = args.includes("--status-only"), root = flag(args, "--root") ?? ""; // --root: the tests' image
       let trusted: Trusted | null;
-      try { trusted = Trusted.parse(JSON.parse(text(TPATHS.trusted) ?? "")); } catch { trusted = null; }
-      const keys = { slhPublicKey: parsePublicKey(text(TPATHS.releaseKey) ?? ""), timestampKeys: JSON.parse(text(TPATHS.timestampKeys) ?? "[]") as PublicHybrid[] };
+      try { trusted = Trusted.parse(JSON.parse(text(root + TPATHS.trusted) ?? "")); } catch { trusted = null; }
+      let keys: Keys;
+      try { keys = { slhPublicKey: parsePublicKey(readFileSync(root + TPATHS.releaseKey, "utf8")), timestampKeys: JSON.parse(readFileSync(root + TPATHS.timestampKeys, "utf8")) as PublicHybrid[] }; }
+      catch (e) { process.stderr.write(`purser-update: REFUSED: a key in this image could not be read: ${(e as Error).message.slice(0, 200)}\n`); return 1; }
       const sums = existsSync(join(dir, "SHA256SUMS")) ? readFileSync(join(dir, "SHA256SUMS")) : null;
       const f = checkFreshness(text(join(dir, FILE)), sums, keys, trusted, new Date());
-      try { writeAtomic(TPATHS.freshness, `${JSON.stringify({ checked_at: new Date().toISOString(), ...(f.ok ? { ok: true, version: f.version, expires: f.expires, release: f.release, days_left: f.days_left } : f) })}\n`); } catch { /* the status file is a convenience */ }
+      try { writeAtomic(root + TPATHS.freshness, `${JSON.stringify({ checked_at: new Date().toISOString(), ...(f.ok ? { ok: true, version: f.version, expires: f.expires, release: f.release, days_left: f.days_left } : f) })}\n`); } catch { /* the status file is a convenience */ }
       if (!f.ok) { process.stderr.write(`purser-update: REFUSED: ${f.reason}\n`); return 1; }
-      if (!statusOnly) writeAtomic(TPATHS.trusted, `${JSON.stringify(f.trusted)}\n`, 0o644);
+      if (!statusOnly) writeAtomic(root + TPATHS.trusted, `${JSON.stringify(f.trusted)}\n`, 0o644);
       process.stderr.write(`ok    timestamp v${f.version} for ${f.release}, valid until ${f.expires} (${f.days_left} days)\n`);
       return 0;
     }
@@ -105,7 +107,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const sumsPath = flag(args, "--sums"), out = flag(args, "--out"), slhFile = flag(args, "--slh-secret-file"), hybFile = flag(args, "--hybrid-keys-file");
       const version = Number(flag(args, "--version")), days = Number(flag(args, "--expires-days") ?? 14);
       if (!sumsPath || !out || !slhFile || !hybFile || !Number.isInteger(version) || !(days >= 1 && days <= 31)) {
-        process.stderr.write("usage: purser-hardening timestamp-sign --sums SHA256SUMS --version N [--expires-days 1-31] [--channel stable] --slh-secret-file F --hybrid-keys-file F --out timestamp.json\n");
+        process.stderr.write("usage: purser-hardening timestamp-sign --sums SHA256SUMS --version N [--expires-days 1-31] [--channel stable] --slh-secret-file F --hybrid-keys-file F [--expect-key <pinned public keys>] --out timestamp.json\n");
         return 2;
       }
       const sums = readFileSync(sumsPath);
@@ -114,7 +116,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const signed: Signed = { _type: "timestamp", spec: "purser.tuf-timestamp/v1", version, expires: new Date(Date.now() + days * 86400_000).toISOString().replace(/\.\d+Z$/, "Z"),
         release: { version: rel, channel: flag(args, "--channel") === "candidate" ? "candidate" : "stable" },
         meta: { SHA256SUMS: { sha256: (await import("node:crypto")).createHash("sha256").update(sums).digest("hex"), length: sums.length } } };
-      const t = signTimestamp(signed, parseSecretKey(readFileSync(slhFile, "utf8")), JSON.parse(readFileSync(hybFile, "utf8")) as HybridKeys);
+      const hybrid = JSON.parse(readFileSync(hybFile, "utf8")) as HybridKeys, expect = flag(args, "--expect-key");
+      if (expect && !(JSON.parse(readFileSync(expect, "utf8")) as PublicHybrid[]).some((k) => canonical(k) === canonical(publicOf(hybrid)))) { process.stderr.write(`REFUSED: the timestamp key is not the one in ${expect}\n`); return 1; }
+      const t = signTimestamp(signed, parseSecretKey(readFileSync(slhFile, "utf8")), hybrid);
       writeAtomic(out, `${JSON.stringify(t, null, 2)}\n`);
       return 0;
     }

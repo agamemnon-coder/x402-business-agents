@@ -365,7 +365,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     return d;
   }
   const verifyOn = (dev: string, key: string, stage: string, ...extra: string[]) =>
-    run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf") });
+    run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_UPDATE_FRESHNESS: "/bin/true", PURSER_RELEASE_KEY: key, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf") });
 
   it("accepts a newer release signed with the image's key, and prints its version", () => {
     const k = keys(temp());
@@ -428,7 +428,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     const wrapper = join(h, "purser-hss-verify");
     writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${join(h, "purser-hss-verify.cjs")}" "$@"\n`, { mode: 0o755 });
     const dev = device("2026.12.04.1");
-    const hssOn = (stage: string, ...extra: string[]) => run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: k.pem, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf"), PURSER_HSS_KEY: join(h, "hss.pub"), PURSER_HSS_VERIFY: wrapper });
+    const hssOn = (stage: string, ...extra: string[]) => run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_UPDATE_FRESHNESS: "/bin/true", PURSER_RELEASE_KEY: k.pem, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf"), PURSER_HSS_KEY: join(h, "hss.pub"), PURSER_HSS_VERIFY: wrapper });
     const signHss = (rel: string, who: "hss" | "other") => {
       expect(lms(["sign", join(rel, "SHA256SUMS"), "--context", "appliance-image", "--secret", join(h, `${who}.secret`), "--expect-key", join(h, `${who}.pub`), "--state", join(h, `${who}/hss.state`), "--counter", join(h, `${who}c/hss.counter`)], quiet)).toBe(0);
     };

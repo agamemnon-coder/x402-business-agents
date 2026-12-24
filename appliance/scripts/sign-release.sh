@@ -19,16 +19,28 @@ need jq sha256sum
 
 # Absolute paths: the signing runs from the repository (cd below), and KEYS.md part 6 names the key file relative to the
 # ceremony's working folder.
-usage="usage: sign-release.sh <output dir> <secret key file> [--hss <HSS secret> <HSS state> <HSS counter>]"
+usage="usage: sign-release.sh <output dir> <secret key file> [--hss <HSS secret> <HSS state> <HSS counter>] [--timestamp <timestamp secret> <version>]"
 out="$(abspath "${1:?$usage}")"
 secret="$(abspath "${2:?$usage}")"
 node="$(node_bin)"
-hss_secret="" hss_state="" hss_counter=""
-if [ "${3:-}" = "--hss" ]; then
-    hss_secret="$(abspath "${4:?$usage}")" hss_state="$(abspath "${5:?$usage}")" hss_counter="$(abspath "${6:?$usage}")"
-elif [ -n "${3:-}" ]; then
-    die "$usage"
-fi
+hss_secret="" hss_state="" hss_counter="" ts_secret="" ts_version=""
+shift 2
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --hss)
+        hss_secret="$(abspath "${2:?$usage}")" hss_state="$(abspath "${3:?$usage}")" hss_counter="$(abspath "${4:?$usage}")"
+        shift 4
+        ;;
+    --timestamp)
+        ts_secret="$(abspath "${2:?$usage}")" ts_version="${3:?$usage}"
+        shift 3
+        [[ "$ts_version" =~ ^[1-9][0-9]*$ ]] || die "the timestamp version is a whole number that only rises"
+        ;;
+    *) die "$usage" ;;
+    esac
+done
+ts_pub="$APPLIANCE_DIR/pins/appliance-timestamp-keys.json"
+[ -z "$ts_secret" ] || [ -f "$ts_pub" ] || die "--timestamp given but no timestamp public key is pinned ($ts_pub)"
 hss_pub="$APPLIANCE_DIR/pins/appliance-hss-key.pub"
 if [ -f "$hss_pub" ] && [ -z "$hss_secret" ]; then
     die "an HSS key is pinned ($hss_pub): this release needs both signatures; pass --hss <secret> <state> <counter>"
@@ -63,4 +75,15 @@ if [ -n "$hss_secret" ]; then
     mv "$out/SHA256SUMS.hss.sig.part" "$out/SHA256SUMS.hss.sig"
     npx --no-install tsx scripts/lms-sign.ts verify "$out/SHA256SUMS" "$out/SHA256SUMS.hss.sig" --key "$hss_pub" --context appliance-image
     note "signed: $out/SHA256SUMS.hss.sig (stateful: the index it used is spent, whatever happens next)"
+fi
+
+# The signed timestamp: at most 31 days, then again with a higher version (KEYS.md, part 6).
+if [ -n "$ts_secret" ]; then
+    check_secret_file "$ts_secret"
+    npx --no-install tsx appliance/hardening/bin/purser-hardening.ts timestamp-sign --sums "$out/SHA256SUMS" --version "$ts_version" \
+        --expires-days 31 --channel "$(jq -r '.channel // "stable"' "$manifest")" --slh-secret-file "$secret" \
+        --hybrid-keys-file "$ts_secret" --expect-key "$ts_pub" --out "$out/timestamp.json"
+    note "signed: $out/timestamp.json (version $ts_version, 31 days)"
+elif [ ! -f "$out/timestamp.json" ]; then
+    note "NOT COMPLETE: every appliance refuses this release as an update until it has timestamp.json (--timestamp)"
 fi

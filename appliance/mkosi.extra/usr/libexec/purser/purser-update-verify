@@ -25,14 +25,13 @@
 #      (CHANNEL=candidate in /etc/purser/update.conf); a manifest without a channel is a stable release.
 #
 # Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR,
-# PURSER_UPDATE_CONF, PURSER_HSS_KEY, PURSER_HSS_VERIFY.
+# PURSER_UPDATE_CONF, PURSER_HSS_KEY, PURSER_HSS_VERIFY, PURSER_UPDATE_FRESHNESS. The key files are named in one list,
+# /usr/lib/purser/release-files.json, which the build and the Updates centre read too.
 set -euo pipefail
 
-KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
 OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
 FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
 UPDATE_CONF="${PURSER_UPDATE_CONF:-/etc/purser/update.conf}"
-HSS_KEY="${PURSER_HSS_KEY:-/usr/lib/purser/appliance-hss-key.pub}"
 HSS_VERIFY="${PURSER_HSS_VERIFY:-/usr/libexec/purser/purser-hss-verify}"
 CONTEXT=purser.appliance-image/v1
 VERSION_RE='[0-9]+(\.[0-9]+){1,5}'
@@ -78,6 +77,10 @@ esac
 
 METADATA="${METADATA:-0}"
 stage="${1:?usage: purser-update-verify --metadata <dir>}"
+LIST="$(dirname "$0")/../../lib/purser/release-files.json"
+key_path() { jq -er --arg id "$1" '.keys[] | select(.id == $id) | .path' "$LIST" || die "$LIST is missing or names no $1 key"; }
+KEY="${PURSER_RELEASE_KEY:-$(key_path slh-dsa-pem)}"
+HSS_KEY="${PURSER_HSS_KEY:-$(key_path hss)}"
 [ -f "$KEY" ] || die "no release key in this image ($KEY)"
 [ -f "$stage/SHA256SUMS" ] || die "$stage/SHA256SUMS is missing"
 sigfile="$stage/SHA256SUMS.slh-dsa.sig"
@@ -136,9 +139,8 @@ fi
 if [ -f "$HSS_KEY" ]; then
     hss_sig="$stage/SHA256SUMS.hss.sig"
     if [ -f "$hss_sig" ]; then
-        "$HSS_VERIFY" "$stage/SHA256SUMS" "$hss_sig" "$HSS_KEY" 2>"$stage/.hss-verify.log" ||
-            die "the HSS/LMS signature over SHA256SUMS does not verify with this image's HSS key: $(tail -1 "$stage/.hss-verify.log" 2>/dev/null)"
-        rm -f "$stage/.hss-verify.log"
+        hss_said="$("$HSS_VERIFY" "$stage/SHA256SUMS" "$hss_sig" "$HSS_KEY" 2>&1)" ||
+            die "the HSS/LMS signature over SHA256SUMS does not verify with this image's HSS key: $(tail -1 <<<"$hss_said")"
         echo "ok    HSS/LMS signature over SHA256SUMS (this image's HSS key)" >&2
     elif [ "$METADATA" = 1 ]; then
         echo "note  HSS/LMS signature not fetched: it is required, and checked, at install" >&2
@@ -194,8 +196,7 @@ echo "ok    $cur -> $new (floor ${fl:-none})" >&2
 # timestamp key (Ed25519 + ML-DSA-65), not expired, not older than the last one this machine trusted, naming exactly
 # this SHA256SUMS. Recorded as trusted only at install, never by the metadata check.
 FRESHNESS="${PURSER_UPDATE_FRESHNESS:-/usr/libexec/purser/purser-update-freshness}"
-if [ -x "$FRESHNESS" ]; then
-    if [ "$METADATA" = 1 ]; then "$FRESHNESS" "$stage" --status-only || die "the release's timestamp is not fresh (above)"
-    else "$FRESHNESS" "$stage" || die "the release's timestamp is not fresh (above)"; fi
-fi
+[ -x "$FRESHNESS" ] || die "this image has no freshness check ($FRESHNESS)"
+if [ "$METADATA" = 1 ]; then "$FRESHNESS" "$stage" --status-only || die "the release's timestamp is not fresh (above)"
+else "$FRESHNESS" "$stage" || die "the release's timestamp is not fresh (above)"; fi
 printf '%s\n' "$new"

@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { slh_dsa_sha2_192s as slh } from "@noble/post-quantum/slh-dsa.js";
 import { z } from "zod";
 import { hybridSign, hybridVerify, HybridSignature, type HybridKeys, type PublicHybrid } from "../../shell/src/admin.js";
+import { keyPath } from "../../shell/src/releaseFiles.js";
 import { canonical } from "../../shell/src/settings.js";
 
 export const SPEC = "purser.tuf-timestamp/v1";
@@ -27,8 +28,8 @@ export const CONTEXT = "purser.appliance-timestamp/v1";
 export const MAX_LIFETIME_DAYS = 31;
 export const FILE = "timestamp.json";
 export const TPATHS = {
-  releaseKey: "/usr/lib/purser/appliance-release-key.pub",
-  timestampKeys: "/usr/lib/purser/appliance-timestamp-keys.json",
+  releaseKey: keyPath("slh-dsa"),
+  timestampKeys: keyPath("timestamp"),
   trusted: "/var/lib/purser/update/timestamp.trusted.json",
   freshness: "/var/lib/purser/update-check/freshness.json",
 } as const;

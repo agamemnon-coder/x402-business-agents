@@ -7,12 +7,10 @@ kat="$SRCDIR/purser/appliance/pins/slh-dsa-kat"
 
 # 1. The public keys the running system checks against (made by build.sh from the owner's certificates).
 #    - the PCR 11 policy's public key, for systemd-cryptenroll --tpm2-public-key at first boot;
-#    - the post-quantum release key (SLH-DSA-SHA2-192s) that purser-update checks every new version against.
+#    - the release keys that purser-update and the Updates centre check every new version against
+#      (/usr/lib/purser/release-files.json), the HSS/LMS one once the owner pinned it. A missing one stops the build.
 install -D -m 0644 "$inputs/tpm2-pcr-public-key.pem" /usr/lib/purser/tpm2-pcr-public-key.pem
-install -D -m 0644 "$inputs/appliance-release-key.pem" /usr/lib/purser/appliance-release-key.pem
-#    - the HSS/LMS release key, once the owner pinned one (appliance/pins/appliance-hss-key.pub): purser-update then
-#      requires the release's HSS signature as well (purser-hss-verify).
-if [ -f "$inputs/appliance-hss-key.pub" ]; then install -D -m 0644 "$inputs/appliance-hss-key.pub" /usr/lib/purser/appliance-hss-key.pub; fi
+"$SRCDIR/purser/appliance/scripts/install-release-keys.sh" "$inputs" ""
 
 # 2. This image's OpenSSL must verify SLH-DSA with a context string exactly as purser-update calls it. The known
 #    answer (pins/slh-dsa-kat/, made with @noble/post-quantum by scripts/appliance-pq-sign.ts kat) must verify, and

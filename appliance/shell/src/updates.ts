@@ -6,6 +6,7 @@
 //   sums         SHA256SUMS parses and lists the image manifest, whose SHA-256 matches
 //   slh_dsa      SLH-DSA-SHA2-192s over SHA256SUMS, under the release key inside this verity-protected image
 //   hss          HSS/LMS (RFC 8554) over SHA256SUMS, under the image's HSS key: a second, independent hash-based scheme
+//   fresh        timestamp.json: signed, not expired, not older than the last one trusted, naming this SHA256SUMS
 //   attestation  GitHub's build attestation (a Sigstore bundle) for SHA256SUMS, from this repository's release workflow,
 //                verified offline against the pinned Fulcio and Rekor keys (sigstore.ts)
 //   rollback     newer than the running version and not below the version floor; a candidate only on that channel
@@ -15,30 +16,33 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parsePublicKey, verifySums } from "../../../scripts/appliance-pq-sign.js";
-import { hssVerify } from "./hss.js";
+import { HSS_CONTEXTS, parsePublicKey as parseHssKey, verifySignatureFile } from "../../../src/crypto/lms/signer.js";
+import { checkFreshness, FILE as TIMESTAMP, type Trusted } from "../../hardening/src/tuf.js";
+import type { PublicHybrid } from "./admin.js";
 import type { Get, GetOptions } from "./net.js";
+import { keyPath, signedFiles } from "./releaseFiles.js";
 import { verifyJsonl, type SigstoreTrust } from "./sigstore.js";
 
 export const REPO = "agamemnon-coder/x402-business-agents";
 export const API_HOST = "api.github.com";
 export const ASSET_HOST = "release-assets.githubusercontent.com";
-export const KEYS = { slh: "/usr/lib/purser/appliance-release-key.pub", hss: "/usr/lib/purser/appliance-release-key.hss.pub", sigstore: "/usr/lib/purser/sigstore.json" } as const;
+export const KEYS = { slh: keyPath("slh-dsa"), hss: keyPath("hss"), timestamp: keyPath("timestamp"), sigstore: keyPath("sigstore") } as const;
 
 const Asset = z.object({ id: z.number().int(), name: z.string().max(200), size: z.number().int(), url: z.string().url() }).passthrough();
 const Release = z.object({ tag_name: z.string().max(100), name: z.string().max(200).nullable(), body: z.string().max(200_000).nullable(), draft: z.boolean(), prerelease: z.boolean(), published_at: z.string().nullable(), html_url: z.string().url(), assets: z.array(Asset).max(200) }).passthrough();
 
-export interface Check { id: "sums" | "slh_dsa" | "hss" | "attestation" | "rollback"; label: string; ok: boolean; detail: string }
+export interface Check { id: "sums" | "slh_dsa" | "hss" | "fresh" | "attestation" | "rollback"; label: string; ok: boolean; detail: string }
 export interface GithubCheck {
   checked_at: string; source: "github"; verified: boolean; detail: string;
   release: { tag: string; version: string; published_at: string; prerelease: boolean; url: string; changelog: string } | null;
   checks: Check[];
 }
-export interface Keys { slhPub: string | null; hssPub: Buffer | null; trust: SigstoreTrust | null }
+export interface Keys { slhPub: string | null; hssPub: string | null; timestampKeys: PublicHybrid[] | null; trusted: Trusted | null; trust: SigstoreTrust | null }
 
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 export const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
 const LABELS: Record<Check["id"], string> = {
-  sums: "SHA256SUMS and the image manifest", slh_dsa: "SLH-DSA-SHA2-192s signature", hss: "HSS/LMS signature",
+  sums: "SHA256SUMS and the image manifest", slh_dsa: "SLH-DSA-SHA2-192s signature", hss: "HSS/LMS signature", fresh: "Signed timestamp (freshness)",
   attestation: "GitHub build attestation (Sigstore)", rollback: "Rollback floor and channel",
 };
 
@@ -52,7 +56,7 @@ export function sumsLine(text: string, name: string): string | null {
 }
 
 /** The checks over files already downloaded (the part the tests drive directly). */
-export function checkRelease(files: Record<string, Buffer | undefined>, o: { version: string; current: string; floor: string; channel: "stable" | "candidate"; prerelease: boolean; keys: Keys }): Check[] {
+export function checkRelease(files: Record<string, Buffer | undefined>, o: { version: string; current: string; floor: string; channel: "stable" | "candidate"; prerelease: boolean; keys: Keys; now: Date }): Check[] {
   const out: Check[] = [];
   const add = (id: Check["id"], ok: boolean, detail: string) => out.push({ id, label: LABELS[id], ok, detail: detail.slice(0, 300) });
   const sums = files["SHA256SUMS"];
@@ -77,7 +81,15 @@ export function checkRelease(files: Record<string, Buffer | undefined>, o: { ver
   const hssSig = files["SHA256SUMS.hss.sig"];
   if (!o.keys.hssPub) add("hss", false, `no HSS key in this image (${KEYS.hss})`);
   else if (!sums || !hssSig) add("hss", false, "the release has no SHA256SUMS.hss.sig");
-  else { const ok = hssVerify(o.keys.hssPub, hssSig, sums); add("hss", ok, ok ? "verified under the image's HSS key" : "refused: the HSS signature does not verify"); }
+  else {
+    try { const v = verifySignatureFile(new Uint8Array(sums), hssSig.toString("utf8"), parseHssKey(o.keys.hssPub), HSS_CONTEXTS.applianceImage); add("hss", v.ok, v.ok ? "verified under the image's HSS key" : `refused: ${v.reason}`); }
+    catch (e) { add("hss", false, `refused: ${(e as Error).message}`); }
+  }
+  if (!o.keys.slhPub || !o.keys.timestampKeys) add("fresh", false, `no timestamp key in this image (${KEYS.timestamp})`);
+  else {
+    try { const f = checkFreshness(files[TIMESTAMP]?.toString("utf8") ?? null, sums ?? null, { slhPublicKey: parsePublicKey(o.keys.slhPub), timestampKeys: o.keys.timestampKeys }, o.keys.trusted, o.now); add("fresh", f.ok && sums !== undefined, f.ok ? `version ${f.version}, valid until ${f.expires}` : `refused: ${f.reason}`); }
+    catch (e) { add("fresh", false, `refused: ${(e as Error).message}`); }
+  }
   const att = Object.entries(files).find(([n]) => n.endsWith(".intoto.jsonl"))?.[1];
   if (!o.keys.trust) add("attestation", false, `no Sigstore trust in this image (${KEYS.sigstore})`);
   else if (!sums || !att) add("attestation", false, "the release has no build attestation (*.intoto.jsonl): refused");
@@ -107,7 +119,9 @@ export async function githubCheck(get: Get, net: Omit<GetOptions, "headers" | "a
   const rel = candidates[0];
   if (!rel) return { ...fail("No Purser OS release on GitHub for this channel yet (a release carries purser-appliance_<version>.image.json)."), verified: false };
   const version = versionOf(rel);
-  const wanted = (n: string) => n === "SHA256SUMS" || n === "SHA256SUMS.slh-dsa.sig" || n === "SHA256SUMS.hss.sig" || n === `purser-appliance_${version}.image.json` || n.endsWith(".intoto.jsonl");
+  let signed: string[];
+  try { signed = signedFiles(rel.assets.map((a) => a.name), o.keys.hssPub !== null); } catch (e) { return fail(`${version}: ${(e as Error).message}: refused`); }
+  const wanted = (n: string) => signed.includes(n) || n === `purser-appliance_${version}.image.json` || n.endsWith(".intoto.jsonl");
   const files: Record<string, Buffer> = {};
   try {
     for (const a of rel.assets.filter((x) => wanted(x.name))) {
@@ -117,7 +131,7 @@ export async function githubCheck(get: Get, net: Omit<GetOptions, "headers" | "a
       files[a.name] = r.body;
     }
   } catch (e) { return fail(`the release's files could not be fetched: ${(e as Error).message.slice(0, 160)}`); }
-  const checks = checkRelease(files, { version, current: o.current, floor: o.floor, channel: o.channel, prerelease: rel.prerelease, keys: o.keys });
+  const checks = checkRelease(files, { version, current: o.current, floor: o.floor, channel: o.channel, prerelease: rel.prerelease, keys: o.keys, now: o.now() });
   const verified = checks.every((c) => c.ok);
   return {
     checked_at, source: "github", verified,

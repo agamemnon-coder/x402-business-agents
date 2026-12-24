@@ -11,14 +11,16 @@
 //   cloud      CLOUD_GUARD=yes + a token   /var/lib/purser/fetch/cloud.json      (cloudguard.ts)
 //   siem       SIEM=otlp|syslog-tls        the endpoint; a cursor in the state directory (admin.ts formats)
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
-import { otlpBody, syslogFrame, type LogEvent } from "./admin.js";
+import { TPATHS, type Trusted } from "../../hardening/src/tuf.js";
+import { otlpBody, syslogFrame, type LogEvent, type PublicHybrid } from "./admin.js";
 import { cloudGuard, type CloudGuard } from "./cloudguard.js";
 import { readCloudHost } from "./egress.js";
 import { repoSnapshot } from "./github.js";
 import { proxiedDownload, proxiedRequest, tunnel, type Get } from "./net.js";
+import { signedFiles } from "./releaseFiles.js";
 import { HOSTNAME } from "./settings.js";
 import { API_HOST, ASSET_HOST, githubCheck, KEYS, REPO } from "./updates.js";
 
@@ -56,9 +58,9 @@ export async function runJobs(c: FetchConf, env: FetchEnv, o: { cloudHost: strin
   }
   if (c.updatesGithub) {
     let trust = null; try { trust = JSON.parse(read(KEYS.sigstore)); } catch { /* none in this image */ }
-    const hss = read(KEYS.hss).trim();
+    const json = <T>(p: string): T | null => { try { return JSON.parse(read(p)) as T; } catch { return null; } };
     const r = await githubCheck(env.get, net, { token: env.cred("purser-fetch.github-token") || undefined, current: o.current, floor: o.floor, channel: o.channel, now: env.now,
-      keys: { slhPub: read(KEYS.slh) || null, hssPub: /^[0-9a-f]+$/.test(hss) ? Buffer.from(hss, "hex") : null, trust } });
+      keys: { slhPub: read(KEYS.slh) || null, hssPub: read(KEYS.hss) || null, timestampKeys: json<PublicHybrid[]>(KEYS.timestamp), trusted: json<Trusted>(TPATHS.trusted), trust } });
     save(env.dir, "updates.json", r);
     env.log({ event: "fetch.updates", verified: r.verified, release: r.release?.version ?? "" });
   }
@@ -125,7 +127,7 @@ export async function download(version: string, token: string): Promise<void> {
     if (!a || !/^[A-Za-z0-9._+-]{1,200}$/.test(name)) throw new Error(`the release has no ${name}`);
     return proxiedDownload(`https://${API_HOST}/repos/${REPO}/releases/assets/${a.id}`, { proxy: PROXY, headers: { ...headers, Accept: "application/octet-stream" }, allow: [ASSET_HOST] }, join(dir, name));
   };
-  for (const n of ["SHA256SUMS", "SHA256SUMS.slh-dsa.sig", "SHA256SUMS.hss.sig"]) await get(n);
+  for (const n of signedFiles(rel.assets.map((a) => a.name), existsSync(KEYS.hss))) await get(n);
   for (const m of read(join(dir, "SHA256SUMS")).matchAll(/^([0-9a-f]{64}) {2}(\S+)$/gm)) {
     const r = await get(m[2]!);
     if (r.sha256 !== m[1]) throw new Error(`${m[2]} does not match SHA256SUMS: refused`);

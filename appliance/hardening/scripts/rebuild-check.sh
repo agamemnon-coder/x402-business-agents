@@ -20,7 +20,8 @@ need git jq sha256sum
 rel="" keys=""
 while [ $# -gt 0 ]; do case "$1" in --release) rel="$(abspath "$2")"; shift 2 ;; --keys) keys="$(abspath "$2")"; shift 2 ;; *) die "usage: rebuild-check.sh --release <dir> --keys <dir>" ;; esac; done
 [ -f "$rel/SHA256SUMS" ] && [ -d "$keys" ] || die "usage: rebuild-check.sh --release <dir> --keys <dir>"
-PURSER_RELEASE_KEY="$INPUTS_DIR/appliance-release-key.pem" PURSER_UPDATE_FRESHNESS=/nonexistent \
+# (An old release may be rebuilt long after its timestamp expired, so freshness is not asked here; nothing is installed.)
+PURSER_RELEASE_KEY="$INPUTS_DIR/appliance-release-key.pem" PURSER_UPDATE_FRESHNESS=/usr/bin/true \
     "$APPLIANCE_DIR/mkosi.extra/usr/libexec/purser/purser-update-verify" --metadata "$rel" >/dev/null ||
     die "the release's SHA256SUMS is not signed by the release key: nothing to compare"
 manifest="$(find "$rel" -maxdepth 1 -name 'purser-appliance_*.image.json' | head -1)"
@@ -32,8 +33,8 @@ trap 'git -C "$REPO_DIR" worktree remove --force "$work/src" 2>/dev/null || true
 git -C "$REPO_DIR" worktree add --detach "$work/src" "$commit" >/dev/null
 (cd "$work/src" && npm ci --no-audit --no-fund >/dev/null && sudo -E appliance/scripts/build.sh --keys "$keys")
 cp "$work/src/appliance/mkosi.output/SHA256SUMS" "$rel/SHA256SUMS.rebuilt"
-node "$REPO_DIR/appliance/hardening/bin/purser-hardening.ts" rebuild-compare --published "$rel/SHA256SUMS" --rebuilt "$rel/SHA256SUMS.rebuilt" \
-    >"$rel/rebuild-report.json" && ok=1 || ok=0
+(cd "$REPO_DIR" && npx --no-install tsx appliance/hardening/bin/purser-hardening.ts rebuild-compare --published "$rel/SHA256SUMS" --rebuilt "$rel/SHA256SUMS.rebuilt" \
+    >"$rel/rebuild-report.json") && ok=1 || ok=0
 jq '{reproduced, differs, missing}' "$rel/rebuild-report.json"
 [ "$ok" = 1 ] || die "not reproduced: see $rel/rebuild-report.json (appliance/SUPPLY-CHAIN.md, Reproducibility)"
 note "reproduced: every unsigned artifact, the /usr verity root hash first, is identical"

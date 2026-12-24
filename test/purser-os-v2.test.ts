@@ -29,12 +29,14 @@ import { createEgress } from "../appliance/shell/src/egress.js";
 import { parseFetchConf, runJobs } from "../appliance/shell/src/fetchd.js";
 import { RULES } from "../appliance/shell/src/firewall.js";
 import { AUTO, COMMANDS, detect, emptyState, execute, GUARD_ACTIONS, guardPass, plan, type Signals } from "../appliance/shell/src/guard.js";
-import { hssVerify } from "../appliance/shell/src/hss.js";
+import { hssVerify } from "../src/crypto/lms/hss.js";
+import { formatPublicKey as formatHssKey, formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex } from "../src/crypto/lms/signer.js";
 import type { Get } from "../appliance/shell/src/net.js";
 import { CSP, createShell, loadAssets, THREE_IMPORT, type Backend } from "../appliance/shell/src/server.js";
 import { DEFS, defaults, fetchAllow } from "../appliance/shell/src/settings.js";
 import { ACTIONS, READS, type Env, settingsd } from "../appliance/shell/src/settingsd.js";
 import { verifyBundle, type SigstoreTrust } from "../appliance/shell/src/sigstore.js";
+import { signTimestamp } from "../appliance/hardening/src/tuf.js";
 import { checkRelease, sumsLine, type Keys } from "../appliance/shell/src/updates.js";
 
 const ROOT = process.cwd();
@@ -461,34 +463,10 @@ describe("policy bundles only tighten; loosening needs the local PIN and key; bo
 // =====================================================================================================================
 // The release's keys for the updates tests: a seeded SLH-DSA key (the scheme of appliance/pins), an HSS key made with a
 // test signer (RFC 8554, below), and a Sigstore trust root of our own (openssl): never Sigstore's or the owner's keys.
-const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; };
-const u16 = (n: number) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
-const H = (...p: Buffer[]) => createHash("sha256").update(Buffer.concat(p)).digest();
-/** A test-only LMS signer: LMS_SHA256_M32_H5, LMOTS_SHA256_N32_W8 (p = 34), keys from a seed (RFC 8554 appendix A). */
-function lmsKey(seed: Buffer, I: Buffer) {
-  const h = 5, p = 34; // w = 8
-  const x = (q: number, i: number) => H(I, u32(q), u16(i), Buffer.from([0xff]), seed);
-  const chain = (q: number, i: number, from: Buffer, a: number, b: number) => { let t = from; for (let j = a; j < b; j++) t = H(I, u32(q), u16(i), Buffer.from([j]), t); return t; };
-  const otsPub = (q: number) => H(I, u32(q), u16(0x8080), ...Array.from({ length: p }, (_, i) => chain(q, i, x(q, i), 0, 255)));
-  const nodes = new Map<number, Buffer>();
-  const T = (r: number): Buffer => { if (nodes.has(r)) return nodes.get(r)!; const v = r >= 2 ** h ? H(I, u32(r), u16(0x8282), otsPub(r - 2 ** h)) : H(I, u32(r), u16(0x8383), T(2 * r), T(2 * r + 1)); nodes.set(r, v); return v; };
-  const pub = Buffer.concat([u32(5), u32(4), I, T(1)]);
-  const sign = (q: number, msg: Buffer) => {
-    const C = H(Buffer.from("C"), u32(q), seed);
-    const Q = H(I, u32(q), u16(0x8181), C, msg);
-    let sum = 0; for (let i = 0; i < 32; i++) sum += 255 - Q[i]!;
-    const QC = Buffer.concat([Q, u16(sum)]);
-    const ys = Array.from({ length: p }, (_, i) => chain(q, i, x(q, i), 0, QC[i]!));
-    const path: Buffer[] = []; for (let r = 2 ** h + q; r > 1; r = Math.floor(r / 2)) path.push(T(r ^ 1));
-    return Buffer.concat([u32(q), u32(4), C, ...ys, u32(5), ...path]);
-  };
-  return { pub, sign };
-}
 function hssKeys() {
-  const top = lmsKey(Buffer.alloc(32, 1), Buffer.alloc(16, 2)), low = lmsKey(Buffer.alloc(32, 3), Buffer.alloc(16, 4));
-  const pub = Buffer.concat([u32(2), top.pub]);
-  const sign = (msg: Buffer) => Buffer.concat([u32(1), top.sign(0, low.pub), low.pub, low.sign(3, msg)]);
-  return { pub, sign };
+  const k = generateHssKey(new Uint8Array(48).fill(5));
+  const sign = (msg: Buffer) => Buffer.from(formatSignatureFile({ context: HSS_CONTEXTS.applianceImage, publicKey: k.publicKey, index: 3, message: msg, signature: signAtReservedIndex(k.secret, 3, HSS_CONTEXTS.applianceImage, msg) }));
+  return { pub: formatHssKey(k.publicKey), sign };
 }
 function sigstoreFixture(dir: string, sumsSha: string, o: { san?: string } = {}) {
   const ossl = (args: string[]) => { const r = spawnSync("openssl", args, { cwd: dir, encoding: "utf8" }); if (r.status !== 0) throw new Error(r.stderr); };
@@ -526,16 +504,18 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
     const sums = Buffer.from(`${sha256(manifest)}  purser-appliance_${V}.image.json\n`);
     const slh = generateKeyPair(new Uint8Array(72).fill(9));
     hss = hssKeys();
+    const hyb = newHybridKeys(), expires = `${new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 19)}Z`;
+    const stamp = signTimestamp({ _type: "timestamp", spec: "purser.tuf-timestamp/v1", version: 3, expires, release: { version: V, channel: "stable" }, meta: { SHA256SUMS: { sha256: sha256(sums), length: sums.length } } }, slh.secretKey, hyb);
     const dir = temp("purser-os-v2-sigstore-");
     const sg = sigstoreFixture(dir, sha256(sums));
-    files = { SHA256SUMS: sums, [`purser-appliance_${V}.image.json`]: manifest, "SHA256SUMS.slh-dsa.sig": Buffer.from(signSums(new Uint8Array(sums), slh.secretKey)), "SHA256SUMS.hss.sig": hss.sign(sums), "purser-os.provenance.intoto.jsonl": Buffer.from(sg.jsonl) };
-    keys = { slhPub: `purser-appliance-key-v1 slh-dsa-sha2-192s ${Buffer.from(slh.publicKey).toString("base64")}\n`, hssPub: hss.pub, trust: sg.trust };
+    files = { SHA256SUMS: sums, [`purser-appliance_${V}.image.json`]: manifest, "SHA256SUMS.slh-dsa.sig": Buffer.from(signSums(new Uint8Array(sums), slh.secretKey)), "SHA256SUMS.hss.sig": hss.sign(sums), "timestamp.json": Buffer.from(JSON.stringify(stamp)), "purser-os.provenance.intoto.jsonl": Buffer.from(sg.jsonl) };
+    keys = { slhPub: `purser-appliance-key-v1 slh-dsa-sha2-192s ${Buffer.from(slh.publicKey).toString("base64")}\n`, hssPub: hss.pub, timestampKeys: [publicOf(hyb)], trusted: null, trust: sg.trust };
     made.splice(made.indexOf(dir), 1); // keep the fixture's directory for the whole describe
   }, 120_000);
-  const check = (f = files, o: Partial<{ current: string; floor: string; prerelease: boolean; keys: Keys }> = {}) =>
-    Object.fromEntries(checkRelease(f, { version: V, current: o.current ?? "2026.12.04.1", floor: o.floor ?? "2026.12.04.1", channel: "stable", prerelease: o.prerelease ?? false, keys: o.keys ?? keys }).map((c) => [c.id, c.ok]));
+  const check = (f = files, o: Partial<{ current: string; floor: string; prerelease: boolean; keys: Keys; now: Date }> = {}) =>
+    Object.fromEntries(checkRelease(f, { version: V, current: o.current ?? "2026.12.04.1", floor: o.floor ?? "2026.12.04.1", channel: "stable", prerelease: o.prerelease ?? false, keys: o.keys ?? keys, now: o.now ?? new Date() }).map((c) => [c.id, c.ok]));
 
-  it("a good release: every check holds", () => expect(check()).toEqual({ sums: true, slh_dsa: true, hss: true, attestation: true, rollback: true }));
+  it("a good release: every check holds", () => expect(check()).toEqual({ sums: true, slh_dsa: true, hss: true, fresh: true, attestation: true, rollback: true }));
   it("a changed SHA256SUMS: both signatures and the attestation refuse it", () => {
     const sums = Buffer.from(`${files.SHA256SUMS!.toString()}0000000000000000000000000000000000000000000000000000000000000000  evil.bin\n`);
     expect(check({ ...files, SHA256SUMS: sums })).toMatchObject({ slh_dsa: false, hss: false, attestation: false });
@@ -543,9 +523,15 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
   it("a bad SLH-DSA or HSS signature is refused on its own", () => {
     const badSlh = Buffer.from(files["SHA256SUMS.slh-dsa.sig"]!.toString().replace(/signature: ([A-Za-z0-9+/]{10})/, "signature: AAAAAAAAAA"));
     expect(check({ ...files, "SHA256SUMS.slh-dsa.sig": badSlh })).toMatchObject({ slh_dsa: false, hss: true });
-    const badHss = Buffer.from(files["SHA256SUMS.hss.sig"]!); badHss[200] = badHss[200]! ^ 1;
+    const badHss = Buffer.from(files["SHA256SUMS.hss.sig"]!.toString().replace(/signature: ([A-Za-z0-9+/]{10})/, "signature: AAAAAAAAAA"));
     expect(check({ ...files, "SHA256SUMS.hss.sig": badHss })).toMatchObject({ slh_dsa: true, hss: false });
-    expect(hssVerify(hss.pub, files["SHA256SUMS.hss.sig"]!, Buffer.from("another message"))).toBe(false);
+    expect(check({ ...files, "SHA256SUMS.hss.sig": hss.sign(Buffer.from("another message")) })).toMatchObject({ slh_dsa: true, hss: false });
+  });
+  it("no timestamp, an expired one, or one older than the last one trusted is refused before anyone is offered the install", () => {
+    const { "timestamp.json": _, ...none } = files;
+    expect(check(none)).toMatchObject({ slh_dsa: true, fresh: false });
+    expect(check(files, { now: new Date(Date.now() + 15 * 86400_000) })).toMatchObject({ slh_dsa: true, fresh: false });
+    expect(check(files, { keys: { ...keys, trusted: { version: 4, signed_sha256: "a".repeat(64), expires: "2026-12-30T00:00:00Z" } } })).toMatchObject({ fresh: false });
   });
   it("a missing attestation, or one from another workflow, is refused", () => {
     const { "purser-os.provenance.intoto.jsonl": _, ...noAtt } = files;
@@ -565,14 +551,14 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
     const v = JSON.parse(read(join(ROOT, "test/fixtures/rfc8554-hss.json"))) as { cases: Record<string, { pub: string; msg: string; sig: string }> };
     for (const [name, c] of Object.entries(v.cases)) {
       const pub = Buffer.from(c.pub, "hex"), msg = Buffer.from(c.msg, "hex"), sig = Buffer.from(c.sig, "hex");
-      expect(hssVerify(pub, sig, msg), name).toBe(true);
+      expect(hssVerify(pub, msg, sig).ok, name).toBe(true);
       const m2 = Buffer.from(msg); m2[0] = m2[0]! ^ 1;
-      expect(hssVerify(pub, sig, m2), name).toBe(false);
+      expect(hssVerify(pub, m2, sig).ok, name).toBe(false);
       const s2 = Buffer.from(sig); s2[sig.length - 1] = s2[sig.length - 1]! ^ 1;
-      expect(hssVerify(pub, s2, msg), name).toBe(false);
+      expect(hssVerify(pub, msg, s2).ok, name).toBe(false);
     }
   });
-  it("no key in the image: nothing verifies", () => expect(check(files, { keys: { slhPub: null, hssPub: null, trust: null } })).toMatchObject({ slh_dsa: false, hss: false, attestation: false }));
+  it("no key in the image: nothing verifies", () => expect(check(files, { keys: { slhPub: null, hssPub: null, timestampKeys: null, trusted: null, trust: null } })).toMatchObject({ slh_dsa: false, hss: false, fresh: false, attestation: false }));
 });
 
 // =====================================================================================================================

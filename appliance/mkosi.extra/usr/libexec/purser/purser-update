@@ -17,8 +17,7 @@ set -euo pipefail
 die() { printf 'purser-update: REFUSED: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "run as root (run0 purser-update <dir>)"
 src="${1:?usage: purser-update <release directory>}"
-[ -f "$src/SHA256SUMS" ] || die "$src/SHA256SUMS is missing"
-[ -f "$src/SHA256SUMS.slh-dsa.sig" ] || die "$src/SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
+[ -d "$src" ] || die "$src is not a folder"
 
 stage=/run/purser-update/staging
 umount /run/purser-update 2>/dev/null || true
@@ -28,11 +27,7 @@ mount -t tmpfs -o mode=0700,size=16G tmpfs /run/purser-update
 install -d -m 0700 "$stage"
 
 # Copy first, verify the copy: what is verified is what is installed (the stick cannot change it in between).
-cp --no-preserve=all -- "$src/SHA256SUMS" "$src/SHA256SUMS.slh-dsa.sig" "$stage/"
-awk '{print $2}' "$stage/SHA256SUMS" | while read -r f; do
-    case "$f" in */*|.*|"") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
-    cp --no-preserve=all -- "$src/$f" "$stage/$f"
-done
+/usr/libexec/purser/purser-update-stage "$src" "$stage" || die "the release is not complete (above); nothing was written"
 
 chmod -R a-w "$stage"
 new="$(/usr/libexec/purser/purser-update-verify "$stage")" || die "the release did not pass its checks (above); nothing was written"

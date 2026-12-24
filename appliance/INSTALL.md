@@ -69,7 +69,7 @@ unsigned image and this part shrinks to the signing.
    Later builds drop `--write-lock`: any package that resolves differently stops the build.
 7. Optional: `sudo appliance/scripts/repro-check.sh --keys … [--profile …]` (two builds, compared; SUPPLY-CHAIN.md).
 8. Sign the release offline: KEYS.md part 6.
-9. Copy to `PURSER-INSTALL`: `appliance/mkosi.output/` (with `SHA256SUMS.slh-dsa.sig`), the `sb-auth/` directory
+9. Copy to `PURSER-INSTALL`: `appliance/mkosi.output/` (with `SHA256SUMS.slh-dsa.sig` and `timestamp.json`), the `sb-auth/` directory
    (KEYS.md part 3) and the repository with `node_modules`. Then check the stick where it sits, as the installer will:
    ```sh
    cd /run/media/$USER/PURSER-INSTALL && repo/appliance/scripts/verify-release.sh mkosi.output

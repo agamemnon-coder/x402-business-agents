@@ -74,7 +74,8 @@ against it), and, if you made one, `appliance-hss-key.pub` as `appliance/pins/ap
 `sign-release.sh` refuses to sign without the HSS key too and `install.sh` refuses a release without both signatures.
 Commit `appliance-timestamp-keys.json` as `appliance/pins/appliance-timestamp-keys.json` (public; the image checks every
 `timestamp.json` against it).
-`purser-update` on the appliance checks SLH-DSA only: Fedora 45's OpenSSL is built without LMS
+`purser-update` on the appliance then requires both signatures too, and the Updates centre installs from GitHub only on an
+image with an HSS key; which keys and files each reads is one list, `mkosi.extra/usr/lib/purser/release-files.json`
 ([docs/security/post-quantum.md](../docs/security/post-quantum.md#lmshss-for-firmware-and-images)).
 
 ## Part 3. Secure Boot: the enrolment files
@@ -171,7 +172,8 @@ appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret
 # with an HSS key pinned (recover appliance-hss.secret from its shares too; HSS-STATE and KEYS-BUILD plugged in):
 appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret \
   --hss appliance-hss.secret /run/media/$USER/HSS-STATE/hss.state /run/media/$USER/KEYS-BUILD/hss.counter
-# the time-stamp (recover appliance-timestamp.secret from its shares; N only rises, at most 31 days, then sign again)
+# the time-stamp too, in the same run: add --timestamp appliance-timestamp.secret <N> to either line above (recover it
+# from its shares; N only rises). Without it every appliance refuses the release. To renew only the time-stamp:
 npx tsx appliance/hardening/bin/purser-hardening.ts timestamp-sign --sums <stick>/mkosi.output/SHA256SUMS --version <N> \
   --expires-days 31 --slh-secret-file appliance-release.secret --hybrid-keys-file appliance-timestamp.secret \
   --out <stick>/mkosi.output/timestamp.json
@@ -182,7 +184,7 @@ shred -u appliance-release.secret appliance-hss.secret appliance-timestamp.secre
 SHA256SUMS): an expired one makes every appliance refuse updates, which is the point (a freeze shows).
 
 It refuses a DEV, dirty or placeholder build and a key that is not the committed public key's, and verifies what it
-signed. Copy `SHA256SUMS.slh-dsa.sig` (and `SHA256SUMS.hss.sig`) back beside `SHA256SUMS`. If the HSS step stops
+signed. Copy `SHA256SUMS.slh-dsa.sig`, `timestamp.json` (and `SHA256SUMS.hss.sig`) back beside `SHA256SUMS`. If the HSS step stops
 half-way, the index it reserved is spent: `lms-sign.ts status` says what to do, and `resume` never goes back. Before
 publishing, `npx tsx scripts/lms-sign.ts audit --key appliance/pins/appliance-hss-key.pub <every published
 SHA256SUMS.hss.sig>` shows any index used for two files (which only restoring all three state files together could
