@@ -155,12 +155,13 @@ const cpu = (run: () => unknown): number => {
 };
 
 describe("a header written to hold the reader up", () => {
-  // The small size first: what grows with the square of it fails there, and not after minutes.
-  it.each(HOSTILE)("attack: %s, 16 kB and 256 kB of it: read in under 50 ms", (_, build) => {
+  // The slowest takes 30 to 40 ms, so a slow machine passes. The small size first: what grows with the square of it takes
+  // minutes for 256 kB and fails sooner.
+  it.each(HOSTILE)("attack: %s, 16 kB and 256 kB of it: read in under 250 ms", (_, build) => {
     for (const size of [16_000, 256_000]) {
       const raw = hostile(build, size);
       for (const [name, read] of [["headersOf", headersOf], ["fromAddressOf", fromAddressOf], ["senderAuthOf", senderAuthOf], ["envelopeShown", envelopeShown], ["mailAuthRecord", (r: Uint8Array) => mailAuthRecord(r, { trusted: [CF], required: true })]] as const) {
-        expect(cpu(() => read(raw)), `${name}, ${size} bytes`).toBeLessThan(50);
+        expect(cpu(() => read(raw)), `${name}, ${size} bytes`).toBeLessThan(250);
       }
     }
   }, 60_000);
@@ -168,6 +169,24 @@ describe("a header written to hold the reader up", () => {
   it("attack: an e-mail whose parts are divided by a text of 200,000 characters is read, as one without parts", () => {
     const raw = Buffer.from(`${PASS}From: b@supplier.nl\r\nContent-Type: multipart/mixed; boundary="${"-".repeat(200_000)}"\r\n\r\nhello`, "latin1");
     expect(parseEml(raw)).toMatchObject({ from: "b@supplier.nl", attachments: [] });
+  });
+
+  /** Eight parts inside each other, divided by dashes, and a body of lines that are each one dash short of all of them. */
+  const nested = (boundary: number, size: number, line: string) => {
+    let s = "From: b@supplier.nl\r\n";
+    for (let i = 0; i < 8; i++) s += `Content-Type: multipart/mixed; boundary="${"-".repeat(boundary - i)}"\r\n\r\n${"-".repeat(boundary - i + 2)}\r\n`;
+    const one = `${line.repeat(boundary - 9)}\r\n`;
+    return Buffer.from(`${s}\r\n${one.repeat(Math.ceil(size / one.length))}`, "latin1");
+  };
+  it.each([70, 100, 200, 1_000])("attack: parts inside each other, divided by up to %i dashes that the body almost repeats: costs little more than any other", (boundary) => {
+    const ms = (line: string) => { const raw = nested(boundary, 6_000_000, line), t = process.cpuUsage(); parseEml(raw); return process.cpuUsage(t).user / 1_000; };
+    ms("x");
+    expect(ms("-")).toBeLessThan(5 * ms("x") + 300);
+  }, 60_000);
+
+  it("parts divided by a text of up to 100 characters are read, by a longer one not", () => {
+    const pdfs = (b: string) => parseEml(Buffer.from(`Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: application/pdf\r\n\r\nx\r\n--${b}--\r\n`, "latin1")).attachments.length;
+    expect([pdfs("=_(a+b)?.*"), pdfs("-".repeat(70)), pdfs("x".repeat(100)), pdfs("x".repeat(101))]).toEqual([1, 1, 1, 0]);
   });
 
   it("a From line longer than 2,000 characters names nobody, and its mail did not pass; a long name still does", () => {
@@ -216,7 +235,7 @@ describe("an invoice by e-mail into the company's engine", () => {
     for (const size of [16_000, 250_000]) {
       const pdf = emlWith(await pdfOf(EN.replace(/BTX-2026-21/g, `BTX-${size}`)), `${size}.pdf`).toString("latin1");
       const raw = Buffer.from(`${PASS}${pdf.replace("From: Accounts", `From: ${"\r\n ,,,,,,,,,,,,,,,,".repeat(size / 16)}`)}`, "latin1");
-      expect(cpu(() => senderAuthOf(raw)), `${size} commas`).toBeLessThan(50);
+      expect(cpu(() => senderAuthOf(raw)), `${size} commas`).toBeLessThan(250);
       const got = await receiveEmail(c.env.sql, c.env.blobs, message(raw), { domain: DOMAIN, now: c.clock.now });
       expect(await fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: A.id, mail_id: got.id! }, 1)).toMatchObject({ outcome: "filed" });
       expect(await c.env.sql.first("SELECT status FROM inbound_mail WHERE tenant_id = ? AND id = ?", [A.id, got.id!])).toEqual({ status: "done" });

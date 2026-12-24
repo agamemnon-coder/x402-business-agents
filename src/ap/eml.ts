@@ -41,6 +41,8 @@ const MAX_MAIL_TEXT = 100_000;
 /** The most HTML of one mail that is looked through for its words (styles and pictures' markup included), and the most text parts. */
 const MAX_MAIL_HTML = 4_000_000;
 const MAX_TEXT_PARTS = 100;
+/** The longest text that divides a mail's parts. */
+const MAX_BOUNDARY = 100;
 
 /** HTML as the words a person sees, a line per block: tags, styles and scripts out, the common entities read. */
 function htmlText(html: string): string {
@@ -112,8 +114,9 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   const mime = type.split(";")[0]!.trim().toLowerCase();
   if (mime.startsWith("multipart/")) {
     const boundary = param(type, "boundary");
-    // RFC 2046 allows 70 characters. One of 100,000 is no pattern the runtime can make: it threw, and the mail was tried again.
-    if (!boundary || boundary.length > 1_000) return;
+    // RFC 2046 allows 70 characters. A body that almost repeats a boundary costs its length times the boundary's, at each
+    // depth: 1,000 characters took 26 seconds for 15 MB. One of 100,000 made the runtime throw.
+    if (!boundary || boundary.length > MAX_BOUNDARY) return;
     const text = part.body.toString("latin1");
     const pieces = text.split(new RegExp(`\\r?\\n?--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:--)?[ \\t]*\\r?\\n?`));
     for (const piece of pieces.slice(1)) {
