@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dispatchConfirmation, type EmailProvider } from "../cloud/src/alerts.js";
 import { notify } from "../cloud/src/monitor.js";
 import { postEvent } from "../cloud/src/chatHooks.js";
-import { addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 type Mail = { to: string; subject: string; text: string };
 const EMAIL = "ap-alerts@example.com";
@@ -42,6 +42,8 @@ beforeAll(async () => {
   c.env.outbound = async (url, init) => { posts.push({ url, body: String(init.body) }); return new Response("{}", { status: 200 }); };
   c.env.retryDelayMs = 0;
   c.env.alerts = { email, testMoney: true };
+  // Bea has been an owner for more than a day: only then is she a second one.
+  await later(25);
 });
 afterAll(() => c.close());
 
@@ -116,11 +118,57 @@ describe("the signed webhook and the chat hooks", () => {
   });
 });
 
+describe("a second owner who may be the first one's own", () => {
+  let n = 0;
+  const add = async () => (await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await upT(), body: { channel: "email", target: `ap-${++n}@example.com` } })).json.id as string;
+  const confirm = async (p: { session: string; passkey: TestPerson["passkey"] }, id: string) => { const r = await c.req("POST", `/v1/alerts/pending/${id}/confirm`, { key: p.session, headers: await stepUpHeaders(c, p.session, p.passkey) }); return [r.status, r.json.code]; };
+  const waits = async (id: string) => expect(((await c.req("GET", "/v1/alerts", { key: t.session })).json.pending as { id: string }[]).map((p) => p.id)).toContain(id);
+  const fresh = async (p: TestPerson) => { p.session = await signIn(c, "acme", p.passkey); return p; };
+
+  it("an owner account added since, or an hour before, confirms nothing: the target waits its day", async () => {
+    const before = await addPerson(c, "acme", t.session, "owner", "Nina New");
+    await later(1);
+    const id = `alert.${await add()}`, after = await addPerson(c, "acme", t.session, "owner", "Finn Fresh");
+    for (const p of [before, after]) expect(await confirm(await fresh(p), id)).toEqual([409, "too_new"]);
+    await waits(id);
+    expect(await confirm(b, id)).toEqual([200, undefined]);
+  });
+
+  it("a new passkey in an old colleague's account confirms nothing; the colleague's own one does", async () => {
+    const mine = await addPasskey(c, "acme", t.session, b.id), id = `alert.${await add()}`;
+    b.session = await signIn(c, "acme", b.passkey);
+    expect(await confirm({ session: await signIn(c, "acme", mine), passkey: mine }, id)).toEqual([409, "too_new"]);
+    await waits(id);
+    expect(await confirm(await fresh(b), id)).toEqual([200, undefined]);
+  });
+
+  it("two accounts under one name are one person, renamed or not, and so is an owner behind a key", async () => {
+    const twin = await addPerson(c, "acme", t.session, "owner", "Owner (Finance)");
+    await later(25);
+    let id = `alert.${await add()}`;
+    expect(await confirm(await fresh(twin), id)).toEqual([409, "own_change"]);
+    expect((await c.req("POST", "/v1/me/name", { key: twin.session, body: { display_name: "Tess Third" } })).status).toBe(200);
+    expect(await confirm(twin, id)).toEqual([409, "too_new"]);
+    await waits(id);
+    await later(25);
+    id = `alert.${await add()}`;
+    expect((await c.req("POST", "/v1/me/name", { key: t.session, body: { display_name: "Olga Other" } })).status).toBe(200);
+    expect(await confirm(b, id)).toEqual([409, "asker_renamed"]);
+    await waits(id);
+    await later(25);
+    // The webhook may be set with an admin key: its maker is who asked.
+    expect((await c.req("POST", "/v1/webhook", { key: t.key, body: { url: "https://hooks.example/by-key" } })).status).toBe(200);
+    const maker = (await c.env.sql.first<{ who: string }>("SELECT k.created_by_user AS who FROM target_activations a JOIN api_keys k ON k.tenant_id = a.tenant_id AND k.id = a.created_by WHERE a.tenant_id = ? AND a.id = 'webhook.main'", [t.id]))!.who;
+    expect([t.owner, null]).toContain(maker);
+    expect(await confirm({ session: t.session, passkey: t.ownerPasskey }, "webhook.main")).toEqual([409, "own_change"]);
+  });
+});
+
 describe("Ask again before sensitive changes", () => {
-  it("switching it off needs a fresh assertion and is told to every owner", async () => {
+  it("switching it off needs a fresh assertion, waits a day while a second owner is there, and is told to every owner", async () => {
     expect((await c.req("POST", "/v1/security/settings", { key: t.session, body: { step_up: true } })).json.code).toBe("step_up_required");
     expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: await upT(), body: { step_up: true } })).status).toBe(200);
-    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: await upT(), body: { step_up: false } })).status).toBe(200);
-    expect(ownerMails("Ask again before sensitive changes was switched off")).toEqual(["anna@acme.test", "bea@acme.test"]);
+    expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: await upT(), body: { step_up: false } })).status).toBe(202);
+    expect(ownerMails("One person made a setting less strict: it waits a day, or for a second person")).toEqual(["anna@acme.test", "bea@acme.test"]);
   });
 });

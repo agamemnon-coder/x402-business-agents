@@ -240,9 +240,9 @@ export async function sessionIssuedAt(secret: string, token: string): Promise<nu
 }
 
 /** A step-up token for this session, after a passkey assertion: five minutes, this session only. */
-export async function stepUpToken(secret: string, session: string, caller: Caller, now: Date): Promise<{ token: string; expires_at: string }> {
+export async function stepUpToken(secret: string, session: string, caller: Caller, now: Date, /** The passkey that was checked. */ passkey?: string): Promise<{ token: string; expires_at: string }> {
   const exp = now.getTime() + STEP_UP_TTL_MS;
-  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: caller.tenantId, u: caller.principal, s: await bindingOf(session), exp })));
+  const body = toB64u(new TextEncoder().encode(JSON.stringify({ t: caller.tenantId, u: caller.principal, s: await bindingOf(session), exp, ...(passkey ? { k: passkey } : {}) })));
   return { token: `pcu.${body}.${await hmacB64u(`step-up:${secret}`, body)}`, expires_at: new Date(exp).toISOString() };
 }
 
@@ -260,6 +260,13 @@ export async function freshPasskey(secret: string, req: Request, caller: Caller,
   const p = await signedPayload(`step-up:${secret}`, "pcu", up, Infinity) as { t?: unknown; u?: unknown; s?: unknown; exp?: unknown } | null;
   if (!p || typeof p.exp !== "number" || p.exp <= now.getTime() || p.exp - now.getTime() > STEP_UP_TTL_MS) return false;
   return p.t === caller.tenantId && p.u === caller.principal && p.s === (await bindingOf(session));
+}
+
+/** Which passkey this session's fresh step-up token stands for (its credential id), or null: no such token, or one that does not say. */
+export async function stepUpPasskey(secret: string, req: Request, caller: Caller, now: Date): Promise<string | null> {
+  if (!(await freshPasskey(secret, req, caller, now, { signIn: false }))) return null;
+  const p = await signedPayload(`step-up:${secret}`, "pcu", req.headers.get(STEP_UP_HEADER) ?? "", Infinity) as { k?: unknown } | null;
+  return typeof p?.k === "string" ? p.k : null;
 }
 
 /**
