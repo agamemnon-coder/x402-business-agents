@@ -35,7 +35,7 @@ const refused = async (p: Promise<BankVerdict>, code: string, words: RegExp) => 
 const swap = (from: string, to: string) => { expect(xml).toContain(from); return xml.replaceAll(from, to); };
 /** The payment with other terms, signed again by these phones: what an honest second payment would be. */
 function signedAgain(change: Partial<BankFileTerms>, phones: FakeAuthenticator[], iban = "DE89370400440532013000"): { xml: string; proof: BankProof } {
-  const terms = { ...(proof.terms as unknown as BankFileTerms), ...change };
+  const terms = { ...(proof.terms as unknown as BankFileTerms), ...change } as BankFileTerms;
   const hash = termsHash(terms as unknown as Terms);
   return { xml: pain001(terms, hash, now, iban).xml, proof: { ...proof, terms: terms as unknown as BankProof["terms"], terms_sha256: hash, signatures: phones.map((p) => signatureOf(p, challengeFor(hash))) } };
 }
