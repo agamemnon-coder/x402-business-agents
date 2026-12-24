@@ -13,6 +13,7 @@
 // info button; while live, the notice of where the question goes stays in sight until the first question is asked.
 
 import { PALETTE } from "../consoleLook.js";
+import { PICK_VOICE_JS } from "../everyone.js";
 
 export const EXTRAS_WORDS = {
   en: {
@@ -61,10 +62,12 @@ new MutationObserver(chatting).observe(hello, { attributes: true, attributeFilte
 // Voice: speech in, the answer read aloud.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = ib('xmic', XW.mic, I.mic); const dots = el('span', 'xdots'); dots.setAttribute('aria-hidden', 'true'); for (let i = 0; i < 5; i++) dots.append(el('i')); mic.append(dots);
-let rec = null, voice = false;
+let rec = null, voice = false;${PICK_VOICE_JS}
+// The first ask makes some browsers load their list of voices.
+if (window.speechSynthesis) speechSynthesis.getVoices();
 const mstate = (s) => { mic.dataset.s = s; const w = s === 'listening' ? XW.listening : s === 'speaking' ? XW.speaking : XW.mic; mic.setAttribute('aria-label', w); mic.title = w; mic.setAttribute('aria-pressed', String(s !== 'idle')); };
 const hush = () => { if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) speechSynthesis.cancel(); mstate('idle'); };
-const speak = (text) => { if (!window.speechSynthesis || !text) { mstate('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\\[(\\d{1,2})\\]/g, '').replace(/\\*\\*/g, '').slice(0, 900)); u.lang = document.documentElement.lang === 'nl' ? 'nl-NL' : 'en-GB'; u.onend = u.onerror = () => mstate('idle'); mstate('speaking'); speechSynthesis.speak(u); };
+const speak = (text) => { if (!window.speechSynthesis) { mstate('idle'); return; } const v = text && pickVoice(speechSynthesis.getVoices(), document.documentElement.lang === 'nl' ? 'nl' : 'en'); if (!v) { mstate('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\\[(\\d{1,2})\\]/g, '').replace(/\\*\\*/g, '').slice(0, 900)); u.lang = document.documentElement.lang === 'nl' ? 'nl-NL' : 'en-GB'; u.voice = v; u.onend = u.onerror = () => mstate('idle'); mstate('speaking'); speechSynthesis.speak(u); };
 if (!SR) { mic.disabled = true; mic.title = XW.noMic; mic.setAttribute('aria-label', XW.noMic); }
 mic.addEventListener('click', () => {
   if (mic.dataset.s && mic.dataset.s !== 'idle') { hush(); return; }

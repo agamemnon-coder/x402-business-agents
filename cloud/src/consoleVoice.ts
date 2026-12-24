@@ -94,7 +94,7 @@ if (!document.getElementById('pvoice-fab')) {
   };
   const set = (st) => { state = st; fab.classList.toggle('on', st === 'listening'); if (STILL || panel.hidden) { cancelAnimationFrame(raf); draw(0); } };
   const show = (heard, said) => { cap.replaceChildren(...[heard ? mk('span', 'pv-heard', '“' + heard + '” ') : null, said || null].filter(Boolean)); };
-  const say = (text) => { if (!window.speechSynthesis || !text) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
+  const say = (text) => { if (!window.speechSynthesis) { set('idle'); return; } const v = text && pickVoice(speechSynthesis.getVoices(), 'en'); if (!v) { set('idle'); return; } speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.lang = 'en-GB'; u.voice = v; u.onend = u.onerror = () => set('idle'); set('speaking'); speechSynthesis.speak(u); };
   async function talk(message) {
     const m = String(message || '').trim().slice(0, 500); if (!m) { set('idle'); return; }
     if (!S || !S.token) { show(m, VW.signin); set('idle'); return; }
