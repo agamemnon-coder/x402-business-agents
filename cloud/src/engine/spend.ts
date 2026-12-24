@@ -8,7 +8,7 @@
 // The caps come from switches the owner sets (lane C's readSwitches); a missing one is off or 0, so nothing is spent
 // until they are set. Amounts are micro-USD at list price (src/claude/pricing.ts). Nothing here moves money.
 import type { CappedReason, Reservation } from "../../../src/engine/budget.js";
-import type { Sql } from "../store.js";
+import type { Sql, SqlValue } from "../store.js";
 
 /** Whose action this is: the company, its pool (public, event, jury or smoke) and, in the public pool, its visitor's address hash. */
 export interface SpendScope { tenantId: string; pool: string; address: string | null }
@@ -46,7 +46,7 @@ const leftUnder = (c: Ceiling, spent: Map<string, number>): number => {
   return visitorsPart(Math.max(0, c.cap - before)) - at(c.share.visitors);
 };
 /** The same ceiling in SQL, for `micros` more (whole numbers: 4 x used <= 3 x left is visitorsPart). */
-export const underCeiling = (c: Ceiling, micros: number): { sql: string; params: unknown[] } => {
+export const underCeiling = (c: Ceiling, micros: number): { sql: string; params: SqlValue[] } => {
   const at = "COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)";
   if (!c.share) return { sql: `${at} + ? <= ?`, params: [c.scope, micros, c.cap] };
   const { companies, visitors } = c.share;

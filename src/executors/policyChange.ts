@@ -31,10 +31,8 @@ export interface PolicyChangeTerms extends Terms {
   kind: "policy_change";
   changes: PolicyChange[];
   reason: string;
-  /** Only on a lift of the emergency stop: which stop (src/policy/emergencyStop.ts emergencyStopRef). */
-  lifts_stop?: string;
-  /** Only on a lift of an agent's stop or pause: which one, per key (stop.*, pause.*; the same file). */
-  lifts_agent_stops?: Record<string, string>;
+  // lifts_stop (a string, only on a lift of the emergency stop): which stop (src/policy/emergencyStop.ts emergencyStopRef).
+  // lifts_agent_stops (only on a lift of an agent's stop or pause): which one, per key (stop.*, pause.*; the same file).
   // learned (a learned suggestion that loosens the policy, src/learning/guard.ts LearnedTerms): its cooling-off and evidence.
   // proposed_by (a string, only when a person is named): who proposed it, never its approver (src/policy/policySod.ts);
   // proposed_by_id beside it in the Cloud: that signed-in person's user id, whose keys never approve it (src/engine/host.ts).
