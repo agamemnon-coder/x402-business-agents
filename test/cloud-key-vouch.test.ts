@@ -174,6 +174,60 @@ describe("one owner cannot make a second CFO for themselves", () => {
     } finally { w.c.close(); }
   });
 
+  it("while the CFO's new phone waits its 72 hours, no owner confirms a key: not on the CFO's account, where it would take the waiting key's place, nor for a person of their own; the CFO's new key confirms after that", async () => {
+    const w = await world();
+    try {
+      const { cfo, key } = await realCfo(w);
+      const phone = new FakeAuthenticator();
+      const moved = await enrol(w.c, cfo.session, phone, endorse(key));
+      expect(moved.status, JSON.stringify(moved.json)).toBe(200);
+      expect(moved.json).toMatchObject({ how: "endorsed", cooling_until: expect.any(String) });
+      expect((await keysOf(w, cfo.id)).map((k) => k.credential_id)).toEqual([phone.credentialId]);
+
+      const planted = await passkeyFor(w.c, w.t.session, cfo.id);
+      const puppet = await addPerson(w.c, "acme", w.t.session, "cfo", "Jan de Vries");
+      const refused = async (what: string) => {
+        for (const [whose, session, add] of [["the CFO's account", planted.session, false], ["the CFO's account, added", planted.session, true], ["a person of the owner's", puppet.session, false]] as const) {
+          for (const extra of [cosign(w.t.ownerPasskey), endorse(w.ownerKey)]) {
+            const r = await enrol(w.c, session, new FakeAuthenticator(), extra, add);
+            expect(r.status, `${what}, ${whose}: ${JSON.stringify(r.json)}`).toBe(403);
+            expect(r.json).toMatchObject({ code: "endorsement_refused", error: expect.stringMatching(/new approval key still waits.*deactivates and then reactivates them first\.? The new key was not enrolled/) });
+          }
+        }
+        expect((await keysOf(w, cfo.id)).map((k) => k.credential_id)).toEqual([phone.credentialId]);
+        expect(await keysOf(w, puppet.id)).toEqual([]);
+      };
+      await refused("a new phone");
+      expect((await events(w, "approval_key.added")).at(-1)).toMatchObject({ person: cfo.id, confirmed_by_role: "cfo" });
+      // Nobody can confirm one yet, so the answer names no key to sign with.
+      expect((await enrol(w.c, puppet.session, new FakeAuthenticator())).json.endorse).toMatchObject({ needs: "cfo_key", keys: [] });
+      // A log without the line that says who confirmed the CFO's key: the owner is refused still.
+      await w.c.env.sql.run("DELETE FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added'", [w.t.id]);
+      await refused("no line in the log");
+
+      later(w.c, 73);
+      puppet.session = await signIn(w.c, "acme", puppet.passkey);
+      const ok = await enrol(w.c, puppet.session, new FakeAuthenticator(), endorse(phone));
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+    } finally { w.c.close(); }
+  });
+
+  it("no lock-out when the new phone is lost too, while it waits: the owner deactivates and reactivates the CFO, who is told, and then confirms", async () => {
+    const w = await world();
+    try {
+      const { cfo, key } = await realCfo(w);
+      expect((await enrol(w.c, cfo.session, new FakeAuthenticator(), endorse(key))).status).toBe(200);
+      expect((await enrol(w.c, cfo.session, new FakeAuthenticator(), cosign(w.t.ownerPasskey))).status).toBe(403);
+      w.mails.length = 0;
+      for (const what of ["deactivate", "reactivate"]) await ownerDoes(w, `/v1/users/${cfo.id}/${what}`);
+      expect(w.mails.filter((m) => m.to === "carla@acme.test" && /was stopped/.test(m.text))).toHaveLength(1);
+      cfo.session = await signIn(w.c, "acme", cfo.passkey);
+      const again = await enrol(w.c, cfo.session, new FakeAuthenticator(), cosign(w.t.ownerPasskey));
+      expect(again.status, JSON.stringify(again.json)).toBe(200);
+      expect(again.json).toMatchObject({ how: "cosigned", cooling_until: expect.any(String) });
+    } finally { w.c.close(); }
+  });
+
   it("a CFO stops a key on their own account that they did not make, while it waits; the owner's planted key is gone", async () => {
     const w = await world();
     try {

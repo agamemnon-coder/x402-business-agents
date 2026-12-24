@@ -7,6 +7,9 @@
 //      not with a co-signature, not with an approval key from before the company had a CFO, and not through a second
 //      owner they invited. That holds for a new key on that CFO's own account too, also when they are the only CFO: an
 //      owner can start an enrolment there and put a passkey of their own on it, and would else sign as the CFO.
+//      It goes on while a CFO's key waits that a CFO's own key confirmed: a CFO who changes their only phone holds no
+//      key past its cooling-off for 72 hours, and an owner could else put a key in the waiting one's place. Nobody
+//      confirms a key in that time.
 //   2. Otherwise an owner may (the first CFO's key), but not the one who added the person or whose invite they last
 //      accepted, while another active owner could; and never that one while the person holds an approval key past its
 //      cooling-off (owners approve in a company without a CFO, and their accounts are no safer).
@@ -19,11 +22,12 @@
 
 import type { TenantDb } from "./tenant.js";
 
-/** An active approval key as the engine lists it (GET /v1/engine passkeys). */
-export interface VouchKey { credential_id: string; person: string | null; cooling_until: string | null; enrolled_at?: string }
+/** An active approval key as the engine lists it (GET /v1/engine passkeys). `how` "endorsed": another approval key confirmed it. */
+export interface VouchKey { credential_id: string; person: string | null; how?: string; cooling_until: string | null; enrolled_at?: string }
 
 /** At most 240 characters each: the engine keeps that much of a refusal (src/engine/host.ts keyGrant). */
 const CFO_KEY_ONLY = "this company has a CFO whose approval key works: only a CFO's own approval key confirms a new one, not an owner. If that CFO is gone, an owner deactivates them; if the phone is lost, an owner deactivates and then reactivates them first";
+const CFO_KEY_WAITS = "a CFO's new approval key still waits its cooling-off: no owner confirms a key before that CFO can. If that CFO is gone, an owner deactivates them; if the phone is lost, an owner deactivates and then reactivates them first";
 const OWN_KEY_FIRST = "this person holds an approval key that works, so the owner who added or last invited them does not confirm another: they use their own approval key. If the phone is lost, an owner deactivates and then reactivates them first";
 const NOT_THE_INVITER = "the owner who added or last invited this person cannot also confirm their approval key while the company has another owner: ask the other owner";
 
@@ -34,10 +38,20 @@ async function activePeople(db: TenantDb, role: "owner" | "cfo"): Promise<string
   return ids.filter((id) => !off.has(id));
 }
 
-/** The active CFOs who alone may confirm a new key (rule 1), or null while no CFO holds a key that approves. */
+/**
+ * The active CFOs who alone may confirm a new key (rule 1), or null while no CFO holds a key that approves, nor one that
+ * waits and that a CFO's own key confirmed. The log says whose key that was (approval_key.added, `confirmed_by_role`);
+ * a line that is missing or names no owner counts as a CFO's, so a line that was not written opens nothing.
+ */
 export async function vouchingCfos(db: TenantDb, keys: readonly VouchKey[]): Promise<Set<string> | null> {
   const cfos = new Set(await activePeople(db, "cfo"));
-  return keys.some((k) => k.person !== null && !k.cooling_until && cfos.has(k.person)) ? cfos : null;
+  const theirs = keys.filter((k) => k.person !== null && cfos.has(k.person));
+  if (theirs.some((k) => !k.cooling_until)) return cfos;
+  const waiting = theirs.filter((k) => k.how === "endorsed");
+  if (!waiting.length) return null;
+  const added = (await db.select<{ detail_json: string }>("security_events", { kind: "approval_key.added" })).map((e) => JSON.parse(e.detail_json) as { person?: unknown; credential?: unknown; confirmed_by_role?: unknown });
+  const byOwner = (k: VouchKey) => { const lines = added.filter((e) => e.person === k.person && e.credential === k.credential_id.slice(0, 12)); return lines.length > 0 && lines.every((e) => e.confirmed_by_role === "owner"); };
+  return waiting.some((k) => !byOwner(k)) ? cfos : null;
 }
 
 /** Whether the owner who added this person (person.added, ./app.ts POST /v1/users) or sent the invite they last accepted is `owner`. */
@@ -57,7 +71,8 @@ async function broughtIn(db: TenantDb, person: string): Promise<Set<string>> {
  */
 export async function vouchRefusal(db: TenantDb, a: { enrolling: string; voucher: string | null; with: "cosign" | "key"; keys: readonly VouchKey[] }): Promise<string | null> {
   const cfos = await vouchingCfos(db, a.keys);
-  if (cfos) return a.with === "key" && a.voucher !== null && cfos.has(a.voucher) ? null : CFO_KEY_ONLY;
+  // A CFO's key that itself still waits passes here: the engine refuses it (src/engine/host.ts keyGrant).
+  if (cfos) return a.with === "key" && a.voucher !== null && cfos.has(a.voucher) ? null : a.keys.some((k) => k.person !== null && !k.cooling_until && cfos.has(k.person)) ? CFO_KEY_ONLY : CFO_KEY_WAITS;
   if (a.voucher === null || a.voucher === a.enrolling) return null;
   const by = await broughtIn(db, a.enrolling);
   if (!by.has(a.voucher)) return null;

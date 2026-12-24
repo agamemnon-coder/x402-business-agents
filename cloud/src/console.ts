@@ -1372,8 +1372,10 @@ async function approvalPasskey(add){
   catch(e){
     if(!e||e.code!=='endorsement_required'||!e.body||!e.body.endorse)throw e;
     const en=e.body.endorse;
-    // While another CFO's key approves, only a CFO's own key confirms this one (./keyVouch.ts): no owner is asked then.
+    // While a CFO's key approves, only a CFO's own key confirms this one (./keyVouch.ts): no owner is asked then.
     const cfoKey=en.needs==='cfo_key';
+    // No key to sign with: the CFO's new key itself still waits. An empty list would let the browser offer any passkey.
+    if(cfoKey&&!(en.keys||[]).length)throw new Error(t('cs.eng.cfo_key_waits'));
     // First an active approval key (this person's old one, or another approver's, on this or a nearby device).
     let c=null;
     if(confirm(cfoKey?t('cs.eng.cfo_key_q'):t('cs.eng.endorse_q'))){try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(en.challenge),rpId:CFG.rpId,allowCredentials:(en.keys||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),userVerification:'required',timeout:120000}})}catch(x){c=null}}

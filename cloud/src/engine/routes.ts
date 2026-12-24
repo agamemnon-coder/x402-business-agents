@@ -841,8 +841,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // An endorsement by a key whose person may not confirm this one (../keyVouch.ts) goes to the engine as a refusal,
       // which it writes to its audit log.
       let notTheirs: string | null = null;
+      // Whether an owner's or a CFO's key signed for it: kept in the log, where the rule reads it while this key waits.
+      let byRole: string | null = null;
       if (b.endorsement) {
         const signer = (await keys()).find((k) => k.credential_id === (b.endorsement as { id?: unknown }).id);
+        if (signer?.person) byRole = (await c.db!.one<{ role: string }>("users", { id: signer.person }))?.role ?? null;
         if (signer) notTheirs = await vouchRefusal(c.db!, { enrolling: user, voucher: signer.person, with: "key", keys: await keys() });
       }
       const base = { code: b.code, credential: b.credential, label: await displayName(c, user), person: user, coolingOffMs: ms,
@@ -876,7 +879,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // So is everyone else who held an approval key (24 Dec 2026): a CFO is no owner, and is the one who would know that
       // a second CFO was never agreed. The key is in already, so an engine that does not answer now costs only that.
       const others = out.how === "first" ? [] : [...new Set((await keys().catch(() => [])).map((k) => k.person).filter((p): p is string => p !== null && p !== user))];
-      await kit.tellOwners?.(c, "approval_key.added", { person: user, how: out.how, by: out.by, cooling_until: out.cooling_until, credential: out.credential_id.slice(0, 12) }, others);
+      await kit.tellOwners?.(c, "approval_key.added", { person: user, how: out.how, by: out.by, ...(out.how === "endorsed" ? { confirmed_by_role: byRole } : {}), cooling_until: out.cooling_until, credential: out.credential_id.slice(0, 12) }, others);
       if (out.replaced) await kit.tellOwners?.(c, "approval_key.replaced", { person: user, how: out.how, credential: out.credential_id.slice(0, 12), replaced: out.replaced.slice(0, 12), cooling_until: out.cooling_until }, others);
       // What the replaced key signed that had not run went back for a new signature (src/engine/host.ts voidSignedBy).
       if (out.voided?.length) await tell("approval.voided", { person: user, reason: "replaced", proposals: out.voided.join(" ") });
