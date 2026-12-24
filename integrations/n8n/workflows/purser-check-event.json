@@ -1,0 +1,333 @@
+{
+  "name": "Purser: check an event, then read the invoice",
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "name": "Read this first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ],
+      "parameters": {
+        "content": "## Purser: check an event, then read the invoice\n1. Credentials: a **Crypto** credential \"Purser webhook secret\" (Hmac Secret: the secret Purser shows once) and a **Bearer Auth** credential \"Purser read key\" (a key with the read scope).\n2. In \"Read the invoice again\", replace https://cloud.example.invalid with your Purser Cloud's address.\n3. Publish the workflow and give Purser the Webhook node's production URL.\n\nAn event only asks you to look. It approves nothing.",
+        "height": 320,
+        "width": 420
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "name": "Purser sends an event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "purser-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "00000000-0000-4000-8000-0000000000aa"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "name": "Read the raw body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The raw body, exactly as it came in, and the two parts of x-purser-signature.\nconst raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8');\nconst header = String($input.first().json.headers['x-purser-signature'] ?? '');\nconst m = /^t=(\\d{1,12}),v1=([0-9a-f]{64})$/.exec(header);\nreturn [{ json: { raw, t: m ? m[1] : '0', v1: m ? m[2] : '', signed: (m ? m[1] : '0') + '.' + raw } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "name": "Compute the signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.signed }}",
+        "dataPropertyName": "want",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "name": "Purser webhook secret"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "name": "Is it Purser, new and recent?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Purser's own signature (compared in constant time), at most five minutes old, and an event not handled before.\nconst { raw, t, v1, want } = $input.first().json;\nlet differs = v1.length === 64 && String(want).length === 64 ? 0 : 1;\nfor (let i = 0; i < 64; i++) differs |= (v1.charCodeAt(i) || 0) ^ (String(want).charCodeAt(i) || 0);\nconst no = (status) => [{ json: { ok: false, status } }];\nif (differs !== 0) return no(400);\nif (Math.abs(Date.now() / 1000 - Number(t)) > 300) return no(400);\nconst event = JSON.parse(raw);\nconst seen = $getWorkflowStaticData('global').seen ?? {};\nif (seen[event.id]) return no(200);\nreturn [{ json: { ok: true, id: event.id, type: event.type, invoice_id: event.data?.invoice_id ?? '' } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "name": "Take it?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "take",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "name": "About an invoice?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "invoice",
+              "leftValue": "={{ $json.invoice_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000108",
+      "name": "Read the invoice again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://cloud.example.invalid/v1/invoices/{{ encodeURIComponent($json.invoice_id) }}",
+        "genericAuthType": "httpBearerAuth",
+        "authentication": "genericCredentialType",
+        "options": {}
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "Purser read key"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000109",
+      "name": "Remember this event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// Keep the event's id for three days, so that one Purser sends again is handled once.\nconst id = $('Is it Purser, new and recent?').first().json.id;\nconst store = $getWorkflowStaticData('global');\nconst now = Date.now();\nstore.seen = Object.fromEntries(Object.entries(store.seen ?? {}).filter(([, at]) => now - at < 3 * 86400000).slice(-5000));\nstore.seen[id] = now;\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000110",
+      "name": "Answer 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "ok",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000111",
+      "name": "Answer no",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        140
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.status === 200 ? 'seen' : 'refused' }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Purser sends an event": {
+      "main": [
+        [
+          {
+            "node": "Read the raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the raw body": {
+      "main": [
+        [
+          {
+            "node": "Compute the signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute the signature": {
+      "main": [
+        [
+          {
+            "node": "Is it Purser, new and recent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it Purser, new and recent?": {
+      "main": [
+        [
+          {
+            "node": "Take it?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take it?": {
+      "main": [
+        [
+          {
+            "node": "About an invoice?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer no",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "About an invoice?": {
+      "main": [
+        [
+          {
+            "node": "Read the invoice again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remember this event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the invoice again": {
+      "main": [
+        [
+          {
+            "node": "Remember this event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember this event": {
+      "main": [
+        [
+          {
+            "node": "Answer 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

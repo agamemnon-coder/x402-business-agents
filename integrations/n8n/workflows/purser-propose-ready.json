@@ -1,0 +1,194 @@
+{
+  "name": "Purser: propose the invoices that are ready",
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000201",
+      "name": "Read this first",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ],
+      "parameters": {
+        "content": "## Purser: propose the invoices that are ready\n1. Credential: **Bearer Auth**, \"Purser propose key\" (a key with the scopes read and propose).\n2. In both HTTP Request nodes, replace https://cloud.example.invalid with your Purser Cloud's address.\n3. Run it once by hand, then publish it.\n\nEach payment waits for the CFO, who signs it with a passkey in Purser Cloud. Nothing here can approve.",
+        "height": 300,
+        "width": 420
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "name": "Every weekday at 9",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000203",
+      "name": "List the invoices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://cloud.example.invalid/v1/engine/invoices",
+        "genericAuthType": "httpBearerAuth",
+        "authentication": "genericCredentialType",
+        "options": {}
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "Purser propose key"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000204",
+      "name": "One by one",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000205",
+      "name": "Ready, and not proposed yet",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "payable",
+              "leftValue": "={{ $json.payable }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "proposal",
+              "leftValue": "={{ $json.proposal }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000206",
+      "name": "Propose it to the CFO",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://cloud.example.invalid/v1/engine/invoices/{{ encodeURIComponent($json.id) }}/pay",
+        "genericAuthType": "httpBearerAuth",
+        "authentication": "genericCredentialType",
+        "options": {}
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "Purser propose key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every weekday at 9": {
+      "main": [
+        [
+          {
+            "node": "List the invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List the invoices": {
+      "main": [
+        [
+          {
+            "node": "One by one",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One by one": {
+      "main": [
+        [
+          {
+            "node": "Ready, and not proposed yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready, and not proposed yet": {
+      "main": [
+        [
+          {
+            "node": "Propose it to the CFO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
