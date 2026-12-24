@@ -24,6 +24,7 @@ import { type CardsAnswer, type CardsPort, type SafeCard, type SafeTx } from "..
 import { isOwnCard } from "../../src/airwallex/ownRecords.js";
 import { classifyAgentCards, type AgentCardSet, type CardAgentId, type CardLite } from "../../src/airwallex/agentCardSet.js";
 import { AuthError, type Caller } from "./auth.js";
+import { dropAdoptions, madeHere, OWNED } from "./cardOwnership.js";
 import { agentsOf } from "./consoleData.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -71,6 +72,7 @@ const ready = new WeakSet<Sql>();
 async function tables(sql: Sql) {
   if (ready.has(sql)) return;
   await sql.exec(TABLES);
+  await dropAdoptions(sql);
   ready.add(sql);
 }
 
@@ -130,10 +132,6 @@ async function policyLimits(sql: Sql, tenantId: string): Promise<Map<CardAgent, 
   return out;
 }
 
-/** This company's own signed action made the card: what makes a row of agent_cards more than a note ("adopted" rows are none). */
-const madeHere = (t: string) => `EXISTS (SELECT 1 FROM card_actions a WHERE a.tenant_id = ${t}.tenant_id AND a.sha256 = ${t}.action_sha256 AND a.kind = 'issue')`;
-/** A row that gives the card to its company: made here, and held by no other company. */
-const OWNED = `${madeHere("agent_cards")} AND NOT EXISTS (SELECT 1 FROM agent_cards o WHERE o.card_id = agent_cards.card_id AND o.tenant_id <> agent_cards.tenant_id AND ${madeHere("o")})`;
 const CARD_COLUMNS = "agent, card_id, last4, status, per_tx_cents, monthly_cents, created_at, updated_at";
 const NOT_YOURS = "this card is not one your company issued; nothing is sent";
 

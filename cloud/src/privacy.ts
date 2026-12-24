@@ -7,6 +7,7 @@
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
+import { exportCardRows } from "./cardOwnership.js";
 import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
@@ -457,7 +458,11 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 /** One extra table's rows for the company's export, or none when the table was never made. */
 export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
-  try { return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+  try {
+    // The cards are at one shared account: only those this company issued leave (./cardOwnership.ts).
+    if (table === "agent_cards" || table === "card_actions") return await exportCardRows(sql, tenantId, table);
+    return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]);
+  } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];
   }
