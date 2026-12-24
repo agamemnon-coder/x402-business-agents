@@ -6142,7 +6142,9 @@ const ma=(c,v)=>msign(c,amount(v));
 const mc=(c,v)=>msign(c,cents(v));
 const MONTHS=NL?['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const day=(iso)=>{const m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(iso||'');return m?(+m[3])+' '+MONTHS[+m[2]-1]+' '+m[1]:''};
-const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(iso)+', '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+' UTC'};
+// A moment, on the reader's own clock (24 Dec 2026: "until 08:10 UTC" was read as 08:10 on the wall).
+const p2=(n)=>String(n).padStart(2,'0');
+const stamp=(iso)=>{const d=new Date(iso);if(isNaN(d))return '';return day(d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()))+', '+p2(d.getHours())+':'+p2(d.getMinutes())};
 const cap=(s)=>s?String(s).charAt(0).toUpperCase()+String(s).slice(1):'';
 const statusWords=(code,english)=>tk('status.'+code,english||String(code||'').replace(/_/g,' '));
 // A corrected invoice's hold in Dutch, field by field, read out of the engine's own words (src/ap/correct.ts correctedFinding,

@@ -1625,7 +1625,7 @@ async function archiveView(){const onPage=running();
 // the engine hands it out). The engine verifies it; nothing here approves or pays. Contacts come from the company's own
 // records, added by an owner with a fresh passkey check (the api() helper asks for it).
 const CB_WORK=['ap','approve','admin'];
-const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
+const cbWhen=(iso)=>iso?stamp(iso):'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
 const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){const onPage=running();
