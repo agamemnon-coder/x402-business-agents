@@ -47,7 +47,7 @@ const bad = (word: string, m: string) => new A2aFault(V1_ERRORS.invalidParams, w
 const STATE_WORDS = {
   with_company: "The company has this offer; a person there decides. It changes nothing until then: the invoice stands as it was.",
   accepted: "The company accepted this offer: the invoice for the lower amount takes the place of the one before. This is not a payment yet: it goes through the company's own approval like any other.",
-  not_accepted: "The company did not accept this offer. The invoice stands as it was.",
+  not_accepted: "This offer was not taken up, and cannot be any more. The invoice stands as it was; while it is open you may make a new offer.",
   replaced: "A later offer on the same invoice took the place of this one.",
 } as const;
 /** The offer as its supplier's agent may read it: never who decided, or why. */
@@ -108,6 +108,8 @@ const Decline = z.object({}).strict();
 /** What the two decisions take, for the OpenAPI document (../app.ts BODIES). */
 export const OFFER_BODIES: Record<string, z.ZodType> = { "POST /v1/a2a/offers/{id}/accept": Accept, "POST /v1/a2a/offers/{id}/decline": Decline };
 
+/** A declined offer that keeps the amount it was accepted for: a person accepted it, and its agreed invoice did not pass the checks. */
+const TAKEN_BACK = "this offer was accepted, but its new invoice did not pass the checks and was taken back: the invoice stands as it was, and the supplier can make a new offer";
 /** An accept that has not ended after this long was cut off: an engine action takes seconds. */
 const LEFT_BEHIND_MS = 10 * 60_000;
 const earlyOf = (o: OfferRow) => ({ offer_id: o.id, percent_bps: o.percent_bps, pay_by: o.pay_by });
@@ -118,7 +120,7 @@ async function card(sql: FrontCtx["env"]["sql"], o: OfferRow, engine: EngineApi,
   const state = o.state === "open" && o.pay_by < today(now) ? "expired" : o.state;
   const base = { id: o.id, state, invoice_id: o.invoice_id, invoice_no: plain(o.invoice_no, 40), currency: o.currency, discount_percent: euros(o.percent_bps), pay_by: o.pay_by, made_at: o.made_at, decided_at: o.decided_at, decided_by: o.decided_by, replacement_id: o.replacement_id, proposal_id: o.proposal_id, original_cents: o.original_cents };
   // Being accepted (an answer that was lost): accepted again, for the amount it was accepted for, it is finished, whatever the day.
-  if (state !== "open") return { ...base, amount_cents: o.agreed_cents, can_accept: state === "accepting" };
+  if (state !== "open") return { ...base, amount_cents: o.agreed_cents, can_accept: state === "accepting", ...(state === "declined" && o.agreed_cents !== null ? { not_now: TAKEN_BACK } : {}) };
   const r = await engine.earlyPayment(o.invoice_id, earlyOf(o));
   if (!r.ok) return { ...base, can_accept: false, not_now: r.reason };
   const v = r.view, not_now = v.not_now ?? (await stale(sql, o, v.original, now)), amount = centsOf(v.amount)!, saving = centsOf(v.saving)!;
@@ -168,6 +170,8 @@ async function accept(c: OfferCtx, db: TenantDb, engine: EngineApi, o: OfferRow,
   if (taken !== 1) return no(409, "decided", "this offer was just decided; look again");
   const filed = await engine.earlyPaymentAgreed(o.invoice_id, earlyOf(o), amount);
   if (!filed.ok) {
+    // Taken back, it is over for good: its supplier reads "not accepted", never why, and may make another.
+    if (filed.taken_back) { await db.change(db.update("a2a_offers", { id: o.id, state: "accepting" }, { state: "declined", attempt: null })); return no(409, "not_taken", TAKEN_BACK); }
     if (o.state === "open" || left) await db.change(db.update("a2a_offers", { id: o.id, state: "accepting", attempt }, { state: "open", attempt: null, agreed_cents: null, decided_by: null, decided_at: null }));
     return no(409, "not_taken", filed.reason);
   }

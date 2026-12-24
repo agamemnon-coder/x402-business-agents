@@ -356,7 +356,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.neverAlone || earlyNeverAlone(db, JSON.parse(out.proposal.terms_json) as object) ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
+    const decided = own || agents.neverAlone || earlyNeverAlone(db, JSON.parse(out.proposal.terms_json) as object, inv.doc_sha256) ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);

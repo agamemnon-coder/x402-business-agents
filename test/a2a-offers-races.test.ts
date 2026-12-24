@@ -100,6 +100,21 @@ describe("accepting", { timeout: 60_000 }, () => {
     expect(await stateOf(o)).toBe("open");
     expect(await live("RACE-4")).toEqual(["1450.00"]);
   });
+  it("one whose agreed invoice was taken back is over: the company's card says so, the supplier's says not accepted and not why, and a new offer is taken", async () => {
+    const id = await file("RACE-9", "1500.00"), o = await offer(id);
+    const back = { earlyPaymentAgreed: async () => ({ ok: false as const, reason: "the agreed invoice was held", taken_back: true as const }) } as Partial<EngineApi>;
+    await withEngine(back, async () => { expect((await accept(o, 147_000)).json).toMatchObject({ code: "not_taken" }); });
+    const card = (await cards()).find((x) => x.id === o.offer_id)!;
+    expect(card).toMatchObject({ state: "declined", can_accept: false, not_now: expect.stringMatching(/taken back/) as string });
+    expect((await accept(o, 147_000)).status).toBe(409);
+    const same = await ask("1.0", berg, "SendMessage", { message: { messageId: `r-${n}`, role: "ROLE_USER", parts: [{ data: { skill: "early_payment_offer", task_id: id, discount_percent: "2", pay_by: day(5) } }] } });
+    expect(JSON.stringify(same.json)).toMatch(/"state":"not_accepted"/);
+    expect(JSON.stringify(same.json)).not.toMatch(/taken back|held/);
+    const next = await offer(id, "3");
+    expect(next.error).toBeUndefined();
+    expect((await accept(next, 145_500)).status).toBe(200);
+    expect(await live("RACE-9")).toEqual(["1455.00"]);
+  });
   it("one on an invoice whose amount changed since the offer is refused, and the card says so", async () => {
     const o = await offer(await file("RACE-5", "1750.00"));
     await c.env.sql.run("UPDATE a2a_offers SET original_cents = 100000 WHERE tenant_id = ? AND id = ?", [A.id, o.offer_id]);

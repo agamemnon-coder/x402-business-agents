@@ -236,8 +236,8 @@ export interface EngineApi {
   agreed(input: ComposeInput, facts: NegotiatedFacts): Promise<{ ok: true; invoice: InvoiceView; superseded: InvoiceView | null } | { ok: false; code: "not_recorded" | "not_ready"; reason: string; invoice?: InvoiceView } | ComposeRefusal>;
   /** A supplier's early-payment offer on one invoice, worked out for a person to decide: reads only (src/engine/host.ts earlyPayment). */
   earlyPayment(invoiceId: string, offer: EarlyOffer): Promise<{ ok: true; view: EarlyView } | { ok: false; reason: string }>;
-  /** That offer accepted by a person: the agreed invoice filed and recorded as replacing the original; proposes and pays nothing. */
-  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
+  /** That offer accepted by a person: the agreed invoice filed and recorded as replacing the original; proposes and pays nothing. taken_back: this offer is over. */
+  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string; taken_back?: true }>;
   /** A signed-in owner's rejection of an invoice, which may end a possible clone's hold (src/engine/host.ts rejectInvoice). */
   rejectInvoice(a: { person: string; invoice_id: string; reason: string; frees: string[] }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }>;
   /** The invoices a rejection of this one would set free, sorted (src/engine/host.ts rejectionFrees). */

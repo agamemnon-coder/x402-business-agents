@@ -1,10 +1,12 @@
 // An accepted early-payment offer that is cut off half way (src/engine/host.ts earlyPaymentAgreed, src/policy/earlyOffer.ts):
 // the engine stopped at each point while the agreed invoice is filed, or its bank not answering. One bill never leaves two
 // invoices that can be paid, a paid one is never taken back, and what was agreed is never paid without the CFO's signature.
+import { createHash } from "node:crypto";
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { useDocStore } from "../src/ap/docStore.js";
 import { PdfNotRead, usePdfReader } from "../src/ap/pdfText.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
+import { audit } from "../src/audit/log.js";
 import { MANUFACTURER } from "../src/config/payees.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { sandboxPdf } from "../src/engine/sandboxDocs.js";
@@ -20,13 +22,13 @@ afterAll(() => { vi.useRealTimers(); });
 afterEach(() => { chaos.at = null; usePdfReader(null); vi.setSystemTime(new Date("2026-12-01T09:00:00Z")); });
 
 const OFFER = { offer_id: "off_1", percent_bps: 200, pay_by: "2026-12-05" };
-const doc = (cents: number): SandboxInvoice => ({
+const doc = (cents: number, invoiceNo = "CR-100"): SandboxInvoice => ({
   key: "crash", scenario: "submitted", fraud: false, supplier: { name: MANUFACTURER.name, street: "Textilweg 4", city: "72760 Reutlingen", country: "DE", vatId: "not given", iban: MANUFACTURER.iban, bic: MANUFACTURER.bic, lang: "en" },
-  doc: "invoice", invoiceNo: "CR-100", issueDate: "2026-11-28", dueDate: "2026-12-28", currency: "EUR", lines: [{ description: "Linen fabric", qty: 1, unitCents: cents }], vat: { case: "intra_eu", pct: 0 }, printedTotalCents: null, note: null, email: null, expect: { held: false, why: "" },
+  doc: "invoice", invoiceNo, issueDate: "2026-11-28", dueDate: "2026-12-28", currency: "EUR", lines: [{ description: "Linen fabric", qty: 1, unitCents: cents }], vat: { case: "intra_eu", pct: 0 }, printedTotalCents: null, note: null, email: null, expect: { held: false, why: "" },
 });
 
 /** A company with a limit to pay alone of EUR 500.00 and one invoice, below it unless told otherwise. */
-async function world(cents = 20_000) {
+async function world(cents = 20_000, no?: string) {
   const db = openDb(":memory:"), docs = new Map<string, Buffer>();
   useDocStore(db, { put: (sha: string, bytes: Uint8Array) => { docs.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (p: string) => docs.get(p)! } as never);
   const bank = standInBank({ load: () => null, save: () => undefined });
@@ -37,7 +39,7 @@ async function world(cents = 20_000) {
   const host = open();
   await host.seed?.();
   setSystemDefaultAloneLimit(db, "500.00");
-  const up = await host.upload({ bytes: await sandboxPdf(doc(cents), "Test Co"), filename: "cr-100.pdf", mime: "application/pdf" });
+  const up = await host.upload({ bytes: await sandboxPdf(doc(cents, no), "Test Co"), filename: "cr-100.pdf", mime: "application/pdf" });
   const amount = ((cents - Math.floor(cents * 0.02)) / 100).toFixed(2);
   return { db, host, open, id: up.invoice!.id, amount, bankDown: (x: boolean) => { down = x; } };
 }
@@ -176,6 +178,72 @@ describe("what was agreed", { timeout: 60_000 }, () => {
     expect(again, JSON.stringify(again)).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" } });
     expect(again).not.toHaveProperty("alone");
     expect((w.db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE status IN ('APPROVED', 'EXECUTED', 'EXECUTING')").get() as { n: number }).n).toBe(0);
+  });
+  /** The agreed invoice (or one after it) negotiated once more, as /try does: filed for less, in its place. */
+  const again = async (w: Awaited<ReturnType<typeof world>>, no: string, was: string, amount: string, originalId?: string) => {
+    const agreement = JSON.stringify({ pay_by: "2026-12-04", n: no, amount }), sha = createHash("sha256").update(agreement).digest("hex");
+    const key = w.host.suppliers().find((x) => x.name === MANUFACTURER.name)!.key;
+    const r = await w.host.agreed({ supplier_key: key, invoice_no: `${no}-${sha.slice(0, 8)}`, amount, issue_date: "2026-11-28", due_date: "2026-12-04", iban: MANUFACTURER.iban },
+      { ...(originalId ? { original_id: originalId } : {}), original_invoice_no: no, original_amount: was, agreement_sha256: sha, agreement, turns: 2 } as Parameters<EngineHost["agreed"]>[1]);
+    if (!("ok" in r) || !r.ok) throw new Error(JSON.stringify(r));
+    return r.invoice;
+  };
+  it("is still never paid alone when it was negotiated again since, once or twice, its original named or not", async () => {
+    for (const how of ["once", "twice", "not named"]) {
+      // A short number: each agreement adds nine characters to it.
+      const w = await world(20_000, "C-1"), r = await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+      if (!r.ok) throw new Error(r.reason);
+      if (how === "not named") w.db.prepare("UPDATE ap_invoices SET status = 'rejected' WHERE id = ?").run(r.invoice.id);
+      let last = await again(w, r.invoice.invoice_no, w.amount, "180.00", how === "not named" ? undefined : r.invoice.id);
+      if (how === "twice") last = await again(w, last.invoice_no, "180.00", "170.00", last.id);
+      w.db.prepare("UPDATE ap_invoices SET findings_json = '[]' WHERE id = ?").run(last.id);
+      const p = await w.host.propose(last.id);
+      if (!p.ok) throw new Error(`${how}: ${p.reason}`);
+      expect(p, how).not.toHaveProperty("alone");
+      expect(p.proposal.status, how).toBe("PENDING_APPROVAL");
+      expect(approveWithinLimit(w.db, { proposalId: p.proposal.id, limit: { currency: "EUR", amount: "500.00" }, rule: "test", agent: "payer" }), how).toMatchObject({ ok: false, reason: expect.stringMatching(/early payment/) as string });
+    }
+  });
+  it("is known by its document too: a later record of another agreement on it does not make it payable alone", async () => {
+    const w = await world(), r = await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+    if (!r.ok) throw new Error(r.reason);
+    const first = JSON.parse((w.db.prepare("SELECT payload_json AS j FROM audit_log WHERE event = 'ap.negotiated' AND subject = ?").get(r.invoice.id) as { j: string }).j) as { agreement_sha256: string };
+    audit(w.db, "human", "ap.negotiated", r.invoice.id, { ...first, agreement_sha256: first.agreement_sha256.slice(0, 8).padEnd(64, "0"), original_invoice_id: null }, new Date());
+    unwarned(w.db);
+    const p = await w.host.propose(r.invoice.id);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p).not.toHaveProperty("alone");
+    expect(approveWithinLimit(w.db, { proposalId: p.proposal.id, limit: { currency: "EUR", amount: "500.00" }, rule: "test", agent: "payer" })).toMatchObject({ ok: false, reason: expect.stringMatching(/early payment/) as string });
+  });
+  it("an invoice negotiated that no early-payment offer touched is paid alone within the limit as before", async () => {
+    const w = await world(), x = await again(w, "CR-100", "200.00", "190.00", w.id);
+    unwarned(w.db);
+    expect(await w.host.propose(x.id)).toHaveProperty("alone");
+  });
+  it("taken back once is not taken again: the card's view and Accept both say so, and another offer still is", async () => {
+    const w = await world();
+    let reads = 0;
+    usePdfReader(async (...a) => { if (reads++ === 0) return readPdfInline(...a); throw new PdfNotRead("not read", false); });
+    expect(await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount)).toMatchObject({ ok: false, taken_back: true });
+    usePdfReader(null);
+    for (const day of ["2026-12-01T12:00:00Z", "2026-12-02T09:00:00Z"]) {
+      vi.setSystemTime(new Date(day));
+      expect(await w.host.earlyPayment(w.id, OFFER)).toMatchObject({ ok: true, view: { not_now: expect.stringMatching(/taken back/) as string } });
+      expect(await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount)).toMatchObject({ ok: false, taken_back: true });
+    }
+    expect((w.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.early_started'").get() as { n: number }).n).toBe(1);
+    expect(await w.host.earlyPaymentAgreed(w.id, { ...OFFER, offer_id: "off_2" }, w.amount)).toMatchObject({ ok: true });
+    expect(bills(w.db).filter((b) => b.status !== "rejected")).toHaveLength(1);
+  });
+  it("not filed at all, or refused before it began, may be accepted again: nothing was taken back", async () => {
+    const w = await world();
+    chaos.at = (p) => { if (p === "ap.ingest:filed") throw new Error("stopped"); };
+    const r = await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount);
+    chaos.at = null;
+    expect(r.ok).toBe(false);
+    expect(r).not.toHaveProperty("taken_back");
+    expect(await w.host.earlyPaymentAgreed(w.id, OFFER, "1.00")).not.toHaveProperty("taken_back");
+    expect(await w.host.earlyPaymentAgreed(w.id, OFFER, w.amount)).toMatchObject({ ok: true });
   });
   it("an ordinary invoice within the limit still is", async () => {
     const w = await world();

@@ -87,7 +87,7 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
-import { endEarly, finishedEarly, openEarly, startEarly, type EarlyStart } from "../policy/earlyOffer.js";
+import { endEarly, finishedEarly, openEarly, startEarly, takenBack, type EarlyStart } from "../policy/earlyOffer.js";
 import { earlyPlan, type EarlyOffer, type EarlyView } from "./earlyPayment.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
@@ -488,6 +488,7 @@ export interface NegotiatedFacts {
 }
 
 /** An accepted early-payment offer in the form a negotiation's agreed invoice is recorded in. */
+const OFFER_OVER = "this offer was accepted, and its agreed invoice did not pass the checks and was taken back: the invoice stands as it was, and the supplier can make a new offer";
 const earlyFacts = (x: EarlyStart): NegotiatedFacts => ({ original_id: x.original_id, original_invoice_no: x.original_invoice_no, original_amount: x.original_amount, agreement_sha256: x.agreement_sha256, turns: 1, agreement: x.agreement, offers: [x.offer_sha256] });
 
 /** Where an invoice waits for a person because of its checks. */
@@ -3088,7 +3089,7 @@ export class EngineHost {
       return { ok: true as const, view: {
         invoice_id: o.id, invoice_no: o.invoice_no, vendor: o.vendor, currency: "EUR" as const, original, amount, saving, due_date: o.due_date, pay_by: offer.pay_by, days_early, yearly_pct,
         cash: { available: cash.available, need: cash.need, after: cash.after, floor: cash.floor, enough: Number(cash.after) >= Number(cash.floor) },
-        not_now: this.deps.sandbox ? this.notReplaceable(o, { original_id: o.id, original_invoice_no: o.invoice_no, original_amount: o.total, agreement_sha256: p.plan.agreement_sha256, turns: 1 }) : "an early-payment offer is taken in a sandbox company only (test money)",
+        not_now: takenBack(db, o.id, offer.offer_id) ? OFFER_OVER : this.deps.sandbox ? this.notReplaceable(o, { original_id: o.id, original_invoice_no: o.invoice_no, original_amount: o.total, agreement_sha256: p.plan.agreement_sha256, turns: 1 }) : "an early-payment offer is taken in a sandbox company only (test money)",
       } };
     });
   }
@@ -3098,11 +3099,12 @@ export class EngineHost {
    * recorded as replacing the original, as a negotiation's is (agreed, above). It pays nothing and proposes nothing. That it
    * began is on the audit log before anything is filed (src/policy/earlyOffer.ts): from then on neither invoice can be paid
    * until settleEarly has finished it or taken it back, here, or in the engine's next action when this one stopped half
-   * way. Asked again for the same offer, it answers with the invoice there is, whatever the day.
+   * way. Asked again for the same offer, it answers with the invoice there is, whatever the day. taken_back: this offer is over.
    */
-  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string; taken_back?: true }> {
     return this.act(async () => {
-      const { db } = this.deps, no = (reason: string) => ({ ok: false as const, reason });
+      // Taken back once, this offer is over: said with every refusal from then on.
+      const { db } = this.deps, no = (reason: string) => ({ ok: false as const, reason, ...(takenBack(db, invoiceId, offer.offer_id) ? { taken_back: true as const } : {}) });
       if (!this.deps.sandbox) return no("an early-payment offer is taken in a sandbox company only (test money)");
       const stuck = this.settleEarly().find((x) => x.original_id === invoiceId);
       if (stuck) return no(stuck.reason);
@@ -3110,6 +3112,7 @@ export class EngineHost {
       const was = finishedEarly(db, invoiceId, offer.offer_id), there = was ? apInvoice(db, was) : null;
       if (there?.status === "rejected") return no(`${there.id}, the agreed invoice, was rejected since`);
       if (there) return there.total === amount ? { ok: true as const, invoice: this.view(there) } : shown(there.total);
+      if (takenBack(db, invoiceId, offer.offer_id)) return no(OFFER_OVER);
       const o = apInvoice(db, invoiceId);
       if (!o) return no("no such invoice");
       const p = earlyPlan(o, offer, this.now().toISOString().slice(0, 10), await this.textOf(o));
