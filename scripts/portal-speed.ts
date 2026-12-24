@@ -99,9 +99,9 @@ async function longList(m: Machine): Promise<Record<string, number>> {
   const t0 = Date.now();
   for (let i = 0; i < 4; i++) { const n = i; await p.page.evaluate(() => { [...document.querySelectorAll<HTMLButtonElement>("#view .ilist > button.btn")].find((b) => !b.hidden)?.click(); }); await p.page.waitForFunction((n) => (document.querySelector("#view .ilist-tot .sub")?.textContent ?? "").replace(/\D/g, "").startsWith(String((n + 2) * 200)), n, { timeout: 60_000 }); }
   const all = Date.now() - t0;
-  const r = await p.page.evaluate(() => { const q = document.querySelector<HTMLInputElement>("#view input[type=search]")!, t = performance.now(); q.value = "z"; q.dispatchEvent(new Event("input", { bubbles: true })); void document.body.offsetHeight; const typed = performance.now() - t; q.value = ""; const u = performance.now(); q.dispatchEvent(new Event("input", { bubbles: true })); void document.body.offsetHeight; return { typed, cleared: performance.now() - u, nodes: document.querySelectorAll("#view *").length }; });
+  const r = await p.page.evaluate(async () => { const q = document.querySelector<HTMLInputElement>("#view input[type=search]")!, t = performance.now(); q.value = "z"; q.dispatchEvent(new Event("input", { bubbles: true })); void document.body.offsetHeight; const typed = performance.now() - t; q.value = ""; const u = performance.now(); q.dispatchEvent(new Event("input", { bubbles: true })); void document.body.offsetHeight; const cleared = performance.now() - u; while (document.querySelectorAll("#view .list a.row").length < 1_000) await new Promise((r) => requestAnimationFrame(r)); return { typed, cleared, last: performance.now() - u, nodes: document.querySelectorAll("#view *").length }; });
   await p.close(); await w.close();
-  return { open_ms: Math.round(opened), read_all_ms: all, search_ms: Math.round(r.typed), clear_search_ms: Math.round(r.cleared), nodes: r.nodes };
+  return { open_ms: Math.round(opened), read_all_ms: all, search_ms: Math.round(r.typed), clear_search_ms: Math.round(r.cleared), last_row_ms: Math.round(r.last), nodes: r.nodes };
 }
 
 /** 30 minutes of use, a screen a minute; the heap after a collection, and what the page asked while it was hidden. */

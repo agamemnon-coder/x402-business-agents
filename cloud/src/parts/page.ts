@@ -222,11 +222,13 @@ export function documentOf(html: string, p: Portal): string {
 
 // ---- served
 
-let portal: Promise<Portal> | null = null;
-const documents = new Map<string, Promise<string>>();
+// Only what is finished is kept, never a promise: one belongs to the request that made it, and would never settle for the
+// others when that visitor leaves (test/cloud-once-per-isolate.test.ts). Two first requests at once each cut the page.
+let portal: Portal | null = null;
+const documents = new Map<string, string>();
 /** The parts, cut once; the script and the rules do not depend on the deployment's settings, only the document does. */
-export function portalOf(page: (nonce: string) => string): Promise<Portal> {
-  return (portal ??= cutPage(page(NONCE)).catch((e: unknown) => { portal = null; throw e; }));
+export async function portalOf(page: (nonce: string) => string): Promise<Portal> {
+  return portal ?? (portal = await cutPage(page(NONCE)));
 }
 /**
  * The document for one request. `page`: consolePage with these settings; `key`: the settings, as text. A script this
@@ -234,11 +236,15 @@ export function portalOf(page: (nonce: string) => string): Promise<Portal> {
  */
 export async function portalPage(nonce: string, key: string, page: (nonce: string) => string): Promise<string> {
   let d = documents.get(key);
-  if (!d) {
+  if (d === undefined) {
+    try { d = documentOf(page(NONCE), await portalOf(page)); } catch (e) {
+      logEvent("error", "portal.not_cut", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+      d = page(NONCE);
+    }
     if (documents.size >= 8) documents.clear();
-    documents.set(key, d = portalOf(page).then((p) => documentOf(page(NONCE), p)).catch((e: unknown) => { logEvent("error", "portal.not_cut", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); return page(NONCE); }));
+    documents.set(key, d);
   }
-  return (await d).replaceAll(NONCE, nonce);
+  return d.replaceAll(NONCE, nonce);
 }
 
 /** Cloudflare's cache at this location, or null where there is none (Node). */

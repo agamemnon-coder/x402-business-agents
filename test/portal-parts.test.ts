@@ -1,6 +1,6 @@
 // The portal in parts (cloud/src/parts/, docs/portal-parts.md): what the page is cut into, what can never be late, what
 // happens when a part does not come, and that the parts together are the console's one script and stylesheet, no more, no less.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createContext, Script } from "node:vm";
 import ts from "typescript";
@@ -260,6 +260,16 @@ describe("served", () => {
       expect(await (await get(old)).text()).toBe("its own version");
     } finally { g.caches = had; }
   });
+  it("a visitor who leaves while the page is cut does not take the next ones down", async () => {
+    vi.resetModules();
+    const fresh = await import("../cloud/src/parts/page.js"), real = crypto.subtle.digest.bind(crypto.subtle);
+    const hang = vi.spyOn(crypto.subtle, "digest").mockImplementation(() => new Promise<never>(() => {}));
+    void fresh.portalPage("n1", "k", page);
+    hang.mockImplementation(real);
+    const next = await Promise.race([fresh.portalPage("n2", "k", page), new Promise<string>((r) => setTimeout(() => r("stuck"), 10_000))]);
+    hang.mockRestore();
+    expect(next).toContain('<script nonce="n2">');
+  }, 20_000);
   it("a script it cannot cut is served as the one page it was", async () => {
     // A settings key of its own, and a page whose document cannot be made.
     let first = true;
