@@ -13,7 +13,7 @@ import { oncePerDb } from "../oncePerDb.js";
 import { bump, withinRate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import { TenantDb } from "../tenant.js";
-import { expireStale } from "../engine/spend.js";
+import { COMPANY_PART, expireStale, underCeiling, visitorsPart, visitorsTurns, type Ceiling } from "../engine/spend.js";
 import { addressKey, addressPrefix48 } from "../try/start.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import type { Sql } from "../store.js";
@@ -98,10 +98,13 @@ export async function setAskCompanyLive(sql: Sql, tenantId: string, live: boolea
   ]);
 }
 
-/** The day's questions for everyone, counted; over the switch's number the answer comes from the docs alone. */
-export async function askDayOpen(sql: Sql, s: Switches, now: Date): Promise<boolean> {
+/** Who asks: a visitor of the public chat, or a signed-in company's person. */
+export type Asker = "visitor" | "company";
+
+/** The day's questions, counted for all visitors and for all companies apart; over the switch's number no model is asked. */
+export async function askDayOpen(sql: Sql, s: Switches, now: Date, by: Asker = "visitor"): Promise<boolean> {
   const day = Math.floor(now.getTime() / 86_400_000) * 86_400;
-  return (await bump(sql, "ask-day", day, 1)) <= num(s, "ask_per_day");
+  return (await bump(sql, by === "company" ? "ask-day-company" : "ask-day", day, 1)) <= num(s, "ask_per_day");
 }
 
 /** Whether Claude answers on this deployment now: its model is set and the switches claude and ask are on (caps aside). */
@@ -117,34 +120,42 @@ export const askSwitches = async (sql: Sql): Promise<Switches> => { try { return
 export interface AskReservation { micros: number; settle(actual: number): Promise<void> }
 export type Reserved = { ok: true; reservation: AskReservation } | { ok: false; reason: "switch_off" | "budget" | "busy" };
 
-/** One live answer's worst case (`micros`) reserved under the chat's day, the address's day and all time, in one batch. */
-export async function reserveAnswer(sql: Sql, s: Switches, ip: string, now: Date, micros = ASK_ACTION_MICROS): Promise<Reserved> {
+/**
+ * One live answer's worst case (`micros`) reserved under the chat's day, the address's day and all time, in one batch. A
+ * visitor's stops before the part kept for companies of the day, of all time and of the turns (../engine/spend.ts).
+ */
+export async function reserveAnswer(sql: Sql, s: Switches, ip: string, now: Date, micros = ASK_ACTION_MICROS, by: Asker = "visitor"): Promise<Reserved> {
   if (!on(s, "claude") || !on(s, "ask")) return { ok: false, reason: "switch_off" };
   const day = now.toISOString().slice(0, 10);
   const addr = await addressKey(sql, ip, now);
-  const caps = [
-    { scope: `ask:day:${day}`, cap: num(s, "cap_day_micros_ask") },
+  const dayTotal = `ask:day:${day}`, dayCompany = `ask:day:company:${day}`, visitor = by === "visitor";
+  const caps: Ceiling[] = [
+    { scope: dayTotal, cap: num(s, "cap_day_micros_ask") },
     { scope: `ask:addr:${addr}:${day}`, cap: num(s, "cap_ask_addr_micros") },
     { scope: "all", cap: num(s, "cap_all_micros") },
+    ...(visitor ? [{ scope: dayTotal, less: dayCompany, cap: visitorsPart(num(s, "cap_day_micros_ask")) }, { scope: "all", less: COMPANY_PART, cap: visitorsPart(num(s, "cap_all_micros")) }] : []),
   ];
+  const grow = [...new Set(caps.map((c) => c.scope)), ...(visitor ? [] : [dayCompany, COMPANY_PART])];
+  const turns = visitor ? visitorsTurns(num(s, "max_inflight")) : num(s, "max_inflight");
   if (caps.some((c) => c.cap <= 0)) return { ok: false, reason: "budget" };
   await expireStale(sql, now);
   const id = crypto.randomUUID();
+  const under = caps.map((c) => underCeiling(c, micros));
   await sql.batch([
     {
       sql: `INSERT INTO try_resv (id, tenant_id, micros, started_at, state) SELECT ?, ?, ?, ?, 'open'
             WHERE (SELECT COUNT(*) FROM try_resv WHERE state = 'open') < ?
-            ${caps.map(() => "AND COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0) + ? <= ?").join(" ")}`,
-      params: [id, ASK_RESV, micros, now.toISOString(), num(s, "max_inflight"), ...caps.flatMap((c) => [c.scope, micros, c.cap])],
+            ${under.map((u) => `AND ${u.sql}`).join(" ")}`,
+      params: [id, ASK_RESV, micros, now.toISOString(), turns, ...under.flatMap((u) => u.params)],
     },
-    ...caps.map((c) => ({
+    ...grow.map((scope) => ({
       sql: "INSERT INTO try_spend (scope, micros) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM try_resv WHERE id = ?) ON CONFLICT(scope) DO UPDATE SET micros = micros + excluded.micros",
-      params: [c.scope, micros, id],
+      params: [scope, micros, id],
     })),
   ]);
   if (!(await sql.first("SELECT 1 AS ok FROM try_resv WHERE id = ?", [id]))) {
     const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM try_resv WHERE state = 'open'"))?.n ?? 0;
-    return { ok: false, reason: open >= num(s, "max_inflight") ? "busy" : "budget" };
+    return { ok: false, reason: open >= turns ? "busy" : "budget" };
   }
   return {
     ok: true,
@@ -154,7 +165,7 @@ export async function reserveAnswer(sql: Sql, s: Switches, ip: string, now: Date
       async settle(actual: number) {
         const used = Math.max(0, Math.ceil(actual));
         await sql.batch([
-          ...caps.map((c) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - used, c.scope, id] })),
+          ...grow.map((scope) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - used, scope, id] })),
           { sql: "UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND state = 'open'", params: [used, id] },
         ]);
       },

@@ -444,7 +444,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const context = parseContext(b.context), plain = plainAnswer(screen.question, lang);
       if (plain) chunks = [plainChunk(plain), ...chunks.slice(0, TOP_K - 1)];
       const isOwner = caller.kind === "session" && caller.role === "owner" && !caller.via;
-      const got = model && (await askDayOpen(sql, s, c.now)) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0)) : null;
+      const got = model && (await askDayOpen(sql, s, c.now, "company")) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0), "company") : null;
       if (!model || !got || !got.ok) {
         return ownByCode(c, who, { question: screen.question, lastUser, lang, context, owner: isOwner });
       }

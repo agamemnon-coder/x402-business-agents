@@ -22,6 +22,24 @@ const amount = (v: unknown): number => {
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 };
 
+// ---- The companies' part (24 Dec 2026) ----
+// All time and the turns in flight are one pool for the whole deployment, so visitors could use up what a company's own
+// reading needs. A quarter is kept: anonymous work stops before it. No total rises.
+
+/** What companies spent, a part of the scope "all"; everything else in "all", also from before this row existed, counts as visitors'. */
+export const COMPANY_PART = "all:company";
+/** What anonymous work may use of a cap that companies share. */
+export const visitorsPart = (cap: number): number => cap - Math.ceil(cap / 4);
+/** The actions in flight anonymous work may have; with one turn in all there is nothing to keep. */
+export const visitorsTurns = (turns: number): number => (turns < 2 ? turns : visitorsPart(turns));
+/** One ceiling on a scope; `less`: without what this other scope counted of it. */
+export interface Ceiling { scope: string; less?: string; cap: number }
+/** One ceiling in SQL, for `micros` more. */
+export const underCeiling = (c: Ceiling, micros: number): { sql: string; params: unknown[] } => ({
+  sql: `COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)${c.less ? " - COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0)" : ""} + ? <= ?`,
+  params: [c.scope, ...(c.less ? [c.less] : []), micros, c.cap],
+});
+
 /** Closes every open reservation older than ten minutes at its full amount; the number closed. */
 export async function expireStale(sql: Sql, now: Date): Promise<number> {
   const cutoff = new Date(now.getTime() - STALE_MS).toISOString();
@@ -29,7 +47,10 @@ export async function expireStale(sql: Sql, now: Date): Promise<number> {
 }
 
 export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendScope, now: () => Date = () => new Date()) {
-  const capsAt = (day: string): { scope: string; cap: number; reason: CappedReason }[] => [
+  // The hands-on demo's pools (a trial has its own all time, but takes turns from the same number).
+  const visitors = who.pool === "public" || who.pool === "event" || who.pool === "jury";
+  const turns = Math.max(0, amount(switches.max_inflight)), mayTake = visitors || who.pool === "trial" ? visitorsTurns(turns) : turns;
+  const capsAt = (day: string): (Ceiling & { reason: CappedReason })[] => [
     { scope: `co:${who.tenantId}`, cap: amount(switches.cap_company_micros), reason: "company_cap" },
     // A trial (pool "trial", ../try/pilotFive.ts) is held to its address's day as the public demo is.
     ...((who.pool === "public" || who.pool === "trial") && who.address ? [{ scope: `addr:${who.address}:${day}`, cap: amount(switches.cap_addr_micros), reason: "address_cap" as const }] : []),
@@ -38,9 +59,13 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
     who.pool === "trial"
       ? { scope: "all:trial", cap: amount(switches.cap_all_micros_trial), reason: "all_time_cap" }
       : { scope: "all", cap: amount(switches.cap_all_micros), reason: "all_time_cap" },
+    ...(visitors ? [{ scope: "all", less: COMPANY_PART, cap: visitorsPart(amount(switches.cap_all_micros)), reason: "all_time_cap" as const }] : []),
   ];
   const spentOn = async (scopes: string[]): Promise<Map<string, number>> =>
     new Map((await sql.all<{ scope: string; micros: number }>(`SELECT scope, micros FROM try_spend WHERE scope IN (${scopes.map(() => "?").join(", ")})`, scopes)).map((r) => [r.scope, r.micros]));
+
+  const used = (spent: Map<string, number>, c: Ceiling): number => (spent.get(c.scope) ?? 0) - (c.less ? spent.get(c.less) ?? 0 : 0);
+  const scopesOf = (caps: Ceiling[]): string[] => [...new Set(caps.flatMap((c) => (c.less ? [c.scope, c.less] : [c.scope])))];
 
   return {
     /**
@@ -55,9 +80,10 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       await expireStale(sql, t);
       const actionCap = amount(switches.cap_action_micros);
       const caps = capsAt(t.toISOString().slice(0, 10)).map((c) => ({ ...c, keep: opts.spare ? Math.max(actionCap, Math.ceil(c.cap / 10)) : 0 }));
-      const maxInflight = Math.max(0, amount(switches.max_inflight) - (opts.spare ? 1 : 0));
-      const spent = await spentOn(caps.map((c) => c.scope));
-      const left = caps.map((c) => ({ ...c, left: c.cap - (spent.get(c.scope) ?? 0) }));
+      const maxInflight = Math.max(0, mayTake - (opts.spare ? 1 : 0));
+      const grow = [...new Set(caps.map((c) => c.scope)), ...(who.pool === "pilot" ? [COMPANY_PART] : [])];
+      const spent = await spentOn(scopesOf(caps));
+      const left = caps.map((c) => ({ ...c, left: c.cap - used(spent, c) }));
       const out = left.find((c) => c.left <= 0);
       if (out) return { ok: false, reason: out.reason };
       const micros = Math.min(actionCap, ...left.map((c) => c.left));
@@ -68,37 +94,38 @@ export function d1Spend(sql: Sql, switches: Record<string, unknown>, who: SpendS
       }
 
       const id = crypto.randomUUID();
+      const under = caps.map((c) => underCeiling({ ...c, cap: c.cap - c.keep }, micros));
       // One batch, one transaction: the row only when every cap and the actions in flight allow it; each scope grows
       // only when the row is there. Two reservations racing cannot both pass a cap only one fits.
       await sql.batch([
         {
           sql: `INSERT INTO try_resv (id, tenant_id, micros, started_at, state) SELECT ?, ?, ?, ?, 'open'
                 WHERE (SELECT COUNT(*) FROM try_resv WHERE state = 'open') < ?
-                ${caps.map(() => "AND COALESCE((SELECT micros FROM try_spend WHERE scope = ?), 0) + ? <= ?").join(" ")}`,
-          params: [id, who.tenantId, micros, t.toISOString(), maxInflight, ...caps.flatMap((c) => [c.scope, micros, c.cap - c.keep])],
+                ${under.map((u) => `AND ${u.sql}`).join(" ")}`,
+          params: [id, who.tenantId, micros, t.toISOString(), maxInflight, ...under.flatMap((u) => u.params)],
         },
-        ...caps.map((c) => ({
+        ...grow.map((scope) => ({
           sql: "INSERT INTO try_spend (scope, micros) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM try_resv WHERE id = ?) ON CONFLICT(scope) DO UPDATE SET micros = micros + excluded.micros",
-          params: [c.scope, micros, id],
+          params: [scope, micros, id],
         })),
       ]);
       if (!(await sql.first("SELECT 1 AS ok FROM try_resv WHERE id = ?", [id]))) {
         // Another action got there first: say which limit it was.
         const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM try_resv WHERE state = 'open'"))?.n ?? 0;
         if (open >= maxInflight) return { ok: false, reason: "busy" };
-        const now2 = await spentOn(caps.map((c) => c.scope));
-        return { ok: false, reason: caps.find((c) => (now2.get(c.scope) ?? 0) + micros > c.cap - c.keep)?.reason ?? "busy" };
+        const now2 = await spentOn(scopesOf(caps));
+        return { ok: false, reason: caps.find((c) => used(now2, c) + micros > c.cap - c.keep)?.reason ?? "busy" };
       }
       return {
         ok: true,
         reservation: {
           micros,
           async settle(actualMicros: number) {
-            const used = Math.min(micros, Math.max(0, Math.ceil(actualMicros)));
+            const cost = Math.min(micros, Math.max(0, Math.ceil(actualMicros)));
             // Only an open reservation gives back what it did not use; an expired one was closed at its full amount.
             await sql.batch([
-              ...caps.map((c) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - used, c.scope, id] })),
-              { sql: "UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND state = 'open'", params: [used, id] },
+              ...grow.map((scope) => ({ sql: "UPDATE try_spend SET micros = micros - ? WHERE scope = ? AND EXISTS (SELECT 1 FROM try_resv WHERE id = ? AND state = 'open')", params: [micros - cost, scope, id] })),
+              { sql: "UPDATE try_resv SET state = 'settled', micros = ? WHERE id = ? AND state = 'open'", params: [cost, id] },
             ]);
           },
         },
