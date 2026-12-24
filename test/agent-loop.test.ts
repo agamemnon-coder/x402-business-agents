@@ -272,8 +272,7 @@ describe("the kill switch and the budgets every agent run is held to", () => {
   });
 });
 
-// 24 Dec 2026: a cut-off answer ended the run, and the cap of all agents together added up over all time, so a pilot's
-// agents would have stopped one day for good.
+// 24 Dec 2026: a cut-off answer ended the run.
 describe("a cut-off answer is asked for once more", () => {
   const cut: Reply = { content: [{ type: "text", text: "Let me look at" }, { type: "tool_use", id: "t0", name: "verify_totals", input: {} }], stop_reason: "max_tokens" };
   it("the second answer is used, and nothing of the cut-off one is run", async () => {
@@ -304,17 +303,18 @@ describe("a cut-off answer is asked for once more", () => {
   });
 });
 
-describe("the cap of all agents together is per calendar month", () => {
+describe("the cap of all agents together", () => {
   const spend = (db: ReturnType<typeof openDb>, micros: number, at: string) => audit(db, "support", "agent.run", "x", { cost_usd_micros: micros }, new Date(at));
   const at = (iso: string) => () => Date.parse(iso);
-  const warned = (db: ReturnType<typeof openDb>) => (db.prepare("SELECT json_extract(payload_json, '$.percent') AS p FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'month' ORDER BY seq").all() as { p: number }[]).map((r) => r.p);
+  const warned = (db: ReturnType<typeof openDb>) => (db.prepare("SELECT json_extract(payload_json, '$.percent') AS p FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'all' ORDER BY seq").all() as { p: number }[]).map((r) => r.p);
 
-  it("last month's spend does not stop this month's agents", async () => {
+  // The review of 24 Dec 2026: a new month gave a new cap, a looser limit that only the owner may decide.
+  it("a new month gives no new cap: what was spent before still counts", async () => {
     const db = openDb(":memory:");
     spend(db, RUN_CAP_MICROS, "2026-11-30T23:59:00Z");
-    const { client } = fake([say("5")]);
-    expect((await runAgent(db, spec([add]), client, at("2026-12-01T00:01:00Z"))).status).toBe("done");
-    expect(warned(db)).toEqual([]);
+    const { client, sent } = fake([say("5")]);
+    expect(await runAgent(db, spec([add]), client, at("2027-02-01T00:01:00Z"))).toMatchObject({ status: "unavailable", note: expect.stringMatching(/^cost cap: the agents spent 8\.0000 USD on Claude in this world \(cap 8\.00\)/) });
+    expect(sent).toEqual([]);
   });
   it("warns once at 80 percent and once at the cap; at the cap no call is made", async () => {
     const db = openDb(":memory:");
@@ -324,7 +324,7 @@ describe("the cap of all agents together is per calendar month", () => {
     expect(warned(db)).toEqual([80]);
     spend(db, RUN_CAP_MICROS * 0.2, "2026-12-11T10:00:00Z");
     const two = fake([say("5")]);
-    for (let i = 0; i < 2; i++) expect(await runAgent(db, spec([add]), two.client, at("2026-12-12T10:00:00Z"))).toMatchObject({ status: "unavailable", note: expect.stringMatching(/^cost cap: the agents spent 8\.\d+ USD on Claude in December 2026 \(cap 8\.00 a month\)/) });
+    for (let i = 0; i < 2; i++) expect(await runAgent(db, spec([add]), two.client, at("2026-12-12T10:00:00Z"))).toMatchObject({ status: "unavailable" });
     expect(two.sent).toEqual([]);
     expect(warned(db)).toEqual([80, 100]);
   });

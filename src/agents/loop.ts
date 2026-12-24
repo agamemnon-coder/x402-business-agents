@@ -137,9 +137,9 @@ function transient(err: unknown): boolean {
 }
 
 /**
- * Cost caps per agent per hour, and for all agents of one ledger together per calendar month (UTC), in micro-USD; a
- * warning row at 80 %, and for the month at 100 % too. 24 Dec 2026: the second one added up over all time, so a company's
- * agents would have stopped for good one day; the caps per hour, per action and of the whole service stay as they were.
+ * Cost caps per agent per hour, and for all agents of one ledger together over all time, in micro-USD; a warning row at
+ * 80 %, and for all of them together at 100 % too (24 Dec 2026: at that one the agents stop for good in that ledger, and
+ * nobody was told). A higher cap, or one that starts again each month, is the owner's decision.
  */
 export const AGENT_HOURLY_CAP_MICROS: Record<string, number> = { sourcing: 300_000, support: 600_000, treasury: 1_500_000 };
 export const RUN_CAP_MICROS = 8_000_000;
@@ -163,19 +163,17 @@ export function killSwitch(db: DB, agent: string): string | null {
   if (paused(db, agent)) return `kill switch: the ${agent} agent is paused; it runs again when the CFO resumes it with Face ID`;
   return null;
 }
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 function overCap(db: DB, agent: string, nowMs: number): string | null {
-  const since = new Date(nowMs - 3_600_000).toISOString(), now = new Date(nowMs);
-  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+  const since = new Date(nowMs - 3_600_000).toISOString();
   const sum = (where: string, ...args: string[]) => (db.prepare(`SELECT COALESCE(SUM(json_extract(payload_json, '$.cost_usd_micros')), 0) AS s FROM audit_log WHERE event = 'agent.run' ${where}`).get(...args) as { s: number }).s;
-  const hour = sum("AND actor = ? AND ts > ?", agent, since), all = sum("AND ts >= ?", month);
+  const hour = sum("AND actor = ? AND ts > ?", agent, since), all = sum("");
   const hourCap = AGENT_HOURLY_CAP_MICROS[agent] ?? 500_000;
   const percent = all >= RUN_CAP_MICROS ? 100 : all >= RUN_CAP_MICROS * 0.8 ? 80 : 0;
-  if (percent && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND ts >= ? AND json_extract(payload_json, '$.cap') = 'month' AND json_extract(payload_json, '$.percent') >= ?").get(month, percent)) {
-    audit(db, agent as Actor, "agent.cost_warning", "all agents", { agent, cap: "month", percent, spent_usd_micros: all, cap_usd_micros: RUN_CAP_MICROS, note: `${percent} % of this month's Claude budget of all agents` }, now);
+  if (percent && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND json_extract(payload_json, '$.cap') = 'all' AND json_extract(payload_json, '$.percent') >= ?").get(percent)) {
+    audit(db, agent as Actor, "agent.cost_warning", "all agents", { agent, cap: "all", percent, spent_usd_micros: all, cap_usd_micros: RUN_CAP_MICROS, note: `${percent} % of the Claude budget of all agents together` }, new Date(nowMs));
   }
   if (hour >= hourCap) return `cost cap: the ${agent} agent spent ${(hour / 1e6).toFixed(4)} USD on Claude in the last hour (cap ${(hourCap / 1e6).toFixed(2)})`;
-  if (percent === 100) return `cost cap: the agents spent ${(all / 1e6).toFixed(4)} USD on Claude in ${MONTHS[now.getUTCMonth()]} ${now.getUTCFullYear()} (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)} a month)`;
+  if (percent === 100) return `cost cap: the agents spent ${(all / 1e6).toFixed(4)} USD on Claude in this world (cap ${(RUN_CAP_MICROS / 1e6).toFixed(2)})`;
   if (hour >= hourCap * 0.8 && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'agent.cost_warning' AND actor = ? AND ts > ? AND json_extract(payload_json, '$.cap') IS NULL").get(agent, since)) {
     audit(db, agent as Actor, "agent.cost_warning", agent, { agent, spent_usd_micros: hour, cap_usd_micros: hourCap, note: "80 % of the hourly Claude budget" });
   }
