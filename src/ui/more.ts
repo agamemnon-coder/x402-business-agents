@@ -22,7 +22,7 @@ export interface MoreLink {
 
 
 
-/** Purser Cloud's test-money deployment (12 Nov), its MCP address for Claude, and the demo company's public, read-only
+/** Purser Cloud's demo deployment (12 Nov; its own database, so no company or passkey of the portal, LOGIN_URL, exists there), its MCP address for Claude, and the demo company's public, read-only
  * connector token (cloud/src/auth.ts DEMO_CONNECTOR_TOKEN; test/cloud-claude.test.ts keeps the two the same). */
 export const PURSER_CLOUD_URL = "https://purser-try.max-31b.workers.dev/";
 export const PURSER_CLOUD_MCP = `${PURSER_CLOUD_URL}mcp`;
@@ -31,14 +31,13 @@ export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 /**
  * Every page the navigation knows, in its order. The header shows three (`tab`): For companies, Security, Docs, then Log in
  * and the one button, Try your invoices (21 Dec 2026, the owner's second design). The rest is one tap away: in the phone's menu and
- * in the footer. Partner names as text, never a logo.
+ * in the footer. Partner names as text, never a logo. Purser Cloud is not listed beside Log in: they are one door (24 Dec 2026).
  */
 export const MORE_LINKS: readonly MoreLink[] = [
   { key: "business", label: "For companies", href: "business", group: "product", tab: true },
   { key: "security", label: "Security", href: "security", group: "product", tab: true },
   { key: "docs", label: "Docs", href: "docs", group: "product", tab: true },
   { key: "proof", label: "Proof", href: "proof", group: "product" },
-  { key: "cloud", label: "Purser Cloud", href: PURSER_CLOUD_URL, group: "product" },
   { key: "agents", label: "For AI agents", href: "for-agents", group: "product" },
   { key: "books", label: "Books", href: "books", group: "product" },
   { key: "privacy", label: "Privacy", href: "privacy", group: "product" },

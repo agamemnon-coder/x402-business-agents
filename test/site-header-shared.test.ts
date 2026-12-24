@@ -52,7 +52,6 @@ describe("the site's header, byte for byte as before", () => {
   });
 });
 
-const CLOUD = "https://purser-try.max-31b.workers.dev/";
 
 describe("the header's skip link (30 Nov, site audit)", () => {
   it("is the first focusable element of every page, and its target is the page's main", () => {
@@ -63,7 +62,7 @@ describe("the header's skip link (30 Nov, site audit)", () => {
     expect(html).toContain('<main id="main" class="x">');
     // A main with its own id keeps it.
     expect(page({ title: "T", description: "D", tab: "home", css: "", body: '<main id="own"></main>', source: "s" })).toContain('<main id="own">');
-    for (const k of ["try", "cloud", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
+    for (const k of ["try", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
     expect(CSS).toContain("a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }");
   });
 });
@@ -84,12 +83,12 @@ describe("the cloud pages carry the site's header", () => {
     expect(SITE_HEADER_LINKS.base).toBe(home);
   });
 
-  it("is the site's markup (same classes, items and words); links absolute to the site except Purser Cloud and its sign-in", () => {
-    for (const k of ["try", "cloud", null] as const) {
+  it("is the site's markup (same classes, items and words); links absolute to the site except the log-in", () => {
+    for (const k of ["try", null] as const) {
       const html = siteHeader(k);
       expect(shape(html)).toBe(shape(snap.header[String(k)]!));
       for (const h of hrefs(html)) {
-        if (h === "#main" || (h === "/" && k !== "try") || (h === CLOUD && k === "try") || h === LOGIN_URL) continue;
+        if (h === "#main" || h === LOGIN_URL) continue;
         expect(h.startsWith(`${SITE_ORIGIN}/`), h).toBe(true);
       }
     }
@@ -98,16 +97,11 @@ describe("the cloud pages carry the site's header", () => {
     expect(t).toContain(`<a class="login" href="${LOGIN_URL}">Log in</a>`);
     expect(t).toContain(`<a class="brand" href="${SITE_ORIGIN}/home"`);
     expect(t).toContain(`<a href="${SITE_ORIGIN}/proof">Proof</a>`);
-    // /try is served on the site's host too (kit11's TRY_ENGINE): Purser Cloud is absolute there, never "/".
-    expect(t).toContain(`<a href="${CLOUD}">Purser Cloud</a>`);
+    // 24 Dec 2026: Purser Cloud has one door, Log in: the menu no longer names its demo deployment beside it.
+    expect(t).not.toContain("workers.dev"); expect(t).not.toContain(">Purser Cloud<");
     expect(hrefs(t)).not.toContain("/");
     expect(t).toContain(`<a href="${SITE_ORIGIN}/security">Security</a>`);
     expect(t).not.toMatch(/\/(pricing|tour)"/);
-    const c = siteHeader("cloud");
-    expect(c).toContain('<a href="/" aria-current="page">Purser Cloud</a>');
-    expect(c.match(/aria-current/g)).toHaveLength(1);
-    // Every item of the site's menu is there, in its order.
-    expect([...c.matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([...shape(snap.header.cloud!).matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]));
     expect(moreLinks().length).toBeGreaterThan(4);
   });
 

@@ -11,7 +11,7 @@
 import { header, TOKENS } from "../../../src/redesign/ui.js";
 import { ICON_LINKS } from "../brand.js";
 import { SITE_ORIGIN } from "../siteHeader.js";
-import { SITE_HEADER_CSS, TRY_HEADER_LINKS } from "../siteHeader.js";
+import { SITE_HEADER_CSS, SITE_HEADER_LINKS } from "../siteHeader.js";
 import { ATTACH_MAX_BYTES, ATTACH_TYPES } from "./attach.js";
 import { ASK_COPY, LINK_HOSTS, linkAllowed, QUESTION_MAX } from "./core.js";
 import { BRAND_LOGOS } from "../brandLogos.gen.js";
@@ -960,7 +960,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
 <meta name="description" content="${esc(C.lede)}">${askGeoHead(o.origin ?? SITE_ORIGIN, o.embed, n)}
 <title>${esc(C.title)} · Purser</title>
 <style nonce="${n}">${CSS}${ASK_MARK_CSS}${o.embed ? CARDS_CSS + EMBED_CSS : SITE_HEADER_CSS + APP_CSS}${MODERN_CSS}${AGENT_CSS.replace("__MASKS__", () => MASK_CSS)}${o.embed ? PANEL_CLEAN_CSS : ""}${EXTRAS_CSS}${o.embed ? PANEL_LOOK_CSS : PAGE_CLEAN_CSS}</style></head><body class="${o.embed ? "embed" : "page empty"}${ctx ? " has-ctx" : ""}${own ? " own-co" : ""}">
-${o.embed ? "" : `<a class="skip" href="#q">Skip to the question box</a>${header("cloud", TRY_HEADER_LINKS)}`}
+${o.embed ? "" : `<a class="skip" href="#q">Skip to the question box</a>${header("cloud", SITE_HEADER_LINKS)}`}
 <main id="main" class="app">
 <div class="shell">${app ? side : ""}
 <section class="convo">${bar}
