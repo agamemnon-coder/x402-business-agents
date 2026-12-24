@@ -379,8 +379,8 @@ async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, st
   // The CFO's emergency stop, or an alarm pause, holds every agent's spend as it holds every payment and card.
   const stop = await stopped(t.id);
   if (stop) return { ok: false, code: "emergency_stop", reason: stop };
-  const words = z.object({ payee: z.unknown(), memo: z.unknown(), category: z.unknown() }).partial().safeParse(b.request);
-  if (!allPlain(b.charge.payee, ...(words.success ? [words.data.payee, words.data.memo, words.data.category] : []))) return { ok: false, code: "hidden_characters", reason: HIDDEN_WORDS };
+  const words = z.object({ payee: z.unknown(), memo: z.unknown(), category: z.unknown(), checkout_session_id: z.unknown() }).partial().safeParse(b.request);
+  if (!allPlain(b.charge.payee, b.charge.checkout_session_id, ...(words.success ? [words.data.payee, words.data.memo, words.data.category, words.data.checkout_session_id] : []))) return { ok: false, code: "hidden_characters", reason: HIDDEN_WORDS };
   const trust: Trust = { companyKeys: companyVerifyKeys(t.id, "agentPassport"), cfoKeys: await cfoTrust(c.env.sql, t.id, c.env.origin, c.env.rpId) };
   const { checkSpend } = await lib();
   const approved = async (reqSha: string, passSha: string) => (await db.one<AskRow>("agent_spend_asks", { request_sha256: reqSha }))?.status === "approved" && passSha === row.sha256;

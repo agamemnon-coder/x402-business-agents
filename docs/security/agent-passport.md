@@ -155,8 +155,9 @@ if (!known.ok || known.body.passport.status !== "active") return; // do not deal
   is refused (`other_names`), also when the signature is right.
 - A sub-agent's request over its limit shows the CFO the sub-agent's own name, then the main agent it works for. The
   names come from the company's register, not from the request. The agent's memo is shown as its own words, not checked.
-- Names, payees and memos with hidden characters (control, zero-width, direction-changing) are refused at the draft, the
-  passport, the sub-passport and the spend check (`hidden_characters`).
+- Names, payees, memos and checkout sessions with hidden characters (control, zero-width, direction-changing, and every
+  filler or format character that is drawn as nothing) are refused at the draft, the passport, the sub-passport and the
+  spend check (`hidden_characters`). One written form after a Chinese or Japanese character is allowed: names need it.
 - At most 5 requests of one agent wait for the CFO, inside the 20 of its passport.
 - Revoking a passport or a sub-passport closes its waiting requests (`revoked`): a signature on one is refused.
 

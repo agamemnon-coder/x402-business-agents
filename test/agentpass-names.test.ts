@@ -60,8 +60,8 @@ describe("whose passport it is", () => {
 
 describe("hidden characters", () => {
   it("are refused at the draft, the passport, the sub-passport and the request; the parser of an old passport still reads them", async () => {
-    for (const s of [HIDDEN, "A\u200bcme", "Acme\u0007", "Acme\u2060", "Acme\ufeff", "Ac\u00adme", "Acme\nLtd"]) expect(plainLine(s), JSON.stringify(s)).toBe(false);
-    for (const s of ["Café Zuid-West B.V.", "日本商事", "O'Neil & Sons (NL)"]) expect(plainLine(s), s).toBe(true);
+    for (const s of [HIDDEN, "A\u200bcme", "Acme\u0007", "Acme\u2060", "Acme\ufeff", "Ac\u00adme", "Acme\nLtd", "Acme\u3164", "Ac\u115fme", "Ac\u1160me", "Acme\uffa0", "Ac\ufff9me", "Ac\ufffame", "Ac\ufffbme", "Ac\u034fme", "Acme\u2800", "Acme\ufe0f", "Acme\u{e0100}", "Acme\u{e0041}", "\u845b\u{e0100}\u{e0101}"]) expect(plainLine(s), JSON.stringify(s)).toBe(false);
+    for (const s of ["Café Zuid-West B.V.", "日本商事", "O'Neil & Sons (NL)", "\u845b\u{e0100}\u57ce\u5546\u4e8b", "\u015e\u0130\u015eL\u0130 A.\u015e.", "\ud55c\uad6d\uc0c1\uc0ac", "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631"]) expect(plainLine(s), s).toBe(true);
     expect((await draft({ agent_name: HIDDEN })).json).toMatchObject({ code: "hidden_characters", error: HIDDEN_WORDS });
     expect((await draft({ payees: ["acct_1", HIDDEN] })).json).toMatchObject({ code: "hidden_characters" });
     const body = (await draft()).json.body as PassportBody;
@@ -70,7 +70,12 @@ describe("hidden characters", () => {
     const p = await issued();
     expect((await register(p, [link(p, { name: HIDDEN })])).json).toMatchObject({ code: "hidden_characters" });
     expect(await n("agent_delegations")).toBe(0);
-    for (const o of [{ payee: HIDDEN }, { memo: HIDDEN }]) expect(await check(p, spend(main, p.sha256, o))).toMatchObject({ ok: false, code: "hidden_characters", reason: HIDDEN_WORDS });
+    for (const o of [{ payee: HIDDEN }, { memo: HIDDEN }, { checkout_session_id: "ok\u202e00.1 RUE" }, { checkout_session_id: "ok\u3164" }]) expect(await check(p, spend(main, p.sha256, o))).toMatchObject({ ok: false, code: "hidden_characters", reason: HIDDEN_WORDS });
+    // The receiver's own side of the charge too: the same session, hidden in both or in the charge alone.
+    for (const [mine, theirs] of [["cs_1\u202e", "cs_1\u202e"], ["cs_1", "cs_1\uffa0"]] as const) {
+      const s = spend(main, p.sha256, { checkout_session_id: mine });
+      expect((await c.req("POST", "/v1/agents/spend-check", { body: { company: "northwind", passport_sha256: p.sha256, request: s.request, signature: s.signature, charge: { payee: s.request.payee, amount_cents: s.request.amount_cents, currency: s.request.currency, checkout_session_id: theirs } } })).json).toMatchObject({ ok: false, code: "hidden_characters" });
+    }
     expect([await n("agent_spend_asks"), await n("agent_spend_nonces")]).toEqual([0, 0]);
   });
 
