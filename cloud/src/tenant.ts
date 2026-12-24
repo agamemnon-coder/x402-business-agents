@@ -96,7 +96,7 @@ const COLUMNS = {
   // supplier's early-payment offers. Never restored into another company.
   a2a_task_states: ["task_id", "counterparty", "state", "since"],
   a2a_push_configs: ["id", "given_id", "version", "counterparty", "key_id", "task_id", "url", "secret", "state", "told_state", "failures", "next_at", "created_at", "last_attempt_at", "last_status", "off_reason"],
-  a2a_offers: ["id", "counterparty", "key_id", "message_id", "request_sha256", "task_id", "invoice_id", "invoice_no", "currency", "original_cents", "offered_cents", "percent_bps", "pay_by", "state", "made_at", "decided_at", "decided_by", "replacement_id", "proposal_id"],
+  a2a_offers: ["id", "counterparty", "key_id", "message_id", "request_sha256", "task_id", "invoice_id", "invoice_no", "currency", "original_cents", "percent_bps", "agreed_cents", "pay_by", "state", "made_at", "decided_at", "decided_by", "replacement_id", "replacement_no", "proposal_id"],
 } as const;
 
 /** A supplier's A2A caps (cloud/src/a2aCounterparty.ts capsOf): since the day's and the period's start. */

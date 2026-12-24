@@ -46,10 +46,13 @@ export async function statementOfAccount(c: PartCtx, who: Supplier, args: unknow
   // not settled must not answer otherwise than one that is not held.
   const filed = new Map(rows.filter((r) => r.state === "filed" && r.invoice_id).map((r) => [r.invoice_id!, r]));
   for (const r of rows) if (r.state === "filing" || (r.state === "filed" && r.invoice_id)) put(r.invoice_no, "received");
+  // One agreed for less (./offers.ts) stands as the invoice that took its place: the supplier agreed to that one itself.
+  const agreed = new Map((await c.db!.select<{ invoice_id: string; replacement_id: string }>("a2a_offers", { counterparty: who.binding, state: "accepted" }, { order: ["made_at", "id"], desc: true, limit: 1000 })).map((o) => [o.invoice_id, o.replacement_id]));
+  const byId = new Map(invoices.map((v) => [v.id, v]));
   for (const v of invoices) {
     const mine = filed.get(v.id);
     if (v.credit_note || !(mine || (v.vendor && (await supplierBinding(v.vendor)) === who.binding))) continue;
-    put(mine?.invoice_no ?? v.invoice_no, statusOf(v));
+    put(mine?.invoice_no ?? v.invoice_no, statusOf((v.status === "rejected" ? byId.get(agreed.get(v.id) ?? "") : null) ?? v));
   }
   return { lines: p.data.lines.map(({ invoice_no }) => { const status = best.get(invoiceKey(invoice_no)) ?? "not_known"; return { invoice_no, status, words: WORDS[status] }; }) };
 }

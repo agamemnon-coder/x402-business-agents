@@ -365,6 +365,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     payees: async () => host.payees(),
     negotiated: async (r, f) => host.negotiated(r, f),
     agreed: async (x, f) => host.agreed(x, f),
+    earlyPayment: async (id, o) => host.earlyPayment(id, o),
+    earlyPaymentAgreed: async (id, o, amount) => host.earlyPaymentAgreed(id, o, amount),
     suppliers: async () => host.suppliers(),
     compose: async (input) => host.compose(input),
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),

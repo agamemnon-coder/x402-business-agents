@@ -86,6 +86,7 @@ import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
 import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
+import { earlyPlan, type EarlyOffer, type EarlyView } from "./earlyPayment.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
 import { PRACTICE_MADE, practiceFirst, practiceNowIfSigned, recordPracticeMade, recordPracticePlanned } from "../policy/practiceNow.js";
@@ -3059,6 +3060,63 @@ export class EngineHost {
         return { ok: false as const, code: "not_recorded" as const, reason: done.reason };
       }
       return done;
+    });
+  }
+
+  /**
+   * A supplier's early-payment offer on one invoice, as a person reads it before deciding (24 Dec 2026, ./earlyPayment.ts): what it
+   * saves, worked out from the invoice on record, and whether the cash is there. Reads only.
+   */
+  earlyPayment(invoiceId: string, offer: EarlyOffer): Promise<{ ok: true; view: EarlyView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db, rails } = this.deps, today = this.now().toISOString().slice(0, 10), o = apInvoice(db, invoiceId);
+      if (!o) return { ok: false as const, reason: "no such invoice" };
+      const p = earlyPlan(o, offer, today);
+      if (!p.ok) return p;
+      const s = treasuryState(db, await rails.rail.balances()), { original, amount, saving, days_early, yearly_pct } = p.plan;
+      const cash = cashCheck({
+        invoice: { id: o.id, invoiceNo: o.invoice_no, payee: o.vendor, iban: "", amount, currency: "EUR", dueDate: offer.pay_by },
+        position: { currency: "EUR", balance: signedCents(s.eurAvailableCents), committed: signedCents(s.eurObligationsCents), inFlight: signedCents(s.eurInFlightCents ?? 0), floor: signedCents(s.eurFloorCents) },
+        ...this.railOnFile(o.vendor), aloneLimit: null, today,
+      });
+      return { ok: true as const, view: {
+        invoice_id: o.id, invoice_no: o.invoice_no, vendor: o.vendor, currency: "EUR" as const, original, amount, saving, due_date: o.due_date, pay_by: offer.pay_by, days_early, yearly_pct,
+        cash: { available: cash.available, need: cash.need, after: cash.after, floor: cash.floor, enough: Number(cash.after) >= Number(cash.floor) },
+        not_now: this.deps.sandbox ? this.notReplaceable(o, { original_id: o.id, original_invoice_no: o.invoice_no, original_amount: o.total, agreement_sha256: p.plan.agreement_sha256, turns: 1 }) : "an early-payment offer is taken in a sandbox company only (test money)",
+      } };
+    });
+  }
+
+  /**
+   * That offer accepted by a person, for the amount they read: the agreed invoice filed through the inbox and its checks and
+   * recorded as replacing the original, in one engine action, as a negotiation's is (agreed, above). It pays nothing and
+   * proposes nothing. Asked again for the same offer (an answer that was lost), it answers with the invoice there is.
+   */
+  earlyPaymentAgreed(invoiceId: string, offer: EarlyOffer, amount: string): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, no = (reason: string) => ({ ok: false as const, reason }), o = apInvoice(db, invoiceId);
+      if (!this.deps.sandbox) return no("an early-payment offer is taken in a sandbox company only (test money)");
+      if (!o) return no("no such invoice");
+      const p = earlyPlan(o, offer, this.now().toISOString().slice(0, 10));
+      if (!p.ok) return p;
+      const { plan } = p;
+      if (plan.amount !== amount) return no(`the agreed amount is EUR ${plan.amount}, not the EUR ${amount} that was shown: look again`);
+      const facts: NegotiatedFacts = { original_id: o.id, original_invoice_no: o.invoice_no, original_amount: o.total, agreement_sha256: plan.agreement_sha256, turns: 1, agreement: plan.agreement, offers: [plan.offer_sha256] };
+      const was = db.prepare("SELECT i.id FROM ap_invoices i JOIN audit_log a ON a.subject = i.id AND a.event = 'ap.negotiated' WHERE i.vendor = ? AND i.invoice_no = ? AND json_extract(a.payload_json, '$.agreement_sha256') = ?").get(o.vendor, plan.agreed_no, plan.agreement_sha256) as { id: string } | undefined;
+      if (was) return { ok: true as const, invoice: this.view(apInvoice(db, was.id)!) };
+      const before = this.notReplaceable(o, facts);
+      if (before) return no(before);
+      const filed = (await this.ingest({ bytes: await sandboxPdf(plan.doc, this.deps.company.name), filename: fileNameOf(plan.doc), mime: "application/pdf" })).invoice;
+      const now = filed ? apInvoice(db, filed.id) : null;
+      // What was filed is what was agreed, to the same account, or it is taken back.
+      if (!filed || !now || filed.status !== "ready" || now.total !== plan.amount || now.reading.iban !== o.reading.iban) {
+        if (filed) this.withdraw(filed.id, "it was not filed as ready to pay, as agreed");
+        return no("the agreed invoice did not pass the checks as ready to pay; the invoice stands as it was");
+      }
+      const done = this.recordNegotiated(filed.id, facts);
+      if (done.ok) return { ok: true as const, invoice: done.invoice };
+      this.withdraw(filed.id, `it could not replace the original: ${done.reason}`);
+      return no(done.reason);
     });
   }
 
