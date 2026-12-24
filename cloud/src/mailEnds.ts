@@ -3,8 +3,11 @@
 // is no part of them. So once a person of the company said "not an invoice" (inbound_mail.settled_as, ./mailLeft.ts),
 // the stored message is deleted MAIL_KEEP_DAYS later. That it came, when, its size and its fingerprint stay.
 //
-//   never deleted   a mail with a filed invoice; one whose file was brought in by hand; one still on its way; one from
-//                   before the count of its files was kept (filed is null); anything of a company under a legal hold
+//   deleted         one that brought no invoice, and one Purser refused (it filed nothing, or gave up; a document that an
+//                   earlier try did file is kept on its own, with its sender and subject, not in this message)
+//   never deleted   a mail with a filed invoice; one whose file was brought in by hand; one still on its way; one filed
+//                   before the count of its files was kept (filed is null); one a reset of the test company set aside;
+//                   anything of a company under a legal hold
 //   never silent    a mail nobody looked at is not deleted: after the same days its owners are asked, once per mail, all
 //                   mails of a day in one notice, with a number and nothing of what is in them
 //   never "done"    a delete is written down only after the store no longer has the message; else it is tried again
@@ -34,19 +37,27 @@ export async function mailEndsOf(sql: Sql, tenantId: string): Promise<Record<str
   return Object.fromEntries((await sql.all<{ mail_id: string; deleted_at: string }>("SELECT mail_id, deleted_at FROM mail_ends WHERE tenant_id = ? AND deleted_at IS NOT NULL ORDER BY mail_id", [tenantId])).map((r) => [r.mail_id, r.deleted_at]));
 }
 
-const NO_INVOICE = "m.status = 'done' AND m.filed = 0 AND m.settled_as = 'not_invoice' AND m.settled_at <= ?";
-const UNSEEN = `m.settled_at IS NULL AND m.received_at <= ? AND ((m.status = 'done' AND (m.filed = 0 OR m.left_json IS NOT NULL)) OR (m.status = 'refused' AND COALESCE(m.note, '') <> '${RESET_NOTE}'))`;
+const REFUSED = `m.status = 'refused' AND COALESCE(m.note, '') <> '${RESET_NOTE}'`;
+const NO_INVOICE = `m.settled_as = 'not_invoice' AND m.settled_at <= ? AND ((m.status = 'done' AND m.filed = 0) OR (${REFUSED} AND COALESCE(m.filed, 0) = 0))`;
+const UNSEEN = `m.settled_at IS NULL AND m.received_at <= ? AND ((m.status = 'done' AND (m.filed = 0 OR m.left_json IS NOT NULL)) OR (${REFUSED}))`;
 const DUE = `SELECT m.id, m.blob_key FROM inbound_mail m LEFT JOIN mail_ends e ON e.tenant_id = m.tenant_id AND e.mail_id = m.id WHERE m.tenant_id = ? AND ${NO_INVOICE} AND e.deleted_at IS NULL ORDER BY m.settled_at, m.id LIMIT ${PER_COMPANY}`;
 const ASK = `SELECT m.id FROM inbound_mail m LEFT JOIN mail_ends e ON e.tenant_id = m.tenant_id AND e.mail_id = m.id WHERE m.tenant_id = ? AND ${UNSEEN} AND e.reminded_at IS NULL ORDER BY m.received_at, m.id LIMIT ${PER_COMPANY}`;
+
+/**
+ * Whether a person can say "not an invoice" here at all: the columns their answer is kept in come with "E-mails that
+ * became no invoice" (migration 0054). Without them nothing was ever said, so nothing goes, and no page says that it does.
+ */
+export async function mailCanEnd(sql: Sql): Promise<boolean> {
+  try { await sql.first("SELECT settled_as, filed, left_json FROM inbound_mail WHERE tenant_id = ? LIMIT 1", [""]); return true; } catch (e) {
+    if (/no such column/i.test(e instanceof Error ? e.message : String(e))) return false;
+    throw e;
+  }
+}
 
 /** The daily job over every open company. One company's failure never stops another's. */
 export async function runMailEnds(env: Env, now: Date): Promise<{ deleted: number; failed: number; reminded: number }> {
   const out = { deleted: 0, failed: 0, reminded: 0 };
-  // The answer's columns come with "E-mails that became no invoice" (migration 0054): without them nothing was ever said.
-  try { await env.sql.first("SELECT settled_as, filed, left_json FROM inbound_mail WHERE tenant_id = ? LIMIT 1", [""]); } catch (e) {
-    if (/no such column/i.test(e instanceof Error ? e.message : String(e))) return out;
-    throw e;
-  }
+  if (!(await mailCanEnd(env.sql))) return out;
   await mailEndsTable(env.sql);
   const before = new Date(now.getTime() - MAIL_KEEP_DAYS * 86_400_000).toISOString();
   for (const { id } of await env.sql.all<{ id: string }>("SELECT id FROM tenants WHERE closed_at IS NULL ORDER BY id")) {

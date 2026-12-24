@@ -81,6 +81,24 @@ describe("deleted", () => {
   });
 });
 
+describe("a mail Purser refused", () => {
+  it("goes 30 days after a person said it was no invoice, whether its files were counted or not", async () => {
+    const keys = [await put(A, "m_r1", { status: "refused", filed: null }), await put(A, "m_r2", { status: "refused", filed: 0, note: "the monthly number of invoices is used" })];
+    expect((await run(day(MAIL_KEEP_DAYS - 1))).deleted).toBe(0);
+    expect(await run(day(MAIL_KEEP_DAYS))).toMatchObject({ deleted: 2, failed: 0 });
+    for (const k of keys) expect(await there(k), k).toBe(false);
+  });
+
+  it("stays when something was filed from it, when it was brought in by hand, or when a reset of the test company set it aside", async () => {
+    const keys = [
+      await put(A, "m_r1", { status: "refused", filed: 1 }), await put(A, "m_r2", { status: "refused", filed: null, as: "uploaded" }),
+      await put(A, "m_r3", { status: "refused", filed: null, note: "set aside by the sandbox reset; not filed" }), await put(A, "m_r4", { status: "refused", filed: null, at: null, as: null }),
+    ];
+    expect((await run(day(400))).deleted).toBe(0);
+    for (const k of keys) expect(await there(k), k).toBe(true);
+  });
+});
+
 describe("a mail nobody looked at", () => {
   it("is asked about once after 30 days, together, never the text of it; not one that was filed or set aside", async () => {
     await put(A, "m_1", { at: null, as: null }); await put(A, "m_2", { at: null, as: null, status: "refused", filed: null });
@@ -106,10 +124,21 @@ describe("before the console can say what a mail was", () => {
     } finally { d.close(); }
   });
 
+  it("Records says it only where a person can give that answer: without the columns the row is left out", async () => {
+    const has = async (x: TestCloud, t: TestTenant) => JSON.stringify(((await x.req("GET", "/v1/records/data", { key: t.session })).json as { retention: unknown }).retention).includes("someone said so");
+    expect(await has(c, A)).toBe(true);
+    const d = testCloud();
+    try {
+      const t = await d.tenant("mail-d"), cols = await d.env.sql.all<{ name: string }>("SELECT name FROM pragma_table_info('inbound_mail') WHERE name = 'settled_as'", []);
+      expect(await has(d, t)).toBe(cols.length > 0);
+    } finally { d.close(); }
+  });
+
   it("Records says it under How long, in English and Dutch, with the copies that keep it longer", () => {
     const en = JSON.stringify(retention()), nl = JSON.stringify(retention(true));
     expect(en).toContain(`${MAIL_KEEP_DAYS} days after someone said so`);
     expect(en).toMatch(/An e-mail nobody looked at is never deleted/);
+    expect(en).toMatch(/also when Purser refused it/);
     expect(nl).toContain(`${MAIL_KEEP_DAYS} dagen nadat iemand dat zei`);
   });
 });

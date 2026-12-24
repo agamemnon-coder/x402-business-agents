@@ -16,7 +16,7 @@ import REGISTER from "../../docs/compliance/third-parties.json" with { type: "js
 import { IDEMPOTENCY_HOURS } from "./idempotency.js";
 import { CLOSE_DAYS } from "./pilotEnd.js";
 import { PILOT_FIVE_DAYS } from "./try/pilotFiveCompany.js";
-import { MAIL_KEEP_DAYS } from "./mailEnds.js";
+import { MAIL_KEEP_DAYS, mailCanEnd } from "./mailEnds.js";
 import { ARCHIVE_YEARS, legalHold, OFFBOARD_GRACE_DAYS, STATUTORY_TABLES } from "./privacy.js";
 import { RECOVERY_APPROVED_KEEP_DAYS, RECOVERY_REQUEST_TTL_MS } from "./recovery.js";
 import { SECURITY_LOG_KEEP_DAYS } from "./securityLog.js";
@@ -60,10 +60,15 @@ const KEPT_ROWS: { en: Kept[]; nl: Kept[] } = {
   ],
 };
 
+/** The row about mail that was no invoice, by its rule: true only where a person can say that a mail was none. */
+export const NO_INVOICE_RULE = "MAIL_KEEP_DAYS, runMailEnds (cloud/src/mailEnds.ts)";
+/** How long each kind stays here: retention(), without what this deployment cannot do yet. */
+export const retentionHere = async (sql: Sql, nl = false): Promise<Kept[]> => (await mailCanEnd(sql)) ? retention(nl) : retention(nl).filter((k) => k.rule !== NO_INVOICE_RULE);
+
 /** How long each kind stays, from the constants the code that deletes it uses; English or Dutch. */
 export const retention = (nl = false): Kept[] => nl ? [
   { kind: "Boekhouding: facturen, documenten, betalingen, het grootboek, het auditlog", how_long: "Zolang het bedrijf Purser gebruikt", then: `Na vertrek ${days(OFFBOARD_GRACE_DAYS, true)} later verwijderd; of ${years(ARCHIVE_YEARS, true)} bewaard als het bedrijf om een archief vraagt`, rule: "OFFBOARD_GRACE_DAYS, ARCHIVE_YEARS (cloud/src/privacy.ts)" },
-  { kind: "E-mail naar je factuuradres die geen factuur was", how_long: `${days(MAIL_KEEP_DAYS, true)} nadat iemand dat zei`, then: "Het bericht wordt verwijderd; dat het kwam, wanneer, en hoe groot het was blijft staan. Een e-mail waar niemand naar keek wordt nooit verwijderd: na dezelfde tijd krijgen de eigenaren een vraag. Zat er een factuur in, dan blijft hij bij de boekhouding; dat geldt ook voor e-mail van voordat Purser dit telde. De back-ups bewaren een verwijderd bericht nog tot " + `${days(BACKUP_DAYS, true)}; de kopie buiten Cloudflare, als die aan staat, langer`, rule: "MAIL_KEEP_DAYS, runMailEnds (cloud/src/mailEnds.ts)" },
+  { kind: "E-mail naar je factuuradres die geen factuur was", how_long: `${days(MAIL_KEEP_DAYS, true)} nadat iemand dat zei`, then: "Het bericht wordt verwijderd, ook als Purser het weigerde; dat het kwam, wanneer, en hoe groot het was blijft staan. Een e-mail waar niemand naar keek wordt nooit verwijderd: na dezelfde tijd krijgen de eigenaren een vraag. Zat er een factuur in, dan blijft hij bij de boekhouding; dat geldt ook voor e-mail van voordat Purser dit telde. De back-ups bewaren een verwijderd bericht nog tot " + `${days(BACKUP_DAYS, true)}; de kopie buiten Cloudflare, als die aan staat, langer`, rule: NO_INVOICE_RULE },
   { kind: "Een pilot die eindigde en niet werd verlengd", how_long: `${days(CLOSE_DAYS, true)} na het einde`, then: `Gesloten; de gegevens ${days(OFFBOARD_GRACE_DAYS, true)} later verwijderd (geen archief)`, rule: "CLOSE_DAYS (cloud/src/pilotEnd.ts)" },
   { kind: "Mensen: namen, e-mailadressen, gekoppelde accounts, passkeys", how_long: "Zolang de persoon toegang heeft", then: "Verwijderd of vervangen door een pseudoniem als de persoon gewist wordt of het bedrijf vertrekt", rule: "eraseUser (cloud/src/privacy.ts)" },
   { kind: "Sessies", how_long: "Tot ze eindigen", then: `De rijen ${days(SESSION_ROW_KEEP_MS / 86_400_000, true)} later verwijderd`, rule: "SESSION_ROW_KEEP_MS (cloud/src/sessions.ts)" },
@@ -74,7 +79,7 @@ export const retention = (nl = false): Kept[] => nl ? [
   ...KEPT_ROWS.nl,
 ] : [
   { kind: "Bookkeeping: invoices, documents, payments, the ledger, the audit log", how_long: "While the company uses Purser", then: `After it leaves, deleted ${days(OFFBOARD_GRACE_DAYS)} later; or kept ${years(ARCHIVE_YEARS)} when the company asks for an archive`, rule: "OFFBOARD_GRACE_DAYS, ARCHIVE_YEARS (cloud/src/privacy.ts)" },
-  { kind: "E-mail to your invoice address that was no invoice", how_long: `${days(MAIL_KEEP_DAYS)} after someone said so`, then: "The message is deleted; that it came, when, and its size stay. An e-mail nobody looked at is never deleted: the owners are asked after the same time. One with an invoice in it stays with the bookkeeping, and so does one from before Purser counted this. The backups keep a deleted message up to " + `${days(BACKUP_DAYS)}; the copy outside Cloudflare, once it is on, keeps it longer`, rule: "MAIL_KEEP_DAYS, runMailEnds (cloud/src/mailEnds.ts)" },
+  { kind: "E-mail to your invoice address that was no invoice", how_long: `${days(MAIL_KEEP_DAYS)} after someone said so`, then: "The message is deleted, also when Purser refused it; that it came, when, and its size stay. An e-mail nobody looked at is never deleted: the owners are asked after the same time. One with an invoice in it stays with the bookkeeping, and so does one from before Purser counted this. The backups keep a deleted message up to " + `${days(BACKUP_DAYS)}; the copy outside Cloudflare, once it is on, keeps it longer`, rule: NO_INVOICE_RULE },
   { kind: "A pilot that ended and was not extended", how_long: `${days(CLOSE_DAYS)} after its end`, then: `Closed; its data deleted ${days(OFFBOARD_GRACE_DAYS)} later (no archive)`, rule: "CLOSE_DAYS (cloud/src/pilotEnd.ts)" },
   { kind: "People: names, e-mail addresses, linked accounts, passkeys", how_long: "While the person has access", then: "Removed or replaced by a pseudonym when the person is erased or the company leaves", rule: "eraseUser (cloud/src/privacy.ts)" },
   { kind: "Sessions", how_long: "Until they end", then: `Their rows deleted ${days(SESSION_ROW_KEEP_MS / 86_400_000)} after`, rule: "SESSION_ROW_KEEP_MS (cloud/src/sessions.ts)" },
@@ -120,7 +125,7 @@ export const sealedData = (nl = false): Sealed[] => nl ? [
 /** The page's facts; the legal hold only for a signed-in owner (it may name an order), never a key. */
 export async function yourData(sql: Sql, tenantId: string, owner: boolean, nl = false, deployment: Deployment = {}, now = new Date()): Promise<Record<string, unknown>> {
   const hold = owner ? await legalHold(sql, tenantId) : null;
-  return { processors: await whoGets(sql, tenantId, deployment), coming: comingWords(now, nl), register_as_of: REGISTER_AS_OF, retention: retention(nl), erasure_keeps: erasureKeeps(nl), sealed: sealedData(nl), sealed_said: SEALED_SAID[nl ? "nl" : "en"], legal_hold: owner ? (hold ? { since: hold.set_at, reason: hold.reason } : null) : undefined };
+  return { processors: await whoGets(sql, tenantId, deployment), coming: comingWords(now, nl), register_as_of: REGISTER_AS_OF, retention: await retentionHere(sql, nl), erasure_keeps: erasureKeeps(nl), sealed: sealedData(nl), sealed_said: SEALED_SAID[nl ? "nl" : "en"], legal_hold: owner ? (hold ? { since: hold.set_at, reason: hold.reason } : null) : undefined };
 }
 
 /** The changes still to come, and an emergency that began a short while ago (`began`), in the reader's language (also on the Agents page: a new model). */
