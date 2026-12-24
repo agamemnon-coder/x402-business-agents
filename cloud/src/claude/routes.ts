@@ -17,7 +17,7 @@ import type { TenantDb } from "../tenant.js";
 import { connectPage } from "./connectPage.js";
 import { isSandbox, LIVE_REFUSED, pilotPrecheck, PilotRefused } from "../pilot.js";
 import { mcpAnswer, SUBMIT_PURPOSE, type AskOutcome } from "./mcp.js";
-import { createAsk, HeadlessRefused, proposerOf } from "../headless/asks.js";
+import { askIdOk, askView, createAsk, HeadlessRefused, oneAsk, proposerOf } from "../headless/asks.js";
 import { isGateRefusal } from "../pilotAgreement.js";
 import { AI_OPENAPI_PATH, AI_SUBMIT_PATH, aiSubmitOpenApi, SUBMIT_ONLY_REFUSED, submitFor, submitTokenMay } from "./submit.js";
 import { requireSandbox } from "../sandboxRoutes.js";
@@ -48,7 +48,7 @@ export interface ClaudeRoute<C extends ClaudeCtx> { method: "GET" | "POST" | "DE
 
 /** The MCP servers' paths: /mcp (the books) and /mcp/airwallex (the Airwallex sandbox, read only, ./awxCodemodeMcp.ts). */
 export const isMcpPath = (p: string): boolean => p === "/mcp" || p === AWX_MCP_PATH || p === HEADLESS_MCP_PATH;
-/** Headless Purser's MCP server (../headless/, docs/headless.md): five tools that only ask, for a token made to propose. */
+/** Headless Purser's MCP server (../headless/, docs/headless.md): five tools that only ask and one that reads an ask, for a token made to propose. */
 export const HEADLESS_MCP_PATH = "/mcp/headless";
 export const AWX_MCP_PATH = "/mcp/airwallex";
 
@@ -144,7 +144,7 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 
-    { method: "POST", path: HEADLESS_MCP_PATH, summary: "Headless Purser as an MCP server (docs/headless.md): propose_payment, add_supplier, propose_limit_change, propose_rule and pause_agent_request, each of which only makes an ask (exact terms, their SHA-256, the CFO app's signing link) and executes nothing; the CFO files it and approves with the passkey. A Claude connector token made to propose (a reading token lists no tool and is refused each one); never the demo company's or a submit-only token. 30 asks a minute per token.", need: "read", run: async (c) => {
+    { method: "POST", path: HEADLESS_MCP_PATH, summary: "Headless Purser as an MCP server (docs/headless.md): propose_payment, add_supplier, propose_limit_change, propose_rule and pause_agent_request, each of which only makes an ask (exact terms, their SHA-256, the CFO app's signing link) and executes nothing, and ask_status, which reads where one of the company's own asks stands; the CFO files it and approves with the passkey. A Claude connector token made to propose (a reading token lists no tool and is refused each one); never the demo company's or a submit-only token. 30 asks a minute per token.", need: "read", run: async (c) => {
       const caller = c.caller!;
       if (caller.purpose === SUBMIT_PURPOSE) return err(403, SUBMIT_ONLY_REFUSED);
       const demo = isDemoTenant(caller.tenantId);
@@ -161,7 +161,15 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
           throw e;
         }
       };
-      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: c.now, company, engine: null, demo, toolset: "headless", ask }, text, c.req.headers);
+      const askStatus = async (id: string) => {
+        if (!askIdOk(id)) return null;
+        // Read under the token's own company (../headless/asks.ts oneAsk): another company's ask is not found.
+        try {
+          const v = askView(await oneAsk(c.db!, id), c.env.origin, c.now);
+          return { id: v.id, kind: v.kind, status: v.status, terms_sha256: v.terms_sha256, signing_link: v.signing_link, expires_at: v.expires_at, engine_proposal_id: v.engine_proposal_id, executed: false };
+        } catch (e) { if (e instanceof HeadlessRefused && e.status === 404) return null; throw e; }
+      };
+      const out = await mcpAnswer({ origin: c.env.origin, caller, db: c.db!.reader(), now: c.now, company, engine: null, demo, toolset: "headless", ask, askStatus }, text, c.req.headers);
       return out.status === 202 ? new Response(null, { status: 202 }) : json(out.status, out.body);
     } },
 
