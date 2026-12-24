@@ -18,6 +18,9 @@ import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
 import type { DB } from "../src/db/open.js";
 import { recordBlocked } from "../src/policy/blocked.js";
+import { AirwallexAmbiguous } from "../src/airwallex/client.js";
+import { syncPayments } from "../src/ap/pay.js";
+import { reconcileOpenPayouts } from "../src/payouts/reconcileOpen.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -391,6 +394,30 @@ describe("a file this ledger holds", () => {
       expect(w.db().prepare("SELECT status, method, transfer_id FROM transfers WHERE request_id = ?").get(ridOf(w, usual))).toEqual({ status: "FILED", method: "BANK_FILE", transfer_id: null });
       open?.close(); open = null;
     }
+  }, 60_000);
+});
+
+describe("a payment closed as never sent, that Airwallex lists after all", () => {
+  it.each(["lists it", "does not answer"])("before the owner signs a file for the same bill, Airwallex %s: no file is made", async (then) => {
+    const w = await world(), id = await airwallexBill(w), first = await planned(w, id, false), rid = ridOf(w, first);
+    // Made at Airwallex, its answer lost, and its list lags behind.
+    const bank = w.awx as unknown as Record<string, (a: unknown) => Promise<unknown>>;
+    const create = bank.createPayoutTransfer!.bind(w.awx), look = bank.findTransferByRequestIdStrict!.bind(w.awx);
+    bank.createPayoutTransfer = async (a) => { await create(a); throw new AirwallexAmbiguous("/transfers/create", new Error("socket hang up")); };
+    bank.findTransferByRequestIdStrict = async () => undefined;
+    await sign(w, first);
+    expect(w.awx.transfers).toHaveLength(1);
+    const nothing = { findTransferByRequestIdStrict: async () => undefined, getTransfer: async () => { throw new Error("not asked"); } };
+    for (const hours of [2, 4]) await reconcileOpenPayouts(w.db(), nothing as never, new Date(Date.now() + hours * 3_600_000), () => true);
+    expect(w.db().prepare("SELECT status, failure_type FROM transfers WHERE request_id = ?").get(rid)).toEqual({ status: "CANCELLED", failure_type: "closed_unsent" });
+    await syncPayments(w.db(), { now: () => new Date(Date.now() + 4 * 3_600_000) });
+    const p = await planned(w, id);
+    if (then === "lists it") bank.findTransferByRequestIdStrict = look;
+    else bank.findTransferByRequestIdStrict = async (rq) => { if (rq === rid) throw new Error("503"); return undefined; };
+    const r = await sign(w, p);
+    expect(JSON.stringify(r.json)).toMatch(then === "lists it" ? /Airwallex holds an earlier payment of this bill after all/ : /Airwallex could not be asked/);
+    expect([files(w), w.awx.transfers.length, (await register(w)).length]).toEqual([0, 1, 0]);
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.found_after_close'").get()).toEqual({ n: then === "lists it" ? 1 : 0 });
   }, 60_000);
 });
 

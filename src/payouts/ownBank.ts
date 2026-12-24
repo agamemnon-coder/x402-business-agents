@@ -128,7 +128,7 @@ export async function planFromOwnBank(db: DB, rail: AirwallexRail, inv: OwnBankI
   // A payout of this bill the bank may still hold: one this ledger closed, asked where the payee is held; then what a
   // restored ledger no longer knows of, a file made before or a payment Airwallex holds (./outside.ts).
   const outside = outsideOf(rail);
-  const ask = () => closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  const ask = () => closedPayoutRefusal(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor }, now);
   const closed = await (outside?.payeeAtAirwallex(beneficiaryId) ? outside.atAirwallex(ask) : ask());
   if (closed) return no(closed);
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });

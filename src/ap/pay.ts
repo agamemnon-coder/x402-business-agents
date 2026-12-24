@@ -7,10 +7,12 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
+import { bookingProblem, type PaidPayout } from "../payouts/atBank.js";
+import { rowConflict } from "../payouts/rowConflict.js";
 import { followPayouts, liveRequestId, type FollowOptions } from "../payouts/follow.js";
 import type { AirwallexRail, PayoutRail } from "../airwallex/port.js";
 import type { BillsRail } from "../airwallex/bills.js";
-import { proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
+import { conflictForBill, proposeInvoicePayment, type InvoiceOutcome, type NegotiatedPayment } from "../agents/euroBill.js";
 import type { DB } from "../db/open.js";
 import { afterCloneRejected, recheck, type InboxDeps, withDebit } from "./inbox.js";
 import { holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
@@ -18,9 +20,8 @@ import { collectsOf, debitHeld, debitRelease } from "../policy/debitHold.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim } from "../policy/directDebit.js";
 import { accrualEntries, accrualPushed, paymentEntries, pushOnce, returnedPayout, returnEntries, reversalEntries, SINK_TOOK, type BookkeepingSink } from "./books.js";
 import { audit } from "../audit/log.js";
-import type { Terms } from "../lib/terms.js";
 import { ensureCoded } from "./coderAgent.js";
-import { approveWithinLimit, closeAsStale, expireDue, signedTerms } from "../policy/approvals.js";
+import { approveWithinLimit, closeAsStale, expireDue } from "../policy/approvals.js";
 import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
@@ -125,6 +126,9 @@ async function preparePayment(db: DB, id: string, now: Date, from?: "own_bank"):
   if (inv.status !== "ready") {
     const why = inv.findings.filter((f) => f.level !== "warn").map((f) => f.detail).join("; ");
     throw new Error(`${id} is ${inv.status.replace(/_/g, " ")}, not ready to pay${why ? `: ${why}` : ""}`);
+  }
+  if (conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) {
+    throw new Error(`${id}: the bank held a transfer for this bill that is not on record, so it is not paid again; a person checks it at the bank`);
   }
   const held = openCloneHolds(db, id)[0];
   if (held) throw new Error(`${id} is held as a possible copy of another supplier's invoice ${held.other_invoice_id} (${held.hold_id}): a person rejects one or releases the pair first`);
@@ -421,23 +425,6 @@ function clearStaleNote(db: DB, id: string): void {
   db.prepare("UPDATE ap_invoices SET review_note = NULL, review_by = NULL WHERE id = ?").run(id);
 }
 
-interface PaidPayout { amount: string; currency: string; approval_sha256: string }
-
-/**
- * Why a paid payout may not be booked, or null: the proposal's stored terms no longer hash to what the CFO approved
- * (changed after signing), or the payout's own row is not the payment those terms describe (another approval hash,
- * amount or currency). The executor checks the same hash before it pays; the books check it again before they book.
- */
-function bookingProblem(db: DB, proposalId: string, paid: PaidPayout): string | null {
-  const signed = signedTerms<Terms & { amount?: string; currency?: string }>(db, proposalId);
-  if (!signed.ok) return signed.reason;
-  if (paid.approval_sha256 !== signed.sha256) return `the payout carries another approval hash than ${proposalId}'s`;
-  if (paid.amount !== signed.terms.amount || paid.currency !== signed.terms.currency) {
-    return `the payout on record (${paid.currency} ${paid.amount}) is not the ${String(signed.terms.currency)} ${String(signed.terms.amount)} the CFO signed in ${proposalId}`;
-  }
-  return null;
-}
-
 /**
  * Follows each invoice waiting for the CFO: paid when its transfer is PAID; rejected; or ready again when its terms ran out.
  * `bills`: Airwallex Spend Bills (src/ap/billSync.ts). Left out, it follows AIRWALLEX_BILLS (off by default: nothing is
@@ -458,7 +445,10 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
     if (p.request_id) p.request_id = liveRequestId(db, p.request_id);
     // A proposal that failed with its payout still open at Airwallex (a lost answer, not resolved yet) or already paid
     // is not over: the invoice is never offered for payment again while that payout may be live (red team, 8 November).
-    const payout = p.request_id ? db.prepare("SELECT status FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string } | undefined : undefined;
+    const payout = p.request_id ? db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(p.request_id) as { status: string; transfer_id: string | null } | undefined : undefined;
+    // One the bank had (a transfer id) that ended FAILED or CANCELLED goes to a person below, never back to ready by itself.
+    // Nor does a closed row under which the bank held a transfer all the same (transfer.row_conflict).
+    if (payout && (payout.transfer_id || rowConflict(db, p.request_id!)) && (payout.status === "FAILED" || payout.status === "CANCELLED")) p.status = "EXECUTED";
     if (p.status !== "EXECUTED" && payout && payout.status !== "CANCELLED" && payout.status !== "PAID") continue;
     if (p.status !== "EXECUTED" && payout?.status === "PAID") p.status = "EXECUTED";
     if (p.status === "REJECTED") {
@@ -534,6 +524,12 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       await pushOnce(db, opts.sink, "payment", paymentEntries(db, next), next, now);
       changed.push(next);
     }
+  }
+  // Ready again after its payout was closed as never sent, and then the bank turned out to have it: to a person, not payable.
+  for (const inv of apInvoices(db, { status: "ready" })) {
+    if (!conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) continue;
+    changed.push(setStatus(db, inv.id, "needs_review", "awx-executor", { reason: "the bank held a transfer for this bill that is not on record: it is not paid again, a person checks it at the bank" }, now));
+    clearStaleNote(db, inv.id);
   }
   // A paid invoice whose payout came back after PAID (Airwallex: PAID is not always final): it goes to a person, the
   // books take the payment back, and the payable is open again. Nothing is sent again under the old approval: paying

@@ -217,9 +217,10 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
     try {
       return await fn();
     } catch (e) {
-      // Held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the batch
-      // path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted.
-      if (refusedOutright(e) || (e instanceof HeldBeforeCreate && fresh)) await this.guard.release(key);
+      // Refused, or held back before the bank: the amount is freed only when THIS call newly counted it (review C2), as the
+      // batch path does. A retry of a key spoken for before (an earlier attempt that may have landed) keeps it counted, and
+      // the record that it went to Airwallex, whatever the bank answers to the retry.
+      if (fresh && (refusedOutright(e) || e instanceof HeldBeforeCreate)) await this.guard.release(key);
       throw e;
     }
   }
@@ -422,7 +423,7 @@ export class RoutedRail implements AirwallexRail, PayoutRail, SandboxSim {
         try {
           return await b.addItems(id, items);
         } catch (e) {
-          if (refusedOutright(e)) for (const i of items) await guard.release(i.requestId);
+          if (refusedOutright(e)) for (const k of fresh) await guard.release(k);
           throw e;
         }
       },

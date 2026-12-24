@@ -366,7 +366,7 @@ describe("try again: a payment whose execution failed is run once more by the ex
 
     // Paid: a second retry moves no money, and says why.
     const again = await w.host.retry(proposal.id);
-    expect(again).toEqual({ status: "nothing_to_retry", message: "P-0001 is EXECUTED: there is nothing to try again; nothing was paid", settled: null });
+    expect(again).toEqual({ status: "nothing_to_retry", message: "P-0001 is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand", settled: null });
     expect(w.bank.transfers).toHaveLength(1);
   });
 

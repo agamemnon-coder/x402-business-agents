@@ -44,6 +44,7 @@ import { invoiceRefusal } from "../policy/letGo.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { signerStopped } from "../policy/signedApproval.js";
+import { leftOpen, refuseOtherTransfer } from "../payouts/atBank.js";
 import { withRationale } from "../payouts/rationale.js";
 
 export interface InvoicePaymentResult {
@@ -140,7 +141,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     // the bill's next attempts' ids are looked up at Airwallex; one there means this ledger is behind (a backup that
     // forgot an attempt Airwallex never recorded) and nothing is converted, written or sent. A refusal here starts no
     // step, so a retry is judged afresh on the EUR floor, commitments and holds (review of p1-a).
-    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha);
+    await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha, terms);
     if (terms.conversion) {
       const c = terms.conversion;
       // Step 1: the conversion. On a retry after a crash, Airwallex may already have converted under this request_id:
@@ -195,7 +196,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       finishExecution(db, proposalId, "EXECUTED", { conversion_id: conversionId, transfer_id: transfer.id, status: transfer.status, waiting_for: "Airwallex approval" });
       return { conversionId, transfer };
     }
-    const final = sim ? await step(db, proposalId, 3, "settle", transfer.id, () => settleInSandbox(db, rail, sim, transfer), now) : transfer;
+    const final = sim ? await step(db, proposalId, 3, "settle", transfer.id, () => settleInSandbox(db, rail, sim, transfer, proposalId), now) : transfer;
     recordFee(db, final, terms, sha);
     // Purser's fee, once the payment is PAID (never failing it); a live payment's is taken when the follow-up reads it PAID.
     if (final.status === "PAID") takePlatformFee(db, terms as unknown as SupplierPaymentTerms, sha, proposalId, final);
@@ -210,6 +211,10 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     // while one whose answer was lost keeps its hold until a person or a re-run resolves it.
     releasePayout(db, terms.transfer_request_id);
     if (terms.conversion && !(err instanceof AirwallexAmbiguous) && !db.prepare("SELECT 1 FROM fx_conversions WHERE request_id = ?").get(terms.conversion.request_id)) releasePayout(db, terms.conversion.request_id);
+    // An error after the create (a status read, the simulation, the fee, the snapshot) is not a failed payment.
+    const open = leftOpen(db, proposalId, terms.transfer_request_id, conversionId, sim !== null, err);
+    if (open === "resume") throw err;
+    if (open) return { conversionId, transfer: open };
     finishExecution(db, proposalId, err instanceof AirwallexError && err.code === "expired_quote" ? "NEEDS_REAPPROVAL" : "FAILED", { error: (err as Error).message, ...awxFacts(err) });
     throw err;
   }
@@ -322,6 +327,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     // them once a key behind them stopped (revoked, replaced, its person erased): the row stays SUBMITTING, looked up.
     const keyStopped = signerStopped(db, t.proposal_id);
     if (keyStopped) throw new Error(`the approval key that signed ${t.proposal_id} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
+    await refuseIfLedgerBehind(db, rail, t.transfer_request_id, sha, t, { again: true });
     const why = await floorReason(db, rail, t);
     if (why) throw new Error(why);
   }
@@ -648,7 +654,7 @@ export function feeWithinCeiling(fee: { currency: string; cents: number }, feeMa
 }
 
 /** The fee is only known once Airwallex charges it: record it, and flag it if it broke the approved ceiling. */
-function recordFee(db: DB, tr: Transfer, t: InvoicePaymentTerms, sha: string): void {
+export function recordFee(db: DB, tr: Transfer, t: InvoicePaymentTerms, sha: string): void {
   if (!tr.fee) return;
   const actual = `${tr.fee.currency} ${fromCents(tr.fee.cents)}`;
   db.prepare("UPDATE transfers SET fee_actual = ? WHERE transfer_id = ?").run(actual, tr.id);
@@ -657,13 +663,17 @@ function recordFee(db: DB, tr: Transfer, t: InvoicePaymentTerms, sha: string): v
 }
 
 /** Sandbox only: the transfer goes SENT, then PAID. Status is read back, never assumed. */
-async function settleInSandbox(db: DB, rail: AirwallexRail, sim: SandboxSim, tr: Transfer): Promise<Transfer> {
+async function settleInSandbox(db: DB, rail: AirwallexRail, sim: SandboxSim, tr: Transfer, proposalId: string): Promise<Transfer> {
   let cur = await rail.getTransfer(tr.id);
+  // Over at the bank already (a resume after an error): nothing is simulated, and the follow-up writes how it ended.
+  const over = () => cur.status === "PAID" || cur.status === "FAILED" || cur.status === "CANCELLED";
   // Airwallex's own approval workflow holds the transfer IN_APPROVAL until a person approves it in Airwallex's web app:
   // a second lock next to the CFO's Face ID. Purser never simulates past it; the payout is followed up once approved.
-  if (cur.status === "IN_APPROVAL") return cur;
+  // One a person rejected or recalled there stays so.
+  if (inAirwallexApproval(cur.status)) return cur;
+  refuseOtherTransfer(db, proposalId, cur);
   for (const to of ["SENT", "PAID"] as const) {
-    if (cur.status === "PAID") break;
+    if (over()) break;
     if (to === "SENT" && cur.status === "SENT") continue;
     await sim.transitionTransfer(tr.id, to);
     cur = await rail.getTransfer(tr.id);

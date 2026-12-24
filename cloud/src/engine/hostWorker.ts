@@ -429,6 +429,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
   const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
+    settleLeft: async () => { await kept(acts.settleLeft()); },
     // The PDFs a busy isolate did not get to (22 Dec 2026), then where the payments stand and the read model, as after an upload.
     readAgain: async () => { if (await host.readAgain({ keep: async () => { await ctx.storage.sync?.(); } })) await kept(host.sync()); },
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
@@ -441,7 +442,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
   await companyFiles.leave();
   const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), settleLeft: screened.settleLeft, unsettled: () => host.unsettled(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

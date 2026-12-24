@@ -39,12 +39,13 @@ async function sendApproval(a){
   return {answer:r}}
 // The words for it: { text, tone, settled } (settled: the proposal no longer waits, so the card is drawn again).
 function whereWords(x,t){
-  const s=x.state;
+  // A failed proposal whose payout may be, or is, at the bank (ProposalView.again): never that the bank did not pay it.
+  const s=x.state,ag=x.proposal&&x.proposal.again&&x.proposal.again.state;
   const head=x.why==='lost'?t('cs.eng.lost_head'):t('cs.eng.already_head');
   // "already" while it still waits: a first approval of two (four eyes); the engine's own words say what it waits for.
   if(x.why==='already'&&(s==='waiting'||s==='unknown'))return {text:head+(x.message?' '+x.message:''),tone:'info',settled:false};
-  const line=s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?t('cs.eng.where_executing')
-    :s==='paid'?t('cs.eng.where_paid'):s==='failed'?t('cs.eng.where_failed'):s==='expired'?t('cs.eng.where_expired'):s==='rejected'?t('cs.eng.where_rejected')
+  const line=s==='waiting'?t('cs.eng.where_waiting'):s==='approved'?t('cs.eng.where_approved'):s==='executing'?ag==='at_bank'?t('cs.eng.where_at_bank'):t('cs.eng.where_executing')
+    :s==='paid'?t('cs.eng.where_paid'):s==='failed'?ag==='at_bank'?t('cs.eng.where_at_bank'):ag==='mismatch'?t('cs.eng.where_check'):ag==='unknown'?t('cs.eng.where_looking'):t('cs.eng.where_failed'):s==='expired'?t('cs.eng.where_expired'):s==='rejected'?t('cs.eng.where_rejected')
     :s==='closed'&&x.proposal&&x.proposal.status==='NEEDS_REAPPROVAL'?t('cs.eng.where_again'):s==='closed'?t('cs.eng.where_closed',{status:x.proposal&&x.proposal.status||''}):t('cs.eng.where_unknown');
   return {text:head+' '+line,tone:s==='paid'?'ok':s==='failed'?'warn':'info',settled:s!=='waiting'&&s!=='unknown'}}
 `;

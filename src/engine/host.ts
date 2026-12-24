@@ -70,7 +70,8 @@ import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emerge
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
-import { adoptionRefused } from "../payouts/adoptable.js";
+import { adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
+import { rowConflict } from "../payouts/rowConflict.js";
 import { secureTimes } from "../time/secureClock.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
@@ -118,6 +119,8 @@ import type { PasskeyProof } from "../guard/undo.js";
 import { signedNote, type SignedNote } from "../policy/signedNote.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
+import { standsAt, whereItStands } from "../payouts/atBank.js";
+import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -348,7 +351,7 @@ export interface ProposalView {
   again?: PaymentAgain;
 }
 
-export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch"; by?: "person" | "code"; check?: string; why?: string }
+export interface PaymentAgain { state: "not_started" | "stopped" | "dead" | "expired" | "unknown" | "mismatch" | "at_bank"; by?: "person" | "code"; check?: string; why?: string }
 
 /** The kinds that pay: only these are tried again. */
 const PAYS = new Set(["invoice_payment", "supplier_payment", "payment_batch"]);
@@ -1398,10 +1401,13 @@ export class EngineHost {
       if (neverAnew(last)) return { state: "dead", ...this.approvedBy(proposalId), check: last.check, why: last.reason };
     }
     if (!PAYS.has(p.kind)) return null;
-    if (p.status === "FAILED" || p.status === "EXPIRED") {
-      const rid = payoutUnderWay(db, proposalId);
-      const row = rid ? db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(rid) as { status: string; transfer_id: string | null } : null;
-      return row?.status === "SUBMITTING" && row.transfer_id === null ? { state: adoptionRefused(db, rid!) ? "mismatch" : "unknown" } : null;
+    if (["FAILED", "EXPIRED", "EXECUTING"].includes(p.status)) {
+      const at = standsAt(db, proposalId), rid = at === "sending" ? payoutUnderWay(db, proposalId) : null;
+      if (at === "sending") return p.status === "EXECUTING" ? null : { state: rid && adoptionRefused(db, rid) ? "mismatch" : "unknown" };
+      if (at === "conflict") return { state: "mismatch" };
+      // The bank has it (24 Dec): how it ended is read there. Paid and booked, there is nothing more to say.
+      const booked = () => !!db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ? AND status = 'paid'").get(proposalId);
+      return at === "at_bank" || (at === "paid" && p.kind !== BATCH_KIND && !booked()) ? { state: "at_bank" } : null;
     }
     if (p.status !== "APPROVED" || this.heldForPay(proposalId) || signedBatchOf(db, proposalId)) return null;
     if (this.pastItsTime(proposalId, now)) return { state: "expired" };
@@ -2533,8 +2539,8 @@ export class EngineHost {
    * FAILED invoice payment; an APPROVED invoice payment or supplier payment the executor refused before it began
    * (blocked) or whose cancel window is over (due); a due batch. Never one still in its window, one held for its
    * confirmation, a line of a signed batch or an approval held for its Pay step (as a restart's resume holds them), and
-   * never a supplier payment that is FAILED or EXECUTING (10 Dec, review of X-PLAN-062: its open payout is the hourly
-   * reconciliation's and a person's, src/payouts/reconcileOpen.ts). Anything else (paid, never approved, refused, not
+   * of a supplier payment that is FAILED only one whose bank never answered, in its signed time (24 Dec); and a new
+   * supplier whose create FAILED, in its signed time. Anything else (paid, never approved, refused, not
    * there) answers nothing_to_retry and nothing runs; again_at: when the object's alarm asks again (a channel still being
    * told, a pilot past its last day). Then, as after an approval, it is followed, booked, archived and fed.
    * 22 Dec 2026: also an APPROVED payment whose run never began at all (the bank could not be read, so not even a refusal
@@ -2552,15 +2558,16 @@ export class EngineHost {
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
       // A pilot past its last day pays nothing more, whatever was signed before it (cloud/src/pilotWindow.ts).
       const over = await this.deps.over?.();
-      if (over) return { status: "nothing_to_retry", message: over, settled: null, ...(p.status === "APPROVED" ? { again_at: this.askAgain(proposalId, OVER_RECHECK_MS) } : {}) };
+      const stands = () => whereItStands(this.deps.db, proposalId);
+      if (over) return { status: "nothing_to_retry", message: PAYS.has(p.kind) && payoutUnderWay(this.deps.db, proposalId) ? `${over}. For ${proposalId}: ${stands()}` : over, settled: null, ...(p.status === "APPROVED" ? { again_at: this.askAgain(proposalId, OVER_RECHECK_MS) } : {}) };
       const open = PAYS.has(p.kind) ? payoutUnderWay(this.deps.db, proposalId) : null;
-      if (o.neverLeft && open && p.status !== "EXECUTED") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status} and its payout may be at the bank: it is looked up there, and only exactly that payout is booked; nothing was sent`, settled: null };
+      if (o.neverLeft && open && p.status !== "EXECUTED") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: ${stands()}; only exactly that payout is booked, and nothing was sent now`, settled: null };
       const late = p.status === "APPROVED" && PAYS.has(p.kind) && this.pastItsTime(proposalId, this.now());
       if (late || (p.status === "EXPIRED" && PAYS.has(p.kind) && !open)) {
         // Marked expired and its invoice set free now (settle), so the next step is there: a new proposal to sign.
         if (late) await this.settle(null);
-        const never = neverAnew(lastBlock(this.deps.db, proposalId));
-        return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: ${never ? "do not pay the invoice again before a person looked at why it was refused" : "it needs a new signature (pay the invoice again)"}; nothing was paid`, settled: null };
+        const never = open !== null || neverAnew(lastBlock(this.deps.db, proposalId));
+        return { status: "nothing_to_retry", message: `the time to pay ${proposalId} has passed: ${never ? "do not pay the invoice again before a person looked at why it was refused" : "it needs a new signature (pay the invoice again)"}; ${stands()}`, settled: null };
       }
       if (p.status === "FAILED" && p.kind === "invoice_payment" && !open && !this.deps.db.prepare("SELECT 1 FROM ap_invoices WHERE proposal_id = ?").get(proposalId)) {
         return { status: "nothing_to_retry", message: `${proposalId} failed before anything was sent, and its invoice is free again: pay the invoice again, with a new signature; nothing was paid`, settled: null };
@@ -2590,16 +2597,22 @@ export class EngineHost {
       }
       // 10 Dec (X-PLAN-062): a payment to a supplier added on its local route (supplier_payment) that the executor refused
       // before it began (held for its call-back, say) or whose window is over runs again too, once the cause is gone, with
-      // every check asked again. Only while it is APPROVED, so nothing of it has begun: one FAILED or EXECUTING may have a
-      // payout row written (SUBMITTING) and an answer lost; the executor's submit would look it up by its request id and
-      // adopt it, but whether to send anything on it again is the hourly reconciliation's and a person's
-      // (src/payouts/reconcileOpen.ts), never this route's.
+      // every check asked again.
       const supplierRerun = p.kind === "supplier_payment" && p.status === "APPROVED" && (blocked || due);
+      // 24 Dec: and one that FAILED with its bank's answer lost, while its signed time runs: the row is SUBMITTING and has no
+      // transfer id. The executor looks it up by its request id first, adopts what is there, and only when nothing is there
+      // sends it, under that same id. One the bank gave an id is the follow-up's; one refused as not this payout, a
+      // person's; past its time, src/payouts/neverSent.ts closes it. And a new supplier whose create FAILED: the executor
+      // looks the beneficiary up first, so there is never a second one.
+      const inTime = p.status === "FAILED" && !this.pastItsTime(proposalId, this.now());
+      const unanswered = inTime && p.kind === "supplier_payment" && open !== null && !signedBatchOf(this.deps.db, proposalId)
+        && !adoptionRefused(this.deps.db, open) && !rowConflict(this.deps.db, open) && adoptableRow(this.deps.db, open)?.proposal_id === proposalId;
+      const payeeRerun = inTime && p.kind === "payee_add" && !!this.deps.db.prepare("SELECT 1 FROM payee_adds WHERE proposal_id = ? AND status = 'PROPOSED'").get(proposalId);
       // 22 Dec: and a payment from the company's own bank, which waits out the cancel window like any payout and was then never
       // filed. APPROVED only, so nothing of it has begun; its file and payout row are written in one transaction.
       const fileRerun = p.kind === BANK_FILE_KIND && p.status === "APPROVED" && (blocked || due);
-      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || notBegun;
-      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
+      const retriable = p.kind === "invoice_payment" || fileRerun || (due && p.kind === "payment_batch") || supplierRerun || unanswered || payeeRerun || notBegun;
+      if ((p.status !== "FAILED" && !blocked && !due && !notBegun) || !retriable) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; ${stands()}${p.status === "NEEDS_REAPPROVAL" ? ". This request is closed: to pay, file it again and sign again" : ""}`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       // Still approved, and no check refused it (that is on record, for a person): what it needed first could not be read.
@@ -2652,13 +2665,13 @@ export class EngineHost {
   /**
    * Purser Cloud's reconciliation of its open payouts (items D and E in the Cloud; src/payouts/reconcileOpen.ts), inside
    * the action queue, so it never runs beside an approve, a retry, a Pay or a resume. `rail` holds only the two GETs:
-   * nothing is sent. When it adopted a payout or asked for a paid one to be read again, the payments are followed (the
+   * nothing is sent. When it adopted a payout, has one under way, or asked for a paid one to be read again, the payments are followed (the
    * return is recorded), booked, archived and fed; an adopted proposal is finished by the resume, which sends nothing.
    */
   reconcile(rail: AdoptRail, include: PayoutFilter): Promise<OpenReconciliation & { settled: Settled | null }> {
     return this.act(async () => {
       const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
-      const moved = out.asked.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
+      const moved = out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
       return { ...out, settled: moved ? await this.settle(null) : null };
     });
   }
@@ -2675,6 +2688,19 @@ export class EngineHost {
    */
   resumable(): { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] } {
     return this.unfinished(this.now());
+  }
+
+  /** Sandbox: payments the bank has whose settle step did not finish and may run now (read only; src/executors/settleLeft.ts). */
+  unsettled(): number {
+    return this.deps.rails.sim ? unsettled(this.deps.db, this.now()) : 0;
+  }
+
+  /** That step, for each of them, then followed and booked. Creates nothing and begins no approved payment. */
+  settleLeft(within: <T>(proposalId: string, fn: () => Promise<T>) => Promise<T> = (_id, fn) => fn()): Promise<Settled | null> {
+    return this.act(async () => {
+      const { db, rails } = this.deps;
+      return rails.sim && await settleLeft(db, rails.rail, rails.sim, within, this.now()) ? this.settle(null) : null;
+    });
   }
 
   private unfinished(now: Date): { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] } {
@@ -2774,7 +2800,9 @@ export class EngineHost {
     };
     const vaultAdded: string[] = [];
     let fed = false;
+    await step("finishing what the bank ended", () => closeDone(db, this.now()));
     await step("following the payments", () => syncPayments(db, { now: () => this.now(), rail: rails.rail }));
+    await step("finishing what the bank ended", () => closeDone(db, this.now()));
     await step("booking", () => syncLedger(db, this.now()));
     if (vault) await step("the archive", async () => { vaultAdded.push(...(await syncVault(db, vault, { company: company.name, lang: company.lang, now: this.now(), bank: "stand-in" })).added.map((x) => x.path)); });
     if (feed) await step("the read model", async () => { await feed(db, this.now()); fed = true; });

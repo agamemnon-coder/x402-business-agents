@@ -30,6 +30,8 @@ import { skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
+import { conflictForBill } from "../agents/euroBill.js";
+import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
@@ -553,7 +555,7 @@ async function supplierCollects(db: DB, deps: InboxDeps, id: string, docSha: str
 export function nothingSent(db: DB, inv: ApInvoiceRow): boolean {
   if (!inv.proposal_id) return true;
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { status: string } | undefined;
-  return !p || !["EXECUTING", "EXECUTED", "FAILED"].includes(p.status);
+  return !p || (!["EXECUTING", "EXECUTED", "FAILED"].includes(p.status) && !payoutUnderWay(db, inv.proposal_id));
 }
 
 /**
@@ -642,6 +644,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
   for (const inv of targets) {
     if (!["needs_vendor", "needs_review", "blocked", "ready"].includes(inv.status)) continue;
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
+    // The bank held a transfer for this bill that is not on record: a second look at the document does not make it payable.
+    if (conflictForBill(db, ledgerInvoiceNo(inv.reading.invoice_no, inv.reading.vendor), inv.vendor)) { out.push(inv); continue; }
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
     let peppol: Pick<StructuredResult, "findings" | "collects"> | null = null;

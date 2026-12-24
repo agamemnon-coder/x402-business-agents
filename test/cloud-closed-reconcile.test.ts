@@ -183,18 +183,22 @@ describe("a closed company's payout SUBMITTING at Airwallex, its engine not load
     expect(bank.calls.slice(asked).filter((x) => !x.startsWith("GET "))).toEqual([]);
   });
 
-  it("a company closed while its resume was under way: the resend is refused, the row stays SUBMITTING, and the ledger says why", { timeout: 60_000 }, async () => {
+  it("a company closed while its resume was under way: the resend is refused, the ledger says why, and the row closes as never sent only once its time is over", { timeout: 60_000 }, async () => {
     vi.setSystemTime(T0);
     const bank = new FakeAirwallexGateway();
     const w = await submittingThenDied(bank, { closeAtSend: "resend" });
     const created = bank.creates;
     bank.forget();
-    await alarmsOver(w.kept, w.env, 3);
+    await alarmsOver(w.kept, w.env, 0.5);
     expect(w.closedAtSend(), "the send was tried").toBe(true);
     expect(bank.creates, bank.calls.join("\n")).toBe(created);
     expect(bank.transfers).toEqual([]);
     expect(w.kept.raw.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
     expect(JSON.stringify(w.kept.raw.prepare("SELECT payload_json FROM audit_log ORDER BY seq DESC LIMIT 40").all())).toContain("this company is closed: nothing more is sent to Airwallex");
+    // Past its signed time, and Airwallex asked twice an hour apart: closed. Still nothing is sent.
+    await alarmsOver(w.kept, w.env, 4);
+    expect([bank.creates, bank.transfers]).toEqual([created, []]);
+    expect(w.kept.raw.prepare("SELECT status, transfer_id, failure_type FROM transfers").all()).toEqual([{ status: "CANCELLED", transfer_id: null, failure_type: "closed_unsent" }]);
   });
 });
 

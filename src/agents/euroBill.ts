@@ -15,7 +15,8 @@ import { sha256Hex, type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { filedRefusal, outsideOf } from "../payouts/outside.js";
-import { planRequestId } from "../payouts/requestId.js";
+import { closedUnsent, planRequestId, recordFoundAfterClose, type PayoutBill } from "../payouts/requestId.js";
+import { rowConflict } from "../payouts/rowConflict.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { freeEurTargetCents } from "../world/options.js";
@@ -244,8 +245,19 @@ export { invoiceKey };
  */
 export function otherPayoutForBill(db: DB, t: { transfer_request_id: string; invoice_no: string; vendor?: string; negotiation?: unknown }, approvalSha256: string): { invoice_no: string; status: string } | undefined {
   const mine = { no: t.invoice_no, party: { ...partyOf(db, t.invoice_no), ...(t.vendor ? { vendor: t.vendor } : {}) }, original: negotiationOf(t)?.original_invoice_no ?? negotiatedOriginal(db, t.invoice_no) };
-  return (db.prepare("SELECT invoice_no, status, request_id FROM transfers WHERE (request_id <> ? OR approval_sha256 <> ?) AND status <> 'CANCELLED'").all(t.transfer_request_id, approvalSha256) as { invoice_no: string; status: string; request_id: string }[])
+  return (db.prepare("SELECT invoice_no, status, request_id FROM transfers WHERE request_id <> ? OR approval_sha256 <> ?").all(t.transfer_request_id, approvalSha256) as { invoice_no: string; status: string; request_id: string }[])
+    // A closed row stands for nothing, unless the bank held a transfer under it all the same.
+    .filter((r) => r.status !== "CANCELLED" || rowConflict(db, r.request_id))
     .find((r) => r.request_id === t.transfer_request_id || sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
+}
+
+/** The payout of this bill under which the bank held a transfer that is not on record (src/payouts/rowConflict.ts), or undefined. */
+export function conflictForBill(db: DB, invoiceNo: string, vendor: string): string | undefined {
+  const rows = db.prepare(`SELECT DISTINCT t.request_id, t.invoice_no FROM audit_log a JOIN transfers t ON t.request_id = json_extract(a.payload_json, '$.request_id')
+    WHERE a.event IN ('transfer.row_conflict', 'transfer.found_after_close')`).all() as { request_id: string; invoice_no: string }[];
+  const original = (no: string) => negotiatedOriginal(db, no);
+  const mine = { no: invoiceNo, party: { ...partyOf(db, invoiceNo), ...(vendor ? { vendor } : {}) }, original: original(invoiceNo) };
+  return rows.find((r) => sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: original(r.invoice_no) }, mine))?.request_id;
 }
 
 /** Who the payment ledger says an invoice number is from: its invoices row's supplier and account hash, if any. */
@@ -260,9 +272,11 @@ export function partyOf(db: DB, invoiceNo: string): LedgerParty {
  * transfer there means money may have left: no plan, an alarm. No answer: no plan either, until Airwallex answers.
  * Null: nothing stands in the way. A payment from the company's own bank asks it too (src/payouts/ownBank.ts).
  */
-export async function closedPayoutRefusal(db: DB, rail: AirwallexRail, invoiceNo: string, now: Date): Promise<string | null> {
+export async function closedPayoutRefusal(db: DB, rail: AirwallexRail, bill: PayoutBill, now: Date): Promise<string | null> {
+  // This bill's, however its number is written, and any other under this very number.
+  const mine = new Set(closedUnsent(db, bill).map((r) => r.request_id));
   const closed = (db.prepare("SELECT request_id, invoice_no FROM transfers WHERE status = 'CANCELLED' AND transfer_id IS NULL").all() as { request_id: string; invoice_no: string }[])
-    .filter((r) => invoiceKey(r.invoice_no) === invoiceKey(invoiceNo));
+    .filter((r) => mine.has(r.request_id) || invoiceKey(r.invoice_no) === invoiceKey(bill.invoice_no));
   for (const c of closed) {
     let held: Awaited<ReturnType<AirwallexRail["findTransferByRequestIdStrict"]>>;
     try {
@@ -272,7 +286,7 @@ export async function closedPayoutRefusal(db: DB, rail: AirwallexRail, invoiceNo
       return `Airwallex could not be asked whether the closed payout ${c.request_id} of invoice ${c.invoice_no} exists after all (${(e as Error).message}); nothing is planned until it answers`;
     }
     if (held) {
-      audit(db, "treasury", "transfer.found_after_close", held.id, { request_id: c.request_id, invoice_no: c.invoice_no, status: held.status, amount: `${held.currency} ${fromCents(held.amountCents)}` }, now);
+      recordFoundAfterClose(db, c, held, now);
       return `Airwallex holds transfer ${held.id} (${held.currency} ${fromCents(held.amountCents)}, ${held.status}) under the payout ${c.request_id} that the ledger closed for invoice ${c.invoice_no}; it is not planned again. A person checks it now (npm run reconcile)`;
     }
   }
@@ -362,7 +376,7 @@ export async function proposeInvoicePayment(
   }
   // A file made for the company's own bank under this id that a restored ledger forgot (src/payouts/outside.ts), then a
   // payout this ledger closed that Airwallex may hold after all.
-  const still = (await filedRefusal(outsideOf(rail), rid.requestId))?.words ?? await closedPayoutRefusal(db, rail, inv.invoice_no, now);
+  const still = (await filedRefusal(outsideOf(rail), rid.requestId))?.words ?? await closedPayoutRefusal(db, rail, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null }, now);
   if (still) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: still }, now);
     return { kind: "escalated", reason: still };

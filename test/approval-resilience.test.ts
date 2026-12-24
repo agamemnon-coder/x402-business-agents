@@ -248,7 +248,7 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
     expect(await after.host.retry(p.id)).toMatchObject({ status: "retried", settled: { invoice_status: "paid", transfer_status: "PAID", error: null } });
     expect(after.bank.transfers).toHaveLength(1);
 
-    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is EXECUTED: there is nothing to try again; nothing was paid`, settled: null });
+    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand`, settled: null });
     expect((await after.host.resume()).resumed).toEqual([]);
     expect(await after.host.approve(faceId(c, p))).toMatchObject({ status: "already" });
     expect(after.bank.transfers).toHaveLength(1);
@@ -492,7 +492,7 @@ describe("7. the server dies after the approval was stored (Purser Cloud's engin
 
     const after = c.hostOver(ledger);
     expect(after.bank.transfers).toHaveLength(0);
-    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is EXECUTING: there is nothing to try again; nothing was paid`, settled: null });
+    expect(await after.host.retry(p.id)).toEqual({ status: "nothing_to_retry", message: `${p.id} is EXECUTING: there is nothing to try again; it may have reached the bank; Purser is looking it up. Do not pay it by hand`, settled: null });
     expect(await after.host.approve(faceId(c, p))).toEqual({ status: "already", message: `${p.id} is already EXECUTING`, settled: null });
     expect(after.bank.transfers).toHaveLength(0);
 

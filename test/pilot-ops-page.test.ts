@@ -92,6 +92,15 @@ describe("what the payment's page says of an approved payment that did not go th
     expect(NL.opsAgain(a, true)!.b).toMatch(/betaal de factuur niet nog een keer/);
     expect(EN.top(a)).toBe("Not sent. Another payment for this invoice exists.");
   });
+  it("at the bank, however Purser's own run ended: do not pay it by hand, no second try, and never that nothing was paid", () => {
+    for (const [L, hand] of [[EN, /Do not pay it by hand/], [NL, /Betaal het niet met de hand/]] as const) {
+      const said = L.all({ state: "at_bank" });
+      expect(said).toMatch(hand);
+      expect(said).not.toMatch(/[Nn]othing was (paid|sent)|niets betaald|Waits for a signature|Wacht op een handtekening/);
+      expect(said).not.toMatch(PAY_AGAIN);
+      expect(L.opsAgain({ state: "at_bank" }, true)!.go).toBeNull();
+    }
+  });
   const UNCHECKED = { en: "Purser could not check whether this invoice was already paid. Nothing was sent. Try again in a few minutes.", nl: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd. Probeer het over een paar minuten opnieuw." };
   it("stopped because the look-up for another payment gave no answer: those words and Try again, and no other way to pay it", () => {
     const a = { state: "stopped", by: "person", check: "payment_unchecked", why: "the engine's own words" };

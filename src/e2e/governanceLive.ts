@@ -336,7 +336,7 @@ export async function runStopRail(d: GovDeps & {
   const { res, step, calls } = r;
   const routes = new Map<string, { bank: "airwallex" | "simulated"; twin: string | null }>();
   const spent: string[] = [], released: string[] = [];
-  const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async (a) => { spent.push(a.key); }, release: async (k) => { released.push(k); } };
+  const guard: ActGuard = { blocked: async () => null, sendable: async () => undefined, spend: async (a) => { const fresh = !spent.includes(a.key); spent.push(a.key); return fresh; }, release: async (k) => { released.push(k); } };
   // The stop the rail asks (Purser Cloud's railStop); `landing` applies a signed stop at the instant a create reaches it.
   let landing: { proposalId: string; kind: string } | null = null;
   const asked = railStop(db, d.now);

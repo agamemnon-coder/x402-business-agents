@@ -34,6 +34,7 @@ import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js
 import { practiceLimit, PRACTICE_LIMIT_SOURCE, practiceRecordRefusal } from "./practiceAlone.js";
 import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
+import { rowConflict } from "../payouts/rowConflict.js";
 import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
@@ -262,11 +263,11 @@ export function payoutUnderWay(db: DB, proposalId: string, o: { own?: boolean } 
   if (p.kind === BATCH_KIND) {
     for (const l of db.prepare("SELECT l.terms_json FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string }[]) ids.push(rid(l.terms_json));
   }
-  const marks = NOTHING_OUT.map(() => "?").join(", ");
-  const row = db.prepare(`SELECT request_id FROM transfers WHERE (request_id = ?${o.own ? "" : " OR replaces_request_id = ?"}) AND status NOT IN (${marks}) ORDER BY rowid LIMIT 1`);
+  const rows = db.prepare(`SELECT request_id, status FROM transfers WHERE request_id = ?${o.own ? "" : " OR replaces_request_id = ?"} ORDER BY rowid`);
   for (const id of ids) {
     if (!id) continue;
-    const r = row.get(id, ...(o.own ? [] : [id]), ...NOTHING_OUT) as { request_id: string } | undefined;
+    // A closed row under which the bank held a transfer all the same may be this money (src/payouts/rowConflict.ts).
+    const r = (rows.all(id, ...(o.own ? [] : [id])) as { request_id: string; status: string }[]).find((x) => !NOTHING_OUT.includes(x.status) || rowConflict(db, x.request_id));
     if (r) return r.request_id;
   }
   return null;

@@ -393,7 +393,7 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
     for (const key of [t.session, t.key]) {
       const again = await retry(key);
       expect(again.status).toBe(409);
-      expect(again.json.error).toBe("P-0001 is EXECUTED: there is nothing to try again; nothing was paid");
+      expect(again.json.error).toBe("P-0001 is EXECUTED: there is nothing to try again; the bank has paid it. Do not pay it by hand");
     }
     expect((await c.req("POST", "/v1/engine/proposals/P-0404/retry", { key: t.session })).status).toBe(404);
     expect(((await c.req("GET", "/v1/payments", { key: t.session })).json.items as unknown[])).toHaveLength(1);
