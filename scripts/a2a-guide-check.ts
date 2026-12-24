@@ -94,7 +94,7 @@ export async function checkGuide(md: string, said: (line: string) => void = () =
           asked = out.trim() !== "";
           answer = asked ? JSON.parse(out) : undefined;
           const key = (answer as { api_key?: string } | undefined)?.api_key;
-          if (key) env.KEY = key;
+          if (key) Object.assign(env, { KEY: key });
           ran++;
           said(`${where} ran`);
         } else if (b.lang === "json") {
