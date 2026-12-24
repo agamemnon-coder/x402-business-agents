@@ -7,11 +7,13 @@ import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync } from "node:fs";
+import { Writable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LINK_PATH, LinkError, linkIdentityFromSeed, openResponse, pinOf as linkPin, sealRequest, type LinkPin } from "../src/notary/link.js";
-import { notaryServer, type Answer, type Relay } from "../notary/src/http.js";
+import { parseCanonical } from "../notary/src/canonical.js";
+import { jsonLog, notaryServer, type Answer, type Relay } from "../notary/src/http.js";
 import { loadOrCreateKeys } from "../notary/src/keys.js";
 import { LINK_V, linkKemFromSeed, openLinkRequest } from "../notary/src/link.js";
 import type { NotaryDeps } from "../notary/src/notarize.js";
@@ -127,6 +129,27 @@ describe("an error while handling a request", () => {
     expect((await w.post(LINK_PATH, "{}")).status).toBe(500);
     expect(await w.alive()).toBe(200);
     expect(rejections).toEqual([]);
+  });
+
+  it("the service's own log keeps the process up when its output is gone (a closed pipe, a full disk)", async () => {
+    const lines: string[] = [];
+    let gone = false;
+    const out = new Writable({ write(chunk: Buffer, _e, done) { if (gone) done(new Error("EPIPE")); else { lines.push(chunk.toString()); done(); } } });
+    const log = jsonLog(out);
+    log({ a: 1 });
+    expect(lines).toEqual(["{\"a\":1}\n"]);
+    gone = true;
+    expect(() => { log({ a: 2 }); log({ a: 3 }); }).not.toThrow();
+    await new Promise((r) => setTimeout(r, 20)); // the stream reports its error later, as an event: without a listener it would fail this run
+    expect(() => log({ a: 4 })).not.toThrow();
+  });
+
+  it("terms nested past what the notary can walk are refused in its own words", async () => {
+    const n = 5_000, deep = `${'{"a":'.repeat(n)}"x"${"}".repeat(n)}`;
+    let m = "";
+    try { parseCanonical(deep, "the terms"); } catch (e) { m = (e as Error).message; }
+    expect(m).toBe("the terms is nested too deeply");
+    expect(parseCanonical('{"a":{"b":"c"}}', "the terms")).toEqual({ a: { b: "c" } });
   });
 
   it("a body over the limit is still 413, on the notary's own route and on the relay's", async () => {

@@ -19,6 +19,7 @@
 // signature. `handle` is the same logic without a socket: the tests call it in-process.
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { Writable } from "node:stream";
 import { HEX64, REQUEST_ID } from "./canonical.js";
 import { publicKeys } from "./keys.js";
 import { enrolUpdate, notarize, type NotaryDeps } from "./notarize.js";
@@ -46,6 +47,12 @@ export const DEFAULT_LIMITS: Limits = { perClientPerMinute: 30, totalPerMinute: 
 
 export interface Answer { status: number; body: Record<string, unknown> }
 export type Log = (line: Record<string, unknown>) => void;
+/** One JSON line per event on `out`. A pipe that closed or a full disk reports itself as an event on the stream, which
+ *  ends the process when nobody listens: the notary goes on without that log (its decisions are in its own store). */
+export function jsonLog(out: Writable): Log {
+  out.on("error", () => undefined);
+  return (line) => { out.write(`${JSON.stringify(line)}\n`); };
+}
 
 /** A fixed one-minute window per client and in total. */
 export function rateLimiter(limits: Limits, now: () => Date) {

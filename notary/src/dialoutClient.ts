@@ -114,7 +114,11 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
               const q = parseFrame(attestReqSchema, f, "attest-req");
               const answer = (evidence: Record<string, unknown> | null) => { if (!s.destroyed) s.write(frame({ t: "attest", nonce: q.nonce, evidence })); };
               if (!o.attest) { answer(null); continue; }
-              o.attest(Buffer.from(q.nonce, "base64url")).then((e) => answer(e && typeof e === "object" ? e : null), () => answer(null));
+              // Evidence that does not fit a frame is no evidence (null), like a helper that fails: the hub decides.
+              o.attest(Buffer.from(q.nonce, "base64url")).then((e) => answer(e && typeof e === "object" ? e : null)).catch((e: unknown) => {
+                o.log({ ts: now().toISOString(), level: "warn", event: "link.no_evidence", hub_key_id: hubKeyId, reason: String((e as Error | null)?.message ?? e).slice(0, 200) });
+                answer(null);
+              }).catch(() => fail("error", "the attestation could not be answered"));
               continue;
             }
             if (t === "lost") {

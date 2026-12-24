@@ -192,13 +192,18 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       }
       if (l.pending.size >= 32) return Promise.resolve({ status: 429, body: { ok: false, code: "peer_busy", reason: `too many requests waiting for notary ${p}` } });
       const id = l.next++;
+      // The frame first: a request that does not fit one takes no place among those waiting.
+      let f: Buffer;
+      try { f = frame({ t: "req", id, method, path, body: method === "POST" ? body : null, client: client.replace(/[^0-9A-Za-z.:_-]/g, "_").slice(0, 64) || "unknown" }); } catch {
+        return Promise.resolve({ status: 413, body: { ok: false, code: "too_large", reason: "the request does not fit one frame of the link" } });
+      }
       return new Promise<Answer>((resolve) => {
         const timer = setTimeout(() => {
           l.pending.delete(id);
           resolve({ status: 504, body: { ok: false, code: "peer_timeout", reason: `notary ${p} did not answer in time; ask again with the same request id` } });
         }, requestMs);
         l.pending.set(id, { resolve, timer });
-        l.socket.write(frame({ t: "req", id, method, path, body: method === "POST" ? body : null, client: client.replace(/[^0-9A-Za-z.:_-]/g, "_").slice(0, 64) || "unknown" }));
+        l.socket.write(f);
       });
     },
     close: () => new Promise<void>((resolve) => {
