@@ -81,12 +81,15 @@ describe("the sample 'Inside the limit — but cash says wait' on /try's engine"
     const s = await visitor();
     const r = await c.req("POST", `/v1/engine/samples/${CASH_SAMPLE}`, { key: s });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
-    expect(r.json.invoice).toMatchObject({ status: "ready", payable: true, total: "480.00", due_date: "2027-01-15", alone_limit: { amount: "500.00", within: true } });
+    // Dated the day the company was made and due three weeks later (src/engine/tryWorld.ts sampleSourcesOn).
+    const { issue_date: issued } = r.json.invoice as { issue_date: string }, due = new Date(Date.parse(`${issued}T00:00:00Z`) + 21 * 86_400_000).toISOString().slice(0, 10);
+    expect(Math.abs(Date.now() - Date.parse(`${issued}T00:00:00Z`))).toBeLessThan(2 * 86_400_000);
+    expect(r.json.invoice).toMatchObject({ status: "ready", payable: true, total: "480.00", due_date: due, alone_limit: { amount: "500.00", within: true } });
     // A fresh test company: EUR 35,000.00 on the simulated bank, EUR 25,000.00 floor, EUR 8,500.00 committed (seed), plus
     // this sample's test value; the fee reserve is the SWIFT ceiling (no fee recorded yet).
     expect(r.json.cash).toMatchObject({
       outcome: "hold", rule: "below_floor", decided_by: "code", balance: "35000.00", committed: (8_500 + Number(CASH_COMMITTED)).toFixed(2), in_flight: "0.00",
-      spoken_for: "9550.00", available: "25450.00", floor: "25000.00", amount: "480.00", fee_reserve: "20.00", need: "500.00", after: "24950.00", short_by: "50.00", due_date: "2027-01-15",
+      spoken_for: "9550.00", available: "25450.00", floor: "25000.00", amount: "480.00", fee_reserve: "20.00", need: "500.00", after: "24950.00", short_by: "50.00", due_date: due,
     });
     const ev = await events(s);
     expect(ev.filter((e) => e.event === "treasury.commitment_added")).toHaveLength(1);
@@ -124,13 +127,13 @@ describe("the sample 'Inside the limit — but cash says wait' on /try's engine"
   });
 
   // 19 Nov (adversarial eval v2): one supplier's invoices within 14 days, each inside the limit, are added up. Filed after
-  // the cash sample (Bergtex, EUR 480.00, three days apart), Bergtex's EUR 120.00 makes EUR 600.00, past the EUR 500.00
+  // the cash sample (Bergtex, EUR 480.00, the same day), Bergtex's EUR 120.00 makes EUR 600.00, past the EUR 500.00
   // limit: a possible split invoice, so the CFO signs it; the agent no longer pays it alone.
   it("filed after the cash sample, the EUR 120.00 is a possible split: the CFO signs it, not paid alone", async () => {
     const s = await visitor();
     await c.req("POST", `/v1/engine/samples/${CASH_SAMPLE}`, { key: s });
     const up = (await c.req("POST", "/v1/engine/samples/within", { key: s })).json as { invoice: { id: string; findings: { code: string; message: string }[] } };
-    expect(up.invoice.findings.find((f) => f.code === "possible_split")?.message).toMatch(/^possible split invoice: with AP-\d+ \(invoice BTX-2026-24, EUR 480\.00, 2026-11-12\).*together EUR 600\.00/);
+    expect(up.invoice.findings.find((f) => f.code === "possible_split")?.message).toMatch(/^possible split invoice: with AP-\d+ \(invoice BTX-2026-24, EUR 480\.00, \d{4}-\d\d-\d\d\).*together EUR 600\.00/);
     const p = await c.req("POST", `/v1/engine/invoices/${up.invoice.id}/pay`, { key: s });
     expect(p.status, JSON.stringify(p.json)).toBe(200);
     expect(p.json.alone).toBeUndefined();

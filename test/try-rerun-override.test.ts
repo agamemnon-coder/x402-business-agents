@@ -60,7 +60,8 @@ describe("the sandbox override of a hold", () => {
   it("clears a possible duplicate by the same total, then the passkey still signs the exact terms; a cent changed is still refused", async () => {
     // The visitor's own invoice from the same supplier for the same total as one paid earlier: held as a possible duplicate.
     const sup = ((await c.req("GET", "/v1/engine/suppliers", { key: s })).json.items as { key: string; iban: string }[])[0]!;
-    const day = c.clock.now.toISOString().slice(0, 10);
+    // Today on the engine's clock, as the clean sample is dated: a twin is looked for within 45 days.
+    const day = new Date().toISOString().slice(0, 10);
     const r = await c.req("POST", "/v1/engine/compose", { key: s, body: { supplier_key: sup.key, invoice_no: "INV-8807", amount: "1850.00", issue_date: day, due_date: day, iban: sup.iban } });
     held = r.json.invoice as Inv;
     expect(held.status).toBe("needs_review");

@@ -92,7 +92,9 @@ describe("a company's engine in its Durable Object", () => {
     await api.propose("AP-0001");
     const synced = await api.sync();
     expect(synced).toMatchObject({ fed: true, error: null });
-    expect(synced.vault_added).toContain("Acme BV/2026/2026-Q4/Purchase invoices/Bergtex Textil GmbH/2026-11-09 BTX-2026-21 EUR 1850.00.pdf");
+    // The sample is dated the day it is filed (src/engine/host.ts tray), and archived under that day's year and quarter.
+    const day = (await api.invoice("AP-0001"))!.issue_date!, year = day.slice(0, 4), quarter = Math.ceil(Number(day.slice(5, 7)) / 3);
+    expect(synced.vault_added).toContain(`Acme BV/${year}/${year}-Q${quarter}/Purchase invoices/Bergtex Textil GmbH/${day} BTX-2026-21 EUR 1850.00.pdf`);
     const keys = (w.cloud.prepare("SELECT key FROM cloud_blobs").all() as { key: string }[]).map((r) => r.key);
     expect(keys.some((k) => k.startsWith("t/t_acme01/vault/"))).toBe(true);
     expect(keys.every((k) => k.startsWith("t/t_acme01/"))).toBe(true);
