@@ -20,7 +20,7 @@ import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
-const TABLE = "CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('passkey', 'pq_leg')), revoked_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id))";
+export const REVOCATIONS_TABLE = "CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('passkey', 'pq_leg')), revoked_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id))";
 
 export class RevocationMirrorError extends Error {}
 
@@ -40,7 +40,7 @@ export function revokedInEngine(db: DB): EngineRevocation[] {
 
 /** The revocations kept in D1 for this company. Throws when D1 cannot be read. */
 export async function revocationsKeptOutside(sql: Sql, tenantId: string): Promise<string[]> {
-  await sql.exec(TABLE);
+  await sql.exec(REVOCATIONS_TABLE);
   return (await sql.all<{ credential_id: string }>("SELECT credential_id FROM approval_key_revocations WHERE tenant_id = ? ORDER BY revoked_at, credential_id", [tenantId])).map((r) => r.credential_id);
 }
 
@@ -48,7 +48,7 @@ export async function revocationsKeptOutside(sql: Sql, tenantId: string): Promis
 export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string; known: Set<string>; now: Date }): Promise<string[]> {
   const fresh = revokedInEngine(a.db).filter((r) => !a.known.has(r.credential_id));
   if (!fresh.length) return [];
-  await a.sql.exec(TABLE);
+  await a.sql.exec(REVOCATIONS_TABLE);
   for (const r of fresh) {
     await a.sql.run("INSERT INTO approval_key_revocations (tenant_id, credential_id, kind, revoked_at) VALUES (?, ?, ?, ?) ON CONFLICT(tenant_id, credential_id) DO NOTHING", [a.tenantId, r.credential_id, r.kind, a.now.toISOString()]);
     a.known.add(r.credential_id);
