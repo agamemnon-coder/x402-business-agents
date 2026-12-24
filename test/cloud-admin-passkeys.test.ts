@@ -247,11 +247,12 @@ describe("signing in with the admin's passkey alone", () => {
     await register(key, p);
     const r = await signIn(p);
     expect(r.status).toBe(200);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.title).toBe("Purser: admin sign-in");
-    expect(sent[0]!.body).toMatch(/Admin max-2026q4c signed in .* Not you\?/);
-    expect(sent[0]!.body).not.toContain(r.json.session as string);
-    expect(sent[0]!.body).not.toMatch(/pak_|pas\./);
+    // The new passkey is a security alarm of its own (cloud/src/alarmPush.ts); it names no admin.
+    expect(sent.map((s) => s.title)).toEqual(["Purser: security alarm", "Purser: admin sign-in"]);
+    expect(sent[0]!.body).not.toContain("max-2026q4c");
+    expect(sent[1]!.body).toMatch(/Admin max-2026q4c signed in .* Not you\?/);
+    expect(sent.map((s) => s.body).join()).not.toContain(r.json.session as string);
+    expect(sent.map((s) => s.body).join()).not.toMatch(/pak_|pas\./);
   });
 
   // Red team, 18 Dec 2026.
