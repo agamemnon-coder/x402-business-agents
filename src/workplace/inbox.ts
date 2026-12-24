@@ -10,10 +10,13 @@ import type { DB } from "../db/open.js";
 import { ingestDocument, MAX_DOCUMENT_BYTES, type InboxDeps, type IngestResult } from "../ap/inbox.js";
 import { isPdf } from "../ap/pdfText.js";
 import { attachedDebit } from "../policy/directDebit.js";
+import { invoiceLike } from "./fileTypes.js";
 import { clean } from "./http.js";
 import { looksLikeUbl, MAX_UBL_BYTES, readUbl } from "./ubl.js";
 
-export type WorkplaceSource = "gmail" | "gdrive" | "outlook" | "onedrive";
+export { invoiceLike };
+
+export type WorkplaceSource = "gmail" | "gdrive" | "outlook" | "onedrive" | "dropbox";
 
 /** A file a workplace integration fetched, not yet taken in. */
 export interface FetchedFile {
@@ -37,11 +40,6 @@ export interface PollResult { files: FetchedFile[]; skipped: SkippedFile[] }
 export type Delivery =
   | { ref: string; filename: string; outcome: "filed"; result: IngestResult }
   | { ref: string; filename: string; outcome: "refused"; reason: string };
-
-/** The file types a workplace inbox fetches (by name or declared type); the inbox decides on the bytes. */
-export function invoiceLike(filename: string, mime: string): boolean {
-  return /\.(pdf|xml|jpe?g|png)$/i.test(filename) || /^(application\/pdf|application\/xml|text\/xml|image\/jpeg|image\/png)$/i.test(mime.split(";")[0]!.trim());
-}
 
 /** The largest file a workplace inbox fetches: a UBL file may be larger than the PDF inside it. */
 export const MAX_FETCH_BYTES = MAX_UBL_BYTES;

@@ -71,7 +71,7 @@ scopes is never asked for: `https://mail.google.com/`, `gmail.modify`, `gmail.se
 From a terminal (each reads its settings from the environment):
 
 ```
-npx tsx src/cli/workplace.ts poll gmail|drive|outlook|onedrive   # fetch invoices and file them through the inbox
+npx tsx src/cli/workplace.ts poll gmail|drive|outlook|onedrive|dropbox   # fetch invoices and file them through the inbox
 npx tsx src/cli/workplace.ts sheets                               # append paid invoices and the journal to the sheet
 npx tsx src/cli/workplace.ts books xero|exact [--dry-run]         # push suppliers and the payables journal
 npx tsx src/cli/workplace.ts xero-tenants                         # which Xero organisations the token reaches

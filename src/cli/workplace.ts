@@ -1,7 +1,7 @@
 // The workplace integrations from a terminal (docs/integrations/workplace.md). Every credential comes from the
 // environment; nothing is printed but counts, file names and reasons.
 //
-//   npx tsx src/cli/workplace.ts poll gmail|drive|outlook|onedrive   fetch invoices and file them through the inbox
+//   npx tsx src/cli/workplace.ts poll gmail|drive|outlook|onedrive|dropbox   fetch invoices and file them through the inbox
 //   npx tsx src/cli/workplace.ts sheets                               append paid invoices and the journal to the sheet
 //   npx tsx src/cli/workplace.ts books xero|exact [--dry-run]         push suppliers and the payables journal
 //   npx tsx src/cli/workplace.ts xero-tenants                         the Xero organisations the token reaches
@@ -20,6 +20,7 @@ import type { Vendor } from "../erp/model.js";
 import { liveConnector } from "../erp/registry.js";
 import { ledgerItems } from "../erp/source.js";
 import { journalsFromApEntries, pushBooked, type BooksPush } from "../workplace/accounting.js";
+import { pollDropboxFolder } from "../workplace/dropbox.js";
 import { pollDriveFolder } from "../workplace/gdrive.js";
 import { gmailQueryFromEnv, pollGmail } from "../workplace/gmail.js";
 import { pollOneDriveFolder, pollOutlookFolder } from "../workplace/graph.js";
@@ -46,7 +47,8 @@ async function poll(source: string | undefined): Promise<PollResult> {
     case "drive": return pollDriveFolder({ token: tokenSourceFromEnv(env, "drive", "PURSER_GDRIVE"), folderId: setting(env, "PURSER_GDRIVE_FOLDER_ID"), ...(env.PURSER_GDRIVE_SINCE ? { modifiedAfter: env.PURSER_GDRIVE_SINCE } : {}) });
     case "outlook": return pollOutlookFolder({ token: tokenSourceFromEnv(env, "outlook", "PURSER_OUTLOOK"), folderId: env.PURSER_OUTLOOK_FOLDER_ID ?? "inbox", ...(env.PURSER_OUTLOOK_SINCE ? { receivedAfter: env.PURSER_OUTLOOK_SINCE } : {}) });
     case "onedrive": return pollOneDriveFolder({ token: tokenSourceFromEnv(env, "onedrive", "PURSER_ONEDRIVE"), driveId: setting(env, "PURSER_ONEDRIVE_DRIVE_ID"), folderPath: setting(env, "PURSER_ONEDRIVE_FOLDER_PATH") });
-    default: throw new Error("poll what: gmail, drive, outlook or onedrive");
+    case "dropbox": return pollDropboxFolder({ token: tokenSourceFromEnv(env, "dropbox", "PURSER_DROPBOX"), folder: env.PURSER_DROPBOX_FOLDER ?? "/" });
+    default: throw new Error("poll what: gmail, drive, outlook, onedrive or dropbox");
   }
 }
 
@@ -84,7 +86,7 @@ async function main(): Promise<void> {
     for (const o of await pushBooked(c, { vendors, journals }, { closedThrough: closedThrough(db) })) console.log(`${o.kind.padEnd(8)} ${o.id.padEnd(30)} ${o.outcome}${o.detail ? `  ${o.detail}` : ""}`);
     return;
   }
-  throw new Error("usage: workplace poll gmail|drive|outlook|onedrive | sheets | books xero|exact [--dry-run] | xero-tenants");
+  throw new Error("usage: workplace poll gmail|drive|outlook|onedrive|dropbox | sheets | books xero|exact [--dry-run] | xero-tenants");
 }
 
 main().catch((e: Error) => { console.error(e.message); process.exit(1); });
