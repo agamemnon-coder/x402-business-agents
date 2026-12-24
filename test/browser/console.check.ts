@@ -290,9 +290,9 @@ await page.waitForSelector("#connections li.cx-row");
 await settle();
 ok(await page.$eval("#tabs a[data-tab='connections']", (a) => a.getAttribute("aria-current") === "page"), "Connections is a tab of its own, and the current page");
 const cxRows = await page.locator("#connections li.cx-row").count();
-ok(cxRows >= 30, `Connections shows a row per product (${cxRows})`);
+ok(cxRows >= 12, `Connections shows a row per working product (${cxRows})`);
 ok(await page.locator("#connections li.cx-row .cx-st").count() >= cxRows, "every connection row carries its status in words");
-ok(await page.locator("#connections .cx-add li.cx-row", { hasText: "Peppol invoices" }).locator(".cx-sts .cx-st", { hasText: "Planned" }).count() === 1, "a planned way in (the Peppol network) says Planned on its product's row");
+ok(/^Not tried yet \(\d+\)$/.test((await page.locator("#connections a.cx-later").innerText()).trim()), "what nobody tried yet stands behind one line");
 for (const id of ["claude", "webhook", "chat", "alerts", "integrations"]) ok(await page.locator(`#${id}`).count() === 0, `the overview holds no ${id} form`);
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Connections: nothing is wider than the screen");
 await shot("10c-koppelingen-pagina");
@@ -307,8 +307,8 @@ await page.click("#hook-save");
 await page.waitForSelector("#webhook .once code");
 ok(/^whsec_/.test((await page.textContent("#webhook .once code")) ?? "") && /hooks\.example\.com/.test(await page.innerText("#webhook")), "Connections, Signed webhook: the secret is shown once, the host is shown");
 // A row's Set up opens the form that connects it, in its own view.
-await page.goto(`${ORIGIN}/#/connections`);
-await page.waitForSelector("#connections li.cx-row");
+await page.goto(`${ORIGIN}/#/connections/not-tried`);
+await page.waitForSelector("#connections input.cx-q");
 await page.fill("#connections input.cx-q", "Slack and Microsoft Teams");
 await page.locator("#connections li.cx-row", { hasText: "Slack and Microsoft Teams messages" }).locator(".cx-act .btn").click();
 await page.waitForSelector("#chat");
@@ -1246,7 +1246,7 @@ async function guestPass() {
     await p.goto(`${ORIGIN}/#/connections`); await p.waitForSelector(".cx-logos img");
     // 21 Nov (the owner): the products' own logos on Connections, the agents as passes, the charts on Books.
     const logos = await p.locator(".cx-logos img").count();
-    ok(logos >= 20 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
+    ok(logos >= 8 && await p.locator(".cx-logos img:not([alt])").count() === 0 && await p.locator('.cx-logos img[src^="data:"]').count() === logos, `${tag}: Connections shows the products' own logos (${logos}), each named, none fetched from elsewhere`);
     await p.goto(`${ORIGIN}/#/agents`);
     // 13 Dec 2026 (Max: "Agents is very busy … make it enterprise"): one registry of every agent Purser has
     // (cloud/src/agentRoster.ts), the three at work here first; its card, authority, decisions and passport in its drawer.

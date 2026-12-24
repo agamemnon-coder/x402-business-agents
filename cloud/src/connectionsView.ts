@@ -1,18 +1,17 @@
 // Purser Cloud's Connections page (20 Nov, the owner: "Purser connects to everything and everyone, findable in Purser
-// Cloud"; 21 Nov: its own tab). 22 Dec 2026 (the owner: "clean, like Cloudflare's dashboard"): the page is "Connections"
-// and one sentence (cloud/src/console.ts), then
-//   - a search field;
-//   - "Connected": only what this company has connected (GET /v1/connections/mine), one row each; an empty state in one
-//     line with the best first step; nothing about a company for a reader who may not see its rows;
-//   - "Add a connection": Your books, Your bank, Your AI, then "More" folded (chat, e-mail and alerts; developers;
-//     sign-in; payment rails). One row per connection: its mark, its name, what it does in at most eight words, its
-//     status in plain words, and a button only where the console really does something (o.action, cloud/src/console.ts);
-//     the rest (what it does in full, what it needs, its guide and its run record) folds open under "Details".
+// Cloud"; 21 Nov: its own tab). 24 Dec 2026 (the owner's rule): one question per screen, at most one list, no small grey
+// text; what works first, what nobody ever tried behind one line. So there are two screens (cloud/src/console.ts):
+//   - "What do you want to connect?": one list. First what this company has connected (GET /v1/connections/mine, its own
+//     rows only), then what works, then what works with test data, then the files. Under it one line: "Not tried yet (n)".
+//   - "Which one do you want to try?" (#/connections/not-tried): one list with a search field, of everything that is built
+//     but was never tried live, the planned ones last. One sentence above it says so; only "Planned" is said on a row.
+// One row per connection: its mark, its name, what it does in at most eight words, its status in plain words, and a button
+// only where the console really does something (o.action). The rest (what it does in full, its steps, its guide and its
+// run record) folds open under "Details".
 // The statuses are the catalogue's labels said plainly, never dropped and never better than they are (CX_STATUS): Works
-// (live), Works with test data (sandbox, testnet, run once in a sandbox), Built, not tried live yet, File only, Planned;
-// a connected one says Connected and, where it is not live, its label beside it. Inside a group what works comes first.
-// No counter boxes, no pills; red only for refused or broken (none here). No class the console reads for the old page's
-// row of jumps (cx-links, sub-h): there is none.
+// (live), Works with test data (sandbox, testnet, run once in a sandbox), File only; Built, not tried live yet; Planned. A
+// product with a way in on each screen (a file that works, a live link nobody tried) says on the first that the other is
+// untried. A connected row whose connection was never tried live says that beside "Connected".
 //
 // One implementation serves the console and its test: CONNECTIONS_VIEW_JS is plain script the console carries as it is
 // (cloud/src/console.ts puts it in at __UI__), and test/connections-hub.test.ts runs the same text with a stand-in for
@@ -24,8 +23,8 @@ import { CONNECTION_PRODUCTS } from "./connectionProducts.js";
 
 export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
-// The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
-// listed goes under developers.
+// The order of the rows among those of one status, by what a company wants to connect. A connection whose id is not listed
+// comes last.
 const CX_GROUPS=[['in',['inbox','bills-dropbox','bills-google-drive','bills-microsoft','bills-mailbox']],
   ['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','peppol-ubl','peppol-network']],
   ['bank',['airwallex','bank-statements']],
@@ -60,8 +59,6 @@ const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},mcp:{logos:['
 // the weaker never hidden by the better.
 // The grouping is shared with the site's /connections (./connectionProducts.ts): one list, never two.
 const CX_PRODUCTS=${JSON.stringify(CONNECTION_PRODUCTS.map((p) => [p.id, p.name, p.ids]))};
-// Your AI: these first; the others, never tried live, in one closed fold that says so.
-const CX_AI_FIRST=['mcp','claude','chatgpt'];
 // A row's title without the catalogue's "(API)": the row's status and details say how it connects.
 const cxSteps=(s)=>String(s||'').split(/(?<=[.!?]) (?=[A-Z])/);
 const cxName=(n)=>String(n||'').replace(/ \(API\)$/,'');
@@ -85,70 +82,53 @@ function connectionsViewOf(cat,t,tk,el,o){
   const refs=(x)=>el('p','cx-refs',[link(x.doc,t('cs.cx.guide')),x.record?' · ':null,link(x.record,t('cs.cx.record'))]);
   // What it takes, as numbered steps, one sentence each and never more than three (test/connections-hub.test.ts); one sentence needs no number.
   const need=(s)=>{if(!s)return [];const steps=cxSteps(s);return [el('p','cx-needs-h',[el('b','',t('cs.cx.needs'))]),steps.length>1?el('ol','cx-needs',steps.map((x)=>el('li','',x+' '))):el('p','cx-needs',s)]};
-  const facts=(x)=>[el('p','',x.what),...need(x.needs),refs(x)];
-  const row=(it)=>{
-    const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,'');
-    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',cxName(x.name)),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x)])]),
-      el('span','cx-sts',[said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
-    return keep(li,[x.name,short,t('cs.cx.st.'+st),x.what])};
-  // A product with several ways in: one row, every way's status on it, each way with its own button in its view.
-  const product=([pid,own,ids])=>{const name=tk('cs.cx.p.'+pid,own);
-    const ways=ids.map((id)=>items.find((it)=>it.x.id===id)).filter(Boolean);if(!ways.length)return null;
-    const sts=ways.map(statusOf);
-    // A file beside a live link: "File download works. Live link built, not tried live yet." Each way's own state, the weakest included.
-    const hasFile=sts.includes('file');
-    const lines=[...new Set(sts.map((k)=>k==='file'?'file_works':k==='built'&&hasFile?'link_built':k))];
+  // What must be known beside it: which bank this company's payments really run on (o.bank, the footer's own choice); what an AI can never do.
+  const beside=(x)=>x.id==='airwallex'?t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line'):cxGroup(x.id)==='ai'?t('cs.cx.ai_line'):null;
+  const facts=(x)=>[el('p','',x.what),beside(x)?el('p','cx-beside',beside(x)):null,...need(x.needs),refs(x)];
+  // On the second screen one sentence above the list says that none was tried live, so a row there says only what differs.
+  const row=(it,own,link2)=>{
+    const x=it.x,st=statusOf(it),short=tk('cs.cx.short.'+x.id,''),name=own||cxName(x.name);
+    const li=el('li','cx-row'+(st==='planned'?' planned':''),[mark(x),el('div','cx-tx',[el('b','',name),el('span','cx-short',short),el('details','cx-d',[el('summary','',t('cs.cx.details')),...facts(x),link2?el('p','cx-beside',t('cs.cx.link_later')):null])]),
+      el('span','cx-sts',[st==='built'?null:said(st),x.id==='airwallex'&&o.bank==='test'?said('unused',true):null]),el('div','cx-act',[o.action?o.action(x):null])]);
+    return keep(li,[name,x.name,short,t('cs.cx.st.'+st),x.what])};
+  // A product with several ways in on this screen: one row; every way's status and its own button are in its view.
+  const product=([pid,own,ids],ways)=>{const name=tk('cs.cx.p.'+pid,own);
     const view=el('ul','plain cx-ways',ways.map((it)=>el('li','cx-way',[el('div','cx-wh',[el('b','',it.x.name),said(statusOf(it),true),el('span','cx-act',[o.action?o.action(it.x):null])]),...facts(it.x)])));
     const li=el('li','cx-row cx-product',[tile(pid,CX_LOGO[pid]||CX_LOGO[ids[0]],CX_ICON[ids[0]],CX_MARK[ids[0]]||name.slice(0,2)),el('div','cx-tx',[el('b','',name),el('span','cx-short',tk('cs.cx.short.p.'+pid,'')),
-      el('details','cx-d',[el('summary','',t('cs.cx.ways',{n:String(ways.length)})),view])]),el('span','cx-sts',lines.map((k)=>said(k))),el('div','cx-act','')]);
-    return {li:keep(li,[name,...ways.map((it)=>it.x.name+' '+it.x.what),...lines.map((k)=>t('cs.cx.st.'+k))]),rank:Math.min(...sts.map((k)=>CX_RANK[k])),i:Math.min(...ways.map((it)=>it.i))}};
-  const merged=new Set(CX_PRODUCTS.flatMap((p)=>p[2]));
-  const sorted=(list)=>list.slice().sort((a,b)=>CX_RANK[statusOf(a)]-CX_RANK[statusOf(b)]||a.i-b.i);
-  // Search: rows that match stay, groups with none left go, and the folds open while there is a query.
-  const search=el('input','field cx-q');search.type='search';search.placeholder=t('cs.cx.search');if(search.setAttribute)search.setAttribute('aria-label',t('cs.cx.search'));
-  const none=el('p','sub cx-none',t('cs.cx.no_match'));none.hidden=true;
-  const kids=[el('div','cx-find',[search]),none];
-  // Connected: the company's own rows, connected; a reader who may not see them is told that, and nothing more.
-  const on=mine?mine.filter((r)=>r.status==='connected'&&CX_MINE[r.id]):[];
-  const connSec=el('section','cx-sec cx-on',[el('h2','cx-h',t('cs.cx.connected')),
-    !mine?el('p','sub cx-empty',t('cs.cx.mine_owner')):!on.length?el('p','sub cx-empty',t('cs.cx.none')):
-    el('ul','plain cx-rows',on.map((r)=>{const c=CX_MINE[r.id],name=tk('cs.cx.mine.'+r.id,r.name);
-      return keep(el('li','cx-row',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
-        el('span','cx-sts',[said('connected')]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])}))]);
-  kids.push(connSec);
-  // Your bank says the bank this company's payments really run on (o.bank, the footer's own choice).
-  const own=o.own||null;
-  const groupNote={ai:t('cs.cx.ai_line'),bank:t(o.bank==='test'?'cs.cx.bank_line_test':o.bank==='both'?'cs.cx.bank_line_both':'cs.cx.bank_line')+(own&&own.set?' '+t('cs.cx.bank_line_own',{last4:own.last4}):'')};
+      el('details','cx-d',[el('summary','',t('cs.cx.ways',{n:String(ways.length)})),view])]),el('span','cx-sts',''),el('div','cx-act','')]);
+    return keep(li,[name,...ways.map((it)=>it.x.name+' '+it.x.what),...ways.map((it)=>t('cs.cx.st.'+statusOf(it)))])};
+  const later=(it)=>statusOf(it)==='built'||statusOf(it)==='planned';
+  // One place for each connection: the groups' order, which only orders the rows here.
+  const ORDER=[...CX_GROUPS,...CX_MORE].flatMap((g)=>g[1]);
+  const place=(id)=>{const n=ORDER.indexOf(id);return n<0?ORDER.length:n};
+  // The rows of one screen: a product once, by its ways in that belong here; every other connection by itself.
+  const listed=(here)=>{const merged=new Set(CX_PRODUCTS.flatMap((p)=>p[2]));
+    const products=CX_PRODUCTS.map(([pid,own,ids])=>{const ways=here.filter((it)=>ids.includes(it.x.id));if(!ways.length)return null;
+      const name=tk('cs.cx.p.'+pid,own),rest=items.filter((it)=>ids.includes(it.x.id)&&!ways.includes(it));
+      return {li:ways.length>1?product([pid,own,ids],ways):row(ways[0],name,!!rest.length&&!later(ways[0])),rank:Math.min(...ways.map((it)=>CX_RANK[statusOf(it)])),at:Math.min(...ways.map((it)=>place(it.x.id)))}}).filter(Boolean);
+    return [...products,...here.filter((it)=>!merged.has(it.x.id)).map((it)=>({li:row(it),rank:CX_RANK[statusOf(it)],at:place(it.x.id)}))]};
+  const inOrder=(list)=>list.sort((a,b)=>a.rank-b.rank||a.at-b.at).map((e)=>e.li);
+  const untried=items.filter(later);
+  if(o.untried){
+    // Search: rows that match stay.
+    const search=el('input','field cx-q');search.type='search';search.placeholder=t('cs.cx.search');if(search.setAttribute)search.setAttribute('aria-label',t('cs.cx.search'));
+    const none=el('p','cx-none',t('cs.cx.no_match'));none.hidden=true;
+    search.oninput=()=>{const q=String(search.value||'').trim().toLowerCase();for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);none.hidden=!q||rows.some(([li])=>!li.hidden)};
+    const hub=link(cat.hub,t('cs.cx.hub'));
+    return [el('div','cx-find',[search]),none,el('ul','plain cx-rows',inOrder(listed(untried))),hub?el('p','cx-hub',[hub]):null].filter(Boolean)}
+  // The company's own connected rows. A catalogue row that stands on one of them is that row, not a second one.
+  const on=mine?mine.filter((r)=>r.status==='connected'&&CX_MINE[r.id]):[],has=new Set(on.map((r)=>r.id));
+  const mineRow=(r)=>{const c=CX_MINE[r.id],name=tk('cs.cx.mine.'+r.id,r.name),of=items.filter((it)=>(it.x.company||[]).includes(r.id));
+    return keep(el('li','cx-row cx-on',[tile(r.id,c.logos,c.icon,c.letters),el('div','cx-tx',[el('b','',name),r.detail?el('span','cx-short',r.detail):null]),
+      el('span','cx-sts',[said('connected'),of.length&&of.every(later)?said('built'):null]),el('div','cx-act',[nav(c.to,t('cs.cx.manage'))])]),[name,r.detail||'',t('cs.cx.st.connected')])};
   // The company's own bank (o.own, its own row and not the catalogue's): the account its test files are made from, by its last four digits.
+  const own=o.own||null;
   const ownRow=()=>{const short=own.set?t('cs.cx.own_set',{last4:own.last4}):t('cs.cx.own_none'),st=own.set?'file':'not_set';
-    return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st),'iban sepa'])};
-  const sections=[],folds=[];
-  const group=(k,sub)=>{
-    const here=items.filter((it)=>cxGroup(it.x.id)===k&&!merged.has(it.x.id));
-    const prods=k==='books'?CX_PRODUCTS.map(product).filter(Boolean):[];
-    // Products and single rows, in one order: what works first, then the catalogue's.
-    const all=[...prods.map((p)=>({li:p.li,rank:p.rank,i:p.i})),...here.map((it)=>({it,rank:CX_RANK[statusOf(it)],i:it.i}))].sort((a,b)=>a.rank-b.rank||a.i-b.i);
-    if(k==='bank'&&own)all.unshift({li:ownRow()});
-    if(!all.length)return null;
-    let list=all,later=[];
-    if(k==='ai'){list=all.filter((e)=>e.it&&CX_AI_FIRST.includes(e.it.x.id)).sort((a,b)=>CX_AI_FIRST.indexOf(a.it.x.id)-CX_AI_FIRST.indexOf(b.it.x.id));later=all.filter((e)=>!list.includes(e))}
-    const ul=(l)=>el('ul','plain cx-rows',l.map((e)=>e.li||row(e.it)));
-    const other=later.length?el('details','cx-fold cx-other',[el('summary','',[el('span','',t('cs.cx.ai_more')),el('span','sub',t('cs.cx.ai_more_sub'))]),ul(later)]):null;
-    if(other)folds.push(other);
-    const s=el('section','cx-g'+(sub?' sub':''),[el(sub?'h4':'h3','cx-gh',t('cs.cx.g.'+k)),groupNote[k]?el('p','sub cx-gn',groupNote[k]):null,ul(list),other]);sections.push(s);return s};
-  const main=CX_GROUPS.map(([k])=>group(k,false));
-  const moreSubs=CX_MORE.map(([k])=>group(k,true)).filter(Boolean);
-  const fold=el('details','cx-fold',[el('summary','',[el('span','',t('cs.cx.g.more')),el('span','sub',t('cs.cx.more_sub'))]),...moreSubs]);folds.push(fold);
-  kids.push(el('section','cx-sec cx-add',[el('h2','cx-h',t('cs.cx.add')),...main,fold]));
-  kids.push(el('p','sub cx-hub',[link(cat.hub,t('cs.cx.hub'))]));
-  search.oninput=()=>{
-    const q=String(search.value||'').trim().toLowerCase();
-    for(const [li,txt] of rows)li.hidden=!!q&&!txt.includes(q);
-    for(const s of [connSec,...sections]){const lis=s.querySelectorAll?[...s.querySelectorAll('li.cx-row')]:[];s.hidden=!!q&&lis.every((li)=>li.hidden)}
-    if(q)for(const f of folds)f.open=true;
-    none.hidden=!q||rows.some(([li])=>!li.hidden);
-  };
-  return kids;
+    return keep(el('li','cx-row cx-own',[tile('own-bank',null,'landmark','B'),el('div','cx-tx',[el('b','',t('cs.cx.own')),el('span','cx-short',short)]),el('span','cx-sts',[said(st)]),el('div','cx-act',[own.action||null])]),[t('cs.cx.own'),short,t('cs.cx.st.'+st)])};
+  const works=listed(items.filter((it)=>!later(it)&&!(it.x.company||[]).some((id)=>has.has(id))));
+  if(own)works.push({li:ownRow(),rank:CX_RANK.test,at:place('airwallex')+.5});
+  const more=el('a','cx-later',[el('span','',t('cs.cx.later',{n:String(listed(untried).length)})),o.icon?o.icon('arrow-right'):null]);more.href='#/connections/not-tried';
+  return [el('ul','plain cx-rows',[...on.map(mineRow),...inOrder(works)]),more];
 }
 `;
 

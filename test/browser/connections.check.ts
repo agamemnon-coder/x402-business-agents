@@ -1,10 +1,10 @@
 // Purser Cloud's Connections page in Chromium (22 Dec 2026, the owner: "clean, like Cloudflare's dashboard";
 // cloud/src/connectionsView.ts): a test cloud in this process, a company signed in as its owner, at 1440 and 390 px,
-// light and dark. The title and its one sentence; a search field; "Connected" with this company's own rows; "Add a
-// connection" with Bills in, Your books, Your bank, Your AI and More folded; every row with its status in words; no counter boxes,
-// no pills, no sideways scroll; the search narrows the rows; axe finds no serious or critical violation.
+// light and dark. 24 Dec 2026 (the owner: one question per screen, at most one list, no small grey text): the first
+// screen asks what to connect, with one list of what works and one line to the untried; the second lists those, with a
+// search field. Every row's status in words; no counter boxes, no pills, no sideways scroll; no text under 16 px and none
+// in grey; axe finds no serious or critical violation.
 // npx tsx test/browser/connections.check.ts [screenshot dir] [axe.min.js]
-import { CONNECTION_PRODUCTS } from "../../cloud/src/connectionProducts.js";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -36,7 +36,6 @@ const server = createServer(async (req, res) => {
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 const cat = connectionsCatalogue(ORIGIN);
-const total = cat.money.length + cat.connections.length + cat.planned.length;
 
 const browser = await chromium.launch();
 for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]) {
@@ -54,21 +53,28 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
   await page.waitForSelector(".connections li.cx-row", { timeout: 20_000 });
   await page.waitForTimeout(600);
   const h1 = (await page.locator("#view h1").first().textContent())?.trim();
-  ok(h1 === "Connections", `${tag}: titled "Connections" (${h1})`);
-  ok(await page.locator(".connections input.cx-q").isVisible(), `${tag}: a search field`);
-  const boxes = await page.$$eval(".connections :is(.cx-stat, .cx-sum, .cx-jump, .pill)", (xs) => xs.map((x) => `${x.tagName}.${x.className}`));
-  ok(boxes.length === 0, `${tag}: no counter boxes, no pills${boxes.length ? `: ${boxes.join(", ")}` : ""}`);
-  // One row per product (Xero, Exact Online, QuickBooks Online hold their ways in); the company's own connected rows on top.
-  const n = await page.locator(".connections .cx-add li.cx-row:not(.cx-own)").count() + await page.locator(".connections li.cx-way").count() - CONNECTION_PRODUCTS.length;
-  ok(n === total, `${tag}: every connection in the catalogue is on the page, as a row or a product's way in (${n} of ${total})`);
+  ok(h1 === "What do you want to connect?", `${tag}: one question (${h1})`);
+  const plain = async (what: string) => {
+    const lists = await page.locator("#view ul.cx-rows").count();
+    ok(lists === 1 && await page.locator("#view h1").count() === 1 && await page.locator("#view :is(h2, h3, h4)").count() === 0, `${tag}: ${what}: one question and one list, no other headings (${lists})`);
+    const small = await page.$$eval("#view *", (xs) => {
+      const ink = getComputedStyle(document.querySelector("#view h1")!).color;
+      return xs.filter((x) => (x as HTMLElement).offsetParent !== null && !x.closest(".cx-mark") && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .filter((x) => { const s = getComputedStyle(x); return parseFloat(s.fontSize) < 16 || (s.color !== ink && !x.closest("a, .btn")); }).map((x) => `${x.tagName}.${x.className} ${getComputedStyle(x).fontSize} ${getComputedStyle(x).color}`);
+    });
+    ok(small.length === 0, `${tag}: ${what}: no small and no grey text${small.length ? `: ${[...new Set(small)].slice(0, 4).join("; ")}` : ""}`);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    ok(wide <= 0, `${tag}: ${what}: no sideways scroll (${wide})`);
+  };
+  await plain("the first screen");
+  const boxes = await page.$$eval(".connections :is(.cx-stat, .cx-sum, .cx-jump, .pill)", (xs) => xs.length);
+  ok(boxes === 0, `${tag}: no counter boxes, no pills`);
   const noStatus = await page.$$eval(".connections li.cx-row", (ls) => ls.filter((li) => !li.querySelector(".cx-st")).length);
   ok(noStatus === 0, `${tag}: every row says its status on the row itself`);
-  const heads = await page.$$eval(".connections h2.cx-h, .connections h3.cx-gh", (hs) => hs.map((h) => h.textContent));
-  ok(heads.join("|") === "Connected|Add a connection|Bills in|Your books|Your bank|Your AI", `${tag}: Connected, then Bills in, Your books, Your bank, Your AI (${heads.join(", ")})`);
-  const connected = await page.$$eval(".connections .cx-on li.cx-row b", (bs) => bs.map((b) => b.textContent));
-  ok(connected.join("|") === "API keys", `${tag}: Connected holds what the company made: its API key, nothing from the catalogue (${connected.join(", ")})`);
+  const connected = await page.$$eval(".connections li.cx-on b", (bs) => bs.map((b) => b.textContent));
+  ok(connected.join("|") === "API keys", `${tag}: connected and on top is what the company made: its API key, nothing from the catalogue (${connected.join(", ")})`);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  ok(tall < (width < 600 ? 4200 : 2600), `${tag}: the overview is short (${tall} px)`);
+  ok(tall < (width < 600 ? 3600 : 1900), `${tag}: the first screen is short (${tall} px)`);
   const scroll = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   ok(scroll <= 0, `${tag}: no sideways scroll (${scroll})`);
   const radius = await page.$eval(".connections ul.cx-rows", (u) => getComputedStyle(u).borderTopLeftRadius);
@@ -79,12 +85,23 @@ for (const scheme of ["light", "dark"] as const) for (const width of [1440, 390]
     await page.screenshot({ path: join(shots, `connections-${tag}.png`) });
     await page.screenshot({ path: join(shots, `connections-${tag}-full.png`), fullPage: true });
   }
-  // The search narrows the rows; the fold opens for it.
+  // One line to the untried, on a screen of its own, with a search field.
+  await page.click(".connections a.cx-later");
+  await page.waitForSelector(".connections input.cx-q", { timeout: 20_000 });
+  await page.waitForTimeout(400);
+  ok(page.url().endsWith("#/connections/not-tried") && (await page.locator("#view h1").textContent())?.trim() === "Which one do you want to try?" && await page.locator("#view > a.cx-back").isVisible(), `${tag}: "Not tried yet" opens its own screen, with the way back on top`);
+  await plain("the second screen");
+  const untried = cat.connections.concat(cat.money).filter((x) => x.kind === "built, not tested live").length + cat.planned.length;
+  const n = await page.locator(".connections li.cx-row:not(.cx-product)").count() + await page.locator(".connections li.cx-way").count();
+  ok(n === untried, `${tag}: every untried connection is there, as a row or a product's way in (${n} of ${untried})`);
+  if (shots) {
+    await page.screenshot({ path: join(shots, `connections-${tag}-not-tried.png`) });
+    await page.screenshot({ path: join(shots, `connections-${tag}-not-tried-full.png`), fullPage: true });
+  }
   await page.fill(".connections input.cx-q", "slack");
   await page.waitForTimeout(200);
   const shown = await page.$$eval(".connections li.cx-row", (ls) => ls.filter((li) => !(li as HTMLElement).hidden).map((li) => li.querySelector("b")?.textContent));
   ok(shown.length >= 1 && shown.every((x) => /Slack|alerts/i.test(x ?? "")), `${tag}: searching "slack" leaves its rows (${shown.join(", ")})`);
-  if (shots && width === 1440) await page.screenshot({ path: join(shots, `connections-${tag}-search.png`) });
   await page.fill(".connections input.cx-q", "");
   // A form opens from its row, in its own view, with the way back on top; an old link to a form lands on it.
   await page.fill(".connections input.cx-q", "slack");

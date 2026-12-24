@@ -2382,10 +2382,11 @@ const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.
 // 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
 // (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it.
 const CX_FORMS=['claude','webhook','chat','alerts','feeds','connect','integrations','awx','own-bank','sources'];
+const cxBack=()=>{const a=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);a.href='#/connections';return a};
 async function connectionsView(q,one){const onPage=running();
   const at0=q&&q.get&&q.get('at');
   if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}
-  if(one&&!CX_FORMS.includes(one))one=null;
+  const untried=one==='not-tried';if(one&&!CX_FORMS.includes(one))one=null;
   title(t('cs.nav.connections'));
   const m=await me();
   const owner=m.scopes.includes('admin');const session=m.kind==='session';
@@ -2430,7 +2431,7 @@ async function connectionsView(q,one){const onPage=running();
   };
   // One form, in its own view.
   if(one){
-    const back=el('a','cx-back',[ic('arrow-left'),' ',t('cs.cx.back')]);back.href='#/connections';
+    const back=cxBack();
     const card={claude,webhook:hook,chat,alerts,feeds,connect:conn,integrations:owner?ints:null,awx:owner?awx:null,sources:one==='sources'?await sourcesCard(m):null,'own-bank':ownCard}[one];
     if(!card){if(!onPage())return;view().replaceChildren(back,note(t('cs.cxp.setup_sub_reader',{name:m.tenant.name})));return}
     if(!onPage())return;view().replaceChildren(back,card);
@@ -2444,8 +2445,8 @@ async function connectionsView(q,one){const onPage=running();
   let bank='awx';if(ENG_ON){const v=await awxView();bank=v&&v.airwallex&&v.airwallex.on?'both':'test'}
   let own=null;if(CFG.engine&&!m.demo){try{const a=(await api('/v1/engine/own-account')).account;own={set:a.set,last4:a.iban_last4,action:may?to('own-bank',t(a.set?'cs.cx.own_change':'cs.cx.own_do')):null}}catch(e){if(e instanceof Expired)throw e}}
   const grid=el('div','card panel connections');grid.id='connections';
-  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);
+  grid.replaceChildren(...connectionsViewOf(cat,t,tk,el,{untried,mine:mine&&mine.items,bank,own,icon:ic,logos:BRAND_LOGOS,action:(x)=>{const f=ACT[x.id];return f?f():null}}));
+  if(!onPage())return;view().replaceChildren(...(untried?[cxBack()]:[]),head(t(untried?'cs.cxp.try':'cs.cxp.ask'),t(untried?'cs.cxp.try_lede':'cs.cxp.lede')),grid);
   scrollToAt(q);
   // Accounts the company already has, connected by OAuth (docs/real-customers.md): only when the cloud offers it. The
   // owner signs in at Airwallex or Moneybird and agrees there; Purser keeps the tokens sealed and never shows them.

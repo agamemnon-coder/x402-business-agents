@@ -138,6 +138,8 @@ function navSync(){
       sn.hidden=false;const on=sn.querySelector('a[aria-current]');if(on&&sn.scrollWidth>sn.clientWidth)sn.scrollLeft=Math.max(0,on.offsetLeft-(sn.clientWidth-on.offsetWidth)/2)}else{sn.hidden=true;sn.dataset.k=''}}
   // The line on top: the page (behind the one it is a tab of) and, on a record's own page, its id.
   const cr=$('#crumbs');if(cr){let sub='';try{sub=decodeURIComponent((location.hash.split('/')[2]||'').split('?')[0])}catch(e){}
+    // A connection's own form says its name itself; the address's word (own-bank) is nobody's language.
+    if(/^#\/connections\//.test(location.hash))sub=sub==='not-tried'?t('cs.cx.later_h'):'';
     const own=!!tabAt(tab),name=own?tabName(tab):tab==='more'?sw('more_h'):(document.title.split(' · ')[1]||''),up=NAV_UNDER[tab]||NAV_PART_OF[tab];
     const to=(k,words)=>{const a=el('a','',words);a.href='#/'+k;return a},parts=[];
     if(up&&tabOn(up))parts.push(to(up,tabName(up)));if(sub&&own)parts.push(to(tab,name),el('b','',tab==='connections'&&sub==='own-bank'?t('cs.cx.own'):sub));else parts.push(el('b','',name));

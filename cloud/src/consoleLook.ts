@@ -351,7 +351,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections h4.cx-gh { font-size: 17px; font-weight: 600; color: var(--text); margin: 20px 0 8px; }
 #view .connections .cx-g:first-of-type > .cx-gh { margin-top: 4px; }
 #view .connections p.cx-gn { margin: -4px 0 10px; font-size: 16px; color: var(--text); }
-#view .connections ul.cx-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+#view .connections ul.cx-rows { list-style: none; gap: 0; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
 #view .connections li.cx-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 280px 150px; align-items: center; gap: 4px 16px; padding: 12px 16px; }
 #view .connections li.cx-row + li.cx-row { border-top: 1px solid var(--border); }
 #view .connections li.cx-row:hover { background: var(--sunken); }
@@ -363,7 +363,9 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections li.cx-row > .cx-mark.cx-logos.n3 img { width: 12px; height: 12px; }
 #view .connections li.cx-row > .cx-mark.cx-logos.wide img { width: 38px; height: 14px; }
 #view .connections .cx-tx { display: block; min-width: 0; }
-#view .connections .cx-tx > b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+#view .connections .cx-tx > b { display: block; font-weight: 600; font-size: 17px; overflow-wrap: anywhere; }
+#view .connections .cx-wh > b { font-size: 16px; }
+#view:has(> .connections) > .head .lede { color: var(--text); }
 #view .connections .cx-short { color: var(--text); font-size: 16px; }
 /* "Details" stands on the short line; open, what it holds goes under it. */
 #view .connections details.cx-d { display: inline; } #view .connections details.cx-d[open] { display: block; }
@@ -382,7 +384,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections .cx-st.s-built i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 #view .connections .cx-st.s-planned i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border); }
 #view .connections .cx-act { display: flex; justify-content: flex-end; }
-#view .connections .cx-act .btn { min-height: 36px; padding: 6px 12px; border-radius: 12px; white-space: nowrap; font-size: 14px; }
+#view .connections .cx-act .btn { min-height: 36px; padding: 6px 12px; border-radius: 12px; white-space: nowrap; font-size: 16px; }
 #view .connections details.cx-fold { margin-top: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 #view .connections details.cx-fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-height: 52px; padding: 14px 16px; cursor: pointer; list-style: none; font-weight: 600; }
 #view .connections details.cx-fold > summary::-webkit-details-marker { display: none; }
@@ -390,6 +392,9 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections details.cx-fold > summary .sub { font-weight: 400; font-size: 16px; color: var(--text); }
 #view .connections details.cx-fold[open] { padding: 0 16px 16px; } #view .connections details.cx-fold[open] > summary { padding: 14px 0; }
 #view .connections details.cx-fold .cx-g.sub:first-of-type > .cx-gh { margin-top: 2px; }
+#view .connections a.cx-later { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin: 16px 0 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 17px; font-weight: 600; text-decoration: none; }
+#view .connections a.cx-later:hover { background: var(--sunken); }
+#view .connections p.cx-none { font-size: 16px; color: var(--text); }
 #view .connections p.cx-hub { margin: 22px 0 0; font-size: 16px; color: var(--text); }
 #view .connections details.cx-other { margin-top: 10px; }
 /* A set-up card's closing note keeps the normal space from the fields above it. */
@@ -400,7 +405,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 #view .connections li.cx-way { border-top: 1px solid var(--border); padding-top: 10px; }
 #view .connections .cx-wh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; } #view .connections .cx-wh .cx-act { margin-left: auto; }
 /* A form's own view (#/connections/<form>): the way back on top. */
-#view > a.cx-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 8px; color: var(--muted); text-decoration: none; font-size: 14px; }
+#view > a.cx-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 8px; color: var(--text); text-decoration: none; font-size: 16px; }
 #view > a.cx-back:hover { color: var(--text); }
 /* Purser's address for Claude is no secret and nothing refused: the plain card, not the one-time secret's. */
 #view .card.claude .once:has(> code.cmd:only-of-type) { border: 1px solid var(--border); background: var(--surface); }

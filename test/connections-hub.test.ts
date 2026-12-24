@@ -184,6 +184,9 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     const tk = (k: string, fallback: string) => (k in m ? m[k]! : fallback);
     return el("div", "card panel connections", view()(JSON.parse(JSON.stringify(cat)), t, tk, el, o));
   };
+  /** The second screen, "Not tried yet" (#/connections/not-tried). */
+  const tryScreen = (lang: "en" | "nl", o: object = {}) => render(lang, { ...o, untried: true });
+  const isLater = (kind: string) => kind === "built, not tested live" || kind === "planned";
   const rows = (card: Node) => find(card, (n) => n.tag === "li" && n.cls.startsWith("cx-row"));
   const nameOf = (li: Node) => find(li, (n) => n.tag === "b").map(text)[0];
   // A row shows the catalogue's name without its "(API)" (22 Dec 2026).
@@ -199,21 +202,24 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   const PRODUCTS: Record<string, string[]> = Object.fromEntries(CONNECTION_PRODUCTS.map((p) => [p.name, [...p.ids]]));
   const inProduct = new Set(Object.values(PRODUCTS).flat());
 
-  it("puts every connection in the registry on the page with its status: its own row, or a way in on its product's row", () => {
-    const card = render("en");
-    expect(rows(card)).toHaveLength(everything.length - inProduct.size + Object.keys(PRODUCTS).length);
+  it("puts every connection in the registry on one of the two screens, once: what works first, the untried behind one line", () => {
+    const first = render("en"), second = tryScreen("en");
     for (const c of everything) {
-      const li = inProduct.has(c.id) ? wayOf(card, c.name)! : rowOf(card, c.name);
+      const [here, there] = isLater(c.kind) ? [second, first] : [first, second];
+      const product = CONNECTION_PRODUCTS.find((p) => p.ids.includes(c.id));
+      const li = (product && wayOf(here, c.name)) ?? rowOf(here, product ? product.name : c.name);
       expect({ name: c.name, there: !!li }).toEqual({ name: c.name, there: true });
       const hrefs = find(li, (n) => n.tag === "a").map((a) => a.href);
-      expect({ name: c.name, status: statusOf(li), doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).trim().includes(c.needs ?? ""), what: text(li).includes(c.what) })
-        .toEqual({ name: c.name, status: [SAID[c.kind]], doc: true, record: true, needs: true, what: true });
-      if (!inProduct.has(c.id)) {
-        const short = text(find(li, (n) => n.cls === "cx-short")[0]!);
-        expect({ name: c.name, short: short.length > 0 && short.split(/\s+/).length <= 8 }).toEqual({ name: c.name, short: true });
-      }
+      expect({ name: c.name, doc: hrefs.includes(c.doc), record: c.record ? hrefs.includes(c.record) : true, needs: text(find(li, (n) => n.cls === "cx-needs")[0] ?? el("p", "", "")).trim().includes(c.needs ?? ""), what: text(li).includes(c.what) })
+        .toEqual({ name: c.name, doc: true, record: true, needs: true, what: true });
+      expect({ name: c.name, elsewhere: text(there).includes(c.what) }).toEqual({ name: c.name, elsewhere: false });
+      const short = text(find(rowOf(here, product ? product.name : c.name), (n) => n.cls === "cx-short")[0]!);
+      expect({ name: c.name, short: short.length > 0 && short.split(/\s+/).length <= 8 }).toEqual({ name: c.name, short: true });
+      // The status in words on the row; on the second screen its one sentence says "not tried", and a row only says Planned.
+      const said = wayOf(here, c.name) ? statusOf(wayOf(here, c.name)!) : statusOf(li);
+      expect({ name: c.name, said }).toEqual({ name: c.name, said: c.kind === "built, not tested live" && !wayOf(here, c.name) ? [] : [SAID[c.kind]] });
     }
-    for (const a of find(card, (n) => n.tag === "a")) expect([a.target, a.rel]).toEqual(["_blank", "noopener"]);
+    for (const a of [first, second].flatMap((x) => find(x, (n) => n.tag === "a")).filter((a) => !a.href!.startsWith("#/"))) expect([a.target, a.rel]).toEqual(["_blank", "noopener"]);
   });
 
   it("tells how to connect in at most three steps, numbered, in English and in Dutch", () => {
@@ -222,37 +228,34 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
       const n = steps(needs); expect({ id: c.id, lang, n: n.length, ok: n.length >= 1 && n.length <= 3 }).toEqual({ id: c.id, lang, n: n.length, ok: true });
       expect(n.join(" ")).toBe(needs);
     }
-    expect(find(rowOf(render("en"), "Calendar"), (n) => n.tag === "ol").map((o) => o.kids.length)).toEqual([2]);
+    expect(find(rowOf(tryScreen("en"), "Calendar"), (n) => n.tag === "ol").map((o) => o.kids.length)).toEqual([2]);
   });
 
-  it("one row per product, every way's status on it, the weaker never hidden by the better", () => {
-    const card = render("en");
-    for (const name of Object.keys(PRODUCTS)) expect(rows(card).filter((li) => nameOf(li) === name)).toHaveLength(1);
-    expect(Object.keys(PRODUCTS)).toEqual(["Exact Online", "Xero", "QuickBooks Online", "Peppol invoices"]);
-    expect(statusOf(rowOf(card, "Xero"))).toEqual(["File download works", "Live link built, not tried live yet"]);
-    expect(statusOf(rowOf(card, "Exact Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
-    expect(statusOf(rowOf(card, "QuickBooks Online"))).toEqual(["File download works", "Live link built, not tried live yet"]);
-    // No file beside it: the plain words, and the planned way said too.
-    expect(statusOf(rowOf(card, "Peppol invoices"))).toEqual(["Built, not tried live yet", "Planned"]);
-    // Each way's own button is in the product's view, not on its row.
+  it("one row per product on a screen; a file that works says that its live link is untried", () => {
+    const first = render("en"), second = tryScreen("en");
+    for (const name of ["Exact Online", "Xero", "QuickBooks Online"]) {
+      expect(rows(first).filter((li) => nameOf(li) === name)).toHaveLength(1);
+      expect(rows(second).filter((li) => nameOf(li) === name)).toHaveLength(1);
+      expect(statusOf(rowOf(first, name))).toEqual(["File only"]);
+      expect(text(rowOf(first, name))).toContain("A live link is built too. Nobody has tried it yet");
+    }
+    expect(rows(first).map(nameOf)).not.toContain("Peppol invoices");
+    const peppol = rowOf(second, "Peppol invoices");
+    expect(find(peppol, (n) => n.tag === "li" && n.cls === "cx-way").map((w) => statusOf(w)[0])).toEqual(["Built, not tried live yet", "Planned"]);
     const card2 = render("en", { action: (x: { id: string }) => (x.id === "xero-csv" ? el("button", "btn", "Download the CSV") : null) });
     expect(find(rowOf(card2, "Xero"), (n) => n.tag === "button").map(text)).toEqual(["Download the CSV"]);
-    expect(find(wayOf(card2, "Xero")!, (n) => n.tag === "button").map(text)).toEqual(["Download the CSV"]);
   });
 
-  it("never lets an untried connection read as working, and never calls a catalogue row connected", () => {
+  it("never lets an untried connection read as working: not on the first screen, and a connected one says it was never tried live", () => {
     const untried = all.filter((c) => c.kind === "built, not tested live");
     expect(untried.length).toBeGreaterThan(10);
-    const mine = [...new Set(untried.flatMap((c) => c.company))].map((id) => ({ id, status: "connected", detail: null }));
-    for (const card of [render("en"), render("en", { mine })]) {
-      const add = find(card, (n) => n.cls.includes("cx-add"))[0]!;
-      for (const c of untried) {
-        const li = inProduct.has(c.id) ? wayOf(add, c.name)! : rowOf(add, c.name);
-        expect({ name: c.name, st: statusOf(li) }).toEqual({ name: c.name, st: ["Built, not tried live yet"] });
-      }
-      expect(find(add, (n) => n.cls.startsWith("cx-st s-connected"))).toEqual([]);
-      for (const li of rows(add)) expect(statusOf(li).some((x) => /^Works/.test(x)) && statusOf(li).some((x) => /not tried/.test(x))).toBe(false);
-    }
+    const second = tryScreen("en");
+    expect(find(second, (n) => /^cx-st s-(works|test|file|connected)/.test(n.cls))).toEqual([]);
+    const mine = ["slack", "alerts", "mcp", "bill_sources"].map((id) => ({ id, status: "connected", detail: null }));
+    const on = render("en", { mine });
+    expect(statusOf(rowOf(on, "Slack"))).toEqual(["Connected", "Built, not tried live yet"]);
+    expect(statusOf(rowOf(on, "Bills from a folder or mailbox"))).toEqual(["Connected", "Built, not tried live yet"]);
+    expect(statusOf(rowOf(on, "Your AI (connector tokens)"))).toEqual(["Connected"]);
   });
 
   it("Connected is only what this company switched on or used, from its own rows, each with a way to manage it", () => {
@@ -262,49 +265,50 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
       { id: "slack", status: "not_connected", detail: null }, { id: "teams", status: "connected", detail: null },
     ];
     const card = render("en", { mine });
-    const on = find(card, (n) => n.cls.includes("cx-on"))[0]!;
-    expect(rows(on).map(nameOf)).toEqual(["Your AI (connector tokens)", "Signed webhook", "Microsoft Teams"]);
-    expect(rows(on).map((li) => statusOf(li))).toEqual([["Connected"], ["Connected"], ["Connected"]]);
-    expect(rows(on).map((li) => find(li, (n) => n.tag === "a" && n.cls === "btn").map((a) => a.href)[0])).toEqual(["#/connections/claude", "#/connections/webhook", "#/connections/chat"]);
+    const on = find(card, (n) => n.cls === "cx-row cx-on");
+    expect(on.map(nameOf)).toEqual(["Your AI (connector tokens)", "Signed webhook", "Microsoft Teams"]);
+    expect(rows(card).slice(0, 3)).toEqual(on);
+    expect(on.map((li) => statusOf(li)[0])).toEqual(["Connected", "Connected", "Connected"]);
+    expect(on.map((li) => find(li, (n) => n.tag === "a" && n.cls === "btn").map((a) => a.href)[0])).toEqual(["#/connections/claude", "#/connections/webhook", "#/connections/chat"]);
+    // A connected thing stands once: its catalogue row is not there a second time.
+    expect(rows(card).map(nameOf)).not.toContain("Webhooks");
+    expect(rows(render("en", { mine: [] })).map(nameOf)).toContain("Webhooks");
     // The platform's mail domain is not the company's doing: the inbox is not "connected" here.
-    expect(text(on)).not.toContain("acme@in.cloud.test");
-    expect(text(find(render("en", { mine: [] }), (n) => n.cls === "sub cx-empty")[0]!)).toBe("Nothing connected yet. A good first step: connect your books, below.");
-    expect(text(find(render("en"), (n) => n.cls === "sub cx-empty")[0]!)).toBe("An owner sees here what this company has connected.");
+    expect(text(card)).not.toContain("acme@in.cloud.test");
+    // Nobody who may not see the company's rows is shown any.
+    expect(find(render("en"), (n) => n.cls === "cx-row cx-on")).toEqual([]);
   });
 
-  it("orders the page: Connected, Your books, Your bank, Your AI (MCP, Claude, ChatGPT; the rest folded, said untried), More folded", () => {
-    const card = render("en", { action: (x: { id: string }) => (x.id === "rest" ? el("button", "btn", "Make a key") : null) });
-    expect(find(card, (n) => n.tag === "h2").map(text)).toEqual(["Connected", "Add a connection"]);
-    expect(find(card, (n) => n.tag === "h3").map(text)).toEqual(["Bills in", "Your books", "Your bank", "Your AI"]);
-    expect(find(card, (n) => n.tag === "h4").map(text)).toEqual(["Chat, e-mail and alerts", "Developers", "Sign-in", "Payment rails"]);
-    const ai = find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your AI")!;
-    const firstList = find(ai, (n) => n.tag === "ul")[0]!;
-    expect(rows(firstList).map(nameOf)).toEqual(["MCP server (Connect any AI)", "Claude", "ChatGPT"]);
-    const other = find(ai, (n) => n.tag === "details" && n.cls === "cx-fold cx-other")[0]!;
-    expect(text(find(other, (n) => n.tag === "summary")[0]!)).toBe("Other AI appsSet up from their documentation, not tried live yet");
-    for (const li of rows(other)) expect(statusOf(li)).toEqual(["Built, not tried live yet"]);
-    expect(text(find(ai, (n) => n.cls === "sub cx-gn")[0]!)).toBe("Your AI can read your books and give you reports. It can never approve or pay.");
-    // Inside each group, what works first, untried ones after, planned last (a product by its best way).
-    const RANK: Record<string, number> = { Works: 0, "Works with test data": 1, "File only": 2, "File download works": 2, "Built, not tried live yet": 3, Planned: 4 };
-    for (const g of find(card, (n) => n.tag === "ul" && n.cls === "plain cx-rows")) {
-      if (find(g, (n) => n.cls === "cx-on").length) continue;
-      const ranks = rows(g).map((li) => RANK[statusOf(li)[0]!]!);
-      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+  it("one question, one list: no headings, no folds of rows, no counters; what works first, then one line to the untried", () => {
+    const RANK: Record<string, number> = { Works: 0, "Works with test data": 1, "File only": 2 };
+    const card = render("en");
+    expect(find(card, (n) => n.tag === "ul" && n.cls.includes("cx-rows"))).toHaveLength(1);
+    const ranks = rows(card).map((li) => RANK[statusOf(li)[0]!]!);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    expect(ranks.length).toBeLessThanOrEqual(16);
+    const last = card.kids.at(-1) as Node;
+    const second = tryScreen("en");
+    // The number is the number of rows behind it.
+    expect([last.tag, last.href, text(last)]).toEqual(["a", "#/connections/not-tried", `Not tried yet (${rows(second).length})`]);
+    expect(find(second, (n) => n.tag === "ul" && n.cls.includes("cx-rows"))).toHaveLength(1);
+    expect(find(second, (n) => n.tag === "input" && n.cls.includes("cx-q"))).toHaveLength(1);
+    expect(rows(second).slice(0, 2).map(nameOf)).toEqual(["Invoices by e-mail (forwarded from Gmail or Outlook)", "Bills from Dropbox"]);
+    for (const x of [card, second]) {
+      expect(find(x, (n) => /^h[1-6]$/.test(n.tag) || /cx-stat|cx-sum|cx-jump|\bpill\b|cx-fold|\bsub\b/.test(n.cls))).toEqual([]);
     }
-    expect(find(card, (n) => /cx-stat|cx-sum|cx-jump|\bpill\b|sub-h/.test(n.cls))).toEqual([]);
-    expect(find(card, (n) => n.tag === "input" && n.cls.includes("cx-q"))).toHaveLength(1);
-    expect(find(card, (n) => n.tag === "button").map((b) => text(b))).toEqual(["Make a key"]);
+    const asks = [MESSAGES.en["cs.cxp.ask"], MESSAGES.en["cs.cxp.try"], MESSAGES.nl["cs.cxp.ask"], MESSAGES.nl["cs.cxp.try"]];
+    for (const q of asks) expect(q).toMatch(/^[^?]+\?$/);
+    // An AI's row says what an AI can never do.
+    expect(text(rowOf(card, "Claude"))).toContain("It can never approve or pay.");
   });
 
-  it("the company's own bank is a row under Your bank: its last four digits, Set it up or Change, and the bank line names it", () => {
+  it("the company's own bank is a row of its own: its last four digits, and Set it up or Change", () => {
     const own = (o: object) => { const card = render("en", { bank: "test", own: o }); return { card, row: rowOf(card, "Your own bank") }; };
     const none = own({ set: false, last4: null });
     expect(statusOf(none.row)).toEqual(["Not set up yet"]);
-    expect(text(none.card)).not.toContain("your own account ending in");
     const set = own({ set: true, last4: "4300" });
     expect(statusOf(set.row)).toEqual(["File only"]);
     expect(text(set.row)).toContain("Account ending in 4300");
-    expect(text(set.card)).toContain("Nothing is sent to Airwallex. You can also pay from your own account ending in 4300: Purser makes a test file, and no money moves.");
     // A cloud without the engine, or the demo, has no such row; the console opens the account's own form from it.
     expect(rows(render("en")).map(nameOf)).not.toContain("Your own bank");
     const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
@@ -313,7 +317,7 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   });
 
   it("says the bank this company's payments really run on, and never lets Airwallex read as used where they do not", () => {
-    const bankNote = (card: Node) => text(find(card, (n) => n.tag === "section" && n.cls === "cx-g").find((g) => text(find(g, (n) => n.tag === "h3")[0]!) === "Your bank")!.kids.find((k) => typeof k !== "string" && k.cls === "sub cx-gn") as Node);
+    const bankNote = (card: Node) => text(find(rowOf(card, "Airwallex"), (n) => n.cls === "cx-beside")[0]!);
     const awx = (card: Node) => statusOf(rowOf(card, "Airwallex"));
     expect(bankNote(render("en"))).toBe("Today Purser pays from the Airwallex sandbox, with test money only.");
     expect(awx(render("en"))).toEqual(["Works with test data"]);
@@ -340,7 +344,8 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
   it("shows each product's own logo where one is on record, named for a screen reader, and letters or an icon where none is", () => {
     const logos = Object.fromEntries(Object.entries(BRAND_LOGOS).map(([k, v]) => [k, { name: v.name, uri: v.uri }]));
     const card = render("en", { logos: { ...logos, airwallex: { name: "Airwallex", uri: "data:image/png;base64,AA" } }, icon: (n: string) => el("span", `ic-${n}`) });
-    const imgs = (name: string) => find(rowOf(card, name), (n) => n.tag === "img").map((i) => (i as Node & { alt: string }).alt);
+    const later = tryScreen("en", { logos });
+    const imgs = (name: string) => find(rowOf(card, name) ?? rowOf(later, name), (n) => n.tag === "img").map((i) => (i as Node & { alt: string }).alt);
     expect(imgs("Airwallex")).toEqual(["Airwallex"]);
     // Visa in text only (review, 21 Nov).
     expect(imgs("Visa via Airwallex Airi")).toEqual([]);
@@ -371,11 +376,14 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
 
   it("speaks Dutch in Dutch, keeps the names as they are, and links nothing but http(s)", () => {
     const card = render("nl");
-    for (const w of ["Je boekhouding", "Je bank", "Je AI", "Gebouwd, nog niet live geprobeerd", "Werkt met testdata", "Een koppeling toevoegen"]) expect(text(card)).toContain(w);
+    for (const w of ["Werkt met testdata", "Alleen een bestand", "Nog niet geprobeerd ("]) expect(text(card)).toContain(w);
+    expect(text(tryScreen("nl"))).toContain(MESSAGES.nl["cs.cx.short.bills-dropbox" as keyof typeof MESSAGES.nl]);
     expect(text(card)).toContain("Alta (formerly Metal)");
     const bad = { ...cat, hub: "javascript:alert(1)", connections: [{ ...cat.connections[0]!, doc: "javascript:alert(1)", record: "javascript:alert(2)" }], money: [], planned: [] };
-    const nodes = el("div", "", view()(bad, (k: string) => k, (_k: string, f: string) => f, el));
-    expect(find(nodes, (n) => n.tag === "a").map((a) => a.href)).toEqual([]);
+    for (const untried of [false, true]) {
+      const nodes = el("div", "", view()(bad, (k: string) => k, (_k: string, f: string) => f, el, { untried }));
+      expect(find(nodes, (n) => n.tag === "a" && !n.href!.startsWith("#/")).map((a) => a.href)).toEqual([]);
+    }
   });
 
   it("is its own tab, reads /v1/connections and the company's own rows, and Settings no longer repeats it", () => {
@@ -385,13 +393,13 @@ describe("Purser Cloud's Connections page (its own tab since 21 Nov; rows since 
     const page = html.slice(html.indexOf("async function connectionsView(q,one){"), html.indexOf("// --- The router"));
     expect(page).toContain("api('/v1/connections')");
     expect(page).toContain("api('/v1/connections/mine')");
-    expect(page).toContain("connectionsViewOf(cat,t,tk,el,{mine:");
+    expect(page).toContain("connectionsViewOf(cat,t,tk,el,{untried,mine:");
     for (const card of ["claudeCard(m,owner)", "webhookCard()", "alertsCard(may)", "chatCard()", "feedsCard()", "drawConn()", "drawInts()", "drawAwx()"]) expect({ card, there: page.includes(card) }).toEqual({ card, there: true });
     // 22 Dec 2026 (the owner): each form in its own view, opened from its row; none on the overview; an old ?at= link lands on its form.
     expect(html).toContain("const CX_FORMS=['claude','webhook','chat','alerts','feeds','connect','integrations','awx','own-bank','sources'];");
     expect(page).toContain("location.hash=CX_FORMS.includes(id)?'#/connections/'+id:'#/settings?at='+id");
     expect(page).toContain("if(!one&&CX_FORMS.includes(at0)){history.replaceState(null,'','#/connections/'+at0);one=at0}");
-    expect(page).toContain("view().replaceChildren(head(t('cs.nav.connections'),t('cs.cxp.lede')),grid);");
+    expect(page).toContain("view().replaceChildren(...(untried?[cxBack()]:[]),head(t(untried?'cs.cxp.try':'cs.cxp.ask'),t(untried?'cs.cxp.try_lede':'cs.cxp.lede')),grid);");
     expect(html).toContain("const cxf=/^\\/connections\\/([a-z-]{2,20})$/.exec(path);");
     const settings = html.slice(html.indexOf("async function settingsView(q){"), html.indexOf("// --- Connections (21 Nov)"));
     // 21 Nov (the owner): "remove the Connections section from Settings since there is already a Connections tab".
