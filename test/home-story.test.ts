@@ -69,7 +69,7 @@ describe("The judge tour", () => {
     expect(TOUR_STOPS.map((s) => s.title)).toEqual(["Watch the demo", "Try it", "Purser Cloud", "Agents on Alta", "Cards via Visa", "Books on T:0", "Proof"]);
     expect(TOUR_STOPS.filter((s) => s.external).map((s) => s.href)).toEqual([FILM_URL, TRY_URL, "https://purser-try.max-31b.workers.dev/#/guest"]);
     expect([...TOUR_PAGES]).toEqual(["home", "metal", "visa", "books", "proof"]);
-    expect(TOUR_START_HREF).toBe("home?tour=1#tour");
+    expect(TOUR_START_HREF).toBe("/?tour=1#tour");
     expect(main).toContain('id="tour"');
   });
 

@@ -167,7 +167,7 @@ async function product(browser: import("playwright").Browser, from: string | nul
   for (const theme of ["light", "dark"] as const) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: theme, locale: "en-GB", reducedMotion: "no-preference" });
     const page = await ctx.newPage();
-    await page.goto(`${judge.url}/home`, { waitUntil: "networkidle" });
+    await page.goto(`${judge.url}/`, { waitUntil: "networkidle" });
     const at = (...states: string[]) => page.waitForFunction((x) => x.includes(document.querySelector<HTMLElement>("#demo")!.dataset.show!), states, { timeout: 60_000 });
     const shot = async (base: string) => { await page.waitForTimeout(2600); await page.evaluate(() => scrollTo(0, 0)); const png = join(tmp, `${base}-${theme}.png`); await page.screenshot({ path: png }); await save(png, base, theme); };
     await at("pay");

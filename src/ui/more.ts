@@ -92,7 +92,7 @@ export const headerWord = (word: string, lang: "en" | "nl" = "en"): string => (l
  */
 export function menuHtml(current: string | null = null, /** A link's address on another origin (src/redesign/ui.ts HeaderLinks); its own href without. */ hrefOf: (key: string, href: string) => string = (_k, h) => h, lang: "en" | "nl" = "en"): string {
   const a = (key: string, href: string, label: string) => `<a href="${hrefOf(key, href)}"${key === current ? ' aria-current="page"' : ""}>${headerWord(label, lang)}</a>`;
-  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu" tabindex="-1">${a("home", "home", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("try", DEMO_PATH, DEMO_LABEL)}</div></details>`;
+  return `<details class="pmore"><summary>${MENU_LABEL}</summary><div class="pmenu" tabindex="-1">${a("home", "/", "Home")}${tabLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${moreLinks().map((l) => a(l.key, l.href, l.label)).join("")}<hr>${a("login", LOGIN_URL, LOGIN_LABEL)}${a("try", DEMO_PATH, DEMO_LABEL)}</div></details>`;
 }
 
 /** The menu's style, shared by both navigations; drawn on phones and narrow tablets only (the row has everything else). */

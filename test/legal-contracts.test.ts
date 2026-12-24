@@ -120,7 +120,7 @@ describe("where each page is served", () => {
       expect(INDEXABLE_PATHS, p).not.toContain(p);
       expect(get(p, VAR)!.status, p).toBe(200);
     }
-    const home = await get("/home", VAR)!.text();
+    const home = await get("/", VAR)!.text();
     for (const p of ["/terms", "/dpa", "/pilot-agreement", "/service-levels", "/nl/voorwaarden"]) expect(home, p).toContain(`href="${p}"`);
     const legal = await get("/legal", VAR)!.text();
     for (const p of LEGAL_GATED_PATHS) expect(legal, p).toContain(`href="${p}"`);

@@ -64,7 +64,7 @@ describe("every page's head (Q5)", () => {
   it("gives each main page its own preview, its og:url, and JSON-LD that claims nothing", () => {
     const n = "bm9uY2U=";
     const of = (h: string, re: RegExp) => re.exec(head(h))?.[1] ?? null;
-    const want: [string, string, string][] = [["home", "/home", "Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
+    const want: [string, string, string][] = [["home", "/", "Purser · AI pays your invoices. Your Face ID signs the big ones. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
     for (const [key, path, title] of want) {
       const h = (pages as unknown as Record<string, string>)[key]!;
       expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://purseragent.com${path}` });

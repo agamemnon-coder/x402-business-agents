@@ -56,7 +56,7 @@ async function look(page: Page, name: string, width: number): Promise<void> {
 // Every internal link on the tabs and the replay answers 200 (after a redirect, for an old address).
 {
   const seen = new Set<string>();
-  for (const path of ["/home", "/watch", "/replay", "/try", "/tasks", "/proof"]) {
+  for (const path of ["/", "/watch", "/replay", "/try", "/tasks", "/proof"]) {
     const html = await (await fetch(`${base}${path}`)).text();
     for (const m of html.matchAll(/href="([^"#]*)(#[^"]*)?"/g)) {
       const href = m[1]!;
@@ -95,7 +95,7 @@ for (const [w, h] of [[390, 844], [1440, 900]] as const) {
     if (w < 500) await checkTaps(page, { name: `/home ${tag}, header and footer`, scopes: CHROME, fail });
     await checkHome(page, { url: `${base}/`, name: `/home ${tag}`, width: w, height: h, touch: w < 500, fail, quick: true });
     await look(page, `/home ${tag}, after its check`, w);
-    await page.goto(`${base}/home`, { waitUntil: "load" });
+    await page.goto(`${base}/`, { waitUntil: "load" });
     await page.screenshot({ path: join(shots, `home-${tag}.png`) });
     await page.screenshot({ path: join(shots, `home-full-${tag}.png`), fullPage: true });
 

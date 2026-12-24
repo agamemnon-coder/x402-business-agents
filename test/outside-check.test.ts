@@ -101,7 +101,7 @@ describe("the keyboard, the screen reader and small screens", () => {
     expect(html).toContain("@media (max-width:520px){.ps .ps-row{grid-template-columns: minmax(0,1fr);}}");
   });
   it("a button keeps an edge in the high contrast of the system", async () => {
-    expect(await page("/home")).toContain("@media (forced-colors: active) { .btn { border: 1px solid ButtonText; } }");
+    expect(await page("/")).toContain("@media (forced-colors: active) { .btn { border: 1px solid ButtonText; } }");
   });
   it("the demo's steps have a name and say which one is on", () => {
     const { script } = presentExtra("public");
@@ -122,7 +122,7 @@ describe("what a page says", () => {
     expect(legalDocPage("terms")).toContain("Test money only</");
   });
   it("the structured data promises post-quantum only beside the passkey", async () => {
-    for (const p of ["/home", "/security", "/business"]) expect((await get(p))!.html, p).not.toContain("checks. Post-quantum signatures.");
+    for (const p of ["/", "/security", "/business"]) expect((await get(p))!.html, p).not.toContain("checks. Post-quantum signatures.");
   });
 });
 

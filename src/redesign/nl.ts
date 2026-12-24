@@ -72,7 +72,7 @@ export function nlPage(): string {
     ["lock", "/privacy", "Privacy: gebouwd in Nederland, met de AVG als uitgangspunt (Engels)"],
     ["shield-check", "/trust", "Vragen over privacy en beveiliging, met antwoord (Engels)"],
     ["agent", "/for-agents", "Voor AI-assistenten en inkoopagents (Engels)"],
-    ["globe", "/home", "Purser in English"],
+    ["globe", "/", "Purser in English"],
   ];
   const body = `<main class="sk pr-nl"><div class="wrap">${hero}
 <section class="nl-sec" aria-labelledby="nl-what">${headHtml("AI-agents voor je crediteurenadministratie", "", "nl-what")}

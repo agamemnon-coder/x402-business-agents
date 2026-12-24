@@ -67,15 +67,15 @@ describe("a public page on workers.dev", () => {
 
   it("through the Worker: Home goes to the domain before any page or instance is reached; on the domain it is served", async () => {
     const ns = namespace();
-    const r = await worker.fetch(req(`${OLD}/home?ref=hn`), env(ns));
-    expect([r.status, r.headers.get("location")]).toEqual([301, `${SITE}/home?ref=hn`]);
+    const r = await worker.fetch(req(`${OLD}/?ref=hn`), env(ns));
+    expect([r.status, r.headers.get("location")]).toEqual([301, `${SITE}/?ref=hn`]);
     const b = await worker.fetch(req(`${OLD}/business`), env(ns));
     expect([b.status, b.headers.get("location")]).toEqual([301, `${SITE}/business`]);
     expect(ns.calls).toEqual([]);
-    const here = await worker.fetch(req(`${SITE}/home?ref=hn`), env(ns));
+    const here = await worker.fetch(req(`${SITE}/?ref=hn`), env(ns));
     expect(here.status).toBe(200);
     expect(await here.text()).toBe("<p>home</p>");
-    expect(here.headers.get("link")?.split(", ")[0]).toBe(`<${SITE}/home>; rel="canonical"`);
+    expect(here.headers.get("link")?.split(", ")[0]).toBe(`<${SITE}/>; rel="canonical"`);
   });
 
   it("is only for GET and HEAD: another method on a page's path is not redirected", () => {

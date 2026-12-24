@@ -219,15 +219,15 @@ describe("the site after v4", () => {
       }
     }
     // "/try" is no longer linked: since 12 Nov the Try tab and every Try button open the hands-on demo (TRY_URL).
-    for (const want of ["/home", "/watch", "/proof", "/security", "/alta", "/airwallex", "/visa", "/claude", "/lab", "/film", "/month", "/metal/report"]) expect(seen).toContain(want);
+    for (const want of ["/", "/watch", "/proof", "/security", "/alta", "/airwallex", "/visa", "/claude", "/lab", "/film", "/month", "/metal/report"]) expect(seen).toContain(want);
     for (const want of ["/docs"]) expect(seen).toContain(want);
-    for (const [from, to] of [["/live", "/replay"], ["/demo", "/replay"], ["/overview", "/home"]]) expect(pageResponse(new Request(`https://x.test${from}`), p)?.headers.get("location")).toBe(to);
+    for (const [from, to] of [["/live", "/replay"], ["/demo", "/replay"], ["/overview", "/"]]) expect(pageResponse(new Request(`https://x.test${from}`), p)?.headers.get("location")).toBe(to);
     expect(pageResponse(new Request("https://x.test/no/such/page"), p)).toBeNull();
     const nf = notFoundResponse(p);
     expect(nf.status).toBe(404);
     expect(nf.headers.get("content-security-policy")).toBe(pages.csp.notFound);
     // The 404 answers at any depth, so its links and assets are absolute.
-    expect(pages.notFound).toMatch(/href="\/home"/);
+    expect(pages.notFound).toMatch(/href="\/"/);
     // A mailto: link (the footer's contact line, 20 Nov) leaves the site, so it stays as it is.
     expect(pages.notFound).not.toMatch(/(href|src)="(?!https?:|#|\/|mailto:)/);
   });

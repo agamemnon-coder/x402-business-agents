@@ -80,20 +80,20 @@ describe("the menu: three pages and no Watch", () => {
 
   it("the product tour and Pricing are gone (13 Nov, evening, owner): their old addresses land on Home", () => {
     // 21 Nov (Max): /pricing lands on /business, the 30-Day Founding Partner Pilot (no anchor since 22 Nov).
-    for (const [path, to] of [["/tour", "/home"], ["/pricing", "/business"]]) {
+    for (const [path, to] of [["/tour", "/"], ["/pricing", "/business"]]) {
       const r = pageResponse(new Request(`https://kit11.max-31b.workers.dev${path}`), ON);
       expect({ path, status: r?.status, to: r?.headers.get("location") }).toEqual({ path, status: 302, to });
     }
     const judge = pageResponse(new Request("https://kit11.max-31b.workers.dev/judge"), ON);
     // Review, 21 Nov: /judge opens the judge tour on Home.
-    expect({ status: judge?.status, to: judge?.headers.get("location") }).toEqual({ status: 301, to: "/home?tour=1#tour" });
-    expect(pageResponse(new Request("https://kit11.max-31b.workers.dev/judge?x=1"), ON)?.headers.get("location")).toBe("/home?tour=1#tour");
+    expect({ status: judge?.status, to: judge?.headers.get("location") }).toEqual({ status: 301, to: "/?tour=1#tour" });
+    expect(pageResponse(new Request("https://kit11.max-31b.workers.dev/judge?x=1"), ON)?.headers.get("location")).toBe("/?tour=1#tour");
     expect(pageResponse(new Request("https://kit11.max-31b.workers.dev/metal?x=1"), ON)?.headers.get("location")).toBe("/alta?x=1");
   });
 
   it("the CFO dashboard's landing for a guest offers Home, Try and Proof", () => {
     const landing = /<div id="landing" hidden>[\s\S]*?<\/section>/.exec(ON.dashboard)![0];
-    expect([...landing.matchAll(/<a class="btn[^"]*" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual([["home", "Home"], ["try", "Try"], ["proof", "Proof"]]);
+    expect([...landing.matchAll(/<a class="btn[^"]*" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual([["/", "Home"], ["try", "Try"], ["proof", "Proof"]]);
   });
 });
 
@@ -208,7 +208,7 @@ describe("/replay answers, as a replay under Proof (it was /watch until the film
 describe("no served page links to a path the site does not serve", () => {
   /** Where a bundle's pages are served. */
   const PATHS: Record<string, string> = {
-    dashboard: "/?recorded", home: "/home", watch: "/watch", replay: "/replay", try: "/try", proof: "/proof", verify: "/verify", adminKey: "/tools/admin-key", trace: "/trace", runs: "/runs", month: "/month", film: "/film", lab: "/lab",
+    dashboard: "/?recorded", home: "/", watch: "/watch", replay: "/replay", try: "/try", proof: "/proof", verify: "/verify", adminKey: "/tools/admin-key", trace: "/trace", runs: "/runs", month: "/month", film: "/film", lab: "/lab",
     connections: "/connections", metal: "/alta", metalReport: "/metal/report", visa: "/visa", airwallex: "/airwallex", awxCalls: "/airwallex/calls", partnersAirwallex: "/partners/airwallex", claude: "/claude", books: "/books", security: "/security", docs: "/docs", privacy: "/privacy", business: "/business", onePager: "/one-pager", pilotScope: "/pilot-scope", press: "/press", trust: "/trust", nl: "/nl", status: "/status", trySign: "/try/sign", tryVerify: "/try/verify", tour: "/tour",
     enrol: "/enrol", policy: "/policy", approve: "/approve/P-0001", inbox: "/inbox", notFound: "/no/such/page",
   };

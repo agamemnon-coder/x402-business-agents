@@ -41,7 +41,7 @@ const post = (ip: string, path: string) => from(ip, path, { method: "POST", body
 beforeEach(() => {
   resetEdgeLimits();
   for (const k of Object.keys(PAGES)) delete PAGES[k];
-  Object.assign(PAGES, { home: "<p>home</p>", proof: "<p>proof</p>", markdown: { "/home": "# Home", "/proof": "# Proof" }, csp: { home: "default-src 'none'", proof: "default-src 'none'" } });
+  Object.assign(PAGES, { home: "<p>home</p>", proof: "<p>proof</p>", markdown: { "/": "# Home", "/proof": "# Proof" }, csp: { home: "default-src 'none'", proof: "default-src 'none'" } });
 });
 
 describe("the buckets", () => {

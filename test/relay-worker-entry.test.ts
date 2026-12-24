@@ -251,10 +251,10 @@ describe("/status and /status.json", () => {
   // 30 Nov (the owner): the footer's slot shows the commit this Worker runs (GIT_SHA), and nothing without it.
   it("fills each page's commit slot from GIT_SHA, and leaves it empty without one", async () => {
     Object.assign(PAGES, { home: "<footer><!--purser:commit--></footer>", csp: { ...(PAGES.csp as object), home: "default-src 'none'" } });
-    const stamped = await (await worker.fetch(go("/home"), env(namespace(), { GIT_SHA: "0123456789ab" }))).text();
+    const stamped = await (await worker.fetch(go("/"), env(namespace(), { GIT_SHA: "0123456789ab" }))).text();
     expect(stamped).toBe('<footer><a class="fcommit" href="https://github.com/agamemnon-coder/x402-business-agents/commit/0123456789ab" target="_blank" rel="noopener">Running commit <code>0123456789ab</code></a></footer>');
-    expect(await (await worker.fetch(go("/home"), env(namespace()))).text()).toBe("<footer><!--purser:commit--></footer>");
-    expect(await (await worker.fetch(go("/home"), env(namespace(), { GIT_SHA: "<b>x</b>" }))).text()).toBe("<footer><!--purser:commit--></footer>");
+    expect(await (await worker.fetch(go("/"), env(namespace()))).text()).toBe("<footer><!--purser:commit--></footer>");
+    expect(await (await worker.fetch(go("/"), env(namespace(), { GIT_SHA: "<b>x</b>" }))).text()).toBe("<footer><!--purser:commit--></footer>");
   });
 
   // 20 Dec 2026 (the owner): Cloudflare Web Analytics from WEB_ANALYTICS_TOKEN (worker/src/webAnalytics.ts, test/web-analytics.test.ts).
@@ -273,7 +273,7 @@ describe("/status and /status.json", () => {
       expect(off.headers.get("content-security-policy")).toBe("default-src 'none'; connect-src 'none'");
     }
     // 21 Dec 2026: Home holds the signing demo, so no script of another host, token or not.
-    for (const p of ["/", "/home"]) {
+    for (const p of ["/", "/?ref=hn"]) {
       const h = await worker.fetch(go(p), env(namespace(), { WEB_ANALYTICS_TOKEN: token }));
       expect(await h.text(), p).toBe("<body><p>home</p></body>");
       expect(h.headers.get("content-security-policy"), p).toBe("default-src 'none'; connect-src 'none'");

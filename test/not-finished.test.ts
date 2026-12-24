@@ -70,6 +70,6 @@ describe("the judges' questions", () => {
 
 describe("/judge (review, 21 Nov)", () => {
   it("opens the judge tour on Home", () => {
-    expect(MOVED["/judge"]).toBe(`/${TOUR_START_HREF}`);
+    expect(MOVED["/judge"]).toBe(TOUR_START_HREF);
   });
 });

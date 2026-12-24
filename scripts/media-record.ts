@@ -178,7 +178,7 @@ async function scrollClip(b: Browser, dir: string, name: string, url: string, ca
 
 async function screenshots(b: Browser) {
   const pages: [string, string, ((p: Page) => Promise<void>) | null][] = [
-    ["home", `${KIT}/home`, null], ["try", `${KIT}/try/full`, null], ["proof", `${KIT}/proof`, null], ["books", `${KIT}/books`, null],
+    ["home", `${KIT}/`, null], ["try", `${KIT}/try/full`, null], ["proof", `${KIT}/proof`, null], ["books", `${KIT}/books`, null],
     ["cloud-dashboard", `${CLOUD}/`, async (p) => { await p.click('button:has-text("Try as guest")'); await p.waitForSelector("h1:text-is(\"Overview\")", { timeout: 30_000 }); }],
     ["visa", `${KIT}/visa`, null], ["metal", `${KIT}/metal`, null],
   ];

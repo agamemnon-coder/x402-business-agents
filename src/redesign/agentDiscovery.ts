@@ -56,7 +56,7 @@ export function agentActions(site = SITE_URL): AgentAction[] {
       next: `${reply}. A person decides whether and how to work together.` },
     { id: "try_demo", name: "Try the demo", icon: "play", contactType: "product demo",
       description: `The live demo, at the top of the home page: no sign-up, a made-up company, test money. It needs a person with a passkey (Face ID, a fingerprint or a security key); an agent cannot sign in their place. Or connect an MCP client to ${PURSER_CLOUD_MCP} with the demo company's read-only token ${DEMO_CONNECTOR_TOKEN}.`,
-      send: "nothing: the person opens it and presses Sign", url: `${site}/home`,
+      send: "nothing: the person opens it and presses Sign", url: `${site}/`,
       next: "the demo reads and proposes; above the limit only a passkey approves, and only test money moves." },
   ];
 }

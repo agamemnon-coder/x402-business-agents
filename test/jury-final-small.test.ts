@@ -16,11 +16,11 @@ describe("final jury: small fixes", () => {
   });
 
   // 21 Dec 2026 (search, src/redesign/seoHead.ts): every public page names its own canonical address in its head too,
-  // as the Worker's Link header already did; Home's is /home.
-  it("/ and /home point their canonical link at /home; every other public page at its own address", () => {
+  // as the Worker's Link header already did; Home's is "/".
+  it("Home points its canonical link at /; every other public page at its own address", () => {
     const pages = buildPages({} as NodeJS.ProcessEnv);
     const canon = (h: string) => /<link rel="canonical" href="([^"]+)">/.exec(h)?.[1] ?? null;
-    expect(canon(pages.home!)).toBe(`${SITE_URL}/home`);
+    expect(canon(pages.home!)).toBe(`${SITE_URL}/`);
     expect(canon(pages.proof!)).toBe(`${SITE_URL}/proof`);
   });
 

@@ -108,7 +108,7 @@ describe("6.6: images and caching", () => {
       expect(get(`/assets/${name}?v=000000000000`).headers.get("cache-control"), name).toBe(DAY_CACHE);
     }
     expect(IMMUTABLE_CACHE).toBe("public, max-age=31536000, immutable");
-    for (const path of ["/", "/home", "/proof", "/approve/P-0001", "/proof.json", "/robots.txt", "/sitemap.xml"]) expect(get(path).headers.get("cache-control"), path).toBe("no-store");
+    for (const path of ["/", "/proof", "/approve/P-0001", "/proof.json", "/robots.txt", "/sitemap.xml"]) expect(get(path).headers.get("cache-control"), path).toBe("no-store");
   });
 });
 

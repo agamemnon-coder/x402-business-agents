@@ -77,7 +77,7 @@ describe("every public page's head", () => {
       const c = one(ld, "BreadcrumbList");
       expect(wp.breadcrumb).toEqual({ "@id": c["@id"] });
       const items = c.itemListElement as { position: number; name: string; item: string }[];
-      expect(items[0]).toMatchObject({ position: 1, name: "Home", item: `${SITE_URL}/home` });
+      expect(items[0]).toMatchObject({ position: 1, name: "Home", item: `${SITE_URL}/` });
       expect(items.at(-1)).toMatchObject({ position: items.length, name: SEO_PAGES[path]!.name, item: url });
       for (const it of items) expect(INDEXABLE_PATHS.map(canonicalUrl), `${path}: ${it.item}`).toContain(it.item);
     }
@@ -125,7 +125,7 @@ describe("every public page's head", () => {
 
   it("refuses a path that is not a public page, and is idempotent on one that is", () => {
     expect(() => withSeo(pages.home!, "/approve/P-0001")).toThrow(/not a public page/);
-    expect(withSeo(pages.home!, "/home")).toBe(pages.home);
+    expect(withSeo(pages.home!, "/")).toBe(pages.home);
     expect(withSeo(pages.press!, "/press")).toBe(pages.press);
     expect(withSeo(pages.agents!.sourcing!.page, "/agents/sourcing")).toBe(pages.agents!.sourcing!.page);
   });
@@ -144,8 +144,8 @@ describe("Home and /nl: language alternates", () => {
       expect([...a.values()], url).toContain(url);
       for (const target of a.values()) expect([...alts.get(target)!.values()], `${target} names ${url}`).toContain(url);
     }
-    expect(alts.get(`${SITE_URL}/home`)!.get("nl")).toBe(`${SITE_URL}${NL_PATH}`);
-    expect(alts.get(`${SITE_URL}${NL_PATH}`)!.get("en")).toBe(`${SITE_URL}/home`);
+    expect(alts.get(`${SITE_URL}/`)!.get("nl")).toBe(`${SITE_URL}${NL_PATH}`);
+    expect(alts.get(`${SITE_URL}${NL_PATH}`)!.get("en")).toBe(`${SITE_URL}/`);
     // No other page carries hreflang (a one-sided alternate is an error to a search engine).
     for (const path of INDEXABLE_PATHS.filter((p) => !HREFLANG_PATHS.has(p))) expect({ path, hreflang: /hreflang=/.test(headOf(await html(path))) }).toEqual({ path, hreflang: false });
   });
@@ -178,9 +178,9 @@ describe("/sitemap.xml and /robots.txt", () => {
 
   it("names Home's and /nl's language alternates in the sitemap too", () => {
     expect(SITEMAP_XML).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
-    for (const u of [`${SITE_URL}/home`, `${SITE_URL}${NL_PATH}`]) {
+    for (const u of [`${SITE_URL}/`, `${SITE_URL}${NL_PATH}`]) {
       const entry = new RegExp(`<url><loc>${u}</loc>[\\s\\S]*?</url>`).exec(SITEMAP_XML)![0];
-      for (const [lang, to] of [["en", "/home"], ["nl", NL_PATH], ["x-default", "/home"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
+      for (const [lang, to] of [["en", "/"], ["nl", NL_PATH], ["x-default", "/"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
     }
     expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(12);
   });
@@ -221,8 +221,8 @@ describe("IndexNow", () => {
 
   it("refuses what IndexNow would refuse: no URLs, a URL on another host, a key of the wrong shape", () => {
     expect(() => indexNowRequest([], key)).toThrow(/no URLs/);
-    expect(() => indexNowRequest([`${SITE_URL}/home`, "https://example.com/x"], key)).toThrow(/not on purseragent\.com/);
-    expect(() => indexNowRequest([`${SITE_URL}/home`], "not-a-key")).toThrow(/32 hex/);
+    expect(() => indexNowRequest([`${SITE_URL}/`, "https://example.com/x"], key)).toThrow(/not on purseragent\.com/);
+    expect(() => indexNowRequest([`${SITE_URL}/`], "not-a-key")).toThrow(/32 hex/);
   });
 
   it("submits with the injected fetch, once, and reads the answer (no network)", async () => {
@@ -232,7 +232,7 @@ describe("IndexNow", () => {
     expect(calls[0]![0]).toBe(INDEXNOW_ENDPOINT);
     expect(JSON.parse(calls[0]![1].body as string).urlList).toEqual([...SITEMAP_URLS]);
     expect(ok).toEqual({ status: 202, ok: true, meaning: indexNowMeaning(202), submitted: SITEMAP_URLS.length });
-    const bad = await submitIndexNow([`${SITE_URL}/home`], key, async () => ({ status: 403 }));
+    const bad = await submitIndexNow([`${SITE_URL}/`], key, async () => ({ status: 403 }));
     expect(bad.ok).toBe(false);
     expect(bad.meaning).toMatch(/key is not valid/);
   });

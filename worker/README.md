@@ -121,8 +121,8 @@ To switch it on (the owner, once):
    public: `npm run relay:deploy` (wrangler deploy) removes any plain Text variable set in the dashboard, because
    [wrangler.jsonc](wrangler.jsonc) has no `keep_vars`, and keeps secrets. Either way takes effect at once; no deploy
    of the code is needed.
-5. Check: `curl -s https://purseragent.com/home | grep -c cloudflareinsights` prints `1`, and
-   `curl -sI https://purseragent.com/home | grep -i content-security-policy` names both hosts. In Web Analytics the
+5. Check: `curl -s https://purseragent.com/business | grep -c cloudflareinsights` prints `1`, and
+   `curl -sI https://purseragent.com/business | grep -i content-security-policy` names both hosts. In Web Analytics the
    first views show within minutes.
 
 To switch it off, delete the variable (`npx wrangler secret delete WEB_ANALYTICS_TOKEN`): the next request is served

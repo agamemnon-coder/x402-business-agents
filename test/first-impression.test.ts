@@ -44,7 +44,7 @@ describe("/ for a guest", () => {
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(DIFFERENTIATORS.length).toBe(3);
     // 21 Dec 2026 (search): the description says what Purser is, for a search result (src/lib/seo.ts).
-    expect(pages.home).toContain(`<meta name="description" content="${SEO_PAGES["/home"]!.description!}">`);
+    expect(pages.home).toContain(`<meta name="description" content="${SEO_PAGES["/"]!.description!}">`);
   });
   it("is Home itself (no query), under Home's own CSP: no redirect, nothing of the CFO dashboard in the HTML", async () => {
     for (const path of ["/", "/?"]) {

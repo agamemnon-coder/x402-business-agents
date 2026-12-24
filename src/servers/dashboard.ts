@@ -468,7 +468,7 @@ export const AGENT_CSPS: Record<string, string> = Object.fromEntries(Object.entr
 export const NOT_FOUND_PAGE = notFoundPage().replace(/(href|src)="(?!https?:|#|\/|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
 export const NOT_FOUND_CSP = styleOnlyCsp(NOT_FOUND_PAGE);
 /** The public pages of the redesign (src/redesign/): Home, Watch and Proof, from the recorded agent run. */
-export const HOME_PAGE = withSeo(homePage(), "/home");
+export const HOME_PAGE = withSeo(homePage(), "/");
 export const WATCH_PAGE = watchPage();
 export const PROOF_PAGE = withSeo(proofPage(), "/proof");
 /** Home's hero checks a signature in the browser and Home calls no server: its CSP allows no connection at all. */
@@ -510,14 +510,14 @@ export const PROOF_CSP = cspFor(PROOF_PAGE);
 // Max, 21 Nov: keep the 302. Since 22 Nov /business is only the pilot's sign-up (the plans are on /one-pager, from
 // src/config/pricing.ts), so /pricing lands on /business itself, no anchor.
 export const PRICING_HOME = "/business";
-export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": "/replay", "/overview": "/home", "/tour": "/home", "/pricing": PRICING_HOME };
+export const REDIRECTS: Record<string, string> = { "/live": "/replay", "/demo": "/replay", "/overview": "/", "/tour": "/", "/pricing": PRICING_HOME };
 /** Addresses retired for good, answered 301 so old links keep working: /judge (it became the product tour, then went with it, 13 Nov). */
 // 14 Nov: Metal is now Alta; /metal answers 301 to /alta (old links, the README, the form and the walkthrough point there).
 // 21 Nov (the owner: "merge them: the books page, with T:0 in it"): /t0 answers 301 to /books, where T:0 now lives.
 // Review, 21 Nov: /judge opens the judge tour on Home (src/redesign/tour.ts TOUR_START_HREF), not Home's top.
 // /pilot is the trial (22 Dec 2026, cloud/src/try/pilotFivePage.ts): the Worker passes it to purser-try before this list is
 // read (worker/src/tryEngine.ts). This line answers only where no engine is bound: the pilot form on /business.
-export const MOVED: Record<string, string> = { "/judge": "/home?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
+export const MOVED: Record<string, string> = { "/judge": "/?tour=1#tour", "/metal": "/alta", "/t0": "/books", "/pilot": "/business#pilot" };
 /** The label on the public evidence report: the customer in the 30 October case is simulated. */
 export const SIMULATED_CUSTOMER = "Summit Outfitters is a simulated customer run by us; we filed this claim on its behalf (30 October recorded run).";
 /** The evidence report the seller sends for the recorded case: no script at all, only its own style. */
@@ -648,7 +648,7 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.type("html").send(CLAUDE_PAGE);
   });
   // 13 Nov (owner): /tour is gone and lands on Home; /pricing lands on /business since 21 Nov (Max; no anchor since 22 Nov).
-  app.get("/tour", (_req, res) => { res.redirect(302, "/home"); });
+  app.get("/tour", (_req, res) => { res.redirect(302, "/"); });
   app.get("/pricing", (_req, res) => { res.redirect(302, PRICING_HOME); });
   app.get("/security", (_req, res) => {
     res.setHeader("Content-Security-Policy", SECURITY_CSP);

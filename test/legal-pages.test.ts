@@ -162,7 +162,7 @@ describe("/terms and /dpa, gated on a legal entity", () => {
       const xml = await get("/sitemap.xml", v)!.text();
       expect(xml).toBe(SITEMAP_XML);
       for (const p of LEGAL_GATED_PATHS) expect(xml).not.toContain(`${BASE}${p}<`);
-      for (const p of ["/legal", "/privacy", "/home"]) {
+      for (const p of ["/legal", "/privacy", "/"]) {
         const html = await get(p, v)!.text();
         expect(html, p).not.toMatch(/href="\/(terms|dpa)"/);
         expect(html, p).not.toContain("fimprint");
@@ -194,7 +194,7 @@ describe("/terms and /dpa, gated on a legal entity", () => {
     expect(text(legal)).toContain("Who runs Purser");
     expect(text(legal)).toContain("KvK number 12345678");
     expect(legal).toContain("mailto:legal@example.com");
-    for (const p of ["/home", "/privacy", "/legal", "/security"]) {
+    for (const p of ["/", "/privacy", "/legal", "/security"]) {
       const html = await get(p, VAR)!.text();
       expect(html, p).toContain('<span class="fimprint">Example B.V. · KvK 12345678</span>');
       expect(html, p).toContain('<a class="flink" href="/terms">Terms of service</a>');

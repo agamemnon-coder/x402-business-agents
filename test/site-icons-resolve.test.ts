@@ -6,7 +6,7 @@ import { pageResponse } from "../worker/src/core.js";
 import { ORIGIN, testCloud } from "./support/cloud.js";
 
 const BASE = "https://site.test";
-const PATHS = ["/", "/home", "/proof", "/watch", "/status", "/business", "/security", "/docs", "/books", "/runs", "/trace", "/claude", "/airwallex", "/visa", "/alta", "/privacy", "/one-pager", "/agents/sourcing", "/airwallex/calls", "/partners/airwallex"];
+const PATHS = ["/", "/proof", "/watch", "/status", "/business", "/security", "/docs", "/books", "/runs", "/trace", "/claude", "/airwallex", "/visa", "/alta", "/privacy", "/one-pager", "/agents/sourcing", "/airwallex/calls", "/partners/airwallex"];
 
 describe("icons and the font resolve on every page", () => {
   const pages = buildPages();

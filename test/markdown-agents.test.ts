@@ -33,7 +33,7 @@ describe("the Accept header", () => {
 
 describe("the Worker's answer", () => {
   it("gives a browser the HTML, an agent that asks the Markdown, both with Vary: Accept and the same canonical", async () => {
-    for (const path of ["/", "/home", "/proof", "/nl", "/agents/sourcing", "/airwallex/calls"]) {
+    for (const path of ["/", "/proof", "/nl", "/agents/sourcing", "/airwallex/calls"]) {
       const html = get(path, "text/html,application/xhtml+xml,*/*;q=0.8"), md = get(path, "text/markdown, text/html;q=0.5");
       const canonical = `<${canonicalUrl(path)}>; rel="canonical"`;
       expect({ path, type: html.headers.get("content-type"), vary: html.headers.get("vary"), link: html.headers.get("link")?.split(", ")[0] }).toEqual({ path, type: "text/html; charset=utf-8", vary: "Accept", link: canonical });
@@ -54,7 +54,7 @@ describe("the Worker's answer", () => {
     expect(r.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(r.headers.get("link")).toBe(`<${SITE_URL}/proof>; rel="canonical"`);
     expect(await r.text()).toBe(pages.markdown!["/proof"]);
-    expect((await get("/home.md").text()).startsWith(`# ${SEO_PAGES["/home"]!.title}\n`)).toBe(true);
+    expect((await get("/home.md").text()).startsWith(`# ${SEO_PAGES["/"]!.title}\n`)).toBe(true);
     // The dashboard, a phone page, an API and an unknown .md are never Markdown.
     for (const path of ["/?dashboard", "/approve/P-0001", "/enrol", "/policy", "/api/state"]) {
       const res = pageResponse(new Request(`${SITE_URL}${path}`, { headers: { accept: "text/markdown" } }), pages);
@@ -89,10 +89,10 @@ describe("every public page's Markdown", () => {
       expect({ path, h1: (md.match(/^# /gm) ?? []).length }).toEqual({ path, h1: 1 });
     }
     // The page's own content is there: Home's heading, /nl's Dutch, /press's awards.
-    expect(pages.markdown!["/home"]).toContain("## AI pays your invoices. Your Face ID signs the big ones.");
+    expect(pages.markdown!["/"]).toContain("## AI pays your invoices. Your Face ID signs the big ones.");
     expect(pages.markdown!["/nl"]).toContain("Alleen testgeld");
     expect(pages.markdown!["/press"]).toContain("Founder's Award");
-    expect(pages.markdown!["/home"]).toContain("Test money only");
+    expect(pages.markdown!["/"]).toContain("Test money only");
     // 21 Dec 2026: /try is Home's demo now, and /try.md leads to /home.md (worker/src/core.ts). The full demo's page, /try/full,
     // is an app, not a text: it names no Markdown twin.
     expect(cloudTryPage("bm9uY2U=", { origin: "https://x.test", rpId: "x.test" })).not.toContain("/try.md");

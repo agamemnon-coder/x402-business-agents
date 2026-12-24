@@ -318,7 +318,7 @@ for (const [width, scheme] of RUNS.filter(([w, s]) => !ONLY || ONLY === `${w}-${
 
   // Since #188 (12 Nov) every Try button opens the hands-on demo (TRY_URL): Home's first button and Watch's "Now try it
   // yourself" lead there; /try/sign is "Sign in 60 seconds", linked from the README. The visit opens it by its address.
-  await page.goto(`${local.url}/home`);
+  await page.goto(`${local.url}/`);
   // 21 Nov: the hero's primary button starts the judge tour; its second ("Try it") opens the hands-on demo.
   check(await page.locator("main #demo #d-go").count() === 1, `${tag}: Home holds the hands-on demo (${TRY_URL})`);
   await page.goto(`${local.url}/watch`);

@@ -15,14 +15,14 @@ import { ANSWER_PATHS } from "./answerPaths.js";
 export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
 
 /**
- * The public pages, by path: Home (/ and /home), the four tabs' pages, the pages under "More" and the footer
+ * The public pages, by path: Home (/; /home answers 301 to it), the four tabs' pages, the pages under "More" and the footer
  * (src/ui/more.ts), the partner pages, and the record pages they link (/runs, /trace, /verify, /status, /airwallex/calls,
  * /agents/<id>). /try is Purser Cloud's page passed on by the site (worker/src/tryEngine.ts); it sends no noindex.
  * /watch plays the published demo since 30 Nov (src/redesign/filmWatch.ts WATCH_VIDEO), so it is listed too; it was a
  * "Film coming" poster, kept out of the index, until then (30 Nov audit).
  */
 export const INDEXABLE_PATHS: readonly string[] = [
-  "/", "/home", "/watch", "/proof", "/verify", "/runs", "/trace",
+  "/", "/watch", "/proof", "/verify", "/runs", "/trace",
   "/security", "/docs", "/books", "/status",
   "/airwallex", "/airwallex/calls", "/alta", "/visa", "/claude",
   // 30 Nov audit: the pages under "More" added after 20 Nov (For companies, its printable sheet, Privacy), public too.
@@ -54,12 +54,24 @@ const INDEXABLE = new Set(INDEXABLE_PATHS);
  */
 export function isIndexable(path: string, search = ""): boolean {
   if (!INDEXABLE.has(path)) return false;
-  return path !== "/" || !search;
+  return path !== "/" || isHomeQuery(search);
 }
 
-/** A public page's one canonical address: Home's is /home (as its <link rel="canonical">, src/redesign/home.ts). */
+/**
+ * Whether "/" with this query is Home: none, or only the keys a link to the site carries (the tour, where a visitor came
+ * from). Any other query on "/" is the CFO's dashboard.
+ */
+const VISITOR_KEY = /^(tour|ref|utm_[a-z_]{1,20}|gclid|gbraid|wbraid|fbclid|msclkid|li_fat_id)$/;
+export const isHomeQuery = (search: string): boolean => [...new URLSearchParams(search).keys()].every((k) => VISITOR_KEY.test(k));
+/** Where /home goes: Home, with a visitor's own keys and no others, so an old link never opens the dashboard. */
+export function homeAddress(search = ""): string {
+  const q = new URLSearchParams([...new URLSearchParams(search)].filter(([k]) => VISITOR_KEY.test(k))).toString();
+  return q ? `/?${q}` : "/";
+}
+
+/** A public page's one canonical address. */
 export function canonicalUrl(path: string): string {
-  return `${SITE_URL}${path === "/" ? "/home" : path}`;
+  return `${SITE_URL}${path === "/home" ? "/" : path}`;
 }
 
 /**
@@ -68,7 +80,7 @@ export function canonicalUrl(path: string): string {
  */
 export const LEGAL_GATED_PATHS: readonly string[] = LEGAL_ROUTES.filter((r) => r.gated).map((r) => r.path);
 
-/** The pages /sitemap.xml lists: each canonical address once (/ and /home are one page). */
+/** The pages /sitemap.xml lists: each canonical address once. */
 export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(canonicalUrl))];
 
 /**

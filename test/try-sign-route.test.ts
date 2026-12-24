@@ -22,7 +22,7 @@ describe("GET /try/sign is never a 404", () => {
     expect(get("/try/sign?from=readme", OFF)?.headers.get("location")).toBe("/try?from=readme");
     expect(get("/try", OFF)?.status).toBe(302);
     expect(get("/try", OFF)?.headers.get("location")).toBe("/try/full");
-    expect(get("/home", OFF)?.status).toBe(200);
+    expect(get("/", OFF)?.status).toBe(200);
   });
 
   it("in a bundle built with TRY_SIGN_ENABLED: the page itself, 200", () => {

@@ -33,7 +33,7 @@ describe("the hands-on link", () => {
         expect(line, f).not.toMatch(/purser-try|https?:/);
       } else {
         expect(line, f).toContain("https://purseragent.com/try/full"); // 22 Dec 2026: the demo is on Home; the long one at /try/full
-        expect(line, f).toContain("https://purseragent.com/home");
+        expect(line, f).toContain("https://purseragent.com/");
         expect(line, f).not.toMatch(/coming/);
       }
     }

@@ -14,7 +14,7 @@ if (!base) throw new Error("usage: npx tsx scripts/engraved-globe-still.ts <addr
 const browser = await chromium.launch();
 for (const [scheme, file] of Object.entries(GLOBE_STILLS) as ["light" | "dark", string][]) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, colorScheme: scheme, reducedMotion: "reduce", deviceScaleFactor: 1 });
-  await page.goto(`${base}/home`);
+  await page.goto(`${base}/`);
   const pic = page.locator("#g-pic");
   await pic.evaluate((el) => { for (const n of el.parentElement!.children) if (n !== el) (n as HTMLElement).style.visibility = "hidden"; (el as HTMLElement).style.height = "1000px"; });
   await pic.scrollIntoViewIfNeeded();

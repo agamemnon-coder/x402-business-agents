@@ -64,7 +64,7 @@ describe("npm run judge: the hands-on /try, offline", () => {
   });
 
   it("sends 127.0.0.1 to localhost, where the passkey belongs", async () => {
-    for (const path of ["/try/full?present=1", "/home", "/"]) {
+    for (const path of ["/try/full?present=1", "/?tour=1", "/"]) {
       const r = await fetch(`${base.replace("localhost", "127.0.0.1")}${path}`, { redirect: "manual" });
       expect([path, r.status, r.headers.get("location")]).toEqual([path, 302, `${base}${path}`]);
     }

@@ -16,12 +16,12 @@ import { NOT_COUNTED, signsWithPasskey } from "../worker/src/webAnalytics.js";
 
 const BASE = "https://purseragent.com", TOKEN = "ab".repeat(16), pages = buildPages() as unknown as Pages;
 const get = async (path: string) => { const r = pageResponse(new Request(`${BASE}${path}`), pages, { webAnalyticsToken: TOKEN })!; return { status: r.status, csp: r.headers.get("content-security-policy") ?? "", html: await r.text() }; };
-const home = await get("/home"), text = home.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const home = await get("/"), text = home.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const scripts = (html: string) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]!);
 
 describe("Home, and a page where someone signs, load no third party's script", () => {
-  it.each(["/", "/home"])("%s: its own scripts only, even with web analytics on", async (path) => {
-    const p = await get(path); expect(p.status).toBe(200); expect(NOT_COUNTED.has(path)).toBe(true); expect(signsWithPasskey(p.html)).toBe(false); // 23 Dec 2026: nobody signs on Home
+  it.each(["/", "/?ref=hn"])("%s: its own scripts only, even with web analytics on", async (path) => {
+    const p = await get(path); expect(p.status).toBe(200); expect(NOT_COUNTED.has(new URL(path, BASE).pathname)).toBe(true); expect(signsWithPasskey(p.html)).toBe(false); // 23 Dec 2026: nobody signs on Home
     for (const s of scripts(p.html)) expect(s).toMatch(/^\/assets\/[a-z-]+\.js\?v=[0-9a-f]{12}$/);
     expect(p.html).not.toContain("cloudflareinsights"); expect(p.csp).not.toMatch(/cloudflareinsights|https?:|\*|unsafe|strict-dynamic/);
     expect(/connect-src ([^;]+)/.exec(p.csp)![1]).toBe("'self'"); expect(p.csp).toContain("require-trusted-types-for 'script'");
@@ -72,7 +72,7 @@ describe("Home says only what a record shows", () => {
 });
 
 describe("Home as Markdown, for agents", () => {
-  const md = (pages as unknown as { markdown: Record<string, string> }).markdown["/home"]!;
+  const md = (pages as unknown as { markdown: Record<string, string> }).markdown["/"]!;
   it("is short, whole and says where the demo is", () => {
     expect(md.length).toBeLessThan(13_500) /* 22 Dec 2026: 10,000 until the agents' work on one invoice and the connections joined Home */; expect((md.match(/\*\*/g) ?? []).length % 2).toBe(0); expect(md).toMatch(/\[Open the full demo\]\([^)]*\/try\/full\)/); expect(md).toMatch(/^# /m);
   });

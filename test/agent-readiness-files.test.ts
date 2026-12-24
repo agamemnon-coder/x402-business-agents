@@ -159,7 +159,7 @@ describe("the Link header on public pages (RFC 8288)", () => {
   });
 
   it("is on every public page and on no private one: the dashboard, the approval page, the APIs keep none", () => {
-    for (const p of ["/home", "/proof", "/for-agents", "/docs", "/trust"]) expect(get(p).headers.get("link"), p).toContain('rel="api-catalog"');
+    for (const p of ["/", "/proof", "/for-agents", "/docs", "/trust"]) expect(get(p).headers.get("link"), p).toContain('rel="api-catalog"');
     for (const p of ["/?dashboard", "/approve/P-0001", "/enrol", "/facts.json", "/llms.txt", AUTH_MD_PATH]) expect(get(p).headers.get("link"), p).toBeNull();
   });
 });

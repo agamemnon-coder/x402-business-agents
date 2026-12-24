@@ -51,7 +51,7 @@ export const TOUR_ID = "tour";
 /** The pages that carry the bar: Home (the map) and each stop on the site. */
 export const TOUR_PAGES: ReadonlySet<PageKey> = new Set<PageKey>(["home", ...TOUR_STOPS.flatMap((s) => (s.key ? [s.key] : []))]);
 /** Where the tour starts: Home, stop 1 (/judge lands here too). */
-export const TOUR_START_HREF = `home?${TOUR_ID}=1#${TOUR_ID}`;
+export const TOUR_START_HREF = `/?${TOUR_ID}=1#${TOUR_ID}`;
 
 // 13 Dec 2026 (the owner: "remove the old stuff"): Home's tour map is gone; Home starts the tour with one quiet link.
 
@@ -105,7 +105,7 @@ export function tourJs(): string {
   function store(v) { try { if (v) sessionStorage.setItem(K, String(v)); else sessionStorage.removeItem(K); } catch (e) {} }
   function stored() { try { return +(sessionStorage.getItem(K) || 0); } catch (e) { return 0; } }
   // A stop's address: a page of the site with ?tour=n; a stop elsewhere is shown on Home, at the map.
-  function to(i) { var s = S[i - 1]; return (s.x ? "home" : s.h) + "?" + ID + "=" + i + (s.x ? "#" + ID : s.a ? "#" + s.a : ""); }
+  function to(i) { var s = S[i - 1]; return (s.x ? "/" : s.h) + "?" + ID + "=" + i + (s.x ? "#" + ID : s.a ? "#" + s.a : ""); }
   // Home's first button starts the tour at stop 1 (its link does the same without script).
   [].forEach.call(document.querySelectorAll("a[data-tour-start]"), function (a) { a.addEventListener("click", function () { store(1); }); });
   var m = new RegExp("[?&]" + ID + "=(\\\\d+)").exec(location.search);

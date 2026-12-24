@@ -116,7 +116,7 @@ describe("/.well-known/ai-catalog.json", () => {
 
   it("is named in every public page's Link header with rel=\"ai-catalog\" (ARD 5.1, AI Catalog's link relation)", () => {
     expect(AGENT_LINKS).toContain(`<${AI_CATALOG_PATH}>; rel="ai-catalog"`);
-    for (const p of ["/home", "/for-agents", "/docs"]) expect(req(p)!.headers.get("link"), p).toContain(`<${AI_CATALOG_PATH}>; rel="ai-catalog"`);
+    for (const p of ["/", "/for-agents", "/docs"]) expect(req(p)!.headers.get("link"), p).toContain(`<${AI_CATALOG_PATH}>; rel="ai-catalog"`);
   });
 
   it("builds the same catalog from any skills list, and a skill without queries gets none invented", () => {

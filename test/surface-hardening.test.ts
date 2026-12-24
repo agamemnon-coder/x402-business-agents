@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { buildPages } from "../src/relay/assets.js";
 import { INDEXABLE_PATHS } from "../src/lib/siteIndex.js";
 import { API_CATALOG_PATH, AUTH_MD_PATH } from "../src/lib/agentReadiness.js";
-import { ACCEPT_MAX_LENGTH, acceptRanges, prefersMarkdown } from "../src/lib/acceptMarkdown.js";
+import { ACCEPT_MAX_LENGTH, acceptRanges, markdownPath, prefersMarkdown } from "../src/lib/acceptMarkdown.js";
 import { SITE_URL } from "../src/ui/siteUrl.js";
 import { signinCallbackPath } from "../src/business/pilotRequest.js";
 import { CF_ERROR_PAGES } from "../worker/src/cfErrors.js";
@@ -96,7 +96,7 @@ function routes(): Route[] {
     `/${String(pages.indexNowKey)}.txt`, OPENAPI_PATH, X402_DISCOVERY_PATH, DIRECTORY_PATH, AGENT_CARDS_PATH]) file(p, p === "/for-agents/simulate" ? 400 : 200);
   for (const s of Object.keys(ag.skills.files)) file(`/.well-known/agent-skills/${s}/SKILL.md`);
   for (const f of Object.keys(ag.files)) file(`/agents/${f}.json`);
-  for (const k of Object.keys(md)) file(`${k}.md`);
+  for (const k of Object.keys(md)) file(markdownPath(k));
   // The x402 desk (its own Durable Object, the real desk here): 402 without a payment.
   file("/x402/proof", 402);
   file("/api", 402);
@@ -222,7 +222,7 @@ describe("the Markdown twin: its own keys only, a bounded Accept parse, Vary for
   it("negotiates only a public page by Accept; the dashboard, a page with a query and the private pages stay HTML", async () => {
     const md = { accept: "text/markdown" };
     expect((await get(`${SITE}/proof`, { headers: md })).headers.get("content-type")).toBe("text/markdown; charset=utf-8");
-    for (const path of ["/?dashboard", "/inbox", "/approve/P-0001", "/enrol", "/policy", "/home?x=1", "/tools/admin-key"]) {
+    for (const path of ["/?dashboard", "/inbox", "/approve/P-0001", "/enrol", "/policy", "/?tour=1", "/tools/admin-key"]) {
       const r = await get(`${SITE}${path}`, { headers: md });
       expect([path, r.headers.get("content-type")]).toEqual([path, "text/html; charset=utf-8"]);
     }

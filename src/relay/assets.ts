@@ -255,7 +255,7 @@ export function buildPages(env: NodeJS.ProcessEnv = process.env): Pages {
 
 /** The Pages key of each public page that is one of the bundle's own strings (the rest: below). */
 const PUBLIC_KEYS: Readonly<Record<string, keyof Pages>> = {
-  "/home": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
+  "/": "home", "/watch": "watch", "/proof": "proof", "/verify": "verify", "/runs": "runs", "/trace": "trace", "/security": "security", "/docs": "docs",
   "/books": "books", "/status": "status", "/airwallex": "airwallex", "/airwallex/calls": "awxCalls", "/alta": "metal", "/visa": "visa", "/claude": "claude",
   "/business": "business", "/one-pager": "onePager", "/privacy": "privacy", "/partners/airwallex": "partnersAirwallex", "/pilot-scope": "pilotScope", "/connections": "connections",
   "/press": "press", "/trust": "trust", "/nl": "nl",

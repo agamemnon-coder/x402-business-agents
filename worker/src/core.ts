@@ -8,7 +8,7 @@ import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit, stampYear } from "../../src/ui/buildStamp.js";
-import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml } from "../../src/lib/siteIndex.js";
+import { LEGAL_GATED_PATHS, ROBOTS_TXT, canonicalUrl, isIndexable, sitemapXml, homeAddress, isHomeQuery } from "../../src/lib/siteIndex.js";
 import { fillLegal, legalRouteFor, parseLegalEntity, type LegalEntity, type LegalTermsStamp } from "../../src/lib/legalEntity.js";
 import { AI_CATALOG_PATH, AI_CATALOG_TYPE } from "../../src/lib/aiCatalog.js";
 import { AGENT_LINKS, API_CATALOG_JSON, API_CATALOG_PATH, API_CATALOG_SELF_LINK, API_CATALOG_TYPE, AUTH_MD, AUTH_MD_PATH, AUTH_MD_TYPE } from "../../src/lib/agentReadiness.js";
@@ -36,7 +36,7 @@ import { alarmRules, cleanDetail, truncatedIp, windowStart, type AlarmRule, type
 import { checkRelaySignature, RELAY_NONCE_TTL_MS, RELAY_SIG_HEADER } from "./relaySig.js";
 import { CHECK_PATHS } from "../../src/lib/seo.js";
 import { CHECK_WORKER_PATH, checkWorkerCsp } from "../../src/check/bundlePaths.js";
-import { prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
+import { markdownPath, prefersMarkdown } from "../../src/lib/acceptMarkdown.js";
 
 /** A Durable Object's SQL values: text, numbers, null, and since 15 Dec 2026 a blob (the pilot desk's sample invoice). */
 export type SqlValue = string | number | null | ArrayBuffer;
@@ -173,7 +173,7 @@ export interface Pages {
   tryVerify?: string;
   /** Old public addresses folded into the four tabs, and where they now go (302). */
   redirects?: Record<string, string>;
-  /** Addresses retired for good (301, query kept): /judge → /home. */
+  /** Addresses retired for good (301, query kept): /judge → Home's tour. */
   moved?: Record<string, string>;
   approve: string;
   enrol: string;
@@ -323,7 +323,7 @@ export function pageResponse(req: Request, pages: Pages, build: { sha?: string |
   // the Link header names the Markdown twin at <path>.md.
   const mdKey = new URL(canonicalUrl(url.pathname)).pathname;
   const hasMd = !!pages.markdown && Object.hasOwn(pages.markdown, mdKey);
-  const mdLink = hasMd ? `, <${mdKey === "/" ? "/index" : mdKey}.md>; rel="alternate"; type="text/markdown"` : "";
+  const mdLink = hasMd ? `, <${markdownPath(mdKey)}>; rel="alternate"; type="text/markdown"` : "";
   res.headers.set("link", `<${canonicalUrl(url.pathname)}>; rel="canonical"${mdLink}, ${AGENT_LINKS}`);
   if (hasMd) res.headers.set("vary", "Accept");
   return res;
@@ -343,7 +343,7 @@ export function markdownResponse(req: Request, pages: Pages): Response | null {
   if ((req.method !== "GET" && req.method !== "HEAD") || !pages.markdown) return null;
   const url = new URL(req.url), path = url.pathname;
   let key: string | null = null;
-  if (path.endsWith(".md")) key = path.slice(0, -3);
+  if (path.endsWith(".md")) { key = path === markdownPath("/") ? "/" : path.slice(0, -3); if (path !== markdownPath(key)) return null; }
   else if (!url.search && isIndexable(path) && prefersMarkdown(req.headers.get("accept"))) key = new URL(canonicalUrl(path)).pathname;
   if (!key || !Object.hasOwn(pages.markdown, key)) return null;
   return new Response(pages.markdown[key]!, { headers: { ...PAGE_HEADERS, "content-type": "text/markdown; charset=utf-8", "content-security-policy": MARKDOWN_CSP, vary: "Accept", link: `<${canonicalUrl(key)}>; rel="canonical"` } });
@@ -378,8 +378,9 @@ function routePage(req: Request, pages: Pages, sha: string | null, analyticsToke
   // "/" is Home itself, so a reader without script (a link preview, a fetch) sees it too. With a query (?recorded,
   // ?autonomy, ?signin, ?dashboard…) it is the CFO dashboard's page. The CFO's viewer link keeps its key after the "#",
   // which never reaches a server: Home's script hands a device with a key to ?dashboard (src/redesign/home.ts).
-  if (path === "/") return !new URL(req.url).search && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
-  if (path === "/home" && pages.home && pages.csp.home) return page(pages.home, pages.csp.home);
+  if (path === "/") return isHomeQuery(url.search) && pages.home && pages.csp.home ? page(pages.home, pages.csp.home) : page(pages.dashboard, pages.csp.dashboard);
+  // One address for Home (24 Dec 2026): /home, its address until then, goes to it for good.
+  if (path === "/home") return new Response(null, { status: 301, headers: { ...COMMON_HEADERS, location: homeAddress(url.search) } });
   if (path === "/watch" && pages.watch && pages.csp.watch) return page(pages.watch, pages.csp.watch);
   if (path === "/replay" && pages.replay && pages.csp.replay) return page(pages.replay, pages.csp.replay);
   if (path === "/proof" && pages.proof && pages.csp.proof) return page(pages.proof, pages.csp.proof);

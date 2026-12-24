@@ -321,7 +321,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // Home (test/browser/homePage.ts): the headline beside the demo, the sections in their order, nothing asked before the
     // visitor presses, the sizes, the judge tour. The CFO's view is linked from Proof's head (checked below), not from Home.
     await checkHome(page, { url: `${base}/`, name: `/ (Home) ${tag}`, width: w, height: h, touch: w < 500, fail, shot: async (n) => { await page.locator("main .hero").screenshot({ path: join(shots, `home-${n}-${tag}.png`) }); } });
-    await page.goto(`${base}/home`, { waitUntil: "load" });
+    await page.goto(`${base}/`, { waitUntil: "load" });
     await page.screenshot({ path: join(shots, `home-${tag}.png`), fullPage: true });
     // At phone width: nothing in the hero or its card overlaps or is cut off (judges #12).
     if (w <= 430) {
@@ -332,7 +332,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // header and footer is at least 44 px high, on the three tabs and on the replay at /replay, and the redesign's
     // header is no taller for it (test/browser/tapTargets.ts).
     if (w <= 430) {
-      for (const path of ["/home", TASKS, "/proof", "/replay?autoplay=0"]) {
+      for (const path of ["/", TASKS, "/proof", "/replay?autoplay=0"]) {
         await page.goto(`${base}${path}`, { waitUntil: "load" });
         await checkTaps(page, { name: `${path} ${tag}, header and footer`, scopes: CHROME, fail });
         const head = await page.locator("header").first().evaluate((e) => e.getBoundingClientRect().height);
@@ -1498,12 +1498,12 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.goto(`${judgeBase}/`, { waitUntil: "load" });
       if (await page.locator('a[href="tour"], a[href="pricing"], a[href*="judge"]').count()) fail(`/ (Home, with /try/sign) ${tag}: a link to /tour, /pricing or /judge is back`);
       await checkHome(page, { url: `${judgeBase}/`, name: `/ (Home, with /try/sign) ${tag}`, width: w, height: h, touch: w < 500, fail, quick: true });
-      await page.goto(`${judgeBase}/home`, { waitUntil: "load" });
+      await page.goto(`${judgeBase}/`, { waitUntil: "load" });
       await look(page, `/ (Home, with /try/sign) ${tag}`, w);
       if (w <= 430) await checkTaps(page, { name: `/ (Home, with /try/sign) ${tag}, header and footer`, scopes: CHROME, fail });
       await page.screenshot({ path: join(shots, `home-trysign-${tag}.png`) });
       // 21 Nov (Max): /pricing lands on /business, the 30-Day Founding Partner Pilot (no anchor since 22 Nov).
-      for (const [old, to] of [["/tour", "/home"], ["/pricing", "/business"], ["/judge", "/home"]] as const) {
+      for (const [old, to] of [["/tour", "/"], ["/pricing", "/business"], ["/judge", "/"]] as const) {
         await page.goto(`${judgeBase}${old}`, { waitUntil: "load" });
         if (new URL(page.url()).pathname !== to) fail(`${old} ${tag}: did not land on ${to} (${page.url()})`);
       }

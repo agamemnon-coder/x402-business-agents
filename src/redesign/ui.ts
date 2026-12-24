@@ -240,7 +240,7 @@ export function header(current: PageKey | null, links?: HeaderLinks, /** The pag
   const to = (key: string, href: string) => (links ? links.here[key] ?? new URL(href, `${links.base}/`).href : href);
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
-  return `<header class="top"><a class="skip" href="#main">${w("Skip to content")}</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
+  return `<header class="top"><a class="skip" href="#main">${w("Skip to content")}</a><div class="wrap"><a class="brand" href="${to("brand", "/")}" aria-label="Purser, home"><span class="mk">${icon("feather", 20)}</span><span class="nm">Purser</span></a>
 <nav class="tabs" aria-label="${w("Main")}">${tabLinks().map((l) => `<a href="${to(l.key, l.href)}"${l.key === item ? ' class="on" aria-current="page"' : ""}>${w(l.label)}</a>`).join("")}<a class="login" href="${to("login", LOGIN_URL)}">${w(LOGIN_LABEL)}</a></nav><a class="hdr-pilot" href="${to("try", DEMO_PATH)}">${w(DEMO_LABEL)}</a>${menuHtml(current, to, lang)}</div></header>`;
 }
 
@@ -515,7 +515,7 @@ export function webPageLd(o: { title: string; description: string; url?: string 
 }
 /** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
 export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
-export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string;
+export function page(o: { title: string; description: string; /** The page's one canonical address (Home's: "/"). */ canonical?: string;
   /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
   /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
   /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** The footer's first words in place of the site's (/business: its honesty line). */ footerSays?: string;

@@ -37,23 +37,22 @@ export const CATEGORY_PHRASES: { readonly en: readonly string[]; readonly nl: re
 
 /** The pages that exist in English and in Dutch, each pair one another's language alternates (hreflang): Home and /nl, the free invoice check. */
 export const NL_PATH = "/nl";
-export const HOME_PATH = "/home";
+/** Home's one address (24 Dec 2026: it was /home, which now answers 301 to it). */
+export const HOME_PATH = "/";
 export const CHECK_PATHS = { en: "/check", nl: "/nl/factuur-check" } as const;
 const HREFLANG_PAIRS: readonly { en: string; nl: string }[] = [{ en: HOME_PATH, nl: NL_PATH }, CHECK_PATHS];
 /** A page's language alternates, itself among them, English the default; none for a page in one language. */
 export function hreflangOf(path: string): { lang: "en" | "nl" | "x-default"; path: string }[] {
-  const at = path === "/" ? HOME_PATH : path, pair = HREFLANG_PAIRS.find((p) => p.en === at || p.nl === at);
+  const pair = HREFLANG_PAIRS.find((p) => p.en === path || p.nl === path);
   return pair ? [{ lang: "en", path: pair.en }, { lang: "nl", path: pair.nl }, { lang: "x-default", path: pair.en }] : [];
 }
 /** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", ...HREFLANG_PAIRS.flatMap((p) => [p.en, p.nl])]);
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(HREFLANG_PAIRS.flatMap((p) => [p.en, p.nl]));
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
 export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
   "/": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
-    description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
-  "/home": { title: "Agentic banking: AI agents pay invoices, the CFO signs · Purser AI", name: "Home", sources: [`${R}home.ts`, `${R}homeDemo.ts`],
     description: "Purser AI is agentic banking for accounts payable: AI agents pay supplier invoices within the CFO's limits; above them the CFO signs the exact terms with Face ID." },
   "/nl": { title: "AI-agents betalen leveranciersfacturen, de CFO tekent · Purser AI", name: "Nederlands", lang: "nl", sources: [`${R}nl.ts`] },
   // 24 Dec 2026: the free invoice check (src/redesign/invoiceCheckPage.ts), in Dutch and in English.
