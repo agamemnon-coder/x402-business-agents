@@ -7,7 +7,7 @@
 
 import { LEGAL_ROUTES } from "./legalEntity.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { HREFLANG_PATHS, hreflangPages } from "./seo.js";
+import { hreflangOf } from "./seo.js";
 import { SITEMAP_LASTMOD } from "./sitemapLastmod.gen.js";
 import { ANSWER_PATHS } from "./answerPaths.js";
 
@@ -40,6 +40,8 @@ export const INDEXABLE_PATHS: readonly string[] = [
   ...LEGAL_ROUTES.filter((r) => !r.gated).map((r) => r.path),
   // 21 Dec 2026 (the owner: found in English and Dutch): the Dutch landing page (src/redesign/nl.ts), Home's hreflang pair.
   "/nl",
+  // 24 Dec 2026: the free invoice check, in Dutch and in English (src/redesign/invoiceCheckPage.ts).
+  "/nl/factuur-check", "/check",
   // 21 Dec 2026: the answer pages (src/redesign/answers.ts), each from docs/growth/answers/.
   ...ANSWER_PATHS,
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
@@ -71,12 +73,11 @@ export const SITEMAP_URLS: readonly string[] = [...new Set(INDEXABLE_PATHS.map(c
 
 /**
  * /sitemap.xml (sitemaps.org 0.9): the canonical addresses, each with its <lastmod> (the day its renderer last changed,
- * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for a page in two languages, its alternates (hreflang, as
+ * src/lib/sitemapLastmod.gen.ts, `npm run seo:lastmod`) and, for a page in two languages, its language alternates (hreflang, as
  * Google reads them in a sitemap: xhtml:link, each page naming every alternate including itself); the binding legal
  * pages (/terms, /dpa) only while they are live.
  */
-const HREFLANG_URLS = new Map([...HREFLANG_PATHS].map((p) => [canonicalUrl(p), p]));
-const alternates = (u: string) => (HREFLANG_URLS.has(u) ? hreflangPages(HREFLANG_URLS.get(u)!).map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("") : "");
+const alternates = (u: string) => hreflangOf(new URL(u).pathname).map((h) => `\n    <xhtml:link rel="alternate" hreflang="${h.lang}" href="${SITE_URL}${h.path}"/>`).join("");
 export function sitemapXml(legalLive = false): string {
   const urls = legalLive ? [...SITEMAP_URLS, ...LEGAL_GATED_PATHS.map(canonicalUrl)] : SITEMAP_URLS;
   return [

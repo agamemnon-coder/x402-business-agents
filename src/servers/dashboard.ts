@@ -79,6 +79,10 @@ import { pressPage } from "../redesign/press.js";
 import { trustPage } from "../redesign/trust.js";
 import { legalPages, legalTermsStamp } from "../redesign/legal.js";
 import { LEGAL_ROUTES, fillLegal, legalRouteFor, parseLegalEntity } from "../lib/legalEntity.js";
+import { invoiceCheckPage } from "../redesign/invoiceCheckPage.js";
+import { CHECK_WORKER_PATH, PDFJS_PATH, checkWorkerCsp } from "../check/bundlePaths.js";
+import { checkWorkerSource } from "../check/bundle.js";
+import { CHECK_PATHS } from "../lib/seo.js";
 import { answerPages } from "../redesign/answers.js";
 import { nlPage } from "../redesign/nl.js";
 import { withSeo } from "../redesign/seoHead.js";
@@ -423,6 +427,14 @@ export const LEGAL_TERMS = legalTermsStamp();
 /** /nl (21 Dec 2026): Purser's core message in Dutch, Home's language alternate (src/redesign/nl.ts). */
 export const NL_PAGE = withSeo(nlPage(), "/nl");
 export const NL_CSP = NL_PAGE.includes("<script>") ? styleAndScriptCsp(NL_PAGE) : styleOnlyCsp(NL_PAGE);
+/**
+ * The free invoice check, in Dutch and in English (24 Dec 2026): the page may start its worker and make no connection of any
+ * kind; the worker (CHECK_WORKER_PATH) has a policy of its own (src/check/bundlePaths.ts).
+ */
+export const CHECK_PAGES: Record<"nl" | "en", { page: string; csp: string }> = (() => {
+  const entry = (lang: "nl" | "en") => { const html = withSeo(invoiceCheckPage(lang), CHECK_PATHS[lang]); return { page: html, csp: `${styleAndScriptCsp(html)}; connect-src 'none'; worker-src 'self'` }; };
+  return { nl: entry("nl"), en: entry("en") };
+})();
 /** /answers and /answers/<slug> (21 Dec 2026, src/redesign/answers.ts): each from docs/growth/answers/, each with its own CSP. */
 export const ANSWER_PAGES: Record<string, { page: string; csp: string }> = Object.fromEntries(Object.entries(answerPages()).map(([k, html]) => [k, legalEntry(withSeo(html, k === "index" ? "/answers" : `/answers/${k}`))]));
 /** /for-agents (12 Dec 2026): the guide for AI assistants and buying agents (src/redesign/forAgents.ts). */
@@ -681,6 +693,17 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
     res.setHeader("Content-Security-Policy", NL_CSP);
     res.type("html").send(NL_PAGE);
   });
+  for (const lang of ["nl", "en"] as const) {
+    app.get(CHECK_PATHS[lang], (_req, res) => {
+      res.setHeader("Content-Security-Policy", CHECK_PAGES[lang].csp);
+      res.type("html").send(CHECK_PAGES[lang].page);
+    });
+  }
+  app.get(CHECK_WORKER_PATH, (req, res) => {
+    res.setHeader("Content-Security-Policy", checkWorkerCsp(`${req.protocol}://${req.get("host") ?? "localhost"}`));
+    res.type("text/javascript").send(checkWorkerSource());
+  });
+  app.get(PDFJS_PATH, (_req, res) => { res.type("text/javascript").send(readFileSync(new URL(import.meta.resolve("unpdf/pdfjs")))); });
   for (const [key, entry] of Object.entries(ANSWER_PAGES)) {
     app.get(key === "index" ? "/answers" : `/answers/${key}`, (_req, res) => {
       res.setHeader("Content-Security-Policy", entry.csp);
