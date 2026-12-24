@@ -6,7 +6,7 @@
 
 **Per agent and per feature: what it is for, who it can affect, what could go wrong, how likely and how bad, what stops it, and what is left.**
 
-[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.5.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.5.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![EU AI Act Art. 9](https://img.shields.io/badge/EU_AI_Act-Art._9-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.2](https://img.shields.io/badge/version-1.2-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#review)&nbsp;[![ISO/IEC 42001 A.5.2](https://img.shields.io/badge/ISO%2FIEC_42001-A.5.2-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![EU AI Act Art. 9](https://img.shields.io/badge/EU_AI_Act-Art._9-007f78?style=flat-square&labelColor=0b1c2c)](controls.md)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Method](#method) · [Matrix](#the-risk-matrix) · [Sourcing](#sourcing-agent) · [Support](#support-agent) · [Treasury](#treasury-agent) · [Autopilot](#autopilot) · [Ask Purser](#ask-purser) · [Added 21 Dec](#surfaces-people-meet-added-21-december-2026) · [Register](#the-risk-register) · [Society](#individuals-groups-and-society)
 
@@ -16,7 +16,7 @@
 
 | Owner | Version | Assessed by | Written | Review by |
 |---|---|---|---|---|
-| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.1: the AI surfaces met by people, and the anomaly model (21 Dec 2026) | The maintainer, with Claude drafting; no affected party consulted (a gap, [controls.md](controls.md)) | 26 November 2026; 21 December 2026 | 26 May 2027, or after a high-severity incident, a new agent or a new model |
+| The maintainer, as AI system owner ([ai-policy.md](ai-policy.md#roles)) | 1.2: every AI feature the classification names has a place here (24 Dec 2026) | The maintainer, with Claude drafting; no affected party consulted (a gap, [controls.md](controls.md)) | 26 November 2026; 21 December 2026 | 26 May 2027, or after a high-severity incident, a new agent or a new model |
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production.** The likelihoods below are the assessor's judgement for
@@ -127,9 +127,59 @@ found these not yet assessed here.
 | Feature and risk | Before (L×I) | Mitigations (control, test or record) | After (L×I) |
 |---|---|---|---|
 | Talk the agent round: a visitor takes the model for a person, or its "going along" for a payment | 2×1 = 2 | Said to be an AI model before the first attempt; each reply labelled and marked `data-ai-generated`; the rail refuses by code whatever the model said, and the counter shows payments without a signature (`test/ai-disclosure-surfaces.test.ts`, `test/try-talk.test.ts`); off by default | 1×1 = 1 |
-| Approval alert: the CFO reads a model's guess in "Why" as a fact | 2×2 = 4 | The AI sentence opens with "AI review (advice only):" (`AI_REVIEW_PREFIX`, `test/ai-disclosure-surfaces.test.ts`); the alert approves nothing, the approval page holds the terms | 1×2 = 2 |
+| Approval alert, and the review on the approval page: the CFO reads a model's guess as a fact | 2×2 = 4 | The AI sentence opens with "AI review (advice only):" (`AI_REVIEW_PREFIX`, `test/ai-disclosure-surfaces.test.ts`); the alert approves nothing, the approval page holds the terms | 1×2 = 2 |
 | Anomaly model: a supplier paid late because a normal payment looked unusual (a false hold) | 2×1 = 2 | It only holds, for the CFO, with its top reasons in words; off by default; the model file is signed and per company ([src/fraudmodel/gate.ts](../../src/fraudmodel/gate.ts)) | 2×1 = 2 |
 | Voice: a misheard sentence becomes an ask | 2×1 = 2 | A fixed grammar, answers by code; an ask still needs the CFO's passkey over the exact terms; the caption shows what was heard (`test/headless.test.ts`) | 1×1 = 1 |
+
+## Where each AI feature is assessed
+
+Every AI feature in [the classification](ai-act-classification.md#the-classification), and its place on this page.
+`test/ai-impact-coverage.test.ts` fails when a feature there has no row here, or a row points at a section with no risk.
+
+| Feature | Assessed under |
+|---|---|
+| Sourcing agent | [Sourcing agent](#sourcing-agent) |
+| Support agent | [Support agent](#support-agent) |
+| Treasury agent | [Treasury agent](#treasury-agent) |
+| Payables agents: Checker, Coder, Payer | [Autopilot](#autopilot) |
+| The reader | [Autopilot](#autopilot) |
+| Reviews on the approval page | [Surfaces people meet](#surfaces-people-meet-added-21-december-2026) |
+| The CFO's approval alert | [Surfaces people meet](#surfaces-people-meet-added-21-december-2026) |
+| The anomaly model | [Surfaces people meet](#surfaces-people-meet-added-21-december-2026) |
+| Precedents | [Added 24 December](#added-24-december-2026) |
+| Ask Purser | [Ask Purser](#ask-purser) |
+| Talk the agent round | [Surfaces people meet](#surfaces-people-meet-added-21-december-2026) |
+| The negotiation demo | [Added 24 December](#added-24-december-2026) |
+| Talk to Purser by voice | [Surfaces people meet](#surfaces-people-meet-added-21-december-2026) |
+| Ask Purser on the appliance | [Added 24 December](#added-24-december-2026) |
+| The Growth desk behind /inbox | [Added 24 December](#added-24-december-2026) |
+| Sentinel Guard's triage | [Added 24 December](#added-24-december-2026) |
+| Ask Purser's fallback models | [Added 24 December](#added-24-december-2026) |
+| The Purser OS agent | [Added 24 December](#added-24-december-2026) |
+| The Linux node's security reader | [Added 24 December](#added-24-december-2026) |
+| The controller, books and schedule agents | [Added 24 December](#added-24-december-2026) |
+| Purser Sentinel's advisor | [Added 24 December](#added-24-december-2026) |
+
+Not here, because no model of Purser's makes an output there: Autopilot's own steps (code), the MCP server and agent API,
+pilot requests, and Cloudflare AI Gateway (a relay).
+
+## Added 24 December 2026
+
+An audit of the papers against the code found these running and never assessed. The scores are the engineering reading,
+for the owner to confirm.
+
+| Feature and risk | Before (L×I) | Mitigations (control, test or record) | After (L×I) |
+|---|---|---|---|
+| Sentinel Guard's triage: a wrong or misled reading holds a good payment or freezes a payee, so a supplier is paid late | 2×2 = 4 | The model only suggests, from a fixed list with nothing that pays or loosens; an action runs only where a detector's own finding of the right kind and severity supports it, is capped per hour, and is undone by an owner's passkey (`test/sentinel-guard.test.ts`, `test/guard-freeze-payee.test.ts`) | 1×2 = 2 |
+| The controller, books and schedule agents: wrong advice on a correction, a figure or a payment day | 2×2 = 4 | A proposal is stored and waits; only a person's approval posts anything, and code computes what is posted (`test/ledger-agents.test.ts`); one eval case failed for the books agent and one for the schedule agent ([system card](../system-card.md)) | 1×2 = 2 |
+| Precedents: an earlier wrong decision is repeated because it is shown as an example | 2×2 = 4 | They are data beside the case, not a rule; the policy, the limits and the CFO's signature decide as before (PC-01, PC-03) | 1×2 = 2 |
+| Ask Purser's fallback models: a weaker model misleads the person asking | 2×1 = 2 | Off unless configured; used only when Claude cannot be reached; the answer opens by saying it is not Claude, and the model gets no tools (`test/ai-fallback.test.ts`) | 2×1 = 2 |
+| The negotiation demo: a visitor takes the made-up supplier for a real one | 1×1 = 1 | The supplier's side is labelled as simulated and played by Claude ([cloud/src/try/negotiatePage.ts](../../cloud/src/try/negotiatePage.ts)); test money | 1×1 = 1 |
+| Ask Purser on the appliance: a private note leaves the machine | 1×3 = 3 | Private data goes to the local model only; every answer is labelled as AI | 1×2 = 2 |
+| The Purser OS agent: it is misled by text in a note or a tool's answer | 2×2 = 4 | Its tools only read; what should be done is a proposal behind the owner's own button; private notes never leave (`test/brain-agent.test.ts`, `test/brain-attacks.test.ts`) | 1×2 = 2 |
+| The Linux node's security reader: a finding is played down | 1×2 = 2 | It cannot change a finding's status or add one; code parses its answer (`test/linux-node-ai-reader.test.ts`) | 1×1 = 1 |
+| Purser Sentinel's advisor: poor advice to the maintainer | 1×1 = 1 | No score or status comes from it; its answer is data | 1×1 = 1 |
+| The Growth desk: a false statement about a company, or a message nobody read | 2×2 = 4 | Off by default; code checks the claims and puts the message together; the owner reads and sends each one by hand (`test/growth-claims.test.ts`) | 1×2 = 2 |
 
 ## The risk register
 
@@ -146,6 +196,8 @@ found these not yet assessed here.
 | R-09 | An AI sentence in an alert read as fact | CFO | low | n/a | 26 May 2027 |
 | R-10 | A false hold by the anomaly model | CFO | low | n/a | 26 May 2027 |
 | R-11 | A misheard voice sentence | CFO | low | n/a | 26 May 2027 |
+| R-12 | A good payment held, or a payee frozen, on Guard's triage | CFO | low | n/a | 26 May 2027 |
+| R-13 | Wrong advice by a ledger agent | Controller | low | n/a | 26 May 2027 |
 
 Automation bias (R-05) has no single agent: it is the person's risk in every flow above. Before mitigation 3×2 = 6:
 an approver who signs every request without reading defeats the passkey. Mitigations: the first screen holds amount,
