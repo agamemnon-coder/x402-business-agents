@@ -3,18 +3,25 @@
 // KIT11_DB and signed with the audit checkpoint key (PURSER_CHECKPOINT_KEY_FILE). It carries each agent run's intent
 // commitment, never the prompt; --reveal adds the salt and the prompt as sent, for the company's owner to hand over when
 // they choose. Check it with npm run verify-evidence -- <file> --trust <public key>. Test money only.
-// Exit 0 when written, 1 when the payment is not found or nothing can be revealed, 2 on a usage or configuration error.
+// Made with the runner's enrolment seal key, as npm run dossier is (src/passkey/sealKeyFile.ts): a passkey written into
+// the ledger's file is nobody's signature, and no pack says it is the CFO's. Without that key, and with a passkey in the
+// ledger, no pack of a payment is made (a card purchase rests on no passkey).
+// Exit 0 when written, 1 when the payment is not found, the pack is refused (its approval does not stand, the ledger does
+// not match its signed checkpoint) or nothing can be revealed, 2 on a usage or configuration error.
 
 import { writeFileSync } from "node:fs";
 import { CheckpointConfigError } from "../audit/checkpointer.js";
 import { openDb } from "../db/open.js";
 import { buildDisputePack, EvidenceRefusal, revealIntent, type DisputePack } from "../evidence/disputePack.js";
+import { existingSealKey, SEAL_KEY_MISSING } from "../passkey/sealKeyFile.js";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--out");
 const id = args.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1));
 if (!id || (at >= 0 && !args[at + 1])) { console.error("usage: npm run dispute-evidence -- <proposal, invoice, transfer or card transaction id> [--out <file>] [--reveal]"); process.exit(2); }
 const db = openDb();
+const isCard = db.prepare("SELECT 1 FROM card_transactions WHERE transaction_id = ?").get(id) !== undefined;
+if (!existingSealKey() && !isCard && db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) { console.error(`REFUSED  no pack made: ${SEAL_KEY_MISSING}`); process.exit(1); }
 let pack: DisputePack | null = null;
 try {
   pack = buildDisputePack(db, id);

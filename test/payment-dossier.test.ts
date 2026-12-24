@@ -31,10 +31,9 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
 import { ensurePqLegTables, finishPqLeg, legById, pqBindHash, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
 import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
-import { assertionSha256, challengeFor } from "../src/passkey/webauthn.js";
+import { challengeFor } from "../src/passkey/webauthn.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../src/policy/pqPolicyRule.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
-import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -43,8 +42,9 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { canonicalTerms, RECEIPT_FORMAT } from "../src/try/receipt.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
+import { forger } from "./support/forgedApproval.js";
 import { SoftLeg } from "./support/pqLeg.js";
-import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
+import { approveSigned, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 import { withTestDefaults } from "./support/testDefaults.js";
 
 // The executor checks the terms against the real clock, so the world runs on it too.
@@ -444,15 +444,7 @@ function pendingLedger(own = openDb(":memory:")) {
   const read = () => JSON.parse(JSON.stringify(paymentDossier(own, id))) as PaymentDossier;
   return { own, id, sha, read };
 }
-/** An audit row by someone who can write the ledger's file and holds no key: hashed right, unknown to Purser's code. */
-function forgeRow(own: DB, id: string, event: string, payload: Record<string, unknown>): void {
-  const last = own.prepare("SELECT seq, row_hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; row_hash: string };
-  const row = { seq: last.seq + 1, ts: now.toISOString(), actor: "human", event, subject: id, payload_json: JSON.stringify(payload), prev_hash: last.row_hash };
-  const row_hash = createHash("sha256").update(row.prev_hash + jcs({ seq: row.seq, ts: row.ts, actor: row.actor, event, subject: id, payload } as Json)).digest("hex");
-  own.prepare("INSERT INTO audit_log (seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (@seq, @ts, @actor, @event, @subject, @payload_json, @prev_hash, @row_hash)").run({ ...row, row_hash });
-}
-const forgeApproval = (own: DB, id: string, sha: string, method: string) =>
-  own.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, note, created_at) VALUES (?, 'APPROVED', ?, 'The CFO', ?, ?, NULL, ?)").run(id, sha, method, sha.slice(0, 8), now.toISOString());
+const { forgeRow, forgeApproval, forgePasskeyApproval } = forger(now);
 const detailOf = (d: unknown, check: string) => verifyDossier(d, pin()).checks.find((c) => c.check === check)?.detail ?? "";
 
 describe("an approval that does not stand is never VALID, though the company's key signed the dossier", () => {
@@ -527,19 +519,6 @@ describe("an approval that does not stand is never VALID, though the company's k
     for (const x of [waiting.own, own, db3]) x.close();
   });
 });
-
-/** A passkey of someone's own written straight into the ledger's file, its genuine signature over the payment, and all the rows an approval has. */
-function forgePasskeyApproval(own: DB, id: string, sha: string): void {
-  const eve = new FakeAuthenticator();
-  own.prepare("INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status) VALUES (?, ?, 0, NULL, ?, ?, 'max', NULL, '{}', ?, 'ACTIVE')")
-    .run(eve.credentialId, cosePublicKeyOf(eve), TEST_RP, TEST_ORIGIN, new Date(now.getTime() - 86_400_000).toISOString());
-  const response = eve.sign({ challenge: challengeFor(sha), origin: TEST_ORIGIN, rpId: TEST_RP, counter: 1 });
-  own.prepare("INSERT INTO passkey_assertions (assertion_sha256, proposal_id, credential_id, terms_sha256, assertion_json, counter, outcome, verified_at) VALUES (?, ?, ?, ?, ?, 1, 'APPROVED', ?)")
-    .run(assertionSha256(response), id, eve.credentialId, sha, JSON.stringify(response), now.toISOString());
-  forgeApproval(own, id, sha, "passkey");
-  own.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
-  forgeRow(own, id, "proposal.approved", { terms_sha256: sha });
-}
 
 describe("a passkey written into the ledger signs nothing in a dossier (the enrolment seal)", () => {
   const KEY = "test-seal-key-0123456789abcdef-0123456789";

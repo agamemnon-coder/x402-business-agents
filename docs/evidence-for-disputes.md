@@ -45,6 +45,16 @@ No pack is made for a payment whose signed terms hold an unsalted hash of the pa
 and the terms must be carried whole for their hash to be checked. Those payments are refused (409 in Purser Cloud) until
 their terms carry a keyed commitment instead.
 
+No pack is made either when the approval on record does not stand, by the execution guard's own check: an approval whose
+passkey was written straight into the ledger's file, one with no signature or no limit's record behind it, or one whose
+key was revoked before the payment began. The answer names the reason (exit 1, 409 in Purser Cloud). A signature by a
+passkey the enrolment did not seal, written beside the CFO's genuine one, is not listed. And no pack is made, of a payment
+or of a card purchase, while the ledger does not match its own latest signed checkpoint. All of this is tested.
+
+Make it where the runner runs (`npm run relay`), or with the runner's keys, as [the dossier](dossier.md): the command loads
+the runner's enrolment seal key, and without it, with a passkey in the ledger, it makes no pack of a payment and no key of
+its own. A card purchase rests on the card's limit, not on a passkey, so its pack needs no seal key.
+
 In Purser Cloud every owner is told of a reveal (`evidence.revealed`) before it is answered; when the owners cannot be
 told, nothing is revealed (503).
 

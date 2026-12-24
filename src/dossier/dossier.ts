@@ -185,7 +185,7 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
  * the checkpoint file belong together. Without it, a runner that paid in between made an honest dossier NOT VALID, its
  * checkpoint counting more rows than its chain (found 24 Dec 2026). `read` writes nothing.
  */
-const atOneMoment = <T>(db: DB, read: () => T): T => db.transaction(read).immediate();
+export const atOneMoment = <T>(db: DB, read: () => T): T => db.transaction(read).immediate();
 
 /** The same dossier without a signature, for a record that signs its own text (src/evidence/disputePack.ts). Reads only. */
 export function readDossier(db: DB, id: string, now = new Date()): PaymentDossier | null {

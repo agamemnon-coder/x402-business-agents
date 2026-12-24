@@ -30,9 +30,9 @@ describe("the seal key at every command that carries out what the CFO approved",
     expect(missing).toEqual([]);
   });
 
-  it("so does every command that makes a payment's dossier, which says whether the approval stood (24 Dec); it makes no new key", () => {
-    const makes = cli.filter((f) => /from "\.\.\/dossier\/dossier\.js"/.test(readFileSync(`src/cli/${f}`, "utf8")));
-    expect(makes).toContain("dossier.ts");
+  it("so does every command that makes a payment's dossier or its dispute evidence pack, which say whether the approval stood (24 Dec); it makes no new key", () => {
+    const makes = cli.filter((f) => /from "\.\.\/(?:dossier\/dossier|evidence\/disputePack)\.js"/.test(readFileSync(`src/cli/${f}`, "utf8")));
+    expect(makes).toEqual(expect.arrayContaining(["dossier.ts", "disputeEvidence.ts"]));
     expect(makes.filter((f) => !/\bexistingSealKey\(\)/.test(readFileSync(`src/cli/${f}`, "utf8")))).toEqual([]);
   });
 

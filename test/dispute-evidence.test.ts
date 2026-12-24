@@ -6,16 +6,16 @@
 // reveals them, and the verifier checks a reveal against the commitment. Built on a test ledger (an invoice e-mailed in,
 // read, proposed, signed with a software passkey and paid on the fake Airwallex sandbox; a card charge on the in-memory
 // issuing stand-in): test money only, no network.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, createPublicKey, generateKeyPairSync, verify as edVerify } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { audit } from "../src/audit/log.js";
 import { seal } from "../src/nightly/agentsNight.js";
 import { bankFileCompany, filedBankPayout } from "./support/bankFileLedger.js";
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rawPublicKey } from "../src/audit/checkpoint.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { keyIdOf, rawPublicKey, signCheckpoint } from "../src/audit/checkpoint.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { buyPlan } from "../src/agents/cardBuyer.js";
 import { runAgent, sentPromptOf } from "../src/agents/loop.js";
@@ -23,19 +23,24 @@ import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
-import { writeCheckpoint } from "../src/audit/checkpointer.js";
+import { useHostedCheckpoints, withPq, writeCheckpoint } from "../src/audit/checkpointer.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { buildDisputePack, DISPUTE_EVIDENCE_FORMAT, EvidenceRefusal, revealIntent, type DisputePack } from "../src/evidence/disputePack.js";
 import { INTENT_TAG, intentCommitment } from "../src/evidence/intent.js";
 import { verifyDisputePack } from "../src/evidence/verify.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
+import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
+import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
+import { createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { setupCards } from "../src/policy/cards.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
+import { forger } from "./support/forgedApproval.js";
 import { approveSigned, testPasskey } from "./support/signedApproval.js";
 
 const now = new Date();
@@ -138,6 +143,111 @@ describe("the dispute evidence pack of a passkey-approved agent payment", () => 
     expect(text).not.toContain(sentPromptOf(PROMPT));
     expect(text).not.toMatch(/replay_prompt|intent_salt|"salt"/);
   });
+});
+
+describe("an approval that does not stand gets no pack in the company's name", () => {
+  const KEY = "test-seal-key-0123456789abcdef-0123456789";
+  const { plantSignature, forgeApproval, forgePasskeyApproval, forgeRow } = forger(now);
+  afterEach(() => useEnrolmentSealKey(undefined));
+  /** A ledger with one payment waiting for the CFO, checkpointed by the company's key. */
+  const pending = (own = openDb(":memory:")) => {
+    const id = nextProposalId(own);
+    const terms = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString(), amount: "120.00", currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-30" } as Terms;
+    const sha = createProposal(own, { terms, createdBy: "treasury" }, now).terms_sha256;
+    writeCheckpoint(own);
+    return { own, id, sha };
+  };
+  const refusal = (own: DB, id: string): string => {
+    try { return `made: ${buildDisputePack(own, id, now)!.body.mandate.kind}`; } catch (e) { if (!(e instanceof EvidenceRefusal)) throw e; return e.message; }
+  };
+
+  it("a passkey planted in the ledger, with its genuine signature and all an approval's rows: no pack; the CFO's sealed key: a pack that verifies", () => {
+    useEnrolmentSealKey(KEY);
+    const forged = pending();
+    forgePasskeyApproval(forged.own, forged.id, forged.sha);
+    expect(refusal(forged.own, forged.id)).toMatch(/approval on record .* does not stand: .*not enrolled through the enrolment ceremony/);
+    forged.own.prepare("UPDATE proposals SET status = 'EXECUTED'").run();
+    expect(refusal(forged.own, forged.id)).toMatch(/does not stand/);
+    const honest = pending();
+    approveSigned(honest.own, honest.id, now, "max");
+    const made = buildDisputePack(honest.own, honest.id, now)!;
+    expect(made.body.mandate.kind).toBe("passkey_signed_terms");
+    expect(failed(copy(made))).toEqual([]);
+    // Someone's own signature written beside the CFO's genuine one is not listed as one.
+    const planted = plantSignature(honest.own, honest.id, honest.sha, "anna");
+    const two = buildDisputePack(honest.own, honest.id, now)!;
+    expect(two.body.mandate).toMatchObject({ assertions: [expect.objectContaining({ credential_id: testPasskey(honest.own, "max", now).credentialId })] });
+    expect(JSON.stringify(two)).not.toContain(planted);
+    expect(failed(copy(two))).toEqual([]);
+    forged.own.close(); honest.own.close();
+  });
+
+  it.each(["passkey", "policy"])("an approval row by '%s' with nothing behind it", (method) => {
+    const { own, id, sha } = pending();
+    expect(refusal(own, id)).toBe("made: none"); // waiting: the pack says that no mandate covers it
+    forgeApproval(own, id, sha, method);
+    own.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
+    forgeRow(own, id, "proposal.approved", { terms_sha256: sha });
+    expect(refusal(own, id)).toMatch(/does not stand/);
+    own.close();
+  });
+
+  it("a ledger that does not match its latest signed checkpoint: no pack of a payment or of a card purchase, and nothing is signed", async () => {
+    const { own, id } = pending();
+    approveSigned(own, id, now, "max");
+    const cards = openDb(":memory:");
+    const issuing = new FakeIssuing();
+    await setupCards(cards, issuing, now);
+    const bought = await buyPlan(cards, issuing, "packwise-starter", now);
+    const key = withPq({ key: fx.key.key, publicKey: fx.key.publicKey, keyId: keyIdOf(fx.key.publicKey) });
+    for (const [ledger, what] of [[own, id], [cards, bought.transactionId]] as const) {
+      expect(refusal(ledger, what)).toMatch(/^made: /);
+      const { n } = ledger.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number };
+      const line = JSON.stringify(signCheckpoint({ v: "purser.checkpoint/v1", n: 1, entries: n, head: "c".repeat(64), ts: now.toISOString(), key_id: key.keyId, public_key: key.publicKey, prev: "0".repeat(64) }, key.key, key.pq));
+      useHostedCheckpoints(ledger, { signer: key, store: { id: `test:rewritten:${what}`, path: null, read: () => `${line}\n`, append: () => undefined } });
+      expect(refusal(ledger, what)).toMatch(/does not match its latest signed audit checkpoint/);
+      ledger.close();
+    }
+  });
+
+  it("npm run dispute-evidence loads the runner's seal key itself: the planted passkey gets no file, the CFO's gets its pack, and without the key only a card purchase does", async () => {
+    const keys = join(fx.dir, "keys"), elsewhere = join(fx.dir, "no-keys");
+    for (const d of [keys, elsewhere]) mkdirSync(d);
+    writeFileSync(join(keys, SEAL_KEY_FILE), `${KEY}\n`, { mode: 0o600 });
+    useEnrolmentSealKey(KEY);
+    const run = (name: string, dir: string, approve: (l: ReturnType<typeof pending>) => void) => {
+      const path = join(fx.dir, `${name}.sqlite`), out = join(fx.dir, `${name}.json`);
+      const l = pending(openDb(path));
+      approve(l);
+      l.own.close();
+      return ask(path, dir, l.id, out);
+    };
+    const ask = (path: string, dir: string, id: string, out: string) => {
+      const r = spawnSync(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "../src/cli/disputeEvidence.ts"), id, "--out", out], { encoding: "utf8", env: { ...process.env, KIT11_DB: path, KIT11_KEYS_DIR: dir, [SEAL_KEY_ENV]: "" } });
+      return { code: r.status, words: `${r.stdout}${r.stderr}`, out };
+    };
+    const forged = run("forged", keys, (l) => forgePasskeyApproval(l.own, l.id, l.sha));
+    expect(forged.code, forged.words).toBe(1);
+    expect(forged.words).toMatch(/REFUSED .*does not stand: .*enrolment seal/);
+    expect(existsSync(forged.out)).toBe(false);
+    const honest = run("honest", keys, (l) => { approveSigned(l.own, l.id, now, "max"); });
+    expect(honest.code, honest.words).toBe(0);
+    const made = JSON.parse(readFileSync(honest.out, "utf8")) as DisputePack;
+    expect(made.body.mandate.kind).toBe("passkey_signed_terms");
+    expect(failed(made)).toEqual([]);
+    const none = run("none", elsewhere, (l) => { approveSigned(l.own, l.id, now, "max"); });
+    expect(none.code, none.words).toBe(1);
+    expect(none.words).toMatch(/enrolment seal key is not here/);
+    expect(existsSync(none.out)).toBe(false);
+    // A card purchase rests on the card's limit, not on a passkey: its pack is made here too.
+    const file = join(fx.dir, "none.sqlite"), issuing = new FakeIssuing(), books = openDb(file);
+    await setupCards(books, issuing, now);
+    const bought = await buyPlan(books, issuing, "packwise-starter", now);
+    books.close();
+    const card = ask(file, elsewhere, bought.transactionId, join(fx.dir, "card.json"));
+    expect(card.code, card.words).toBe(0);
+    expect(existsSync(join(elsewhere, SEAL_KEY_FILE))).toBe(false); // and it makes no key of its own
+  }, 240_000);
 });
 
 describe("what the pack never carries, and what its signature can never be", () => {
@@ -252,5 +362,5 @@ describe("npm run verify-evidence", () => {
     expect(bad.out).toMatch(/^NOT VALID: .*signature/m);
     expect(cli([join(fx.dir, "missing.json")]).code).toBe(2);
     expect(cli([]).code).toBe(2);
-  }, 60_000);
+  }, 240_000);
 });

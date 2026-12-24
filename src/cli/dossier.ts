@@ -18,7 +18,7 @@ import { openDb } from "../db/open.js";
 import { paymentDossier } from "../dossier/dossier.js";
 import { dossierPdf } from "../dossier/pdf.js";
 import { closingWords, verifyDossier } from "../dossier/verify.js";
-import { existingSealKey } from "../passkey/sealKeyFile.js";
+import { existingSealKey, SEAL_KEY_MISSING } from "../passkey/sealKeyFile.js";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -43,7 +43,7 @@ const id = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--out");
 if (!id) fail(USAGE, 2);
 const db = openDb();
 if (!existingSealKey() && db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) {
-  fail("no dossier made: this runner's enrolment seal key is not here (PURSER_ENROLMENT_SEAL_KEY, or passkey-seal.key in KIT11_KEYS_DIR), so a passkey the CFO enrolled cannot be told from one written into the ledger. Run this where npm run relay runs, or with its keys", 1);
+  fail(`no dossier made: ${SEAL_KEY_MISSING}`, 1);
 }
 const d = paymentDossier(db, id!);
 if (!d) fail(`no payment ${id} in the ledger (${process.env.KIT11_DB ?? "data/kit11.sqlite"}): give a proposal (P-…), an invoice (AP-…) or a transfer id`, 1);

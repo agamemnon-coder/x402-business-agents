@@ -11,20 +11,26 @@
 //   - the intent commitment of each agent run behind it (src/evidence/intent.ts): the commitment only, never the prompt
 //     or its salt; revealIntent adds those, for the company's owner alone;
 //   - the audit-chain position: the last row of this payment, the chain's head and the latest signed checkpoint.
+// No pack is made of an approval on record that does not stand (a passkey written into the ledger's file, a signature or a
+// limit's record that is not there), nor of a ledger that does not match its latest signed checkpoint: the company's key
+// would sign what someone else wrote (24 Dec 2026).
 // What it never holds: a model's input or words, a secret, an account number beyond the last four that the ledger
 // keeps. Test money only.
 
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { sign as edSign } from "node:crypto";
-import { checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.js";
+import { checkpointHealth, checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.js";
 import { HYBRID_SCHEMES, levelOf, PQ_CONTEXT, pqSign, pqSignerFor, type HybridScheme } from "../audit/pq.js";
 import { openText } from "../audit/seal.js";
 import type { DB } from "../db/open.js";
-import { checkpointOf, readDossier, type DossierReceipt } from "../dossier/dossier.js";
+import { atOneMoment, checkpointOf, readDossier, type DossierReceipt } from "../dossier/dossier.js";
 import { fromCents } from "../lib/money.js";
 import { minimiseForModel } from "../lib/modelMinimise.js";
 import { redactSecrets } from "../lib/redact.js";
 import { WITHIN_LIMIT } from "../lib/aloneRule.js";
+import { keyLogRefusal } from "../keylog/log.js";
+import { passkeyById } from "../passkey/ledger.js";
+import { sealRefusal } from "../passkey/seal.js";
 import { policyAt } from "../policy/versions.js";
 import { INTENT_TAG, intentCommitment, isHex32 } from "./intent.js";
 
@@ -94,7 +100,7 @@ export interface DisputePack {
 /** A pack, or why none was made (no key to sign it, nothing to reveal): what Purser Cloud's engine answers. */
 export type EvidenceAnswer = { evidence: DisputePack } | { refused: string };
 
-/** Refused for a reason a person reads: no key to sign with, nothing to reveal, a reveal that does not open. */
+/** Refused for a reason a person reads: no key to sign with, an approval that does not stand, nothing to reveal, a reveal that does not open. */
 export class EvidenceRefusal extends Error {}
 
 const parse = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) as T : fallback; } catch { return fallback; } };
@@ -181,6 +187,12 @@ function accountHashPaths(v: unknown, path = "terms", depth = 0): string[] {
   return Object.entries(v as Record<string, unknown>).flatMap(([k, x]) => [...(ACCOUNT_HASH.test(k) ? [`${path}.${k}`] : []), ...accountHashPaths(x, `${path}.${k}`, depth + 1)]);
 }
 
+/** Whether an assertion's passkey counts here, as the execution guard asks it: sealed at its enrolment, and as the key log holds it. */
+function keyCounts(db: DB, a: DossierReceipt): boolean {
+  const pk = passkeyById(db, a.credential_id);
+  return !!pk && (sealRefusal(db, pk) ?? keyLogRefusal(db, pk, { live: false, at: a.verified_by_server_at })) === null;
+}
+
 /** An agent's payment (a proposal, its invoice, or its transfer), from its dossier (src/dossier/dossier.ts). */
 function paymentBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"> | null {
   const d = readDossier(db, id, now); // the pack signs its own text (signEvidence)
@@ -191,9 +203,11 @@ function paymentBody(db: DB, id: string, now: Date): Omit<EvidenceBody, "signer"
   const rows: AuditRow[] = d.audit.rows;
   const t = [...d.rail.transfers].reverse().find((x) => x.status !== "CANCELLED") ?? d.rail.transfers.at(-1) ?? null;
   const approved = d.approvals.find((a) => a.decision === "APPROVED");
+  // The execution guard's own check of what stands behind the approval (d.signature): without it, no paper in the company's name.
+  if ((approved?.method === "passkey" || approved?.method === "policy") && !d.signature.verifies) throw new EvidenceRefusal(`the approval on record for ${d.payment.proposal_id} does not stand: ${d.signature.detail}; no dispute evidence pack is made of it`);
   let mandate: EvidenceMandate;
   if (approved?.method === "passkey") {
-    const assertions = d.approvals.flatMap((a) => a.passkeys).filter((k) => k.outcome === "APPROVED" && k.receipt).map((k) => k.receipt!);
+    const assertions = d.approvals.flatMap((a) => a.passkeys).filter((k) => k.outcome === "APPROVED" && k.receipt).map((k) => k.receipt!).filter((a) => keyCounts(db, a));
     mandate = assertions.length
       ? { kind: "passkey_signed_terms", terms, terms_sha256: d.terms.sha256, challenge: d.terms.challenge, approved_at: approved.at, policy: policyRef(db, approved.policy_version), assertions }
       : { kind: "none", reason: "approved by passkey, but no signed assertion over these terms is kept that a verifier can check" };
@@ -267,15 +281,20 @@ function signEvidence(body: Omit<EvidenceBody, "signer">, s: CheckpointSigner): 
 
 /**
  * The pack of the payment `id` names (a proposal, its invoice or its transfer; or a card transaction), signed with the
- * company's audit checkpoint key; null when the ledger holds no such payment. Reads only. Throws EvidenceRefusal when
- * no checkpoint key is configured: a pack is never unsigned.
+ * company's audit checkpoint key; null when the ledger holds no such payment. Changes nothing (but this process's own
+ * checkpoint, when one is due). Throws EvidenceRefusal when no checkpoint key is configured (a pack is never unsigned),
+ * when the approval on record does not stand, and when the ledger does not match its latest signed checkpoint. What is
+ * checked is what is signed: both are read at one moment of the ledger.
  */
 export function buildDisputePack(db: DB, id: string, now = new Date()): DisputePack | null {
   const isCard = db.prepare("SELECT 1 FROM card_transactions WHERE transaction_id = ?").get(id) !== undefined;
-  const body = isCard ? cardBody(db, id, now) : paymentBody(db, id, now);
+  checkpointHealth(db); // first: outside a transaction it also writes this process's own checkpoint when one is due
+  const { body, health } = atOneMoment(db, () => ({ body: isCard ? cardBody(db, id, now) : paymentBody(db, id, now), health: checkpointHealth(db) }));
   if (!body) return null;
   const signer = checkpointSigner(db);
   if (!signer) throw new EvidenceRefusal("no audit checkpoint key is configured: a dispute evidence pack is signed with it, and none is made unsigned");
+  if (health.state === "mismatch") throw new EvidenceRefusal("the ledger does not match its latest signed audit checkpoint, so nothing it says is signed; a person must check it first (npm run verify-audit)");
+  if (health.state !== "ok") throw new EvidenceRefusal("the company's audit checkpoint key cannot be used now, so no dispute evidence pack is signed");
   return signEvidence(body, signer);
 }
 
