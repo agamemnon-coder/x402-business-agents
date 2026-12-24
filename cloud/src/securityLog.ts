@@ -43,6 +43,8 @@ export interface SecurityEvent {
   route?: string | null;
   status?: number | null;
   detail?: Record<string, unknown>;
+  /** Recorded, with its alarm, but no push to the platform owner's phone (./alarmPush.ts). Not kept. */
+  quiet?: boolean;
 }
 
 /** Writes one event (and its alarm, when it crosses a threshold). Never throws: a log that fails is logged, nothing more. */
@@ -88,6 +90,8 @@ export const SECURITY_FINDINGS_SCHEMA = [
 const findingsTable = oncePerDb(SECURITY_FINDINGS_SCHEMA);
 /** A standing finding is raised again once this long has passed since it was last raised. */
 export const STANDING_REPEAT_MS = 24 * 3_600_000;
+/** One not found for this long no longer stands (the window readSecurityLog lists the standing ones in). */
+const STANDING_GONE_MS = 7 * STANDING_REPEAT_MS;
 
 export interface Finding {
   tenant: string;
@@ -101,12 +105,15 @@ export interface Finding {
 /** One finding: raised (with its event and alarm) the first time and once a day after; counted and logged otherwise. Never throws. */
 export async function recordFinding(sql: Sql, f: Finding, now: Date, rules: AlarmRule[] = DEFAULT_ALARM_RULES): Promise<{ raised: boolean; standing: boolean }> {
   const iso = now.toISOString();
-  let claimed: { first_at: string; seen: number; raised: number } | null;
+  let claimed: { first_at: string; seen: number; raised: number } | null, back = false;
   try {
     // SHA-256 of every detail that names it, whole (a stored head is long): one byte changed is another finding.
     const canon = JSON.stringify(Object.keys(f.key).sort().map((k) => [k, f.key[k] ?? null]));
     const fingerprint = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canon)))].map((b) => b.toString(16).padStart(2, "0")).join("");
     await findingsTable(sql);
+    // Not found for a week and found again: it was over, so this is a new alarm, not a repeat (24 Dec 2026).
+    const before = await sql.first<{ last_seen_at: string }>("SELECT last_seen_at FROM security_findings WHERE tenant_id = ? AND what = ? AND fingerprint = ?", [f.tenant, f.what, fingerprint]);
+    back = !!before && now.getTime() - Date.parse(before.last_seen_at) > STANDING_GONE_MS;
     await sql.run(`INSERT INTO security_findings (tenant_id, what, fingerprint, first_at, last_seen_at, last_raised_at, seen, raised) VALUES (?, ?, ?, ?, ?, NULL, 1, 0)
       ON CONFLICT(tenant_id, what, fingerprint) DO UPDATE SET last_seen_at = excluded.last_seen_at, seen = security_findings.seen + 1`, [f.tenant, f.what, fingerprint, iso, iso]);
     // The raise is claimed in one conditional write: of two starts at the same moment, one raises.
@@ -125,7 +132,7 @@ export async function recordFinding(sql: Sql, f: Finding, now: Date, rules: Alar
     logEvent("error", "security_finding_unchecked", { tenant: f.tenant, what: f.what, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
     claimed = null;
   }
-  const standing = !!claimed && claimed.raised > 1;
+  const standing = !!claimed && claimed.raised > 1 && !back;
   const detail = { ...(f.event.detail ?? {}), standing, ...(claimed ? { first_at: claimed.first_at, seen: claimed.seen } : {}) };
   await recordSecurityEvent(sql, { ...f.event, detail }, now, rules);
   return { raised: true, standing };

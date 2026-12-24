@@ -14,7 +14,7 @@ import { consolePage } from "../cloud/src/console.js";
 import { bringsOwnInvoice } from "../cloud/src/headless/asks.js";
 import { receiveAskMail } from "../cloud/src/headless/channels.js";
 import { receiveEmail } from "../cloud/src/mail.js";
-import { AGREEMENT_MISSING, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import { AGREEMENT_MISSING, agreementOf, ownInvoicesState, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
 import BINDING from "../docs/compliance/binding-texts.json" with { type: "json" };
 import { MESSAGES } from "../src/ui/i18n.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
@@ -350,15 +350,22 @@ describe("recording the agreement", () => {
     const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
     expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02" });
     const exported = JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement);
-    expect(exported).toContain(BINDING.agreements["0.2"].nl[0]!.sha256);
+    expect(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement_texts)).toContain(BINDING.agreements["0.2"].nl[0]!.sha256);
     expect(exported).toContain("Test Signatory");
     expect(exported).not.toMatch(/recorded_by|platform:/);
     const seen = await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } });
     expect(seen.json).toMatchObject({ agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
-    // A row from before the languages and hashes were kept says so: nothing is made up for it.
-    await c.env.sql.run("UPDATE pilot_agreement SET language = NULL, texts_json = NULL WHERE tenant_id = ?", [T.id]);
+    // A record written by a version that keeps no texts (a rollback) never carries the texts of the one before it.
+    await c.env.sql.run("UPDATE pilot_agreement SET version = '1.1' WHERE tenant_id = ?", [T.id]);
+    expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "1.1", language: null, texts: null });
+    await c.env.sql.run("UPDATE pilot_agreement SET version = '0.2', recorded_at = '2026-12-30T00:00:00.000Z' WHERE tenant_id = ?", [T.id]);
+    expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "0.2", language: null, texts: null });
+    // Nor does a missing table of texts close the gate, and a record from before them says so: nothing is made up.
+    await c.env.sql.run("ALTER TABLE pilot_agreement_texts RENAME TO texts_away");
+    expect(await ownInvoicesState(c.env.sql, T.id, c.clock.now)).toBe("open");
     expect((await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } })).json).toMatchObject({ agreement: { language: null, texts: null } });
 
+    await c.env.sql.run("ALTER TABLE texts_away RENAME TO pilot_agreement_texts");
     // A closed company has no agreement to record.
     await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [c.clock.now.toISOString(), O.id]);
     expect((await put(c, O.id, A.session, A.sessionUp)).status).toBe(404);

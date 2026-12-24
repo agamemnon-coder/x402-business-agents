@@ -24,6 +24,7 @@ const event = (kind: SecurityEvent["kind"], over: Partial<SecurityEvent> = {}): 
 const record = (e: SecurityEvent, ms: number, rules = alarmRules(undefined)) => recordSecurityEvent(c.env.sql, e, at(ms), rules);
 const push = (ms: number) => sendAlarmPushes(env, at(ms));
 const logged = () => (["log", "info", "warn", "error"] as const).flatMap((k) => vi.mocked(console[k]).mock.calls.flat().map(String)).join("\n");
+const CHANGED = { detail: { what: "security_checkpoint_refused", agent: "payer" } };
 const NEW_PASSKEY = { route: "POST /v1/admin/passkey", tenant: null, actor: "platform:owner" };
 
 describe("what gives no push", () => {
@@ -42,7 +43,7 @@ describe("what gives no push", () => {
   });
 
   it("an event that is recorded without an alarm (a test company's planted sample)", async () => {
-    await record(event("tamper.alarm"), 0, []);
+    await record(event("tamper.alarm", CHANGED), 0, []);
     await push(MIN);
     expect(sent).toEqual([]);
   });
@@ -62,7 +63,7 @@ describe("what gives no push", () => {
   });
 
   it("a second alarm of the same rule within the hour; it is told once the hour is over, not lost", async () => {
-    await record(event("tamper.alarm"), 0);
+    await record(event("tamper.alarm", CHANGED), 0);
     await push(1_000);
     for (const m of [5, 20, 40]) { await record(event("tamper.alarm", { detail: { what: `again_${m}` } }), m * MIN); await push(m * MIN + 1_000); }
     expect(sent).toHaveLength(1);
@@ -74,26 +75,54 @@ describe("what gives no push", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("a finding that came back after a week without it is a new alarm", async () => {
+    const f: Finding = { tenant: A.id, what: "sealing_key_mismatch", key: { n: 1 }, event: event("integrity.alarm") };
+    await recordFinding(c.env.sql, f, at(0));
+    await push(1_000);
+    expect(await recordFinding(c.env.sql, f, at(8 * STANDING_REPEAT_MS))).toEqual({ raised: true, standing: false });
+    await push(8 * STANDING_REPEAT_MS + 1_000);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("a canary in an invoice somebody mailed: anyone can send one, and it is not in the words of tampering", async () => {
+    await record(event("tamper.alarm"), 0);
+    await push(1_000);
+    expect(sent).toEqual([]);
+    expect(logged()).toContain("security.alarm");
+  });
+
+  it("a key that is not on the list of planted ones, once there is a list", async () => {
+    const planted = newHoneytoken(), ids = `kHONEYaaaaaaa, ${planted.slice(4, 17)}`;
+    Object.assign(c.env, { operatorNtfy: env.operatorNtfy, outbound: env.outbound, plantedTokens: ids });
+    expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);
+    expect(sent).toEqual([]);
+    expect((await c.req("GET", "/v1/invoices", { key: planted })).status).toBe(401);
+    expect(sent).toHaveLength(1);
+  });
+
   it("two runs at the same moment send one", async () => {
     await record(event("integrity.alarm"), 0);
     await Promise.all([push(1_000), push(1_000), push(1_000)]);
     expect(sent).toHaveLength(1);
   });
 
-  it("no topic, or one that is not a public https address: nothing is called, and the log says no push was sent", async () => {
-    for (const operatorNtfy of [undefined, { url: "http://169.254.169.254/latest" }]) {
-      await record(event("honeytoken.used"), 0);
-      expect(await sendAlarmPushes({ ...env, operatorNtfy }, at(1_000))).toEqual({ sent: 0 });
+  it("no topic, or one that is not a public https address: nothing is called, the log says no push was sent (once an hour), and it goes out once there is one", async () => {
+    await record(event("honeytoken.used"), 0);
+    for (const [h, operatorNtfy] of [undefined, { url: "http://169.254.169.254/latest" }].entries()) {
+      expect(await sendAlarmPushes({ ...env, operatorNtfy }, at(h * HOUR + 1_000))).toEqual({ sent: 0 });
       expect(logged()).toMatch(/alarm_push_off.*no push was sent/);
       vi.mocked(console.error).mockClear();
+      await sendAlarmPushes({ ...env, operatorNtfy }, at(h * HOUR + 5 * MIN));
+      expect(logged()).not.toContain("alarm_push_off");
     }
     expect(sent).toEqual([]);
+    expect(await push(2 * HOUR + 2_000)).toEqual({ sent: 1 });
   });
 });
 
 describe("what does", () => {
   it("tampering, a honeytoken, an integrity alarm and a change to who is an admin: one each, on the owner's topic", async () => {
-    await record(event("tamper.alarm"), 0);
+    await record(event("tamper.alarm", CHANGED), 0);
     await record(event("honeytoken.used"), 0);
     await record(event("integrity.alarm"), 0);
     await record(event("admin.action", NEW_PASSKEY), 0);
@@ -104,9 +133,9 @@ describe("what does", () => {
   });
 
   it("says the rule and where to look: no company, no id, no detail, no address", async () => {
-    await record(event("tamper.alarm", { ip: "203.0.113.77", detail: { what: "canary_tripped", supplier: "Stockline", amount: "890.00" } }), 0);
+    await record(event("tamper.alarm", { ip: "203.0.113.77", detail: { what: "security_checkpoint_refused", supplier: "Stockline", amount: "890.00" } }), 0);
     await push(1_000);
-    expect(JSON.stringify(sent[0])).not.toMatch(new RegExp(`hearthside|${A.id}|canary|Stockline|890|203\\.0|payer`));
+    expect(JSON.stringify(sent[0])).not.toMatch(new RegExp(`hearthside|${A.id}|checkpoint|Stockline|890|203\\.0|payer`));
     expect(sent[0]!.init.body).toBe("Something signed was changed. Read the security log.");
   });
 
@@ -117,6 +146,29 @@ describe("what does", () => {
     answer = () => Promise.resolve(new Response("{}"));
     expect(await push(5 * MIN)).toEqual({ sent: 1 });
     expect(await push(10 * MIN)).toEqual({ sent: 0 });
+  });
+
+  it("a run that stopped in the middle of sending, or could not write that it failed, loses nothing", async () => {
+    await record(event("integrity.alarm"), 0);
+    answer = () => new Promise(() => undefined);
+    void push(1_000);
+    await vi.waitFor(() => { expect(sent).toHaveLength(1); });
+    answer = () => Promise.resolve(new Response("{}"));
+    expect(await push(5 * MIN)).toEqual({ sent: 1 });
+    await record(event("tamper.alarm", CHANGED), 0);
+    answer = () => Promise.resolve(new Response("no", { status: 503 }));
+    let writes = 0;
+    const sql = { ...c.env.sql, all: c.env.sql.all.bind(c.env.sql), run: (q: string, p?: never) => (/^UPDATE alarm_pushes/.test(q) && ++writes > 1 ? Promise.reject(new Error("away")) : c.env.sql.run(q, p)) } as typeof c.env.sql;
+    await sendAlarmPushes({ ...env, sql }, at(6 * MIN));
+    answer = () => Promise.resolve(new Response("{}"));
+    expect(await push(10 * MIN)).toEqual({ sent: 1 });
+  });
+
+  it("an alarm that comes while a push is on its way is told by the next one", async () => {
+    await record(event("integrity.alarm"), 0);
+    answer = async () => { await record(event("integrity.alarm", { detail: { what: "another" } }), 1_500); return new Response("{}"); };
+    await push(1_000);
+    expect(await push(2 * HOUR)).toEqual({ sent: 1 });
   });
 
   it("follows the owner's own thresholds", async () => {

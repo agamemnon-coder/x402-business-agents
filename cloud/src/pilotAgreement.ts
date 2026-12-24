@@ -58,18 +58,27 @@ export function acceptedTexts(version: string, language: AgreementBody["language
   return texts;
 }
 
-/** language and texts are null in a row from before migration 0085: which text was signed was not kept then. */
+/** language and texts are null for a record without its texts (made before migration 0085, or by a version that does not keep them). */
 export interface AgreementRow { version: string; language: string | null; texts: readonly AcceptedText[] | null; signed_on: string; signatory_name: string; signatory_role: string; recorded_by: string; recorded_at: string; keep_until: string }
 
 const missingTable = (e: unknown): boolean => /no such table/i.test(e instanceof Error ? e.message : String(e));
 
+/** The language and texts kept with exactly this record: never those of one it replaced. */
+async function textsOf(sql: Sql, tenantId: string, r: { version: string; recorded_at: string }): Promise<Pick<AgreementRow, "language" | "texts">> {
+  try {
+    const t = await sql.first<{ language: string; texts_json: string }>("SELECT language, texts_json FROM pilot_agreement_texts WHERE tenant_id = ? AND version = ? AND recorded_at = ?", [tenantId, r.version, r.recorded_at]);
+    if (t) return { language: t.language, texts: JSON.parse(t.texts_json) as AcceptedText[] };
+  } catch (e) {
+    if (!missingTable(e)) throw e;
+  }
+  return { language: null, texts: null };
+}
+
 /** The company's recorded agreement, or null (none, or a database without the table). Any other failure is thrown. */
 export async function agreementOf(sql: Sql, tenantId: string): Promise<AgreementRow | null> {
   try {
-    const r = await sql.first<Omit<AgreementRow, "texts"> & { texts_json: string | null }>("SELECT version, language, texts_json, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
-    if (!r) return null;
-    const { texts_json, ...row } = r;
-    return { ...row, texts: texts_json ? JSON.parse(texts_json) as AcceptedText[] : null };
+    const r = await sql.first<Omit<AgreementRow, "texts" | "language">>("SELECT version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until FROM pilot_agreement WHERE tenant_id = ?", [tenantId]);
+    return r && { ...r, ...(await textsOf(sql, tenantId, r)) };
   } catch (e) {
     if (missingTable(e)) return null;
     throw e;
@@ -97,10 +106,12 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
   const texts = acceptedTexts(b.version, b.language);
   const was = await agreementOf(sql, tenantId);
   const r: AgreementRow = { version: b.version, language: b.language, texts, signed_on: b.signed_on, signatory_name: b.signatory_name, signatory_role: b.signatory_role, recorded_by: by, recorded_at: now.toISOString(), keep_until: kybKeepUntil(now) };
-  await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, language, texts_json, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, language = excluded.language, texts_json = excluded.texts_json, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
+  await sql.batch([{ sql: `INSERT INTO pilot_agreement (tenant_id, version, signed_on, signatory_name, signatory_role, recorded_by, recorded_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, signed_on = excluded.signed_on, signatory_name = excluded.signatory_name, signatory_role = excluded.signatory_role,
       recorded_by = excluded.recorded_by, recorded_at = excluded.recorded_at, keep_until = excluded.keep_until`,
-  params: [tenantId, r.version, r.language, JSON.stringify(texts), r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
+  params: [tenantId, r.version, r.signed_on, r.signatory_name, r.signatory_role, r.recorded_by, r.recorded_at, r.keep_until] },
+  { sql: "INSERT INTO pilot_agreement_texts (tenant_id, version, recorded_at, language, texts_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET version = excluded.version, recorded_at = excluded.recorded_at, language = excluded.language, texts_json = excluded.texts_json",
+    params: [tenantId, r.version, r.recorded_at, r.language, JSON.stringify(texts)] },
   new TenantDb(sql, tenantId).insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: r.recorded_at, kind: "pilot.agreement_recorded", actor: by, detail_json: JSON.stringify({ version: r.version, language: r.language, signed_on: r.signed_on, replaced: was?.version ?? "none" }) })]);
   return { agreement: r, replaced: was?.version ?? null };
 }
@@ -111,7 +122,10 @@ export async function recordAgreement(sql: Sql, tenantId: string, b: AgreementBo
  */
 export async function pruneAgreements(sql: Sql, now: Date): Promise<number> {
   try {
-    return (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
+    const gone = (await sql.run("DELETE FROM pilot_agreement WHERE keep_until < ? AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = pilot_agreement.tenant_id AND t.closed_at IS NULL)", [now.toISOString().slice(0, 10)])).changes;
+    // The texts go with their record.
+    try { await sql.run("DELETE FROM pilot_agreement_texts WHERE NOT EXISTS (SELECT 1 FROM pilot_agreement a WHERE a.tenant_id = pilot_agreement_texts.tenant_id)", []); } catch (e) { if (!missingTable(e)) throw e; }
+    return gone;
   } catch (e) {
     if (missingTable(e)) return 0;
     throw e;
