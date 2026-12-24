@@ -186,9 +186,18 @@ export async function runMonthlyDigests(env: MonthlyEnv, now: Date): Promise<num
   return made;
 }
 
+/** What waits for the CFO's signature now, for the mail only: the month's own report stays as it was made. */
+async function waitingNow(sql: Sql, id: string, now: Date): Promise<{ n: number; day: string; total: Record<string, string>; names: string[] }> {
+  const t = new TenantDb(sql, id), n = await t.count("invoices", { status: "waiting_cfo" });
+  const rows = n ? await t.select<{ vendor: string; total: string; currency: string }>("invoices", { status: "waiting_cfo" }, { order: ["id"], limit: 1000 }) : [];
+  // More than one read holds: the count is right, a sum of some would not be.
+  const total = n > rows.length || rows.some((r) => !/^\d{1,13}\.\d{2}$/.test(r.total)) ? {} : sumAmounts(rows.map((r) => ({ amount: r.total, currency: r.currency })));
+  return { n, day: now.toISOString().slice(0, 10), total, names: [...rows].sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0)).map((r) => r.vendor) };
+}
+
 /** The month's mail (./keepsMail.ts): counts, and what was paid per currency once it is opened. */
-const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && x.signed_by).length,
-  held: d.held.length, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
+const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>>) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && x.signed_by).length,
+  held: d.held.length, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, waiting, test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
 
 async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date): Promise<number> {
   {
@@ -199,7 +208,7 @@ async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date):
     if (kept.changes !== 1) return 0;
     const detail = { month, sha256: sha, paid: String(d.paid.length), held: String(d.held.length), where: "Records, Monthly report" };
     if (mailReady(env) && await digestMailOn(env.sql, id)) {
-      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, mail: monthlyMail(d, env, await env.sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [id])) }, now);
+      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, mail: monthlyMail(d, env, await env.sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [id]), await waitingNow(env.sql, id, now)) }, now);
       // Counted as mailed only for the mails that left.
       await env.sql.run("UPDATE monthly_digests SET mailed = ? WHERE tenant_id = ? AND month = ?", [r.emails.filter((e) => e.status === "sent").length, id, month]);
     } else {

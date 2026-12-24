@@ -22,7 +22,7 @@ export type KeepMailInput = { /** The portal's own address (or a page in it). No
   | { kind: "welcome"; ends: string; invoices: number }
   | { kind: "waits"; test_money: boolean; amount: string; currency: string; payee: string; invoice: string; /** The supplier's own number, when it is known. */ invoice_no?: string; due: string; why: string }
   | { kind: "stopped"; test_money: boolean; /** It asks for money on another account than the one on file. */ account_changed: boolean; amount: string; currency: string; payee: string; invoice: string; why: string }
-  | { kind: "monthly"; month: string; paid: number; signed: number; held: number; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; test_money: boolean }
+  | { kind: "monthly"; month: string; paid: number; signed: number; held: number; /** Changes to limits and suppliers; exports of data, null when that is not known. */ changes: number; exports: number | null; paid_total: Record<string, string>; /** What waits for a signature when the mail is made: how many, the sums (none when there are too many to add) and the suppliers, the largest first. */ waiting?: { n: number; day: string; total: Record<string, string>; names: string[] }; test_money: boolean }
   | { kind: "ending"; ends: string }
   | { kind: "ended"; ends: string; closes: string; receipt: string }
 );
@@ -43,6 +43,15 @@ function money(amount: string, currency: string, lang: Lang): string {
 /** Purser's own standing sentences in the reader's language; a reason from the records stays in the words it was kept in. */
 const WHY: { from: string; en: string; nl: string }[] = [{ from: "Purser holds this payment until the CFO approves it with Face ID.", en: "Purser may not pay this one alone.", nl: "Purser mag deze niet zelf betalen." }, { from: "AI review (advice only): ", en: "AI review (advice only): ", nl: "AI-beoordeling (alleen advies): " }];
 const whyOf = (why: string, lang: Lang): string => plain(WHY.reduce((t, w) => (t.startsWith(w.from) ? w[lang] + t.slice(w.from.length) : t), why), 200);
+
+/** Whose payments wait: three names at most, never an account number that a name may carry. */
+function waitsFor(w: { n: number; day: string; names: string[] } | undefined, lang: Lang): string[] {
+  if (!w?.n) return [];
+  const all = [...new Set(w.names.map((x) => plain(x.replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){8,30}\b|\d(?:[ .-]?\d){6,}/gi, "").replace(/ {2,}/g, " "), 60)).filter((x) => /\p{L}/u.test(x)))], names = all.slice(0, 3), more = all.length > 3, on = dayOf(w.day, lang);
+  if (!names.length) return [];
+  const list = more ? `${names.join(", ")} ${lang === "en" ? "and others" : "en andere"}` : names.length > 1 ? `${names.slice(0, -1).join(", ")} ${lang === "en" ? "and" : "en"} ${names.at(-1)}` : names[0]!;
+  return [lang === "en" ? `Still waiting on ${on}: ${list}.` : `Wacht op ${on} nog: ${list}.`];
+}
 
 function letterOf(m: KeepMailInput, lang: Lang): Letter {
   const en = lang === "en", none = en ? "Nothing in this mail can approve or pay." : "Niets in deze mail kan iets goedkeuren of betalen.";
@@ -69,12 +78,13 @@ function letterOf(m: KeepMailInput, lang: Lang): Letter {
             then: m.account_changed ? ["Bel de leverancier over de nieuwe rekening, op een nummer dat je al had en niet op een nummer van de factuur."] : [], foot: `${none}${m.test_money ? ` ${test}` : ""}` };
     }
     case "monthly": {
-      const facts: [string, string][] = [...Object.entries(m.paid_total).map(([c, v]): [string, string] => [en ? "Paid in all" : "Samen betaald", money(v, c, lang)]), [en ? "Paid" : "Betaald", String(m.paid)], [en ? "Of those, signed" : "Daarvan getekend", String(m.signed)], [en ? "Held, not paid" : "Tegengehouden, niet betaald", String(m.held)],
-        [en ? "Limits and suppliers changed" : "Grenzen en leveranciers gewijzigd", String(m.changes)], [en ? "Exports of data" : "Exports van gegevens", m.exports === null ? (en ? "not known" : "niet bekend") : String(m.exports)],
-], month = dayOf(m.month, lang);
+      const facts: [string, string][] = [...Object.entries(m.paid_total).map(([c, v]): [string, string] => [en ? "Paid in all" : "Samen betaald", money(v, c, lang)]), [en ? "Paid" : "Betaald", String(m.paid)], [en ? "Of those, signed" : "Daarvan getekend", String(m.signed)], [en ? "Held, not paid" : "Nog tegengehouden", String(m.held)],
+        ...(m.waiting?.n ? [[en ? "Waiting to be signed" : "Wacht op handtekening", [String(m.waiting.n), ...Object.entries(m.waiting.total).map(([c, v]) => money(v, c, lang))].join(" · ")] as [string, string]] : []),
+        [en ? "Limits and suppliers changed" : "Grens, leverancier gewijzigd", String(m.changes)], [en ? "Exports of data" : "Exports van gegevens", m.exports === null ? (en ? "not known" : "niet bekend") : String(m.exports)],
+], month = dayOf(m.month, lang), then = waitsFor(m.waiting, lang);
       return en
-        ? { subject: `Purser in ${month}`, title: month, first: "What Purser paid last month, what a person signed and what it held. The full report has every line, with who decided.", facts, names: 210, foot: `The report is in Records, Monthly report. An owner can switch this mail off there.${m.test_money ? ` ${test}` : ""}` }
-        : { subject: `Purser in ${month}`, title: month.charAt(0).toUpperCase() + month.slice(1), first: "Wat Purser vorige maand betaalde, wat iemand tekende en wat het tegenhield. In het hele verslag staat elke regel, met wie besliste.", facts, names: 210, foot: `Het verslag staat bij Verantwoording, Maandverslag. Een eigenaar kan deze mail daar uitzetten.${m.test_money ? ` ${test}` : ""}` };
+        ? { subject: `Purser in ${month}`, title: month, first: "What Purser paid last month, what a person signed and what it held. The full report has every line, with who decided.", facts, names: 206, then, foot: `The report is in Records, Monthly report. An owner can switch this mail off there.${m.test_money ? ` ${test}` : ""}` }
+        : { subject: `Purser in ${month}`, title: month.charAt(0).toUpperCase() + month.slice(1), first: "Wat Purser vorige maand betaalde, wat iemand tekende en wat het tegenhield. In het verslag staat elke regel en wie besliste.", facts, names: 206, then, foot: `Het verslag staat bij Verantwoording, Maandverslag. Een eigenaar kan deze mail daar uitzetten.${m.test_money ? ` ${test}` : ""}` };
     }
     case "ending": return en
       ? { subject: `Your Purser pilot ends on ${dayOf(m.ends, lang)}`, title: "Your pilot ends soon", first: `It runs until ${dayOf(m.ends, lang)}, and until then nothing changes. If you want to go on, ask for more time on the Pilot desk.`,

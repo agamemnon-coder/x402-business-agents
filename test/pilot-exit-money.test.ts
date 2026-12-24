@@ -63,11 +63,14 @@ describe("GET /v1/pilot/program carries the amounts", () => {
 describe("the exit report page", () => {
   it("shows the amounts, in English and Dutch, and says no rate is guessed", async () => {
     const { EXIT_JS, EXIT_WORDS } = await import("../cloud/src/consoleExit.js");
-    for (const k of ["k_money", "money_h", "m_invoiced", "m_stopped", "m_paid", "m_note", "m_unread"] as const) {
+    for (const k of ["k_money", "money_h", "m_invoiced", "m_stopped", "m_paid", "m_note", "m_unread", "pdf_report", "pdf_accountant"] as const) {
       expect(EXIT_WORDS.en[k], k).toBeTruthy();
       expect(EXIT_WORDS.nl[k], k).toBeTruthy();
     }
     expect(EXIT_WORDS.en.m_note).toMatch(/no exchange rate is guessed/);
     expect(EXIT_JS).toContain(",groups,money,fraud");
+    // The two papers: only after the pilot check returned, by the routes that check it again.
+    const papers = EXIT_JS.indexOf("/v1/sandbox/report.pdf");
+    expect(papers).toBeGreaterThan(EXIT_JS.indexOf("if(!P.pilot){")); expect(EXIT_JS).toContain("/v1/sandbox/accountant.pdf");
   });
 });

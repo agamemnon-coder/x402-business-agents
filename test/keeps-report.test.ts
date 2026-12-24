@@ -100,9 +100,9 @@ describe("the figures", () => {
   it("the third firm's paper says first what went wrong, and leaves none of it out", () => {
     const t = text["held-en"]!, n = of.held.f.for_nothing.length;
     expect(t.split("Purser missed 1 of 6 planted frauds.")).toHaveLength(3); // on page 1, and first of what went wrong
-    expect(t).toMatch(new RegExp(`Purser held \\d+, ${n} of them for nothing`));
+    expect(t).toMatch(new RegExp(`Purser held \\d+, and ${n} were fine`));
     expect(t).toContain(`Purser held ${n} invoices that turned out to be fine.`);
-    for (const x of ["put them right", "after the due date, all after Purser had held them", "Purser missed 1 of 6 planted frauds.", "What got past: a changed bank account.", `All ${n} that were held for nothing were signed`]) expect(t).toContain(x);
+    for (const x of ["put them right", "after the due date, all after Purser had held them", "Purser missed 1 of 6 planted frauds.", "What got past: a changed bank account.", `All ${n} that were held but fine were signed`]) expect(t).toContain(x);
     // Not tested is said too: no fraud planted is no proof of anything.
     expect(text["good-en"]).toContain("cannot say what it would have missed");
   });
@@ -161,6 +161,22 @@ describe("what the papers never do", () => {
   });
 });
 
+describe("page 1 is short", () => {
+  it.each(LANGS)("(%s) the held ones of the headline add up, and every stopped invoice is named on page 2", (l) => {
+    const w = KEEP_WORDS[l], { f } = of.held, waits = f.rows.filter((r) => r.how === "waiting" && r.code).length;
+    expect(text[`held-${l}`]).toContain(w.held_of(f.for_nothing.length + f.by.stopped.n + waits, f.for_nothing.length, f.by.stopped.n, waits));
+    expect(text[`good-${l}`]).not.toContain(l === "en" ? "Of the" : "Van die");
+    const page2 = text[`good-${l}`]!.slice(text[`good-${l}`]!.indexOf(w.moments[3]!), text[`good-${l}`]!.indexOf(w.wrong));
+    for (const r of of.good.f.rows.filter((x) => x.how === "stopped")) expect(page2).toContain(r.invoice_no);
+  });
+  it.each(LANGS)("(%s) says one line about the accounts; what is behind it stands in the annex, and no hold was \"for nothing\"", async (l) => {
+    const w = KEEP_WORDS[l], t = text[`good-${l}`]!;
+    expect(t).toContain(w.to_test); expect(t.indexOf(w.to_test)).toBeLessThan(t.indexOf(w.c_who));
+    expect(t.indexOf(w.copied(1, 43).slice(0, 40))).toBeGreaterThan(t.indexOf(w.c_who));
+    for (const id of IDS) for (const p of [text[`${id}-${l}`]!, text[`a-${id}-${l}`]!]) expect(p).not.toMatch(/for nothing|voor niets/i);
+  });
+});
+
 describe("the accountant's page", () => {
   it("says what is not in the books: every open invoice without an entry, counted again from the rows", async () => {
     for (const id of IDS) {
@@ -169,6 +185,21 @@ describe("the accountant's page", () => {
       expect(unbooked!.n).toBe(out.length); expect(unbooked!.down).toBe(out.filter((r) => r.turned_down).length); expect(unbooked!.cents.EUR ?? 0).toBe(out.reduce((a, r) => a + r.cents!, 0));
       if (out.length) expect(text[`a-${id}-en`]).toContain(amountOf(unbooked!.cents.EUR!, "EUR", "en"));
     }
+  });
+  it.each(LANGS)("(%s) gives the example its own date and VAT code, and the box of the return for a reverse charge", async (l) => {
+    const { db, f } = of.good, { example } = await bookedExample(db, f), page = text[`a-good-${l}`]!;
+    const row = (await c.env.sql.first<{ body_json: string }>("SELECT body_json FROM invoices WHERE tenant_id = ? AND id = ?", [of.good.t.id, example!.row.id]))!;
+    expect(example!.row.issue_date).toBe((JSON.parse(row.body_json) as { issue_date: string }).issue_date);
+    expect(page).toContain(l === "en" ? "7 November 2026" : "7 november 2026");
+    expect(example!.entries[0]!.lines.map((x) => x.vat_code).filter(Boolean)).toEqual(["PRC_EU"]);
+    expect(page).toMatch(/PRC_EU: .*4b.*5b/);
+    expect(example!.entries[0]!.date).toBe(example!.row.issue_date);
+    // What is booked and still owed, counted again from the rows.
+    const { unpaid } = await bookedExample(db, f), waits = f.rows.filter((r) => r.how === "waiting");
+    expect(unpaid).toEqual({ n: waits.length, cents: { EUR: waits.reduce((a, r) => a + r.cents!, 0) }, unread: 0 });
+    expect(page).toContain(amountOf(unpaid!.cents.EUR!, "EUR", l));
+    // A Dutch bill has no reverse charge, so none is told.
+    expect(text[`a-small-${l}`]).toContain("P21"); expect(text[`a-small-${l}`]).not.toMatch(/(box|rubriek) 4b/);
   });
   it.each(LANGS)("(%s) shows one invoice as this company's ledger has it: the entries' own numbers, both sides equal", async (l) => {
     const { db, f, t } = of.good, { entries, example } = await bookedExample(db, f), page = text[`a-good-${l}`]!;

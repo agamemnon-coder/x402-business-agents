@@ -3,48 +3,53 @@
 // tags as the report (./keepsPage.ts). Pure: no I/O.
 import type { Books, KeepFacts } from "./keepsFacts.js";
 import { KeepSheet, LINE, PAGE, SOFT } from "./keepsPage.js";
-import { amountOf, amountsOf, cap, day, join, KEEP_WORDS } from "./keepsWords.js";
+import { amountsOf, cap, day, join, KEEP_WORDS } from "./keepsWords.js";
 import { clip, grouped, INK, moneyOf, safe, type Lang, type Type } from "./savingsPdf.js";
+import { VAT_CODES } from "../../src/ledger/vat.js";
 import { ACCOUNT_NAMES_NL, LEDGER_ACCOUNTS } from "../../src/ledger/accounts.js";
 
 const { l: L, r: R, main: M, foot: FOOT } = PAGE;
-const BODY: Type = { size: 10.5 }, LEAD = 15.5, SMALL: Type = { size: 8.5, color: SOFT }, LABEL: Type = { size: 12, cut: "strong", track: -4 };
+const BODY: Type = { size: 10.5 }, LEAD = 15, SMALL: Type = { size: 8.5, color: SOFT }, LABEL: Type = { size: 12, cut: "strong", track: -4 };
 
 export const ACCOUNTANT_WORDS = {
   en: {
     h: "For the accountant",
-    lede: (who: string) => `${who} tried Purser, software that reads supplier invoices, checks them and pays them. The pilot ran on test money: do not book these entries in the real books, and do not file VAT on them. Use them to see what you would get.`,
+    lede: (who: string) => `${who} tried Purser, software that checks and pays supplier invoices. It was a pilot with test money: keep these entries out of the real books and the VAT return.`,
     get: "What you get", get_t: [
-      "Files to import. For Xero and Exact the bills and the journal entries, for QuickBooks the bills. Somebody imports them by hand; check the first import line by line.",
-      "The ledger, the payments and the invoices themselves, as one export.",
+      "Files to import. For Xero and Exact the bills and the journal entries, for QuickBooks the bills. You import them by hand; check the first import line by line. Or everything as one export.",
       "Your own sign-in with the role of accountant. It reads everything and changes nothing. For an auditor the owner can make a read key that ends by itself, after 30 days at most.",
     ],
-    books: "How it goes into the books", books_t: "Two entries for each bill: one once it has passed the checks, one when it is paid. On a reverse-charged purchase the first entry books the VAT both as owed and as input VAT.", open: (k: string, one: boolean, sum: string, down: string) => `${k} ${one ? "invoice" : "invoices"}${sum ? `, ${sum},` : ""} ${one ? "is" : "are"} neither paid nor in the ledger, because Purser held or stopped ${one ? "it" : "them"}${down ? `; the company turned down ${one ? "this one" : down}` : ""}. Look before you accrue: a double bill or a fraud is no debt.`,
-    example: (no: string, who: string, sum: string) => `Invoice ${no} from ${who}, ${sum}, in the ledger:`,
+    books: "How it goes into the books", books_t: "Two entries for each bill: one once it has passed the checks, on the invoice’s own date (or the first day of the next open month), and one when it is paid.",
+    unpaid: (k: string, one: boolean, sum: string) => `${k} ${one ? "bill" : "bills"}${sum ? `, ${sum},` : ""} ${one ? "has" : "have"} the first entry only: still to be paid.`, open: (k: string, one: boolean, sum: string, down: string) => `${k} ${one ? "invoice" : "invoices"}${sum ? `, ${sum},` : ""} ${one ? "is" : "are"} neither paid nor in the ledger, because Purser stopped or held ${one ? "it" : "them"}${down ? `; the company turned down ${one ? "this one" : down}` : ""}. Look before you accrue: a double bill or a fraud is no debt.`,
+    example: (no: string, who: string, date: string) => `Invoice ${no} from ${who}${date ? `, ${date}` : ""}:`, vat: "VAT code",
+    codes: { P21: "purchase, 21% VAT, reclaimable", P9: "purchase, 9% VAT, reclaimable", P0: "purchase without VAT", PRC_NL: "Dutch purchase, VAT reverse-charged", PRC_EU: "bought in another EU country, VAT reverse-charged", PRC_NONEU: "bought outside the EU, VAT reverse-charged", PF_DE19: "German VAT, not reclaimable in the Dutch return" } as Record<string, string>,
+    reverse: (box: string) => `so it is booked both as owed (box ${box} of the Dutch return) and as input VAT (5b)`, owed: "On 2210 it stands with the VAT on sales; the code keeps the two apart.",
     none: "No bill of this pilot is in the ledger, so there is no example here.",
     entry: (n: number, d: string) => `Entry ${n}, ${d}`, account: "Account", debit: "Debit", credit: "Credit", hash: "Entry’s fingerprint",
     check: "How you check it", check_t: (n: string) => [
       `There are ${n} entries. Each carries a fingerprint of itself and of the one before, so an entry that is changed or taken out later shows.`,
-      "Each payment has a file with the exact terms, who decided and the signature. A public program checks it on your own computer, without Purser. The annex of the report says how.",
-      "What none of this shows is whether the goods arrived. That question stays with you and the company.",
+      "Each payment has a file with its terms, who decided and the signature. A public program checks it without Purser; the annex of the report says how.",
+      "What none of this shows is whether the goods arrived.",
     ],
   },
   nl: {
     h: "Voor de accountant",
-    lede: (who: string) => `${who} probeerde Purser: software die facturen van leveranciers leest, controleert en betaalt. De pilot liep op testgeld: neem deze boekingen niet over in de echte boeken en doe er geen btw-aangifte op. Ze laten zien wat je zou krijgen.`,
+    lede: (who: string) => `${who} probeerde Purser, software die facturen controleert en betaalt. Het was een pilot met testgeld: houd deze boekingen uit de echte boeken en de btw-aangifte.`,
     get: "Wat je krijgt", get_t: [
-      "Bestanden om te importeren. Voor Xero en Exact de facturen en de journaalposten, voor QuickBooks de facturen. Iemand importeert ze met de hand; loop de eerste import regel voor regel na.",
-      "Het grootboek, de betalingen en de facturen zelf, in één export.",
+      "Bestanden om te importeren. Voor Xero en Exact de facturen en de journaalposten, voor QuickBooks de facturen. Je importeert ze met de hand; loop de eerste import regel voor regel na. Of alles in één export.",
       "Een eigen account met de rol accountant. Die leest alles en verandert niets. Voor een controleur kan de eigenaar een leessleutel maken die vanzelf stopt, na hoogstens 30 dagen.",
     ],
-    books: "Zo komt het in de boeken", books_t: "Twee boekingen per factuur: één als hij door de controles is, één als hij is betaald. Is de btw verlegd, dan staat die in de eerste boeking als verschuldigd en als voorbelasting.", open: (k: string, one: boolean, sum: string, down: string) => `${k} ${one ? "factuur" : "facturen"}${sum ? `, ${sum},` : ""} ${one ? "is" : "zijn"} niet betaald en ${one ? "staat" : "staan"} niet in het grootboek, omdat Purser ${one ? "hem" : "ze"} tegenhield${down ? `; het bedrijf wees er ${down} af` : ""}. Kijk voordat je ${one ? "hem" : "ze"} boekt: een dubbele rekening of fraude is geen schuld.`,
-    example: (no: string, who: string, sum: string) => `Factuur ${no} van ${who}, ${sum}, in het grootboek:`,
+    books: "Zo komt het in de boeken", books_t: "Twee boekingen per factuur: één als hij door de controles is, op de factuurdatum (of de eerste dag van de volgende open maand), en één als hij is betaald.",
+    unpaid: (k: string, one: boolean, sum: string) => `${k} ${one ? "factuur" : "facturen"}${sum ? `, ${sum},` : ""} ${one ? "heeft" : "hebben"} alleen de eerste: nog te betalen.`, open: (k: string, one: boolean, sum: string, down: string) => `${k} ${one ? "factuur" : "facturen"}${sum ? `, ${sum},` : ""} ${one ? "is" : "zijn"} niet betaald en ${one ? "staat" : "staan"} niet in het grootboek, omdat Purser ${one ? "hem" : "ze"} tegenhield${down ? `; het bedrijf wees er ${down} af` : ""}. Kijk voordat je ${one ? "hem" : "ze"} boekt: een dubbele factuur of fraude is geen schuld.`,
+    example: (no: string, who: string, date: string) => `Factuur ${no} van ${who}${date ? `, ${date}` : ""}:`, vat: "Btw-code",
+    codes: { P21: "inkoop, 21% btw, aftrekbaar", P9: "inkoop, 9% btw, aftrekbaar", P0: "inkoop zonder btw", PRC_NL: "inkoop in Nederland, btw verlegd", PRC_EU: "gekocht in een ander EU-land, btw verlegd", PRC_NONEU: "gekocht buiten de EU, btw verlegd", PF_DE19: "Duitse btw, niet aftrekbaar in de Nederlandse aangifte" } as Record<string, string>,
+    reverse: (box: string) => `dus geboekt als verschuldigd (rubriek ${box}) en als voorbelasting (5b)`, owed: "Op 2210 staat het bij de btw over verkopen; de code houdt ze uit elkaar.",
     none: "Er staat geen factuur uit deze pilot in het grootboek, dus hier staat geen voorbeeld.",
     entry: (n: number, d: string) => `Boeking ${n}, ${d}`, account: "Rekening", debit: "Debet", credit: "Credit", hash: "Vingerafdruk van de boeking",
     check: "Zo controleer je het", check_t: (n: string) => [
       `Er zijn ${n} boekingen. Elke boeking draagt een vingerafdruk van zichzelf en van de vorige, dus een boeking die later is veranderd of weggehaald valt op.`,
-      "Elke betaling heeft een dossier met de precieze gegevens, wie besliste en de handtekening. Een openbaar programma controleert het op je eigen computer, zonder Purser. In de bijlage van het verslag staat hoe.",
-      "Wat dit niet laat zien, is of de spullen zijn aangekomen. Die vraag blijft bij jou en het bedrijf.",
+      "Elke betaling heeft een dossier met de gegevens, wie besliste en de handtekening. Een openbaar programma controleert het zonder Purser; de bijlage van het verslag zegt hoe.",
+      "Wat dit niet laat zien, is of de spullen zijn aangekomen.",
     ],
   },
 } as const;
@@ -63,19 +68,19 @@ export async function accountantPage(f: KeepFacts, books: Books, lang: Lang): Pr
     s.feather(L - 2, 47, 17); s.text("Purser", L + 20, 60.5, { size: 13, cut: "strong", track: -8 });
     s.text(clip(company, 260, SMALL), R, 60.5, { ...SMALL, align: "right" }); s.text(day(f.as_of, lang), R, FOOT, { ...SMALL, align: "right" });
   });
-  let y = s.para(w.h, L - 2, 126, R - L, { size: 34, track: -24 }, 39, "H1");
+  let y = s.para(w.h, L - 2, 120, R - L, { size: 34, track: -24 }, 39, "H1");
   y = s.para(w.lede(company), L, y + 26 + 4 * air, R - L, { size: 11.5, color: SOFT }, 17) + 38 + 8 * air;
   const part = (label: string) => { s.deco(() => s.rule(L, R, y - 20 - 2 * air, .35, LINE)); s.para(label, L, y, M - L - 14, LABEL, 15, "H2"); };
   const say = (ts: readonly string[]) => { for (const t of ts) y = s.para(t, M, y, R - M, BODY, LEAD) + LEAD + 2 + 4 * air; y -= LEAD + 2 + 4 * air; };
 
   part(w.get); say(w.get_t); y += 35 + 9 * air;
-  part(w.books); say([[w.books_t, books.unbooked?.n ? w.open(cap(KEEP_WORDS[lang].n(books.unbooked.n)), books.unbooked.n === 1, join(amountsOf(books.unbooked.cents, lang), lang === "nl" ? "en" : "and"), books.unbooked.down ? KEEP_WORDS[lang].n(books.unbooked.down) : "") : ""].filter(Boolean).join(" ")]);
+  part(w.books); say([[w.books_t, books.unpaid?.n ? w.unpaid(cap(KEEP_WORDS[lang].n(books.unpaid.n)), books.unpaid.n === 1, join(amountsOf(books.unpaid.cents, lang), lang === "nl" ? "en" : "and")) : "", books.unbooked?.n ? w.open(cap(KEEP_WORDS[lang].n(books.unbooked.n)), books.unbooked.n === 1, join(amountsOf(books.unbooked.cents, lang), lang === "nl" ? "en" : "and"), books.unbooked.down ? KEEP_WORDS[lang].n(books.unbooked.down) : "") : ""].filter(Boolean).join(" ")]);
   const x = example ? books.example : null;
   if (!x) { if (!books.example) y = s.para(w.none, M, y + 22, R - M, BODY, LEAD); }
   else {
     const row = x.row; // the lines are the ledger's own
-    y = s.para(w.example(safe(row.copy?.invoice_no ?? row.invoice_no, 40), safe(row.supplier, 60), amountOf(row.cents ?? 0, row.currency, lang)), M, y + 22, R - M, BODY, LEAD) + 20 + 4 * air;
-    const D = R - 78, num: Type = { size: 9.5, tab: true, align: "right" };
+    y = s.para(w.example(safe(row.copy?.invoice_no ?? row.invoice_no, 40), safe(row.supplier, 60), row.issue_date ? day(row.issue_date, lang) : ""), M, y + 22, R - M, BODY, LEAD) + 20 + 4 * air;
+    const coded = [...new Set(x.entries.flatMap((e) => e.lines.flatMap((l) => l.vat_code ?? [])))].slice(0, 3), D = R - 78, num: Type = { size: 9.5, tab: true, align: "right" };
     for (const e of x.entries) s.within("Table", () => {
       s.within("TR", () => {
         s.say("TH", () => { s.text(w.entry(e.id, day(e.date, lang)), M, y, SMALL); }, { scope: "Column" });
@@ -86,16 +91,18 @@ export async function accountantPage(f: KeepFacts, books: Books, lang: Lang): Pr
         s.deco(() => s.rule(M, R, y, .35, LINE));
         const name = (lang === "nl" ? ACCOUNT_NAMES_NL[l.account] : undefined) ?? LEDGER_ACCOUNTS[l.account] ?? "";
         s.within("TR", () => {
-          s.say("TH", () => { const at = M + s.text(`${safe(l.account, 8)}  `, M, y + 12, { size: 9.5, tab: true }); s.text(clip(safe(name, 80), D - 62 - at, { size: 9.5 }), at, y + 12, { size: 9.5 }); }, { scope: "Row" });
+          s.say("TH", () => { const at = M + s.text(`${safe(l.account, 8)}  `, M, y + 12, { size: 9.5, tab: true }); s.text(clip(`${safe(name, 80)}${l.vat_code ? ` · ${safe(l.vat_code, 10)}` : ""}`, D - 62 - at, { size: 9.5 }), at, y + 12, { size: 9.5 }); }, { scope: "Row" });
           s.say("TD", () => { s.text(l.debit ? moneyOf(l.debit, lang) : " ", D, y + 12, num); }); s.say("TD", () => { s.text(l.credit ? moneyOf(l.credit, lang) : " ", R, y + 12, num); });
         });
         y += 17;
       }
       s.deco(() => s.rule(M, R, y, .6, INK));
       s.within("TR", () => { s.say("TD", () => { s.text(`${w.hash} `, M, y + 10.5, { size: 7, color: SOFT }); s.text(e.hash, R, y + 10.5, { size: 7, color: SOFT, tab: true, align: "right" }); }); });
-      y += 26 + 6 * air;
+      y += 32 + 6 * air;
     });
-    y -= 16 + 6 * air;
+    y -= 22 + 6 * air;
+    // What the code means, for who does not know Purser's: only a code the ledger knows.
+    for (const c of coded) if (Object.hasOwn(w.codes, c)) y = s.para(`${w.vat} ${c}: ${w.codes[c]!}${VAT_CODES[c]?.reverse && VAT_CODES[c].rubric ? `, ${w.reverse(VAT_CODES[c].rubric)}` : ""}.${VAT_CODES[c]?.reverse && x.entries[0]!.lines.some((l) => l.account === "2210") ? ` ${w.owed}` : ""}`, M, y + 17 + 2 * air, R - M, { size: 9.5 }, 13);
   }
   y += 35 + 9 * air;
   part(w.check); say(w.check_t(grouped(books.entries, lang)));

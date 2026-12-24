@@ -52,6 +52,16 @@ describe("the mails of a pilot", () => {
     }
   });
 
+  it("names three suppliers that wait at most, and no account number", () => {
+    const base = MAIL_SAMPLES.find((m) => m.kind === "monthly") as Extract<KeepMailInput, { kind: "monthly" }>;
+    const of = (names: string[]) => keepMail({ ...base, waiting: { n: names.length, day: "2026-12-01", total: { EUR: "10.00" }, names } }, "en").text;
+    expect(of(["Aa BV", "Bb BV", "Cc BV", "Dd BV", "Aa BV"])).toContain("Still waiting on 1 December 2026: Aa BV, Bb BV, Cc BV and others.");
+    expect(of(["Aa BV", "Bb BV", "Cc BV", "Dd BV"])).not.toContain("Dd BV");
+    const t = of(["Aa BV NL91 ABNA 0417 1643 00", "Bb 123456789", "NL91ABNA0417164300"]);
+    expect(t).toContain("Aa BV and Bb."); expect(t).not.toMatch(/ABNA|0417|123456789/);
+    const none = keepMail({ ...base, waiting: { n: 0, day: "2026-12-01", total: {}, names: [] } }, "en").text;
+    expect(none).not.toMatch(/waiting/i);
+  });
   it("no portal address, or one that is no web page, gives a mail without a button", () => {
     for (const open of [null, "javascript:alert(1)", "data:text/html,x"]) { const x = keepMail({ kind: "ending", open, ends: "2026-12-02" }, "en"); expect(x.html).not.toContain("<a "); expect(x.text).not.toContain("Open Purser"); }
   });

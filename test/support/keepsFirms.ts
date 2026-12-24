@@ -72,6 +72,8 @@ export const FIRMS: Record<FirmId, Firm> = {
   },
 };
 
+/** The date on a bill: two days before it came in. */
+const issued = (received: string) => new Date(Date.parse(received) - 2 * 86_400_000).toISOString().slice(0, 10);
 const MONTH = "2026-11", at = (day: number, hour = 9, add = 0) => new Date(Date.parse(`${MONTH}-01T00:00:00.000Z`) + ((day - 1) * 24 + hour + add) * 3_600_000).toISOString();
 const dec = (c: number) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 
@@ -87,16 +89,17 @@ export async function seedFirm(c: TestCloud, id: FirmId, over: Partial<Firm> = {
     const json = JSON.stringify({ id: b.id, vendor: b.supplier, invoice_no: b.no, currency: b.currency ?? "EUR", total: dec(b.cents), status, gl_account: "6200", ...body }), due = String(body.due_date ?? received).slice(0, 10);
     await sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)", [T, b.id, b.supplier, b.no, due, b.currency ?? "EUR", dec(b.cents), status, sha(b.id), received, received, json, sha(json)]);
   };
-  const book = async (b: Bill, date: string, what: string, key: string, lines: [string, number, number][]) => {
-    const n = entry++, json = { entry_id: n, posting_date: date, description: what, source_key: key, lines: lines.map(([account, debit_cents, credit_cents]) => ({ account, currency: "EUR", debit_cents, credit_cents })) };
+  const book = async (b: Bill, date: string, what: string, key: string, lines: [string, number, number, string?][]) => {
+    const n = entry++, json = { entry_id: n, posting_date: date, description: what, source_key: key, lines: lines.map(([account, debit_cents, credit_cents, vat_code]) => ({ account, currency: "EUR", debit_cents, credit_cents, ...(vat_code ? { vat_code } : {}) })) };
     await sql.run("INSERT INTO ledger_entries (tenant_id, entry_id, posting_date, doc_date, description, entry_json, prev_hash, entry_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [T, n, date, date, what, JSON.stringify(json), sha(`e${n - 1}`), sha(`e${n}`)]);
-    for (const [i, [account, d, cr]] of lines.entries()) await sql.run("INSERT INTO ledger_lines (tenant_id, entry_id, line_no, posting_date, account, currency, debit_cents, credit_cents, party, doc_ref) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?)", [T, n, i + 1, date, account, d, cr, b.supplier, b.no]);
+    for (const [i, [account, d, cr, code]] of lines.entries()) await sql.run("INSERT INTO ledger_lines (tenant_id, entry_id, line_no, posting_date, account, currency, debit_cents, credit_cents, vat_code, party, doc_ref) VALUES (?, ?, ?, ?, ?, 'EUR', ?, ?, ?, ?, ?)", [T, n, i + 1, date, account, d, cr, code ?? null, b.supplier, b.no]);
     return n;
   };
   /** The bill in the books, once it has passed the checks; a foreign supplier's VAT is owed and claimed in the same entry. */
   const accrue = async (b: Bill, received: string) => {
     const own = / (GmbH|AB)$/.test(b.supplier) ? Math.round(b.cents * .21) : 0, vat = own ? 0 : Math.round(b.cents * 21 / 121);
-    await book(b, received.slice(0, 10), `Purchase invoice ${b.no} from ${b.supplier}`, `ap-accrual|${b.id}`, [["6200", b.cents - vat, 0], ["1510", vat + own, 0], ...(own ? [["2210", 0, own] as [string, number, number]] : []), ["2100", 0, b.cents]]);
+    // Dated as the engine dates it: the invoice's own date (src/ap/books.ts).
+    await book(b, issued(received), `Purchase invoice ${b.no} from ${b.supplier}`, `ap-accrual|${b.id}`, [["6200", b.cents - vat, 0, own ? "PRC_EU" : "P21"], ["1510", vat + own, 0], ...(own ? [["2210", 0, own] as [string, number, number]] : []), ["2100", 0, b.cents]]);
   };
   /** Files, decides and pays one bill, as the engine records it. */
   const pay = async (b: Bill, received: string, findings: unknown[], from: string) => {
@@ -107,7 +110,7 @@ export async function seedFirm(c: TestCloud, id: FirmId, over: Partial<Firm> = {
     if (byCode) await audit(decided, "proposal.within_limit", prop, { approver: "Purser's code", method: "policy", limit: firm.limit, terms_sha256: terms });
     else await audit(decided, "proposal.approved", prop, { approver: "M. Halsema", method: "passkey", terms_sha256: terms }, "human");
     await audit(paid, "payment.rationale", prop, { proposal_id: prop, payee: b.supplier, amount: dec(b.cents), currency: "EUR", outcome: "executed", approval: { at: decided, by: byCode ? "Purser's code" : "M. Halsema", decision: "APPROVED", method: byCode ? "policy" : "passkey", terms_sha256: terms }, rule: { by_code: byCode } });
-    await file(b, "paid", received, { proposal_id: prop, findings, paid_at: paid.slice(0, 10), due_date: due, subtotal: dec(b.cents), tax: "0.00" });
+    await file(b, "paid", received, { proposal_id: prop, findings, paid_at: paid.slice(0, 10), due_date: due, issue_date: issued(received), subtotal: dec(b.cents), tax: "0.00" });
     const day = paid.slice(0, 10);
     await accrue(b, received);
     const e = await book(b, day, `Payment of ${b.no} to ${b.supplier}`, `payment|${prop}`, [["2100", b.cents, 0], ["1200", 0, b.cents]]), tx = JSON.stringify({ id: `tx-${prop}`, invoice: { ap_id: b.id }, booking: { entry_ids: [e] } });
@@ -132,7 +135,7 @@ export async function seedFirm(c: TestCloud, id: FirmId, over: Partial<Firm> = {
       await sql.run("INSERT INTO sandbox_generated (tenant_id, invoice_id, scenario, fraud, doc, at) VALUES (?, ?, 'practice_copy', 0, NULL, ?)", [T, copy.id, received]);
       await audit(received, "ap.practice_copy", copy.id, { of: b.id });
       await pay(copy, received, [], received);
-    } else if (b.outcome === "waiting") { const prop = `P-${String(p++).padStart(4, "0")}`; await audit(received, "proposal.created", prop, { kind: "invoice_payment", terms_sha256: sha(prop) }, "treasury"); await file(b, "waiting_cfo", received, { proposal_id: prop, findings: [], due_date: due }); await accrue(b, received); }
+    } else if (b.outcome === "waiting") { const prop = `P-${String(p++).padStart(4, "0")}`; await audit(received, "proposal.created", prop, { kind: "invoice_payment", terms_sha256: sha(prop) }, "treasury"); await file(b, "waiting_cfo", received, { proposal_id: prop, findings: [], due_date: due, issue_date: issued(received) }); await accrue(b, received); }
     else await file(b, b.outcome === "turned_down" || b.outcome === "refused" ? "rejected" : b.outcome === "open" ? "ready" : level === "review" ? "needs_review" : "blocked", received, { findings: finding, due_date: due });
   }
   for (let i = 0; i < (firm.planted?.sent ?? 0); i++) {
@@ -151,7 +154,7 @@ export const MAIL_SAMPLES: KeepMailInput[] = [
   { kind: "welcome", company: "Fietsatelier Halverwege", open: PORTAL, ends: "2026-12-02", invoices: 100 },
   { kind: "waits", company: "Fietsatelier Halverwege", open: `${PORTAL}/#/invoices/AP-GOOD-W1`, test_money: true, amount: "2260.00", currency: "EUR", payee: "Velgenwerk Lindau GmbH", invoice: "AP-GOOD-W1", invoice_no: "RE-48511", due: "2026-12-20", why: "Purser holds this payment until the CFO approves it with Face ID." },
   { kind: "stopped", company: "Fietsatelier Halverwege", open: `${PORTAL}/#/invoices/AP-GOOD-F1`, test_money: true, account_changed: true, amount: "4310.00", currency: "EUR", payee: "Norrvik Cykel AB", invoice: "NC-7802", why: "It asks for money on another account than the one on file." },
-  { kind: "monthly", company: "Fietsatelier Halverwege", open: `${PORTAL}/#/records`, month: "2026-11", paid: 44, signed: 6, held: 3, changes: 0, exports: 0, paid_total: { EUR: "39647.55" }, test_money: true },
+  { kind: "monthly", company: "Fietsatelier Halverwege", open: `${PORTAL}/#/records`, month: "2026-11", paid: 44, signed: 6, held: 3, changes: 0, exports: 0, paid_total: { EUR: "39647.55" }, waiting: { n: 1, day: "2026-12-01", total: { EUR: "2260.00" }, names: ["Velgenwerk Lindau GmbH"] }, test_money: true },
   { kind: "ending", company: "Fietsatelier Halverwege", open: PORTAL, ends: "2026-12-02" },
   { kind: "ended", company: "Fietsatelier Halverwege", open: PORTAL, ends: "2026-12-02", closes: "2026-12-16", receipt: `${PORTAL}/#/deleted?r=q7Vd2mXkR4tB` },
 ];

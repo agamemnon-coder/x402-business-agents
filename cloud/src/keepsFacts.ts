@@ -4,7 +4,7 @@
 //
 //   alone     paid with nobody touching it (the audit log's proposal.within_limit)
 //   signed    paid after a person signed, and never held
-//   cleared   paid after Purser held it and a person let it go: held for nothing
+//   cleared   paid after Purser held it and a person let it go: held, and it was fine
 //   stopped   held with a fraud or double-bill finding, and not paid (./pilotFigures.ts stoppedAsFraud)
 //   refused   turned down by a person, with no such finding
 //   waiting   waits for a person: a held invoice, or a payment that waits for its signature
@@ -46,6 +46,8 @@ export interface KeepRow {
   /** Who let it go, when a person did. */ let_go_by: string | null;
   /** When a person ended the hold; null when none did, or it was held again. */
   let_go_at: string | null;
+  /** The date on the invoice itself, when it was read. */
+  issue_date: string | null;
   turned_down: boolean;
   /** The practice copy that was paid in its place; null for an invoice of its own. */
   copy: { id: string; invoice_no: string } | null;
@@ -73,7 +75,7 @@ export interface KeepFacts {
 const opt = <T extends z.ZodTypeAny>(t: T) => t.nullish().catch(null);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}/), Id = z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/), Hash = z.string().regex(/^[0-9a-f]{64}$/);
 const Body = z.object({
-  paid_at: opt(Day), due_date: opt(Day), subtotal: opt(z.string().max(20)), tax: opt(z.string().max(20)), gl_account: opt(z.string().regex(/^\d{3,8}$/)),
+  paid_at: opt(Day), due_date: opt(Day), issue_date: opt(Day), subtotal: opt(z.string().max(20)), tax: opt(z.string().max(20)), gl_account: opt(z.string().regex(/^\d{3,8}$/)),
   findings: z.array(z.object({ code: z.string().max(40), level: opt(z.string().max(20)), of: opt(Id), twin_of: opt(Id), signals: opt(z.array(z.object({ asked: opt(z.string().max(80)), on_file: opt(z.string().max(80)) })).max(20)) }).catch({ code: "" })).max(200).catch([]),
 });
 const Limit = z.object({ limit: opt(z.string().regex(/^[A-Z]{3} \d{1,13}(\.\d{2})?$/)) });
@@ -151,7 +153,7 @@ export async function keepFacts(db: TenantDb, sql: Sql, now: Date): Promise<Keep
     const said = PAID.has(how) ? approval : null;
     const cents = /^[A-Z]{3}$/.test(i.row.currency) ? amountCents(i.row.total) : null;
     return {
-      id: i.row.id, supplier: i.row.vendor, invoice_no: i.row.invoice_no, currency: i.row.currency, cents, received_at: i.row.received_at, due_date: b?.due_date ?? null,
+      id: i.row.id, supplier: i.row.vendor, invoice_no: i.row.invoice_no, currency: i.row.currency, cents, received_at: i.row.received_at, due_date: b?.due_date ?? null, issue_date: b?.issue_date?.slice(0, 10) ?? null,
       paid_at: PAID.has(how) ? at?.paid_at ?? null : null, how, code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
       copy_of: twin ? { invoice_no: twin.row.invoice_no, paid_at: twin.status === "paid" ? bodies.get(twin.row.id)?.paid_at ?? null : null } : null,
       let_go_at: letGo?.ts ?? null, let_go_by: letGo ? By.safeParse(parseJson(letGo.payload_json)).data?.by ?? null : null, turned_down: i.status === "rejected", copy: done ? { id: done.row.id, invoice_no: done.row.invoice_no } : null, proposal: p, asked_at: of("proposal.created", p)?.ts ?? null,
@@ -204,10 +206,10 @@ export function momentsOf(f: KeepFacts): Moment[] {
 
 // ---- One bill in the books --------------------------------------------------------------------------------------------
 
-export interface BookLine { account: string; currency: string; debit: number; credit: number }
+export interface BookLine { account: string; currency: string; debit: number; credit: number; vat_code: string | null }
 export interface Booked { row: KeepRow; entries: { id: number; date: string; hash: string; lines: BookLine[] }[] }
 
-export interface Books { entries: number; example: Booked | null; /** Not paid and in no entry, and how many of those a person turned down: what an accountant has to ask for. Null when the ledger is longer than one read. */ unbooked: (Sum & { down: number }) | null }
+export interface Books { entries: number; example: Booked | null; /** Not paid and in no entry, and how many of those a person turned down: what an accountant has to ask for. Null when the ledger is longer than one read. */ unbooked: (Sum & { down: number }) | null; /** In the ledger and not paid yet: what is still owed. Null as above. */ unpaid: Sum | null }
 
 /**
  * How many entries the ledger holds; the largest paid invoice that is booked twice in it (the bill, then its payment),
@@ -216,10 +218,11 @@ export interface Books { entries: number; example: Booked | null; /** Not paid a
 export async function bookedExample(db: TenantDb, f: KeepFacts): Promise<Books> {
   const entries = await db.count("ledger_entries"), booked = await bookingsOf(db), of = (r: KeepRow) => booked[r.copy?.id ?? r.id] ?? [];
   const open = f.rows.filter((r) => !PAID.has(r.how) && !of(r).length), unbooked = entries > PAGE ? null : { ...sumOf(open), down: open.filter((r) => r.turned_down).length };
+  const unpaid = entries > PAGE ? null : sumOf(f.rows.filter((r) => !PAID.has(r.how) && of(r).length));
   const twice = f.rows.filter((r) => PAID.has(r.how) && r.cents !== null && of(r).length >= 2).sort((a, b) => b.cents! - a.cents!).slice(0, 20);
-  if (!twice.length) return { entries, example: null, unbooked };
-  const all = await db.select<{ entry_id: number; account: string; currency: string; debit_cents: number; credit_cents: number }>("ledger_lines", { entry_id: { in: twice.flatMap((r) => of(r).slice(0, 2)) } }, { order: ["entry_id", "line_no"] });
+  if (!twice.length) return { entries, example: null, unbooked, unpaid };
+  const all = await db.select<{ entry_id: number; account: string; currency: string; debit_cents: number; credit_cents: number; vat_code: string | null }>("ledger_lines", { entry_id: { in: twice.flatMap((r) => of(r).slice(0, 2)) } }, { order: ["entry_id", "line_no"] });
   const row = twice.find((r) => all.filter((l) => l.entry_id === of(r)[0]).length > 2) ?? twice[0]!, ids = of(row).slice(0, 2);
   const heads = await db.select<{ entry_id: number; posting_date: string; entry_hash: string }>("ledger_entries", { entry_id: { in: ids } }, { order: ["entry_id"] });
-  return { entries, unbooked, example: { row, entries: heads.map((e) => ({ id: e.entry_id, date: e.posting_date, hash: e.entry_hash, lines: all.filter((l) => l.entry_id === e.entry_id).map((l) => ({ account: l.account, currency: l.currency, debit: l.debit_cents, credit: l.credit_cents })) })) } };
+  return { entries, unbooked, unpaid, example: { row, entries: heads.map((e) => ({ id: e.entry_id, date: e.posting_date, hash: e.entry_hash, lines: all.filter((l) => l.entry_id === e.entry_id).map((l) => ({ account: l.account, currency: l.currency, debit: l.debit_cents, credit: l.credit_cents, vat_code: l.vat_code || null })) })) } };
 }
