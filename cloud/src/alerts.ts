@@ -96,7 +96,10 @@ export function noLinks(s: string): string {
 // P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
 // markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
 // ntfy, WhatsApp or an inbox in them.
-const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+// What is taken out goes before the links are looked for: a mark, or a character nobody sees, inside an address would hide
+// it from noLinks and put it together again afterwards. A line end is a space.
+const UNSEEN = /\p{Cf}|\u034F|\u115F|\u1160|\u17B4|\u17B5|\u3164|\uFFA0|\p{Variation_Selector}|(?![\t\n\r])\p{Cc}/gu;
+const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s.replace(/[\r\n\t\u0085\u2028\u2029]+/g, " ").replace(UNSEEN, "").replace(/[<>*_~`|[\]]/g, "")).trim()), n);
 
 /** The alert as plain text (WhatsApp, the e-mail's text part): five short lines. */
 export function alertText(a: ApprovalAlert): string {
