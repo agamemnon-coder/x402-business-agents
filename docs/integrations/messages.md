@@ -54,20 +54,23 @@ A payment that Purser's own engine files is told at once, and so is one that com
 (`cloud/src/businessEvents.ts`; until 24 December 2026 only the runner's were told).
 
 - **Once.** Each message is written down before it is sent, so the same event again sends nothing. That is a choice:
-  Purser would rather lose one message than send it twice. After a crash the next feed tells what was not told yet; only
-  a message that was being sent at that very moment can be lost. The payment itself keeps waiting in Purser either way.
-- **No burst.** When a company's books are first filled, only a payment that began to wait in the last 15 minutes is told.
+  Purser would rather lose one message than send it twice. After a crash the next feed, or a job that runs every
+  five minutes, tells what was not told yet; only a message that was being sent at that very moment can be lost. The
+  signed webhook loses nothing: its events wait in a queue. The payment itself keeps waiting in Purser either way.
+- **No burst.** When a company's books are first filled, only a payment that began to wait in the last 15 minutes is
+  told, also when that filling was interrupted and goes on later.
 - **Never in the way.** A channel that does not answer holds up no payment and no booking.
-- **Not from a test company.** A /try company and the guests' demo company send nothing. Nothing is sent while Purser is
-  frozen; it is told after.
+- **Not from a test company.** A /try company and the guests' demo company send nothing. While Purser is
+  frozen nothing new is told; it is told after. A webhook event that was already queued is still sent again: the freeze
+  stops money, not notices that were on their way.
 
 ## Limits
 
 | | |
 |---|---|
 | Tries | three, only after no answer, a 429 or a 5xx; Purser waits as long as the product asks, up to 10 seconds |
-| Per hour | 30 alerts for a company, 30 messages for each channel, 30 phone notices, 10 tests for each place |
-| Switched off | after 20 failures in a row; every owner is told; a test that works switches it on again |
+| Per hour | 30 alerts for each person or place, 30 messages for each channel, 30 phone notices, 10 tests for each place |
+| Switched off | after 20 failures in a row; every owner is told; a test that works switches it on again. The confirmation of a signed payment still tries it once, and one that arrives switches it on too |
 | Redirects | never followed |
 
 ## Addresses Purser takes

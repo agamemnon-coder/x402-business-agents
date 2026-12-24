@@ -502,6 +502,8 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
   PRIMARY KEY (tenant_id, id)
 );
 CREATE INDEX IF NOT EXISTS alert_deliveries_by_time ON alert_deliveries (tenant_id, updated_at);
+-- The notes of what is still to be told (cloud/src/businessEvents.ts), which the five-minute job looks for: few, among many rows.
+CREATE INDEX IF NOT EXISTS alert_deliveries_open_notes ON alert_deliveries (created_at) WHERE target_id = 'event.note' AND status = 'sending';
 
 -- Security settings an owner chooses (cloud/src/stepUp.ts). step_up 1: sensitive settings ask for the passkey again
 -- after five minutes ("Ask again before sensitive changes"); no row: on (the default since 5 Dec 2026); -1: off, as an

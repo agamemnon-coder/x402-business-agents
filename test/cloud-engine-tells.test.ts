@@ -5,15 +5,15 @@
 // after the batch is stored is made good by the next feed, once; the platform freeze holds it back; a dead channel stops
 // neither the feed nor the payment; and no message carries anything that approves. Nothing here reaches the network.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { addTarget } from "../cloud/src/alerts.js";
-import type { Caller } from "../cloud/src/auth.js";
-import { applyAndTell, fedWhenFiled, tellEnvOf, type TellEnv } from "../cloud/src/businessEvents.js";
+import { addTarget, ALERTS_PER_HOUR } from "../cloud/src/alerts.js";
+import { withinRate, type Caller } from "../cloud/src/auth.js";
+import { applyAndTell, fedWhenFiled, tellEnvOf, tellOpenNotes, type TellEnv } from "../cloud/src/businessEvents.js";
 import { setChatHook } from "../cloud/src/chatHooks.js";
 import { cloudTarget } from "../cloud/src/engine/target.js";
 import { subscribe, vapidOf } from "../cloud/src/headless/push.js";
 import { setWebhook } from "../cloud/src/monitor.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
-import type { SyncBatch } from "../cloud/src/sync.js";
+import { syncState, type SyncBatch } from "../cloud/src/sync.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { openDb } from "../src/db/open.js";
@@ -245,7 +245,8 @@ describe("who hears nothing", () => {
 /** An invoice's row changes in the cloud as a feed's batch would change it. */
 async function moved(id: string, status: string, minute: number, o: { proposal?: string; tell?: TellEnv } = {}) {
   const tdb = new TenantDb(c.env.sql, t.id), when = new Date(at.getTime() + minute * 60_000), iso = when.toISOString();
-  const batch = { invoices: [{ id, status, updated_at: iso }], ledger_entries: [] } as unknown as SyncBatch;
+  const row = JSON.parse((await tdb.one<{ body_json: string }>("invoices", { id }))!.body_json) as object;
+  const batch = { invoices: [{ id, status, updated_at: iso, body: { ...row, status, ...(o.proposal ? { proposal_id: o.proposal } : {}) } }], ledger_entries: [] } as unknown as SyncBatch;
   await applyAndTell(o.tell ?? env(), tdb, batch, when, { firstFill: false, apply: async () => {
     const r = (await tdb.one<{ body_json: string; status: string; version: number }>("invoices", { id }))!;
     const body = { ...(JSON.parse(r.body_json) as object), status, updated_at: iso, paid_at: status === "paid" ? "2026-11-10" : null, ...(o.proposal ? { proposal_id: o.proposal } : {}) };
@@ -303,6 +304,23 @@ describe("a payment that comes back", () => {
   });
 });
 
+describe("a place that is both the company's channel and a person's alert", () => {
+  const both = async () => { await chosen(t.id); await addTarget(c.env.sql, t.id, { channel: "slack", target: SLACK }, "u_1", new Date(at.getTime() - 48 * 3_600_000), 0); };
+  it("hears a waiting payment once, as the alert; as the channel when the alert was over its hour", async () => {
+    await both();
+    const { invoice } = await (await engine(t.id)).propose();
+    expect(of(SLACK)).toHaveLength(1);
+    expect(of(SLACK)[0]!.body).toMatch(/Bergtex/);
+    const id = (await c.env.sql.first<{ id: string }>("SELECT id FROM alert_targets WHERE channel = 'slack'", []))!.id;
+    for (let i = 0; i < ALERTS_PER_HOUR; i++) await withinRate(c.env.sql, `alerts:${t.id}:${id}`, new Date(at.getTime() + 60_000), { windowSec: 3600, max: ALERTS_PER_HOUR });
+    await moved(invoice, "ready", 1);
+    sent.length = 0;
+    await moved(invoice, "waiting_cfo", 1.5, { proposal: "P-0077" });
+    expect(of(SLACK)).toHaveLength(1);
+    expect(of(SLACK)[0]!.body).not.toMatch(/Bergtex/);
+  });
+});
+
 describe("a crash and the freeze", () => {
   it("a crash after the batch is stored, before anyone is told: the next feed tells it, once", async () => {
     await chosen(t.id);
@@ -318,6 +336,112 @@ describe("a crash and the freeze", () => {
     at = new Date(at.getTime() + 5 * 60_000);
     await feedCloud(e.db, e.target, at, { all: true });
     expect([of(SLACK).length, of(DISCORD).length, waits().length, of(PUSH).length]).toEqual([1, 1, 1, 1]);
+  });
+
+  const crashed = () => env({ sql: { ...c.env.sql, first: (q, p) => (/FROM tenants WHERE id = \? AND closed_at/.test(q) ? new Promise(() => undefined) : c.env.sql.first(q, p)) }, waitUntil: () => undefined });
+  const four = () => [of(SLACK).length, of(DISCORD).length, waits().length, of(PUSH).length];
+  const later = (m: number) => new Date(at.getTime() + m * 60_000);
+
+  it("the five-minute job tells it too, when no feed comes; other companies hear nothing", async () => {
+    await chosen(t.id);
+    await (await engine(t.id, { tell: crashed })).propose();
+    expect(await tellOpenNotes(env(), later(1))).toEqual({ notes: 0 });
+    expect(await tellOpenNotes(env(), later(5))).toEqual({ notes: 1 });
+    expect(four()).toEqual([1, 1, 1, 1]);
+    expect(await tellOpenNotes(env(), later(10))).toEqual({ notes: 0 });
+    expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("is told when the payment changed meanwhile but still waits under the same proposal; not under another, nor twice", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id, { tell: crashed })).propose();
+    const set = (sql: string, v: string) => c.env.sql.run(`UPDATE invoices SET ${sql} WHERE tenant_id = ? AND id = ?`, [v, t.id, invoice]);
+    await set("updated_at = ?", later(3).toISOString());
+    await tellOpenNotes(env(), later(5));
+    expect(four()).toEqual([1, 1, 1, 1]);
+    // Everyone was reached, the note alone stayed open, and the payment changed again: still the same message.
+    await c.env.sql.run("UPDATE alert_deliveries SET status = 'sending' WHERE target_id = 'event.note'", []);
+    await set("updated_at = ?", later(6).toISOString());
+    await tellOpenNotes(env(), later(10));
+    expect(four()).toEqual([1, 1, 1, 1]);
+    await c.env.sql.run("UPDATE alert_deliveries SET status = 'sending' WHERE target_id = 'event.note'", []);
+    await set("body_json = json_set(body_json, '$.proposal_id', ?)", "P-0099");
+    await tellOpenNotes(env(), later(15));
+    expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("a webhook event that could not be written is offered again, once, and does not keep the others from being told", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id)).propose();
+    sent.length = 0;
+    const broken = env({ sql: { ...c.env.sql, run: (q, p) => (/INSERT INTO webhook_outbox/.test(q) ? Promise.reject(new Error("D1 is down")) : c.env.sql.run(q, p)) } });
+    await moved(invoice, "paid", 1, { tell: broken });
+    expect(told()).toEqual(["[TEST MONEY] Payment paid"]);
+    await tellOpenNotes(env(), later(5));
+    await tellOpenNotes(env(), later(10));
+    expect(told()).toEqual(["[TEST MONEY] Payment paid", "payment.paid 1"]);
+  });
+
+  it("the same for a payment that waits: the webhook's part is offered again, the people are not told twice", async () => {
+    await chosen(t.id);
+    const broken = env({ sql: { ...c.env.sql, run: (q, p) => (/INSERT INTO webhook_outbox/.test(q) ? Promise.reject(new Error("D1 is down")) : c.env.sql.run(q, p)) } });
+    await (await engine(t.id, { tell: () => broken })).propose();
+    expect(four()).toEqual([1, 1, 0, 1]);
+    await tellOpenNotes(env(), later(5));
+    await tellOpenNotes(env(), later(10));
+    expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("the books' closing is told after a crash or a freeze too, once", async () => {
+    await chosen(t.id);
+    const tdb = new TenantDb(c.env.sql, t.id);
+    const close = (id: number, year: number, tell: TellEnv) => {
+      const e = { entry_id: id, source_key: `close-year:${year}`, posting_date: `${year}-12-31`, doc_date: `${year}-12-31`, description: "Closing", prev_hash: "0".repeat(64), entry_hash: String(id).repeat(64).slice(0, 64) };
+      return applyAndTell(tell, tdb, { invoices: [], ledger_entries: [e] } as unknown as SyncBatch, at, { firstFill: false, apply: async () => {
+        await tdb.apply([tdb.insert("ledger_entries", { entry_id: id, posting_date: e.posting_date, doc_date: e.doc_date, description: e.description, entry_json: JSON.stringify(e), prev_hash: e.prev_hash, entry_hash: e.entry_hash })]);
+      } });
+    };
+    await close(1, 2024, crashed());
+    expect(sent).toEqual([]);
+    await setFreeze(c.env.sql, { on: true, by: "operator", reason: "a test of the freeze", now: at });
+    await close(2, 2025, env());
+    expect(await tellOpenNotes(env(), later(5))).toEqual({ notes: 0 });
+    expect(sent).toEqual([]);
+    await setFreeze(c.env.sql, { on: false, by: "operator", reason: "a test of the freeze", now: at });
+    await tellOpenNotes(env(), later(10));
+    await tellOpenNotes(env(), later(15));
+    expect(of(HOOK).map((s) => (JSON.parse(s.body) as { data: { year: string } }).data.year).sort()).toEqual(["2024", "2025"]);
+    expect(of(SLACK)).toHaveLength(2);
+  });
+
+  it("a freeze stops new notices, not a webhook event that was queued before it", async () => {
+    await chosen(t.id);
+    broken.add("hooks.example");
+    await (await engine(t.id)).propose();
+    broken.clear(); sent.length = 0;
+    await setFreeze(c.env.sql, { on: true, by: "operator", reason: "a test of the freeze", now: at });
+    await retryWebhooks(c.env.sql, () => later(6), env().outbound);
+    expect(waits()).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a first fill that stopped half way is still the first fill when the next feed goes on: no burst", async () => {
+    await chosen(t.id);
+    const old = await engine(t.id, { feed: false });
+    await old.propose();
+    old.db.prepare("UPDATE ap_invoices SET updated_at = ?").run(new Date(at.getTime() - 3 * 3_600_000).toISOString());
+    // The invoice's own batch is refused after the chains went in.
+    const stops: FeedTarget = { state: () => old.target.state(), apply: async (b) => { const r = await old.target.apply({ ...b, invoices: [] }); if ((await syncState(new TenantDb(c.env.sql, t.id))).audit.seq > 0) throw new Error("the object died"); return r; }, done: () => old.target.done!() };
+    await expect(feedCloud(old.db, stops, at)).rejects.toThrow("the object died");
+    // Another instance of the object goes on with it.
+    await feedCloud(old.db, cloudTarget(new TenantDb(c.env.sql, t.id), c.env.blobs, () => at, () => env()), at);
+    expect(await new TenantDb(c.env.sql, t.id).count("invoices", { status: "waiting_cfo" })).toBe(1);
+    expect(sent).toEqual([]);
+    // It is over now: what happens next is news.
+    const { id } = (await new TenantDb(c.env.sql, t.id).one<{ id: string }>("invoices", { status: "waiting_cfo" }))!;
+    old.db.prepare("UPDATE ap_invoices SET status = 'paid', updated_at = ? WHERE id = ?").run(later(1).toISOString(), id);
+    await feedCloud(old.db, old.target, later(1));
+    expect(of(HOOK)).toHaveLength(1);
   });
 
   it("nothing leaves while the platform is frozen; it is told after", async () => {

@@ -40,3 +40,6 @@ INSERT INTO chat_hooks_with_chats (tenant_id, id, url, created_at, created_by, c
 DROP TABLE chat_hooks;
 ALTER TABLE chat_hooks_with_chats RENAME TO chat_hooks;
 PRAGMA defer_foreign_keys = false;
+
+-- The notes of what is still to be told (cloud/src/businessEvents.ts), which the five-minute job looks for: few, among many rows.
+CREATE INDEX IF NOT EXISTS alert_deliveries_open_notes ON alert_deliveries (created_at) WHERE target_id = 'event.note' AND status = 'sending';

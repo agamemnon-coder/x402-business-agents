@@ -209,14 +209,16 @@ describe("an approval alert on every channel", () => {
     expect(((await c.req("GET", "/v1/alerts", { key: t.session })).json.deliveries as { invoice_id: string; status: string }[]).map((d) => [d.invoice_id, d.status])).toEqual([[id, "sent"]]);
   });
 
-  it("caps deliveries per company per hour", async () => {
+  it("caps deliveries per target per hour: one that used up its hour does not silence another", async () => {
     await add("slack", SLACK);
+    const at = (await c.env.sql.first<{ id: string }>("SELECT id FROM alert_targets", []))!.id;
+    await add("email", EMAIL);
     const { withinRate } = await import("../cloud/src/auth.js");
-    for (let i = 0; i < ALERTS_PER_HOUR; i++) await withinRate(c.env.sql, `alerts:${t.id}`, NOW, { windowSec: 3600, max: ALERTS_PER_HOUR });
+    for (let i = 0; i < ALERTS_PER_HOUR; i++) await withinRate(c.env.sql, `alerts:${t.id}:${at}`, NOW, { windowSec: 3600, max: ALERTS_PER_HOUR });
     await fileForCfo();
     expect(to("hooks.slack.com")).toHaveLength(0);
     const d = (await c.req("GET", "/v1/alerts", { key: t.session })).json.deliveries as { status: string }[];
-    expect(d.map((x) => x.status)).toEqual(["capped"]);
+    expect(d.map((x) => x.status).sort()).toEqual(["capped", "sent"]);
   });
 
   it("records no_provider for WhatsApp or e-mail when the cloud has no Twilio or e-mail provider", async () => {

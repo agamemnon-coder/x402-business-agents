@@ -5,19 +5,21 @@
 // With `tell`, what a batch changed is told once it is stored, as after a runner's push (../businessEvents.ts): never
 // before, never twice, and never in the feed's way. Without it nobody is told (a local check, a test).
 import type { FeedTarget } from "../../../src/engine/feed.js";
-import { applyAndTell, type TellEnv } from "../businessEvents.js";
+import { applyAndTell, firstFill, type TellEnv } from "../businessEvents.js";
 import type { Blobs } from "../store.js";
 import { applySync, SyncBatch, syncState } from "../sync.js";
 import type { TenantDb } from "../tenant.js";
 
 export function cloudTarget(db: TenantDb, blobs: Blobs, now: () => Date, tell?: () => TellEnv): FeedTarget {
-  // Whether the read model was empty when this feed began: its first fill is history, whatever number of batches it takes.
-  let firstFill = false;
+  // The first fill of an empty read model is history, whatever number of batches or feeds it takes: one that was
+  // interrupted is still the first fill when the next feed goes on with it (../businessEvents.ts firstFill).
+  let filling = false;
   return {
-    state: async () => { const s = await syncState(db); firstFill = s.audit.seq === 0 && s.ledger.entry_id === 0; return s; },
+    state: async () => { const s = await syncState(db); if (tell) filling = await firstFill.begun(db, s.audit.seq === 0 && s.ledger.entry_id === 0, now()); return s; },
     apply: async (raw) => {
       const batch = SyncBatch.parse(raw), at = now(), apply = () => applySync(db, blobs, batch, at);
-      return tell ? applyAndTell(tell(), db, batch, at, { firstFill, apply }) : apply();
+      return tell ? applyAndTell(tell(), db, batch, at, { firstFill: filling, apply }) : apply();
     },
+    done: async () => { if (filling) { await firstFill.over(db, now()); filling = false; } },
   };
 }

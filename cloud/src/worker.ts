@@ -70,6 +70,7 @@ instrumentFetch((event, f) => logEvent("warn", event, f));
 
 import { shipSecurityLog } from "./logShip.js";
 import { retryWebhooks } from "./webhookOutbox.js";
+import { tellOpenNotes } from "./businessEvents.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -506,8 +507,16 @@ export default {
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // What a crash or a freeze left untold (./businessEvents.ts), for a company whose engine has nothing new to feed. New
+    // to the people it reaches, so not during the platform freeze.
+    const notes = async () => {
+      try {
+        const r = await tellOpenNotes({ sql: env.sql, origin: env.origin, outbound: env.outbound, retryDelayMs: env.retryDelayMs, alerts: env.alerts, headless: env.headless }, new Date());
+        if (r.notes) logEvent("info", "event_notes", r);
+      } catch (e) { logEvent("error", "event_notes_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // Webhook events a company's receiver did not take (./webhookOutbox.ts), sent again when their time has come. They
-    // only tell what already happened, so also during the platform freeze.
+    // were queued before and only tell what already happened, so also during the platform freeze, which stops money.
     const hooks = async () => {
       try {
         const r = await retryWebhooks(env.sql, () => new Date(), env.outbound);
@@ -517,8 +526,8 @@ export default {
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); await hooks(); if (!frozen) { await drip(); await sources(); } return; }
-    if (!frozen) { await drip(); await sources(); }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); await hooks(); if (!frozen) { await notes(); await drip(); await sources(); } return; }
+    if (!frozen) { await notes(); await drip(); await sources(); }
     await recoveryRevocations();
     await closedKeys();
     await ship();

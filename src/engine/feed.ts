@@ -16,6 +16,8 @@ export interface FeedTarget {
   state(): Promise<CloudState>;
   /** Applies one batch as a runner's push is applied; throws when the batch is refused. */
   apply(batch: Record<string, unknown>): Promise<unknown>;
+  /** Called when a feed has sent everything it had; one that stops half way never gets here. */
+  done?(): Promise<void>;
 }
 
 /** The rows that are versioned in the cloud: sent again only when their content changed. */
@@ -89,5 +91,6 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
     out.batches += 1;
     for (const kind of KINDS) out.sent[kind] += rowsOf(batch, kind).length;
   }
+  await target.done?.();
   return out;
 }
