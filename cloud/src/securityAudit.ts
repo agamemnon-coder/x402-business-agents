@@ -10,6 +10,7 @@
 //   the console (GET /v1/security/events) and an event to the company's alert webhook when one is set.
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
+import { sendAlarmPushes } from "./alarmPush.js";
 import { bump, keyIdOf } from "./auth.js";
 import { endAllSessions } from "./sessions.js";
 import { windowStart } from "../../src/lib/securityEvents.js";
@@ -18,7 +19,7 @@ import { tellEveryOwner } from "./ownerNotice.js";
 import { recordSecurityEvent } from "./securityLog.js";
 import { alarmRules, type SecurityKind } from "../../src/lib/securityEvents.js";
 
-type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms"> & { alerts?: CloudEnv["alerts"] };
+type CloudEnvLike = Pick<CloudEnv, "sql" | "outbound" | "retryDelayMs" | "waitUntil" | "securityAlarms" | "operatorNtfy"> & { alerts?: CloudEnv["alerts"] };
 
 /** What a request found out on its way, for its security event: the caller, the platform admin key, and what a route adds. */
 export interface Audit {
@@ -171,6 +172,7 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
+    if (kind === "tamper.alarm" || kind === "honeytoken.used" || kind === "admin.action") await sendAlarmPushes(env, now);
     if (TOLD_TO_OWNERS.has(kind) && audit.tenant && !TELLS_ITSELF.has(`${req.method} ${pattern}`)) await tellOwners(env, audit.tenant, kind, actor, pattern, audit.detail, now);
     if (kind === "passkey.failure" && audit.tenant && audit.sessionUser) await autoRevoke(env, audit.tenant, audit.sessionUser, now);
   })();

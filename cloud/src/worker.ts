@@ -1,6 +1,7 @@
 // The Worker's entry point: HTTP (the API), e-mail (Cloudflare Email Routing) and the scheduled job (retention purge,
 // housekeeping, expired staged exports). Bindings and secrets come from cloud/wrangler.jsonc and `wrangler secret put`; nothing secret is in git.
 
+import { sendAlarmPushes } from "./alarmPush.js";
 import { remindDueReviews } from "./accessReviewSign.js";
 import { runMonthlyDigests } from "./monthlyDigest.js";
 import { noticeModelChanges } from "./agentModels.js";
@@ -88,7 +89,7 @@ export interface Bindings {
   MAIL_DOMAIN?: string;
   /** The security log's alarm thresholds (a var), e.g. "auth_failures=20,rate_limited=100,window=300"; unset: the defaults. */
   SECURITY_ALARMS?: string;
-  /** The operator's ntfy topic for testers' feedback (cloud/src/app.ts operatorPing): Worker secrets, never in config. */
+  /** The operator's ntfy topic for security alarms (cloud/src/alarmPush.ts), admin sign-ins and testers' feedback (cloud/src/app.ts): Worker secrets, never in config. */
   OPERATOR_NTFY_URL?: string;
   /** 18 Dec 2026: a Cloudflare token that may edit the Email Routing rules of MAIL_ZONE_ID (./mailRoute.ts); a secret. */
   MAIL_ROUTE_TOKEN?: string;
@@ -450,6 +451,8 @@ export default {
     // The security log to the owner's sink (./logShip.ts), on every cron: the five-minute one where there is one.
     const ship = async () => {
       try { await shipSecurityLog(env.sql, { LOG_SINK_URL: b.LOG_SINK_URL, LOG_SINK_TOKEN: b.LOG_SINK_TOKEN }, env.outbound ?? ((u, i) => fetch(u, i)), new Date()); } catch (e) { logEvent("error", "log_shipping_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+      // And the owner's phone at a new alarm that no request could send, such as one from a company's engine (./alarmPush.ts).
+      await sendAlarmPushes(env, new Date());
     };
     // P08-030: a recovered owner's approval keys the engine could not revoke at the recovery, retried until they are
     // (./recovery.ts). On every cron; one that fails is logged and keeps nothing else from running.

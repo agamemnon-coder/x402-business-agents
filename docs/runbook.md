@@ -52,6 +52,12 @@ a threshold their own attempts were. Owner action: have the uptime monitor alert
 read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
 counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
 
+**On the owner's phone** (24 December; `cloud/src/alarmPush.ts`): tampering, a planted key, an integrity alarm, a new admin
+passkey, an owner recovery or the freeze sends one push to the topic in `OPERATOR_NTFY_URL`, at most one per rule per hour,
+with no company and no detail: read the log. Bursts of wrong keys, refusals and rate limits send none, and neither does a
+standing finding's daily repeat. An alarm from a company's engine goes out with the next scheduled run (every five minutes
+on Purser Cloud, hourly on the demo). Without the topic nothing is sent and the log says `alarm_push_off`.
+
 | Code | Means | First action | Clears when |
 |---|---|---|---|
 | `emergency_stop` | The CFO pulled the stop | Find out why (the dashboard's red band says who, when, why) | The CFO lifts it: a proposal and Face ID |

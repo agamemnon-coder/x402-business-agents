@@ -11,6 +11,7 @@
 // threshold writes one "alarm.raised" row and an error log line. GET /v1/health shows how many alarms were raised in the
 // last 24 hours (a count, no company, no address), so an uptime monitor can watch it; the platform admin reads the rows
 // with GET /v1/admin/security-log. Writing an event never fails the request it is about.
+import { noteAlarmPush } from "./alarmPush.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { bump } from "./auth.js";
 import { logEvent } from "./log.js";
@@ -68,6 +69,8 @@ export async function recordSecurityEvent(sql: Sql, e: SecurityEvent, now: Date,
   } catch (x) {
     logEvent("error", "security_log_failed", { kind: e.kind, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }, now);
   }
+  // The platform owner's phone, for the loud rules only (./alarmPush.ts); on its own, so a row that failed never keeps it back.
+  await noteAlarmPush(sql, e, now, rules);
 }
 
 // Standing findings (22 Dec 2026): the same integrity finding of the same company, found again on every engine start
