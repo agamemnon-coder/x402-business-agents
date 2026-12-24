@@ -426,6 +426,7 @@ describe("one batch transfer: Airwallex only, every line checked before any is s
       payingAccount: "acct-connected",
       createBatch: async () => { calls.push("create"); return batch; },
       findBatchByRequestId: async () => { calls.push("find"); return batch; },
+      listBatches: async () => { calls.push("list"); return [batch]; },
       getBatch: async () => { calls.push("get"); return batch; },
       addItems: async (_id, add) => {
         calls.push(`add ${add.length}`);
