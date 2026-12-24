@@ -4,8 +4,9 @@
 // opens that link in a browser of their own, makes a passkey, and lands signed in with the first five minutes in view;
 // then the sandbox, an invoice, a payment and its approval. Virtual authenticators stand in for Face ID.
 // Run: npx tsx test/browser/pilot-journey.check.ts [screenshot dir]
+import SANCTIONS_RECORD from "../../docs/evidence/sanctions/record.json" with { type: "json" };
 import { testKyb } from "../support/pilotKyb.js";
-import { seedCommittedSanctionsList } from "../support/sanctionsCloud.js";
+import { seedCommittedSanctionsList, seedSanctionsListOfToday } from "../support/sanctionsCloud.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -37,6 +38,9 @@ const env: CloudEnv = {
   asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2"), { headers: { "content-type": "font/woff2" } }) : null),
 };
 env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+// This deployment's sanctions list, as if it had been fetched an hour ago: a week after it was fetched the route refuses
+// the committed one (test/pilot-kyb.test.ts), and this check is of the pages.
+SANCTIONS_RECORD.built_at = new Date(Date.now() - 3_600_000).toISOString();
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
@@ -105,7 +109,7 @@ try {
   // A pilot is made only with its completed business identity check (cloud/src/pilotKyb.ts), which the form asks for
   // (cloud/src/consoleKyb.ts). The screening is what npm run sanctions:screen prints, here a test company's.
   await seedCommittedSanctionsList(env.sql);
-  const kyb = testKyb("Purser Test BV", new Date());
+  const kyb = testKyb("Purser Test BV", new Date(), {}, SANCTIONS_RECORD.built_at);
   let asked = 0;
   A.page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/v1/admin/tenants")) asked++; });
   await A.page.click("text=Make the company");
@@ -123,6 +127,7 @@ try {
   await snap(A.page, "03-admin-kyb");
   await A.page.click("text=Make the company");
   await A.page.waitForSelector("#pf-invite-link", { timeout: 20_000 });
+  await seedSanctionsListOfToday(env.sql, new Date());
   const link = (await A.page.inputValue("#pf-invite-link").catch(async () => (await A.page.textContent("#pf-invite-link")) ?? "")).trim();
   ok(/#\/start\?c=purser-test&k=pck_/.test(link), `the admin gets one invite link: ${link.replace(/k=pck_\S+/, "k=pck_…")}`);
   ok(await A.page.locator("table.pft tbody code.idc", { hasText: "purser-test" }).count() === 1, "the company just made is in the admin's list");
