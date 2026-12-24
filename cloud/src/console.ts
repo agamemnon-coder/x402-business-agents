@@ -613,14 +613,14 @@ const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))retur
 class Expired extends Error{}
 async function api(path,o){
   o=o||{};const token=o.token||(S&&S.token);
-  const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.xml!==undefined)headers['content-type']='application/xml';
+  const headers={};if(token)headers.authorization='Bearer '+token;if(o.body!==undefined)headers['content-type']='application/json';if(o.file)headers['content-type']=o.fileType;
   // A sensitive setting needs a fresh passkey check (cloud/src/stepUp.ts): the step-up token of this session, while it lasts.
   if(!o.token&&S&&S.up&&S.up.exp>Date.now())headers['x-purser-step-up']=S.up.token;
   // The page's own poll in the background (o.bg) is not the person acting: it does not keep the session open.
   if(o.bg)headers['x-purser-background']='1';
   // No answer at all (offline, or lost on the way): said in the page's words, never the browser's "Failed to fetch".
   // Still a TypeError: an approval whose answer was lost is told by that name (./approvalAnswer.ts answerLost).
-  const r=await fetch(path,{method:o.method||'GET',headers,body:o.xml!==undefined?o.xml:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
+  const r=await fetch(path,{method:o.method||'GET',headers,body:o.file?o.file:o.body===undefined?undefined:JSON.stringify(o.body)}).catch(()=>{throw new TypeError(t('cs.no_answer'))});
   // How long the session has left if the person does nothing more (its idle end, moved on by this request): the warning
   // two minutes before it (./sessionWarn.ts) follows it.
   const left=Number(r.headers.get('x-purser-session-left'));if(!o.token&&S&&token===S.token&&r.headers.has('x-purser-session-left')&&Number.isFinite(left)){S.exp=Date.now()+left*1000-5000;save(S)}

@@ -1,7 +1,8 @@
 // POST /v1/engine/bank-statements in Purser Cloud: a camt.053 statement handed to the caller's own company's engine
 // (src/payouts/statementRecon.ts; the matching and its refusals are test/camt053.test.ts). Only an owner (admin, an
 // owner's session or an admin key) or the approver (the CFO) may import one; a viewer, an accountant, the AP clerk and
-// a read-only key get 403 before the body is read. The body is XML only (415 otherwise) and capped (400 past the cap).
+// a read-only key get 403 before the body is read. The body is XML or plain text (CSV, MT940; 415 otherwise) and capped
+// (400 past the cap); what it is, its content says, and one that is no statement is refused with the reason.
 // A DOCTYPE is refused with the engine's reason, and a statement of an account the company does not pay bank files from
 // is refused: nothing is recorded. A company whose engine ledger holds a FILED bank file payout (laid down through the
 // engine's own ledger, as no route makes one) imports its statement and the line is booked, the importer named on the
@@ -14,6 +15,7 @@ import type { DB } from "../src/db/open.js";
 import { CAMT053_MAX_BYTES } from "../src/payouts/camt053.js";
 import type { StatementImport } from "../src/payouts/statementRecon.js";
 import { bankDay, bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN } from "./support/bankFileLedger.js";
+import { FORMATS } from "./support/statementFiles.js";
 import { addPerson, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
@@ -28,7 +30,7 @@ const STATEMENT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml",
 const XXE = readFileSync(new URL("./fixtures/camt053/statement-xxe.xml", import.meta.url), "utf8");
 
 /** A request with an XML body (the helper sends JSON only). */
-const send = async (key: string | null, body: string, type = "application/xml") => {
+const send = async (key: string | null, body: string | Uint8Array<ArrayBuffer>, type = "application/xml") => {
   const res = await c.fetch(`${ORIGIN}${PATH}`, { method: "POST", headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": type, origin: ORIGIN }, body });
   const text = await res.text();
   let json: Record<string, unknown> = {};
@@ -67,6 +69,15 @@ describe("POST /v1/engine/bank-statements", () => {
     expect(r.status).toBe(400);
     expect(r.json.error).toContain(`larger than ${BANK_STATEMENT_BODY_MAX_BYTES} bytes`);
     expect((await send(A.session, JSON.stringify({ xml: STATEMENT }), "application/json")).status).toBe(415);
+  });
+
+  it("the content says what a file is: text that is no statement, a zip, a NUL and a mixed encoding are refused with the reason, octet-stream unread", async () => {
+    for (const [body, type, code] of [["hello", "text/plain", "unknown_format"], ["a,b\n1,2\n", "text/csv", "unknown_format"], [Uint8Array.of(0x50, 0x4b, 3, 4), "text/plain", "zip"], ["a\u0000b", "text/plain", "encoding"],
+      [Uint8Array.of(0xe9, 0xc3, 0xa9), "text/csv", "encoding"], [XXE, "text/plain", "xml_dtd"]] as const) {
+      const r = await send(A.session, body, type);
+      expect([r.status, String(r.json.error).split(":")[0]], type).toEqual([400, code]);
+    }
+    expect((await send(A.session, "hello", "application/octet-stream")).status).toBe(415);
   });
 
   it("is an owner's or the approver's only: the CFO may; a viewer, an accountant, the AP clerk and a read-only key get 403", async () => {
@@ -125,6 +136,21 @@ describe("POST /v1/engine/bank-statements on a company with a filed bank file pa
     expect(again.status).toBe(200);
     expect((again.json.statement as StatementImport).again).toBe(true);
     expect(count(db, "bank_statement_entries")).toBe(1);
+  }, 60_000);
+
+  it("reads a bank's own text export the same way, in windows-1252 too, and only for the company whose account it is", async () => {
+    const R = await c.tenant("riverbank");
+    expect((await c.req("GET", "/v1/engine", { key: R.session })).status).toBe(200);
+    const db = ledgers.get(R.id)!, now = new Date(), paid = await filedBankPayout(db, await bankFileCompany(db, now, COMPANY_IBAN), now);
+    const file = FORMATS["TXT (ABN AMRO)"]!.build([{ cents: -185_000, day: bankDay(), e2e: paid.e2e, text: "Café" }]), bytes = Uint8Array.from([...file].map((ch) => ch.charCodeAt(0)));
+    const state = JSON.stringify(db.prepare("SELECT * FROM transfers").all());
+    const theirs = await send(Q.key, bytes, "text/plain");
+    expect([theirs.status, theirs.json.error], JSON.stringify(theirs.json)).toEqual([400, expect.stringMatching(/^not_our_account:/) as string]);
+    const r = await send(R.session, bytes, "text/plain");
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect((r.json.statement as StatementImport).lines[0]).toMatchObject({ outcome: "booked", request_id: paid.requestId, remittance: expect.stringMatching(/^Café/) as string });
+    expect(JSON.stringify(db.prepare("SELECT * FROM transfers").all())).toBe(state);
+    expect((await send(R.key, file, "text/csv")).json.statement).toMatchObject({ again: true });
   }, 60_000);
 
   it("names an admin key that imports by its own id", async () => {
