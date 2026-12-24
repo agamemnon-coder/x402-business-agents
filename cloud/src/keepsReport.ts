@@ -81,7 +81,7 @@ export async function pilotReport(f: KeepFacts, lang: Lang): Promise<Buffer> {
     // The statement stands at the foot; the drawing takes what is left between.
     const rows = HOWS.filter((h) => f.by[h].n > 0), curs = Object.keys(f.all.cents).sort(byCurrency);
     const LH = 19, extra = (h: How | null) => Math.max(0, Object.keys((h ? f.by[h] : f.all).cents).length - 1) * 12.5;
-    const time = f.told && f.by.alone.n ? w.time(w.told_inv(f.told.invoices, w[f.told.invoices_per]), w.told_h(String(f.told.hours).replace(".", lang === "nl" ? "," : "."), f.told.hours === 1, w[f.told.hours_per]), f.by.alone.n, f.all.n) : "";
+    const time = f.told && f.by.alone.n ? w[f.basis === "yours" ? "time" : "time_practice"](w.told_inv(f.told.invoices, w[f.told.invoices_per]), w.told_h(String(f.told.hours).replace(".", lang === "nl" ? "," : "."), f.told.hours === 1, w[f.told.hours_per]), f.by.alone.n, f.all.n) : "";
     const notes = [heldOf, f.by.checked.n ? w.checked(f.by.checked.n) : "", f.planted?.missed.length ? `${w.wrong_planted_h(f.planted.missed.length, f.planted.sent)} ${w.see_missed}` : "", f.rows.some(wasSent) && !filed ? `${w.to_test}${f.basis === "yours" ? ` ${w.pay_real}` : ""}` : "", f.credits.n ? w.credits(f.credits.n, join(amountsOf(f.credits.cents, lang), lang === "nl" ? "en" : "and")) : "", f.all.unread ? w.unread(f.all.unread) : ""].filter(Boolean).join(" ");
     const TIME: Type = { size: 11 }, timeLines = time ? even(time, R - M, TIME) : [], noteLines = notes ? even(notes, R - M, BODY) : [];
     const below = (noteLines.length ? noteLines.length * LEAD + 6 : 0) + (timeLines.length ? timeLines.length * LEAD + 18 : 0);

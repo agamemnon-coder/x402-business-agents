@@ -7,3 +7,10 @@ export function localDay(iso: string): string {
   const t = new Date(iso);
   return Number.isNaN(t.getTime()) ? iso : AMSTERDAM.format(t);
 }
+/** The month a moment falls in there: "2026-11". */
+export const localMonth = (iso: string): string => localDay(iso).slice(0, 7);
+/** The moment a day begins there, as an ISO time: 00:00 in Amsterdam is one or two hours before it is in UTC. */
+export function dayStart(day: string): string {
+  const utc = Date.parse(`${day}T00:00:00.000Z`), two = new Date(utc - 7_200_000).toISOString();
+  return localDay(two) === day ? two : new Date(utc - 3_600_000).toISOString();
+}

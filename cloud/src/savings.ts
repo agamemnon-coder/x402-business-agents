@@ -14,6 +14,7 @@
 //
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
+import { localDay } from "./localDay.js";
 import { billsOf, heldByChecks, loadInvoices, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
@@ -27,13 +28,16 @@ export interface Savings {
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
   share: number | null;
-  /** The company's month, if every invoice went as these did. */
+  /** The company's month, if every invoice went as these did; null without a finished one of its own. */
   month: { before_minutes: number; after_minutes: number; saved_minutes: number } | null;
   stopped: { n: number; cents: Record<string, number> };
   ai: { reads: number; tokens: number } | null;
   /** Every finished invoice, oldest first. */
   rows: SavedRow[];
   period: { from: string; to: string } | null;
+  /** Whose invoices these are: its own, or, while it sent none, the practice ones; those say nothing about its month. */
+  basis: "yours" | "practice";
+  /** Practice invoices left out, beside its own. */ practice: number;
 }
 
 /** A look at the amount and the payee, and Face ID: what a signed payment still costs a person. */
@@ -45,9 +49,11 @@ const count = (max: number) => z.number().positive().max(max);
 export const TimeTold = z.object({ invoices: z.number().int().min(1).max(20_000), invoices_per: z.enum(["week", "month"]), hours: count(1_600), hours_per: z.enum(["week", "month"]) }).strict();
 export type TimeTold = z.infer<typeof TimeTold>;
 
+/** Down, never up; a figure that is whole but for the machine's own rounding stays whole. */
+const down = (n: number) => Math.floor(n + 1e-6);
 export function toldOf(t: TimeTold): Savings["told"] {
   const invoices = t.invoices * (t.invoices_per === "week" ? WEEKS_A_MONTH : 1), minutes = t.hours * 60 * (t.hours_per === "week" ? WEEKS_A_MONTH : 1);
-  return { invoices_per_month: Math.round(invoices), minutes_per_month: Math.round(minutes), minutes_per_invoice: Math.round((minutes / invoices) * 10) / 10 };
+  return { invoices_per_month: Math.round(invoices), minutes_per_month: down(minutes), minutes_per_invoice: down((minutes / invoices) * 10) / 10 };
 }
 
 export async function readTold(db: TenantDb): Promise<TimeTold | null> {
@@ -81,20 +87,20 @@ function once(bills: readonly Invoice[]): Invoice[] {
 
 /** The figures over these invoices: pure. */
 export function savingsOf(told: Savings["told"], all: readonly Invoice[], ai: Savings["ai"]): Savings {
-  const each = told.minutes_per_invoice, bills = billsOf(all), invoices = once(bills), seen: Savings["seen"] = { alone: 0, signed: 0, unsaid: 0, failed: 0, held: 0, open: 0, aside: 0, credits: all.length - bills.length, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
+  const each = told.minutes_per_invoice, bills = billsOf(all), apiece = once(bills), own = apiece.filter((i) => i.group === "yours"), basis = own.length ? "yours" as const : "practice" as const, invoices = own.length ? own : apiece, seen: Savings["seen"] = { alone: 0, signed: 0, unsaid: 0, failed: 0, held: 0, open: 0, aside: 0, credits: all.filter((i) => i.credit && (basis === "practice" || i.group === "yours")).length, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
   const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), unsaid: 0, failed: 0, held: 0 };
   for (const i of [...invoices].sort((a, b) => (a.row.received_at < b.row.received_at ? -1 : a.row.received_at > b.row.received_at ? 1 : a.row.id < b.row.id ? -1 : 1))) {
     const how = ended(i), m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(i.row.total), cur = /^[A-Z]{3}$/.test(i.row.currency) ? i.row.currency : null;
     seen[how]++;
     if (how === "open" || how === "aside") continue;
     if (stoppedAsFraud(i)) { stopped.n++; if (m && cur) stopped.cents[cur] = (stopped.cents[cur] ?? 0) + Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")); }
-    rows.push({ date: i.row.received_at.slice(0, 10), supplier: i.row.vendor, invoice_no: i.row.invoice_no, amount: i.row.total, currency: i.row.currency, how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
+    rows.push({ date: localDay(i.row.received_at), supplier: i.row.vendor, invoice_no: i.row.invoice_no, amount: i.row.total, currency: i.row.currency, how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
   }
-  const done = rows.length, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
+  const done = rows.length, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = basis === "yours" && done && each > 0 ? saved / (done * each) : null;
   const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share);
   return {
     told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows,
-    period: rows.length ? { from: rows[0]!.date, to: rows.at(-1)!.date } : null,
+    period: rows.length ? { from: rows[0]!.date, to: rows.at(-1)!.date } : null, basis, practice: apiece.length - invoices.length,
   };
 }
 

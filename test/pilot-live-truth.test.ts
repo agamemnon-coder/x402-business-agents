@@ -37,13 +37,14 @@ beforeAll(async () => {
   // Who decided on this one is not in the log.
   const p = (JSON.parse((await sql.first<{ body_json: string }>("SELECT body_json FROM invoices WHERE tenant_id = ? AND id = 'AP-T-U'", [t.id]))!.body_json) as { proposal_id: string }).proposal_id;
   await sql.run("DELETE FROM audit_rows WHERE tenant_id = ? AND subject = ?", [t.id, p]);
-  // Planted: one that was paid and came back, one a person turned down, one a reset took out, one not among the invoices.
-  for (const [i, id] of ["AP-T-R", "AP-T-D", "AP-T-Z", "AP-T-GONE", "AP-T-X"].entries()) await sql.run("INSERT INTO pilot_releases (tenant_id, seq, released_at, scenario, fraud, filed, invoice_id, findings) VALUES (?, ?, ?, 'changed_iban', 1, 'invoice', ?, '')", [t.id, i + 1, REPORT_AT.toISOString(), id]);
   await sql.run("DELETE FROM sandbox_generated WHERE tenant_id = ?", [t.id]);
+  // The statement first: what is planted below counts as practice from then on, and is no longer in it.
   saved = ((await c.req("GET", "/v1/sandbox/time", { key: t.session })).json as { savings: typeof saved }).savings;
-  P = (await c.req("GET", "/v1/pilot/program", { key: t.session })).json as unknown as Program;
   const pdf = async (lang: string) => (await pdfText(new Uint8Array(await (await c.req("GET", `/v1/sandbox/time.pdf?lang=${lang}`, { key: t.session })).res.arrayBuffer()))).text.replace(/\s+/g, " ");
   en = await pdf("en"); nl = await pdf("nl");
+  // Planted: one that was paid and came back, one a person turned down, one a reset took out, one not among the invoices.
+  for (const [i, id] of ["AP-T-R", "AP-T-D", "AP-T-Z", "AP-T-GONE", "AP-T-X"].entries()) await sql.run("INSERT INTO pilot_releases (tenant_id, seq, released_at, scenario, fraud, filed, invoice_id, findings) VALUES (?, ?, ?, 'changed_iban', 1, 'invoice', ?, '')", [t.id, i + 1, REPORT_AT.toISOString(), id]);
+  P = (await c.req("GET", "/v1/pilot/program", { key: t.session })).json as unknown as Program;
 }, 60_000);
 afterAll(() => c.close());
 const how = (no: string) => saved.rows.find((r) => r.invoice_no === no)?.how;
@@ -105,7 +106,7 @@ describe("the pilot report's figures", () => {
     const listed = /const XR_OUTCOMES=(\[[^\]]*\])/.exec(EXIT_JS)![1]!.replace(/'/g, '"'), bar = /vxBar\(\[\[F\.outcomes\.stopped,'ok'\],\[([^\]]*),'quiet'\],\[F\.missed,'warn'\]\]/.exec(EXIT_JS)![1]!;
     expect((JSON.parse(listed) as string[]).sort()).toEqual([...keys].sort());
     // What is not stopped and not missed is the quiet part: together, all that was sent.
-    expect(bar.split("+").map((x) => x.replace("F.outcomes.", "")).sort()).toEqual(["held_other", "no_original", "not_in_records", "refused", "same_document"]);
+    expect(bar.split("+").map((x) => x.replace("F.outcomes.", "")).sort()).toEqual(["held_other", "no_original", "not_in_records", "refused", "released", "same_document"]);
     expect(EXIT_JS).toContain("mrow(xrw('m_failed'),'failed')"); expect(EXIT_JS).toContain("xrw('m_credits'");
   });
 });

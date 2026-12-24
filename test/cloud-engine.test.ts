@@ -701,7 +701,7 @@ describe("the Worker's bundle", () => {
     // pilot ends with (keepsFile.ts and what it draws with). Nothing else.
     const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
     walk("cloud/src/worker.ts");
-    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFacts.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
+    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
     const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     expect(inputs.filter((p) => /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)

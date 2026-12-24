@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:95d78e7d-dc22-598b-a5ee-50f4c77a647e",
+  "serialNumber": "urn:uuid:85683cc4-09d6-550d-8c5a-9ab85ec70300",
   "version": 1,
   "metadata": {
     "component": {
@@ -775,6 +775,9 @@
           },
           {
             "location": "cloud/src/holdActions.ts"
+          },
+          {
+            "location": "cloud/src/keepsReport.ts"
           },
           {
             "location": "cloud/src/keyLogView.ts"

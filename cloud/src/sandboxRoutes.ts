@@ -192,7 +192,7 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const t = c.caller!.tenantId, db = new TenantDb(c.env.sql, t);
       await requireSandbox(c.env.sql, t);
       const s = await savings(db, c.env.sql);
-      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s ? savedHeadline(s.month?.saved_minutes ?? 0, await langOf(c.env.sql, t)) : null });
+      return json(200, { told: await readTold(db), savings: s && { ...s, rows: s.rows.slice(-ROWS_SHOWN) }, headline: s?.month ? savedHeadline(s.month.saved_minutes, await langOf(c.env.sql, t)) : null });
     } },
     { method: "POST", path: "/v1/sandbox/time", summary: "A sandbox company only, a signed-in person: what invoices cost the company today: { invoices, invoices_per (week, month), hours, hours_per (week, month) }. Asked again, the new answer replaces the old one.", need: "ap", run: async (c) => {
       const who = c.caller!;

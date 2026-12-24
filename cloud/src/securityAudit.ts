@@ -105,6 +105,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/engine/export.pdf": "data.export",
   "GET /v1/sandbox/report.pdf": "data.export",
   "GET /v1/sandbox/accountant.pdf": "data.export",
+  "GET /v1/sandbox/time.pdf": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
