@@ -155,7 +155,7 @@ function todayTop(m,items,H,o){
   const more=(list,max,f)=>{if(list.length<=max)return null;const a=el('a','td-all',td('see_all',{n:list.length}));a.href='#/invoices?f='+f;return a};
   const folds=[];
   const group=(id,k,list,f,row,word,open)=>{if(!list.length)return;const plain=(i)=>{const r=row(i);r.firstChild.remove();return r};
-    if(Q.k===k){const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),atWords),el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)]);c.id=id;out.push(c);return}
+    if(Q.k===k){const c=el('div','td-now',[tdSheet(k,list[0],row(list[0]),k==='sign'&&st(list[0])?td('need_h2'):null),el('div','td-list',list.slice(1,4).map(plain)),more(list,4,f)]);c.id=id;out.push(c);return}
     const c=el('div','td-list',[...list.slice(0,6).map(plain),more(list,6,f)]);c.id=id;const d=el('details','td-fold',[el('summary','',td(word,{n:tdN(list.length)})),c]);d.open=!!open;folds.push(d)};
   const atWords=(i)=>td('at_'+st(i),{why:stoppedWhy(((H&&H.stopped_by)||{})[i.id])}),bad=(i)=>st(i)==='blocked'||st(i)==='unfinished';
   const markOf=(i)=>bad(i)?tdMark('triangle-alert'):T[i.id]?tdSeal(T[i.id],st(i)==='no_channel'?'signed':'waiting'):tdMark('clock');
@@ -170,7 +170,7 @@ function todayTop(m,items,H,o){
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
   // Nobody has anything to do: the newest payment is the sheet, stamped.
-  const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null,atWords));
+  const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
   if(folds.length)out.push(el('div','td-folds',folds));
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
   const news=items.length&&!over&&!off?newsLine(m):null,end=[Q.k?way:null,news].filter(Boolean);
@@ -191,12 +191,12 @@ function tdWave(){const P=Math.PI,N=22,steps=22,W=440,at=(u,f)=>122+62*(.24+.76*
   return pcEl('svg',{class:'td-wave',viewBox:'0 40 428 170','aria-hidden':'true',focusable:'false',preserveAspectRatio:'xMidYMid slice'},[pcEl('defs',{},ink),pcEl('path',{d,fill:'none',stroke:'url(#td-ink)','stroke-width':.9,'stroke-opacity':.62})])}
 /** The one thing first, as a sheet of the family's paper with its ribbon: who, how
  *  much, why it lies here, and one button. A paid one carries the stamp. */
-function tdSheet(k,i,row,atWords){const paid=k==='paid',name=String(paid?i.payee||i.invoice_id||i.id:i.vendor||i.id),href=paid?(i.invoice_id?'#/invoices/'+encodeURIComponent(i.invoice_id):null):'#/invoices/'+encodeURIComponent(i.id);
+function tdSheet(k,i,row,label){const paid=k==='paid',name=String(paid?i.payee||i.invoice_id||i.id:i.vendor||i.id),href=paid?(i.invoice_id?'#/invoices/'+encodeURIComponent(i.invoice_id):null):'#/invoices/'+encodeURIComponent(i.id);
   const art=tdWave();
   const at=!paid&&k==='sign'&&row.querySelector('.td-m .m'),why=paid?td(i.by==='alone'?'by_purser':i.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(i.at)}):at?at.textContent:k==='held'?heldWhy(i)+(heldNext(i)?'. '+heldNext(i)+'.':'.'):(i.due_date?nb(td('due',{day:dday(i.due_date)})):i.invoice_no||'');
   const go=paid?null:row.querySelector('.td-do .btn');if(go){go.className='td-go'+(k==='sign'?' sign':'');if(k==='sign'&&go.textContent===td('sign'))go.textContent=td('sheet_sign')}
   const who=el(href?'a':'b','td-who',name);if(href)who.href=href;
-  return el('section','td-sheet td-r k-'+k,[art,el('p','td-l',td('sh_'+k)),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp',[ic('check'),td(i.settled?'paid':'sent')]):go])}
+  return el('section','td-sheet td-r k-'+k,[art,el('p','td-l',label||td('sh_'+k)),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp',[ic('check'),td(i.settled?'paid':'sent')]):go])}
 // Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right.
 function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);
   if(!sum){sec.classList.add('td-none');sec.append(el('p','td-big','–'),el('p','m',td('c_none')));return sec}
