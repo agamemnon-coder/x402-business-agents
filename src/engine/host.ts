@@ -754,7 +754,7 @@ export class EngineHost {
     return this.deps.now ? this.deps.now() : new Date();
   }
 
-  /** Emergency stops asked and not yet filed (emergencyStop), or being signed and not yet in force (approve): while one is, no action waits for a turn at Claude. */
+  /** Actions that stop something (urgent) asked and not yet done: while one is, no action before it waits for a turn at Claude. */
   private stopsAsked = 0;
 
   /** One engine action at a time: a write starts when the one before it has ended, whether that one failed or not. */
@@ -1451,8 +1451,7 @@ export class EngineHost {
    * proposeSecondKey.
    */
   emergencyStop(on: boolean, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }> {
-    if (on) this.stopsAsked++;
-    const asked = this.act(async () => {
+    return this.urgent(on, async () => {
       const { db } = this.deps;
       if (stopState(db).on === on) return { ok: false as const, reason: on ? "the emergency stop is already on" : "the emergency stop is not on" };
       try {
@@ -1460,18 +1459,20 @@ export class EngineHost {
         return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
       } catch (e) { return { ok: false as const, reason: message(e) }; }
     });
-    if (on) this.stopSettles(asked);
-    return asked;
   }
 
-  private stopSettles(asked: Promise<unknown>): void {
-    const settled = (): void => { this.stopsAsked--; };
-    asked.then(settled, settled);
+  /** `act` for what stops something (`on`): the action before it gives up its wait for a turn at Claude and goes on with code alone. */
+  private urgent<T>(on: boolean, fn: () => Promise<T>): Promise<T> {
+    if (!on) return this.act(fn);
+    this.stopsAsked++;
+    const asked = this.act(fn), done = (): void => { this.stopsAsked--; };
+    asked.then(done, done);
+    return asked;
   }
 
   /** Whether the proposal is the CFO's emergency stop, to be put on: its signature then waits for nobody's turn at Claude. */
   private pullsStop(proposalId: string): boolean {
-    const p = this.deps.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ? AND kind = 'policy_change'").get(proposalId) as { terms_json: string } | undefined;
+    const p = this.deps.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ? AND kind = 'policy_change' AND status = 'PENDING_APPROVAL'").get(proposalId) as { terms_json: string } | undefined;
     return p !== undefined && ((JSON.parse(p.terms_json) as { changes?: { key: string; to: string }[] }).changes ?? []).some((c) => c.key === STOP_KEY && c.to === "on");
   }
 
@@ -1633,7 +1634,7 @@ export class EngineHost {
    * check asked again (cooldown_until, for the object's alarm). Audited both ways.
    */
   guardHold(a: { proposal_id: string; on: boolean; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }> {
-    return this.act(async () => {
+    return this.urgent(a.on, async () => {
       const { db } = this.deps;
       const key = guardKeys.hold(a.proposal_id);
       if (!isGuardKey(key)) return { ok: false as const, reason: "not a proposal id" };
@@ -1654,7 +1655,7 @@ export class EngineHost {
    * owner's undo. A payment it refused stays approved: a person tries it again, with every check asked again.
    */
   guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
-    return this.act(async () => {
+    return this.urgent(a.on, async () => {
       if (payeeKey(a.payee) !== a.payee) return { ok: false as const, reason: "not a payee's key" };
       if (setPayeeFreeze(this.deps.db, a, this.now())) await this.tell();
       return { ok: true as const };
@@ -1676,7 +1677,7 @@ export class EngineHost {
    */
   alarmPause(a: { op: "arm"; trigger: string; alarm_at: string; finding: string | null; reason: string } | { op: "lift"; pause_id: string; proof: PasskeyProof | null }):
     Promise<{ ok: true; outcome: "armed" | "already_on" | "limited" | "seen" | "lifted" | "not_standing"; pause_id: string | null; until: string | null } | { ok: false; reason: string; not_standing?: true }> {
-    return this.act(async () => {
+    return this.urgent(a.op === "arm", async () => {
       const { db } = this.deps;
       const now = this.now();
       if (a.op === "lift") {
@@ -1693,7 +1694,7 @@ export class EngineHost {
   }
 
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }> {
-    return this.act(async () => {
+    return this.urgent(true, async () => {
       const out = cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now());
       // Its invoice is ready again at once (syncPayments), not at the next payment or the hourly sync; and the read model is told.
       if (out.ok) await this.settle(null);
@@ -2354,7 +2355,7 @@ export class EngineHost {
    * approves nothing alone, and a lost one must stop at once.
    */
   revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: KeyHow; kind?: "security_key"; voided: string[] } | { ok: false; reason: string }> {
-    return this.act(async () => {
+    return this.urgent(true, async () => {
       const { db } = this.deps;
       const now = this.now();
       db.exec(PASSKEY_PEOPLE);
@@ -2401,9 +2402,7 @@ export class EngineHost {
    * cloud's id for them; the key must be theirs.
    */
   approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person?: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "not_your_key"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
-    const stop = this.pullsStop(a.proposal_id);
-    if (stop) this.stopsAsked++;
-    const signed = this.act(async () => {
+    return this.urgent(this.pullsStop(a.proposal_id), async () => {
       const { db } = this.deps;
       const now = this.now();
       // The terms the request names must be the proposal's own. The signature binds the stored terms either way, so no
@@ -2473,8 +2472,6 @@ export class EngineHost {
       }
       return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
-    if (stop) this.stopSettles(signed);
-    return signed;
   }
 
   /** Whether `credential` is a genuine signature of this active key over these terms (only then is a refusal audited: anyone may send a key's id). */

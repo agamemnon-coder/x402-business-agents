@@ -175,4 +175,29 @@ describe("the CFO's emergency stop, while an action waits for its turn and every
     await host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: "T-INV-9", amount: "120.00", issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
     expect(w.calls).toEqual({ model: 0, waits: BUSY_WAIT.tries });
   });
+
+  // An owner stops a strange new key in the last seconds of its cooling-off: a veto that waits behind an upload would come too late.
+  it("and what else stops something does not wait either: a key, a payment, a supplier", async () => {
+    const w = await world(), { host } = engine(w.access);
+    await w.hold(); await host.seed();
+    const asks: [string, () => Promise<unknown>][] = [
+      ["key", () => host.revokeKey({ credential_id: "no-such-key", by: "CFO", mode: "veto" })],
+      ["payment", () => host.cancel("P-0000", "CFO")],
+      ["hold", () => host.guardHold({ proposal_id: "P-0000", on: true, by: "CFO" })],
+      ["supplier", () => host.guardFreeze({ payee: "nobody", on: true, by: "CFO" })],
+    ];
+    let n = 0;
+    for (const [what, ask] of asks) {
+      slow(w);
+      const waiting = host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: `T-STOP-${++n}`, amount: `${100 + n}.00`, issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
+      while (w.calls.waits === 0) await new Promise((r) => setTimeout(r, 5));
+      await ask().catch(() => undefined); await waiting;
+      expect(w.calls.waits, what).toBeLessThan(5);
+    }
+    // Letting a payment go again is not urgent: the action before it keeps its place in the queue for Claude.
+    w.calls.waits = 0; w.hooks.onSleep = async () => {};
+    const kept = host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: "T-STOP-9", amount: "109.00", issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
+    await host.guardHold({ proposal_id: "P-0000", on: false, by: "CFO" }).catch(() => undefined); await kept;
+    expect(w.calls.waits).toBe(BUSY_WAIT.tries);
+  });
 });
