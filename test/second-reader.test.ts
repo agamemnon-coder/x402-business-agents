@@ -57,7 +57,7 @@ describe("the comparison, as plain code", () => {
   it("one name written two ways agrees: capitals, dots, spaces and the legal form say nothing; another letter does", () => {
     const names = (a: string, b: string) => compareSecond({ ...FIRST, vendor: a }, SONNET, claude({ ...SAME, supplier: b })).differ;
     for (const [a, b] of [["Bakker B.V.", "bakker bv"], ["Bakker B.V.", "Bakker"], ["BERGTEX TEXTIL GMBH", "Bergtex Textil GmbH"], ["Van den Berg B.V.", "van denBerg BV"]] as const) expect(names(a, b), `${a} / ${b}`).toEqual([]);
-    for (const [a, b] of [["Acme B.V.", "Acrne B.V."], ["Bakker B.V.", "Bakkers B.V."], ["Bergtex Textil GmbH", "Bergt\u0435x Textil GmbH"], ["Bakker B.V.", ""]] as const) expect(names(a, b), `${a} / ${b}`).toEqual(["second_reader_supplier"]);
+    for (const [a, b] of [["Acme B.V.", "Acrne B.V."], ["Bakker B.V.", "Bakkers B.V."], ["Bakker B.V.", "Bakker N.V."], ["Bergtex Textil GmbH", "Bergtex Textil GmbH & Co"], ["Bergtex Textil GmbH", "Bergt\u0435x Textil GmbH"], ["Bakker B.V.", ""]] as const) expect(names(a, b), `${a} / ${b}`).toEqual(["second_reader_supplier"]);
     // The figures stay exact.
     expect(compareSecond(FIRST, SONNET, claude({ ...SAME, amount: "1190" })).differ).toEqual(["second_reader_amount"]);
   });

@@ -15,7 +15,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import type { Finding } from "./checkerCore.js";
 import type { Asker } from "./read.js";
-import { nameForm, SECOND_PREFIX, secondRead, type ReadTwice } from "./secondReader.js";
+import { sameName, SECOND_PREFIX, secondRead, type ReadTwice } from "./secondReader.js";
 import { ApReadingSchema, cleanText, ibanValid, type ApReading, realDate } from "./reading.js";
 
 /** The most pages of a scan sent to a model: an invoice has one or two; a longer scan goes to a person. */
@@ -142,7 +142,7 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   const second = await ask("reverse");
   const b = second.source === "claude" ? scanReading(second.value as ScanReading, pages) : null;
   const differ = b
-    ? AGREE.filter((k) => (k === "iban" ? bankOf(a) !== bankOf(b) : k === "vendor" ? nameForm(a.vendor) !== nameForm(b.vendor) : a[k] !== b[k])).map((k) => k as string).concat(a.doc_kind !== b.doc_kind ? ["doc_kind"] : [])
+    ? AGREE.filter((k) => (k === "iban" ? bankOf(a) !== bankOf(b) : k === "vendor" ? !sameName(a.vendor, b.vendor) : a[k] !== b[k])).map((k) => k as string).concat(a.doc_kind !== b.doc_kind ? ["doc_kind"] : [])
     : [...AGREE];
   // No transcription, no text checks: never agreed (a person reads it).
   const complete = !!bankOf(a).replace(/\|/g, "") && !!a.total && !!a.currency && !!a.invoice_no && (!a.iban || ibanValid(a.iban)) && a.transcription.trim().length > 0;

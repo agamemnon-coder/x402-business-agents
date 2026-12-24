@@ -75,10 +75,20 @@ const CCY = /^[A-Z]{3}$/;
 
 /**
  * A name as both readers are held to it (24 Dec 2026): capitals, dots, spaces, accents and the legal form at its end say
- * nothing ("Bakker B.V." is "bakker bv"); every other letter counts, a lookalike of another script too ("Acme" is not
+ * nothing here ("Bakker B.V." is "bakker bv"; two different legal forms: sameName); every other letter counts, a lookalike of another script too ("Acme" is not
  * "Acrne"). The account, the amount, the currency and the date stay exact.
  */
 export const nameForm = (s: string) => legalTokens(cleanText(s).normalize("NFC")).join("");
+const letters = (s: string) => cleanText(s).normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/**
+ * Whether two readings name one company: the same nameForm, and not two different legal forms. One reading may leave the
+ * form out ("Bakker" and "Bakker B.V."); "Bakker B.V." and "Bakker N.V." are two companies, and so are "GmbH" and
+ * "GmbH & Co".
+ */
+export function sameName(a: string, b: string): boolean {
+  const core = nameForm(a), x = letters(a), y = letters(b), bare = letters(core);
+  return core === nameForm(b) && (x === y || x === bare || y === bare);
+}
 /** An account as a bank reads it: no spaces, no hyphens, upper case. */
 const accountForm = (s: string) => s.replace(/[\s-]/g, "").toUpperCase();
 const accountOf = (iban: string, number: string, routing: string) => {
@@ -136,7 +146,7 @@ export function compareSecond(first: FirstReading, firstModel: string | null, se
     const malformed = (k === "amount" && (!MONEY.test(a[k]) || !MONEY.test(b[k])))
       || (k === "currency" && (!CCY.test(a[k]) || !CCY.test(b[k])))
       || (k === "due_date" && (a[k] !== "" || b[k] !== "") && (!DATE.test(a[k]) || !DATE.test(b[k])));
-    if (missing || malformed || a[k] !== b[k]) off.push(k);
+    if (missing || malformed || (k === "supplier" ? !sameName(first.vendor, s.supplier) : a[k] !== b[k])) off.push(k);
   }
   if (!off.length) return { agreed: true, differ: [], model, why: null };
   return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s) };
