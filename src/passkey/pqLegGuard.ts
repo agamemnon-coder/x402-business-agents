@@ -176,6 +176,16 @@ export function pqRequired(db: DB): boolean {
 }
 
 /**
+ * Whether every leg the company ever bound came after this place in the audit log and this moment, so nothing required one
+ * there yet. For a payment's dossier only (src/policy/signedApproval.ts asApproved), never for the execution guard.
+ */
+export function firstLegAfter(db: DB, then: { seq: number; at: Date }): boolean {
+  if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'pq_leg.enrolled' AND seq < ? LIMIT 1").get(then.seq)) return false;
+  const legs = hasTable(db, "pq_legs") ? db.prepare("SELECT enrolled_at FROM pq_legs").all() as { enrolled_at: string }[] : [];
+  return legs.every((l) => Date.parse(l.enrolled_at) > then.at.getTime());
+}
+
+/**
  * Whether a leg verified by PIN counts in this company (default: no; 4 Dec review, L1). Only the CFO's signed policy
  * change of approval.pq_pin_fallback to "on" (src/policy/pqPolicyRule.ts, a loosening: Face ID) allows it, and only
  * while the settings row still says so: a row written into the database allows nothing.

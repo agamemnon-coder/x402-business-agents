@@ -5,7 +5,8 @@
 //     (SHA-256("purser/approve/v1" || terms hash), src/lib/challengeDomain.ts);
 //   - who approved: each approval with its method and time, each passkey that signed (its credential id and label), the
 //     signed assertion itself (so the signature can be checked offline), and whether the stored signature verifies now
-//     (src/policy/signedApproval.ts approvalSignatureRefusal: the same check the execution guard makes);
+//     (src/policy/signedApproval.ts approvalSignatureRefusal: the check the execution guard makes; for a payment that has
+//     begun, how many people had to sign is read from the rules in force when it was approved, not from today's);
 //   - the CFO policy in force when it was filed and when it was signed (policy_versions), each version's rules checked
 //     against its recorded hash;
 //   - the checks that ran: the invoice's findings and status, how its e-mail was authenticated, the Checker agent's
@@ -68,7 +69,7 @@ export interface PaymentDossier {
     passkeys: { credential_id: string; label: string | null; outcome: string; verified_at: string; counter: number; receipt: DossierReceipt | null }[];
     cosigners: { credential_id: string; person: string; approver: string; at: string }[];
   }[];
-  /** Whether the approval on record stands on its signature now, as the execution guard checks it. */
+  /** Whether the approval on record stands: the execution guard's check, a payment that has begun by the rules it was approved under. */
   signature: { verifies: boolean; detail: string };
   policy: { at_proposal: PolicyAt | null; at_approval: PolicyAt | null };
   checks: {
@@ -218,7 +219,7 @@ function readNow(db: DB, id: string, now: Date): PaymentDossier | null {
   }));
   const approved = approvals.find((a) => a.decision === "APPROVED");
   let refusal: string | null;
-  try { refusal = approved ? approvalSignatureRefusal(db, pid) : `${pid} has no approval`; } catch (e) { refusal = (e as Error).message; }
+  try { refusal = approved ? approvalSignatureRefusal(db, pid, { asApproved: true }) : `${pid} has no approval`; } catch (e) { refusal = (e as Error).message; }
 
   // The invoices this payment pays, with their checks and how their e-mail was authenticated.
   const invoices = (db.prepare("SELECT id, invoice_no, vendor, status, total, currency, doc_sha256, findings_json, read_by FROM ap_invoices WHERE proposal_id = ? ORDER BY id").all(pid) as

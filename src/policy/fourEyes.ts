@@ -16,6 +16,7 @@ import { policyValue } from "./rules.js";
 import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { twoPeopleReason } from "./usualAmount.js";
+import type { Paid } from "./secondKey.js";
 
 export const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -100,18 +101,22 @@ function lineEurCents(kind: string, terms: PaymentTerms): number | null {
   return null;
 }
 
-/** `value`: the policy to read the threshold from; the one in force unless the simulator replays a proposed one (src/policy/simulate.ts). */
-export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date()): boolean {
+/**
+ * `value`: the policy to read the threshold from; the one in force unless the simulator replays a proposed one
+ * (src/policy/simulate.ts), or a dossier asks how it was at the approval (src/policy/ruleAtApproval.ts), with that
+ * moment (`now`) and what had been paid by then (`paid`).
+ */
+export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), paid?: Paid[]): boolean {
   // Block 1: the account's owners are two passkeys with a threshold of two; Purser asks for both as the chain will.
   if (p.kind === "owners_execute") return true;
   // Segregation of duties (src/policy/policySod.ts): a policy change that loosens above the CFO's threshold for it.
-  if (p.kind === "policy_change" && sodChanges(db, p.terms_json, now).length > 0) return true;
+  if (p.kind === "policy_change" && sodChanges(db, p.terms_json, now, value).length > 0) return true;
   const v = value(FOUR_EYES_KEY);
   // A batch needs two people when any of its lines would on its own (one Face ID never approves what needs two), and
   // when its lines together are above the threshold (red team 6: three lines under it, EUR 4,617.20 in all, one person).
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
-    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now))) return true;
+    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now, paid))) return true;
     if (v === "") return false;
     let sum = 0;
     for (const l of lines) {
@@ -123,7 +128,7 @@ export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, va
   }
   // 30 Nov (src/policy/usualAmount.ts): a supplier payment far above what its payee is usually paid, whatever the
   // threshold: from its signed terms (two_people), else read live from the policy and the payee's paid history.
-  if (twoPeopleReason(db, p, value)) return true;
+  if (twoPeopleReason(db, p, value, paid)) return true;
   if (v === "") return false;
   const threshold = toCents(v);
   const t = JSON.parse(p.terms_json) as { amount?: string; card?: { monthly?: string } };
