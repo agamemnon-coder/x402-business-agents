@@ -146,7 +146,8 @@ Lifting the pause never lifts the CFO's emergency stop, nor a person's stop.
 - **In Purser Cloud,** through the company's live alert targets: e-mail, Slack, Teams and WhatsApp
   (`dispatchGuardAlert`).
   - Since 24 December it also goes to every owner's own e-mail address (`tellEveryOwner`), so a company without an alert
-    target hears it too. The guard records how many people or channels took it; when nobody did, it tries again.
+    target hears it too. The guard records how many people or channels took it; when nobody did, it tries again,
+    and when one owner's mail failed, it tries that owner again. An owner who was deactivated gets none of it.
   - The alert's key is idempotent per pause, and per limit window.
   - The words are English or Dutch and say what happened, how sure Purser is, what is stopped and what to do
     (`cloud/src/guardWords.ts`). What was approved or sent since the alarm began is counted from the audit rows, never

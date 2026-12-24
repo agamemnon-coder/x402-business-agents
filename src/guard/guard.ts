@@ -247,7 +247,7 @@ export async function guardPass(port: GuardPort, events: readonly GuardEvent[], 
       if (failed) { refused.push({ action: a, why: failed }); await port.log({ tenant, kind: "guard.refused", action: a.action, target: a.target, finding: top.id, why: failed, from: a.from }, now); }
       else {
         const missed = told?.missed ?? 0;
-        const result = !told ? "" : told.told ? `told ${told.told} (people or channels)${missed ? `, ${missed} owner${missed === 1 ? "" : "s"} missed and tried again later,` : ""} of ` : "reached nobody, tried again later, with ";
+        const result = !told ? "" : told.told ? `told ${told.told} (people or channels)${missed ? `, ${missed} owner${missed === 1 ? "" : "s"} missed and tried again later,` : ""} of ` : missed ? "the owners missed before were not reached, tried again later, with " : "reached nobody, tried again later, with ";
         await port.log({ tenant, kind: "guard.action", action: a.action, target: a.target, finding: top.id, why: `${result}${due.length} finding(s): ${a.why}`, from: a.from }, now);
         done.push(a);
       }

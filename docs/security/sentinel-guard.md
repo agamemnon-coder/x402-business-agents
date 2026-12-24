@@ -66,8 +66,7 @@ Each pass does these five steps.
 | `signed-terms-tamper` | a payment refused because what the CFO signed was changed after the signature: `execution.blocked` for changed terms, no signature or a rewritten ledger, `execution.refused_unsigned`, and the submit seal at the create (`transfer.held_before_create`, code `submit_seal`; 21 Dec). Counted by payment (distinct proposals), never by log row; notaries that did not co-sign (check `notary_unsigned`: an outage looks the same, and so does a co-signature under an earlier verified version of the notary policy or from a since revoked partner) are not counted; a forged or unpinned co-signature or a broken policy chain (`notary_tampered`) is critical at once, and `/health` shows it critical | 1 payment: high, 3 payments: critical |
 | `impossible-travel` | one passkey (credential) used from two countries within an hour: Purser Cloud records the country of each `passkey.success`, never more (21 Dec) | two countries that touch: medium (24 Dec); two others: high; three or more: critical |
 | `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the company's hours are given, never on a guessed time zone: on the runner its setting `sentinel.work_hours` ("60,7,19": offset in minutes, start and end hour); dormant in Purser Cloud, which keeps no company hours yet (21 Dec) | 1: medium, 3: high |
-
-| `control-change` | who controls the money changed (24 Dec): a person's role or access, a safeguard switched off or taken away, or a payment rule. One finding for each of the three. A rule that only got tighter is none | alone: medium; with a new payee, or a payment above the old limit, within a day: high |
+| `control-change` | who controls the money changed (24 Dec): a person's role or access, a safeguard switched off or taken away, or a payment rule. One finding for each of the three. A rule that only got tighter is none, signed or not (`src/policy/loosens.ts` says which); one that does not say what changed counts as loosened | alone: medium; with a new payee, or a payment above the old limit, within a day: high |
 | `bank-outage` | the bank did not answer (24 Dec). Never counted as a refusal | 1: low, 3: medium |
 
 **The first week (24 December).** What starting looks like is medium: told, nothing stopped. That holds for a finding made
@@ -106,7 +105,10 @@ for it.
 - **On the runner,** the proposal is an ordinary pending policy change (`freeze` to `on`, created by `purser-guard`).
   Nothing stops until the CFO approves it with the passkey.
 
-An emergency stop the owner said no to is proposed again only for an alarm that is newer than that answer (24 December).
+A "no" answers the alarms the proposal was made on, and no others (24 December). Each proposal keeps the ids of its
+alarms (`guard_proposals.alarms`) and names up to three of them, with how many more there are. A new alarm, or an older one that arrived after the
+answer, makes a new proposal. While a possible takeover stands behind the alarm, the person it is about cannot give that
+"no": the rule for letting go applies ("After a takeover", below). One finding keeps the ids of its newest 500 alarms.
 
 This keeps the guard from being turned against the company. An attacker who can make findings cannot use the guard to
 stop the company's payments.
@@ -146,16 +148,28 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
 
 ## Self-protection
 
-- **The cap.** A company gets at most 10 tightening actions an hour (`GUARD_ACTIONS_PER_HOUR`). Past it, the guard only
-  alerts, and every capped action is logged. A restriction that still stands is never taken twice.
+- **The cap.** A company gets at most 10 holds, freezes and agent pauses an hour (`GUARD_ACTIONS_PER_HOUR`). Past it,
+  the guard only alerts, and every capped action is logged. A restriction that still stands is never taken twice.
+  - **What comes first (24 December, `src/guard/plan.ts`):** the step-up for the whole company, which the cap never
+    leaves out; then paused agents; then the money that waits, a freeze of a supplier with a payment and a hold in turns;
+    then the freezes of suppliers without a payment.
+  - **Decoys do not use it up.** Freezes of suppliers without a payment run only while more than half of the hour is
+    left. An attacker who adds ten made-up suppliers first does not leave the eleventh, the one that is paid, free.
+  - Incidents have an hour of their own, also of 10, and take nothing from the stops.
+  - The cap still is a cap: an attack on more suppliers and payments at once than ten stops cover leaves the rest
+    unstopped for that hour. The owners are told, the step-up stands, and every payment above the limit still needs the
+    CFO's passkey.
 - **An undo stands.** What a person undid is not done again on the same evidence (`src/guard/guard.ts afterUndo`). A
   freeze or a hold comes back only when something new happens to that payee or that payment after the undo, or when
   another finding has evidence the undone action did not answer.
 - **One company's error ends one company's turn (24 December).** It is logged, the others go on, and it comes back at the
   next pass. With more companies than one pass looks at (`GUARD_TENANTS_MAX`), each pass goes on where the last one
   stopped (`nextTurn`), also after a pass that was cut off.
-- **A sign of life (24 December).** A pass that finished writes the time. `/v1/health` says `guard_ok: false` when none did
-  for twenty minutes (`cloud/src/monitor.ts cloudHealth`). It does not turn the answer into a 503: payments go on, and
+- **A sign of life (24 December).** A pass writes the time when it finished without an error for more than half of its
+  companies; a company with nothing to report counts as finished. `/v1/health` says `guard_ok: false` when no pass did
+  for twenty minutes (`cloud/src/monitor.ts cloudHealth`). Beside it, `guard_failed` says for how many companies the last
+  pass failed: a count, never a name (the log has the company). One company the guard fails for every time shows there,
+  while `guard_ok` stays true for the others: watch both. It does not turn the answer into a 503: payments go on, and
   whoever reads the health has to look at this field.
 - **An incident lasts as long as it goes on (24 December).** It takes over a higher severity. After a quiet day the same
   finding opens a new one.
@@ -228,20 +242,38 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
 - **Undo:** `POST /v1/security/guard/{id}/undo`. It takes a signed-in owner with a fresh passkey assertion. The sign-in
   alone does not count, and a key cannot call it (`ASSERTION_ROUTES`, `SESSION_ONLY_ROUTES`). Every owner is told.
 - **After a takeover, not by the person in it (24 December, `cloud/src/guard.ts mayLift`).** What an `account-takeover` or
-  `alert-silencing` finding stopped is let go by an owner who is not in the finding: named in none of its events, an
-  owner since before it began, and whose own access was not changed since. When the company has no such owner, any of its
-  owners may do it 72 hours after the stop (`LIFT_WAIT_HOURS`), as long as a new approval key waits before it counts. The refusal
-  says which of the two it is, is logged, and leaves everything as it was. If the rule cannot be checked, nothing is let
-  go. Two limits: an approval key added in the company's first week does not count, or its only owner would be locked out
-  on the first day; and the alarm pause keeps its own rule, because it ends by itself within the hour.
+  `alert-silencing` finding stopped is let go by an owner who is not in the finding: somebody who
+  neither did it nor got the access, an owner since before it began. The answer is one of these:
+
+  | The other owners since the alarm began | Who may let it go |
+  | --- | --- |
+  | one still has the same access | that owner, at once |
+  | each one got a new way in since (a passkey, an approval key, a recovery, another e-mail address, a linked account) | one of them, 72 hours after the stop (`LIFT_WAIT_HOURS`) |
+  | each one lost their access, and not by each other or themselves | nobody, until that owner has it back |
+  | there never was another owner, or they left by themselves | the owner in the finding, 72 hours after the stop |
+
+  So whoever holds the account gains nothing by changing something small about the other owner, or by deactivating them.
+  A corrected name is no change of access. The refusal says which it is, is logged, and leaves everything as it was. If
+  the rule cannot be checked, nothing is let go. The same rule holds for the "no" to a proposed emergency stop.
+  - **The first key.** Only the very first approval key of a company in its first week, while it has no other owner, does
+    not count, or its only owner would be locked out on the first day. Each further key does.
+  - **The alarm pause** keeps its own rule, because it ends by itself within the hour.
+  - **What is left when A deactivates B.** When B's access is not given back, or B was erased, what the takeover stopped
+    stays stopped, and the product has no way yet to let it go. And only what happened since the
+    alarm began is seen: an owner deactivated before that does not count as another owner.
 - **What the owners are told (24 December).** One message for each company and pass lists every finding they do not know
   yet, and a finding that became more severe is told again. Each finding is four lines, in English or Dutch
   (`cloud/src/guardWords.ts`): what happened, how sure Purser is, what is stopped, and the one thing to do. What was
   approved or sent since it began is counted from the company's own audit rows. A supplier's name is shown as data.
   - A medium finding goes to the company's alert targets. A high or critical one, and the alarm pause, also go to every
-    owner's own e-mail address (`tellEveryOwner`).
+    owner's own e-mail address (`tellEveryOwner`). Somebody who left (deactivated or erased) gets none of it, also not
+    where their address is still an alert target, and never counts as told.
   - The record is written after the sending, with how many people or channels took it. When nobody did, it says so, on
     the Security page too, and the guard tries again at the next pass and then at growing intervals.
+  - When a high or critical one did reach somebody but an owner's own mail failed, the record keeps who was missed, and
+    only those owners are tried again, at the same intervals (`guard_actions.missed`). A failed alert target (Slack, a
+    chat hook) is not tried again once somebody was reached, and a mail server that takes a message and drops it later
+    counts as reached.
 - **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: one card for each finding, in the
   words of the message, with the buttons to let something go again and a line when its message reached nobody. Below
   that the proposals waiting for the owner, the canary, and whether the log chains. Everything else on it is read-only.
@@ -322,7 +354,8 @@ to a SHA.
 - **`require_step_up` is enforced in the Cloud only.** The runner has no session to step up. There it is recorded and
   alerted.
 - **The runner's guard alert** is an audit row (`guard.alert`) plus an optional callback. The runner sends no e-mail or
-  chat message itself.
+  chat message itself. It knows channels, not owners: one channel that takes the message is enough there, and the others
+  are not tried again.
 - **The Cloud triage's cost is not counted.** Ask Purser's client prices calls at Haiku's rates, so the guard records no
   cost. It limits itself by the hourly triage cap and the token limit instead.
 - **No live run is recorded.** The cron, the triage on a real key and the alert delivery are tested against stand-ins
