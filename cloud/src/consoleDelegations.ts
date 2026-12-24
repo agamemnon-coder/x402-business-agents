@@ -35,9 +35,9 @@ const agdList=(role)=>{const ul=el('ul','');ul.setAttribute('role',role);ul.styl
 async function agpChains(box,ps,can){
   box.replaceChildren(el('h2','',agdw('h')),el('p','vx-fine',agdw('lede')));
   let D;
-  try{D=await api('/v1/agents/delegations')}catch(e){if(e instanceof Expired)throw e;box.append(note(agdw('fail'),'bad'));return}
+  try{D=await api('/v1/agents/delegations')}catch(e){if(e instanceof Expired)throw e;box.hidden=false;box.append(note(agdw('fail'),'bad'));return}
   const ds=(D&&Array.isArray(D.delegations)?D.delegations:[]).filter((d)=>d&&typeof d.sha256==='string'&&typeof d.root_sha256==='string');
-  if(!ds.length){box.append(stateBox('info','key-round',agdw('none'),agdw('none_sub'),[]));return}
+  box.hidden=!ds.length;if(!ds.length)return;
   if(!can)box.append(el('p','vx-fine',agdw('cfo_only')));
   const node=(d,level)=>{
     const m=d.mandate||{},msg=el('div','');msg.setAttribute('role','status');
