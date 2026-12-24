@@ -28,8 +28,11 @@ const AUDIT_OPENINGS_PER_HOUR = 60;
  * The terms as a screen shows them: each IBAN down to its last four, also one a person wrote in a memo with spaces or
  * in small letters. Anything shaped like one goes, a word after it too: the file has the terms whole, for the SHA-256.
  */
-const IBAN_IN_TERMS = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?:[ .\-/]?[A-Z0-9]){10,30}(?![A-Z0-9])/gi;
-const onScreen = (terms: string) => accountsMasked(terms).replace(IBAN_IN_TERMS, (m) => `…${m.replace(/[^A-Z0-9]/gi, "").slice(-4)}`);
+const IBAN_IN_TERMS = /(?<![A-Z0-9])(?:IBAN)?[A-Z]{2}\d{2}(?:[\s.\-/]?[A-Z0-9]){10,30}(?![A-Z0-9])/gi;
+const masked = (v: unknown): unknown => typeof v === "string" ? accountsMasked(v).replace(IBAN_IN_TERMS, (m) => `…${m.replace(/[^A-Z0-9]/gi, "").slice(-4)}`)
+  : Array.isArray(v) ? v.map(masked) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, masked(x)])) : v;
+/** Over the values, not the JSON text: there a line break is a backslash and an "n", and an IBAN after it looks like part of a word. */
+const onScreen = (terms: string) => JSON.stringify(masked(JSON.parse(terms)));
 export const AuditLinkBody = z.strictObject({ days: z.number().int().min(1).max(AUDIT_LINK_MAX_DAYS), label: z.string().min(1).max(80).regex(/^[\p{L}\p{N} .,'&()-]+$/u) });
 
 const keyOf = (secret: string) => createHmac("sha256", secret).update("purser/auditor-link/v1").digest();
