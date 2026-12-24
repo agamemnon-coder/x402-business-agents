@@ -78,7 +78,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", sandbox: "pilot", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview", incident: "security" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { archive: "invoices", callbacks: "suppliers", shadow: "register", "security-settings": "security", company: "settings", welcome: "overview", incident: "security", finder: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -204,6 +204,7 @@ function palette(q0){
       const sets=settingsFind(q,ME,()=>{if(d.open)d._draw()}).slice(0,5),more=found.length||sets.length;
       if(q&&more&&pages.length)head('k_pages');
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
+      if(CFG.engine&&(!q||fiw('h').toLowerCase().includes(q)))add('search',fiw('h'),'','',()=>go('#/finder'));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
       for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?statusWords(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));

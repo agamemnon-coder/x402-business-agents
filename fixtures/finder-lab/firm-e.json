@@ -1,0 +1,1361 @@
+{
+"firm": "Verspaning Kloosterwaard B.V.",
+"about": "Machine shop (turning and milling), 32 people, one site. Twelve months of supplier invoices.",
+"today": "2026-12-22",
+"invoices": [
+{
+"id": "e-001",
+"kind": "invoice",
+"received": "2025-12-12",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 254070\nStaal - Aluminium - RVS, op maat gezaagd               11-12-2025\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29114\n  Rondstaal S355 60 mm            820 kg   1,42/kg   1.164,40\n  Aluminium 6082 plaat 20 mm      310 kg   4,65/kg   1.441,50\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.640,90\n                                       BTW 21%        554,59\n                                       Totaal EUR     3.195,49\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-002",
+"kind": "invoice",
+"received": "2025-12-24",
+"status": "paid",
+"text": "Merwelease Machinefinanciering\nLeasecontract 24-7719        Lessee: Verspaning Kloosterwaard B.V.\nFactuur 240771906      Datum 23-12-2025\n\nLeasetermijn 5-assig freescentrum\ntermijn 6 van 20, vervalt 01-01-2026\n\nhoofdsom        6.840,00\nbtw 21%         1.436,40\ntotaal          8.276,40\n\nEinddatum contract 30-09-2029. Incasso van NL00TEST0000000900."
+},
+{
+"id": "e-003",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2208\nOpgemaakt op 1 januari 2026\nTijdvak: dec-25\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-004",
+"kind": "invoice",
+"received": "2026-01-01",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2025/883                                 31-12-2025\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 13-2025\nWk 49 t/m 52  (01-12-2025 - 28-12-2025)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    152,00      34,50     5.244,00\n\n                                 Totaal excl. btw    5.244,00\n                                 21% btw             1.101,24\n                                 Totaal incl. btw    6.345,24\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-005",
+"kind": "invoice",
+"received": "2026-01-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht december 2025 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-031, datum 01-01-2026\n\nlunchpakketten    412 stuks   4,85     1.998,20\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.068,20\n9% btw 186,14\nte betalen 2.254,34\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-006",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 172,91 (incl. € 30,01 btw)\n\nFactuurnummer  BM-771203\nFactuurdatum   03-01-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-01-2026 t/m 31-01-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel december: buitenland en servicenummers      12,40\nSubtotaal zonder btw                              142,90\nBtw 21%                                           30,01\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-007",
+"kind": "invoice",
+"received": "2026-01-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH251288120    Factuurdatum 2/1/2026\nTransacties van 01-12-2025 tot en met 31-12-2025\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    148,20 L   € 1,398   €  207,18\nKaart 3302   bestelbus    diesel     96,40 L   € 1,398   €  134,77\nKaart 3303   bestelbus    diesel    112,80 L   € 1,398   €  157,69\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 504,89    Btw 21%  € 106,03    Totaal  € 610,92\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-008",
+"kind": "invoice",
+"received": "2026-01-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-612\nDatum         04-01-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         december '25\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 62,93\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 268,13\nBtw 21% ....................................... 56,31\nTotaal met btw ................................ 324,44\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-009",
+"kind": "invoice",
+"received": "2026-01-06",
+"status": "paid",
+"text": "Urenuil Software\nFactuur 40551 | Datum 05-01-2026 | Klant Verspaning Kloosterwaard B.V.\n\nUrenregistratie online voor 30 medewerkers\nKwartaal Q1-2026, 3 maanden x 30 x € 2,10                 € 189,00\n\nTotaal ex. btw € 189,00\nBtw 21% € 39,69\nTotaal incl. btw € 228,69\nOverboeken naar NL00TEST0000000206"
+},
+{
+"id": "e-010",
+"kind": "invoice",
+"received": "2026-01-07",
+"status": "paid",
+"text": "Perslucht Service Lek\nfactuur PSL-3305\n6 januari 2026\nvoor Verspaning Kloosterwaard B.V.\n\nOnderhoudscontract schroefcompressor, kwartaal 1 van 2026\n\n     265,00   excl. btw\n     55,65   21% btw\n     320,65   totaal\nNL00TEST0000000215"
+},
+{
+"id": "e-011",
+"kind": "invoice",
+"received": "2026-01-15",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260033                                Rechnungsdatum: 13.01.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          40 Stk    7,80     312,00\n 20  VHM-Schaftfräser 10 mm, 4 Schneiden      6 Stk   41,20     247,20\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 574,10\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             574,10\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-012",
+"kind": "invoice",
+"received": "2026-01-16",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264209\nStaal - Aluminium - RVS, op maat gezaagd               15-01-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29266\n  Rondstaal S355 60 mm            640 kg   1,46/kg     934,40\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          969,40\n                                       BTW 21%        203,57\n                                       Totaal EUR     1.172,97\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-013",
+"kind": "invoice",
+"received": "2026-01-23",
+"status": "paid",
+"text": "Koelsmeer Techniek - koelemulsies en smeermiddelen\nFactuur: KT-9021\nDatum: 22-01-2026\nKlant: Verspaning Kloosterwaard B.V.\n\nProduct                           | Aant |   Prijs |    Bedrag\nKoelemulsie halfsynthetisch, liter|  200 |    4,60 |    920,00\nLeibaanolie 68, can 20 liter      |    4 |   78,50 |    314,00\nSubtotaal: 1.234,00\nBTW 21%: 259,14\nTotaal: € 1.493,14\nBetaling binnen 30 dagen.\nIBAN NL00TEST0000000218"
+},
+{
+"id": "e-014",
+"kind": "invoice",
+"received": "2026-01-29",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/924                                 28-01-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 01-2026\nWk 1 t/m 4  (29-12-2025 - 25-01-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      34,50     5.520,00\n\n                                 Totaal excl. btw    5.520,00\n                                 21% btw             1.159,20\n                                 Totaal incl. btw    6.679,20\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-015",
+"kind": "invoice",
+"received": "2026-01-30",
+"status": "paid",
+"text": "Spindeltechniek Van de Machinehal\nRevisie en onderhoud van CNC-machines\nVerspaning Kloosterwaard B.V.\nFactuur S1190 - 29 januari 2026\nMachine: freesbank 4, lekkage koelcircuit\n\n- Arbeid monteur: 7 x € 98,50 = € 689,50\n- Voorrijden: 1 x € 72,00 = € 72,00\n\nExcl. btw      € 761,50\nBtw (21%)      € 159,92\nIncl. btw      € 921,42\nBetaling binnen 21 dagen\nNL00TEST0000000208"
+},
+{
+"id": "e-016",
+"kind": "invoice",
+"received": "2026-02-02",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2301\nOpgemaakt op 1 februari 2026\nTijdvak: jan-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-017",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 167,77 (incl. € 29,12 btw)\n\nFactuurnummer  BM-776321\nFactuurdatum   03-02-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-02-2026 t/m 28-02-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel januari: buitenland en servicenummers      8,15\nSubtotaal zonder btw                              138,65\nBtw 21%                                           29,12\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-018",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht januari 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-040, datum 01-02-2026\n\nlunchpakketten    455 stuks   4,85     2.206,75\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.276,75\n9% btw 204,91\nte betalen 2.481,66\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-019",
+"kind": "invoice",
+"received": "2026-02-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260188120    Factuurdatum 2/2/2026\nTransacties van 01-01-2026 tot en met 31-01-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    151,70 L   € 1,421   €  215,57\nKaart 3302   bestelbus    diesel     88,30 L   € 1,421   €  125,47\nKaart 3303   bestelbus    diesel    120,10 L   € 1,421   €  170,66\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 516,95    Btw 21%  € 108,56    Totaal  € 625,51\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-020",
+"kind": "invoice",
+"received": "2026-02-04",
+"status": "paid",
+"text": "Keurpunt Arbeidsmiddelen\nVerspaning Kloosterwaard B.V.\nFactuur KA-5518\nDatum 3 feb. 2026\n\nInspectiecontract hef- en hijsmiddelen, jaarbedrag\naantal 1, prijs 890,00, bedrag 890,00\n\nBedrag exclusief btw 890,00, btw 21% 186,90, totaal 1.076,90 euro\n\nLooptijd contract: 1 februari 2026 t/m 31 januari 2027. Het contract eindigt dan;\nwilt u doorgaan, geef dit dan vóór 15 januari 2027 aan ons door.\nBetaling binnen 30 dagen: NL00TEST0000000212"
+},
+{
+"id": "e-021",
+"kind": "invoice",
+"received": "2026-02-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-683\nDatum         04-02-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         januari '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 62,93\nVULLINGEN\nargon 50 l     2 x 68,40 ........................ 136,80\n\nTotaal zonder btw ............................. 199,73\nBtw 21% ....................................... 41,94\nTotaal met btw ................................ 241,67\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-022",
+"kind": "credit_note",
+"received": "2026-02-06",
+"status": "paid",
+"text": "Koelsmeer Techniek - koelemulsies en smeermiddelen\nCreditnota: KT-9021C\nDatum: 05-02-2026\nKlant: Verspaning Kloosterwaard B.V.\n\nProduct                           | Aant |   Prijs |    Bedrag\nLeibaanolie 68, can 20 liter      |   -1 |   78,50 |    -78,50\nSubtotaal: -78,50\nBTW 21%: -16,49\nTotaal: € -94,99\nLekke can uit factuur KT-9021 retour. Wordt verrekend.\nIBAN NL00TEST0000000218"
+},
+{
+"id": "e-023",
+"kind": "invoice",
+"received": "2026-02-06",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264348\nStaal - Aluminium - RVS, op maat gezaagd               05-02-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29391\n  Aluminium 6082 plaat 20 mm      275 kg   4,82/kg   1.325,50\n  RVS 304 rond 40 mm              190 kg   4,10/kg     779,00\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.139,50\n                                       BTW 21%        449,30\n                                       Totaal EUR     2.588,80\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-024",
+"kind": "invoice",
+"received": "2026-02-12",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260181                                Rechnungsdatum: 10.02.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          60 Stk    7,80     468,00\n 20  Spiralbohrer HSS-Co 8,5 mm              20 Stk    5,65     113,00\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 595,90\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             595,90\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-025",
+"kind": "invoice",
+"received": "2026-02-13",
+"status": "paid",
+"text": "HOTEL DE GEKANTELDE BOEI\naan de haven, Brielle\n\nRekening 18240                        Datum 12-02-2026\nGast(en) van Verspaning Kloosterwaard B.V.\nAankomst 09-02-2026   Vertrek 12-02-2026   Kamers 2   Nachten 3\n\nOmschrijving                  Aantal   Prijs ex   Btw%      Bedrag ex\nOvernachting incl. ontbijt        6     90,00       9       540,00\nToeristenbelasting p.p.p.n.       6      2,60       0        15,60\nParkeren                          3      8,00      21        24,00\n\nSubtotaal 579,60\nBtw 9% over 540,00: 48,60\nBtw 21% over 24,00: 5,04\nTotaal rekening EUR 633,24\nWij hopen u spoedig weer te mogen begroeten.\nOp rekening, 14 dagen, NL00TEST0000000214"
+},
+{
+"id": "e-026",
+"kind": "invoice",
+"received": "2026-02-14",
+"status": "paid",
+"text": "Overall & Zolen Werkkleding\nOrder 5102  geleverd 12-02-2026  factuur OZ-26140\nVerspaning Kloosterwaard B.V.\nWerkbroek met kniezakken\n    39,95 x 16                    639,20\nVeiligheidsschoen S3 laag\n    74,50 x 8                    596,00\nexcl.       1.235,20\nbtw 21%     259,39\nincl.  EUR  1.494,59\nRuilen binnen 30 dagen met kassabon of factuur. NL00TEST0000000211"
+},
+{
+"id": "e-027",
+"kind": "invoice",
+"received": "2026-02-25",
+"status": "paid",
+"text": "BURRFIELD SOFTWARE LTD\nSoftware for CNC programming\n\nINVOICE BS-20418\nIssued: 24 February 2026\nCustomer: Verspaning Kloosterwaard B.V., The Netherlands\n\nQty  Description                                  Unit price     Amount\n  4  CamForge Mill+Turn, annual licence            1,185.00   4,740.00\n\nSubtotal          EUR 4,740.00\nVAT 0%            EUR 0.00   (reverse charge: customer to account for VAT)\nTotal due         EUR 4,740.00\n\nLicence term 1 March 2026 to 28 February 2027. The licence renews automatically for a\nfurther year unless we receive written notice at least 30 days before the end of the term.\nAccount GB00TEST0000000205"
+},
+{
+"id": "e-028",
+"kind": "invoice",
+"received": "2026-02-26",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/965                                 25-02-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 02-2026\nWk 5 t/m 8  (26-01-2026 - 22-02-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      34,50     5.520,00\n\n                                 Totaal excl. btw    5.520,00\n                                 21% btw             1.159,20\n                                 Totaal incl. btw    6.679,20\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-029",
+"kind": "invoice",
+"received": "2026-02-27",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264487\nStaal - Aluminium - RVS, op maat gezaagd               26-02-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29470\n  Rondstaal S355 60 mm            905 kg   1,51/kg   1.366,55\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.401,55\n                                       BTW 21%        294,33\n                                       Totaal EUR     1.695,88\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-030",
+"kind": "invoice",
+"received": "2026-03-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht februari 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-049, datum 01-03-2026\n\nlunchpakketten    430 stuks   4,85     2.085,50\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.155,50\n9% btw 194,00\nte betalen 2.349,50\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-031",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 176,78 (incl. € 30,68 btw)\n\nFactuurnummer  BM-781439\nFactuurdatum   03-03-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-03-2026 t/m 31-03-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel februari: buitenland en servicenummers      15,60\nSubtotaal zonder btw                              146,10\nBtw 21%                                           30,68\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-032",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260288120    Factuurdatum 2/3/2026\nTransacties van 01-02-2026 tot en met 28-02-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    139,50 L   € 1,467   €  204,65\nKaart 3302   bestelbus    diesel    101,20 L   € 1,467   €  148,46\nKaart 3303   bestelbus    diesel     98,60 L   € 1,467   €  144,65\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 503,01    Btw 21%  € 105,63    Totaal  € 608,64\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-033",
+"kind": "invoice",
+"received": "2026-03-03",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2394\nOpgemaakt op 1 maart 2026\nTijdvak: feb-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   345,00  115,00     3    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   605,00  totaal exclusief\n   127,05  btw 21%\n   732,05  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-034",
+"kind": "invoice",
+"received": "2026-03-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-754\nDatum         04-03-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         februari '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 28 dagen = 392 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 56,84\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 262,04\nBtw 21% ....................................... 55,03\nTotaal met btw ................................ 317,07\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-035",
+"kind": "invoice",
+"received": "2026-03-19",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260329                                Rechnungsdatum: 17.03.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          50 Stk    7,80     390,00\n 20  VHM-Schaftfräser 10 mm, 4 Schneiden      6 Stk   41,20     247,20\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 652,10\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             652,10\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-036",
+"kind": "invoice",
+"received": "2026-03-24",
+"status": "paid",
+"text": "Merwelease Machinefinanciering\nLeasecontract 24-7719        Lessee: Verspaning Kloosterwaard B.V.\nFactuur 240771907      Datum 23-03-2026\n\nLeasetermijn 5-assig freescentrum\ntermijn 7 van 20, vervalt 01-04-2026\n\nhoofdsom        6.840,00\nbtw 21%         1.436,40\ntotaal          8.276,40\n\nEinddatum contract 30-09-2029. Incasso van NL00TEST0000000900."
+},
+{
+"id": "e-037",
+"kind": "invoice",
+"received": "2026-03-26",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1006                                 25-03-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 03-2026\nWk 9 t/m 12  (23-02-2026 - 22-03-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    152,00      34,50     5.244,00\n\n                                 Totaal excl. btw    5.244,00\n                                 21% btw             1.101,24\n                                 Totaal incl. btw    6.345,24\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-038",
+"kind": "invoice",
+"received": "2026-03-27",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264626\nStaal - Aluminium - RVS, op maat gezaagd               26-03-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29633\n  Rondstaal S355 60 mm            540 kg   1,49/kg     804,60\n  Aluminium 6082 plaat 20 mm      330 kg   4,91/kg   1.620,30\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.459,90\n                                       BTW 21%        516,58\n                                       Totaal EUR     2.976,48\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-039",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 169,70 (incl. € 29,45 btw)\n\nFactuurnummer  BM-786557\nFactuurdatum   03-04-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-04-2026 t/m 30-04-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel maart: buitenland en servicenummers      9,75\nSubtotaal zonder btw                              140,25\nBtw 21%                                           29,45\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-040",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht maart 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-058, datum 01-04-2026\n\nlunchpakketten    476 stuks   4,85     2.308,60\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.378,60\n9% btw 214,07\nte betalen 2.592,67\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-041",
+"kind": "invoice",
+"received": "2026-04-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260388120    Factuurdatum 2/4/2026\nTransacties van 01-03-2026 tot en met 31-03-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    160,40 L   € 1,512   €  242,52\nKaart 3302   bestelbus    diesel     92,70 L   € 1,512   €  140,16\nKaart 3303   bestelbus    diesel    117,30 L   € 1,512   €  177,36\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 565,29    Btw 21%  € 118,71    Totaal  € 684,00\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-042",
+"kind": "invoice",
+"received": "2026-04-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-825\nDatum         04-04-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         maart '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 62,93\nVULLINGEN\nargon 50 l     4 x 68,40 ........................ 273,60\n\nTotaal zonder btw ............................. 336,53\nBtw 21% ....................................... 70,67\nTotaal met btw ................................ 407,20\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-043",
+"kind": "invoice",
+"received": "2026-04-06",
+"status": "paid",
+"text": "Urenuil Software\nFactuur 40928 | Datum 05-04-2026 | Klant Verspaning Kloosterwaard B.V.\n\nUrenregistratie online voor 30 medewerkers\nKwartaal Q2-2026, 3 maanden x 30 x € 2,10                 € 189,00\n\nTotaal ex. btw € 189,00\nBtw 21% € 39,69\nTotaal incl. btw € 228,69\nOverboeken naar NL00TEST0000000206"
+},
+{
+"id": "e-044",
+"kind": "invoice",
+"received": "2026-04-08",
+"status": "paid",
+"text": "Perslucht Service Lek\nfactuur PSL-3393\n7 april 2026\nvoor Verspaning Kloosterwaard B.V.\n\nOnderhoudscontract schroefcompressor, kwartaal 2 van 2026\n\n     265,00   excl. btw\n     55,65   21% btw\n     320,65   totaal\nNL00TEST0000000215"
+},
+{
+"id": "e-045",
+"kind": "invoice",
+"received": "2026-04-10",
+"status": "paid",
+"text": "MEETKAMER ALBLASSER          FACTUUR M-4417\nDatum: 09-04-2026          Opdracht: K-2291\nVerspaning Kloosterwaard B.V.\n\n24 st   Kalibratie schuifmaten en micrometers   17,25     414,00\n 1 st   Kalibratie hoogtemeter                  96,00      96,00\nTotaal netto 510,00\nBtw 21% 107,10\nTotaal 617,10\nCertificaten zijn per e-mail verzonden. Betaling 30 dagen.\nNL00TEST0000000217"
+},
+{
+"id": "e-046",
+"kind": "invoice",
+"received": "2026-04-16",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260477                                Rechnungsdatum: 14.04.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          40 Stk    7,80     312,00\n 20  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 326,90\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             326,90\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-047",
+"kind": "invoice",
+"received": "2026-04-17",
+"status": "paid",
+"text": "Koelsmeer Techniek - koelemulsies en smeermiddelen\nFactuur: KT-9166\nDatum: 16-04-2026\nKlant: Verspaning Kloosterwaard B.V.\n\nProduct                           | Aant |   Prijs |    Bedrag\nKoelemulsie halfsynthetisch, liter|  240 |    5,05 |  1.212,00\nSubtotaal: 1.212,00\nBTW 21%: 254,52\nTotaal: € 1.466,52\nVerrekend creditnota KT-9021C: -94,99\nNog te betalen: € 1.371,53\nBetaling binnen 30 dagen.\nIBAN NL00TEST0000000218"
+},
+{
+"id": "e-048",
+"kind": "invoice",
+"received": "2026-04-23",
+"status": "rejected",
+"text": "MEETKAMER ALBLASSER          FACTUUR M-4432\nDatum: 22-04-2026          Opdracht: K-2291\nVerspaning Kloosterwaard B.V.\n\n24 st   Kalibratie schuifmaten en micrometers   17,25     414,00\n 1 st   Kalibratie hoogtemeter                  96,00      96,00\nTotaal netto 510,00\nBtw 21% 107,10\nTotaal 617,10\nCertificaten zijn per e-mail verzonden. Betaling 30 dagen.\nNL00TEST0000000217"
+},
+{
+"id": "e-049",
+"kind": "invoice",
+"received": "2026-04-23",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1047                                 22-04-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 04-2026\nWk 13 t/m 16  (23-03-2026 - 19-04-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      34,50     5.520,00\n\n                                 Totaal excl. btw    5.520,00\n                                 21% btw             1.159,20\n                                 Totaal incl. btw    6.679,20\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-050",
+"kind": "invoice",
+"received": "2026-04-24",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264765\nStaal - Aluminium - RVS, op maat gezaagd               23-04-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29788\n  RVS 304 rond 40 mm              210 kg   4,22/kg     886,20\n  Zaagkosten                        1 x   35,00         35,00\nPakbon 29801\n  Rondstaal S355 60 mm            415 kg   1,47/kg     610,05\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.566,25\n                                       BTW 21%        328,91\n                                       Totaal EUR     1.895,16\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-051",
+"kind": "credit_note",
+"received": "2026-04-30",
+"status": "ready",
+"text": "MEETKAMER ALBLASSER          CREDITNOTA M-4440\nDatum: 29-04-2026          Opdracht: K-2291\nVerspaning Kloosterwaard B.V.\n\n24 st   Kalibratie schuifmaten en micrometers   17,25     -414,00\n 1 st   Kalibratie hoogtemeter                  96,00      -96,00\nTotaal netto -510,00\nBtw 21% -107,10\nTotaal -617,10\nCreditering van factuur M-4432, die per abuis dubbel is verzonden.\nNL00TEST0000000217"
+},
+{
+"id": "e-052",
+"kind": "invoice",
+"received": "2026-05-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 312, 30-04-2026\nVerspaning Kloosterwaard B.V.\nApril: 2 x maaibeurt en onkruid bedrijfsterrein à 88,00\n176,00\n21% btw 36,96\nSamen € 212,96\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-053",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht april 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-067, datum 01-05-2026\n\nlunchpakketten    448 stuks   4,85     2.172,80\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.242,80\n9% btw 201,85\nte betalen 2.444,65\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-054",
+"kind": "invoice",
+"received": "2026-05-02",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2580\nOpgemaakt op 1 mei 2026\nTijdvak: apr-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-055",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 171,46 (incl. € 29,76 btw)\n\nFactuurnummer  BM-791675\nFactuurdatum   03-05-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-05-2026 t/m 31-05-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel april: buitenland en servicenummers      11,20\nSubtotaal zonder btw                              141,70\nBtw 21%                                           29,76\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-056",
+"kind": "invoice",
+"received": "2026-05-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260488120    Factuurdatum 2/5/2026\nTransacties van 01-04-2026 tot en met 30-04-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    144,90 L   € 1,488   €  215,61\nKaart 3302   bestelbus    diesel     85,60 L   € 1,488   €  127,37\nKaart 3303   bestelbus    diesel    109,40 L   € 1,488   €  162,79\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 511,02    Btw 21%  € 107,31    Totaal  € 618,33\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-057",
+"kind": "invoice",
+"received": "2026-05-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-896\nDatum         04-05-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         april '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 30 dagen = 420 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 60,90\nVULLINGEN\nargon 50 l     2 x 68,40 ........................ 136,80\n\nTotaal zonder btw ............................. 197,70\nBtw 21% ....................................... 41,52\nTotaal met btw ................................ 239,22\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-058",
+"kind": "invoice",
+"received": "2026-05-09",
+"status": "paid",
+"text": "Overall & Zolen Werkkleding\nOrder 5320  geleverd 07-05-2026  factuur OZ-26217\nVerspaning Kloosterwaard B.V.\nSnijvaste handschoen, per 12 paar\n    46,20 x 10                    462,00\nexcl.       462,00\nbtw 21%     97,02\nincl.  EUR  559,02\nRuilen binnen 30 dagen met kassabon of factuur. NL00TEST0000000211"
+},
+{
+"id": "e-059",
+"kind": "invoice",
+"received": "2026-05-19",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK25056, 18 mei 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand (naar rato 14/31 dagen)\nvan 18-05-2026 tot 01-06-2026\n\nnetto        33,87\nbtw 21%      7,11\nte betalen   40,98  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-060",
+"kind": "invoice",
+"received": "2026-05-21",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260625                                Rechnungsdatum: 19.05.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          60 Stk    7,80     468,00\n 20  VHM-Schaftfräser 10 mm, 4 Schneiden      6 Stk   41,20     247,20\n 30  Spiralbohrer HSS-Co 8,5 mm              20 Stk    5,65     113,00\n 40  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 843,10\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             843,10\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-061",
+"kind": "invoice",
+"received": "2026-05-21",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1088                                 20-05-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 05-2026\nWk 17 t/m 20  (20-04-2026 - 17-05-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      34,50     5.520,00\nEenmalige toeslag zaterdagwerk 16 mei                       110,00\n\n                                 Totaal excl. btw    5.630,00\n                                 21% btw             1.182,30\n                                 Totaal incl. btw    6.812,30\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-062",
+"kind": "invoice",
+"received": "2026-05-22",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 264904\nStaal - Aluminium - RVS, op maat gezaagd               21-05-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 29925\n  Aluminium 6082 plaat 20 mm      260 kg   4,78/kg   1.242,80\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.277,80\n                                       BTW 21%        268,34\n                                       Totaal EUR     1.546,14\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-063",
+"kind": "invoice",
+"received": "2026-05-23",
+"status": "paid",
+"text": "HOTEL DE GEKANTELDE BOEI\naan de haven, Brielle\n\nRekening 18851                        Datum 22-05-2026\nGast(en) van Verspaning Kloosterwaard B.V.\nAankomst 18-05-2026   Vertrek 22-05-2026   Kamers 1   Nachten 4\n\nOmschrijving                  Aantal   Prijs ex   Btw%      Bedrag ex\nOvernachting incl. ontbijt        4     90,00       9       360,00\nToeristenbelasting p.p.p.n.       4      2,60       0        10,40\nParkeren                          4      8,00      21        32,00\n\nSubtotaal 402,40\nBtw 9% over 360,00: 32,40\nBtw 21% over 32,00: 6,72\nTotaal rekening EUR 441,52\nBij het uitchecken is gebleken dat 1 nacht te veel is berekend (vertrek op 21 mei).\nU ontvangt hiervoor een creditfactuur van € 98,10 incl. 9% btw.\nOp rekening, 14 dagen, NL00TEST0000000214"
+},
+{
+"id": "e-064",
+"kind": "invoice",
+"received": "2026-06-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 325, 31-05-2026\nVerspaning Kloosterwaard B.V.\nMei: 3 x maaibeurt en onkruid bedrijfsterrein à 88,00\n264,00\n21% btw 55,44\nSamen € 319,44\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-065",
+"kind": "invoice",
+"received": "2026-06-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK26065, 1 jun. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-06-2026 tot 01-07-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-066",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 167,46 (incl. € 29,06 btw)\n\nFactuurnummer  BM-796793\nFactuurdatum   03-06-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-06-2026 t/m 30-06-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel mei: buitenland en servicenummers      7,90\nSubtotaal zonder btw                              138,40\nBtw 21%                                           29,06\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-067",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht mei 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-076, datum 01-06-2026\n\nlunchpakketten    402 stuks   4,85     1.949,70\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.019,70\n9% btw 181,77\nte betalen 2.201,47\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-068",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260588120    Factuurdatum 2/6/2026\nTransacties van 01-05-2026 tot en met 31-05-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    152,30 L   € 1,436   €  218,70\nKaart 3302   bestelbus    diesel     97,10 L   € 1,436   €  139,44\nKaart 3303   bestelbus    diesel    121,50 L   € 1,436   €  174,47\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 537,86    Btw 21%  € 112,95    Totaal  € 650,81\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-069",
+"kind": "invoice",
+"received": "2026-06-03",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2673\nOpgemaakt op 1 juni 2026\nTijdvak: mei-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-070",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-967\nDatum         04-06-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         mei '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 62,93\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 268,13\nBtw 21% ....................................... 56,31\nTotaal met btw ................................ 324,44\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-071",
+"kind": "invoice",
+"received": "2026-06-05",
+"status": "paid",
+"text": "Spindeltechniek Van de Machinehal\nRevisie en onderhoud van CNC-machines\nVerspaning Kloosterwaard B.V.\nFactuur S1233 - 4 juni 2026\nMachine: draaibank 2, spindel vervangen\n\n- Arbeid monteur: 12,5 x € 98,50 = € 1.231,25\n- Hoofdlagerset spindel: 1 x € 1.385,00 = € 1.385,00\n- Voorrijden: 2 x € 72,00 = € 144,00\n\nExcl. btw      € 2.760,25\nBtw (21%)      € 579,65\nIncl. btw      € 3.339,90\nBetaling binnen 21 dagen\nNL00TEST0000000208"
+},
+{
+"id": "e-072",
+"kind": "invoice",
+"received": "2026-06-10",
+"status": "paid",
+"text": "BURRFIELD SOFTWARE LTD\nSoftware for CNC programming\n\nINVOICE BS-21177\nIssued: 9 June 2026\nCustomer: Verspaning Kloosterwaard B.V., The Netherlands\n\nQty  Description                                  Unit price     Amount\n  2  Online training, half day                       320.00     640.00\n\nSubtotal          EUR 640.00\nVAT 0%            EUR 0.00   (reverse charge: customer to account for VAT)\nTotal due         EUR 640.00\n\nPayment within 30 days.\nAccount GB00TEST0000000205"
+},
+{
+"id": "e-073",
+"kind": "invoice",
+"received": "2026-06-18",
+"status": "paid",
+"text": "Keurpunt Arbeidsmiddelen\nVerspaning Kloosterwaard B.V.\nFactuur KA-5702\nDatum 17 jun. 2026\n\nKeuring elektrisch handgereedschap\naantal 46, prijs 6,50, bedrag 299,00\n\nBedrag exclusief btw 299,00, btw 21% 62,79, totaal 361,79 euro\n\nAlle gekeurde stukken zijn voorzien van een sticker.\nBetaling binnen 30 dagen: NL00TEST0000000212"
+},
+{
+"id": "e-074",
+"kind": "invoice",
+"received": "2026-06-18",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1129                                 17-06-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 06-2026\nWk 21 t/m 24  (18-05-2026 - 14-06-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    144,00      34,50     4.968,00\n\n                                 Totaal excl. btw    4.968,00\n                                 21% btw             1.043,28\n                                 Totaal incl. btw    6.011,28\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-075",
+"kind": "invoice",
+"received": "2026-06-19",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265043\nStaal - Aluminium - RVS, op maat gezaagd               18-06-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30077\n  Rondstaal S355 60 mm            730 kg   1,40/kg   1.022,00\n  RVS 304 rond 40 mm              165 kg   4,05/kg     668,25\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.725,25\n                                       BTW 21%        362,30\n                                       Totaal EUR     2.087,55\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-076",
+"kind": "invoice",
+"received": "2026-06-23",
+"status": "paid",
+"text": "Merwelease Machinefinanciering\nLeasecontract 24-7719        Lessee: Verspaning Kloosterwaard B.V.\nFactuur 240771908      Datum 22-06-2026\n\nLeasetermijn 5-assig freescentrum\ntermijn 8 van 20, vervalt 01-07-2026\n\nhoofdsom        6.840,00\nbtw 21%         1.436,40\ntotaal          8.276,40\n\nEinddatum contract 30-09-2029. Incasso van NL00TEST0000000900."
+},
+{
+"id": "e-077",
+"kind": "invoice",
+"received": "2026-06-25",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260773                                Rechnungsdatum: 23.06.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          50 Stk    8,45     422,50\n 20  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 437,40\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             437,40\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-078",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 338, 30-06-2026\nVerspaning Kloosterwaard B.V.\nJuni: 4 x maaibeurt en onkruid bedrijfsterrein à 88,00\n352,00\n21% btw 73,92\nSamen € 425,92\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-079",
+"kind": "invoice",
+"received": "2026-07-01",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2766\nOpgemaakt op 1 juli 2026\nTijdvak: jun-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   345,00  115,00     3    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   605,00  totaal exclusief\n   127,05  btw 21%\n   732,05  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-080",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK27074, 1 jul. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-07-2026 tot 01-08-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-081",
+"kind": "invoice",
+"received": "2026-07-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht juni 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-085, datum 01-07-2026\n\nlunchpakketten    468 stuks   4,85     2.269,80\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.339,80\n9% btw 210,58\nte betalen 2.550,38\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-082",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 180,11 (incl. € 31,26 btw)\n\nFactuurnummer  BM-801911\nFactuurdatum   03-07-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-07-2026 t/m 31-07-2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel juni: buitenland en servicenummers      18,35\nSubtotaal zonder btw                              148,85\nBtw 21%                                           31,26\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-083",
+"kind": "invoice",
+"received": "2026-07-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260688120    Factuurdatum 2/7/2026\nTransacties van 01-06-2026 tot en met 30-06-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    131,80 L   € 1,402   €  184,78\nKaart 3302   bestelbus    diesel     60,20 L   € 1,402   €   84,40\nKaart 3303   bestelbus    diesel     88,70 L   € 1,402   €  124,36\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 398,79    Btw 21%  € 83,75    Totaal  € 482,54\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-084",
+"kind": "invoice",
+"received": "2026-07-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1038\nDatum         04-07-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         juni '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 30 dagen = 420 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 60,90\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 266,10\nBtw 21% ....................................... 55,88\nTotaal met btw ................................ 321,98\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-085",
+"kind": "invoice",
+"received": "2026-07-06",
+"status": "paid",
+"text": "Urenuil Software\nFactuur 41305 | Datum 05-07-2026 | Klant Verspaning Kloosterwaard B.V.\n\nUrenregistratie online voor 30 medewerkers\nKwartaal Q3-2026, 3 maanden x 30 x € 2,10                 € 189,00\n\nTotaal ex. btw € 189,00\nBtw 21% € 39,69\nTotaal incl. btw € 228,69\nOverboeken naar NL00TEST0000000206"
+},
+{
+"id": "e-086",
+"kind": "invoice",
+"received": "2026-07-08",
+"status": "paid",
+"text": "Perslucht Service Lek\nfactuur PSL-3481\n7 juli 2026\nvoor Verspaning Kloosterwaard B.V.\n\nEindinspectie compressor. Laatste factuur: het onderhoudscontract\nis op uw verzoek per 1 juli 2026 gestopt.\n\n     148,00   excl. btw\n     31,08   21% btw\n     179,08   totaal\nNL00TEST0000000215"
+},
+{
+"id": "e-087",
+"kind": "credit_note",
+"received": "2026-07-10",
+"status": "ready",
+"text": "Spindeltechniek Van de Machinehal\nRevisie en onderhoud van CNC-machines\nVerspaning Kloosterwaard B.V.\nCREDITFACTUUR S1233-C - 9 juli 2026\nBetreft: factuur S1233, draaibank 2\n\n- Hoofdlagerset spindel, retour statiegeld ruildeel: -1 x € 240,00 = € -240,00\n\nExcl. btw      € -240,00\nBtw (21%)      € -50,40\nIncl. btw      € -290,40\nDit bedrag kunt u verrekenen bij een volgende betaling.\nNL00TEST0000000208"
+},
+{
+"id": "e-088",
+"kind": "invoice",
+"received": "2026-07-16",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 167,46 (incl. € 29,06 btw)\n\nFactuurnummer  BM-803982\nFactuurdatum   16-07-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen maand juni 2026\n9 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     130,50\nBuiten bundel mei: buitenland en servicenummers      7,90\nSubtotaal zonder btw                              138,40\nBtw 21%                                           29,06\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-089",
+"kind": "invoice",
+"received": "2026-07-16",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1170                                 15-07-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 07-2026\nWk 25 t/m 28  (15-06-2026 - 12-07-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      34,50     5.520,00\n\n                                 Totaal excl. btw    5.520,00\n                                 21% btw             1.159,20\n                                 Totaal incl. btw    6.679,20\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-090",
+"kind": "invoice",
+"received": "2026-07-31",
+"status": "paid",
+"text": "Koelsmeer Techniek - koelemulsies en smeermiddelen\nFactuur: KT-9340\nDatum: 30-07-2026\nKlant: Verspaning Kloosterwaard B.V.\n\nProduct                           | Aant |   Prijs |    Bedrag\nKoelemulsie halfsynthetisch, liter|  200 |    4,60 |    920,00\nLeibaanolie 68, can 20 liter      |    3 |   78,50 |    235,50\nSubtotaal: 1.155,50\nBTW 21%: 242,66\nTotaal: € 1.398,16\nBetaling binnen 30 dagen.\nIBAN NL00TEST0000000218"
+},
+{
+"id": "e-091",
+"kind": "invoice",
+"received": "2026-08-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 351, 31-07-2026\nVerspaning Kloosterwaard B.V.\nJuli: 3 x maaibeurt en onkruid bedrijfsterrein à 88,00\n264,00\n21% btw 55,44\nSamen € 319,44\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-092",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK28083, 1 aug. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-08-2026 tot 01-09-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-093",
+"kind": "invoice",
+"received": "2026-08-02",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2859\nOpgemaakt op 1 augustus 2026\nTijdvak: jul-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-094",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 237,28 (incl. € 41,18 btw)\n\nFactuurnummer  BM-807029\nFactuurdatum   03-08-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-08-2026 t/m 31-08-2026\n12 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     174,00\nBuiten bundel juli: buitenland en servicenummers      22,10\nSubtotaal zonder btw                              196,10\nBtw 21%                                           41,18\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-095",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht juli 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-094, datum 01-08-2026\n\nlunchpakketten    391 stuks   4,85     1.896,35\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 1.966,35\n9% btw 176,97\nte betalen 2.143,32\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-096",
+"kind": "invoice",
+"received": "2026-08-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260788120    Factuurdatum 2/8/2026\nTransacties van 01-07-2026 tot en met 31-07-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel     98,40 L   € 1,379   €  135,69\nKaart 3302   bestelbus    diesel     55,90 L   € 1,379   €   77,09\nKaart 3303   bestelbus    diesel     71,30 L   € 1,379   €   98,32\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 316,35    Btw 21%  € 66,43    Totaal  € 382,78\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-097",
+"kind": "invoice",
+"received": "2026-08-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1109\nDatum         04-08-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         juli '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,145 per cilinder per dag ................ 62,93\nVULLINGEN\nargon 50 l     1 x 68,40 ........................ 68,40\n\nTotaal zonder btw ............................. 131,33\nBtw 21% ....................................... 27,58\nTotaal met btw ................................ 158,91\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-098",
+"kind": "invoice",
+"received": "2026-08-06",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 260921                                Rechnungsdatum: 04.08.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          60 Stk    8,45     507,00\n 20  VHM-Schaftfräser 10 mm, 4 Schneiden      6 Stk   41,20     247,20\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 769,10\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             769,10\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-099",
+"kind": "invoice",
+"received": "2026-08-13",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1211                                 12-08-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 08-2026\nWk 29 t/m 32  (13-07-2026 - 09-08-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      36,20     5.792,00\n\n                                 Totaal excl. btw    5.792,00\n                                 21% btw             1.216,32\n                                 Totaal incl. btw    7.008,32\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-100",
+"kind": "invoice",
+"received": "2026-08-14",
+"status": "paid",
+"text": "Spindeltechniek Van de Machinehal\nRevisie en onderhoud van CNC-machines\nVerspaning Kloosterwaard B.V.\nFactuur S1251 - 13 augustus 2026\nMachine: freesbank 1, storing gereedschapswisselaar\n\n- Arbeid monteur: 4 x € 98,50 = € 394,00\n- Voorrijden: 1 x € 72,00 = € 72,00\n\nExcl. btw      € 466,00\nBtw (21%)      € 97,86\nIncl. btw      € 563,86\nBetaling binnen 21 dagen\nNL00TEST0000000208"
+},
+{
+"id": "e-101",
+"kind": "invoice",
+"received": "2026-08-21",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265182\nStaal - Aluminium - RVS, op maat gezaagd               20-08-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30382\n  Rondstaal S355 60 mm            610 kg   1,37/kg     835,70\n  Zaagkosten                        1 x   35,00         35,00\nPakbon 30417\n  Aluminium 6082 plaat 20 mm      345 kg   4,58/kg   1.580,10\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.485,80\n                                       BTW 21%        522,02\n                                       Totaal EUR     3.007,82\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-102",
+"kind": "invoice",
+"received": "2026-08-29",
+"status": "paid",
+"text": "Overall & Zolen Werkkleding\nOrder 5538  geleverd 27-08-2026  factuur OZ-26294\nVerspaning Kloosterwaard B.V.\nWerkbroek met kniezakken\n    39,95 x 16                    639,20\nVeiligheidsschoen S3 laag\n    74,50 x 8                    596,00\nexcl.       1.235,20\nbtw 21%     259,39\nincl.  EUR  1.494,59\nRuilen binnen 30 dagen met kassabon of factuur. NL00TEST0000000211"
+},
+{
+"id": "e-103",
+"kind": "invoice",
+"received": "2026-09-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 364, 31-08-2026\nVerspaning Kloosterwaard B.V.\nAugustus: 3 x maaibeurt en onkruid bedrijfsterrein à 88,00\n264,00\n21% btw 55,44\nSamen € 319,44\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-104",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK29092, 1 sept. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-09-2026 tot 01-10-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-105",
+"kind": "invoice",
+"received": "2026-09-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht augustus 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-103, datum 01-09-2026\n\nlunchpakketten    280 stuks   4,85     1.358,00\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 1.428,00\n9% btw 128,52\nte betalen 1.556,52\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-106",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 222,70 (incl. € 38,65 btw)\n\nFactuurnummer  BM-812147\nFactuurdatum   03-09-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-09-2026 t/m 30-09-2026\n12 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     174,00\nBuiten bundel augustus: buitenland en servicenummers      10,05\nSubtotaal zonder btw                              184,05\nBtw 21%                                           38,65\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-107",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260888120    Factuurdatum 2/9/2026\nTransacties van 01-08-2026 tot en met 31-08-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    149,60 L   € 1,415   €  211,68\nKaart 3302   bestelbus    diesel     94,80 L   € 1,415   €  134,14\nKaart 3303   bestelbus    diesel    113,90 L   € 1,415   €  161,17\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 512,24    Btw 21%  € 107,57    Totaal  € 619,81\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-108",
+"kind": "invoice",
+"received": "2026-09-03",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.2952\nOpgemaakt op 1 september 2026\nTijdvak: aug-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   115,00  115,00     1    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   375,00  totaal exclusief\n    78,75  btw 21%\n   453,75  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-109",
+"kind": "invoice",
+"received": "2026-09-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1180\nDatum         04-09-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         augustus '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,165 per cilinder per dag ................ 71,61\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 276,81\nBtw 21% ....................................... 58,13\nTotaal met btw ................................ 334,94\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-110",
+"kind": "invoice",
+"received": "2026-09-10",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1252                                 09-09-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 09-2026\nWk 33 t/m 36  (10-08-2026 - 06-09-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    128,00      36,20     4.633,60\n\n                                 Totaal excl. btw    4.633,60\n                                 21% btw             973,06\n                                 Totaal incl. btw    5.606,66\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-111",
+"kind": "invoice",
+"received": "2026-09-11",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265321\nStaal - Aluminium - RVS, op maat gezaagd               10-09-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30417\n  Aluminium 6082 plaat 20 mm      345 kg   4,58/kg   1.580,10\n  Zaagkosten                        1 x   35,00         35,00\nPakbon 30496\n  RVS 304 rond 40 mm              180 kg   3,98/kg     716,40\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.366,50\n                                       BTW 21%        496,97\n                                       Totaal EUR     2.863,47\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-112",
+"kind": "invoice",
+"received": "2026-09-17",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 261069                                Rechnungsdatum: 15.09.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          40 Stk    8,45     338,00\n 20  Spiralbohrer HSS-Co 8,5 mm              20 Stk    5,65     113,00\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 465,90\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             465,90\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-113",
+"kind": "invoice",
+"received": "2026-09-18",
+"status": "paid",
+"text": "HOTEL DE GEKANTELDE BOEI\naan de haven, Brielle\n\nRekening 19462                        Datum 17-09-2026\nGast(en) van Verspaning Kloosterwaard B.V.\nAankomst 14-09-2026   Vertrek 17-09-2026   Kamers 2   Nachten 3\n\nOmschrijving                  Aantal   Prijs ex   Btw%      Bedrag ex\nOvernachting incl. ontbijt        6     90,00       9       540,00\nToeristenbelasting p.p.p.n.       6      2,60       0        15,60\nParkeren                          3      8,00      21        24,00\n\nSubtotaal 579,60\nBtw 9% over 540,00: 48,60\nBtw 21% over 24,00: 5,04\nTotaal rekening EUR 633,24\nWij hopen u spoedig weer te mogen begroeten.\nOp rekening, 14 dagen, NL00TEST0000000214"
+},
+{
+"id": "e-114",
+"kind": "invoice",
+"received": "2026-09-23",
+"status": "paid",
+"text": "Merwelease Machinefinanciering\nLeasecontract 24-7719        Lessee: Verspaning Kloosterwaard B.V.\nFactuur 240771909      Datum 22-09-2026\n\nLeasetermijn 5-assig freescentrum\ntermijn 9 van 20, vervalt 01-10-2026\n\nhoofdsom        6.840,00\nbtw 21%         1.436,40\ntotaal          8.276,40\n\nEinddatum contract 30-09-2029. Incasso van NL00TEST0000000900."
+},
+{
+"id": "e-115",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 377, 30-09-2026\nVerspaning Kloosterwaard B.V.\nSeptember: 2 x maaibeurt en onkruid bedrijfsterrein à 88,00\n176,00\n21% btw 36,96\nSamen € 212,96\nNL00TEST0000000213 binnen 14 dagen"
+},
+{
+"id": "e-116",
+"kind": "invoice",
+"received": "2026-10-01",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.3045\nOpgemaakt op 1 oktober 2026\nTijdvak: sep-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-117",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK30101, 1 okt. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-10-2026 tot 01-11-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-118",
+"kind": "invoice",
+"received": "2026-10-02",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265460\nStaal - Aluminium - RVS, op maat gezaagd               01-10-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30588\n  Rondstaal S355 60 mm            860 kg   1,39/kg   1.195,40\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.230,40\n                                       BTW 21%        258,38\n                                       Totaal EUR     1.488,78\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-119",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 227,24 (incl. € 39,44 btw)\n\nFactuurnummer  BM-817265\nFactuurdatum   03-10-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-10-2026 t/m 31-10-2026\n12 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     174,00\nBuiten bundel september: buitenland en servicenummers      13,80\nSubtotaal zonder btw                              187,80\nBtw 21%                                           39,44\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-120",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht september 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-112, datum 01-10-2026\n\nlunchpakketten    461 stuks   4,85     2.235,85\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.305,85\n9% btw 207,53\nte betalen 2.513,38\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-121",
+"kind": "invoice",
+"received": "2026-10-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH260988120    Factuurdatum 2/10/2026\nTransacties van 01-09-2026 tot en met 30-09-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    155,20 L   € 1,443   €  223,95\nKaart 3302   bestelbus    diesel     99,50 L   € 1,443   €  143,58\nKaart 3303   bestelbus    diesel    118,20 L   € 1,443   €  170,56\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 543,34    Btw 21%  € 114,10    Totaal  € 657,44\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-122",
+"kind": "invoice",
+"received": "2026-10-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1251\nDatum         04-10-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         september '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 30 dagen = 420 cilinderdagen\ntarief 0,165 per cilinder per dag ................ 69,30\nVULLINGEN\nargon 50 l     4 x 68,40 ........................ 273,60\n\nTotaal zonder btw ............................. 342,90\nBtw 21% ....................................... 72,01\nTotaal met btw ................................ 414,91\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-123",
+"kind": "invoice",
+"received": "2026-10-06",
+"status": "paid",
+"text": "Urenuil Software\nFactuur 41682 | Datum 05-10-2026 | Klant Verspaning Kloosterwaard B.V.\n\nUrenregistratie online voor 30 medewerkers\nKwartaal Q4-2026, 3 maanden x 30 x € 2,10                 € 189,00\n\nTotaal ex. btw € 189,00\nBtw 21% € 39,69\nTotaal incl. btw € 228,69\nOverboeken naar NL00TEST0000000206"
+},
+{
+"id": "e-124",
+"kind": "invoice",
+"received": "2026-10-08",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1293                                 07-10-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 10-2026\nWk 37 t/m 40  (07-09-2026 - 04-10-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      36,20     5.792,00\n\n                                 Totaal excl. btw    5.792,00\n                                 21% btw             1.216,32\n                                 Totaal incl. btw    7.008,32\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-125",
+"kind": "invoice",
+"received": "2026-10-23",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265599\nStaal - Aluminium - RVS, op maat gezaagd               22-10-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30702\n  Aluminium 6082 plaat 20 mm      290 kg   4,63/kg   1.342,70\n  Rondstaal S355 60 mm            380 kg   1,41/kg     535,80\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          1.913,50\n                                       BTW 21%        401,84\n                                       Totaal EUR     2.315,34\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-126",
+"kind": "invoice",
+"received": "2026-10-29",
+"status": "paid",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 261217                                Rechnungsdatum: 27.10.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          50 Stk    8,45     422,50\n 20  VHM-Schaftfräser 10 mm, 4 Schneiden      6 Stk   41,20     247,20\n 30  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 684,60\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             684,60\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+},
+{
+"id": "e-127",
+"kind": "invoice",
+"received": "2026-11-01",
+"status": "paid",
+"text": "GROENPLOEG TERREINONDERHOUD\nNota 390, 31-10-2026\nVerspaning Kloosterwaard B.V.\nOktober: 2 x maaibeurt en onkruid bedrijfsterrein à 88,00\n176,00\n21% btw 36,96\nSamen € 212,96\nTot volgend voorjaar!"
+},
+{
+"id": "e-128",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK31110, 1 nov. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-11-2026 tot 01-12-2026\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-129",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Lunchkar Het Kaasplankje\nBon-overzicht oktober 2026 voor Verspaning Kloosterwaard B.V.\nFactuur 2026-121, datum 01-11-2026\n\nlunchpakketten    449 stuks   4,85     2.177,65\nschalen fruit       4 stuks  17,50        70,00\n\nzonder btw 2.247,65\n9% btw 202,29\nte betalen 2.449,94\n\nGraag binnen twee weken op NL00TEST0000000216. Eet smakelijk!"
+},
+{
+"id": "e-130",
+"kind": "invoice",
+"received": "2026-11-02",
+"status": "paid",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.3138\nOpgemaakt op 1 november 2026\nTijdvak: okt-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   345,00  115,00     3    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   605,00  totaal exclusief\n   127,05  btw 21%\n   732,05  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-131",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 221,79 (incl. € 38,49 btw)\n\nFactuurnummer  BM-822383\nFactuurdatum   03-11-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-11-2026 t/m 30-11-2026\n12 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     174,00\nBuiten bundel oktober: buitenland en servicenummers      9,30\nSubtotaal zonder btw                              183,30\nBtw 21%                                           38,49\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-132",
+"kind": "invoice",
+"received": "2026-11-03",
+"status": "paid",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH261088120    Factuurdatum 2/11/2026\nTransacties van 01-10-2026 tot en met 31-10-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    146,10 L   € 1,409   €  205,85\nKaart 3302   bestelbus    diesel     90,30 L   € 1,409   €  127,23\nKaart 3303   bestelbus    diesel    107,70 L   € 1,409   €  151,75\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 490,08    Btw 21%  € 102,92    Totaal  € 593,00\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-133",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1322\nDatum         04-11-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         oktober '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 31 dagen = 434 cilinderdagen\ntarief 0,165 per cilinder per dag ................ 71,61\nVULLINGEN\nargon 50 l     2 x 68,40 ........................ 136,80\n\nTotaal zonder btw ............................. 208,41\nBtw 21% ....................................... 43,77\nTotaal met btw ................................ 252,18\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-134",
+"kind": "invoice",
+"received": "2026-11-05",
+"status": "paid",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1334                                 04-11-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 11-2026\nWk 41 t/m 44  (05-10-2026 - 01-11-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    160,00      36,20     5.792,00\n\n                                 Totaal excl. btw    5.792,00\n                                 21% btw             1.216,32\n                                 Totaal incl. btw    7.008,32\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-135",
+"kind": "invoice",
+"received": "2026-11-07",
+"status": "paid",
+"text": "Overall & Zolen Werkkleding\nOrder 5756  geleverd 05-11-2026  factuur OZ-26371\nVerspaning Kloosterwaard B.V.\nSnijvaste handschoen, per 12 paar\n    46,20 x 10                    462,00\nSoftshell jas met logo\n    58,00 x 6                    348,00\nexcl.       810,00\nbtw 21%     170,10\nincl.  EUR  980,10\nRuilen binnen 30 dagen met kassabon of factuur. NL00TEST0000000211"
+},
+{
+"id": "e-136",
+"kind": "invoice",
+"received": "2026-11-20",
+"status": "paid",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265738\nStaal - Aluminium - RVS, op maat gezaagd               19-11-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30851\n  RVS 304 rond 40 mm              220 kg   4,07/kg     895,40\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          930,40\n                                       BTW 21%        195,38\n                                       Totaal EUR     1.125,78\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-137",
+"kind": "invoice",
+"received": "2026-11-25",
+"status": "paid",
+"text": "Spindeltechniek Van de Machinehal\nRevisie en onderhoud van CNC-machines\nVerspaning Kloosterwaard B.V.\nFactuur S1302 - 24 november 2026\nMachine: freesbank 4, geleidingen\n\n- Arbeid monteur: 9 x € 98,50 = € 886,50\n- Geleidingsafstrijker: 4 x € 38,75 = € 155,00\n- Voorrijden: 1 x € 72,00 = € 72,00\n\nExcl. btw      € 1.113,50\nBtw (21%)      € 233,84\nIncl. btw      € 1.347,34\nBetaling binnen 21 dagen\nNL00TEST0000000208"
+},
+{
+"id": "e-138",
+"kind": "invoice",
+"received": "2026-11-27",
+"status": "ready",
+"text": "Koelsmeer Techniek - koelemulsies en smeermiddelen\nFactuur: KT-9518\nDatum: 26-11-2026\nKlant: Verspaning Kloosterwaard B.V.\n\nProduct                           | Aant |   Prijs |    Bedrag\nKoelemulsie halfsynthetisch, liter|  220 |    4,60 |  1.012,00\nSubtotaal: 1.012,00\nBTW 21%: 212,52\nTotaal: € 1.224,52\nBetaling binnen 30 dagen. Bij betaling vóór 8 december 2026 geldt 1,5% korting.\nIBAN NL00TEST0000000218"
+},
+{
+"id": "e-139",
+"kind": "invoice",
+"received": "2026-12-02",
+"status": "ready",
+"text": "KlokKlaar B.V.\nrekening Verspaning Kloosterwaard B.V.\nnummer KK32119, 1 dec. 2026\n\ntijdregistratie en verlofuren, 30 medewerkers\n30 x 2,50 per maand\nvan 01-12-2026 tot 01-01-2027\n\nnetto        75,00\nbtw 21%      15,75\nte betalen   90,75  euro\n\nvia NL00TEST0000000207, binnen 14 dagen"
+},
+{
+"id": "e-140",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "belbaar mobiel zakelijk\nTotaal te betalen: € 226,21 (incl. € 39,26 btw)\n\nFactuurnummer  BM-827501\nFactuurdatum   03-12-2026\nKlant          Verspaning Kloosterwaard B.V.\n\nAbonnementen 01-12-2026 t/m 31-12-2026\n12 simkaarten  Bundel Onbeperkt 10 GB  à 14,50     174,00\nBuiten bundel november: buitenland en servicenummers      12,95\nSubtotaal zonder btw                              186,95\nBtw 21%                                           39,26\n\nWij schrijven dit bedrag af van NL00TEST0000000900."
+},
+{
+"id": "e-141",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "Pomphoek Brandstofkaarten            VERZAMELFACTUUR\nKlantnr 88120 Verspaning Kloosterwaard B.V.\nFactuurnr PH261188120    Factuurdatum 2/12/2026\nTransacties van 01-11-2026 tot en met 30-11-2026\n\n                                    liters   gem. prijs ex btw   bedrag\nKaart 3301   bestelbus    diesel    150,80 L   € 1,391   €  209,76\nKaart 3302   bestelbus    diesel     93,40 L   € 1,391   €  129,92\nKaart 3303   bestelbus    diesel    114,60 L   € 1,391   €  159,41\nKaartkosten 3 passen x € 1,75                                  € 5,25\n\nTotaal ex btw  € 504,34    Btw 21%  € 105,91    Totaal  € 610,25\nIncasso 10 dagen na factuurdatum van NL00TEST0000000900"
+},
+{
+"id": "e-142",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "ready",
+"text": "Spaan & Schroot Logistiek\nAan de crediteurenadministratie van Verspaning Kloosterwaard B.V.\n\nNota SSL.26.3231\nOpgemaakt op 1 december 2026\nTijdvak: nov-26\n\n   Bedrag   Prijs  Aantal  Dienst\n   230,00  115,00     2    Wisselen spanencontainer 10 m3\n    96,00   48,00     2    Containerhuur per maand\n   164,00  164,00     1    Afvoer emulsieresten per IBC\n\n   490,00  totaal exclusief\n   102,90  btw 21%\n   592,90  totaal inclusief\n\nRek. NL00TEST0000000209 - betaaltermijn 30 dagen"
+},
+{
+"id": "e-143",
+"kind": "invoice",
+"received": "2026-12-03",
+"status": "waiting_cfo",
+"text": "VIJLSTREEK TECHNIEK DETACHERING\nFactuur 2026/1375                                 02-12-2026\nOpdrachtgever Verspaning Kloosterwaard B.V.\n\nPeriode 12-2026\nWk 45 t/m 48  (02-11-2026 - 29-11-2026)\n\n                                 Uren     Tarief       Bedrag\nCNC-operator, gewerkte uren    152,00      36,20     5.502,40\n\n                                 Totaal excl. btw    5.502,40\n                                 21% btw             1.155,50\n                                 Totaal incl. btw    6.657,90\nBetaling binnen 14 dagen: NL00TEST0000000210"
+},
+{
+"id": "e-144",
+"kind": "invoice",
+"received": "2026-12-05",
+"status": "ready",
+"text": "LASGAS ACHTERHOEK - industriële en technische gassen\nFactuur nr.   2026-LA-1393\nDatum         04-12-2026\nRelatie       Verspaning Kloosterwaard B.V.\nMaand         november '26\n\nCILINDERHUUR\ngem. aantal 14 cilinders, 30 dagen = 420 cilinderdagen\ntarief 0,165 per cilinder per dag ................ 69,30\nVULLINGEN\nargon 50 l     3 x 68,40 ........................ 205,20\n\nTotaal zonder btw ............................. 274,50\nBtw 21% ....................................... 57,65\nTotaal met btw ................................ 332,15\nBank: NL00TEST0000000204, 30 dagen"
+},
+{
+"id": "e-145",
+"kind": "invoice",
+"received": "2026-12-11",
+"status": "ready",
+"text": "STAALHOF MERWEDE B.V.                                  Factuur 265877\nStaal - Aluminium - RVS, op maat gezaagd               10-12-2026\nAfnemer: Verspaning Kloosterwaard B.V., werkplaats\n\nPakbon 30966\n  Rondstaal S355 60 mm            700 kg   1,43/kg   1.001,00\n  Aluminium 6082 plaat 20 mm      305 kg   4,61/kg   1.406,05\n  Zaagkosten                        1 x   35,00         35,00\n\n                                       Netto          2.442,05\n                                       BTW 21%        512,83\n                                       Totaal EUR     2.954,88\nDagprijzen; gewichten volgens weegbon. 30 dagen netto. NL00TEST0000000201"
+},
+{
+"id": "e-146",
+"kind": "invoice",
+"received": "2026-12-16",
+"status": "ready",
+"text": "Fräswerkzeuge Tessmann GmbH\nPräzisionswerkzeuge für die Zerspanung\n\nRechnung Nr. 261365                                Rechnungsdatum: 14.12.2026\nKunde: Verspaning Kloosterwaard B.V., Niederlande                                    Kundennr. 51877\n\nPos  Bezeichnung                            Menge    Preis   Betrag EUR\n 10  Wendeschneidplatte CNMG 120408          50 Stk    8,45     422,50\n 20  Fracht und Verpackung                    1 psl   14,90      14,90\n\nNettobetrag                                                 437,40\nUmsatzsteuer 0 % (steuerfreie innergemeinschaftliche Lieferung)  0,00\nRechnungsbetrag                                             437,40\n\nZahlbar innerhalb 30 Tagen netto, bei Zahlung innerhalb 14 Tagen ab Rechnungsdatum 2 % Skonto.\nKonto DE00TEST0000000202"
+}
+],
+"truth": [
+{
+"kind": "twice",
+"supplier": "Staalhof Merwede B.V.",
+"invoices": [
+"e-101",
+"e-111"
+],
+"cents": 195427,
+"basis": "once",
+"note": "Delivery note 30417 (345 kg aluminium at 4,58 and 35,00 sawing) is on the invoice of 20 August and again on that of 10 September. (1.580,10 + 35,00) + 21% = 1.954,27."
+},
+{
+"kind": "price_up",
+"supplier": "Fräswerkzeuge Tessmann GmbH",
+"invoices": [
+"e-060",
+"e-077",
+"e-098",
+"e-112",
+"e-126",
+"e-146"
+],
+"cents": 32500,
+"basis": "per_year",
+"note": "Insert CNMG 120408 from 7,80 to 8,45 from the invoice of 23 June. 500 pieces in the ten invoices of 2026 x 0,65 = 325,00 excl. VAT."
+},
+{
+"kind": "early_discount",
+"supplier": "Fräswerkzeuge Tessmann GmbH",
+"invoices": [
+"e-146"
+],
+"cents": 875,
+"basis": "once",
+"note": "2% Skonto within 14 days of the invoice date 14.12.2026, so up to and including 28-12-2026; the invoice is open (ready). 2% of 437,40 = 8,75."
+},
+{
+"kind": "price_up",
+"supplier": "Lasgas Achterhoek",
+"invoices": [
+"e-097",
+"e-109",
+"e-122",
+"e-133",
+"e-144"
+],
+"cents": 10220,
+"basis": "per_year",
+"note": "Cylinder rent 0,145 -> 0,165 per cylinder per day from August 2026. 14 cylinders x 365 days = 5.110 cylinder-days x 0,02 = 102,20 excl. VAT."
+},
+{
+"kind": "renewal",
+"supplier": "Burrfield Software Ltd",
+"invoices": [
+"e-027"
+],
+"cents": null,
+"basis": null,
+"note": "The CamForge licence (4 x 1,185.00) runs to 28 February 2027, 68 days after today, and renews by itself for a year; notice is needed 30 days before, so by 29 January 2027."
+},
+{
+"kind": "twice",
+"supplier": "Urenuil Software",
+"invoices": [
+"e-043",
+"e-059",
+"e-065",
+"e-080",
+"e-085",
+"e-092",
+"e-104",
+"e-117",
+"e-123",
+"e-128",
+"e-139"
+],
+"cents": 75600,
+"basis": "per_year",
+"note": "Two subscriptions for time registration of the same 30 employees side by side since 18 May 2026: Urenuil (30 x 2,10 = 63,00 a month, 756,00 a year) and KlokKlaar (75,00 a month, 900,00 a year). The cheaper of the two: 756,00 excl. VAT. Supplier named here: the cheaper one."
+},
+{
+"kind": "credit",
+"supplier": "Spindeltechniek Van de Machinehal",
+"invoices": [
+"e-071",
+"e-087"
+],
+"cents": 29040,
+"basis": "once",
+"note": "Credit note S1233-C for a returned exchange part on the paid invoice S1233. The later invoices S1251 and S1302 show no deduction. 240,00 + 21% = 290,40."
+},
+{
+"kind": "missing",
+"supplier": "Spaan & Schroot Logistiek",
+"invoices": [
+"e-033",
+"e-054"
+],
+"cents": null,
+"basis": null,
+"note": "One note a month, for the month before. There is one for feb-26 and one for apr-26; the one for March 2026 (due early April) is not there, although the containers are rented all year."
+},
+{
+"kind": "price_up",
+"supplier": "Vijlstreek Techniek Detachering",
+"invoices": [
+"e-089",
+"e-099",
+"e-110",
+"e-124",
+"e-134",
+"e-143"
+],
+"cents": 341360,
+"basis": "per_year",
+"note": "Hourly rate of the CNC operator 34,50 -> 36,20 from period 08-2026. 2008 hours in the 13 four-week periods (1 Dec 2025 - 29 Nov 2026, 52 weeks) x 1,70 = 3.413,60 excl. VAT."
+},
+{
+"kind": "twice",
+"supplier": "Belbaar Mobiel Zakelijk",
+"invoices": [
+"e-066",
+"e-088"
+],
+"cents": 16746,
+"basis": "once",
+"note": "June 2026 was billed twice: on 3 June as '01-06-2026 t/m 30-06-2026' and on 16 July as 'maand juni 2026', with the same nine SIM cards and the same extra use of May. 167,46 incl. VAT."
+},
+{
+"kind": "renewal",
+"supplier": "Keurpunt Arbeidsmiddelen",
+"invoices": [
+"e-020"
+],
+"cents": null,
+"basis": null,
+"note": "The inspection contract ends on 31-01-2027 (40 days after today); to go on, the firm must say so before 15-01-2027."
+},
+{
+"kind": "credit",
+"supplier": "Hotel De Gekantelde Boei",
+"invoices": [
+"e-063"
+],
+"cents": 9810,
+"basis": "once",
+"note": "The hotel says one night too many was charged and promises a credit invoice of 98,10 incl. 9% VAT. It never came, and the September bill takes nothing off."
+},
+{
+"kind": "missing",
+"supplier": "Lunchkar Het Kaasplankje",
+"invoices": [
+"e-120",
+"e-129"
+],
+"cents": null,
+"basis": null,
+"note": "An invoice in the first days of every month for the month before, the last one for October 2026. The one for November (due about 2 December) is not there on 22 December."
+}
+],
+"traps": [
+{
+"supplier": "Staalhof Merwede B.V.",
+"invoices": [
+"e-001",
+"e-038",
+"e-101",
+"e-145"
+],
+"looks_like": "price_up: steel and aluminium dearer in spring",
+"why_not": "Daily metal prices that move both ways; in December they are about where they began."
+},
+{
+"supplier": "Fräswerkzeuge Tessmann GmbH",
+"invoices": [
+"e-011",
+"e-024",
+"e-035",
+"e-046",
+"e-060",
+"e-077",
+"e-098",
+"e-112",
+"e-126"
+],
+"looks_like": "early_discount: 2% Skonto on every invoice",
+"why_not": "These invoices are paid and their 14 days are long past."
+},
+{
+"supplier": "Pomphoek Brandstofkaarten",
+"invoices": [
+"e-007",
+"e-041",
+"e-096",
+"e-141"
+],
+"looks_like": "price_up: diesel from 1,398 to 1,512",
+"why_not": "The pump price moves both ways and ends at 1,391, below the start."
+},
+{
+"supplier": "KlokKlaar B.V.",
+"invoices": [
+"e-059",
+"e-065"
+],
+"looks_like": "price_up: from 33,87 to 75,00",
+"why_not": "May was billed in part (14 of 31 days); 75,00 is the normal month."
+},
+{
+"supplier": "Spindeltechniek Van de Machinehal",
+"invoices": [
+"e-015",
+"e-071",
+"e-100",
+"e-137"
+],
+"looks_like": "missing: months without an invoice",
+"why_not": "Repairs when a machine breaks down; there is no rhythm."
+},
+{
+"supplier": "Vijlstreek Techniek Detachering",
+"invoices": [
+"e-049",
+"e-061",
+"e-074"
+],
+"looks_like": "price_up: period 5 is 110,00 higher",
+"why_not": "A one-time surcharge for one Saturday; it does not come back."
+},
+{
+"supplier": "Belbaar Mobiel Zakelijk",
+"invoices": [
+"e-082",
+"e-094"
+],
+"looks_like": "price_up: higher bill from August",
+"why_not": "Twelve SIM cards instead of nine, at the same 14,50."
+},
+{
+"supplier": "Overall & Zolen Werkkleding",
+"invoices": [
+"e-026",
+"e-102"
+],
+"looks_like": "twice: the same 16 trousers and 8 pairs of shoes for the same amount",
+"why_not": "A second order half a year later, with its own order number and delivery date."
+},
+{
+"supplier": "Groenploeg Terreinonderhoud",
+"invoices": [
+"e-115",
+"e-127"
+],
+"looks_like": "missing: no invoice for November and December",
+"why_not": "Seasonal work, April to October; the October note says 'see you next spring'."
+},
+{
+"supplier": "Merwelease Machinefinanciering",
+"invoices": [
+"e-002",
+"e-036",
+"e-076",
+"e-114"
+],
+"looks_like": "twice: four times the same 6.840,00",
+"why_not": "Instalments 6 to 9 of 20 of one lease, one a quarter."
+},
+{
+"supplier": "Merwelease Machinefinanciering",
+"invoices": [
+"e-114"
+],
+"looks_like": "renewal: the invoice names an end date of the contract",
+"why_not": "The lease ends on 30-09-2029, almost three years off."
+},
+{
+"supplier": "Hotel De Gekantelde Boei",
+"invoices": [
+"e-025",
+"e-113"
+],
+"looks_like": "twice: the same amount for two rooms, three nights",
+"why_not": "Two different stays, 9-12 February and 14-17 September."
+},
+{
+"supplier": "Perslucht Service Lek",
+"invoices": [
+"e-044",
+"e-086"
+],
+"looks_like": "missing: no invoice for the third and fourth quarter",
+"why_not": "The contract stopped on 1 July 2026 at the firm's request; the July invoice is the last one."
+},
+{
+"supplier": "Meetkamer Alblasser",
+"invoices": [
+"e-045",
+"e-048",
+"e-051"
+],
+"looks_like": "twice: job K-2291 on two invoices; or credit: an open credit note",
+"why_not": "The second invoice was rejected and never paid, and the credit note cancels it. Nothing is owed either way."
+},
+{
+"supplier": "Koelsmeer Techniek",
+"invoices": [
+"e-022",
+"e-047"
+],
+"looks_like": "credit: credit note KT-9021C for a paid invoice",
+"why_not": "It was taken off the April invoice KT-9166."
+},
+{
+"supplier": "Koelsmeer Techniek",
+"invoices": [
+"e-013",
+"e-047",
+"e-090"
+],
+"looks_like": "price_up: coolant 4,60 -> 5,05",
+"why_not": "In July the price was back at 4,60, and it stayed there."
+},
+{
+"supplier": "Koelsmeer Techniek",
+"invoices": [
+"e-138"
+],
+"looks_like": "early_discount: 1,5% on an open invoice",
+"why_not": "The discount was for payment before 8 December 2026; that day is past."
+}
+]
+}

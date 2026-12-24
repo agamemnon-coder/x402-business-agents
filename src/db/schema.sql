@@ -947,6 +947,16 @@ CREATE TABLE IF NOT EXISTS ap_documents (
   received_at TEXT NOT NULL
 );
 
+-- What the Finder read from a document to compare it with others (24 Dec 2026; src/finder/ledger.ts): its lines, the months
+-- it bills for, a discount, a renewal. Made from the document by code and made again when `basis` changes (the reader's
+-- version, or a person corrected the invoice): nothing else reads it. Encrypted where the ledger has a key (ledgerSeal.ts).
+CREATE TABLE IF NOT EXISTS ap_finder_facts (
+  doc_sha256 TEXT PRIMARY KEY,
+  basis TEXT NOT NULL,
+  facts TEXT NOT NULL,
+  read_at TEXT NOT NULL
+);
+
 -- A scanned invoice's two model readings (src/ap/scan.ts): whether they agree, on what they differ, and where on the
 -- page each field was read (boxes, 0..1 of the page) so a person checks each field against the image.
 CREATE TABLE IF NOT EXISTS ap_scan_readings (

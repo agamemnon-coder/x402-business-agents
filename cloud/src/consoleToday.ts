@@ -192,7 +192,7 @@ function todayTop(m,items,H,o){
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
   // Nobody has anything to do: the newest payment is the sheet, stamped.
   const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid)out.push(tdSheet('paid',lastPaid,null));
-  if(folds.length)out.push(el('div','td-folds',folds));
+  const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
   // After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped.
   const news=items.length&&!over&&!off?newsLine(m):null,end=[Q.k?way:null,news].filter(Boolean);
   // Nothing to act on: the first steps are the thing to do, so they stand first.

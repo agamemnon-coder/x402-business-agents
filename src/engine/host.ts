@@ -36,11 +36,12 @@ import { DIRECT_DEBIT_SAYS } from "../policy/directDebit.js";
 import { cloneHoldRefusal, cloneHoldWarnings, holdsNaming, openCloneHolds } from "../policy/cloneHold.js";
 import { createHash, randomBytes } from "node:crypto";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
-import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding } from "../policy/vop.js";
+import { askPayeeBankAgain, vopOn, vopProviderFromNames, vopStanding, type VopProvider, type VopStanding, vopRefusal } from "../policy/vop.js";
 import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
+import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
@@ -65,7 +66,8 @@ import { ensureSecondKeyTables, factorsByPerson, SECOND_KEY_KEYS, secondKeyMessa
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { changeSecuritySettings, securityArea, type SecurityArea, type SecurityChange } from "../policy/securitySettings.js";
 import type { MoneySli } from "../ops/moneySli.js";
-import { policyValue } from "../policy/rules.js";
+import { coolingRefusal } from "../policy/payeeCooling.js";
+import { policyValue, halt } from "../policy/rules.js";
 import { haltWords, STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { blockedApprovals, CANNOT_RUN_AS_SIGNED, isBlocked, lastBlock, neverAnew } from "../policy/blocked.js";
 import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
@@ -110,7 +112,7 @@ import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale, onlyTightens, signedExpiry } from "../policy/approvals.js";
 import { BATCH_KIND, batchLinesOf } from "../policy/batchLines.js";
-import { frozenPayee, frozenPayees, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
+import { frozenPayee, frozenPayees, guardHoldRefusal, guardKeys, isGuardKey, payeeKey, setPayeeFreeze } from "../policy/guardHold.js";
 import { payeeNamesOf } from "../policy/payeeNames.js";
 import { PERSON_STOP_KEY, setPersonStop, standingPersonStop, stopReach, type PersonStop } from "../policy/personStop.js";
 import { activeAlarmPause, ALARM_PAUSE_TRIGGERS, armAlarmPause, liftAlarmPauseByOwner, type AlarmPause, type AlarmTrigger } from "../policy/alarmPause.js";
@@ -128,7 +130,7 @@ import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
-import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
+import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
 import { accountById, assertionTaken, billCallOf, billCalls, billCallView, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type BillCalls, type BillCallView, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
@@ -1102,6 +1104,27 @@ export class EngineHost {
   invoices(): InvoiceView[] {
     const held = heldBills(this.deps.db);
     return apInvoices(this.deps.db).map((i) => this.view(i, held));
+  }
+
+  /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
+  finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {
+    return finderRun(this.deps.db, this.now(), { paid, refused, own: this.deps.company.name, mayPay: (i) => this.mayPay(i) });
+  }
+
+  /** Whether nothing stops or questions a payment of this invoice now, so a page may say "pay it by": the stop, a freeze, a hold, a twin, a direct debit, a payment the bank may show already, a supplier not on file or whose account the execution guard would refuse. */
+  private mayPay(i: ApInvoiceRow): boolean {
+    const db = this.deps.db, v = this.view(i), payee = { vendor: i.vendor, iban_sha256: ibanSha(i.reading.iban) };
+    // The account on file is asked what the execution guard asks: cooling off, called back, and what its bank answered.
+    const ben = db.prepare("SELECT beneficiary_id FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?)").all(i.vendor) as { beneficiary_id: string }[];
+    if (!ben.length) return false;
+    try {
+      for (const b of ben) {
+        const terms = { ...payee, kind: "invoice_payment", beneficiary_id: b.beneficiary_id, amount: i.total, currency: i.currency };
+        if (coolingRefusal(db, terms, secureTimes(db, this.now()).waiting) || callbackRefusal(db, terms) || vopRefusal(db, terms)) return false;
+      }
+    } catch { return false; }
+    if (halt(db, this.now()) || frozenPayee(db, payee) || (i.proposal_id && guardHoldRefusal(db, i.proposal_id, payee))) return false;
+    return !v.same_invoice && !v.debit_hold && !v.unmatched_lines && (v.payable || (i.status === "waiting_cfo" && !v.own_bank));
   }
 
   invoice(id: string): InvoiceView | null {
