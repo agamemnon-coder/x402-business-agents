@@ -46,6 +46,10 @@ class Nodes:
 
 def paper(name, tint="#f3f1ea", red=None):
     """Paper: fibre you see when the lamp skims it, toner that lies on top and shines a little, light that comes through."""
+    if name == "bill": # the one that comes to the camera: its fibre shows only when it is near
+        n = Nodes("paper-bill"); im = n.image(name, n.add("ShaderNodeTexCoord").outputs["UV"], ext="EXTEND"); ob = n.add("ShaderNodeTexCoord").outputs["Object"]; h = n.math("ADD", n.math("MULTIPLY", n.add("ShaderNodeTexNoise", Vector=ob, Scale=9., Detail=3.).outputs[0], 6.), n.add("ShaderNodeTexNoise", Vector=ob, Scale=95., Detail=7., Roughness=.7).outputs[0])
+        g = lambda v: (lerp(1, v, NEAR[0]),) * 3; up_ = n.ramp(n.add("ShaderNodeSeparateXYZ", Vector=n.add("ShaderNodeTexCoord").outputs["UV"]).outputs[1], (.36, g(1.)), (.56, g(.50)), (.78, g(.20))) # its far end lies in the shade, as in the next shot
+        return n.surface(n.add("ShaderNodeBsdfPrincipled", Base_Color=n.add("ShaderNodeMix", {"data_type": "RGBA", "blend_type": "MULTIPLY"}, i0=1., i6=im.outputs[0], i7=up_).outputs[2], Roughness=.82, Specular_IOR_Level=.25, Normal=n.add("ShaderNodeBump", Strength=.45 * NEAR[0], Distance=.0045, Height=h).outputs[0]))
     if SHOT in FAR: # seen from a metre and more, in motion: the print and the light through it, no fibre
         n = Nodes("paper-" + name); im = n.image(name, n.add("ShaderNodeTexCoord").outputs["UV"], ext="EXTEND"); t_ = srgb(tint); front = n.add("ShaderNodeMix", {"data_type": "RGBA", "blend_type": "MULTIPLY"}, i0=1., i6=im.outputs[0], i7=t_).outputs[2]
         c = n.mix(n.add("ShaderNodeNewGeometry").outputs["Backfacing"], front, t_); return n.surface(n.add("ShaderNodeMixShader", i0=.16, i1=n.add("ShaderNodeBsdfPrincipled", Base_Color=c, Roughness=.7, Specular_IOR_Level=.35).outputs[0], i2=n.add("ShaderNodeBsdfTranslucent", Color=c).outputs[0]))
@@ -126,7 +130,7 @@ def group(objs, loc, rot=(0, 0, 0), mat=None):
 def rounded(w, h, r, n=14): return [(sx * (w / 2 - r) + r * math.cos(a0 + a), sy * (h / 2 - r) + r * math.sin(a0 + a)) for sx, sy, a0 in ((1, 1, 0), (-1, 1, TAU / 4), (-1, -1, TAU / 2), (1, -1, TAU * 3 / 4)) for a in np.linspace(0, TAU / 4, n)]
 
 # ---- The things ----
-FAR = {"lift"}; LOOKS = ["b0", "b1", "b2", "b3", "b4", "b5", "b6"]; TILL = ["r0", "r1", "r2"]; MATS = {}
+FAR = {"take"}; LOOKS = ["b0", "b1", "b2", "b3", "b4", "b5", "b6"]; TILL = ["r0", "r1", "r2"]; MATS = {}; NEAR = [0.]
 TINT = {"b2": "#ece9dc", "b5": "#efe9d6", "b3": "#f4f2ee", "b0": "#f1eee4", "r0": "#eef0ee", "r1": "#eef0ee", "r2": "#e9ebea"}
 def pm(k): return MATS.setdefault(k, None) or MATS.__setitem__(k, paper(k, TINT.get(k, "#f3f1ea"))) or MATS[k]
 SIZE = lambda k: (.80, 1.70) if k[0] == "r" else (2.10, 2.97)
@@ -171,7 +175,7 @@ def lamp(base=(-3.4, 2.2), head=(-1.5, 1.0, 5.0), aim=(0, 0, 0), power=900, on=T
         L = bpy.data.lights.new("lamp", "SPOT"); L.energy = power; L.color = col; L.shadow_soft_size = .16; L.spot_size = math.radians(angle); L.spot_blend = blend; o = bpy.data.objects.new("lamp", L); COL.objects.link(o); o.matrix_world = Matrix.Translation(hd + d * .2) @ q.to_matrix().to_4x4(); return o
 def area(loc, aim, size, power, col, shape="RECTANGLE", sy=None):
     L = bpy.data.lights.new("a", "AREA"); L.shape = shape; L.size = size; L.size_y = sy or size; L.energy = power; L.color = col; o = bpy.data.objects.new("a", L); COL.objects.link(o); o.location = loc; o.rotation_euler = (Vector(aim) - Vector(loc)).to_track_quat("-Z", "Y").to_euler(); return o
-def room(day=0., seed=3):
+def room(day=0., seed=3, lit=.10, small=1., dim=1.):
     """The window behind the desk: the town asleep, far out of focus; or the first light."""
     r = np.random.default_rng(seed); wall = plain("wall", "#111c26", .9); fr = plain("frame", "#0a1118", .35); y = 9.
     L_, R_ = (-10.4, 14) if day else (-8.4, 8.4) # by day the bars stand so that their shadows pass beside the words
@@ -181,13 +185,13 @@ def room(day=0., seed=3):
     n = Nodes("sky"); z = n.add("ShaderNodeSeparateXYZ", Vector=n.add("ShaderNodeTexCoord").outputs["Generated"]).outputs[2]
     c = n.ramp(z, (.10, srgb("#fbe3c4")), (.30, srgb("#bcd3dc")), (.85, srgb("#5d8aa3"))) if day else n.ramp(z, (.15, srgb("#17384a")), (.42, srgb("#0c1f2f")), (.9, srgb("#050d16"))); sk = mesh("sky", [(-90, 95, -30), (90, 95, -30), (90, 95, 60), (-90, 95, 60)], [(0, 1, 2, 3)], n.surface(n.add("ShaderNodeEmission", Color=c, Strength=lerp(.7, 2.4, day)))); sk.visible_shadow = False
     if day < .5:
-        ms = [light_mat(f"town{i}", c, p) for i, (c, p) in enumerate((("#cfe6f2", 15), ("#9fd8d6", 11), ("#ffd3a0", 14), ("#eef4f6", 46)))]; dark = light_mat("house", "#081420", .5)
+        ms = [light_mat(f"town{i}", c, p * dim) for i, (c, p) in enumerate((("#cfe6f2", 15), ("#9fd8d6", 11), ("#ffd3a0", 14), ("#eef4f6", 46)))]; dark = light_mat("house", "#081420", .5)
         x = -66. # a skyline: houses of all heights, in each some windows still lit, on the houses' own floors
         while x < 66:
             w, h, yy = r.uniform(3.5, 9), r.uniform(1, 13) * (1.5 if r.random() < .2 else 1), r.uniform(62, 88); mesh("house", [(x, yy + .5, -30), (x + w, yy + .5, -30), (x + w, yy + .5, h), (x, yy + .5, h)], [(0, 1, 2, 3)], dark); tone = r.choice(3, p=[.45, .15, .4])
             for fl in np.arange(-9, h - .5, .85):
                 for cx in np.arange(x + .5, x + w - .4, .8):
-                    if r.random() < .10: s_ = r.uniform(.05, .13); mesh("t", [(cx - s_, yy, fl - s_), (cx + s_, yy, fl - s_), (cx + s_, yy, fl + s_), (cx - s_, yy, fl + s_)], [(0, 1, 2, 3)], ms[3 if r.random() < .07 else tone if r.random() < .75 else r.integers(3)])
+                    if r.random() < lit: s_ = r.uniform(.05, .13) * small; mesh("t", [(cx - s_, yy, fl - s_), (cx + s_, yy, fl - s_), (cx + s_, yy, fl + s_), (cx - s_, yy, fl + s_)], [(0, 1, 2, 3)], ms[3 if r.random() < .07 else tone if r.random() < .75 else r.integers(3)])
             x += w * r.uniform(.8, 1.15)
 def phone(loc, rz=0., screen="phone-sign", power=1.5, rx=0., crop=None):
     w, h, t = .74, 1.54, .082; P = rounded(w, h, .125); n = len(P); rim = metal("phone-rim", "#59646c", .24); parts = []
@@ -265,4 +269,4 @@ if __name__ == "__main__":
     for i in todo:
         path = OUT if i is None else f"{OUT}/{i:05d}.png"
         if i is not None and os.path.exists(path): continue
-        fresh(); S.frame_set(1); r.use_motion_blur = SHOT == "lift"; r.motion_blur_shutter = .5; t0 = time.time(); SHOTS[SHOT](float(opt("t", "0")) if i is None else i / FPS); S.frame_set(1); t1 = time.time(); r.filepath = path + ".part.png"; bpy.ops.render.render(write_still=True); os.replace(path + ".part.png", path); print(f"{SHOT} {i if i is not None else ''} built in {t1 - t0:.1f} s, drawn in {time.time() - t1:.1f} s", flush=True)
+        fresh(); S.frame_set(1); r.use_motion_blur = SHOT in FAR; r.motion_blur_shutter = .5; t0 = time.time(); SHOTS[SHOT](float(opt("t", "0")) if i is None else i / FPS); S.frame_set(1); t1 = time.time(); r.filepath = path + ".part.png"; bpy.ops.render.render(write_still=True); os.replace(path + ".part.png", path); print(f"{SHOT} {i if i is not None else ''} built in {t1 - t0:.1f} s, drawn in {time.time() - t1:.1f} s", flush=True)
