@@ -122,6 +122,8 @@ try {
   ok(drawn, "the signed note is drawn"); if (shots) await page.screenshot({ path: join(shots, "8a-note.png") }); await look(page, "8-signed", true);
   const steps = page.locator('#thread [role="tab"]'), way = (await page.innerText("#thread")).replace(/\s+/g, " ");
   ok(await steps.count() === 6 && (await steps.last().getAttribute("aria-selected")) === "true" && /Signed/.test(way) && /Paid/.test(way) && /Booked Entries/.test(way) && /Paid and proved/.test(way), `the payment is followed to the books and the proof (${way.slice(0, 300)})`);
+  const states = await page.$$eval('#thread [role="tab"]', (l) => l.map((e) => [(e as HTMLElement).dataset.step, (e as HTMLElement).dataset.state].join(" ")));
+  ok(states.join(", ") === "invoice done, checked done, signed done, paid done, booked done, proof done", `and each step is done (${states.join(", ")})`);
   await page.click("a.wl-back"); await page.waitForSelector("#wl-small", { timeout: 20_000 }); await look(page, "9-small", true);
   // The same company open in a second tab, on a small invoice, from before the limit is on: its button says a person signs.
   const href = (await page.locator("#wl-lane-pays a[href*='#/invoices/']").first().getAttribute("href"))!, other = await page.context().newPage();
