@@ -23,6 +23,7 @@ import { ensureCoded } from "./coderAgent.js";
 import { approveWithinLimit, closeAsStale, expireDue, signedTerms } from "../policy/approvals.js";
 import { vopBeforePaying, vopOn, vopProviderFromEnv, type VopProvider } from "../policy/vop.js";
 import { eurInFlightCents } from "../policy/available.js";
+import { conversionUnderWay } from "../policy/payoutLock.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
 import { cashRailOf } from "../payouts/sepa.js";
@@ -474,7 +475,7 @@ export async function syncPayments(db: DB, opts: { now?: () => Date; sink?: Book
       const [was, pid] = [p.status, inv.proposal_id!];
       // A conversion whose answer was lost still holds its money (src/policy/payoutLock.ts): only this payment's own
       // re-run looks it up, so it is not closed and the invoice is not offered again before its time is over.
-      if (was === "FAILED" && Date.parse(p.expires_at) > now.getTime() && db.prepare("SELECT 1 FROM payout_reservations r JOIN money_steps m ON m.action_id = r.proposal_id AND m.step = 'conversion' AND m.key = r.key WHERE r.proposal_id = ? AND r.status = 'HELD' AND m.status = 'STARTED'").get(pid)) continue;
+      if (was === "FAILED" && conversionUnderWay(db, pid, now)) continue;
       // Finding 18 (22 Dec): given back, the failed payment is closed with it. Its signature would else stay good for
       // "try again" until it expired, whatever a person decided about the invoice since. Paying it is a new signature.
       const close = () => { if (was === "FAILED") closeAsStale(db, pid, { error: `${inv.id} was given back after this payment failed: paying it is a new proposal and a new signature` }, {}, now); };

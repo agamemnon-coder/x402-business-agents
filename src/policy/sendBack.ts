@@ -5,20 +5,23 @@
 // (NEEDS_REAPPROVAL, terminal, audited as proposal.needs_reapproval with the reason), so the invoice can be filed again
 // and a person whose key counts signs it; left as it was, it could neither run nor be signed again until someone
 // cancelled it or its terms expired. Nothing is paid here and nothing is deleted. Left alone: one that is executing (the
-// money may be moving), and one that FAILED with a payout that may have gone out (payoutUnderWay): the retry or the
-// hourly reconciliation adopts exactly that payout.
+// money may be moving), one that FAILED with a payout that may have gone out (payoutUnderWay): the retry or the hourly
+// reconciliation adopts exactly that payout; and, while its time lasts, one that FAILED with a conversion whose answer
+// was lost (conversionUnderWay): closed, its invoice would be paid anew and converted a second time.
 import type { DB } from "../db/open.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { closeAsStale } from "./approvals.js";
 import { DEVICE_BOUND_KEY, deviceBoundOn, deviceBoundRefusal, saysSynced } from "./deviceBound.js";
 import { ensureSecondKeyTables } from "./secondKey.js";
+import { conversionUnderWay } from "./payoutLock.js";
 import { payoutUnderWay } from "./signedApproval.js";
 
 /** Closes each of these that has not begun, a signed batch with its lines, in one transaction (which the caller's joins). Answers the proposals closed. */
 export function sendBack(db: DB, proposalIds: Iterable<string>, detail: { error: string } & Record<string, Json>, now: Date): string[] {
   // A FAILED one whose payout may have gone out (a lost answer left its row SUBMITTING) is left alone, as one that is
-  // executing is: the money may have moved, and its retry or the reconciliation adopts exactly that payout.
-  const mayHavePaid = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string } | undefined)?.status === "FAILED" && payoutUnderWay(db, id) !== null;
+  // executing is: the money may have moved, and its retry or the reconciliation adopts exactly that payout. The same for
+  // one whose conversion may have been made at the bank, as src/ap/pay.ts leaves its invoice waiting.
+  const mayHavePaid = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string } | undefined)?.status === "FAILED" && (payoutUnderWay(db, id) !== null || conversionUnderWay(db, id, now));
   return db.transaction((): string[] => {
     const closed: string[] = [];
     for (const id of [...new Set(proposalIds)].sort()) {

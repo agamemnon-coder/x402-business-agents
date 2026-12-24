@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AirwallexAmbiguous } from "../src/airwallex/client.js";
 import { useDocStore } from "../src/ap/docStore.js";
+import { syncPayments } from "../src/ap/pay.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, endorsementChallenge, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
@@ -19,6 +20,8 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
+/** A second bill of the same supplier. */
+const SECOND = EN.replace(/BTX-2026-21/g, "BTX-2026-22").replace("1,554.62", "1,000.00").replace("295.38", "190.00").replace("1,850.00", "1,190.00").replace("2 November", "3 November").replace("16 November", "17 November");
 const RP = "engine.test", ORIGIN = `https://${RP}`;
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterEach(() => { vi.useRealTimers(); });
@@ -168,5 +171,56 @@ describe("switching on device-bound approval keys", () => {
     expect(() => executePolicyChange(w.db, change.proposal_id)).toThrow();
     expect(statusOf(w, p.id)).toBe("APPROVED");
     expect(sentBack(w)).toEqual([]);
+  });
+});
+
+/** The bank makes the conversion and its answer is lost: FAILED, nothing paid, its dollars still held for that conversion. */
+async function loseTheConversion(w: World, run: () => Promise<unknown>) {
+  const bank = w.bank as unknown as { createConversion: (c: unknown) => Promise<unknown> };
+  const make = bank.createConversion.bind(w.bank);
+  bank.createConversion = async (c) => { await make(c); throw new AirwallexAmbiguous("/api/v1/fx/conversions/create", new Error("socket hang up")); };
+  await run();
+  bank.createConversion = make;
+  expect(w.bank.conversions.length).toBeGreaterThan(0);
+  expect(w.bank.transfers).toHaveLength(0);
+}
+const invoiceStatus = (w: World, id: string) => (w.db.prepare("SELECT status FROM ap_invoices WHERE id = ?").get(id) as { status: string }).status;
+const sync = (w: World, now = new Date()) => syncPayments(w.db, { now: () => now });
+const switchOn = (w: World) => switchTo(w, "on", w.bound);
+/** Her phone is lost: she drops the key on it and keeps the device-bound one. */
+const revoke = async (w: World) => { expect(await w.host.revokeKey({ credential_id: w.synced.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true, voided: [] }); };
+
+describe.each([["the setting is switched on", switchOn], ["the key is revoked", revoke]] as const)("a FAILED payment whose conversion may be made at the bank, when %s", (_name, stop) => {
+  it("stays as it is: its invoice is not offered again before its time, and there is one conversion at the bank", async () => {
+    const w = await world(), p = await ask(w);
+    await loseTheConversion(w, () => approve(w, w.synced, p));
+    expect(statusOf(w, p.id)).toBe("FAILED");
+    await stop(w);
+    await sync(w);
+    expect([statusOf(w, p.id), invoiceStatus(w, w.invoice)]).toEqual(["FAILED", "waiting_cfo"]);
+    expect(await w.host.propose(w.invoice)).toMatchObject({ ok: false });
+    await w.host.retry(p.id);
+    expect(sentBack(w)).toEqual([]);
+    expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([1, 0]);
+    // Once its time is over the sync closes it, and the invoice does not wait for good.
+    await sync(w, new Date(Date.now() + 48 * 3600_000));
+    expect([statusOf(w, p.id), invoiceStatus(w, w.invoice)]).toEqual(["NEEDS_REAPPROVAL", "ready"]);
+  });
+
+  it("the same for the lines of a batch, and for the batch", async () => {
+    const w = await world();
+    const two = (await w.host.upload({ bytes: await pdfOf(SECOND), filename: "bergtex-2.pdf" })).invoice!.id;
+    const b = await w.host.proposeBatch([w.invoice, two]);
+    if (!b.ok) throw new Error(b.reason);
+    await loseTheConversion(w, () => approve(w, w.synced, b.proposal));
+    const converting = w.bank.conversions.length, lines = b.planned.map((l) => l.proposal_id);
+    const before = lines.map((l) => statusOf(w, l));
+    expect([statusOf(w, b.proposal.id), ...before]).toEqual(["FAILED", "FAILED", "FAILED"]);
+    await stop(w);
+    await sync(w);
+    expect([statusOf(w, b.proposal.id), ...lines.map((l) => statusOf(w, l))]).toEqual(["FAILED", "FAILED", "FAILED"]);
+    expect([invoiceStatus(w, w.invoice), invoiceStatus(w, two)]).toEqual(["waiting_cfo", "waiting_cfo"]);
+    expect(sentBack(w)).toEqual([]);
+    expect([w.bank.conversions.length, w.bank.transfers.length]).toEqual([converting, 0]);
   });
 });
