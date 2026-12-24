@@ -326,6 +326,8 @@ export async function programView(d: DripDeps & { claude?: ClaudeOn; switchOff?:
     checks,
     // The amounts (./pilotFigures.ts moneyFigures): invoiced, stopped as fraud or duplicate, paid, failed or back, credit notes; per currency, in cents.
     money: moneyFigures(invoices),
+    // The company's own invoices paid through a practice copy: the copy is under practice here, and the papers count it as the company's own.
+    copies_paid: invoices.filter((i) => i.copy_of && i.status === "paid" && invoices.some((o) => o.row.id === i.copy_of && o.group === "yours")).length,
     // Every invoice in the records by its status now (the page's picture of where invoices went).
     statuses: billsOf(invoices).reduce<Record<string, number>>((m, i) => { const k = /^[a-z_]{1,30}$/.test(i.status) ? i.status : "other"; m[k] = (m[k] ?? 0) + 1; return m; }, {}),
     read_rows: { invoices: invoices.length, partial },
