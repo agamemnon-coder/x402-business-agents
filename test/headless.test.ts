@@ -3,7 +3,7 @@
 // payment ask inside a delegation the CFO signed; approving is always the CFO's own passkey.
 // Refusals: an API key or another role delegating, a delegation signed over the payment challenge, an expired, revoked,
 // over-the-amount or other-currency delegation, another company's ask or auditor link, a revoked auditor link.
-import { randomBytes } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, verify as verifySignature } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { compositeSigner } from "../src/crypto/compositeSig.js";
 import { passportChallenge, signSpend, type PassportBody } from "../src/agentpass/passport.js";
@@ -159,7 +159,45 @@ describe("the console's microphone (13 Dec 2026)", () => {
   });
 });
 
+/** What an auditor runs, with nothing of Purser's: how_to_verify.delegations step by step. `key` is the CFO's fingerprint, from the CFO. */
+function auditorAccepts(d: Record<string, unknown>, key: string): boolean {
+  const sha = (b: string | Buffer) => createHash("sha256").update(b);
+  const s = d.signature as { authenticator_data: string; client_data_json: string; signature: string } | null;
+  const pub = d.public_key as { x: string; y: string } | null;
+  if (!s || !pub) return false;
+  const raw = (v: string) => Buffer.from(v, "base64url");
+  if (sha(Buffer.concat([raw(pub.x), raw(pub.y)])).digest("hex") !== key) return false;
+  const terms = sha(String(d.terms)).digest();
+  const client = JSON.parse(raw(s.client_data_json).toString("utf8")) as { type: string; challenge: string };
+  if (client.type !== "webauthn.get" || client.challenge !== sha(Buffer.concat([Buffer.from("purser/delegate/v1"), terms])).digest("base64url")) return false;
+  if ((raw(s.authenticator_data)[32]! & 5) !== 5) return false;
+  return verifySignature("sha256", Buffer.concat([raw(s.authenticator_data), sha(raw(s.client_data_json)).digest()]), createPublicKey({ key: { kty: "EC", crv: "P-256", ...pub }, format: "jwk" }), raw(s.signature));
+}
+
 describe("auditor links: read only, expiring, revocable, one company's", () => {
+  // 24 Dec 2026: the view told the auditor to check the CFO's signature, which was never kept.
+  it("an auditor checks a delegation's signature from the view alone, and one changed amount, or another key, is refused", async () => {
+    expect((await delegate()).status).toBe(201);
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });
+    const path = `/v1/headless/audit/${String(l.json.url).split("/").pop()!}`;
+    const read = async () => (await c.req("GET", path)).json as { how_to_verify: Record<string, string>; delegations: Record<string, unknown>[] };
+    // The CFO's fingerprint as the CFO gives it, not as this database does.
+    const jwk = await c.env.sql.first<{ x: string; y: string }>("SELECT x, y FROM credentials WHERE credential_id = ?", [cfo.passkey.credential_id]);
+    const key = createHash("sha256").update(Buffer.from(jwk!.x, "base64url")).update(Buffer.from(jwk!.y, "base64url")).digest("hex");
+    const view = await read(), d = view.delegations[0]!;
+    expect(auditorAccepts(d, key)).toBe(true);
+    expect(d.public_key_sha256).toBe(key);
+    expect(auditorAccepts({ ...d, terms: String(d.terms).replace("80000", "80001") }, key)).toBe(false);
+    expect(auditorAccepts(d, "0".repeat(64))).toBe(false);
+    expect(view.how_to_verify.delegations).toMatch(/fingerprint.*from the CFO/);
+    // The CFO's passkey is gone (they left): what they signed still verifies.
+    await c.env.sql.run("DELETE FROM credentials WHERE tenant_id = ? AND user_id = ?", [t.id, cfo.id]);
+    expect(auditorAccepts((await read()).delegations[0]!, key)).toBe(true);
+    // One signed before the signature was kept says so, and asks no one to verify it.
+    await c.env.sql.run("DELETE FROM headless_delegation_proofs WHERE tenant_id = ?", [t.id]);
+    expect((await read()).delegations[0]).toMatchObject({ signature: null, signature_note: expect.stringMatching(/checked when it was made, not kept/) as string });
+  });
+
   it("the CFO makes one; it reads; revoked it does not; a made-up token does not", async () => {
     const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });
     expect(l.status, JSON.stringify(l.json)).toBe(201);

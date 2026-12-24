@@ -86,6 +86,7 @@ const COLUMNS = {
   headless_email_senders: ["id", "sender_sha256", "masked", "added_by", "added_at", "removed_at"],
   headless_quarantine: ["id", "channel", "sender_sha256", "reason", "at"],
   headless_delegations: ["id", "deputy_user", "max_cents", "currency", "starts_at", "ends_at", "terms_json", "terms_sha256", "cfo_user", "credential_id", "signed_at", "revoked_at", "revoked_by"],
+  headless_delegation_proofs: ["id", "x", "y", "authenticator_data", "client_data_json", "signature", "signed_at"],
   headless_auditor_links: ["id", "label", "created_by", "created_at", "expires_at", "revoked_at"],
   headless_push_subs: ["id", "user_id", "endpoint", "p256dh", "auth", "created_at", "removed_at"],
   headless_kyb: ["id", "company_json", "ubos_json", "status", "updated_at", "updated_by"],
