@@ -135,7 +135,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     // Handled before (a restart, a resend): report what came of it; nothing runs again.
     const now_ = getProposal(seen.proposal_id)?.status;
     const ack = seen.outcome === "TOO_LATE" ? "too_late" : seen.outcome === "REJECTED" ? "rejected"
-      : now_ === "EXECUTED" ? "executed" : now_ === "FAILED" ? "failed" : now_ === "PENDING_APPROVAL" ? "cosigned" : "approved";
+      : now_ === "EXECUTED" ? "executed" : now_ === "FAILED" ? "failed" : now_ === "PENDING_APPROVAL" ? "cosigned"
+      // Closed since (sent back for a new signature, expired, superseded): its approval stands no more, so "approved" would be untrue.
+      : now_ === "APPROVED" || now_ === "EXECUTING" ? "approved" : "already";
     return { status: "already", ack, proposalId: seen.proposal_id, message: `this signature was already handled: ${seen.proposal_id} is ${now_}` };
   }
 

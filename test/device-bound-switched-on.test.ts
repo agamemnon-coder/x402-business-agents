@@ -12,6 +12,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, endorsementChallenge, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { processAssertion } from "../src/passkey/process.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { beginExecution } from "../src/policy/approvals.js";
 import { deviceBoundOn, NOT_DEVICE_BOUND } from "../src/policy/deviceBound.js";
@@ -64,6 +65,18 @@ async function switchTo(w: World, to: "on" | "off", key: FakeAuthenticator) {
 }
 
 describe("switching on device-bound approval keys", () => {
+  it("a resend of the signature of a payment that went back is not answered as approved", async () => {
+    const w = await world();
+    set(w, "approval.cooldown_minutes", "10");
+    const p = await ask(w), credential = sign(w.synced, challengeFor(p.terms_sha256));
+    expect((await w.host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential })).status).toBe("approved");
+    const resend = () => processAssertion(w.db, { ticket: "r-1", kind: "assertion", proposal_id: p.id, body: JSON.stringify({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential }), received_at: new Date().toISOString() });
+    expect(await resend()).toMatchObject({ status: "already", ack: "approved" });
+    await switchTo(w, "on", w.bound);
+    expect(await resend()).toMatchObject({ status: "already", ack: "already", message: expect.stringContaining("NEEDS_REAPPROVAL") as string });
+    expect(w.bank.transfers).toHaveLength(0);
+  });
+
   it("sends back a payment a synced key approved that waits in the cancel window; the CFO signs it again with a device-bound key and it is paid once", async () => {
     const w = await world();
     set(w, "approval.cooldown_minutes", "10");
