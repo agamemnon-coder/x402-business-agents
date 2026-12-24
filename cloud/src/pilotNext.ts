@@ -148,28 +148,33 @@ export function followUp(o: { lang: "en" | "nl"; to: string; company: string; cl
   return { subject: nl ? (over ? "Je Purser-pilot, en hoe nu verder" : "Je Purser-pilot loopt bijna af") : over ? "Your Purser pilot, and what next" : "Your Purser pilot is almost over", text: out.join("\n\n") };
 }
 
+type PilotRow = { id: string; slug: string; name: string; language: string | null; owner: string | null };
+
+/** One pilot on the owner's list, or null while it runs and nobody asked anything. */
+async function endOf(sql: Sql, t: PilotRow, now: Date) {
+  const db = new TenantDb(sql, t.id), dates = await pilotDates(sql, t.id, now, { open: false });
+  if (!dates) return null;
+  const asks = await asksOf(db), answers = await readAnswers(db);
+  if (dates.phase === "running" && !asks.length && !answers) return null;
+  const closing = (await closingOf(sql, t.id, now, { open: false }))!, open = asks.filter((a) => !a.handled_at), lang = t.language === "nl" ? "nl" : "en";
+  // The text answers the same request as the line above it: going on first, then the newest.
+  const first = open.find((a) => a.kind === "go_on") ?? open[0];
+  return {
+    tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, own: closing.own.total, practice: closing.practice.total, little: closing.little,
+    todo: todoOf(open, asks.length > 0, dates),
+    requests: await Promise.all(asks.slice(0, 10).map(async (a) => ({ id: a.id, kind: a.kind, want: a.want, reach: a.reach, contact: await openFieldOrNull("pilot_next", t.id, a.id, a.contact, sql), suits: a.suits, question: a.question, at: a.at, handled_at: a.handled_at }))),
+    answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closing, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
+  };
+}
+
 /** The pilots at their end, and every pilot that asked or answered something, for the platform's owner. */
 export async function pilotEnds(sql: Sql, now: Date) {
-  const rows = await sql.all<{ id: string; slug: string; name: string; language: string | null; owner: string | null }>(`SELECT t.id, t.slug, t.name, t.language,
+  const rows = await sql.all<PilotRow>(`SELECT t.id, t.slug, t.name, t.language,
       (SELECT u.display_name FROM users u WHERE u.tenant_id = t.id AND u.role = 'owner' AND u.erased_at IS NULL ORDER BY u.created_at, u.id LIMIT 1) AS owner
     FROM tenants t JOIN company_modes m ON m.tenant_id = t.id AND m.id = 'main' AND m.pilot = 1 JOIN pilot_window w ON w.tenant_id = t.id
     WHERE t.closed_at IS NULL ORDER BY w.ends_at LIMIT 200`);
-  const items = [];
-  for (const t of rows) {
-    const db = new TenantDb(sql, t.id), dates = await pilotDates(sql, t.id, now, { open: false });
-    if (!dates) continue;
-    const asks = await asksOf(db), answers = await readAnswers(db);
-    if (dates.phase === "running" && !asks.length && !answers) continue;
-    const closing = (await closingOf(sql, t.id, now, { open: false }))!, open = asks.filter((a) => !a.handled_at), lang = t.language === "nl" ? "nl" : "en";
-    // The text answers the same request as the line above it: going on first, then the newest.
-    const first = open.find((a) => a.kind === "go_on") ?? open[0];
-    items.push({
-      tenant_id: t.id, slug: t.slug, name: t.name, lang, ...dates, own: closing.own.total, practice: closing.practice.total, little: closing.little,
-      todo: todoOf(open, asks.length > 0, dates),
-      requests: await Promise.all(asks.slice(0, 10).map(async (a) => ({ id: a.id, kind: a.kind, want: a.want, reach: a.reach, contact: await openFieldOrNull("pilot_next", t.id, a.id, a.contact, sql), suits: a.suits, question: a.question, at: a.at, handled_at: a.handled_at }))),
-      answers, draft: followUp({ lang, to: t.owner ?? "", company: t.name, closing, asked: first?.kind ?? null, suits: first?.suits ?? "" }),
-    });
-  }
+  const items: NonNullable<Awaited<ReturnType<typeof endOf>>>[] = [];
+  for (const t of rows) { const x = await endOf(sql, t, now); if (x) items.push(x); }
   // Who asked comes first, the oldest question on top; then the ends, the nearest first.
   const asked = (x: (typeof items)[number]) => x.requests.filter((r) => !r.handled_at).map((r) => r.at).sort()[0] ?? "~";
   return items.sort((a, b) => (asked(a) < asked(b) ? -1 : asked(a) > asked(b) ? 1 : a.ends_on < b.ends_on ? -1 : 1));

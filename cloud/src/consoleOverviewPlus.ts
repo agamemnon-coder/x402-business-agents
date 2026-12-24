@@ -286,7 +286,7 @@ export const OVERVIEW_PLUS_CSS = `
 /* 11 Dec: widgets (Max: "as Apple does, enterprise grade"). The bar says how the page is arranged; editing lifts each
    widget onto a card with its name, move and show controls; arranged moves glide (View Transitions where the browser has
    them). Quick links to what this person opens most sit under it, as chips. */
-.wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; } .card.rows + .wg-bar { margin-top: 18px; }
+.wg-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 -4px; } .card.rows + .ov2 > .wg-bar:first-child { margin-top: 18px; }
 .wg-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-right: auto; }
 .wg-note svg { width: 14px; height: 14px; color: var(--accent); }
 .wg-ed { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
