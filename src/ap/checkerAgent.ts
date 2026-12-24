@@ -254,17 +254,24 @@ export function standingWords(db: DB, invoiceId: string, now?: CheckerOutcome | 
   };
 }
 
-/** The note a word leaves on the invoice when it ended, for whoever signs its payment. */
-export const endedNote = (w: EndedWord): Finding => ({
+/** Words of a model or a supplier on one plain line: no line break, no hidden or direction character. */
+const oneLine = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+
+/**
+ * The note a word leaves on the invoice when it ended, for whoever signs its payment. `stands`: something else the Checker
+ * said against it stands now (the same worry in other words is another word here), so the note never says that it is over
+ * beside a hold (24 Dec 2026). src/ui/i18n.ts words these sentences in Dutch.
+ */
+export const endedNote = (w: EndedWord, stands: boolean): Finding => ({
   code: CHECKER_ENDED, level: "warn",
-  detail: `the Checker agent ${w.action === "reject" ? "said this invoice must not be paid as it is" : "held this invoice for a person"} earlier: ${closed(w.reason)} After ${w.after === "supplier_added" ? "the supplier was added" : "the document could be read"} it was asked again, and it no longer does`,
+  detail: `the Checker agent ${w.action === "reject" ? "said this invoice must not be paid as it is" : "held this invoice for a person"} earlier: ${closed(oneLine(w.reason))} After ${w.after === "supplier_added" ? "the supplier was added" : "the document could be read"} it was asked again, and it ${stands ? "has something against it now too" : "no longer does"}`,
 });
 
-/** One audit row for each word that ended, written once: the reason, and the change that ended it. */
-export function recordEnded(db: DB, invoiceId: string, ended: readonly EndedWord[], now = new Date()): void {
-  for (const w of ended) {
+/** One audit row for each word that ended, written once: the reason, the change that ended it, and whether something else it said stood then. */
+export function recordEnded(db: DB, invoiceId: string, said: StandingWords, now = new Date()): void {
+  for (const w of said.ended) {
     if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.checker_word_ended' AND subject = ? AND json_extract(payload_json, '$.decision_seq') = ?").get(invoiceId, w.decision_seq)) continue;
-    audit(db, "system", "ap.checker_word_ended", invoiceId, { action: w.action, reason: w.reason, after: w.after, decision_seq: w.decision_seq, ...(w.change_seq === undefined ? {} : { change_seq: w.change_seq }) }, now);
+    audit(db, "system", "ap.checker_word_ended", invoiceId, { action: w.action, reason: w.reason, after: w.after, decision_seq: w.decision_seq, ...(w.change_seq === undefined ? {} : { change_seq: w.change_seq }), ...(said.words.length ? { against_now: true } : {}) }, now);
   }
 }
 

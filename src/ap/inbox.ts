@@ -453,7 +453,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const agent = ran ? enforced(ran, checked) : null;
   // Read again: what Claude said against it unread stands until Claude itself answers on its text (standingWords).
   const said = again ? standingWords(db, again, agent?.out) : null;
-  const findings = said ? [...withWords(checked.findings, said.words), ...said.ended.map(endedNote)] : agent ? agent.findings : checked.findings;
+  const findings = said ? [...withWords(checked.findings, said.words), ...said.ended.map((w) => endedNote(w, said.words.length > 0))] : agent ? agent.findings : checked.findings;
   const status = said ? statusOf(findings) : agent ? agent.status : statusOf(findings);
   // Rejected, or decided otherwise, while it was read again: it stays as the person left it.
   if (again && !waits(apInvoice(db, again))) return { kind: "duplicate_document", sha256: sha, invoice_id: again };
@@ -486,7 +486,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
       .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
-  if (said) recordEnded(db, id, said.ended, now);
+  if (said) recordEnded(db, id, said, now);
   await checkpoint("ap.ingest:stored");
   if (needsNote({ status, findings })) await writeReviewNote(db, deps.reader, id, now);
   const inv = apInvoice(db, id)!;
@@ -763,7 +763,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // not to one Claude gives again now.
     const said = standingWords(db, inv.id, agent?.out), words = said?.words ?? wordsOn(before), again = agent && !agent.out.reused ? agent.findings : [];
     const findings = withWords(checked.findings, words).map((x) => ((x.code === CHECKER_HOLD || x.code === CHECKER_REJECT) && !again.some((y) => y.code === x.code && y.detail === x.detail) ? clearedBy(x, clearance, content) : x));
-    const settled = settleClearance(db, inv, clearance, content, findings, now), kept = [...settled.findings, ...(said?.ended.map(endedNote) ?? [])];
+    const settled = settleClearance(db, inv, clearance, content, findings, now), kept = [...settled.findings, ...(said?.ended.map((w) => endedNote(w, words.length > 0)) ?? [])];
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
@@ -771,7 +771,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
     if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
-    if (said) recordEnded(db, inv.id, said.ended, now);
+    if (said) recordEnded(db, inv.id, said, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);
     // Third review F6: a match found on a second look holds every filed invoice it names too.
     holdFiledClones(db, next.id, next.findings, now);
