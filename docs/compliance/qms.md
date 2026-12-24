@@ -6,7 +6,7 @@
 
 **The procedures EU AI Act Art. 17(1) lists, one by one, each pointing at the procedure Purser follows today and saying what is not yet in place.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![EU AI Act Art. 17](https://img.shields.io/badge/EU_AI_Act-Art._17%281%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![People: one maintainer](https://img.shields.io/badge/people-one_maintainer-46596a?style=flat-square&labelColor=0b1c2c)](#accountability)&nbsp;[![Audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![EU AI Act Art. 17](https://img.shields.io/badge/EU_AI_Act-Art._17%281%29-007f78?style=flat-square&labelColor=0b1c2c)](controls.md#eu-ai-act-regulation-eu-20241689)&nbsp;[![People: one maintainer](https://img.shields.io/badge/people-one_maintainer-46596a?style=flat-square&labelColor=0b1c2c)](#accountability)&nbsp;[![Audited: no](https://img.shields.io/badge/audited-no-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [The cycle](#the-cycle) · [Art. 17(1)](#the-procedures-art-171) · [Post-market](#h-post-market-monitoring) · [Accountability](#accountability) · [Not yet](#what-is-not-in-place)
 
@@ -82,7 +82,7 @@ improve. What must reach a person at once reaches them by itself; the rest is re
 
 | Signal | Collected by | Read by, when |
 |---|---|---|
-| Each model reading: model, request id, input hash, token use; each fallback, rejection and spend cap | PC-16 | The controller, in the monthly evidence (`npm run compliance-evidence`) |
+| Each model reading: model, request id, input hash, token use; each fallback, rejection and spend cap | PC-16 | Meant for the controller, in the monthly evidence (`npm run compliance-evidence`); the role is vacant and no monthly reading is on record |
 | The AI incident monitors: `model_unexpected`, `refusal_fallback_spike`, `code_override_spike`, `fooled`, `deprecation_notice` | The system health page, from the ledger ([incident-response.md](incident-response.md#ai-incidents)) | The controller monthly; the owner at each review |
 | Refusals, holds, blocks and escalations, each with its reason | PC-11 | The CFO on the dashboard; the controller monthly |
 | Approvals signed with the rationale viewed, *n/m* | PC-26 | The controller monthly ([ai-policy.md](ai-policy.md#human-oversight)) |

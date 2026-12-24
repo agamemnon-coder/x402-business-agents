@@ -6,7 +6,7 @@
 
 **A template agreement between a company that uses Purser Cloud (the controller) and Purser Cloud's operator (the processor), with each item GDPR Art. 28(3) lists and the subprocessors from the register.**
 
-[![Version 1.0](https://img.shields.io/badge/version-1.0-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
+[![Version 1.1](https://img.shields.io/badge/version-1.1-007f78?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![GDPR Art. 28](https://img.shields.io/badge/GDPR-Art._28-007f78?style=flat-square&labelColor=0b1c2c)](../controls.md#gdpr-regulation-eu-2016679)&nbsp;[![Signed: with nobody](https://img.shields.io/badge/signed-with_nobody-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)&nbsp;[![Template, not legal advice](https://img.shields.io/badge/template-not_legal_advice-46596a?style=flat-square&labelColor=0b1c2c)](#document-control)
 
 [Checklist](#the-art-283-checklist) · [Parties](#1-parties) · [Instructions](#3-instructions) · [Security](#5-security) · [Subprocessors](#6-subprocessors) · [Return and deletion](#9-deletion-or-return-at-the-end) · [Annexes](#annex-i-the-processing)
 
@@ -48,7 +48,7 @@
 | 28(3)(f) | Help with Arts. 32 to 36: security, breach notification, impact assessments, prior consultation | [8](#8-breaches-and-impact-assessments) | [incident-response.md](../incident-response.md) (each affected company told within 48 hours); the [breach register](../breach-register.md); the DPIAs in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35) and [dpia-purser-cloud.md](../dpia-purser-cloud.md) |
 | 28(3)(g) | At the end, delete or return all personal data, as the controller chooses, unless the law requires it to be kept | [9](#9-deletion-or-return-at-the-end) | Export first, then `POST /v1/offboarding`; the books deleted after a 30-day grace period, or archived seven years only on the controller's recorded instruction |
 | 28(3)(h) | Make available the information needed to show these obligations are met; allow and contribute to audits | [10](#10-information-and-audits) | The signed compliance evidence and audit pack (runner); no audit has been made |
-| Chapter V | Transfers outside the EU only with a mechanism | [11](#11-transfers-outside-the-eu) | **None recorded** ([transfers.md](../transfers.md)) |
+| Chapter V | Transfers outside the EU only with a mechanism | [11](#11-transfers-outside-the-eu) | Read from their own terms for four providers, **none confirmed for Purser's account** ([transfers.md](../transfers.md)) |
 
 ## 1. Parties
 
@@ -110,8 +110,8 @@ routes of Purser Cloud ([gdpr.md](../gdpr.md#data-subjects-rights)):
 
 | Right | Route |
 |---|---|
-| Access, Art. 15 | `GET /v1/me` for a user; the company's export (`POST /v1/export/staged`) for anyone else, answered by the controller |
-| Rectification, Art. 16 | `/v1/me`; a supplier's bank details only through the payee-change procedure |
+| Access, Art. 15 | `GET /v1/me/data` for a user; the company's export (`POST /v1/export/staged`) for anyone else, answered by the controller |
+| Rectification, Art. 16 | `POST /v1/me/name`, or an owner by `POST /v1/users/{id}/profile`; a supplier's bank details only through the payee-change procedure |
 | Erasure, Art. 17 | `POST /v1/users/{id}/erase`: the name pseudonymised, e-mail, passkeys, linked accounts and keys removed at once; the books kept (Art. 17(3)(b)) |
 | Portability, Art. 20 | The company's export, JSON and CSV |
 
@@ -170,7 +170,7 @@ itself to keep the data is known. *Counsel: open. Confirm that none applies.*
 
 The processor transfers personal data outside the EEA only on the controller's instructions and only under Chapter V
 of the GDPR. Per subprocessor, where the data goes and which mechanism it would need is in
-[transfers.md](../transfers.md). **Today none is in place or recorded**; Anthropic, Resend and Twilio are in the United
+[transfers.md](../transfers.md). **Today none is confirmed for Purser's account; for four providers their own terms name one**; Anthropic, Resend and Twilio are in the United
 States. Before personal data goes to a subprocessor outside the EEA, the processor puts a mechanism in place (for
 example the EU-US Data Privacy Framework where the recipient takes part in it, or the Standard Contractual Clauses)
 and records it in [transfers.md](../transfers.md). *Counsel: open. Choose the mechanism per subprocessor and attach it.*

@@ -69,6 +69,12 @@ approval and payables pages not yet). New documents: [legitimate-interest.md](le
 [TIA](templates/tia.md), [pilot agreement](templates/pilot-agreement.md) and [terms of service](templates/terms-of-service.md)
 templates, and, for continuity, [../ops/backup-and-restore.md](../ops/backup-and-restore.md) and [../ops/slo.md](../ops/slo.md).
 
+24 December (four auditors asked for proof, not paper): each control now names its proof, how old it is and how old it may
+be. `npm run controls:fresh` reads them from the records and writes [this-month.md](this-month.md), at most three things
+for the owner, and the table in [for-your-auditor.md](for-your-auditor.md), the one page to give a customer's auditor. A
+test is red when a proof has grown too old and those pages still call it good. The dates stand in the one list of
+[deadlines](../evidence/company-deadlines.json).
+
 ## Who signs what
 
 Every change to money, limits or the code goes through a signature, and no model holds one.
@@ -165,7 +171,7 @@ As of 2026-12-04, Purser's own reading:
 
 | Map | Rows | Implemented | Partial | Planned | Not applicable |
 |---|---|---|---|---|---|
-| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 31 | 39 | 16 | 7 |
+| [ISO/IEC 27001:2022, Annex A](iso27001-soa.md) | 93 | 29 | 41 | 16 | 7 |
 | [DORA, Chapters II to VI](dora.md#the-articles) | 33 | 2 | 19 | 5 | 7 |
 | [What a bank's contract will ask](dora.md#purser-as-a-provider-to-financial-entities) | 20 | 1 | 11 | 8 | 0 |
 
@@ -198,8 +204,8 @@ In this order, because the later ones depend on the earlier:
    second reviewer for the money path, and a ruleset that requires a review.
 4. **An independent penetration test** of the approval path and Purser Cloud, its report and fixes committed.
 5. **Purser Cloud's restore drill** ([backup-and-restore.md](../ops/backup-and-restore.md#the-restore-drill)) and a
-   second copy of the documents (in the same D1 database today); then update the control map's rows that still read "no recorded restore test"
-   (DORA Art. 12(1), ISO/IEC 27001 A.8.13), written before the runner's drill of 30 November.
+   second copy of the documents (in the same D1 database today); then update the control map's rows that say only the
+   runner's ledger was drilled (DORA Art. 12(1), ISO/IEC 27001 A.8.13).
 6. **The providers**: read and file each critical and important provider's assurance report; negotiate the clause
    checklist into the production contracts; fill the register's TODO(owner) fields in
    [third-parties.json](third-parties.json).

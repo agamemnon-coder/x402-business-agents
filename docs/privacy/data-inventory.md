@@ -116,6 +116,48 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 | `engine_companies`, `autopilot_runs` | Which companies run the nightly autopilot; its digests | Financial summary | Contract (b) | 90 days; a purged company's at once | `pruneAutopilot` |
 | `sanctions_list`, `sanctions_list_parts` | The official sanctions list (21 Dec): the names, list ids, types and countries the EU (and the UN and OFAC) publish of the persons and entities they list, exactly as committed in the repository; who uploaded it (a platform admin's id). One list for the deployment, no company's data | Public data published by the authorities (personal data of the listed persons) | Legal obligation (c): screening payees against the sanctions in force (Sanctiewet 1977, the EU sanctions regulations) | Until the next upload replaces it | Replaced in full by the next `POST /v1/admin/sanctions` |
 
+### Beside the tables above: where else a person can be named
+
+Added on 24 December 2026, after two made-up people were followed through every table ([trace.md](trace.md)): this page did
+not name these. [test/privacy-coverage.test.ts](../../test/privacy-coverage.test.ts) now refuses a new table with a column
+that can name a person and no row on this page.
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `pending_changes` | The body of a change an API key proposed: for a new person their name and e-mail | The body 30 days after it was proposed (a change can be confirmed for one day); who proposed and who decided, until the purge | The daily job (`purgeExpired`); an erasure of the person it names empties it at once and refuses it if it still waited |
+| `idempotency_keys` | The answer to a repeated request, as it was given | A day | The daily job. An erasure does not touch it: without its row a request could run twice |
+| `pilot_feedback` | What a person wrote to Purser about the pilot, under their id | Until they are erased, or the purge | Deleted on erasure (since 24 December); in their own copy |
+| `people_access` | When a person last signed in, and whether an owner switched them off, by id | Until the purge | The purge; the id names no one after an erasure |
+| `invoice_work` | A colleague's note on an invoice, under their id | With the books | The purge; the note stays after an erasure, as the company's record of the invoice |
+| `headless_kyb` | The beneficial owners an owner typed in the business check (a sandbox): name, share, country | Until the purge, or until an owner sends it again without them | The purge |
+| `headless_asks`, `headless_delegations`, `headless_quarantine` | Who asked for a payment, who may sign for the CFO and until when (ids); a refused sender as a SHA-256 | Until the purge | The purge |
+| `headless_auditor_links` | The label an owner gave an auditor's link | Until the purge | The purge |
+| `shadow_marks`, `card_actions`, `device_revocations` | Who did it, by id; a device's name | Until the purge | The purge |
+| `awx_notes`, `awx_fx_notes`, `awx_payout_notes`, `guard_canaries` | Purser's own notes and a label: no person is asked for | Until the purge | The purge |
+
+In each company's engine and in the runner:
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `money_steps`, `transfers` (`origin_json`) | Who set a payment in motion, by name: the record that it is never sent twice | With the books | The engine's wipe at the purge; an erasure leaves it |
+| `ap_documents` (`filename`, `meta_json`) | The file's name as the company gave it; the numbers and addresses an invoice prints | With the books | The same |
+| `ap_file_quarantine` | Who sent a file that was refused, and its name | The file 30 days, or a year when kept as evidence; the row until the purge | The daily job deletes the file; the wipe the row |
+| `ar_invoices`, `ar_payments` | A customer's contact address; who paid | With the books | The wipe at the purge |
+| `callback_tasks`, `second_channel_devices`, `second_channel_confirmations`, `second_factors`, `security_keys`, `security_key_windows`, `pq_legs`, `pq_leg_windows`, `engine_passkey_people`, `engine_enrolment_people`, `notary_reenrolments` | Who confirmed a bank account by phone, and whose passkey, security key or second device it is (an id, a name or a label), beside what was signed | With the books they prove; a window minutes | The wipe at the purge; an erasure leaves the proof |
+| `agent_messages` | What a person and an agent wrote to each other | The runner's own rule: a year (`npm run retention -- --apply`, by hand today) | That command; in an engine the wipe |
+| `ap_duplicate_clearances`, `recon_exceptions`, `mcp_firewall_reviews`, `agent_identity_settings` | Who decided, and their note | With the books | The wipe at the purge |
+| `customer_passkeys`, `sale_settlements_v2`, `tokenize_txs` | A buyer's passkey label; wallet addresses on the testnet | The company that runs the runner decides | By that company |
+| `obligations`, `balance_snapshots`, `autopilot_files`, `key_rotation_heads`, `notary_urls`, `measured_engine_state` | A label, a file's name or a setting: no person is asked for | The same | The same |
+
+At the site's own Worker (`worker/src/`):
+
+| Table | What of a person | Kept | How it goes |
+|---|---|---|---|
+| `sec_log` | The visitor's network (the address cut short) in a security event | 90 days; the database refuses an earlier delete | On each sync, after 91 days |
+| `try_hits`, `ts_hits`, `ts_worlds` | The visitor's address (IPv4 whole, IPv6 cut to its network), to count tries | A day; an hour; until the test world ends | Pruned on the next visit |
+| `x402_payments` | The wallet address that paid on the testnet | No end is set for a testnet payment | Not deleted; the same address is on the public chain |
+| `hooks`, `alta_tx_cache`, `awx_fx_cache`, `ar_cache`, `mi_cache` | What a partner's sandbox or testnet sent or answered: test data | A cache minutes; a hook a day, 500 at most | Overwritten |
+
 ### Hands-on demo (`/try`)
 
 Visitors' test companies hold made-up data only, except in the trial (the pilot in 5 minutes): it keeps the invoices a visitor

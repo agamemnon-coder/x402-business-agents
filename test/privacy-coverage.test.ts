@@ -148,6 +148,18 @@ function purgeDb(ids: string[], failOn: (q: string, params: SqlValue[]) => boole
   return { sql, blobs, ran, names };
 }
 
+describe("docs/privacy/data-inventory.md names every table that can name a person", () => {
+  it("in the cloud, the engine, the runner and the site's Worker (24 Dec 2026: dozens were missing)", () => {
+    const page = readFileSync("docs/privacy/data-inventory.md", "utf8");
+    const CAN_NAME = /^(email|e_mail|display_name|full_name|name|user_agent|ip|phone|signatory_name|person|payer|sender|from_addr|from_address|contact|contact_email|contact_name|requested_name|approver|text|note|body|label|origin_json|ubos_json|user_id|by_user|by_actor|recipient)$/;
+    // Made only to be renamed over the table it replaces (a migration), never a table of its own.
+    const steps = new Set([...RENAMED, "users_with_clerk", "identity_links_next"]);
+    const missing = [...SCHEMA].filter(([t, v]) => !steps.has(t) && [...v.columns].some((c) => CAN_NAME.test(c)) && !page.includes(`\`${t}\``) ).map(([t]) => t).sort();
+    expect(missing).toEqual([]);
+    expect([...SCHEMA].filter(([, v]) => [...v.columns].some((c) => CAN_NAME.test(c))).length).toBeGreaterThan(60);
+  });
+});
+
 describe("the purge deletes every listed table for the purged company only", () => {
   it("names each table, scoped by the company's id, and marks the company purged last", async () => {
     const { sql, blobs, ran } = purgeDb(["t_gone"]);

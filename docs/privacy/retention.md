@@ -124,7 +124,11 @@ and keeps the books. Since 30 November the same write also deletes the person's 
 cut short, network cut to its network; before, their tokens stopped at once but the rows waited for the daily prune) and
 every e-mail alert target that is the person's own address, compared without case after unsealing. The erasure's record
 (`erasures.detail`) counts each; an e-mail target that cannot be opened with the cloud's key is kept, and the record
-says how many. An alert target with someone else's address, or a phone number, is the company's to remove. The last
+says how many. Since 24 December it also deletes their push devices' rows and the feedback they sent, takes their name out
+of the labels of API keys, and empties the body of a change that names them (one still waiting is refused); every other
+proposed change loses its body after 30 days. What stays, place by place, is in [trace.md](trace.md), which a test makes
+again each run. After a point-in-time restore, `npm run cloud:time-travel -- restore` names whom to erase again.
+An alert target with someone else's address, or a phone number, is the company's to remove. The last
 owner cannot be erased; the company is offboarded instead.
 
 ## Legal hold

@@ -68,7 +68,9 @@ flowchart TB
 ## The classification
 
 Every place in the code where a model or a statistical model makes an output, found by searching `src/`, `cloud/src/`,
-`worker/src/` and the appliance's interface on 21 December 2026.
+`worker/src/` and the appliance's interface on 21 December 2026. That search missed five, added on 24 December under
+[Found later](#found-later); since then [a test](../../test/ai-surfaces-classified.test.ts) fails when a file that calls a
+model is named by no row. The tiers of the added rows are the engineering reading, for the owner to confirm.
 
 | Agent or feature | What it does | Interacts with a person? | Tier | Why |
 |---|---|---|---|---|
@@ -91,6 +93,50 @@ Every place in the code where a model or a statistical model makes an output, fo
 | Pilot requests (the pilot desk) | The owner reads each request | Not AI | Not AI | The Workers AI first read of a request was removed on 15 Dec 2026 and its table dropped ([worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts)) |
 | The Growth desk behind /inbox (`GROWTH_AGENTS`, off by default; [docs/growth/growth-desk.md](../growth/growth-desk.md)) | Claude Sonnet answers fixed questions about one company's web page, writes the opening of one message and picks a week's theme; code decides, puts the message together and checks it | No: only the owner uses it, and the owner reads, changes and sends every message by hand | Minimal (labelled) | It rates companies against a profile, never a person; no Annex III use. On the desk the owner sees which words Claude wrote, marked `data-ai-generated`. Whether a message a person reviewed and sent needs a mark for its reader under Art. 50(2) is for counsel (**Counsel: open**) |
 | Cloudflare AI Gateway | Optional relay for Claude calls, off unless the owner sets `ANTHROPIC_GATEWAY_URL` (src/lib/anthropicBase.ts, 21 Dec 2026); the owner's gateway keeps no logs (no prompts or answers stored) and rate-limits to 60 requests a minute | | | Not a model and adds none: the same Claude call, relayed by Cloudflare (already a sub-processor) |
+
+### Found later
+
+| Agent or feature | What it does | Interacts with a person? | Tier | Why |
+|---|---|---|---|---|
+| Sentinel Guard's triage (Purser Cloud) | Reads what a detector found and writes the incident's title and explanation; it can only make things stricter | The company's owner reads it | Transparency (labelled) | Marked "Written by Claude (AI)" and `data-ai-generated` ([cloud/src/guardView.ts](../../cloud/src/guardView.ts)) |
+| Ask Purser's fallback models (off unless configured) | Answer when Claude does not: Amazon Bedrock or Cloudflare Workers AI | **Yes**: the same chat | **Transparency** (Art. 50(1), 50(2)) | The same label as Ask Purser, naming that it is AI ([cloud/src/ask/fallback.ts](../../cloud/src/ask/fallback.ts), [src/lib/aiChain.ts](../../src/lib/aiChain.ts)) |
+| The Purser OS agent (the owner's workstation) | Answers and looks things up with tools that only read | The owner | Transparency | Runs for the owner alone; that each of its screens carries the label was not checked ([appliance/workstation/src/brain/agent.ts](../../appliance/workstation/src/brain/agent.ts)) |
+| The Linux node's security reader (optional) | A local open-weight model reads the machine's own security findings and writes a summary | The owner reads it | Minimal | Advice only: code parses it, it changes no finding ([src/linuxNode/aiReader.ts](../../src/linuxNode/aiReader.ts)) |
+| The controller, books and schedule agents | Read the ledger and advise on closing, booking and payment days | No | Minimal | Advice inside a business's own books; no Annex III use ([src/agents/loop.ts](../../src/agents/loop.ts)) |
+| Purser Sentinel's advisor (the maintainer's tool) | Writes a briefing on Purser's own security posture | The maintainer | Minimal | Its answer is data; no score comes from it ([src/sentinel/advisor.ts](../../src/sentinel/advisor.ts)) |
+
+### Files that call a model
+
+Where each call stands in the code, and the row above it belongs to.
+
+| File | Row |
+|---|---|
+| [src/claude/reader.ts](../../src/claude/reader.ts) | The reader; the reviews |
+| [src/agents/loop.ts](../../src/agents/loop.ts) | Every agent |
+| [src/engine/budget.ts](../../src/engine/budget.ts) | The spend cap around every call |
+| [src/lib/anthropicBase.ts](../../src/lib/anthropicBase.ts) | The address of every call; AI Gateway |
+| [src/lib/aiChain.ts](../../src/lib/aiChain.ts) | Ask Purser's fallback models |
+| [cloud/src/ask/model.ts](../../cloud/src/ask/model.ts) | Ask Purser |
+| [cloud/src/ask/fallback.ts](../../cloud/src/ask/fallback.ts) | Ask Purser's fallback models |
+| [worker/src/talkRound.ts](../../worker/src/talkRound.ts) | Talk the agent round |
+| [src/negotiate/claude.ts](../../src/negotiate/claude.ts) | The negotiation demo |
+| [src/try/claude.ts](../../src/try/claude.ts) | The reader and the payables agents, in the hands-on demo |
+| [src/linuxNode/aiReader.ts](../../src/linuxNode/aiReader.ts) | The Linux node's reader |
+| [src/airi/vic3.ts](../../src/airi/vic3.ts) | Sourcing agent |
+| [appliance/workstation/src/brain/agent.ts](../../appliance/workstation/src/brain/agent.ts) | The Purser OS agent |
+| [appliance/workstation/src/askLocal.ts](../../appliance/workstation/src/askLocal.ts) | Ask Purser on the appliance |
+| [appliance/workstation/src/askLive.ts](../../appliance/workstation/src/askLive.ts) | Ask Purser on the appliance |
+| [appliance/workstation/src/llm.ts](../../appliance/workstation/src/llm.ts) | Ask Purser on the appliance |
+| [appliance/workstation/src/claude.ts](../../appliance/workstation/src/claude.ts) | Ask Purser on the appliance |
+| [appliance/workstation/src/live.ts](../../appliance/workstation/src/live.ts) | Ask Purser on the appliance; the Purser OS agent, drafts included |
+| [appliance/workstation/src/config.ts](../../appliance/workstation/src/config.ts) | Settings of the appliance's models |
+| [appliance/workstation/src/agentConnectors.ts](../../appliance/workstation/src/agentConnectors.ts) | The Purser OS agent |
+| [appliance/shell/src/assistant.ts](../../appliance/shell/src/assistant.ts) | The Purser OS agent (explains the machine's state; off by default) |
+| [src/nightly/agentsNight.ts](../../src/nightly/agentsNight.ts) | Test run |
+| [src/cli/redteam.ts](../../src/cli/redteam.ts) | Test run |
+| [src/cli/redteamNight.ts](../../src/cli/redteamNight.ts) | Test run |
+| [src/cli/outside-agent.ts](../../src/cli/outside-agent.ts) | Test run |
+| [src/e2e/setup.ts](../../src/e2e/setup.ts) | Test run |
 
 ## Prohibited practices (Art. 5)
 

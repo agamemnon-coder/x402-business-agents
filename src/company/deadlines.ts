@@ -71,6 +71,8 @@ export interface DeadlineSources {
   exceptions: readonly { control?: string; id?: string; expires?: string }[];
   retirements: readonly ModelRetirement[];
   securityTxtExpires: string;
+  /** The dated proofs of the controls that a person makes again (../compliance/fresh.ts, proofDeadlines). */
+  proofs: readonly Deadline[];
 }
 
 export function deadlinesFrom(s: DeadlineSources): Deadline[] {
@@ -118,11 +120,12 @@ export function deadlinesFrom(s: DeadlineSources): Deadline[] {
     const got = empty(r.Received) ? null : dateIn(r.Received!);
     if (got && empty(r.Answered)) out.push({ id: `request:${got}:${i + 1}`, kind: "legal_clock", title: { en: "Answer a request about someone's data", nl: "Beantwoord een verzoek over iemands gegevens" }, due: addMonths(got, 1), when: `One month after ${got}`, source: `${REQUESTS_PAGE}#register-of-requests` });
   });
+  out.push(...s.proofs);
   return out.sort((a, b) => (a.due ?? "9999") < (b.due ?? "9999") ? -1 : (a.due ?? "9999") > (b.due ?? "9999") ? 1 : a.id < b.id ? -1 : 1);
 }
 
 /** How many days ahead a deadline becomes something to do. */
-const AHEAD: Record<Deadline["kind"], number> = { sanctions: 2, review: 14, access: 14, key: 30, expiry: 30, exception: 14, law: 45, legal_clock: 3650, task: 0 };
+const AHEAD: Record<Deadline["kind"], number> = { sanctions: 2, review: 14, access: 14, key: 30, expiry: 30, exception: 14, law: 45, legal_clock: 3650, task: 0, proof: 14 };
 export const pageUrl = (source: string): string => `${REPO_URL}/blob/main/${source}`;
 /** What happens when nothing is done, where the deadline does not say so itself: the first words the owner reads. */
 const MISS: Record<Deadline["kind"], Words> = {
@@ -134,6 +137,7 @@ const MISS: Record<Deadline["kind"], Words> = {
   exception: { en: "A security rule stays switched off longer than was agreed.", nl: "Een beveiligingsregel blijft langer uit dan is afgesproken." },
   law: { en: "The law sets this day.", nl: "De wet stelt deze dag." },
   task: { en: "Other work waits for it.", nl: "Ander werk wacht erop." },
+  proof: { en: "After that day nothing recent shows that this protection works.", nl: "Na die dag laat niets recents zien dat deze bescherming werkt." },
   legal_clock: { en: "The law sets this time; later is a breach of it.", nl: "De wet stelt deze termijn; later is een overtreding." },
 };
 const OPEN: Words = { en: "Open the page", nl: "Open de pagina" };
@@ -158,7 +162,7 @@ export function dueItems(list: readonly Deadline[], now: number): Item[] {
   for (const d of soon.filter((x) => x.kind !== "review")) {
     const late = ends(d.due!) < now, w = d.due!.length === 10 ? dayWords(d.due!) : hourWords(d.due!);
     const day: Words = { en: `${late ? "This was due on" : "Due on"} ${w.en}.`, nl: `${late ? "Dit moest op" : "Uiterlijk op"} ${w.nl}.` }, miss = d.miss ?? MISS[d.kind];
-    out.push({ id: `deadlines:${d.id}:${late ? "late" : "soon"}`, from: "deadlines", group: d.kind === "legal_clock" ? "legal" : d.kind === "key" || d.kind === "expiry" || d.kind === "exception" ? "security" : "other", due: new Date(ends(d.due!)).toISOString(), title: d.title,
+    out.push({ id: `deadlines:${d.id}:${late ? "late" : "soon"}`, from: "deadlines", group: d.kind === "legal_clock" ? "legal" : d.kind === "key" || d.kind === "expiry" || d.kind === "exception" || d.kind === "proof" ? "security" : "other", due: new Date(ends(d.due!)).toISOString(), title: d.title,
       why: { en: `${miss.en} ${day.en}`, nl: `${miss.nl} ${day.nl}` }, act: { do: "open", url: pageUrl(d.source), label: OPEN } });
   }
   for (const d of list.filter((x) => x.kind === "task")) out.push({ id: `deadlines:${d.id}`, from: "deadlines", group: "other", due: null, title: d.title, why: d.miss!, act: { do: "open", url: pageUrl(d.source), label: OPEN } });

@@ -37,7 +37,8 @@
 anywhere after it. Only on the company's own written instruction are its books kept until 31 December of the seventh
 year. The seven years are the company's duty, not Purser's:
 [Article 52(4) AWR](https://wetten.overheid.nl/BWBR0002320/) and
-[Article 2:10(3) BW](https://wetten.overheid.nl/BWBR0003045/). Whether a name in a record of who approved a payment
+[Article 2:10(3) BW](https://wetten.overheid.nl/BWBR0003045/). The site could not be reached on 24 December 2026, so these
+two articles were not read at the source for this page. Whether a name in a record of who approved a payment
 belongs to what must be kept is a question for the lawyer ([below](#for-the-lawyer)).
 
 ## Where a local copy cannot look

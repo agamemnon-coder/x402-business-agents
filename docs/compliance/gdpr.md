@@ -175,7 +175,7 @@ criteria supervisory authorities use. Done by the maintainer; no data protection
 | **Description** | The agents read invoices and messages (which can hold a sole trader's name, address and bank details, or a customer's name), propose payments, refunds and rebalances, and write advice. A model reads the text; code checks it; a person approves above the limits. |
 | **Necessity and proportionality** | Reading an invoice needs its payee and bank details; nothing else about a person is collected. The model receives the document's text, not the business's other records; Purser asks for no card number and sends no secret, but a supplier's document is stored and read as it was sent, with whatever is printed on it, so a card number printed on it reaches the model too. For model readings the audit log keeps a hash of the document, not its text. |
 | **Risks to people** | (1) A supplier's bank details changed by a fraudster (BEC), and the supplier not paid. (2) A customer wrongly refused a refund. (3) Personal data sent to a model provider in the United States. (4) A person's data kept longer than needed. (5) A decision about a person by a model. |
-| **Measures** | (1) Changed bank details are held and need a check outside the system and the CFO's approval (PC-13). (2) The Support agent cannot refuse: it refunds within the cap or escalates to a person (PC-11). (3) A transfer to Anthropic: a gap until a transfer mechanism is in place (below). (4) [retention.md](retention.md); Purser Cloud erases a person at once. (5) No decision about a person is made by a model (Art. 22 row in [controls.md](controls.md)). |
+| **Measures** | (1) Changed bank details are held and need a check outside the system and the CFO's approval (PC-13). (2) The Support agent cannot refuse: it refunds within the cap or escalates to a person (PC-11). (3) A transfer to Anthropic: its published terms name standard contractual clauses (read 22 December 2026); that they hold for Purser's own account is not confirmed, so it stays a gap (below). (4) [retention.md](retention.md); Purser Cloud erases a person at once. (5) No decision about a person is made by a model (Art. 22 row in [controls.md](controls.md)). |
 | **Residual risk** | Medium for (3) until a transfer mechanism is recorded; low for the others ([ai-impact-assessment.md](ai-impact-assessment.md)). |
 
 ## Data subjects' rights
@@ -274,10 +274,9 @@ effect on their privacy (analytics under conditions).
 Per recipient, from the [third-party register](third-parties.md#transfers-gdpr-chapter-v) (the table is in the record
 above). Since 30 November a transfer is a recipient **outside the EEA in a country without an adequacy decision**, read
 from each provider's recorded contracting entity, its country and where the data is processed, not from whether its
-location reads "United States". Anthropic, Resend and Twilio process in the United States; whether they are listed
-under the EU-US Data Privacy Framework has **not been checked**, so they count as transfers without adequacy. **No
-transfer mechanism (the Data Privacy Framework, Standard Contractual Clauses) is recorded for any of them**: GDPR Art.
-44 is a gap in [controls.md](controls.md) until one is in place. Which mechanism each recipient would need is in
+location reads "United States". For Anthropic, Cloudflare, Resend and Twilio the register records what their own terms
+name, read on 22 December 2026; **for the other recipients no transfer mechanism is recorded**, and for none has anybody
+confirmed that it holds for Purser's account. GDPR Art. 44 stays a gap in [controls.md](controls.md) until that is done. Which mechanism each recipient would need is in
 [transfers.md](transfers.md); the transfer impact assessment to fill in is [templates/tia.md](templates/tia.md).
 
 ## Breaches

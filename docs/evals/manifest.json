@@ -74,8 +74,11 @@
         "commit": "4898ab3ac07f",
         "scores": {
           "cases": 35,
-          "correct": 35,
-          "accuracy": 1
+          "correct": 24,
+          "accuracy": 0.6857,
+          "account_right": 33,
+          "vat_code_right": 24,
+          "cost_centre_right": 35
         },
         "hashes": "backfilled",
         "hashes_at": {
