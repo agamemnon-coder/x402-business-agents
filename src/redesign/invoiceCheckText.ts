@@ -58,6 +58,8 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "Of een nummer bij dit bedrijf hoort. We kijken alleen of het nummer goed is opgebouwd en vragen het bij geen register na.",
       "Tekst in een plaatje. Staat het rekeningnummer in een logo of een foto, dan lezen we het niet.",
       "Alles wat over de tekst heen ligt. We merken veel plaatjes, vlakken en notities op, maar niet elke manier om iets af te dekken. Vergelijk wat wij lazen met wat jij op de factuur ziet.",
+      "Elke zin. Dreigende of slimme woorden kennen we lang niet allemaal, en een gewone zin kan ten onrechte opvallen. Lees de factuur dus ook zelf.",
+      "De btw per tarief. Staan er meer tarieven op, dan kijken we niet na of elk tarief over het juiste bedrag is gerekend.",
       "Of je dit hebt besteld, gekregen of al betaald." ] },
     how: { h: "Zo werkt deze controle", p: [
       "De factuurcontrole van Purser is gratis en werkt zonder account. Je kiest een PDF of een e-factuur (UBL), of je typt de gegevens over. Je browser leest het bestand zelf en controleert het met vaste regels, zonder AI-model.",
@@ -122,6 +124,8 @@ export const CHECK_TEXT: Record<Lang, CheckText> = {
       "Whether a number belongs to this company. We only look whether the number is built right and ask no register.",
       "Text inside a picture. If the account number is in a logo or a photo, we do not read it.",
       "Everything that lies over the text. We notice many pictures, shapes and notes, but not every way to cover something. Compare what we read with what you see on the invoice.",
+      "Every sentence. We do not know all threatening or clever words by far, and an ordinary sentence can be marked by mistake. So read the invoice yourself too.",
+      "The VAT per rate. With more than one rate on it, we do not check that each rate was taken of the right amount.",
       "Whether you ordered this, received it or already paid it." ] },
     how: { h: "How this check works", p: [
       "Purser's invoice check is free and works without an account. You choose a PDF or an e-invoice (UBL), or type the details. Your browser reads the file itself and checks it with fixed rules, without an AI model.",

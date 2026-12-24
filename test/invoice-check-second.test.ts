@@ -88,6 +88,7 @@ describe("4. what lies over the text", () => {
     expect(f.find((x) => x.code === "note")?.ask).toBe(true);
   });
   it("the page names what is left under what it cannot see", () => { expect(CHECK_TEXT.nl.blind.items.join(" ")).toMatch(/niet elke manier/); expect(CHECK_TEXT.en.blind.items.join(" ")).toMatch(/not every way/); });
+  it("and that it misses sentences, marks ordinary ones, and does not check the VAT of each rate", () => { expect(CHECK_TEXT.nl.blind.items.join(" ")).toMatch(/ten onrechte opvallen[\s\S]*btw per tarief/); expect(CHECK_TEXT.en.blind.items.join(" ")).toMatch(/marked by mistake[\s\S]*VAT per rate/); });
 });
 
 describe("5 and 6. sentences", () => {
