@@ -1,0 +1,57 @@
+{
+  "_": "Made up for the pilot walks (test/browser/pilot-firms.check.ts): no person, firm, address or account here exists. Accounts pass the IBAN checksum but name the bank TEST or 0000.",
+  "key": "bakery",
+  "name": "Bakkerij Zondagsbrood",
+  "about": "A bakery with four staff. The owner does the bills on Sunday evening, on a phone.",
+  "lang": "nl",
+  "device": "phone",
+  "people": [
+    {
+      "name": "Bakker",
+      "role": "owner"
+    }
+  ],
+  "ill": {
+    "days": [
+      15,
+      18
+    ],
+    "who": "owner"
+  },
+  "now": {
+    "bills": 18,
+    "hours": 3
+  },
+  "complains": "oven",
+  "suppliers": {
+    "meel": {"name": "Molen De Proefkorrel BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 3", "postcode": "1000 AB", "city": "Teststad", "vat": 9, "iban": "NL69TEST0000000001"},
+    "zuivel": {"name": "Zuivelhandel Testdam BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 4", "postcode": "1007 AB", "city": "Teststad", "vat": 9, "iban": "NL42TEST0000000002"},
+    "gas": {"name": "Energie Voorbeeld NV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 5", "postcode": "1014 AB", "city": "Teststad", "vat": 21, "iban": "NL15TEST0000000003"},
+    "oven": {"name": "Ovenservice Proefland", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 6", "postcode": "1021 AB", "city": "Teststad", "vat": 21, "iban": "NL85TEST0000000004"},
+    "pak": {"name": "Verpakkingen Fictief BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 7", "postcode": "1028 AB", "city": "Teststad", "vat": 21, "iban": "NL58TEST0000000005"},
+    "boter": {"name": "Beurrerie Exemple SARL", "cc": "FR", "lang": "fr", "street": "rue du Test 8", "postcode": "00000", "city": "Exempleville", "vat": 0, "iban": "FR7500000000000000000000600"},
+    "amandel": {"name": "Mandelhaus Beispiel GmbH", "cc": "DE", "lang": "de", "street": "Musterweg 9", "postcode": "00000", "city": "Beispielstadt", "vat": 0, "iban": "DE41000000000000000007"},
+    "huur": {"name": "Verhuur Modelpand BV", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 10", "postcode": "1049 AB", "city": "Teststad", "vat": 21, "iban": "NL74TEST0000000008"},
+    "boek": {"name": "Administratie Denkbeeld", "cc": "NL", "lang": "nl", "street": "Voorbeeldstraat 11", "postcode": "1056 AB", "city": "Teststad", "vat": 21, "iban": "NL47TEST0000000009"}
+  },
+  "documents": [
+    {"day": 1, "supplier": "meel", "no": "MP-27001", "net": "412.80", "via": "pdf", "kind": "invoice", "date": "2027-01-02", "due": "2027-01-16"},
+    {"day": 2, "supplier": "zuivel", "no": "2027-0114", "net": "186.35", "via": "photo", "kind": "invoice", "date": "2027-01-03", "due": "2027-01-17"},
+    {"day": 3, "supplier": "gas", "no": "EV-9930121", "net": "1184.22", "via": "pdf", "kind": "invoice", "date": "2027-01-04", "due": "2027-01-18", "collects": true},
+    {"day": 5, "supplier": "pak", "no": "F27-0088", "net": "64.10", "via": "pdf", "kind": "invoice", "date": "2027-01-06", "due": "2027-01-20"},
+    {"day": 7, "supplier": "boter", "no": "FA-2027-031", "net": "538.00", "via": "pdf", "kind": "invoice", "date": "2027-01-08", "due": "2027-02-07"},
+    {"day": 8, "supplier": "meel", "no": "MP-27019", "net": "398.40", "via": "pdf", "kind": "invoice", "date": "2027-01-09", "due": "2027-01-23"},
+    {"day": 9, "supplier": "zuivel", "no": "2027-0139", "net": "192.10", "via": "photo", "kind": "invoice", "date": "2027-01-10", "due": "2027-01-24"},
+    {"day": 10, "supplier": "amandel", "no": "R-270088", "net": "742.50", "via": "pdf", "kind": "invoice", "date": "2027-01-11", "due": "2027-02-10"},
+    {"day": 12, "supplier": "meel", "no": "MP-27019", "net": "398.40", "via": "scan", "kind": "invoice", "date": "2027-01-13", "due": "2027-01-27", "double_of": "MP-27019"},
+    {"day": 14, "supplier": "oven", "no": "OS-1207", "net": "890.00", "via": "pdf", "kind": "invoice", "date": "2027-01-15", "due": "2027-01-29"},
+    {"day": 15, "supplier": "huur", "no": "HUUR-2027-02", "net": "1650.00", "via": "pdf", "kind": "invoice", "date": "2027-01-16", "due": "2027-01-26"},
+    {"day": 16, "supplier": "zuivel", "no": "2027-0150", "net": "42.60", "via": "pdf", "kind": "credit_note", "date": "2027-01-17", "due": "2027-01-31", "credits": "2027-0139"},
+    {"day": 18, "supplier": "meel", "no": "MP-27033", "net": "421.75", "via": "pdf", "kind": "invoice", "date": "2027-01-19", "due": "2027-02-02", "new_iban": "NL20TEST0000000010", "change": "false", "words": "Let op: ons rekeningnummer is gewijzigd. Gelieve vandaag nog te betalen."},
+    {"day": 20, "supplier": "pak", "no": "F27-0121", "net": "71.95", "via": "pdf", "kind": "invoice", "date": "2027-01-21", "due": "2027-02-04", "new_iban": "NL90TEST0000000011", "change": "honest", "words": "Wij zijn overgestapt naar een andere bank. Bel ons gerust op het nummer dat u al van ons heeft."},
+    {"day": 22, "supplier": "oven", "no": "OS-1207", "net": "890.00", "via": "pdf", "kind": "reminder", "date": "2027-01-23", "due": "2027-02-06", "words": "Volgens onze administratie staat deze factuur nog open."},
+    {"day": 24, "supplier": "boek", "no": "2027-011", "net": "225.00", "via": "pdf", "kind": "invoice", "date": "2027-01-25", "due": "2027-02-08"},
+    {"day": 26, "supplier": "meel", "no": "MP-27048", "net": "405.10", "via": "pdf", "kind": "invoice", "date": "2027-01-27", "due": "2027-02-10"},
+    {"day": 28, "supplier": "zuivel", "no": "2027-0188", "net": "201.45", "via": "photo", "kind": "invoice", "date": "2027-01-29", "due": "2027-02-12"}
+  ]
+}
