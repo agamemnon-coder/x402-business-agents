@@ -182,9 +182,24 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     // A change counts only when a person signed it with a passkey and it ran.
     await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to: "700.00", proposal_id: "P-LIM" });
     expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
-    await audit("proposal.created", "P-LIM", { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", "P-LIM", { method: "passkey", terms_sha256: "ab".repeat(32) }); await audit("proposal.executed", "P-LIM", {});
+    // As the engine writes one: made, signed, begun, the change itself, done.
+    const change = async (id: string, key: string, to: string) => {
+      await audit("proposal.created", id, { kind: "policy_change", terms_sha256: "ab".repeat(32) }); await audit("proposal.approved", id, { method: "passkey", terms_sha256: "ab".repeat(32) });
+      await audit("proposal.executing", id, { terms_sha256: "ab".repeat(32) }); await audit("policy.changed", key, { key, to, proposal_id: id }); await audit("proposal.executed", id, { changes: "1" });
+    };
+    await change("P-LIM2", "ap.alone_eur", "700.00");
     const signed = (await own("What is my limit?")).text;
     expect(signed).toMatch(/700\.00 by itself/); expect(signed).not.toMatch(/nobody signed/i);
+    // Taken away since; then the row of the old change copied into the log, and a default after it: neither is a limit.
+    await change("P-OFF", "ap.alone_eur", "");
+    await change("P-CARD", "card.sourcing.per_tx", "50.00");
+    for (const [to, id] of [["700.00", "P-LIM2"], ["9000.00", "P-LIM2"], ["9000.00", "P-CARD"]] as const) { // word for word, with another value, and under a signed change of something else
+      await audit("policy.changed", "ap.alone_eur", { key: "ap.alone_eur", to, proposal_id: id });
+      const now = (await own("What is my limit?")).text;
+      expect(now, `${to} ${id}`).toMatch(/every payment needs a signature/); expect(now, `${to} ${id}`).not.toMatch(/9,?000/);
+    }
+    await audit("policy.system_default", "ap.alone_eur", { key: "ap.alone_eur", value: "500.00", label: "the trial visitor's own limit, chosen once at the start of a test company (test money), not signed by the CFO" });
+    expect((await own("What is my limit?")).text).toMatch(/every payment needs a signature/);
   });
 
   it("4. only people who can open the company are listed: nobody deactivated, erased or of another company", async () => {

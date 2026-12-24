@@ -314,14 +314,15 @@ export interface EngineApi {
   ownAccount(): Promise<OwnAccountView>;
   /** Sets it, a published test IBAN only. The route lets a signed-in owner alone ask, after a fresh passkey assertion. */
   setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }>;
-  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute: read only; null when the engine holds no such payment. */
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute, signed whole with the company's audit checkpoint key (company_signature; or saying plainly that it is not signed): read only; null when the engine holds no such payment. */
   dossier(id: string): Promise<PaymentDossier | null>;
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the
    * company's audit key: the intent commitment only, never the prompt. Read only; null when the engine holds no such
-   * payment; { refused } when no key can sign it.
+   * payment; { refused } when no key can sign it, when the approval on record does not stand, when the ledger does not
+   * match its latest signed checkpoint, or when the signed terms hold an unsalted hash of the payee's account.
    */
   evidence(id: string): Promise<EvidenceAnswer | null>;
   /** The same pack with each committed intent opened (salt and prompt as sent): the route lets a signed-in owner alone ask, after a fresh passkey assertion. */

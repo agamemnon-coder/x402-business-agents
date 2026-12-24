@@ -3746,14 +3746,16 @@ export class EngineHost {
     return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
   }
 
-  /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), signed whole with this company's audit checkpoint key when it has one: read only; null when this company holds no such payment. */
   dossier(id: string): PaymentDossier | null {
     return paymentDossier(this.deps.db, id, this.now());
   }
 
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with this
-   * company's audit checkpoint key; null when it holds no such payment; refused, with the words, when no key signs.
+   * company's audit checkpoint key; null when it holds no such payment; refused, with the words, when no key signs, when
+   * the approval on record does not stand, when the ledger does not match its latest signed checkpoint, or when the
+   * signed terms hold an unsalted hash of the payee's account.
    */
   evidence(id: string): EvidenceAnswer | null {
     try {

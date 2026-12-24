@@ -10,7 +10,8 @@ import { verifyStoredSignature } from "./storedSignature.js";
 import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
 import { audit } from "../audit/log.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
-import { policyChangeRecords, signedPolicyValue } from "../policy/signedPolicyValue.js";
+import { policyChangeRecords } from "../policy/signedPolicyValue.js";
+import type { RuleAtApproval } from "../policy/ruleAtApproval.js";
 import { SYSTEM_DEFAULT_EVENT } from "../policy/companyDefaults.js";
 
 /**
@@ -46,6 +47,13 @@ export interface PqLegRow {
 
 const hasTable = (db: DB, name: string): boolean => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 
+/**
+ * The place in the audit log an approval was given at, and the policy in force there (src/policy/ruleAtApproval.ts). For
+ * a paid payment's dossier only (src/policy/signedApproval.ts asApproved): the execution guard never passes one, and
+ * everything below then reads today's rules.
+ */
+type Then = Pick<RuleAtApproval, "seq" | "at" | "value">;
+
 type RequirementEvent = { seq: number; ts: string; on: boolean; signed: boolean; how: "default" | "system" | "policy" | "legacy" };
 
 /** A `policy.system_default` row of approval.pq_required: the value and label its engine's defaults wrote, or null. */
@@ -61,9 +69,10 @@ function systemDefaultOf(payloadJson: string): { value: string; label: string } 
 /**
  * The audit rows that say what the requirement is, in audit order (4 Dec review, M1). Since X-PLAN-029 (10 Dec) also
  * Purser Cloud's default for a real company (src/policy/companyDefaults.ts, a `policy.system_default` row of "on"):
- * it only tightens, so it counts; a default row of anything else lifts nothing (only a signed change does).
+ * it only tightens, so it counts; a default row of anything else lifts nothing (only a signed change does). `then`: the
+ * rows before that place only.
  */
-function requirementEvents(db: DB): RequirementEvent[] {
+function requirementEvents(db: DB, then: Then | null = null): RequirementEvent[] {
   const out: RequirementEvent[] = [];
   try {
     const rows = db.prepare("SELECT seq, ts, event, payload_json FROM audit_log WHERE event IN ('pq_policy.require_hybrid_on', 'pq_leg.enrolled') OR (event = ? AND subject = ?) ORDER BY seq").all(SYSTEM_DEFAULT_EVENT, PQ_REQUIRED_KEY) as { seq: number; ts: string; event: string; payload_json: string }[];
@@ -81,27 +90,29 @@ function requirementEvents(db: DB): RequirementEvent[] {
     }
   } catch { /* no audit log here */ }
   for (const c of policyChangeRecords(db, PQ_REQUIRED_KEY)) out.push({ seq: c.seq, ts: c.ts, on: c.to === "on", signed: c.signed, how: "policy" });
-  return out.sort((a, b) => a.seq - b.seq);
+  return out.filter((e) => !then || e.seq < then.seq).sort((a, b) => a.seq - b.seq);
 }
 
 /**
  * Whether the company's policy requires hybrid approvals (4 Dec review, M1): "on" for a new company by default, or by
  * a CFO-signed policy change of approval.pq_required. Switched off only by such a change whose passkey signature
  * verifies, recorded after every "on": deleting the settings row, the policy rows or writing an unsigned
- * `policy.changed` row lifts nothing. An unsigned "on" (the settings row) counts: it only tightens.
+ * `policy.changed` row lifts nothing. An unsigned "on" (the settings row) counts: it only tightens. `then`: whether it
+ * did at that approval, by the same rule over the rows before it.
  */
-export function pqPolicyOn(db: DB): boolean {
+export function pqPolicyOn(db: DB, then: Then | null = null): boolean {
   let on = false;
-  for (const e of requirementEvents(db)) {
+  for (const e of requirementEvents(db, then)) {
     if (e.on) on = true;
     else if (e.signed) on = false;
   }
-  if (!on) {
+  if (!on && then) on = then.value(PQ_REQUIRED_KEY) === "on";
+  else if (!on) {
     try { on = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_REQUIRED_KEY) as { value: string } | undefined)?.value === "on"; } catch { /* no settings */ }
   }
   // An older ledger's own rows (before this was a signed policy): in force since its first leg, as it was.
   if (!on && hasTable(db, "pq_policy") && db.prepare("SELECT 1 FROM pq_policy WHERE key = 'required_since'").get()) {
-    on = !requirementEvents(db).some((e) => e.how === "policy" && e.signed && !e.on);
+    on = !requirementEvents(db, then).some((e) => e.how === "policy" && e.signed && !e.on);
   }
   return on;
 }
@@ -114,19 +125,24 @@ export function pqPolicyOn(db: DB): boolean {
  * Fail closed: a record counts unless the verified log POSITIVELY shows its leg was bound to such a key
  * (keyLogLegNotCfos), so a log that is off, does not verify, is behind the ledger or lacks the leg or its passkey, a
  * record naming no passkey, and one with a time that cannot be read, all count. Any one counting record is enough:
- * changing or removing another lifts nothing.
+ * changing or removing another lifts nothing. `then`: only the legs bound by then, by either record (one whose time
+ * cannot be read was).
  */
-function countingLegs(db: DB): { any: boolean; counting: { leg: string; at: string }[] } {
+function countingLegs(db: DB, then: Then | null = null): { any: boolean; counting: { leg: string; at: string }[] } {
   const records: { leg: string; partner: string | null; at: string }[] = [];
   try {
-    for (const r of db.prepare("SELECT subject, ts, payload_json FROM audit_log WHERE event = 'pq_leg.enrolled' ORDER BY seq").all() as { subject: string; ts: string; payload_json: string }[]) {
+    for (const r of db.prepare("SELECT seq, subject, ts, payload_json FROM audit_log WHERE event = 'pq_leg.enrolled' ORDER BY seq").all() as { seq: number; subject: string; ts: string; payload_json: string }[]) {
+      if (then && r.seq > then.seq) continue;
       let partner: unknown;
       try { partner = (JSON.parse(r.payload_json) as { partner?: unknown }).partner; } catch { partner = null; }
       records.push({ leg: r.subject, partner: typeof partner === "string" ? partner : null, at: r.ts });
     }
   } catch { /* no audit log */ }
   if (hasTable(db, "pq_legs")) {
-    for (const r of db.prepare("SELECT credential_id, partner_credential_id, enrolled_at FROM pq_legs").all() as { credential_id: string; partner_credential_id: string | null; enrolled_at: string }[]) records.push({ leg: r.credential_id, partner: r.partner_credential_id, at: r.enrolled_at });
+    for (const r of db.prepare("SELECT credential_id, partner_credential_id, enrolled_at FROM pq_legs").all() as { credential_id: string; partner_credential_id: string | null; enrolled_at: string }[]) {
+      if (then && Date.parse(r.enrolled_at) > then.at.getTime()) continue;
+      records.push({ leg: r.credential_id, partner: r.partner_credential_id, at: r.enrolled_at });
+    }
   }
   if (records.length === 0) return { any: false, counting: [] };
   const notCfos = keyLogLegNotCfos(db);
@@ -141,12 +157,12 @@ export const HYBRID_NOT_ON = "pq_policy.legs_not_counted";
  * Whether the company has ever bound a post-quantum leg that turns hybrid approvals on (countingLegs). Asked only while
  * its policy requires hybrid approvals (pqRequired). When it has legs and none counts (a tenant whose only legs belong to keys enrolled on an
  * operator's word, as one bound before this rule), it is classical: that is recorded once for those legs (an audit row)
- * and the key log's host is told (an alarm for the owners).
+ * and the key log's host is told (an alarm for the owners). `then`: whether it had by then; that records nothing.
  */
-function legEverBound(db: DB): boolean {
-  const { any, counting } = countingLegs(db);
+function legEverBound(db: DB, then: Then | null): boolean {
+  const { any, counting } = countingLegs(db, then);
   if (counting.length > 0) return true;
-  if (any) noteHybridNotOn(db);
+  if (any && !then) noteHybridNotOn(db);
   return false;
 }
 
@@ -169,21 +185,31 @@ function noteHybridNotOn(db: DB): void {
 /**
  * Whether this company requires the post-quantum leg now: its policy requires hybrid approvals (pqPolicyOn) and it has
  * bound a first leg. From then on it stays: revoking every leg, or a recovery (src/passkey/pqLegRecovery.ts), never
- * lifts it; only a CFO-signed policy change does.
+ * lifts it; only a CFO-signed policy change does. `then`: whether it did at that approval.
  */
-export function pqRequired(db: DB): boolean {
-  return pqPolicyOn(db) && legEverBound(db);
+export function pqRequired(db: DB, then: Then | null = null): boolean {
+  return pqPolicyOn(db, then) && legEverBound(db, then);
 }
 
 /**
  * Whether a leg verified by PIN counts in this company (default: no; 4 Dec review, L1). Only the CFO's signed policy
  * change of approval.pq_pin_fallback to "on" (src/policy/pqPolicyRule.ts, a loosening: Face ID) allows it, and only
- * while the settings row still says so: a row written into the database allows nothing.
+ * while the settings row still says so: a row written into the database allows nothing. Any recorded "off" after it,
+ * signed or not, ends it: that only tightens. `then`: whether it did at that approval, by the changes before it and the
+ * policy recorded with it.
  */
-export function pinFallbackAllowed(db: DB): boolean {
+export function pinFallbackAllowed(db: DB, then: Then | null = null): boolean {
   let row: string | undefined;
-  try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_PIN_FALLBACK_KEY) as { value: string } | undefined)?.value; } catch { row = undefined; }
-  return row === "on" && signedPolicyValue(db, PQ_PIN_FALLBACK_KEY) === "on";
+  if (then) row = then.value(PQ_PIN_FALLBACK_KEY);
+  else try { row = (db.prepare("SELECT value FROM settings WHERE key = ?").get(PQ_PIN_FALLBACK_KEY) as { value: string } | undefined)?.value; } catch { row = undefined; }
+  if (row !== "on") return false;
+  let allowed = false;
+  for (const c of policyChangeRecords(db, PQ_PIN_FALLBACK_KEY)) {
+    if (then && c.seq >= then.seq) break;
+    if (c.to !== "on") allowed = false;
+    else if (c.signed) allowed = true;
+  }
+  return allowed;
 }
 
 /** How the leg verified its user, from the signed authenticator data: "prf", "pin" or null (not said). */
@@ -306,7 +332,7 @@ export function markNewCompanyHybrid(db: DB, now: Date): boolean {
  * it unlocked (purser-uv); another ML-DSA authenticator (a security key, a password manager, Chrome's) verified the
  * person by its own means, which the UV flag (checked by the verifiers) states, as for any passkey.
  */
-export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | null): string | null {
+export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | null, then: Then | null = null): string | null {
   const uv = uvMethodOf(authenticatorData);
   // The app-enclave leg says "secure-enclave" and nothing else; no other authenticator may say it.
   if (aaguid === APP_ENCLAVE_AAGUID) return uv === UV_SECURE_ENCLAVE ? null : "the app's post-quantum key does not say the Secure Enclave verified you with biometry (purser-uv secure-enclave)";
@@ -315,7 +341,7 @@ export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | nu
   // prf: the platform passkey's PRF output unwrapped the key; tpm: the native PQ key host's TPM-enforced PIN (with the
   // TPM's dictionary-attack lockout) released a TPM-sealed key. Both are enforced by hardware; a software PIN is not.
   if (uv === "prf" || uv === "tpm") return null;
-  if (uv === "pin") return pinFallbackAllowed(db) ? null : "the post-quantum key was unlocked with a PIN, which this company does not accept (a PIN is weaker than the platform passkey's PRF): unlock it with Face ID, Touch ID or Windows Hello";
+  if (uv === "pin") return pinFallbackAllowed(db, then) ? null : "the post-quantum key was unlocked with a PIN, which this company does not accept (a PIN is weaker than the platform passkey's PRF): unlock it with Face ID, Touch ID or Windows Hello";
   return "the post-quantum key does not say how it verified you (authenticator extension purser-uv)";
 }
 
@@ -323,10 +349,11 @@ export function uvRefusal(db: DB, authenticatorData: string, aaguid: string | nu
  * The execution guard's post-quantum half: when the company requires the leg, every hardware key whose signature is
  * stored for these terms must have a stored signature of its bound leg over the very same terms that verifies now
  * (synchronously, @noble/post-quantum), by a leg that is still active while nothing has run (`live`). A line of a
- * signed batch is held to its batch's. Null: nothing missing.
+ * signed batch is held to its batch's. Null: nothing missing. `then` (a paid payment's dossier, never the guard): whether
+ * the leg was required, and whether a PIN unlocked it well enough, as the rules stood at the approval.
  */
-export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, live: boolean): string | null {
-  if (!pqRequired(db)) return null;
+export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, live: boolean, then: Then | null = null): string | null {
+  if (!pqRequired(db, then)) return null;
   let signers = (db.prepare("SELECT DISTINCT credential_id FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ?").all(proposalId, termsSha256) as { credential_id: string }[]).map((r) => r.credential_id);
   let target = { proposalId, termsSha256 };
   if (!signers.length) {
@@ -351,7 +378,7 @@ export function pqLegRefusal(db: DB, proposalId: string, termsSha256: string, li
       try { r = JSON.parse(row.assertion_json) as AuthenticationResponseJSON; } catch { why = "the stored post-quantum signature cannot be read"; return false; }
       const v = verifyStoredSignature(r, target.termsSha256, row);
       if (!v.ok) { why = `the stored post-quantum signature does not verify over the exact terms (${v.reason})`; return false; }
-      const uv = uvRefusal(db, String(r?.response?.authenticatorData ?? ""), row.aaguid);
+      const uv = uvRefusal(db, String(r?.response?.authenticatorData ?? ""), row.aaguid, then);
       if (uv) { why = uv; return false; }
       return true;
     });

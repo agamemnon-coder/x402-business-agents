@@ -178,12 +178,12 @@ beforeAll(async () => {
 });
 
 describe("two independent proof-bundle verifiers give one verdict", () => {
-  it("on every base file: each is valid to both, and Purser's signature is verified by both where there is one", async () => {
+  it("on every base file: each is valid to both, and Purser's signature holds to both where there is one, by keys nobody pinned", async () => {
     for (const { name, b } of bases) {
       const [a, s] = [await first(b), second(b)];
       expect(disagreement(a, s), name).toBeNull();
       expect(s.ok, `${name}: ${JSON.stringify(s.checks.filter((c) => !c.ok))}`).toBe(true);
-      expect(s.purser).toBe(b.purser_signature ? "verified" : "none");
+      expect(s.purser).toBe(b.purser_signature ? "unpinned" : "none");
     }
   }, 60_000);
 

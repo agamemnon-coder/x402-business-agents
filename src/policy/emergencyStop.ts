@@ -14,6 +14,7 @@
 // the stop: it never writes or lifts STOP_KEY, and stopState below reads the CFO's stop alone.
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { repeatsEarlierChange } from "../lib/policyRows.js";
 import { STOP_WORDS } from "../lib/stopWords.js";
 import { frozen, halt } from "./rules.js";
 
@@ -23,16 +24,18 @@ export { STOP_WORDS };
 
 export interface StopState {
   on: boolean;
-  /** When the policy change that set it as it stands was applied, and which proposal it was; null when never changed. */
+  /** When the policy change that set it as it stands was applied, and which proposal it was; null when never changed, and
+   * no proposal for a row that only repeats an earlier change (src/lib/policyRows.ts). */
   since: string | null;
   proposal_id: string | null;
 }
 
 /** Whether the stop is on now, and since when (the last policy.changed of the key). Reads only. */
 export function stopState(db: DB): StopState {
-  const last = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq DESC LIMIT 1").get(STOP_KEY) as { ts: string; payload_json: string } | undefined;
+  const rows = db.prepare("SELECT seq, ts, payload_json FROM audit_log WHERE event = 'policy.changed' AND subject = ? ORDER BY seq").all(STOP_KEY) as { seq: number; ts: string; payload_json: string }[];
+  const last = rows.at(-1);
   const proposal = (() => {
-    try { const p = last ? JSON.parse(last.payload_json) as { proposal_id?: unknown } : {}; return typeof p.proposal_id === "string" ? p.proposal_id : null; } catch { return null; }
+    try { const p = last && !repeatsEarlierChange(rows, last) ? JSON.parse(last.payload_json) as { proposal_id?: unknown } : {}; return typeof p.proposal_id === "string" ? p.proposal_id : null; } catch { return null; }
   })();
   return { on: frozen(db), since: last?.ts ?? null, proposal_id: proposal };
 }

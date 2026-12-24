@@ -104,14 +104,14 @@ export function signedTwoPeople(t: { two_people?: unknown }): boolean {
 
 /**
  * Why a proposal needs two people for its amount: the requirement in its signed terms, else the rule read live with the
- * policy (`value`) and the payee's paid history in force; null when neither says so, or for any other kind.
+ * policy (`value`) and the paid history (`paid`) in force; null when neither says so, or for any other kind.
  */
-export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key)): TwoPeople | true | null {
+export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), paid?: Paid[]): TwoPeople | true | null {
   if (!USUAL_KINDS.has(p.kind)) return null;
   const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>) as (PaymentTerms & { proposal_id?: string; two_people?: unknown }) | null;
   if (!t) return null;
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
-  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value));
+  return usualAmountRule(t, paid ?? paidBefore(db), twoPeopleMultiple(value));
 }
 
 /** The requirement read back from terms, in its one written form. */

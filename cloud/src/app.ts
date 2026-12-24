@@ -32,6 +32,8 @@ import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
+import { changeBehind } from "./signedChange.js";
+import { repeatsEarlierChange, type PolicyRow } from "../../src/lib/policyRows.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
@@ -793,6 +795,7 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
+const STOP_UNSIGNED = "the company's emergency stop could not be read: the last record that lifts it stands on no signed change, so no card action that can spend runs until the CFO turns the stop on and lifts it again with the passkey";
 const STOP_ON = "the CFO's emergency stop is on: no card is issued, unfrozen, raised or tested until the CFO lifts it with the passkey";
 /** A person's stop (src/policy/personStop.ts), without their name: an agent passport's check answers outside the company. */
 const PERSON_ON = "a person of the company stopped every payment: nothing is spent, and no card is issued, unfrozen, raised or tested, until payments are started again with an approval passkey";
@@ -801,7 +804,9 @@ const PERSON_ON = "a person of the company stopped every payment: nothing is spe
  * The company's emergency stop (src/policy/emergencyStop.ts) asked before a card action that could spend, as the
  * runner's stop holds every card: why not, or null. A freeze, and a tidy of older cards, always go. With an engine in
  * the cloud it is the engine's; with none (a company whose runner keeps the books) it is the runner's, as its audit log
- * synced here says: the newest policy.changed row for the stop ("freeze", the runner's stopState). Either way a stop
+ * synced here says: the newest policy.changed row for the stop ("freeze", the runner's stopState). An "on" holds, signed
+ * or not; an "off" lifts it only as a change signed with the passkey, at its own row (./signedChange.ts,
+ * src/lib/policyRows.ts; 24 Dec: the row of an old "off" written into the runner's log again lifted it). Either way a stop
  * that cannot be read refuses (fails closed); a company whose synced log never pulled the stop is not stopped. The
  * alarm pause holds the same actions (src/policy/alarmPause.ts): the engine's, or the runner's synced one (runnerPauseRefusal).
  */
@@ -821,16 +826,16 @@ async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
     // The CFO's stop first, then a person's stop, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
     return st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
   }
-  let row: { payload_json: string } | null;
   try {
-    row = await c.env.sql.first<{ payload_json: string }>("SELECT payload_json FROM audit_rows WHERE tenant_id = ? AND event = 'policy.changed' AND subject = 'freeze' ORDER BY seq DESC LIMIT 1", [tenantId]);
+    const db = new TenantDb(c.env.sql, tenantId);
+    const rows = await db.select<PolicyRow>("audit_rows", { event: "policy.changed", subject: "freeze" }, { order: ["seq"] }), row = rows.at(-1);
+    if (row) {
+      const to = (JSON.parse(row.payload_json) as { to?: unknown }).to;
+      if (to === "on") return STOP_ON;
+      if (!(to === "off" || to === "")) return STOP_UNREAD;
+      if (repeatsEarlierChange(rows, row) || !(await changeBehind(db, row))) return STOP_UNSIGNED;
+    }
   } catch { return STOP_UNREAD; }
-  if (row) {
-    let to: unknown;
-    try { to = (JSON.parse(row.payload_json) as { to?: unknown }).to; } catch { return STOP_UNREAD; }
-    if (to === "on") return STOP_ON;
-    if (!(to === "off" || to === "")) return STOP_UNREAD;
-  }
   return runnerPauseRefusal(c, tenantId);
 }
 

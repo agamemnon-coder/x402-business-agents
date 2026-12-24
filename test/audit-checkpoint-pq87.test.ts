@@ -212,6 +212,6 @@ describe("Purser's signature on a proof bundle at ML-DSA-87", () => {
     const old = signProofBundle({ ...sample, purser_signature: undefined }, { key: A, publicKey: pubA, keyId: keyIdOf(pubA), pq: pq65 });
     expect(old.purser_signature).toMatchObject({ sig_scheme: HYBRID_SCHEME });
     expect(Buffer.from(old.purser_signature!.pq_public_key, "base64url")).toHaveLength(ML_DSA_65.publicKey);
-    expect((await verifyProofBundleNode(old, { pqVerify: pqProofVerify })).purser.state).toBe("verified");
+    expect((await verifyProofBundleNode(old, { pqVerify: pqProofVerify, trusted: [pubA, pq65.publicKey] })).purser.state).toBe("verified");
   });
 });

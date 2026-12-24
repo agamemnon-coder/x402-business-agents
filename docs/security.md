@@ -216,6 +216,16 @@ An independent review found two weaknesses on the money path. Both are fixed, ea
   that record stands, a limit was in force at that moment and the exact amount is within it, with the signed limit's
   own signature re-verified. `npm run verify` accepts such an approval on the same terms, names the source on its
   line, and fails one without them. Proof: `test/alone-limit-signed.test.ts`.
+  Since 24 December a signed change counts at the first row that names it only (`src/lib/policyRows.ts`): the row of
+  an old, higher limit written into the log a second time, word for word or with another value, gives no limit, and neither does a default or a practice limit
+  once the limit was ever changed. The same rule holds for a task mandate, a company of the group, a card's limits and
+  hours, the settings of the post-quantum key and who lifted the emergency stop. Proof: `test/policy-change-replay.test.ts`.
+  Purser Cloud reads a company's emergency stop from the synced log when that company's runner keeps the books: there an
+  "off" lifts it for cards and agent passports only as a passkey-signed change, at the row that change wrote while it ran
+  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no terms and no signatures: somebody who
+  writes the runner's ledger file could still lift the stop there, by making up every row of a new signed change, or, with
+  less, by completing a signed change that never ran, of any setting: its created and approved rows are true ones, and the
+  copy has nothing to compare the "off" with. Proof: `test/agent-cards.test.ts`.
 
 What this did not close then, a passkey written into the database file, the outside audit closed (below).
 
@@ -238,8 +248,9 @@ What this did not close then, a passkey written into the database file, the outs
 - **Finding 1.3, a passkey written into the database.** Before, it was enrolled. Now the enrolment ceremony seals each
   passkey: an HMAC of its id, public key, RP id, origin, person and enrolment time, with a key outside the ledger
   (`PURSER_ENROLMENT_SEAL_KEY`, or `passkey-seal.key` in the keys directory; `src/passkey/seal.ts`). The intake of a
-  signature, the execution guard, a card raise, an endorsement of a new key and `npm run verify` refuse a passkey
-  without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal is sealed with
+  signature, the execution guard, a card raise, an endorsement of a new key, `npm run verify` and `npm run dossier`
+  refuse a passkey without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal
+  is sealed with
   `npm run passkey -- seal <fingerprint>`, on the runner. Proof: `test/passkey-seal.test.ts`.
 - **Finding 1.3, telling every owner.** In Purser Cloud each passkey, approval key or security key added, replaced or
   removed, and each step of an owner recovery, is a security event naming the owners told, an event to the alert

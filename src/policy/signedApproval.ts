@@ -38,6 +38,7 @@ import { rowConflict } from "../payouts/rowConflict.js";
 import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
+import { ruleAtApproval } from "./ruleAtApproval.js";
 import { typedApprovalRefusal } from "./typedApproval.js";
 import { personName } from "../lib/personName.js";
 import { countPeople, sameHolder, signerOf, type Signer } from "./samePeople.js";
@@ -122,8 +123,11 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
   return { labels, signers, problem, rows: stored.length };
 }
 
-/** Why `p`'s passkey approval is not backed by verifying signatures over its exact terms, or null when it is. */
-function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, depth = 0): string | null {
+/**
+ * Why `p`'s passkey approval is not backed by verifying signatures over its exact terms, or null when it is. `then` (a
+ * dossier of a payment that has begun): the number of people is the one asked when it was approved, not today's.
+ */
+function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, depth = 0, then = false): string | null {
   const id = filed.proposal_id;
   if (!intact(filed, a)) return `${id}: the stored terms do not hash to the approved hash`;
   // The kind inside the signed terms, not the column beside them (which the hash does not cover).
@@ -136,8 +140,11 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   }
   const { people, bothKeys } = named(a.approver);
   // Four eyes is read from the signed terms (src/policy/fourEyes.ts), not only from the names on the row.
+  // Where the audit log does not say which rules those were, the approval does not stand: today's may be looser.
+  const asked = then ? ruleAtApproval(db, id) : null;
+  const unsure = typeof asked === "string" ? asked : null, rule = typeof asked === "string" ? null : asked;
   let needs = people.length;
-  try { if (fourEyes(db, p)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
+  try { if (fourEyes(db, p, rule?.value, rule?.at, rule?.paid)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
   // Key transparency (4 Dec, src/keylog/log.ts): and only as the company's key log holds it, at a signed tree head
   // consistent with the last one seen (a no-op while the log is off for this ledger).
@@ -151,11 +158,12 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   }, live, spcNeeded);
   if (own.labels.size === 0 && own.rows === 0 && depth === 0) {
     // A line of a signed batch has no signature of its own: the CFO signed the batch, whose terms list this line's hash.
-    const viaBatch = batchRefusal(db, p, live);
-    if (viaBatch === null) return null;
+    const viaBatch = batchRefusal(db, p, live, then);
+    if (viaBatch === null) return unsure;
     if (viaBatch !== "not in a batch") return viaBatch;
   }
   if (own.labels.size === 0) return `${id}: approved as a passkey approval, but ${own.rows === 0 ? "no passkey signature is stored for its terms" : `no stored passkey signature verifies over its exact terms (${own.problem})`}`;
+  if (unsure !== null) return unsure;
   // Different people: the same account or the same name is one person; one person's keys count once (./samePeople.ts).
   const distinct = countPeople(own.signers);
   if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
@@ -172,7 +180,7 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
 }
 
 /** Null when `line` is in a batch the CFO signed (verifying signatures) whose signed terms list it with its exact hash. */
-function batchRefusal(db: DB, line: Proposal, live: boolean): string | null {
+function batchRefusal(db: DB, line: Proposal, live: boolean, then: boolean): string | null {
   const batches = db.prepare("SELECT batch_id FROM batch_lines WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY batch_id DESC").all(line.proposal_id, line.terms_sha256) as { batch_id: string }[];
   if (batches.length === 0) return "not in a batch";
   let last = `${line.proposal_id}: no batch it is in was signed`;
@@ -186,7 +194,7 @@ function batchRefusal(db: DB, line: Proposal, live: boolean): string | null {
         .some((l) => l.proposal_id === line.proposal_id && l.terms_sha256 === line.terms_sha256);
     } catch { listed = false; }
     if (!listed) { last = `${line.proposal_id}: batch ${batch_id}'s signed terms do not list it with these terms`; continue; }
-    const why = passkeyRefusal(db, b, ba, live, 1);
+    const why = passkeyRefusal(db, b, ba, live, 1, then);
     if (why === null) return null;
     last = `${line.proposal_id} is a line of batch ${batch_id}: ${why}`;
   }
@@ -197,9 +205,9 @@ function batchRefusal(db: DB, line: Proposal, live: boolean): string | null {
  * For a payment approved by code within the limit to pay alone: why that approval does not stand, or null when it does,
  * with the limit it stood on. It stands only with its proposal.within_limit record over the approved hash, a limit in
  * force at that moment (signed by the CFO, or a labelled system default) and the exact amount within it. `signature`
- * also re-verifies the signed limit's own passkey signature.
+ * also re-verifies the signed limit's own passkey signature (`then`: by the number of people asked when it was signed).
  */
-export function policyApprovalCheck(db: DB, proposalId: string, opts: { signature: boolean }): { ok: true; limit: AloneRecord } | { ok: false; reason: string } {
+export function policyApprovalCheck(db: DB, proposalId: string, opts: { signature: boolean; then?: boolean }): { ok: true; limit: AloneRecord } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason: `${proposalId}: ${reason}` });
   const p = proposalOf(db, proposalId);
   const a = approvalOf(db, proposalId);
@@ -235,7 +243,7 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
     const lp = proposalOf(db, limit.source.proposal_id);
     const la = approvalOf(db, limit.source.proposal_id);
     // The limit is a policy change that ran: its signature stands as it was made (not `live`).
-    const why = lp && la ? passkeyRefusal(db, lp, la, false) : `${limit.source.proposal_id} has no approval`;
+    const why = lp && la ? passkeyRefusal(db, lp, la, false, 0, opts.then === true) : `${limit.source.proposal_id} has no approval`;
     if (why) return no(`the limit to pay alone it stood on is not signed: ${why}`);
   }
   return { ok: true, limit };
@@ -309,25 +317,32 @@ export function resumeRefusal(db: DB, proposalId: string): string | null {
 
 /**
  * Why the approval on record for `proposalId` does not stand on what only its approver could have made, or null when it
- * does (see the top of this file). Reads the ledger and verifies signatures; writes nothing.
+ * does (see the top of this file). Reads the ledger and verifies signatures; writes nothing. `asApproved` is for a
+ * payment's dossier only (src/dossier/dossier.ts), never for anything that lets money move: once the payment has begun,
+ * what the approval needed (how many people, a post-quantum signature and how its key was unlocked) is what was asked when it was given
+ * (src/policy/ruleAtApproval.ts), so a rule the CFO tightens later does not call a payment made before it unsigned.
  */
-export function approvalSignatureRefusal(db: DB, proposalId: string): string | null {
+export function approvalSignatureRefusal(db: DB, proposalId: string, o: { asApproved?: boolean } = {}): string | null {
   const p = proposalOf(db, proposalId);
   const a = approvalOf(db, proposalId);
   if (!p || !a) return `${proposalId} has no approval`;
-  if (a.method === "passkey") {
+  if (a.method === "passkey" || a.method === POLICY_METHOD) {
     // Not begun yet (approved, held, blocked, failed before it paid): only active keys' signatures count (verifiedSigners).
     // A FAILED payment whose payout may have gone out (should-fix 3) keeps them, as an executing one does: its retry
     // adopts exactly that payout, and never sends it again on a stopped key (signerStopped, in the executors).
     const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
     const begun = status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
+    const then = begun && o.asApproved === true;
+    if (a.method === POLICY_METHOD) {
+      const c = policyApprovalCheck(db, proposalId, { signature: true, then });
+      return c.ok ? null : c.reason;
+    }
     // 4 Dec: once the company bound a post-quantum leg (src/passkey/pqLeg.ts), its stored ML-DSA signature over the same
     // terms must verify too: the hardware passkey's alone is refused, as the leg's alone is.
-    return passkeyRefusal(db, p, a, !begun) ?? pqLegRefusal(db, proposalId, p.terms_sha256, !begun);
-  }
-  if (a.method === POLICY_METHOD) {
-    const c = policyApprovalCheck(db, proposalId, { signature: true });
-    return c.ok ? null : c.reason;
+    const refusal = passkeyRefusal(db, p, a, !begun, 0, then);
+    if (refusal !== null) return refusal;
+    const rule = then ? ruleAtApproval(db, proposalId) : null;
+    return typeof rule === "string" ? rule : pqLegRefusal(db, proposalId, p.terms_sha256, !begun, rule);
   }
   // A typed hash prefix, or any other method written into the row: decide() makes no such approval, so none runs.
   const typed = typedApprovalRefusal(db);
