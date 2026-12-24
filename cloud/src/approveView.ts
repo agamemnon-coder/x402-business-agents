@@ -328,7 +328,7 @@ async function start(){
     // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
     const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
     const what=signSay(check.terms,b,{h:'h2',file:v.payee_on_file,slots:fileSlots(at),again:async()=>({terms:check.terms,file:(await api('/v1/engine/proposals/'+encodeURIComponent(PID)+'/terms')).payee_on_file})});
-    act.append(what,b,otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
+    act.append(what,...(what.off?[note(what.off,'warn')]:[b]),otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }

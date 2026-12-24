@@ -77,18 +77,26 @@ describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
       if (path.endsWith("/terms")) return { status: 200, json: { canonical, payee_on_file: files.length > 1 ? files.shift() : files[0] } };
       return { status: 404, json: { error: "none" } };
     } });
-    const b = p.button(), kids = p.batchAbove(P, { sign: b }); await settle();
-    return { p, b, kids, text: () => kids.map((k) => k.textContent).join(" "), asked: () => asked, posted: () => posted };
+    const b = p.button(), kids = p.batchAbove(P, { sign: b }); for (let i = 0; i < 50 && kids.some((k) => k.textContent.includes("Checking the account")); i++) await new Promise((r) => setTimeout(r, 5));
+    return { p, b, kids, there: () => kids.some((k) => k.descendants().includes(b)), text: () => kids.map((k) => k.textContent).join(" "), asked: () => asked, posted: () => posted };
   };
+  const WARNS = "Another account is on file for Bergtex Textil GmbH. Do not sign this batch.";
   it("each payment is said with the account on file, before the button", async () => {
-    const r = await run([[{ state: "differs" }]]);
-    expect(r.text()).toContain("Careful: this is not the account on file for this supplier."); expect(r.b.disabled).toBe(false);
-  });
-  it("the press reads it again: changed, no passkey is asked and nothing is sent; the same, the passkey is asked", async () => {
-    const r = await run([SAME, [{ state: "differs" }]]);
-    await expect(r.p.awxSign(P)).rejects.toThrow(/^This press signed nothing\..* Another account is on file for: Bergtex Textil GmbH\.$/);
-    expect([r.asked(), r.posted()]).toEqual([0, 0]); expect(r.text()).toContain("Careful");
+    const r = await run([SAME]); expect(r.text()).toContain("On file for this supplier: D E 8 9"); expect(r.there()).toBe(true); expect(r.b.disabled).toBe(false);
     await r.p.awxSign(P).catch(() => undefined); expect(r.asked()).toBe(1);
+  });
+  it("another account on file for a payee: no button, and a press that comes anyway asks for no passkey and sends nothing, however often", async () => {
+    const r = await run([[{ state: "differs" }]]);
+    expect(r.text()).toContain("Careful: this is not the account on file for this supplier."); expect(r.there()).toBe(false);
+    for (let n = 0; n < 3; n++) await expect(r.p.awxSign(P)).rejects.toThrow(WARNS);
+    expect([r.asked(), r.posted()]).toEqual([0, 0]);
+  });
+  it("changed at the press: the same, and it stays so when a later read fails or answers as before", async () => {
+    for (const later of [undefined, SAME] as File[]) {
+      const r = await run([SAME, [{ state: "differs" }], later]); expect(r.there()).toBe(true);
+      for (let n = 0; n < 3; n++) await expect(r.p.awxSign(P)).rejects.toThrow(`This press signed nothing. ${WARNS}`);
+      expect(r.there()).toBe(false); expect([r.asked(), r.posted()]).toEqual([0, 0]);
+    }
   });
   it("a batch whose card was never drawn is not signed", async () => {
     const r = await run([SAME]); await expect(r.p.awxSign({ ...P })).rejects.toThrow(/again/); expect(r.asked()).toBe(0);

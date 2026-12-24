@@ -213,16 +213,21 @@ async function onFilePress() {
 async function batch() {
   for (const width of [1440, 390]) {
     const { p, close, errors } = await w.open(browser, { viewport: { width, height: 900 } });
-    await p.addInitScript(`{ window.__n = 0; window.__asked = 0; const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u)) || ++window.__n < 2) return r; const j = await r.json(); j.payee_on_file = j.terms.lines.map(() => ({ state: "differs" })); return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; navigator.credentials.get = async () => { window.__asked++; throw new DOMException("no", "NotAllowedError"); }; }`);
+    await p.addInitScript(`{ window.__n = 0; window.__asked = 0; const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u)) || (!location.pathname.startsWith("/approve") && ++window.__n < 2)) return r; const j = await r.json(); window.__pid = j.proposal_id; j.payee_on_file = j.terms.lines.map(() => ({ state: "differs" })); return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; navigator.credentials.get = async () => { window.__asked++; throw new DOMException("no", "NotAllowedError"); }; }`);
     await open(p, "#/invoices", ".selrow:not(.th) .selcb input"); await p.locator(".selrow:not(.th) .selcb input")[width === 1440 ? "first" : "last"]().check(); await p.click(".selbar .btn.primary");
     const sign = p.locator(".selpanel .acts .btn.primary"); await sign.waitFor(); await p.waitForSelector(".selpanel .acts .btn.primary:enabled");
     const text = async () => (await p.locator(".selpanel").innerText()).replace(/\s+/g, " "), said = await p.locator(".selpanel .ev-say > .vh").last().textContent() ?? "";
     ok(/On file: [A-Z0-9 ]{9,}/.test(await text()) && /On file for this supplier: \w \w \w \w,/.test(said), `a batch at ${width} px: the whole account on file is shown and said at its payment`);
     ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `a batch at ${width} px: no sideways scroll`);
     if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-${width}.png` });
-    await sign.click(); await p.waitForTimeout(700);
-    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing.*Another account is on file for: /.test(await text()) && /Careful: this is not the account on file/.test(await text()), `a batch at ${width} px: changed at the press, no passkey is asked`);
-    await sign.click(); await p.waitForTimeout(700); ok(await p.evaluate("window.__asked") === 1, `a batch at ${width} px: a new press asks for the passkey`);
+    await sign.click(); await p.waitForTimeout(900);
+    const line = p.locator(".selpanel .bt-line .ev-file"), link = line.locator("a"), pid = await p.evaluate("window.__pid") as string;
+    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing\. Another account is on file for /.test(await text()) && await sign.count() === 0, `a batch at ${width} px: another account at the press, no passkey is asked and there is no button to sign it with`);
+    ok(/^Another account is on file for .+\. Do not sign this batch\./.test((await line.innerText()).trim()) && /#\/suppliers\/.+/.test((await link.getAttribute("href"))!), `a batch at ${width} px: said under the payee's name, with a link to that supplier (${(await line.innerText()).trim()})`);
+    ok(await p.evaluate(`document.activeElement === document.querySelector(".selpanel .ev-file a")`) as boolean, `a batch at ${width} px: the focus goes to that link`);
+    if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-off-${width}.png` });
+    await p.goto(`${O}/approve/${pid}`); await p.waitForSelector("#av .ev-file a");
+    ok(await p.locator("#av-approve").count() === 0 && /Do not sign this batch/.test(await p.locator("#av").innerText()), `a batch at ${width} px: the approval page has no button for it either`);
     ok(!errors.length, `a batch at ${width} px: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
     await close();
   }
