@@ -158,10 +158,10 @@ export function statusLine(items: readonly SiteConnection[], name: (c: SiteConne
 }
 
 /** Home's compact part: what the reader gets, the names, and one line on how far they are. The rails stand above it, with their scenes; all the rest is on /connections. */
-export function connectsHtml(groups = connectGroups()): string {
+export function connectsHtml(groups = connectGroups(), /** What stands above the groups: what Purser runs on. */ above = ""): string {
   const all = new Map(groups.flatMap((g) => g.items.map((c) => [c.id, c] as const)));
   const block = (h: (typeof HOME_GROUPS)[number]) => { const items = h.ids.flatMap((id) => all.get(id) ?? []); return items.length ? `<div class="cx-b"><h3>${esc(groups.find((g) => g.id === h.id)!.title)}</h3><p data-conn="${esc(h.ids.join(" "))}">${esc(h.line(items.map(short)))}</p><p class="cx-how">${esc(statusLine(items))}</p>${h.id === "ai" ? exampleHtml() : ""}</div>` : ""; };
-  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>
+  return `<section class="part" id="connects" aria-labelledby="h-connects"><div class="wrap"><h2 id="h-connects">It connects to what you already have.</h2>${above}
 <div class="cx-home">${HOME_GROUPS.map(block).join("")}</div>
 <p class="cx-more"><a href="/connections">All connections</a></p></div></section>`;
 }

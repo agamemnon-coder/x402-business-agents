@@ -114,11 +114,11 @@ export const WORKS_WITH_CSS = `
 :root[data-theme="dark"] .ww-i img.mono { filter: invert(1); }
 @media (prefers-reduced-motion: no-preference) {
   .ww-i { animation: ww-turn ${(WORKS_EACH * WORKS_WITH.length).toFixed(1)}s linear infinite both; }
-  ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - (i ? 0 : .4)).toFixed(1)}s; }`).join(" ")}
+  ${WORKS_WITH.map((_, i) => `.ww-i:nth-child(${i + 1}) { animation-delay: ${(i * WORKS_EACH - .4).toFixed(1)}s; }`).join(" ")}
   .ww-i:first-child { opacity: 0; } .ww-a:hover .ww-i, .ww-a:focus-visible .ww-i { animation-play-state: paused; }
   /* The page's own pause: the first one stands. */ [data-still] .ww-i { animation: none; } [data-still] .ww-i:first-child { opacity: 1; }
 }
-@keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(16 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(88 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }
+@keyframes ww-turn { 0% { opacity: 0; transform: translateY(10px); } ${(12 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(97 / WORKS_WITH.length).toFixed(2)}% { opacity: 1; transform: none; } ${(108 / WORKS_WITH.length).toFixed(2)}%, 100% { opacity: 0; transform: translateY(-10px); } }
 `;
 
 export const LOGO_BAND_CSS = `

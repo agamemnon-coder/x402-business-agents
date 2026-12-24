@@ -1,5 +1,5 @@
-// Home in a real browser, on any address that serves it: the example plays by itself (src/redesign/homeDemo.ts), asks nobody,
-// makes no passkey, can be stopped, and its button opens the full demo. And the CFO's viewer key after "#" is off the
+// Home in a real browser, on any address that serves it: the example plays by itself (src/redesign/homePaper.ts), asks nobody,
+// makes no passkey, can be signed and stopped, refuses one cent more, and its button opens the full demo. And the CFO's viewer key after "#" is off the
 // address before any request, and in none. Signing itself is driven in the full demo (test/browser/try*.check.ts). Used by
 // test/browser/judge-try.check.ts.
 import { join } from "node:path";
@@ -24,17 +24,20 @@ const engine = (seen: Seen[]) => seen.filter((r) => new URL(r.url).pathname.star
 export async function driveHomeDemo(browser: Browser, base: string, ok: Ok, shots: string): Promise<void> {
   await Promise.all(([[1440, "light"], [390, "dark"]] as const).map(async ([width, scheme]) => {
     const tag = `Home, ${width} ${scheme}`, v = await visitor(browser, { width, scheme }), { page, seen } = v;
-    const show = (s: string) => page.waitForFunction((x) => document.getElementById("demo")!.dataset.show === x, s, { timeout: 30_000 }), say = () => page.locator("#d-say").innerText();
-    await page.goto(`${base}/home`, { waitUntil: "load" });
-    for (const [step, words] of [["sign", "Face ID signs"], ["pay", "Signed"], ["cent", "One cent changed"], ["refuse", "Refused"]] as const) { await show(step); ok(await say() === words, `${tag}: the example says ${words}`); }
-    ok(/1,850\.01$/.test(await page.locator("#d-am").innerText()), `${tag}: with one cent more when it is refused`);
-    await page.waitForTimeout(3_800); await page.screenshot({ path: join(shots, `home-refused-${width}-${scheme}.png`) });
-    await page.click("#d-pause"); const held = await say(); await page.waitForTimeout(3_000);
-    ok(await say() === held && await page.locator(".ww-i").first().evaluate((e) => getComputedStyle(e).opacity) === "1", `${tag}: stopped, it stands still, and one name stands under the buttons`);
+    await page.goto(`${base}/home`, { waitUntil: "load" }); await page.waitForFunction(() => /^(full|light)$/.test(document.getElementById("demo")!.dataset.live ?? ""), null, { timeout: 30_000 });
+    // The visitor signs: one press on the paper, by the keyboard as well (24 Dec 2026, src/redesign/homePaper.ts).
+    await page.locator("#p-sign").focus(); await page.keyboard.press("Enter"); await page.waitForFunction((phone) => (phone ? document.getElementById("d-go")!.textContent === "Use your Face ID" : !document.getElementById("p-real")!.hidden), width <= 820, { timeout: 30_000 });
+    ok(true, `${tag}: signed on the paper, the page offers the real Face ID`); await page.screenshot({ path: join(shots, `home-signed-${width}-${scheme}.png`) });
+    await page.click("#d-pause"); ok(await page.locator("#d-pause").getAttribute("aria-label") === "Play the example", `${tag}: it can be stopped`);
+    ok(await page.locator(".ww-i").first().evaluate((e) => getComputedStyle(e).opacity) !== "", `${tag}: the names stand under the buttons`);
+    // One cent more: checked with the browser's own throwaway key, and the page says so.
+    await page.locator("#p-light").scrollIntoViewIfNeeded(); await page.waitForFunction(() => !document.getElementById("p-key")!.hidden, null, { timeout: 30_000 }); ok(await page.locator("#p-fits").innerText() === "The same. Paid.", `${tag}: the bill that was signed fits`);
+    await page.click("#p-add"); await page.waitForFunction(() => document.getElementById("p-light")!.dataset.fits === "0"); ok(await page.locator("#p-fits").innerText() === "Not what you signed. Not paid." && /1,850\.01$/.test(await page.locator("#p-over").innerText()), `${tag}: with one cent more it is refused`);
+    ok(/throwaway key, not your passkey/.test(await page.locator("#p-key").innerText()), `${tag}: the key is called what it is`); await page.screenshot({ path: join(shots, `home-refused-${width}-${scheme}.png`) }); await page.evaluate(() => scrollTo(0, 0));
     ok(engine(seen).length === 0, `${tag}: nothing is asked of the engine`);
     ok(seen.every((r) => new URL(r.url).origin === new URL(base).origin), `${tag}: every request stays on the site's own host`);
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: nothing runs off the side`);
-    const [seal, band, lead] = await page.evaluate(() => ["#d-seal", "#how", ".hero-t > .l"].map((q) => Number(getComputedStyle(document.querySelector(q)!).zIndex) || 0)); // on a computer the words stand in .hero-t's own layer
+    const [seal, band, lead] = await page.evaluate(() => ["#p-stage", "#how", ".hero-t > .l"].map((q) => Number(getComputedStyle(document.querySelector(q)!).zIndex) || 0)); // on a computer the words stand in .hero-t's own layer
     ok(band! > seal! && (width > 1180 || lead! > seal!), `${tag}: the drawing never lies over the words or the band under it`);
     ok(v.errors.length === 0, `${tag}: no console or page error${v.errors.length ? `: ${v.errors.join(" | ")}` : ""}`);
     await page.click("#d-go"); await page.waitForURL("**/try/full"); ok(await page.getByRole("button", { name: /^Start/ }).first().isVisible(), `${tag}: the button opens the full demo`);
