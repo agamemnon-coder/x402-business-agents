@@ -31,6 +31,8 @@ signed). Purser does not answer it for the company.
    may be refused with the reason (Art. 12(5)), and the person told they may complain to the Autoriteit Persoonsgegevens.
 4. **Do it**, with the routes below, and tell anyone Purser shared the data with of a correction or erasure where that
    is possible (Art. 19): for a pilot request, the copies in the owner's own channels are deleted by hand.
+   After an erasure in Purser Cloud every owner gets a notice (`person.name_left`) when an API key's label or a proposed
+   change still holds the name. An owner looks at each one before the person is answered, and the answer says what stays.
 5. **Close it** in the register: what was done and the date. Kept until answered and a year after (R13, proposed; the
    owner to confirm), to show it was answered.
 
@@ -79,6 +81,11 @@ verified payee change's own sentence (`payee.change_verified`, also in the terms
 - **A name where it signed**: the engine's approvals, a payment's reasons (`payment.rationale`) and `signed_by` in the
   monthly reports keep the approver's name: it is part of the record of who approved, kept beside the terms' hash the
   passkey signs, in hash-chained audit rows. Only the person's account becomes a pseudonym.
+- **A label or a proposal that holds only the name**: an API key's label that somebody else typed, and a proposed change
+  without the person's id or e-mail address, may be about another person of that name, so the erasure leaves them and
+  names them to every owner (`key_names_to_check`, `changes_to_check`; [trace.md](trace.md#how-a-person-is-recognised)). An
+  owner can revoke the key or refuse the proposal; no route changes a label. After a corrected name, a label with the
+  old one is not found: tell the person so.
 - **Backups**: D1 Time Travel and the engines' point-in-time recovery keep copies up to 30 days, used only to restore
   after an outage; what was erased is gone from them after that. Once the nightly job is switched on there is also a sealed
   off-site copy. Purser's code never deletes it, and it has no fixed end yet

@@ -42,7 +42,7 @@ verified, no invoice paid twice, the recovery time measured (30 Nov, `npm run dr
 ## Deletion drill (local)
 
 A made-up company leaves a local copy of Purser Cloud: every row and file counted before and after the 30 days, one
-company under a legal hold and one that stays untouched, and its files put back afterwards do not open (24 December
+company under a legal hold and one that stays untouched, and its encrypted files put back alone, without the database, do not open (24 December
 2026, `npm run drill:deletion`, offline; it does not show the hosted service's own runs):
 [deletion-drill.md](deletion-drill.md) · [.json](deletion-drill.json).
 
