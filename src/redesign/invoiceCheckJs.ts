@@ -8,7 +8,7 @@ export const CHECK_MS = 12_000;
 export const INVOICE_CHECK_JS = `(function () {
   var T = JSON.parse(document.getElementById('run-data').textContent), $ = function (id) { return document.getElementById(id); };
   var root = $('ic'), sheet = $('ic-sheet'), out = $('ic-out'), say = $('ic-say'), form = $('ic-form'), file = $('ic-file'), older = $('ic-older');
-  var example = sheet.cloneNode(true), worker = null, busy = 0, asked = 0, timer = 0, now = null, base = null, beside = false;
+  var example = sheet.cloneNode(true), worker = null, busy = 0, turn = 0, asked = 0, timer = 0, now = null, base = null, beside = false;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function stop() { if (worker) worker.terminate(); worker = null; clearTimeout(timer); }
@@ -24,7 +24,10 @@ export const INVOICE_CHECK_JS = `(function () {
     worker.onerror = function (e) { e.preventDefault(); var b = busy; stop(); if (b) { busy = 0; refuse('no_worker'); } };
     return worker;
   }
+  // The last file or form a visitor gave is the one that counts: a question still running is let go.
+  function drop() { turn++; if (busy) stop(); busy = 0; clearTimeout(timer); root.removeAttribute('aria-busy'); }
   function ask(m, move) {
+    drop();
     m.id = busy = ++asked; m.lang = T.lang; m.today = today();
     root.setAttribute('aria-busy', 'true'); say.textContent = T.busy; clearTimeout(timer);
     timer = setTimeout(function () { stop(); busy = 0; refuse('too_slow'); }, ${CHECK_MS});
@@ -41,11 +44,13 @@ export const INVOICE_CHECK_JS = `(function () {
   function openForm() { form.hidden = false; $('ic-type').setAttribute('aria-expanded', 'true'); }
   function take(f, older) {
     if (!f) return;
+    drop();
     // Another invoice: what was found on the one before goes first, so its verdict and its fields never stand beside this one.
     beside = !!older && !!now; if (!beside && now) clear();
+    var mine = turn;
     say.className = 'ic-say';
     if (f.size > ${LIMITS.bytes}) { refuse('too_large'); return; }
-    f.arrayBuffer().then(function (b) { ask(beside ? { bytes: b, current: now.paper } : { bytes: b }, [b]); }, function () { refuse('broken'); });
+    f.arrayBuffer().then(function (b) { if (mine === turn) ask(beside ? { bytes: b, current: now.paper } : { bytes: b }, [b]); }, function () { if (mine === turn) refuse('broken'); });
   }
   function rows(list) {
     var box = el('div', 'ic-rows');
@@ -102,7 +107,7 @@ export const INVOICE_CHECK_JS = `(function () {
     clear(); $('ic-pick').focus({ preventScroll: true }); root.scrollIntoView({ block: 'start' });
   }
   function clear() {
-    now = base = null; paperIs('call'); form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
+    drop(); now = base = null; paperIs('call'); form.reset(); form.hidden = true; say.textContent = ''; say.className = 'ic-say'; out.replaceChildren(); $('ic-head').replaceChildren(); root.classList.remove('done'); $('ic-more').hidden = true; $('ic-start').hidden = false;
     sheet.replaceChildren.apply(sheet, Array.prototype.slice.call(example.cloneNode(true).childNodes)); sheet.classList.add('ex'); $('ic-cap').hidden = false;
     ['supplier', 'no', 'total', 'iban'].forEach(function (k) { $('ic-c-' + k).textContent = ''; });
   }

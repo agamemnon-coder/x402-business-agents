@@ -70,6 +70,15 @@ describe("what the page tells a visitor", () => {
     p.$("ic-form").elements = [{ name: "iban", value: "NL91 ABNA 0417 1643 00" }] as never; p.$("ic-form").on.submit!({ preventDefault() {} });
     expect(p.sent.at(-1)).toHaveProperty("fields"); expect(p.sent.at(-1)!.of).toBeUndefined();
   });
+  it("only about the file chosen last: the question before it is let go, however slow or large", async () => {
+    const p = await visit(), slow: (() => void)[] = [], wait = () => new Promise((r) => setTimeout(r, 0));
+    p.$("ic-file").files = [{ size: 10, arrayBuffer: () => new Promise((r) => slow.push(() => r(new ArrayBuffer(1)))) }]; p.$("ic-file").on.change!({});
+    await p.choose("ic-file"); const last = p.sent.at(-1)!.id, n = p.sent.length;
+    slow[0]!(); await wait(); expect(p.sent).toHaveLength(n); p.reply(answer(last)); expect(said(p.$("ic-head"))).toContain(T.nothing);
+    // A question still running, then a file that is too large: its answer comes too late.
+    await p.choose("ic-file"); const running = p.sent.at(-1)!.id; await p.choose("ic-file", 1e9);
+    expect(p.$("ic-say").textContent).toBe(T.refusals.too_large); p.reply(answer(running)); expect(said(p.$("ic-head")).trim()).toBe(""); expect(p.$("ic-say").textContent).toBe(T.refusals.too_large);
+  });
   it("that the earlier invoice was not laid beside it, and keeps the first one's result", async () => {
     const p = await visit(); await p.choose("ic-file"); p.reply(answer(p.sent.at(-1)!.id));
     await p.choose("ic-older"); expect(p.sent.at(-1)).toHaveProperty("current"); p.reply({ id: p.sent.at(-1)!.id, ok: false, why: "photo" });
