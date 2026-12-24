@@ -3,6 +3,7 @@
 // invoice's words, a memo, a reason sentence) is never carried, so it can never reach a detector's summary or the model.
 // Every event passes toGuardEvent (zod; invariant 6); one that does not parse is dropped.
 
+import { loosens } from "../policy/loosens.js";
 import { payeeKey, toGuardEvent, unnamedPayee, type GuardEvent } from "./types.js";
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
@@ -41,9 +42,11 @@ function raised(p: Record<string, unknown>): { old_limit_eur?: number } {
   const from = num(p.from) ?? 0, to = num(p.to);
   return p.key === "ap.alone_eur" && to !== null && to > from ? { old_limit_eur: from } : {};
 }
-/** Why a changed setting is no change of who controls the money: it only got tighter, or it is a stop or a guard's restriction. Null: it is one. */
+/** The reason on a changed rule that only got tighter: no change of who controls the money (./detectors.ts controlChange). */
+export const TIGHTENED = "tightened";
+/** TIGHTENED when the policy's own reading (src/policy/loosens.ts) says this setting did not loosen; pulling a stop is that too. One that does not say what changed counts as loosening. */
 const ruleReason = (p: Record<string, unknown>): string | null =>
-  (p.method === "tightened_at_once" ? "tightened" : /^(guard\.|stop\.|pause\.|freeze$)/.test(String(p.key ?? "")) ? "stop" : null);
+  (p.method === "tightened_at_once" || (typeof p.key === "string" && typeof p.from === "string" && typeof p.to === "string" && !loosens({ key: p.key, from: p.from, to: p.to })) ? TIGHTENED : null);
 
 export interface SecurityLogRowIn { seq: number; at: string; kind: string; detail_json: string; route?: string | null; status?: number | null }
 
@@ -76,6 +79,6 @@ export function securityEventEvent(tenant: string, r: SecurityEventRowIn): Guard
   return toGuardEvent({
     id: r.id, tenant, at: iso(r.at), source: "security_event", kind: r.kind.toLowerCase(),
     credential: str(d.credential) ?? str(d.credential_id), proposal: str(d.proposal) ?? str(d.proposal_id), agent: str(d.agent),
-    payee: str(d.vendor) ?? str(d.payee), reason: str(d.code) ?? (r.kind === "audit.checkpoint_reset" ? str(d.reason) : null), severity: str(d.severity),
+    payee: str(d.vendor) ?? str(d.payee), reason: r.kind === "policy.signed" ? (d.less_strict === "no" ? TIGHTENED : null) : str(d.code) ?? (r.kind === "audit.checkpoint_reset" ? str(d.reason) : null), severity: str(d.severity),
   });
 }

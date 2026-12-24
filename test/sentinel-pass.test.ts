@@ -16,8 +16,9 @@ const row = (tenant: string, event: string, subject: string, payload: Record<str
 };
 const incidents = (tenant: string) => c.env.sql.all<{ id: string; severity: string; finding: string }>("SELECT id, severity, finding FROM guard_incidents WHERE tenant_id = ? ORDER BY at", [tenant]);
 const health = async () => (await cloudHealth(c.env.sql, c.env.blobs, "v", c.clock.now)).body.guard_ok;
-/** The database, failing every read of `tenant`'s guard rows (null: of every company's). */
-const failingFor = (tenant: string | null): Sql => new Proxy(c.env.sql, { get: (s, k) => (k === "all" ? (q: string, p?: unknown[]) => (/FROM guard_actions/.test(q) && (tenant === null || p?.[0] === tenant) ? Promise.reject(new Error("disk I/O error")) : s.all(q, p as never)) : (s as unknown as Record<string | symbol, unknown>)[k]) }) as Sql;
+const failedNow = async () => (await cloudHealth(c.env.sql, c.env.blobs, "v", c.clock.now)).body.guard_failed;
+/** The database, failing every read of these companies' guard rows (null: of every company's). */
+const failingFor = (tenant: string | null, ...more: string[]): Sql => new Proxy(c.env.sql, { get: (s, k) => (k === "all" ? (q: string, p?: unknown[]) => (/FROM guard_actions/.test(q) && (tenant === null || [tenant, ...more].includes(String(p?.[0]))) ? Promise.reject(new Error("disk I/O error")) : s.all(q, p as never)) : (s as unknown as Record<string | symbol, unknown>)[k]) }) as Sql;
 
 beforeEach(async () => { c = testCloud(); seq = 0; await c.tenant("alpha"); });
 afterEach(() => c.close());
@@ -81,11 +82,35 @@ describe("the heartbeat, one true or false in /v1/health", () => {
     expect(r.failed).toEqual(["t_aaaaaa1"]);
     expect(await health()).toBe(false);
   });
+  // A calm company (an ordinary sign-in, no finding) and one with a finding.
+  const calm = (id: string) => row(id, "proposal.approved", "P-1", { method: "passkey" });
+  const alarmed = (id: string) => row(id, "payee.changed", "c1", { vendor: "Bakker BV" });
+  it("half or more of the companies fail, and the one that finished has a finding: no heartbeat", async () => {
+    for (const id of ["t_aaaaaa1", "t_aaaaaa2", "t_aaaaaa3", "t_bbbbbb1"]) await alarmed(id);
+    const r = await guardCron({ sql: failingFor("t_aaaaaa1", "t_aaaaaa2", "t_aaaaaa3") }, c.clock.now);
+    expect(r.failed).toHaveLength(3);
+    expect(r.report.tenants).toHaveLength(1);
+    expect(await health()).toBe(false);
+    expect(await failedNow()).toBe(3);
+  });
+  it("one company fails and the others are calm: a heartbeat, and the count of one says that somebody is not guarded", async () => {
+    await alarmed("t_aaaaaa1");
+    for (const id of ["t_bbbbbb1", "t_bbbbbb2"]) await calm(id);
+    const r = await guardCron({ sql: failingFor("t_aaaaaa1") }, c.clock.now);
+    expect(r.failed).toEqual(["t_aaaaaa1"]);
+    expect(r.report.tenants).toEqual([]);
+    expect(await health()).toBe(true);
+    expect(await failedNow()).toBe(1);
+    later(5);
+    await guardCron({ sql: c.env.sql }, c.clock.now);
+    expect(await failedNow()).toBe(0);
+  });
   it("the route says it, and names no company", async () => {
     c.clock.now = new Date();
     await guardCron({ sql: c.env.sql }, c.clock.now);
     const r = await c.req("GET", "/v1/health", { key: null });
     expect(r.json.guard_ok).toBe(true);
+    expect(r.json.guard_failed).toBe(0);
     expect(JSON.stringify(r.json)).not.toMatch(/"t_/);
   });
 });

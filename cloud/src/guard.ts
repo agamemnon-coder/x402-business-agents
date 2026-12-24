@@ -92,10 +92,11 @@ export async function activeTenants(sql: Sql, now: Date, hours = GUARD_WINDOW_HO
 }
 
 /**
- * Two rows of guard_runs that are no company's: the last company looked at (written as the pass goes, so one the Worker
- * is stopped in does not start again at the same company), and the time the last pass finished (./monitor.ts cloudHealth).
+ * Three rows of guard_runs that are no company's: the last company looked at (written as the pass goes, so one the Worker
+ * is stopped in does not start again at the same company), the time the last pass finished well enough, and for how many
+ * companies the last pass failed (./monitor.ts cloudHealth).
  */
-export const TURN_ROW = "t_guard_turn", HEARTBEAT_ROW = "t_guard_pass";
+export const TURN_ROW = "t_guard_turn", HEARTBEAT_ROW = "t_guard_pass", FAILED_ROW = "t_guard_failed";
 const keep = (sql: Sql, id: string, value: string) => sql.run("INSERT OR REPLACE INTO guard_runs (tenant_id, at, findings_hash, triaged) VALUES (?, 'last', ?, 0)", [id, value]);
 const kept = async (sql: Sql, id: string) => (await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = ? AND at = 'last'", [id]))?.v ?? null;
 
@@ -447,8 +448,11 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
     if (i % 25 === 24 || i === tenants.length - 1) await keep(env.sql, TURN_ROW, t);
   }
   report.tenants.sort((a, b) => (a.tenant < b.tenant ? -1 : 1));
-  // The heartbeat: this pass came to its end, and not with errors alone (a company without events proves nothing).
-  if (!failed.length || report.tenants.length) await keep(env.sql, HEARTBEAT_ROW, now.toISOString());
+  // The heartbeat: this pass came to its end, and for more than half of its companies without an error. A turn that found
+  // nothing counts as finished. How many failed is kept beside it: one company the guard fails for again and again is
+  // not guarded, and must not hide behind the others.
+  await keep(env.sql, FAILED_ROW, String(failed.length));
+  if (!failed.length || failed.length * 2 < tenants.length) await keep(env.sql, HEARTBEAT_ROW, now.toISOString());
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
   return { report, canary, drift, tenants: tenants.length, failed };
 }

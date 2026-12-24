@@ -1078,8 +1078,9 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         if (before?.person_stop && after.person_stop?.id !== before.person_stop.id) await kit.tellOwners?.(c, "payments.started", { person: c.caller!.user, proposal: c.params[0]!, stop: before.person_stop.id });
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
         // Any other policy the CFO signed is told to every owner, and counts as the pilot's step "policy set"
-        // (../pilotProgress.ts); the emergency stop has its own notice above.
-        else if (out.status === "approved") await kit.tellOwners?.(c, "policy.signed", { person: c.caller!.user, proposal: c.params[0]! });
+        // (../pilotProgress.ts); the emergency stop has its own notice above. Whether it loosens the policy is the engine's
+        // reading (src/engine/host.ts onlyTightens), for Sentinel Guard: a rule that only got tighter is no alarm.
+        else if (out.status === "approved") await kit.tellOwners?.(c, "policy.signed", { person: c.caller!.user, proposal: c.params[0]!, less_strict: p.loosens === false ? "no" : "yes" });
       }
       return json(200, out);
     }) },

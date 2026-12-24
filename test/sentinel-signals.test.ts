@@ -55,9 +55,22 @@ describe("who controls the money changed", () => {
     // An amount that could not be read counts as above.
     expect(find("control-change", [...raise("250.00", "1000.00", 60), ...pay(null, 30)])[0]!.severity).toBe("high");
   });
-  it("a limit that went down and a setting tightened at once are no finding", () => {
-    expect(find("control-change", [...raise("1000.00", "250.00", 60), ...pay("600.00", 30)])[0]!.severity).toBe("medium");
-    expect(find("control-change", raise("1000.00", "250.00", 60, "tightened_at_once"))).toEqual([]);
+  const signed = (less_strict: string | null, min: number) => securityEventEvent(T, { id: `se_${++n}`, at: ago(min), kind: "policy.signed", detail_json: JSON.stringify({ person: "u_cfo", proposal: "P-9", less_strict }) })!;
+  it("a limit that went down, signed or tightened at once, is no finding: not alone, not with a new supplier or a payment after it", () => {
+    const after = [ev("payee.added", 30, { payee: "newco" }), ...pay("600.00", 30)];
+    expect(find("control-change", [...raise("1000.00", "250.00", 60), signed("no", 60), ...after])).toEqual([]);
+    expect(find("control-change", [...raise("1000.00", "250.00", 60, "tightened_at_once"), ...after])).toEqual([]);
+  });
+  it("a loosening beside a tightening counts, and a signed change nobody can read counts as a loosening", () => {
+    const newco = ev("payee.added", 30, { payee: "newco" });
+    expect(find("control-change", [signed("no", 60), signed("yes", 50), newco])[0]).toMatchObject({ severity: "high" });
+    expect(find("control-change", [signed(null, 50), newco])[0]).toMatchObject({ severity: "high" });
+    expect(find("control-change", auditRowEvents(T, { seq: ++n, ts: ago(60), actor: "human", event: "policy.changed", subject: "x", payload_json: "{}" }))[0]).toMatchObject({ severity: "medium" });
+  });
+  it("lifting a stop loosens and is told; pulling one is none", () => {
+    const stop = (from: string, to: string) => auditRowEvents(T, { seq: ++n, ts: ago(60), actor: "human", event: "policy.changed", subject: "freeze", payload_json: JSON.stringify({ key: "freeze", from, to, proposal_id: "P-9" }) });
+    expect(find("control-change", stop("", "on"))).toEqual([]);
+    expect(find("control-change", stop("on", "off"))).toHaveLength(1);
   });
   it("a person, a safeguard and a rule are three findings, so the second is told too", () => {
     expect(find("control-change", [ev("person.role_changed", 60), ev("security.step_up_off", 50), ev("policy.signed", 40)]).map((f) => f.id).sort()).toEqual([`control-change:${T}:people`, `control-change:${T}:policy`, `control-change:${T}:safeguards`]);

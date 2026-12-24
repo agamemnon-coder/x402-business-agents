@@ -187,6 +187,11 @@ describe("paying and the proposals", () => {
     const ok = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal, approve: async () => ({ status: "approved", message: "paid" }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 200, json: { status: "approved" } });
     expect(ok.heard.approved).toEqual([]);
+    // A signed rule: the owners' notice says whether it is less strict, as the engine reads it; not said counts as less strict.
+    for (const [loosens, less_strict] of [[false, "no"], [true, "yes"], [undefined, "yes"]] as const) {
+      const rule = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], body, engine: { proposal: async () => ({ id: "P-1", kind: "policy_change", ...(loosens === undefined ? {} : { loosens }) }), status: async () => ({ emergency_stop: { on: false } }), approve: async () => ({ status: "approved", message: "changed" }) } as unknown as Partial<EngineApi> });
+      expect(rule.heard.told).toEqual([["policy.signed", { person: "u_cfo", proposal: "P-1", less_strict }]]);
+    }
     const tryAsked: Json[] = [];
     const held = await run({ method: "POST", path: "/v1/engine/proposals/{id}/approve", params: ["P-1"], caller: session(TRY), body, approvedFails: true, engine: { proposal, approve: async (a: Json) => { tryAsked.push(a); return { status: "approved", message: "held for Pay" }; } } as unknown as Partial<EngineApi> });
     expect(held.status).toBe(200);

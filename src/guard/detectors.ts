@@ -4,6 +4,7 @@
 //
 // The thresholds are here and only here; they change in a reviewed pull request.
 
+import { TIGHTENED } from "./events.js";
 import { atLeast, type FindingKind, type GuardEvent, type GuardFinding, type GuardSeverity } from "./types.js";
 
 /** The event kinds each detector reads (as each source names them). */
@@ -262,6 +263,9 @@ const followedByPayeeChange = (kind: FindingKind, kinds: readonly string[], sev:
   return out;
 };
 
+/** A signed rule or a setting that only got tighter, a stop pulled among them (./events.ts reads it): no change of who controls the money. */
+const tighter = (e: GuardEvent): boolean => has(SIGNALS.controlPolicy, e.kind) && e.reason === TIGHTENED;
+
 const CONTROL = [
   { key: "people", kinds: SIGNALS.controlPeople, words: "change(s) to who may do what" },
   { key: "safeguards", kinds: SIGNALS.controlSafeguards, words: "safeguard(s) switched off or taken away" },
@@ -275,8 +279,7 @@ const CONTROL = [
 const controlChange: Detector = (tenant, all, _now, startedAt) => {
   const out: GuardFinding[] = [];
   for (const g of CONTROL) {
-    // A setting that only got tighter, or a stop, carries a reason (./events.ts) and is none.
-    const xs = all.filter((e) => has(g.kinds, e.kind) && !(e.kind === "policy.changed" && e.reason));
+    const xs = all.filter((e) => has(g.kinds, e.kind) && !tighter(e));
     if (!xs.length) continue;
     const soon = (e: GuardEvent, c: GuardEvent) => e.at >= c.at && Date.parse(e.at) - Date.parse(c.at) <= FOLLOW_MS;
     const payees = all.filter((e) => has(SIGNALS.newPayee, e.kind) && xs.some((c) => soon(e, c)));
@@ -385,7 +388,7 @@ export const offHoursControlChange = (hours: WorkHours | null): Detector => (ten
     const h = local.getUTCHours(), d = local.getUTCDay();
     return d === 0 || d === 6 || h < hours.start || h >= hours.end;
   };
-  const xs = all.filter((e) => has(SIGNALS.control, e.kind) && off(e));
+  const xs = all.filter((e) => has(SIGNALS.control, e.kind) && !tighter(e) && off(e));
   const s = xs.length ? level(xs.length, THRESHOLDS.offHours) : null;
   return s ? [finding("off-hours-control-change", tenant, "all", s, xs, {}, `${xs.length} change(s) to who can do what outside working hours (${[...new Set(xs.map((e) => e.kind))].slice(0, 4).join(", ")})`)] : [];
 };
