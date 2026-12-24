@@ -33,6 +33,7 @@ import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { counterpartyAllowed, halt } from "../policy/rules.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { payeeCheckOnRecord, vopRefusal } from "../policy/vop.js";
 import { bankFileDebtor, bankFileOf, DEBTOR_KEYS, proposeBankFilePayment, type BankFileDocument, type BankFileTerms } from "./bankFile.js";
 import { outsideOf, ownBankRefusal } from "./outside.js";
@@ -250,6 +251,9 @@ export const FILE_AGAIN_WARNING = "your bank may still hold this payment: a seco
 /** Said with a file while the statement shows an unnamed payment that may be this one (./unmatchedLines.ts). */
 export const FILE_MAYBE_WARNING = "your bank's statement shows a payment of this amount without Purser's reference. This may be this payment: ask your bank before you upload this file";
 
+/** What to do when a file may not be used any more. Purser makes no second file of a bill (its payout row stays FILED). */
+export const FILE_STOP_WORDS = "Do not upload a copy you already have; if your bank has one, ask your bank to stop it. Check the account with the supplier on a number you know, then pay this bill at your bank yourself: Purser makes no second file of it";
+
 /** What is said with a file that is handed out, or null. */
 export function fileWarning(db: DB, proposalId: string): string | null {
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;
@@ -266,7 +270,7 @@ export function fileWarning(db: DB, proposalId: string): string | null {
  * of Sentinel Guard (../policy/guardHold.ts), what became known of the bill or the payee after the file was made (the
  * supplier collects it itself, the bill was rejected or copied, the supplier or its bank said the account is not theirs, a
  * canary, the sanctions list: handing it out is when the money can leave, so the executors' questions before a send are
- * asked here again), and any line of a bank
+ * asked here again), the payee's account replaced or the signing key revoked since, and any line of a bank
  * statement on record for this payment, whatever it says (pending, booked, returned, flagged, or answered with "the bank
  * paid it"): the bank has the file then, and a second upload would pay it again. Only when an owner recorded of every
  * line that the bank did not pay is the same file handed out again.
@@ -279,6 +283,11 @@ export function fileReadRefusal(db: DB, proposalId: string, now = new Date()): s
   if (guarded) return `${guarded}: the file is not handed out until then`;
   const since = invoiceRefusal(db, proposalId, { replacement: true }) ?? callbackRefusal(db, t) ?? vopRefusal(db, t) ?? canaryHoldWords(db, t) ?? sanctionsCreateHold(db, proposalId, t, now);
   if (since) return `${since}: the file is not handed out`;
+  // What the signature stood on (an outside reading, 24 Dec 2026): the account signed for, and the key that signed.
+  const b = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(t.creditor.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
+  if (b?.status !== "ACTIVE" || b.iban_sha256 !== t.creditor.iban_sha256 || b.bic !== t.creditor.bic) return `this file pays an account of ${t.creditor.name} ending ${t.creditor.iban_last4} that is no longer the one on file: the file is not handed out. ${FILE_STOP_WORDS}`;
+  const signer = signerStopped(db, proposalId);
+  if (signer) return `the key that signed this payment no longer counts (${signer}): the file is not handed out. ${FILE_STOP_WORDS}`;
   const lines = linesOf(db, proposalId);
   if (lines.some(asks)) return "your bank's statement shows something else than was signed: the file is not handed out until an owner has checked it";
   if (lines.some((l) => l.answer === "paid")) return "an owner recorded that your bank paid this: the file is not handed out again, so it is not paid twice";
