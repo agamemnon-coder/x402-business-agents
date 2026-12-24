@@ -1,12 +1,13 @@
 // Each stored pilot request by e-mail to the owner (15 Dec 2026, the owner: "someone fills in the form and it gets sent
 // to my Outlook email"): Cloudflare's send_email binding PILOT_EMAIL, the owner's address in the secret PILOT_EMAIL_TO,
-// Reply-To the visitor's address (worker/src/pilotMail.ts). A fake binding only: no network, no real address.
+// and since 24 Dec 2026 only the reference and the link to /inbox (worker/src/pilotMail.ts). A fake binding only: no network, no real address.
 import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { sqlOver } from "./support/trySign.js";
 import { PilotDesk, pilotChannelReport, pilotNotifier } from "../worker/src/pilotDesk.js";
 import { PILOT_CONFIRM_REPLY_TO, PILOT_CONFIRM_TEXT, pilotConfirm, pilotMail, type SendEmailBinding } from "../worker/src/pilotMail.js";
+import { inboxPage } from "../src/ops/inboxPage.js";
 import { PILOT_REQUEST_PATH } from "../src/business/pilotRequest.js";
 import type { Notice } from "../src/ops/uptime.js";
 
@@ -22,20 +23,22 @@ const NOTICE: Notice = { id: "pilot:PX-1", key: "pilot", kind: "info", at: "2026
 const noFetch = async () => { throw new Error("no network in tests"); };
 
 describe("the pilot request by e-mail", () => {
-  it("sends each stored request to the owner, from the site's own address, with Reply-To the visitor", async () => {
+  it("mails the owner the reference and the inbox link only: no file, no name, no address, also with a PDF", async () => {
     const { b, sent } = binding();
     const notify = pilotNotifier({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, noFetch)!;
     const desk = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "t", now: () => new Date("2026-12-15T09:00:00Z"), log: () => {}, notify });
-    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.7" }, body: JSON.stringify({ name: "Ada Jansen", email: "ada@northwind.example" }) }));
+    const res = await desk.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, "cf-connecting-ip": "198.51.100.7" }, body: JSON.stringify({ name: "Ada Jansen", email: "ada@northwind.example", phone: "+31 6 1234 5678", residence: "Utrecht", comments: "Please call me", invoice: { name: "march.pdf", data: Buffer.from("%PDF-1.7\nx\n%%EOF").toString("base64") } }) }));
     expect(res.status).toBe(201);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: OWNER, from: { email: "pilot@purseragent.com", name: "Purser pilot desk" }, replyTo: "ada@northwind.example" });
-    expect(sent[0]!.subject).toMatch(/^Purser pilot request PR-/);
-    expect(sent[0]!.text).toContain("Name: Ada Jansen");
-    expect(sent[0]!.text).toContain("Reply to this e-mail to answer them: it goes to ada@northwind.example.");
+    const { reference } = (await res.json()) as { reference: string };
+    // The whole message as the binding gets it: no replyTo and no attachments field either.
+    expect(sent).toEqual([{ to: OWNER, from: { email: "pilot@purseragent.com", name: "Purser pilot desk" }, subject: `New pilot request ${reference}`, text: `Reference: ${reference}\nRead it: https://purseragent.com/inbox` }]);
+    // Answered from the inbox: its Reply opens the owner's mail program with the address.
+    const page = inboxPage();
+    expect(page).toContain('reply.href = "mailto:" + encodeURIComponent(String(r.email || ""))');
+    expect(page).toContain('rw("reply")');
   });
 
-  it("tells ntfy, Telegram, WhatsApp and Discord the reference and the link only; the e-mail has it in full", async () => {
+  it("tells ntfy, Telegram, WhatsApp and Discord the reference and the link only, and the e-mail too", async () => {
     const { b, sent } = binding(), calls: string[] = [];
     const env = { PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER, PILOT_NTFY_URL: "https://ntfy.example/t", PILOT_TELEGRAM_BOT_TOKEN: `12345:${"a".repeat(35)}`, PILOT_TELEGRAM_CHAT_ID: "12345", PILOT_WHATSAPP_PHONE: "+31600000000", PILOT_WHATSAPP_APIKEY: "abcd1234", PILOT_DISCORD_WEBHOOK_URL: `https://discord.com/api/webhooks/98765432/${"b".repeat(30)}` };
     const notify = pilotNotifier(env, async (url, init) => { calls.push(decodeURIComponent(`${url} ${JSON.stringify(init)}`)); return new Response("{}", { status: 200 }); })!;
@@ -44,18 +47,12 @@ describe("the pilot request by e-mail", () => {
     const { reference } = (await res.json()) as { reference: string };
     expect(calls).toHaveLength(4);
     for (const c of calls) { expect(c).toContain(reference); expect(c).toContain("https://purseragent.com/inbox"); expect(c).not.toMatch(/Ada|northwind|1234 ?5678|Utrecht|call me|march/i); }
-    expect(sent[0]!.text).toMatch(/Ada Jansen[\s\S]*Utrecht[\s\S]*march\.pdf[\s\S]*Please call me/); expect(sent[0]!.attachments).toHaveLength(1);
+    expect(JSON.stringify(sent)).toContain(reference); expect(JSON.stringify(sent)).not.toMatch(/Ada|northwind|1234 ?5678|Utrecht|call me|march/i);
   });
 
-  it("puts nothing from the visitor in a header: a bad Reply-To is left out, and line breaks never reach the subject", async () => {
+  it("line breaks never reach the subject", async () => {
     const { b, sent } = binding();
-    const send = pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, 1000).send!;
-    for (const bad of ["ada@x.example\r\nBcc: all@x.example", "Ada <ada@x.example>", "a@b.example, c@d.example", "no-at-sign"]) {
-      await send(NOTICE, bad);
-      expect(sent.at(-1)!.replyTo).toBeUndefined();
-      expect(sent.at(-1)!.text).not.toContain("Reply to this e-mail");
-    }
-    await send({ ...NOTICE, subject: "a\r\nBcc: all@x.example" });
+    await pilotMail({ PILOT_EMAIL: b, PILOT_EMAIL_TO: OWNER }, 1000).send!({ ...NOTICE, subject: "a\r\nBcc: all@x.example" });
     expect(sent.at(-1)!.subject).toBe("a Bcc: all@x.example");
   });
 
@@ -130,5 +127,15 @@ describe("the confirmation to the visitor", () => {
     expect((await send("ada@northwind.example", "PR-<script>", 3)).ok).toBe(false);
     expect(sent).toHaveLength(0);
     expect(pilotConfirm({}, 1000)).toBeNull();
+  });
+});
+
+describe("the register of third parties", () => {
+  it("says what the notice to the owner carries: a reference and a link, not the request", () => {
+    for (const f of ["third-parties.json", "third-parties.md", "dora-register-of-information.md"]) {
+      const text = readFileSync(`docs/compliance/${f}`, "utf8");
+      expect(text, f).not.toMatch(/E-mails Purser's owner each stored pilot request/);
+      expect(text, f).toMatch(/that a pilot request came in: its reference and a link, nothing of the person/);
+    }
   });
 });

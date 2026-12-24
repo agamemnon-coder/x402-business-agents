@@ -7,6 +7,7 @@
 // is null, with the reason.
 
 import { RuntimeSignals, SIGNAL_IDS, SIGNALS_SCHEMA, type Signal, type SignalId } from "../../src/sentinel/runtime.js";
+import { startsAfresh } from "./alarmPush.js";
 import { securityLogTable } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
@@ -30,18 +31,7 @@ const SOURCE: Record<SignalId, string> = {
   decoy_hits: "not per company: decoys answer sign-ins for companies that do not exist (cloud/src/auth.ts decoyChallenge), so no company has any",
 };
 
-const NEW_COMPANY_MS = 24 * 3_600_000;
 const detailOf = (json: string): Record<string, unknown> => { try { const v = JSON.parse(json) as unknown; return v && typeof v === "object" ? v as Record<string, unknown> : {}; } catch { return {}; } };
-
-/**
- * What every new company does once and no protection failed at: its audit checkpoints start (first_use, in its first day),
- * and a payment is signed before it chose who hears about it (./alerts.ts noChannelYet). Both stay in the security log and
- * every owner is told of them; they are no integrity alarm of the company. The same events later, or after a channel was
- * removed, count.
- */
-const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: string | null): boolean =>
-  (d.what === "confirmation_undelivered" && d.no_channel_yet === "yes")
-  || (d.what === "audit_checkpoint_reset" && d.reason === "first_use" && Number(d.stored) === 0 && createdAt !== null && Date.parse(at) - Date.parse(createdAt) < NEW_COMPANY_MS);
 
 /** Which signal a security-log row is, or null. */
 function signalOf(kind: string, detail: string, at: string, createdAt: string | null): SignalId | null {

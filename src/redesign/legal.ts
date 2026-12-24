@@ -263,8 +263,8 @@ export const VERWERKER_PARTY = "**[Gegevens van de verwerker: naam, handelsnaam,
 
 /** The notes for the lawyer that a template carries in italics; left out of the page, counted on it. */
 const COUNSEL_NOTE = /\s*\*(?:Lawyer|Owner to confirm|Counsel: open)[^*]*\*/g;
-/** How many points a template leaves open for counsel. */
-export const counselOpen = (md: string) => (md.match(/\*Counsel: open\b/g) ?? []).length;
+/** How many points a template leaves open: every note the page leaves out counts, whatever it is called. */
+export const counselOpen = (md: string) => (md.match(/\*(?:Lawyer|Owner to confirm|Counsel: open)\b/g) ?? []).length;
 
 /** A template's text for the site: from its first clause to "See also", the lawyer's notes left out. */
 export function templateBody(md: string, from: string): string {
@@ -360,6 +360,26 @@ export function legalTermsStamp(read: (doc: string) => string = repoText): Legal
   return { version: docControl(read(TERMS_DOC)).version, sha256: sha256Hex(docs.map((d) => `${d.path} ${d.sha256}\n`).join("")), docs };
 }
 
+/**
+ * The texts a pilot company accepts with its agreement, per language: the agreement, its Annex B (the data processing
+ * agreement), and what clause 1 and the terms name: the terms, the acceptable use policy, the service level statement.
+ */
+export const BINDING_KEYS = {
+  en: ["pilotAgreement", "dpa", "terms", "acceptableUse", "serviceLevels"],
+  nl: ["pilotovereenkomst", "verwerkersovereenkomst", "voorwaarden", "aanvaardbaarGebruik", "serviceniveau"],
+} as const;
+/** The number in a document control's version: "0.2 (draft)" is 0.2. */
+const versionNumber = (md: string) => /^\d{1,3}\.\d{1,3}(?= |$)/.exec(docControl(md).version)?.[0] ?? "";
+/**
+ * The pilot agreement's version and, of each text accepted with it, the version and the SHA-256 of the text its page
+ * shows, whether its document control calls it a draft and how many of its notes for a lawyer are open, worked out from the committed files. docs/compliance/binding-texts.json holds these per version of the
+ * agreement; test/binding-texts.test.ts holds the two together, so a text cannot change under a number someone signed.
+ */
+export function bindingTexts(language: keyof typeof BINDING_KEYS, read: (doc: string) => string = repoText): { version: string; texts: { doc: string; version: string; sha256: string; draft: boolean; counsel_open: number }[] } {
+  const texts = BINDING_KEYS[language].map((k) => { const doc = docOf(k).doc, md = read(doc); return { doc, version: versionNumber(md), sha256: sha256Hex(acceptedText(k, md)), draft: /draft|concept/i.test(docControl(md).version), counsel_open: counselOpen(md) }; });
+  return { version: texts[0]!.version, texts };
+}
+
 const SLOT = "PURSERLEGALSLOT";
 /** One template as a page of the site: its version, date, counsel status and open points, the language switch, and its text. */
 export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string {
@@ -387,7 +407,9 @@ export function legalDocPage(key: string, md = repoText(docOf(key).doc)): string
   });
   // Served at any depth (/nl/...): the page's own relative links and assets made absolute, as /agents/<id>'s are; a Dutch
   // page says so in its root element.
-  const abs = html2.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
+  // A binding page's footer also has room for the VAT id, once the entity has one.
+  const foot = r.gated ? html2.replace(legalRegion("footer"), () => legalRegion("footer") + legalRegion(r.lang === "nl" ? "vatnl" : "vat")) : html2;
+  const abs = foot.replace(/(href|src)="(?!https?:|#|\/|data:|mailto:)/g, '$1="/').replace(/url\(assets\//g, "url(/assets/");
   return r.lang === "nl" ? abs.replace('<html lang="en"', '<html lang="nl"') : abs;
 }
 

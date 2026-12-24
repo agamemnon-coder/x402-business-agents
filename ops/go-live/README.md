@@ -15,7 +15,8 @@ Three rules hold in every step:
   policy, never that file.
 - **Check before and after:** `npm run go-live:status` (add `-- --offline` for configuration only) says which layers are
   `on`, `off`, `staged` (built and partly set up: what is left is named), `wrong` (an endpoint answers with a key other
-  than the pinned one) or `n/a`.
+  than the pinned one) or `n/a`. It exits 1 on `wrong`, and while the live cloud cannot mail a company's owners
+  (`owner-mail`; not with `--offline`).
 
 | # | Step | Who, where | Turns on |
 |---|---|---|---|

@@ -61,6 +61,8 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   // writes its own record, signs out and revokes; the one thing it lifts is a freeze it set, as the route above may.
   "POST /v1/admin/breach", "POST /v1/admin/breach/{id}",
   // What only tightens.
+  // An agreement withdrawn only closes the way in for new invoices (./pilotAgreement.ts); recording one waits.
+  "POST /v1/admin/tenants/{id}/agreement/withdraw", "POST /v1/admin/subprocessor-agreements/{id}/withdraw",
   "POST /v1/engine/emergency-stop", "POST /v1/engine/payment-stop", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/cancel",
   "POST /v1/engine/passkeys/{credential}/revoke", "POST /v1/engine/passkey/pq/{credential}/revoke", "POST /v1/engine/passkey/pq/recovery/{id}/cancel",
   "POST /v1/engine/notary/devices/reenrolments/{id}/cancel", "POST /v1/recovery/{request}/cancel", "DELETE /v1/keys/{id}",

@@ -21,7 +21,7 @@ import { talkSource } from "./talkRound.js";
 import { anthropicBaseUrl } from "../../src/lib/anthropicBase.js";
 import { aiFetch } from "../../src/lib/aiChain.js";
 import { PAGES } from "./pages.gen.js";
-import { parseLegalEntity } from "../../src/lib/legalEntity.js";
+import { legalEntityProblem, parseLegalEntity } from "../../src/lib/legalEntity.js";
 import { X402Desk, isX402Path } from "./x402.js";
 import { agentCommerceResponse } from "./agentCommerce.js";
 import { METAL_INSPECTOR_PATH, MetalInspector, inspectorOff } from "./metalInspector.js";
@@ -568,6 +568,7 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // Web Bot Auth's key directory, signed by its keys at request time (./webBotAuth.ts); 404 while no key is set.
   const botKeys = await directoryResponse(req, env);
   if (botKeys) return botKeys;
+  sayLegalEntity(env.PURSER_LEGAL_ENTITY);
   const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null, webAnalyticsToken: env.WEB_ANALYTICS_TOKEN ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
   // /inbox behind Cloudflare Access: a checked Access token gives the page a session cookie (./inboxSession.ts).
   if (page) return withInboxSession(req, page, env as unknown as Record<string, unknown>, accessKeys, Date.now());
@@ -602,6 +603,13 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   if (path === "/health" || path === "/health/live") return withWorkerBuild(await env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req), { sha: env.GIT_SHA ?? null, built_at: env.BUILT_AT ?? null });
   if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH) return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
   return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null, legalEntity: env.PURSER_LEGAL_ENTITY ?? null, now: new Date() });
+}
+
+/** A refused PURSER_LEGAL_ENTITY, said once per isolate, without its values (src/lib/legalEntity.ts). */
+let legalEntitySaid = false;
+function sayLegalEntity(raw: string | undefined): void {
+  const why = legalEntitySaid ? null : legalEntityProblem(raw);
+  if (why) { legalEntitySaid = true; console.warn(JSON.stringify({ level: "warn", event: "legal_entity.refused", why })); }
 }
 
 /** The Access team's public keys, read at most hourly (./inboxSession.ts). */

@@ -56,6 +56,7 @@ const NOT_ERASED: Record<string, string> = {
   security_log: "the platform's security log keeps the acting id and the network cut to its prefix for a year (fraud and abuse, GDPR Art. 6(1)(f)); never a name or an address",
   pilot_kyb: "the signatory's name in the business identity check is kept for its legal period (Art. 17(3)(b), anti-money-laundering), to 31 December of the seventh year",
   pilot_agreement: "the name of who signed the pilot agreement is kept with the contract for its legal period (Art. 17(3)(b) and (e)), to 31 December of the seventh year",
+  pilot_leak_contacts: "whom to call at the company when its data may have leaked: the company names this person and replaces them with a new record; needed as long as Purser holds the company's data, and purged with it",
   tenants: "a company's name, not a person's: the company's own record, purged with it",
   vendors: "a supplier's name is bookkeeping the company must keep seven years (Article 52 AWR); kept until the purge",
   supplier_list: "a supplier's name and account the company imported: bookkeeping, kept until the purge",

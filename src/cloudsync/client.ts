@@ -21,6 +21,7 @@ import { health } from "../ops/health.js";
 import { platformOn } from "../airwallex/platform.js";
 import { storeBinding } from "../airwallex/binding.js";
 import type { AuthorityMap } from "../policy/authorityMap.js";
+import { isGateCode } from "../compliance/gateCodes.js";
 import type { ComplianceSnapshot } from "../compliance/evidence.js";
 import type { MoneyLoopSnapshot } from "../treasury/cloudSnapshot.js";
 import { REQUEST_HEADER, signerFromSeedLazy, signRequest, type ChannelSigner } from "../crypto/pqChannelRequest.js";
@@ -82,7 +83,7 @@ async function ok(res: Response, what: string): Promise<unknown> {
 }
 
 /** Purser Cloud takes in no new invoice of this company's yet (cloud/src/pilotAgreement.ts): it stands until a person records something there. */
-const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && (e.code === "agreement_missing" || e.code === "transfer_record_missing");
+const ownInvoicesClosed = (e: unknown): e is CloudRefused => e instanceof CloudRefused && isGateCode(e.code);
 
 const has = (db: DB, table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 

@@ -383,7 +383,7 @@ export class GrowthDesk {
 
   private async contact(a: Extract<GrowthAction, { action: "contact" }>): Promise<Record<string, unknown>> {
     const l = await this.lead(a.id);
-    const contact: Contact = { channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form };
+    const contact: Contact = { channel: a.channel, address: a.channel === "email" ? a.address.toLowerCase() : a.address, found: a.found, found_where: a.found_where, legal_form: a.legal_form, quote: a.quote };
     await this.saveLead(l, { contact, lang: a.lang }, () => this.refuseBlocked(contact.address, l.host));
     // A draft written for another contact names the wrong source: it goes.
     this.dropDraft(l.id);
@@ -582,7 +582,7 @@ export class GrowthDesk {
   async exportFor(email: string): Promise<{ outreach: Record<string, unknown>[]; outreach_unreadable?: number }> {
     const { mine, unreadable } = await this.leadsAt(email);
     const outreach = mine.map(({ l, sent }) => ({
-      company: l.company, website: l.host, address: l.contact?.address ?? null, found: l.contact?.found ?? null, found_where: l.contact?.found_where ?? null, legal_form: l.contact?.legal_form ?? null, state: l.state, checked_at: new Date(l.created_at).toISOString(),
+      company: l.company, website: l.host, address: l.contact?.address ?? null, found: l.contact?.found ?? null, found_where: l.contact?.found_where ?? null, legal_form: l.contact?.legal_form ?? null, asks_for_offers: l.contact?.quote ?? null, state: l.state, checked_at: new Date(l.created_at).toISOString(),
       messages: sent.map((m) => ({ address: m.contact, subject: m.subject, text: m.text, sent_at: new Date(m.at).toISOString() })),
     }));
     return { outreach, ...unreadable };

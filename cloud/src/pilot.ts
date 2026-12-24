@@ -26,6 +26,7 @@
 //                 awx_act_spend, the table the deployment's own daily caps use.
 //
 // Every query names the company (tenant_id or tenant), as every Purser Cloud query does.
+import type { GateCode } from "../../src/compliance/gateCodes.js";
 import { isTestIban, plainIban, REAL_IBAN_REFUSED, TEST_IBANS } from "../../src/config/testIbans.js";
 import type { Sql } from "./store.js";
 import { OWN_CHANNELS, pilotWindow, requireOpenPilot } from "./pilotWindow.js";
@@ -58,7 +59,7 @@ export interface CompanyMode { sandbox: boolean; pilot: boolean; invoice_quota: 
 
 /** A refusal of the sandbox or the pilot, with its own status and stable code (cloud/src/app.ts answers it as { error, code }). */
 export class PilotRefused extends Error {
-  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb" | "reason_required" | "agreement_missing" | "agreement_day" | "agreement_person" | "transfer_record_missing", message: string) { super(message); this.name = "PilotRefused"; }
+  constructor(readonly status: 400 | 403 | 409 | 429, readonly code: "sandbox_real_iban" | "sandbox_live_refused" | "invoice_quota" | "pilot_cap" | "pilot_ended" | "not_sandbox" | "not_pilot" | "agreement_version" | "pilot_role" | "pilot_started" | "pilot_not_started" | "pilot_kyb" | "reason_required" | "agreement_day" | "agreement_person" | "agreement_replaced" | GateCode, message: string) { super(message); this.name = "PilotRefused"; }
 }
 
 type ModeRow = { sandbox: number; pilot: number; invoice_quota: number | null; invoice_max_cents: number | null; day_cents: number | null; month_cents: number | null; budget_cents: number | null; set_at: string; set_by: string };

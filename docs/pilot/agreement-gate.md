@@ -5,7 +5,21 @@ the pilot agreement that company signed. One record per company, one check
 ([cloud/src/pilotAgreement.ts](../../cloud/src/pilotAgreement.ts) `requireOwnInvoicesOpen`), asked before a file is
 stored or shown to a model.
 
-The check says what is **recorded**. It does not say that an agreement or a transfer is lawful: a person and a lawyer do.
+The check says what is **recorded**. It does not say that an agreement or a transfer is lawful, and no record says that
+a lawyer read any of these texts.
+
+## What it asks, in this order
+
+Each missing part refuses by itself, with its own code and words. Practice invoices always work.
+
+| Code (403) | What is missing | Who acts |
+|---|---|---|
+| `agreement_missing` | The signed agreement is not recorded | The company sends it, Purser records it |
+| `agreement_withdrawn` | The record was withdrawn | Purser and the company |
+| `agreement_draft` | The text that was signed is a draft or has open notes for a lawyer, or its texts are not on record | Purser finishes the text and has it signed |
+| `leak_contact_missing` | Nobody is on record to call at the company when data may have leaked | The company gives a name, an e-mail address and a phone number |
+| `subprocessor_agreement_missing` | Purser's own agreement with one of the services an invoice can reach is not recorded; the answer names the service | Purser |
+| `transfer_record_missing` | The transfer to a service that would touch the invoice is not recorded in full | Purser |
 
 ## Recording it
 
@@ -19,14 +33,43 @@ company and gets 403 here.
 
 | Field | What |
 |---|---|
-| `version` | The version printed on the signed text ([template](../compliance/templates/pilot-agreement.md)), e.g. `1.0` |
+| `version` | The version printed on the signed text ([template](../compliance/templates/pilot-agreement.md)), e.g. `0.2`. A version that is not in [binding-texts.json](../compliance/binding-texts.json) is refused (400 `agreement_version`) |
+| `language` | `en` or `nl`: the language of the text they signed |
 | `signed_on` | The day it was signed; not a day still to come |
 | `signatory_name`, `signatory_role` | Who signed for the company, and their role |
+| `leak_contact` | `{ name, email, phone }`: whom Purser calls at the company when its data may have leaked. Record the agreement again to change it |
 | `confirmed: true` | Your checkbox: you have the signed agreement |
 
-The signed file itself is not stored in Purser Cloud. A new record replaces the old one; there is no action
-yet that withdraws one, so this check does not close again when an agreement ends. The company's owners are told
-the version and the day, and it is in the company's security events (`pilot.agreement_recorded`).
+With it the record keeps the SHA-256 of each text accepted with that version: the pilot agreement, the data processing
+agreement (its Annex B), the terms, the acceptable use policy and the service level statement, in that language. Purser
+takes the hashes from the committed file [binding-texts.json](../compliance/binding-texts.json), never from the request: a
+hash sent along is refused. They are hashes of the text as Purser's page shows it, before the parties' own details are
+filled in, not of the file that was signed: whether that file has this text is what the person ticks. A record from
+before 24 December 2026 has no language and no hashes, and says so.
+
+**Changing one of these texts.** Raise its version and the pilot agreement's, in both languages, and add an entry to the
+file. A text that changed under the same number fails [the test](../../test/binding-texts.test.ts). The test works out
+only today's texts again: an entry of an older version is never edited, which a person checks in the pull request.
+
+The signed file itself is not stored in Purser Cloud. A new record replaces the old one. The company's owners are told
+the version and the day, and it is, with the language, in the company's security events (`pilot.agreement_recorded`).
+
+**Whom to call.** The platform admin reads all contacts in one list, on the platform page (**Whom to call about a data leak**)
+or with `GET /v1/admin/leak-contacts`, after a fresh passkey check; it works under the platform freeze. A company with
+nobody on record is in the list too. The contact is in no event, notice or log, is in the company's own export, and is
+deleted with the company's data.
+
+**Withdrawing it.** Under the company: **Withdraw** (`POST /v1/admin/tenants/{id}/agreement/withdraw`), the same person with
+the same fresh passkey check. It only stops new invoices of the company's own. It deletes nothing, stops no payment and
+leaves practice invoices alone. The owners are told, and it is in the security events (`pilot.agreement_withdrawn`). Only
+a new record opens the way in again, also one made to change the contact. It works under the platform freeze; recording
+waits. When a colleague made a new record at the same moment nothing is withdrawn, and the answer says so.
+
+**A draft opens nothing.** [binding-texts.json](../compliance/binding-texts.json) says per text whether its document
+control calls it a draft (`draft`) and how many notes marked *Counsel: open* it still has (`counsel_open`); the test
+holds both to the text. Version 0.2 has drafts and open notes in both languages, so it can be recorded, and still no real
+invoice comes in. When the text is final
+it gets a new version number, the company signs that version, and you record it: a record keeps the marks of its own day.
 
 ## What is refused until then
 
@@ -60,7 +103,7 @@ to hear later that the bank sent the money back. The statement's other lines are
 
 The company reads it before its first refusal: beside its mail address (the first page after making the passkey, the
 pilot page, Settings), on Invoices and on the start card, with the reason. `GET /v1/me` says it as `own_invoices`: `open`,
-`agreement_missing` or `transfer_record_missing`.
+or one of the codes above.
 
 ## A company from before this check
 
@@ -82,7 +125,9 @@ While the runner holds nothing new, its pushes go through.
 error: it sends the runner's health report (alert codes, no words), and it fetches a fresh account binding where the
 company pays from an Airwallex account through Purser. That binding holds for an hour, and without a fresh one the runner
 pays nothing. So what was signed can be paid as long as the runner keeps pushing. Nothing is lost on the company's own
-computer. A runner from before 22 December 2026 stops at the refusal and needs this version.
+computer. A runner from before 22 December 2026 stops at the refusal and needs this version. The
+runner is always told `agreement_missing` (or `transfer_record_missing`), which every version since knows, with the real
+reason in the words and in `gate_code`.
 
 A push that goes through is not looked at further. While the check is closed, these are still stored from the company's
 own runner (its `sync` key, nobody else's):
@@ -113,6 +158,27 @@ These are not asked, and can send an invoice that is **already in** to Claude, u
 
 Reading a document again when a person asks for it (`POST /v1/engine/invoices/{id}/read-again`) does ask the check;
 typing what the document says does not, because nothing is sent.
+
+## Purser's own agreements
+
+The [data processing agreement](../compliance/templates/dpa.md#annex-iii-subprocessors) promises the company that Purser
+has an agreement with each subprocessor it names. Real invoices wait until **every one that an invoice, its text or its
+payer and payee can reach** is on record: who it is with, which document, its date, and who read it. A service that would
+touch the invoice and is not in the annex (Amazon Bedrock, where it is switched on) needs one too. Nothing recorded means
+practice invoices only.
+
+On the platform page: **Purser's agreements with its services** (`GET /v1/admin/subprocessor-agreements`, `POST
+/v1/admin/subprocessor-agreements/{id}`), by a person with a fresh passkey check, as for the pilot agreement. One that ends
+is withdrawn there; if an invoice can reach that service, the way in closes for every company until a new one is recorded.
+
+The annex names 22 services; the way in asks for 18. Four are on the list and are not asked for, because no invoice
+reaches them: Apple (it signs a person in, and carries an encrypted push), and Telegram, CallMeBot and Discord (notices to
+Purser's owner). GitHub is asked for: once the nightly backup is switched on, its machines export the database. [src/compliance/dpaSubprocessors.ts](../../src/compliance/dpaSubprocessors.ts) says yes or no for each
+service, and why. A test refuses a "no" for a service that the [record of processing](../compliance/gdpr.md) lists as
+receiving the data of an invoice, a payment or its approval, and fails when a new file in the code reaches one of the
+four. The promise in the agreement covers all 22 all the same: the
+other four need their agreement too, only the way in does not wait for them. The record does not say that an agreement is
+sufficient.
 
 ## The services that would touch the invoice
 
@@ -153,5 +219,5 @@ check older than a year is only a warning in the log.
 Until 31 December of the seventh year after it was recorded, and as long as the company is open; then the daily job
 deletes it (`pruneAgreements`; [retention](../privacy/retention.md)). It is in the company's export.
 
-Tests: [test/pilot-agreement.test.ts](../../test/pilot-agreement.test.ts), [test/ask-company.test.ts](../../test/ask-company.test.ts) and
+Tests: [test/pilot-agreement.test.ts](../../test/pilot-agreement.test.ts), [test/binding-texts.test.ts](../../test/binding-texts.test.ts), [test/ask-company.test.ts](../../test/ask-company.test.ts) and
 [test/cloud-bank-statements.test.ts](../../test/cloud-bank-statements.test.ts).
