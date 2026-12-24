@@ -4,6 +4,8 @@
 # first clash it stops with git's conflict in the tree, for a person to solve, and running it again goes on from there.
 #   scripts/fit-test/join.sh --matrix   only show what merges with what; changes nothing
 #   scripts/fit-test/join.sh            fetch and join
+#   PINNED=1 scripts/fit-test/join.sh   the same without a fetch: go on with the commits of the last one, so that nothing
+#                                       moves between solving one clash and the next
 # Afterwards: scripts/fit-test/README.md (checks, and what is generated again after a join).
 set -euo pipefail
 
@@ -19,10 +21,14 @@ ORDER=(
 ref() { echo "refs/remotes/origin/claude/$1"; }
 work=()
 for b in "$BASE" "${ORDER[@]}"; do
-  # Asked by name first, so that a failed fetch is an error and never reads as "not there yet".
-  found=$(git ls-remote --heads origin "refs/heads/claude/$b")
-  if [ -z "$found" ]; then echo "not there yet: claude/$b"; continue; fi
-  git fetch -q origin "+refs/heads/claude/$b:$(ref "$b")"
+  if [ -n "${PINNED:-}" ]; then
+    if ! git rev-parse -q --verify "$(ref "$b")" > /dev/null; then echo "not there yet: claude/$b"; continue; fi
+  else
+    # Asked by name first, so that a failed fetch is an error and never reads as "not there yet".
+    found=$(git ls-remote --heads origin "refs/heads/claude/$b")
+    if [ -z "$found" ]; then echo "not there yet: claude/$b"; continue; fi
+    git fetch -q origin "+refs/heads/claude/$b:$(ref "$b")"
+  fi
   [ "$b" = "$BASE" ] && continue
   if git merge-base --is-ancestor "$(ref "$b")" "$(ref "$BASE")"; then echo "no work yet:   claude/$b"; continue; fi
   work+=("$b")
