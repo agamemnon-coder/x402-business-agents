@@ -119,6 +119,8 @@ describe("two companies", () => {
       // 22 Dec 2026: the two ways out of a held invoice (test/hold-ways-out.test.ts tries another company's too).
       "POST /v1/engine/invoices/{id}/do-not-pay", "POST /v1/engine/invoices/{id}/hold-cleared",
       // 22 Dec 2026: a bill its supplier collects, released by an owner (test/cloud-debit-release.test.ts tries another company too).
+      // 24 Dec 2026: a supplier's correction set aside; the row is found through the caller's own company only.
+      "POST /v1/engine/invoices/{id}/correction-set-aside",
       "POST /v1/engine/invoices/{id}/release-debit",
       "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank",
       // 22 Dec 2026 (governance): a supplier's contact person, by its id in the caller's own engine (another company's

@@ -154,7 +154,11 @@ A number you already sent, whose invoice is neither paid nor rejected, answers `
   filed, and when it cannot be read nothing is filed or approved (503 `correction_unreadable`).
 - **People decide.** An owner rejects the old invoice and releases the new one, each with their passkey; then the CFO signs
   the new one's payment. Or an owner rejects the correction, with their passkey over both invoices, and the old one can be
-  paid as it was. No agent, key or tool does either.
+  paid as it was. Both buttons are on the page of either invoice in Purser Cloud, with your reason beside them. No agent,
+  key or tool does either.
+- **It never stays open by accident.** After a stop, the same message again takes its own correction up, also when no task
+  was written yet. Where no invoice is left to reject (the right one never came in, or was rejected just before a stop), an
+  owner sets the correction itself aside with their passkey (`POST /v1/engine/invoices/{id}/correction-set-aside`).
 - A payment request of the old invoice that was already waiting cannot be signed any more; it ends by itself (an
   invoice's request lives 20 minutes), and only then can the invoice be rejected.
 - Refused: `already_signed` once the old payment is signed, under way or paid (contact the company), `correction_open`
@@ -162,9 +166,10 @@ A number you already sent, whose invoice is neither paid nor rejected, answers `
   send the right one with `invoice_submit`).
 - The two tasks name each other: the old one says `correction_open` with `corrected_by_task`, then `rejected`; the new one
   says `waiting_for_the_company` with `replaces_task`, then follows its own payment.
-- Your reason is shown to the person who signs, as your words. It is never given to a model.
+- Your reason is shown to the signed-in people who decide and sign, as your words. It is never given to a key or a model.
 
-The code: [`cloud/src/a2aCorrections.ts`](../../cloud/src/a2aCorrections.ts); held by `test/a2a-correction.test.ts`.
+The code: [`cloud/src/a2aCorrections.ts`](../../cloud/src/a2aCorrections.ts); held by `test/a2a-correction.test.ts`
+and `test/a2a-correction-page.test.ts`.
 
 ### Caps, and what a refusal says
 

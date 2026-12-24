@@ -347,7 +347,9 @@ async function invoiceView(id){
   const reread=async()=>{engineStale();await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>{});await route()};
   // What a person can do while the checks hold it (./consoleWays.ts): before everything else on the page.
   const ways=mine?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),moved:reread}):null;
-  const kept=holdSaid(),twin=mine?holdsCard(mine.same_invoice,{owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:reread}):null;
+  const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
+  // Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard).
+  const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
   const fs=i.findings||[];const fl=el('ul','findings');
   if(held())fl.append(el('li','review',[ic('triangle-alert'),el('span','',how('h')+'.')]));else if(!fs.length)fl.append(el('li','ok',[ic('circle-check'),el('span','',t('cs.all_passed'))]));
   // What holds it stands in the card on top: here only what that card does not say.
@@ -369,7 +371,7 @@ async function invoiceView(id){
   stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
-  view().replaceChildren(...[back,kept,top,trail,chain,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
+  view().replaceChildren(...[back,kept,top,trail,chain,noteAt,put,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
   readJournal();drawChain().catch(()=>{});drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));

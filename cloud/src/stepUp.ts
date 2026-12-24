@@ -177,6 +177,8 @@ export const BOUND_ACTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engin
   "POST /v1/engine/invoices/{id}/hold-cleared",
   // 22 Dec 2026: a bill its supplier says it collects, paid by the company after all, over the latest notice shown.
   "POST /v1/engine/invoices/{id}/release-debit",
+  // 24 Dec 2026: a supplier's own correction with no invoice left to reject, set aside (./a2aCorrections.ts).
+  "POST /v1/engine/invoices/{id}/correction-set-aside",
   // 22 Dec 2026: the company's own account for bank files, over its exact values; a bank statement line an owner checked.
   "POST /v1/engine/own-account", "POST /v1/engine/proposals/{id}/own-bank-check"]);
 /** Whether no key may call a route at all: a session-only step-up route or a session write. */

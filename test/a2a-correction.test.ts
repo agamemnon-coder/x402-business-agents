@@ -134,8 +134,22 @@ describe("every door for the old invoice", () => {
 
   it("the list of doors is the code's: every place that files or approves a payment asks first", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []));
-    const doors = files("cloud/src").filter((f) => !/engine\/(hostWorker|node|api)\.ts$/.test(f)).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/\be(?:ngine)?\.(propose|proposeBatch|approve|releaseHold)\(/g)].map((m) => `${f.replace(/\\/g, "/")} ${m[1]}`)).sort();
-    expect(doors).toEqual(["cloud/src/claude/mcp.ts propose", "cloud/src/engine/routes.ts approve", "cloud/src/engine/routes.ts propose", "cloud/src/engine/routes.ts proposeBatch", "cloud/src/engine/routes.ts releaseHold", "cloud/src/headless/asks.ts propose"]);
+    // Any receiver, so (await engineOf(c)).propose(…) is found too. asks: the hold is asked for in the eight lines before.
+    const doors = files("cloud/src").flatMap((f) => { const lines = readFileSync(f, "utf8").split("\n"); return lines.flatMap((l, i) => [...l.matchAll(/\.(propose|proposeBatch|approve|releaseHold|retry|paySigned)\(/g)].map((m) => `${f.replace(/\\/g, "/").replace("cloud/src/", "")} ${m[1]}${/\b(guarded|whyNotProposed)\(/.test(lines.slice(Math.max(0, i - 8), i).join("\n")) ? " asks" : ""}`)); }).sort();
+    const asked = ["claude/mcp.ts propose asks", "engine/routes.ts approve asks", "engine/routes.ts propose asks", "engine/routes.ts proposeBatch asks", "engine/routes.ts releaseHold asks", "engine/routes.ts retry asks", "headless/asks.ts propose asks"];
+    // The ones that do not ask, each with why. A new one is not in this list: it asks, or it says here why it need not.
+    const exempt = [
+      // The engine's own seam behind the doors: nobody outside reaches it but through them.
+      ...["hostWorker.ts", "node.ts"].flatMap((f) => ["approve", "paySigned", "propose", "proposeBatch", "releaseHold", "retry"].map((m) => `engine/${f} ${m}`)),
+      // Try again: only a payment already signed, and a correction of such an invoice is refused (already_signed). The other
+      // retry is the release route's own, behind its question.
+      "engine/routes.ts retry",
+      // The hands-on demo's own world: no supplier's agent key reaches it.
+      "try/engineRoutes.ts paySigned", "try/presentMode.ts propose",
+      // A message queue's own retry(), no payment.
+      "edge/inbox.ts retry", "worker.ts retry",
+    ];
+    expect(doors).toEqual([...asked, ...exempt].sort());
   });
 
   it("a batch filed before is not signed with it in; a payment of another invoice still is", async () => {

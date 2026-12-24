@@ -415,7 +415,9 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, i
   }
   const engine = c.env.engine?.(caller.tenantId);
   if (!engine) throw new RpcRefused(A2A_ERRORS.invalidParams, "sandbox_only", "the engine is not switched on for this cloud; nothing was filed");
-  const id = seen?.id ?? `tsk_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
+  // A correction's task id comes from its message: its row is written before its task, so after a stop in between the same
+  // message finds its own open row and takes it up. Anything of the message changed is another id.
+  const id = seen?.id ?? `tsk_${fix ? (await sha256Hex(["purser/a2a-correction-task/v1", caller.tenantId, supplier, messageId, sha].join("\u0000"))).slice(0, 32) : Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
   let inv: SandboxInvoice;
   try { inv = submittedInvoice(invoice, "a2a", `a2a-${id}`); } catch (e) {
     const at = fix ? "invoice_correct" : "invoice_submit";
@@ -441,7 +443,7 @@ async function submit(c: CounterpartyCtx, supplier: string, messageId: string, i
   };
   if (!fix && !seen) await notSentBefore(c, engine, supplier, invoice.invoice_no, messageId);
   if (fix) {
-    const twin = await correcting(c, engine, supplier, id, fix, invoice, () => db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId, request_sha256: sha }));
+    const twin = await correcting(c, engine, supplier, { id, started: !!seen }, fix, invoice, () => db.one<TaskRow>("a2a_tasks", { counterparty: supplier, message_id: messageId, request_sha256: sha }));
     if (twin) return taskView(c, twin);
   }
   try { return await file(); } catch (e) {
@@ -469,33 +471,41 @@ async function notSentBefore(c: CounterpartyCtx, engine: EngineApi, supplier: st
 /**
  * Whether this correction may be filed, and its row, written before the new document is (./a2aCorrections.ts): the
  * supplier's own filed task, the same number and currency, no signature on the old payment (asked again once the row
- * stands), one open correction for an invoice. Answers the same message's own task when a copy of it was first.
+ * stands), one open correction for an invoice. Answers the same message's own task when a copy of it was first. A row
+ * this message wrote before a stop is taken up; the old payment is then asked for again, as after writing one.
  */
-async function correcting(c: CounterpartyCtx, engine: EngineApi, supplier: string, id: string, fix: { replaces: string; reason: string }, inv: SubmitInvoiceIn, twin: () => Promise<TaskRow | null>): Promise<TaskRow | null> {
+async function correcting(c: CounterpartyCtx, engine: EngineApi, supplier: string, { id, started }: { id: string; started: boolean }, fix: { replaces: string; reason: string }, inv: SubmitInvoiceIn, twin: () => Promise<TaskRow | null>): Promise<TaskRow | null> {
   const db = c.db!, no = (word: string, message: string, data?: Record<string, unknown>) => new RpcRefused(A2A_ERRORS.invalidParams, word, message, data);
   const old = await adopt(c, await ownTask(c, supplier, fix.replaces));
-  if ((await openRows(db, { new_task_id: id })).some((r) => r.old_task_id === old.id)) return null;
+  // The row stands: from here every door is shut. A signature that came just before it is found now.
+  const shut = async (row: string, invoice: string): Promise<null> => {
+    const still = await engine.invoice(invoice);
+    if (!still || signedOrUnderWay(still)) { await endCorrection(db, row, "not_filed", c.now); throw no("already_signed", ALREADY_SIGNED); }
+    return null;
+  };
+  const own = (await openRows(db, { new_task_id: id })).find((r) => r.old_task_id === old.id);
+  if (own) return started ? null : shut(own.id, own.old_invoice_id);
   const was = old.state === "filed" && old.invoice_id ? await engine.invoice(old.invoice_id) : null;
   if (!was) throw no("not_filed", "That task has no invoice the company holds. Finish it first with the same message, or send a new invoice with invoice_submit. Nothing was filed.");
   if (inv.invoice_no !== old.invoice_no) throw no("another_number", "A correction keeps the number of the invoice it replaces. For another number, send a new invoice with invoice_submit. Nothing was filed.");
   if ((inv.currency ?? "EUR") !== was.currency) throw no("another_currency", "A correction keeps the currency of the invoice it replaces. Contact the company to change it. Nothing was filed.");
   if (was.status === "rejected") throw no("already_rejected", "The company already rejected that invoice. Send the right one with invoice_submit, as a new message. Nothing was filed.");
   if (signedOrUnderWay(was)) throw no("already_signed", ALREADY_SIGNED);
-  const busy = (task: string) => no("correction_open", `A correction of this invoice is already with the company, as ${task}. Wait for the company's decision. Nothing was filed.`, { task_id: task });
+  // One whose task was never written (a stop in between) is not named as a task nobody can ask for.
+  const busy = async (task: string) => (await db.one<TaskRow>("a2a_tasks", { id: task }))
+    ? no("correction_open", `A correction of this invoice is already with the company, as ${task}. Wait for the company's decision. Nothing was filed.`, { task_id: task })
+    : no("correction_open", "A correction of this invoice was started and not finished. Send exactly that message again, with its messageId, or wait for the company's decision. Nothing was filed.");
   const open = (await openRows(db, { old_task_id: old.id }))[0];
-  if (open) { const t = await twin(); if (t) return t; throw busy(open.new_task_id); }
+  if (open) { const t = await twin(); if (t) return t; throw await busy(open.new_task_id); }
   const mine = (await openRows(db, { new_task_id: old.id }))[0];
-  if (mine && (await engine.invoice(mine.old_invoice_id))?.status !== "rejected") throw busy(old.id);
+  if (mine && (await engine.invoice(mine.old_invoice_id))?.status !== "rejected") throw await busy(old.id);
   const row = `cor_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex")}`;
   if (!(await openCorrection(db, { id: row, counterparty: supplier, old_task_id: old.id, old_invoice_id: was.id, new_task_id: id, reason: fix.reason, created_at: c.now.toISOString() }))) {
     const t = await twin();
     if (t) return t;
-    throw busy((await openRows(db, { old_task_id: old.id }))[0]?.new_task_id ?? old.id);
+    throw await busy((await openRows(db, { old_task_id: old.id }))[0]?.new_task_id ?? old.id);
   }
-  // The row stands: from here every door is shut. A signature that came just before it is found now.
-  const still = await engine.invoice(was.id);
-  if (!still || signedOrUnderWay(still)) { await endCorrection(db, row, "not_filed", c.now); throw no("already_signed", ALREADY_SIGNED); }
-  return null;
+  return shut(row, was.id);
 }
 
 /** The authenticated extended card (A2A 0.3): the card at this key's own address, and whom the key speaks for; signed as the public card is, or it says it is unsigned. */

@@ -26,6 +26,7 @@ export const WAYS_WORDS = {
     debit_done: "Recorded. {id} may be paid by you; its payment still needs a signature.",
     debit_done_copy: "Recorded. The other copy of this bill may be paid by you. It needs a new signature.",
     debit_of: "Your supplier collects this itself. Do not pay it. Invoice {of}, another copy of this bill, says so. If you must pay it after all, an owner releases it there.", debit_of_go: "Open {of}",
+    correct: "Its supplier sent this in place of another invoice with the same number, so it stays held while that one is open. Decide above which of the two is right.",
     reject: "This invoice cannot be paid as it is, and looking at it does not change that. If you owe it, ask the supplier for a new one.",
     paid_before: "A payment for this invoice went out before. Look at that payment first.",
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
@@ -52,6 +53,7 @@ export const WAYS_WORDS = {
     debit_done: "Vastgelegd. Je kunt {id} zelf betalen; de betaling vraagt nog een handtekening.",
     debit_done_copy: "Vastgelegd. Je kunt het andere exemplaar van deze factuur zelf betalen. Dat vraagt een nieuwe handtekening.",
     debit_of: "Je leverancier schrijft dit zelf af. Betaal het niet. Dat staat bij {of}, een ander exemplaar van deze factuur. Moet je het toch zelf betalen, dan geeft een eigenaar het daar vrij.", debit_of_go: "Ga naar {of}",
+    correct: "De leverancier stuurde deze in plaats van een andere factuur met hetzelfde nummer, dus hij blijft vastgehouden zolang die openstaat. Beslis hierboven welke van de twee klopt.",
     reject: "Deze factuur kan zo niet betaald worden, en nakijken verandert dat niet. Moet je hem wel betalen, vraag de leverancier dan om een nieuwe.",
     paid_before: "Er is al eerder een betaling voor deze factuur gedaan. Bekijk eerst die betaling.",
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
@@ -90,7 +92,7 @@ function waysOf(h,o){
 function waysCard(v,o){
   // One that waits for its signature when the mail came later has no hold of the checks: the page says it all the same.
   const d=v&&v.debit_hold,h=v&&v.hold||(d?{clear:false,next:'debit',because:'direct_debit',filed:true,reasons:[{code:'direct_debit',detail:d.says,of:null}]}:null);if(!h||(!h.next&&!h.reasons.length))return null;
-  const w=waysOf(h,Object.assign({},o,{debit:d})),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
+  const fixes=correctionShown(v).length>0,w=waysOf(h,Object.assign({},o,{debit:d})),box=el('section','card panel ways');box.id='ways';const form=holdForm(),no=el('div','ho-form');no.hidden=true;
   const at='/v1/engine/invoices/'+encodeURIComponent(v.id),acts=[];
   if(w.carry){const b=btn(wyw('carry'),'primary','check');b.dataset.act='clear_hold';acts.push(b);
     b.onclick=()=>{no.hidden=true;form.open(b,{kind:'clear_hold',action:'clear_hold',target:v.id,path:at+'/hold-cleared',body:(note)=>({note}),title:wyw('carry'),words:wyw('carry_s'),label:wyw('carry_f'),min:10,list:(x)=>x,
@@ -104,7 +106,8 @@ function waysCard(v,o){
     if(c==='callback')b.href='#/callbacks';else if(c==='debit_of')b.href='#/invoices/'+encodeURIComponent(d.of);else if(c==='over_cap')b.href='#/sandbox';else if(c==='stopped')b.onclick=openStop;
     else b.onclick=()=>{const s=$('#same-invoice');if(s){s.tabIndex=-1;s.scrollIntoView({block:'start'});s.focus({preventScroll:true})}};
     b.dataset.act='go_'+c;acts.push(b)}
-  if(w.stop){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
+  // A supplier's own correction: saying no to it lets the old invoice be paid, so an owner decides it on its own card (correctionCard).
+  if(w.stop&&!fixes){const b=btn(wyw('stop'),'danger');b.dataset.act='do_not_pay';acts.push(b);b.onclick=()=>{form.shut();refuse(b)}}
   // Final, so it takes two taps and a reason; no passkey, since it can only stop money.
   function refuse(from){
     const i=el('textarea','field');i.id='ways-why';i.maxLength=300;i.rows=2;i.autocomplete='off';const err=el('div','ho-err');err.setAttribute('role','status');
@@ -116,7 +119,7 @@ function waysCard(v,o){
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
   box.replaceChildren(...[h.reasons.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
     h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
-    el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
+    el('h2','ways-now',wyw('now')),el('p','lead',wyw(fixes&&w.say==='reject'?'correct':w.say,{of:d&&d.of||''})),
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
   return box}

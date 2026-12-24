@@ -8,9 +8,11 @@
 // proposes (./claude/mcp.ts) and a filed ask (./headless/asks.ts); test/a2a-correction.test.ts holds that list to the
 // code. When the row or the engine cannot be read, the door stays shut (CORRECTION_UNREADABLE).
 //
-// It ends in two ways, both a person's. The old invoice is rejected (it is then never paid). Or an owner rejects the
-// correction, with their passkey over both invoices' ids (the hold-actions challenge), and the old one can be paid as it
-// was. No key, agent or model does either. A correction that was certainly never filed ends by itself ("not_filed").
+// It ends in two ways, both an owner's with their passkey (the hold-actions challenge), on the page of either invoice
+// (./consoleHolds.ts correctionCard). The old invoice is rejected (it is then never paid). Or the correction is, over both
+// invoices' ids, and the old one can be paid as it was. Where a stop left no invoice to reject (it never came in, or it was
+// rejected and the row stood on), the owner sets the correction itself aside (set_aside, setAsideNow). No key, agent or
+// model does any of it. A correction that was certainly never filed ends by itself ("not_filed").
 //
 // Two in the same moment: an approval that passed the door just before the row was written may still pay the old
 // invoice. The new one is then a copy of a paid number, which the inbox blocks: never paid twice.
@@ -28,8 +30,8 @@ const UNSIGNED: ReadonlySet<string> = new Set(["PENDING_APPROVAL", "REJECTED", "
 export const signedOrUnderWay = (v: InvoiceView): boolean => v.status === "paid" || (v.proposal !== null && !UNSIGNED.has(v.proposal.status));
 
 const NEVER_FILED = "not_filed", OLD_REJECTED = "old_rejected", MOST = 1000;
-/** The rows not ended, of one old task, one new task or all. More than are read at once throws: the door then stays shut. */
-export async function openRows(db: TenantDb, where: { old_task_id?: string; new_task_id?: string } = {}): Promise<CorrectionRow[]> {
+/** The rows not ended, of one old task or invoice, one new task or all. More than are read at once throws: the door then stays shut. */
+export async function openRows(db: TenantDb, where: { old_task_id?: string; old_invoice_id?: string; new_task_id?: string } = {}): Promise<CorrectionRow[]> {
   const rows = await db.select<CorrectionRow>("a2a_corrections", { ...where, ended_at: null }, { order: ["created_at"], limit: MOST });
   if (rows.length >= MOST) throw new Error("more open corrections than can be read at once");
   return rows;
@@ -47,8 +49,9 @@ export async function openCorrection(db: TenantDb, r: Omit<CorrectionRow, "ended
     throw e;
   }
 }
-export async function endCorrection(db: TenantDb, id: string, by: string, now: Date): Promise<void> {
-  await db.change(db.update("a2a_corrections", { id, ended_at: null }, { ended_at: now.toISOString(), ended_by: by }));
+/** False when it had ended already. */
+export async function endCorrection(db: TenantDb, id: string, by: string, now: Date): Promise<boolean> {
+  return 1 === await db.change(db.update("a2a_corrections", { id, ended_at: null }, { ended_at: now.toISOString(), ended_by: by }));
 }
 
 export interface CorrectionHold { old: string; now: string | null; reason: string }
@@ -80,14 +83,67 @@ export async function whyNotProposed(db: TenantDb, engine: Pick<EngineApi, "invo
   try { const h = await correctionHold(db, engine, now, { invoices }); return h ? notProposed(h) : null; } catch { return `${invoices.join(", ").slice(0, 200)}: ${CORRECTION_UNREADABLE}`; }
 }
 
+/** The row's new task: its invoice, or the document it is filed as when no invoice is written on it yet. */
+interface NewTask { id: string; state: string; invoice_id: string | null; doc_sha256: string }
+const newTaskOf = (db: TenantDb, r: CorrectionRow): Promise<NewTask | null> => db.one<NewTask>("a2a_tasks", { id: r.new_task_id });
+/** Whether an invoice is that task's: by its id, or read from exactly its document (the task's key is printed in it) while the answer of its filing was lost. */
+const isOf = (t: NewTask | null | undefined, v: Pick<InvoiceView, "id" | "doc_sha256">): boolean => !!t && (t.invoice_id !== null ? t.invoice_id === v.id : t.doc_sha256 === v.doc_sha256);
+
 /** The open correction this invoice is the new side of, while the old one is not rejected: rejecting it sets the old one free. */
 export async function correctionBy(db: TenantDb, engine: Pick<EngineApi, "invoice">, newInvoice: string): Promise<CorrectionRow | null> {
-  const tasks = await db.select<{ id: string }>("a2a_tasks", { invoice_id: newInvoice }, { limit: 5 });
-  for (const t of tasks) for (const r of await openRows(db, { new_task_id: t.id })) if ((await engine.invoice(r.old_invoice_id))?.status !== "rejected") return r;
+  const rows = await openRows(db);
+  const mine = rows.length ? await engine.invoice(newInvoice) : null;
+  if (!mine) return null;
+  for (const r of rows) if (isOf(await newTaskOf(db, r), mine) && (await engine.invoice(r.old_invoice_id))?.status !== "rejected") return r;
   return null;
 }
-/** What the owner is asked before that rejection, shown before the passkey (src/lib/holdWords.ts HoldWords). */
-export const setAsideWords = (now: string, old: string) => ({
-  en: `${now} is its supplier's correction of ${old}. Rejecting ${now} lets ${old} be paid as it was, so confirm with your passkey (Face ID); then the rejection goes through.`,
-  nl: `${now} is de verbetering van ${old} door de leverancier zelf. Wijs je ${now} af, dan kan ${old} weer betaald worden zoals hij was. Bevestig daarom met je passkey (Face ID); dan gaat de afwijzing door.`,
+
+/** What an invoice's page shows of an open correction it is one side of. `reason`: the supplier's words, for a signed-in person only. */
+export interface CorrectionView { id: string; side: "old" | "new"; other: string | null; other_status: string | null; reason?: string }
+/** The open corrections among a company's invoices, by invoice id: both sides, until the old one is rejected. Reads only. */
+export async function correctionViews(db: TenantDb, items: readonly InvoiceView[], o: { reason: boolean }): Promise<Map<string, CorrectionView>> {
+  const out = new Map<string, CorrectionView>(), rows = await openRows(db), tasks = new Map<string, NewTask>();
+  for (let i = 0; i < rows.length; i += 80) for (const t of await db.select<NewTask>("a2a_tasks", { id: { in: rows.slice(i, i + 80).map((r) => r.new_task_id) } })) tasks.set(t.id, t);
+  for (const r of rows) {
+    const old = items.find((v) => v.id === r.old_invoice_id);
+    if (!old || old.status === "rejected") continue;
+    const now = items.find((v) => isOf(tasks.get(r.new_task_id), v)) ?? null, reason = o.reason ? { reason: r.reason } : {};
+    out.set(old.id, { id: r.id, side: "old", other: now?.id ?? null, other_status: now?.status ?? null, ...reason });
+    if (now && now.status !== "rejected") out.set(now.id, { id: r.id, side: "new", other: old.id, other_status: old.status, ...reason });
+  }
+  return out;
+}
+
+/** What a set_aside is bound to, in `other`: this correction, and its invoice as it stands (rejected already, or none). */
+export const setAsideOther = (row: string, now: string | null): string => `${row}:${now ?? "none"}`;
+export type SetAside = { ok: true; row: CorrectionRow; now: string | null; other: string } | { ok: false; code: "not_open" | "decide_new" | "not_read"; reason: string };
+/**
+ * The open correction of this old invoice that no rejection can end any more: its new invoice never came in, or is
+ * rejected already (a stop between the rejection and the row). One that can still be rejected is decided there, so the
+ * owner always sees both. The engine is asked for the document itself: an invoice whose answer was lost is found.
+ */
+export async function setAsideNow(db: TenantDb, engine: Pick<EngineApi, "invoice" | "readFiled">, old: string): Promise<SetAside> {
+  const r = (await openRows(db, { old_invoice_id: old }))[0];
+  if (!r || (await engine.invoice(old))?.status === "rejected") return { ok: false, code: "not_open", reason: `no correction of ${old} is open: nothing holds it for that` };
+  const t = await newTaskOf(db, r);
+  let now = t?.invoice_id ? await engine.invoice(t.invoice_id) : null;
+  if (t?.invoice_id && !now) return { ok: false, code: "not_read", reason: `${t.invoice_id}, the correction of ${old}, cannot be read now: try again in a moment` };
+  if (t && !t.invoice_id) {
+    const held = await engine.readFiled(t.doc_sha256);
+    now = held.invoice;
+    if (held.filed && !now && held.kind === "duplicate_document") return { ok: false, code: "not_read", reason: `the correction of ${old} came in and is not read yet: try again in a moment` };
+  }
+  if (now && now.status !== "rejected") return { ok: false, code: "decide_new", reason: `${now.id} is the supplier's correction of ${old}: reject ${now.id}, and ${old} can be paid as it was` };
+  return { ok: true, row: r, now: now?.id ?? null, other: setAsideOther(r.id, now?.id ?? null) };
+}
+
+/** What the owner is asked before that rejection, shown before the passkey (src/lib/holdWords.ts HoldWords). `frees`: other suppliers' invoices it sets free too. */
+export const setAsideWords = (now: string, old: string, frees: readonly string[] = []) => ({
+  en: `${now} is its supplier's correction of ${old}. Rejecting ${now} lets ${old} be paid as it was${frees.length ? `, and also sets free ${frees.join(", ")}, held as a possible copy` : ""}, so confirm with your passkey (Face ID); then the rejection goes through.`,
+  nl: `${now} is de verbetering van ${old} door de leverancier zelf. Wijs je ${now} af, dan kan ${old} weer betaald worden zoals hij was${frees.length ? `. Ook ${frees.join(", ")} komt dan vrij, nu nog vastgehouden als mogelijke kopie` : ""}. Bevestig daarom met je passkey (Face ID); dan gaat de afwijzing door.`,
+});
+/** The same for a correction with no invoice left to reject. */
+export const setAsideOnlyWords = (old: string, now: string | null) => ({
+  en: `The supplier says ${old} is wrong. ${now ? `Its correction, ${now}, is already rejected.` : "The right invoice never came in."} You set that aside: ${old} can be paid as it was, and the payment still takes its own signature. Confirm with your passkey (Face ID).`,
+  nl: `De leverancier zegt dat ${old} niet klopt. ${now ? `De verbetering, ${now}, is al afgewezen.` : "De goede factuur is nooit binnengekomen."} Je legt dat naast je neer: ${old} kan weer betaald worden zoals hij was, en de betaling vraagt nog steeds haar eigen handtekening. Bevestig met je passkey (Face ID).`,
 });
