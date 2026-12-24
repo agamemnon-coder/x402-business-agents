@@ -112,7 +112,7 @@ export function verifyTouch(answer: { fido2: { client_data_hash: string; authent
   return good ? { ok: true } : { ok: false, reason: "the signature does not verify with the enrolled key" };
 }
 
-/** Make a value printable on the prompt: control and bidi characters out, cut to 120. Terms are data. */
+/** Make a value of the enrolment printable on the prompt: control and bidi characters out, cut to 120. An approval's terms are never cut (vault.ts promptFields). */
 export function printable(v: unknown): string {
   const s = typeof v === "string" ? v : v === null ? "null" : typeof v === "boolean" ? String(v) : JSON.stringify(v);
   // eslint-disable-next-line no-control-regex -- refusing control characters is the point

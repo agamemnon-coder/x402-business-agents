@@ -136,6 +136,10 @@ If the words are missing or wrong, or the screen looks off: press Esc and pull t
 2. The page asks for the passkey; the extension calls its native host, which here is `purser-vault-nm`
    (`vaultNm.ts`): it accepts only the key host's `get` with `decision: approve` and the exact terms.
 3. It sends `approval.request` to the vault; the vault hashes the terms, compares, and asks the trusted prompt.
+   It signs only what that screen shows whole (24 December): at most 16 rows of 120 characters, a list with its number
+   and one row an entry (each payment of a batch, each rule of a policy change). Terms with more, with a name or a
+   character a person cannot read, or with a value too long are refused, never cut. An invoice payment with its evidence
+   and fee takes more than 16 rows today, so it is approved with a passkey in Purser Cloud until the screen has pages.
 4. On VT 9 the owner checks the words and the payment and touches the key; the vault verifies the touch and signs with
    its ML-DSA-65 passkey (clientDataJSON with its own origin, the approval challenge, authenticatorData with UP and UV).
 5. The assertion goes back through the native host to the page and to Purser Cloud, whose execution guard checks it as
