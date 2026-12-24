@@ -26,6 +26,13 @@ function termsOf(db: DB, proposalId: string): Record<string, unknown>[] {
   return [t, ...lines];
 }
 
+const payeeOf = (t: Record<string, unknown>): unknown => t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
+/** The number and supplier one payment's stored terms name; none for a batch, whose lines each have their own proposal. */
+export function billsNamed(termsJson: string): { no: string; vendor: string }[] {
+  const t = JSON.parse(termsJson) as Record<string, unknown>, vendor = payeeOf(t);
+  return typeof t.invoice_no === "string" && t.invoice_no && typeof vendor === "string" ? [{ no: ledgerParts(t.invoice_no).no, vendor }] : [];
+}
+
 export function paidInvoices(db: DB, proposalId: string): PaidInvoices {
   let lines: string[];
   try { lines = batchLinesOf(db, proposalId).map((l) => l.proposal_id); } catch { lines = []; }
@@ -35,7 +42,7 @@ export function paidInvoices(db: DB, proposalId: string): PaidInvoices {
   return {
     ids,
     names: (invoiceNo, vendor) => named.some((t) => {
-      const payee = t.vendor ?? (t.creditor as { name?: unknown } | undefined)?.name ?? t.beneficiary_name;
+      const payee = payeeOf(t);
       if (!invoiceNo || !same(payee, vendor)) return false;
       return [t.invoice_no, (t.negotiation as { original_invoice_no?: unknown } | null | undefined)?.original_invoice_no]
         .some((no) => typeof no === "string" && no !== "" && (sameInvoiceNo(no, invoiceNo) || sameInvoiceNo(ledgerParts(no).no, invoiceNo)));

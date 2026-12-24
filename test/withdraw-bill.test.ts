@@ -290,6 +290,19 @@ describe("beside a copy and a corrected invoice", () => {
     const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'proposal.withdrawn'").get() as { payload_json: string };
     expect((JSON.parse(row.payload_json) as { next: string }).next).toMatch(/none was closed/);
   });
+  it("where none was closed, code still never pays that bill alone", async () => {
+    const small = total(EN, "240.00", "201.68", "38.32"), a = await add(small, "a.pdf"), p = (await file(a.id)).proposal, copy = await add(again(small), "copy.pdf");
+    const other = await add(total(EN, "230.00", "193.28", "36.72").replaceAll("BTX-2026-21", "BTX-2026-22"), "control.pdf");
+    db.prepare("UPDATE ap_invoices SET status = 'needs_review', proposal_id = NULL, findings_json = '[]' WHERE id IN (?, ?)").run(a.id, copy.id);
+    expect(withdrawPending(db, p.proposal_id, CFO, now)).toMatchObject({ ok: true, bills: [] });
+    db.prepare("UPDATE ap_invoices SET status = 'ready' WHERE id IN (?, ?)").run(a.id, other.id);
+    db.prepare("UPDATE ap_invoices SET findings_json = '[]' WHERE id = ?").run(other.id);
+    setSystemDefaultAloneLimit(db, "5000.00", now);
+    expect(await file(other.id)).toHaveProperty("alone");
+    const next = await file(a.id);
+    expect(next.alone).toBeUndefined();
+    expect(db.prepare("SELECT 1 FROM approvals WHERE proposal_id = ?").get(next.proposal.proposal_id)).toBeUndefined();
+  });
   it("a reopened bill that is blocked before its check finished can be asked again", async () => {
     const a = await add(EN, "a.pdf"), who = { by: "The CFO", by_id: "u-cfo" };
     withdrawPending(db, (await file(a.id)).proposal.proposal_id, CFO, now);

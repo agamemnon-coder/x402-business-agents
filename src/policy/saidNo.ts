@@ -3,7 +3,7 @@
 // reports. The person's own words (the reason) are never read here: nobody downstream, and no model, gets them from this.
 
 import type { DB } from "../db/open.js";
-import { paidInvoices } from "./paidInvoices.js";
+import { billsNamed, paidInvoices } from "./paidInvoices.js";
 
 export const WITHDRAWN = "proposal.withdrawn";
 /** On the bill. The latest of the three says how it stands. */
@@ -49,9 +49,11 @@ export const everWithdrawn = (db: DB, invoiceId: string): boolean => !!db.prepar
 /** The same for the bill a proposal pays: by its link, and by the supplier and number in its terms, since the bill is linked only once code decided. Throws where the records cannot be read. */
 export function paysWithdrawnBill(db: DB, proposalId: string): boolean {
   const bills = db.prepare("SELECT id, invoice_no, vendor, proposal_id FROM ap_invoices WHERE id IN (SELECT subject FROM audit_log WHERE event IN (?, ?))").all(SAID_NO, TAKEN_BACK) as { id: string; invoice_no: string | null; vendor: string | null; proposal_id: string | null }[];
-  if (!bills.length) return false;
+  // And the withdrawn payments' own terms: a bill that was never linked to its payment may carry no mark (./withdraw.ts billsOf).
+  const terms = (db.prepare("SELECT terms_json FROM proposals WHERE proposal_id IN (SELECT subject FROM audit_log WHERE event = ?)").all(WITHDRAWN) as { terms_json: string }[]).flatMap((x) => billsNamed(x.terms_json));
+  if (!bills.length && !terms.length) return false;
   const paid = paidInvoices(db, proposalId);
-  return bills.some((b) => (b.proposal_id !== null && paid.ids.has(b.proposal_id)) || paid.names(b.invoice_no, b.vendor));
+  return bills.some((b) => (b.proposal_id !== null && paid.ids.has(b.proposal_id)) || paid.names(b.invoice_no, b.vendor)) || terms.some((b) => paid.names(b.no, b.vendor));
 }
 
 export interface WithdrawnBy { as: WithdrawAs; by: string; at: string; batch: string | null }
