@@ -326,6 +326,18 @@ describe("the owner's upload, POST /v1/admin/sanctions", () => {
     expect((await c.req("GET", "/v1/health")).json.sanctions).toMatchObject({ ok: false, status: "stale" });
     expect((await c.req("GET", "/v1/health")).status).toBe(200);
   });
+
+  it("refused: the committed list over a newer one that is whole (409); over one with a damaged part it is the repair", async () => {
+    const sha = await seedFixtureSanctionsList(c.env.sql, cleanSanctionsList("2026-12-30T03:17:00.000Z"));
+    const r = await post(text);
+    expect([r.status, r.json.code]).toEqual([409, "sanctions_list_older"]);
+    expect(r.json.error).toMatch(/is newer .* and is whole, so it stays; nothing changed/);
+    expect(await storedListMeta(c.env.sql)).toMatchObject({ sha256: sha, entries: 2 });
+    expect((await readStoredSanctionsList(c.env.sql))!.dataset.entries).toHaveLength(2);
+    await c.env.sql.run("DELETE FROM sanctions_list_parts");
+    expect((await post(text)).status).toBe(200);
+    expect((await readStoredSanctionsList(c.env.sql))!.dataset.entries.length).toBeGreaterThan(1_000);
+  });
 });
 
 describe("the deployment's own list, taken from its static files after a deploy", { timeout: 60_000 }, () => {

@@ -9,7 +9,8 @@
 //                 and payments above the limit are held on day 7 as before. The owner's alarm reads this row (src/ops/uptime.ts).
 //   it died       the row says 'running' first, so an attempt that ran the Worker out of memory or time is seen too.
 //
-// The row holds no company's data (one public list for all), so no query here carries a tenant id.
+// What each renewal stored is kept eight years, so the list a payment was screened against can be shown later:
+// ./sanctionsHistory.ts. The row holds no company's data (one public list for all), so no query here carries a tenant id.
 import type { RenewalCode, TwoWords } from "../../src/compliance/sanctions/renewalWords.js";
 import { isRenewalCode, RENEWAL_WHY } from "../../src/compliance/sanctions/renewalWords.js";
 import { logEvent } from "./log.js";
@@ -52,9 +53,9 @@ export async function renewSanctionsList(sql: Sql, fetchFn: Outbound, now: Date,
   if (claim.changes !== 1) return null;
   try {
     const { fetchAndStore } = await import("./sanctionsFetch.js");
-    const { meta, source } = await fetchAndStore(sql, fetchFn, now, o);
+    const { meta, source, gone } = await fetchAndStore(sql, fetchFn, now, o);
     await sql.run("UPDATE sanctions_renewal SET state = 'renewed', code = NULL, failing_since = NULL, renewed_at = ? WHERE id = 'current' AND tried_at = ?", [at, at]);
-    logEvent("info", "sanctions_list_renewed", { version: meta.version, sha256: meta.sha256.slice(0, 16), entries: meta.entries, source: source.url, source_sha256: source.sha256, source_bytes: source.bytes, source_generated_at: source.generated_at, fetched_at: source.fetched_at });
+    logEvent("info", "sanctions_list_renewed", { version: meta.version, sha256: meta.sha256.slice(0, 16), entries: meta.entries, source: source.url, source_sha256: source.sha256, source_bytes: source.bytes, source_generated_at: source.generated_at, fetched_at: source.fetched_at, gone_entries: gone.entries, gone_names: gone.names });
     return { renewed: meta };
   } catch (e) {
     const code: RenewalCode = e instanceof RenewalRefused ? e.code : "not_stored";
@@ -68,11 +69,14 @@ export interface RenewalHealth { ok: boolean; code: RenewalCode | null; tried_at
 
 /** How the renewal stands, for GET /v1/health: this code's own words, never the source's answer. */
 export async function renewalHealth(sql: Sql, now: Date): Promise<RenewalHealth> {
-  let r: Row | null = null;
+  let r: Row | null;
   try {
     await table(sql);
     r = await sql.first<Row>("SELECT tried_at, state, code, failing_since, renewed_at FROM sanctions_renewal WHERE id = 'current'");
-  } catch { /* the health answer says by itself that the database is down */ }
+  } catch {
+    // The database did not say: that is no attempt that failed, and no job that did not run.
+    return { ok: false, code: "unread", tried_at: null, failing_since: null, renewed_at: null, words: RENEWAL_WHY.unread };
+  }
   const since = r ? now.getTime() - Date.parse(r.tried_at) : Infinity;
   const code: RenewalCode | null = !r || since > TRIED_MAX_MS ? "not_tried"
     : r.state === "running" && since > RUNNING_MAX_MS ? "unfinished"

@@ -28,8 +28,11 @@ let missing: string | null = null;
 
 /** Installs `dataset` as the list this process screens against (null: none). Returns what is in force. */
 export function useSanctionsList(dataset: SanctionsDataset | null, sha256?: string): ListInForce | null {
-  missing = null;
-  if (!dataset) return (inForce = null);
+  // The old list goes before the new one's index is built (nothing else runs in between): a Worker has no room for two.
+  // Should the build throw, the list counts as missing, which holds.
+  inForce = null;
+  missing = dataset ? "the new list could not be indexed" : null;
+  if (!dataset) return null;
   const names: [number, string][] = [];
   const addresses = new Map<string, number>();
   dataset.entries.forEach((e, i) => {
@@ -37,6 +40,7 @@ export function useSanctionsList(dataset: SanctionsDataset | null, sha256?: stri
     for (const a of e.addresses ?? []) addresses.set(a.toLowerCase(), i);
   });
   inForce = { dataset, sha256: sha256 ?? createHash("sha256").update(JSON.stringify(dataset)).digest("hex"), index: buildIndex(names), addresses };
+  missing = null;
   return inForce;
 }
 

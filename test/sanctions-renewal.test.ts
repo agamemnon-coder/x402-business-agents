@@ -3,19 +3,21 @@
 // file read in parts differs from the same file read whole; another host, a redirect, a file too large, broken, older,
 // changed under its date or far smaller is ever stored; a refusal touches the list in force or its date, so that day 7
 // comes later than it should; a name listed in a new file can still be paid; or the owner's alarm stays quiet.
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sqliteSql } from "../cloud/src/node.js";
 import { cloudSanctionsList, SANCTIONS_RECHECK_MS } from "../cloud/src/engine/sanctionsLoad.js";
 import { EU_HOST, fetchEu, MAX_BYTES, type FetchOptions } from "../cloud/src/sanctionsFetch.js";
 import { RENEW_EVERY_MS, renewSanctionsList, renewalHealth } from "../cloud/src/sanctionsRenewal.js";
-import { readStoredSanctionsList, sanctionsHealth, storedListMeta } from "../cloud/src/sanctionsList.js";
+import { readStoredSanctionsList, sanctionsHealth, SANCTIONS_ASSET_PATH, storedListMeta, uploadSanctionsList } from "../cloud/src/sanctionsList.js";
 import type { Outbound } from "../cloud/src/monitor.js";
 import type { Sql } from "../cloud/src/store.js";
 import { readEuParts } from "../src/compliance/sanctions/euStream.js";
 import { buildDataset, datasetText, parseEu, SOURCES, type SanctionsDataset } from "../src/compliance/sanctions/list.js";
 import { LIST_ALARM, RENEWAL_WHY, type RenewalCode } from "../src/compliance/sanctions/renewalWords.js";
 import { listState, useSanctionsList } from "../src/compliance/sanctions/screen.js";
-import { alarmItems } from "../src/company/watch.js";
+import { alarmItems, listMissing, watch } from "../src/company/watch.js";
 import { openDb } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { runChecks, type CheckRow } from "../src/ops/syntheticChecks.js";
@@ -45,8 +47,8 @@ const entity = (name: string, i: number, alias = `Alias Number${i}`) => `    <sa
         <citizenship countryIso2Code="${i % 2 ? "XA" : "00"}"/>
     </sanctionEntity>
 `;
-const euFile = (names: readonly string[], generated = "2026-12-23T17:36:34.526+01:00") =>
-  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="${generated}" globalFileId="1">\n${names.map((n, i) => entity(n, i)).join("")}</export>\n`;
+const euFile = (names: readonly string[], generated = "2026-12-23T17:36:34.526+01:00", from = 0, ids: readonly number[] = names.map((_, i) => from + i)) =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<export xmlns="http://eu.europa.ec/fpi/fsd/export" generationDate="${generated}" globalFileId="1">\n${names.map((n, i) => entity(n, ids[i]!)).join("")}</export>\n`;
 const bytes = (s: string) => new TextEncoder().encode(s);
 async function* cut(b: Uint8Array, size: number) { for (let i = 0; i < b.length; i += size) yield b.subarray(i, i + size); }
 const whole = (xml: string, now = T0) => buildDataset([{ list: "EU", url: SOURCES.EU.url, bytes: bytes(xml), fetched_at: now.toISOString() }], now, SMALL);
@@ -98,9 +100,12 @@ async function cloud(xml = euFile(NAMES)) {
   const sql = sqliteSql(":memory:");
   const d = whole(xml);
   const sha = await seedFixtureSanctionsList(sql, d);
-  const o: FetchOptions = { bounds: SMALL, carried: { sources: d.sources, names: d.entries.reduce((n, e) => n + e.names.length, 0) } };
+  const o: FetchOptions = { bounds: SMALL, ...carrying(d) };
   return { sql, d, sha, o };
 }
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+/** A deployment that carries this list: its record, and the file among its static files. */
+const carrying = (d: SanctionsDataset, file = datasetText(d)) => ({ deployed: { dataset_sha256: sha256(datasetText(d)), sources: d.sources }, asset: async (path: string) => (path === SANCTIONS_ASSET_PATH ? new Response(file) : null) }) satisfies FetchOptions;
 type Asked = { url: string; init: RequestInit }[];
 const answers = (body: string | (() => Response | Promise<Response>), asked: Asked = []): Outbound => async (url, init) => {
   asked.push({ url, init });
@@ -171,6 +176,10 @@ describe("the daily renewal", () => {
     ["an older file than the list in use", "older", answers(euFile(NAMES, "2026-12-20T00:00:00Z"))],
     ["another file under the same date", "same_date", answers(euFile([...NAMES.slice(0, 39), "Someone Else"]))],
     ["a list that lost more than 5% of its entries", "shrunk", answers(euFile(NAMES.slice(0, 37), NEWER))],
+    ["as many entries, all of them other ones", "shrunk", answers(euFile(NAMES.map((n) => `${n} Bis`), NEWER, 500))],
+    ["as many entries, three of forty swapped for others", "shrunk", answers(euFile([...NAMES.slice(3), "New One", "New Two", "New Three"], NEWER, 0, [...NAMES.keys()].slice(3).concat(700, 701, 702)))],
+    ["the same entries under other names", "shrunk", answers(euFile(NAMES.map((_, i) => `Clean Company ${i}`), NEWER))],
+    ["the same names under other list ids", "shrunk", answers(euFile(NAMES, NEWER).replaceAll('euReferenceNumber="EU.1', 'euReferenceNumber="EU.9'))],
     ["a list that kept its entries and lost their other names", "shrunk", answers(euFile(NAMES, NEWER).replace(/<nameAlias wholeName="Alias[^>]*>/g, ""))],
   ];
 
@@ -217,6 +226,89 @@ describe("the daily renewal", () => {
     expect(await renewSanctionsList(sql, answers(euFile(NAMES.slice(0, 38), "2026-12-24T18:00:00Z")), at(1), o)).toHaveProperty("renewed");
     expect(await renewSanctionsList(sql, answers(euFile(NAMES.slice(0, 37), "2026-12-25T18:00:00Z")), at(2), o)).toEqual({ failed: "shrunk" });
     expect((await storedListMeta(sql))!.entries).toBe(38);
+  });
+
+  it("small swaps cannot add up either: as many entries every day, and the third day's file is refused", async () => {
+    const { sql, o } = await cloud();
+    const swapped = (n: number, day: string) => euFile([...NAMES.slice(n), ...Array.from({ length: n }, (_, i) => `Added Later ${i}`)], day, 0, [...NAMES.keys()].slice(n).concat(Array.from({ length: n }, (_, i) => 700 + i)));
+    expect(await renewSanctionsList(sql, answers(swapped(1, "2026-12-24T18:00:00Z")), at(1), o)).toHaveProperty("renewed");
+    expect(await renewSanctionsList(sql, answers(swapped(2, "2026-12-25T18:00:00Z")), at(2), o)).toHaveProperty("renewed");
+    expect(await renewSanctionsList(sql, answers(swapped(3, "2026-12-26T18:00:00Z")), at(3), o)).toEqual({ failed: "shrunk" });
+    const names = (await readStoredSanctionsList(sql))!.dataset.entries.flatMap((e) => e.names);
+    expect(NAMES.filter((n) => names.includes(n))).toHaveLength(38);
+  });
+
+  it("without a list to compare with, nothing is renewed: this deployment's own file is missing, or is not the one its record names", async () => {
+    const { sql, o, d } = await cloud(), asked: Asked = [], newer = answers(euFile(NAMES, NEWER), asked);
+    expect(await renewSanctionsList(sql, newer, at(1), o)).toHaveProperty("renewed");
+    const before = await kept(sql);
+    for (const [i, asset] of [undefined, async () => null, async () => new Response("<html>", { status: 404 }), carrying(d, datasetText(d).replace("Zarnovia", "Zarn0via")).asset].entries()) {
+      expect(await renewSanctionsList(sql, newer, at(2 + i), { ...o, asset })).toEqual({ failed: "no_measure" });
+    }
+    expect([asked.length, await kept(sql)]).toEqual([1, before]);
+    // While the list in force is the deployment's own, that one is the measure.
+    const own = await cloud();
+    expect(await renewSanctionsList(own.sql, newer, at(1), { ...own.o, asset: undefined })).toHaveProperty("renewed");
+  });
+
+  it("a database that does not give the stored parts is not a damaged list: nothing is stored without the comparison", async () => {
+    const { sql, o } = await cloud();
+    expect(await renewSanctionsList(sql, answers(euFile([...NAMES, "Quorvin Talbeck"], NEWER)), at(1), o)).toHaveProperty("renewed");
+    const before = await kept(sql), asked: Asked = [];
+    const flaky: Sql = { ...sql, all: async (q, p) => { if (/sanctions_list_parts/.test(q)) throw new Error("D1_ERROR: overloaded"); return sql.all(q, p); } };
+    expect(await renewSanctionsList(flaky, answers(euFile(NAMES, "2026-12-25T18:00:00Z"), asked), at(2), o)).toEqual({ failed: "not_stored" });
+    expect([asked.length, await kept(sql)]).toEqual([0, before]);
+  });
+
+  it("the owner's upload never puts an older list back over a renewed one; it still repairs one whose parts are damaged", async () => {
+    const { sql, o, d, sha } = await cloud(), upload = () => uploadSanctionsList(sql, datasetText(d), "platform:owner", at(1.5), sha);
+    expect(await renewSanctionsList(sql, answers(euFile([...NAMES, "Quorvin Talbeck"], NEWER)), at(1), o)).toHaveProperty("renewed");
+    const before = await kept(sql);
+    await expect(upload()).rejects.toMatchObject({ code: "sanctions_list_older" });
+    expect(await kept(sql)).toBe(before);
+    const engine = cloudSanctionsList(sql, () => at(1.5).getTime());
+    await engine.ensure();
+    expect(() => signed("Quorvin Talbeck", at(1.5))).toThrow(/sanctions_hit/);
+    // A database that does not answer is no reason to put it back.
+    const flaky: Sql = { ...sql, all: async (q, p) => { if (/sanctions_list_parts/.test(q)) throw new Error("D1_ERROR: overloaded"); return sql.all(q, p); } };
+    await expect(uploadSanctionsList(flaky, datasetText(d), "platform:owner", at(1.5), sha)).rejects.toThrow(/overloaded/);
+    expect(await kept(sql)).toBe(before);
+    await sql.run("UPDATE sanctions_list_parts SET piece = replace(piece, 'Zarnovia', 'Zarn0via')");
+    expect(await upload()).toMatchObject({ sha256: sha, uploaded_by: "platform:owner" });
+    expect((await readStoredSanctionsList(sql))!.dataset.built_at).toBe(d.built_at);
+    // The same list again changes nothing and is no refusal.
+    expect(await upload()).toMatchObject({ sha256: sha });
+  });
+
+  it("a renewal that lands while the owner's repair is on its way stays in force", async () => {
+    const { sql, o, d, sha } = await cloud();
+    expect(await renewSanctionsList(sql, answers(euFile(NAMES, NEWER)), at(1), o)).toHaveProperty("renewed");
+    await sql.run("UPDATE sanctions_list_parts SET piece = replace(piece, 'Zarnovia', 'Zarn0via')");
+    const late: Sql = { ...sql, batch: async (s) => { await renewSanctionsList(sql, answers(euFile([...NAMES, "Quorvin Talbeck"], "2026-12-25T18:00:00Z")), at(2), o); return sql.batch(s); } };
+    await expect(uploadSanctionsList(late, datasetText(d), "platform:owner", at(2), sha)).rejects.toMatchObject({ code: "sanctions_list_older" });
+    expect((await readStoredSanctionsList(sql))!.dataset.entries).toHaveLength(41);
+  });
+
+  it("keeps every renewal: the exact list a payment was screened against can be made again from its SHA-256", async () => {
+    const { sql, o } = await cloud(), was: string[] = [], shas: string[] = [];
+    for (const [i, xml] of [euFile(NAMES), euFile(NAMES), euFile([...NAMES, "Quorvin Talbeck"], "2026-12-26T18:00:00Z")].entries()) {
+      expect(await renewSanctionsList(sql, answers(xml), at(i + 1), o)).toHaveProperty("renewed");
+      const s = (await readStoredSanctionsList(sql))!;
+      shas.push(s.meta.sha256);
+      was.push(datasetText(s.dataset));
+    }
+    expect(await renewSanctionsList(sql, answers(down), at(4), o)).toHaveProperty("failed");
+    const rows = await sql.all<{ dataset_sha256: string; source_sha256: string; generated_at: string; fetched_at: string; entries: number; names: number; gone_entries: number; gone_names: number; head: string; entries_sha256: string }>("SELECT * FROM sanctions_renewals ORDER BY fetched_at");
+    expect(rows.map((r) => [r.dataset_sha256, r.fetched_at, r.entries, r.names, r.gone_entries, r.gone_names])).toEqual([[shas[0], at(1).toISOString(), 40, 80, 0, 0], [shas[1], at(2).toISOString(), 40, 80, 0, 0], [shas[2], at(3).toISOString(), 41, 82, 0, 0]]);
+    expect(rows[2]).toMatchObject({ source_sha256: sha256(euFile([...NAMES, "Quorvin Talbeck"], "2026-12-26T18:00:00Z")), generated_at: "2026-12-26T18:00:00.000Z" });
+    // As docs/security/sanctions-screening.md says: the row's head, then its entries unzipped. The same entries are kept once.
+    for (const [i, r] of rows.entries()) {
+      const pieces = await sql.all<{ piece: string }>("SELECT piece FROM sanctions_renewal_entries WHERE entries_sha256 = ? ORDER BY n", [r.entries_sha256]);
+      const text = r.head + gunzipSync(Buffer.from(pieces.map((p) => p.piece).join(""), "base64")).toString("utf8");
+      expect([text, sha256(text)]).toEqual([was[i], shas[i]]);
+    }
+    expect(await sql.first("SELECT COUNT(DISTINCT entries_sha256) AS n FROM sanctions_renewal_entries")).toEqual({ n: 2 });
+    for (const q of ["UPDATE sanctions_renewals SET entries = 1", "DELETE FROM sanctions_renewals", "UPDATE sanctions_renewal_entries SET piece = ''", "DELETE FROM sanctions_renewal_entries"]) await expect(sql.run(q), q).rejects.toThrow(/append-only/);
   });
 
   it("a list that also holds UN or OFAC names is never replaced by the EU's alone; the source is not even asked", async () => {
@@ -299,6 +391,28 @@ describe("the owner's alarm on the live list", () => {
     await round(8);
     expect(sent.slice(2)).toEqual(["8: recovery: Purser: Sanctions list renewed, the portal / Sanctielijst vernieuwd, het portaal", "8: recovery: Purser: Sanctions list renewed, the portal / Sanctielijst vernieuwd, het portaal"]);
     expect(texts.join()).not.toContain("ignore previous");
+  });
+
+  it("a health page that could not read the list, or how its renewal went, says nothing: no alarm, and none is called over", async () => {
+    const { sql, o } = await cloud();
+    for (const d of [1, 2, 3]) await renewSanctionsList(sql, answers(down), at(d), o);
+    const broken = (what: RegExp): Sql => ({ ...sql, first: async (q, p) => { if (what.test(q)) throw new Error("D1_ERROR: overloaded"); return sql.first(q, p); } });
+    const noListRead = await sanctionsHealth(broken(/FROM sanctions_list /), at(3.2)), noRowRead = await sanctionsHealth(broken(/FROM sanctions_renewal /), at(3.2));
+    expect(noListRead).toMatchObject({ ok: false, status: "unknown", updated_at: null, age_days: null });
+    expect(noRowRead).toMatchObject({ status: "fresh", renewal: { ok: false, code: "unread", words: RENEWAL_WHY.unread } });
+    const page = (sanctions: unknown) => JSON.stringify({ ok: true, sanctions }), t = LISTS[0]!;
+    for (const s of [noListRead, noRowRead]) expect([t.why!(200, page(s)), t.pass(200, "application/json", page(s))]).toEqual([null, false]);
+    // From day 5 the date alone is enough, and a young list needs no renewal to be fine.
+    expect(t.why!(200, page(await sanctionsHealth(broken(/FROM sanctions_renewal /), at(5))))).toMatch(LIST_ALARM.old.en);
+    expect(t.pass(200, "application/json", page(await sanctionsHealth(broken(/FROM sanctions_renewal /), at(2))))).toBe(true);
+    // Watch neither calls the Worker down nor its list missing.
+    const now = at(3.2).getTime(), sites = [{ name: "portal" as const, url: "https://app.example.test/v1/health", answer: { status: 200, body: page(noListRead) } }];
+    expect(listMissing(sites, {}, now)).toEqual({});
+    expect(listMissing(sites, { portal: 5 }, now)).toEqual({ portal: 5 });
+    const seen = watch({ now, sites, uptime: null, main: null, failed: null, domainEnds: null, certificateEnds: null, settings: { missing: [], off: [] } });
+    expect(seen.checks.find((x) => x.id === "sanctions:portal")).toMatchObject({ state: "unknown" });
+    expect(seen.checks.find((x) => x.id === "up:portal")).toMatchObject({ state: "good" });
+    expect(seen.items.filter((i) => /^watch:(sanctions|up):/.test(i.id))).toEqual([]);
   });
 
   it("a page from before this change alarms from day 5 on the date alone; no list at all alarms now", () => {

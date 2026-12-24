@@ -52,12 +52,18 @@ const refusesOf = (status: number, body: string): string | null => {
 /**
  * What the sanctions list alarm says (24 Dec 2026), from the live list's own age on /v1/health and its daily renewal
  * (cloud/src/sanctionsRenewal.ts): null while the list is young, or when the page does not say. This code's own words only.
+ * A page that could not read the list ("unknown"), or how its renewal went ("unread"), does not say: `listSaid` is then
+ * false, so no alarm starts and none is called over.
  */
+const listSaid = (status: number, body: string): boolean => {
+  const l = status === 200 ? obj(obj(parsed(body))?.sanctions) : null, age = l?.age_days;
+  return typeof age === "number" && !(age > LIST_LATE_DAYS && obj(l?.renewal)?.code === "unread");
+};
 const listOf = (status: number, body: string): string | null => {
   const l = status === 200 ? obj(obj(parsed(body))?.sanctions) : null, renewal = obj(l?.renewal);
   if (!l) return null;
   const age = typeof l.age_days === "number" && Number.isFinite(l.age_days) ? l.age_days : null;
-  const level = l.status === "missing" ? "missing" : l.status === "stale" || (age !== null && age >= LIST_OLD_DAYS) ? "old" : age !== null && age > LIST_LATE_DAYS && renewal?.ok === false ? "late" : null;
+  const level = l.status === "missing" ? "missing" : l.status === "stale" || (age !== null && age >= LIST_OLD_DAYS) ? "old" : age !== null && age > LIST_LATE_DAYS && renewal?.ok === false && renewal.code !== "unread" ? "late" : null;
   return level && `${LIST_ALARM[level].en}${isRenewalCode(renewal?.code) ? ` ${RENEWAL_WHY[renewal.code].en}` : ""}`;
 };
 /** The list's alarm in both languages, from the English words a row keeps. */
@@ -113,7 +119,7 @@ export const ALARM_TARGETS: readonly UptimeTarget[] = [
   // Each Worker keeps its own list (purser-cloud, purser-try), so each has its own alarm.
   ...([["list_app", "purser-cloud", "the portal", STATUS_APP], ["list_try", "purser-try", "the demo", STATUS_CLOUD]] as const).map(([key, host, name, at]): UptimeTarget => ({
     key, host, label: `Sanctions list, ${name}`, method: "GET", url: `${at}/v1/health`, p95_ms: API_P95_MS, alarm: "list",
-    expect: `200, JSON whose sanctions list is under ${LIST_OLD_DAYS} days old`, pass: (status, _t, body) => status === 200 && typeof obj(obj(parsed(body))?.sanctions)?.age_days === "number" && listOf(status, body) === null, why: listOf,
+    expect: `200, JSON whose sanctions list is under ${LIST_OLD_DAYS} days old`, pass: (status, _t, body) => listSaid(status, body) && listOf(status, body) === null, why: listOf,
   })),
 ];
 /** What the Worker's cron asks each round. */

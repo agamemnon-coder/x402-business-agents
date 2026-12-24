@@ -13,11 +13,13 @@ export const RENEWAL_WHY = {
   old_source: { en: "The EU made this file more than 60 days ago.", nl: "De EU maakte dit bestand meer dan 60 dagen geleden." },
   older: { en: "The EU's file is older than the list in use.", nl: "Het bestand van de EU is ouder dan de lijst in gebruik." },
   same_date: { en: "The EU's file changed but kept its date.", nl: "Het bestand van de EU is veranderd maar hield dezelfde datum." },
-  shrunk: { en: "The EU's file has far fewer names than the list in use.", nl: "Het bestand van de EU heeft veel minder namen dan de lijst in gebruik." },
+  shrunk: { en: "Many names on the list in use are gone from the EU's file.", nl: "Veel namen op de lijst in gebruik staan niet meer in het bestand van de EU." },
+  no_measure: { en: "Purser's own copy of the list could not be read, so there was nothing to compare the EU's file with.", nl: "De eigen kopie van de lijst was niet te lezen. Het bestand van de EU kon dus nergens mee worden vergeleken." },
   other_lists: { en: "The list in use also holds UN or US names. Only a person can renew that one.", nl: "In de lijst in gebruik staan ook namen van de VN of de VS. Die kan alleen een mens vernieuwen." },
   not_stored: { en: "The new list could not be stored.", nl: "De nieuwe lijst kon niet worden opgeslagen." },
   unfinished: { en: "The renewal started and did not finish.", nl: "Het vernieuwen begon en kwam niet af." },
   not_tried: { en: "The daily renewal did not run.", nl: "Het dagelijkse vernieuwen heeft niet gelopen." },
+  unread: { en: "How the last renewal went could not be read.", nl: "Hoe het laatste vernieuwen ging, was niet te lezen." },
 } as const satisfies Record<string, TwoWords>;
 export type RenewalCode = keyof typeof RENEWAL_WHY;
 export const isRenewalCode = (x: unknown): x is RenewalCode => typeof x === "string" && Object.hasOwn(RENEWAL_WHY, x);

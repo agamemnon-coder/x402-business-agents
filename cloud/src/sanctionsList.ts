@@ -14,7 +14,8 @@
 //             this deployment (docs/evidence/sanctions/record.json, bundled: a few hundred bytes), so a tampered, older
 //             or other list is refused and nothing is written; then the schema (zod, ../../src/compliance/sanctions/
 //             schema.ts) and a size cap. The parts are written first and the one row that names the list in force
-//             last, in one batch: a half-written upload is never read.
+//             last, in one batch: a half-written upload is never read. A stored list that is newer and checks out stays
+//             (24 Dec: the renewed one is newer than the committed one); one with damaged parts is replaced: the repair.
 //   read      the engine (./engine/sanctionsLoad.ts) and the pilot's KYB check (./pilotKyb.ts) read the parts back,
 //             join them and check their SHA-256 against that row again before anything is parsed: a part changed in
 //             D1 is refused (the list counts as missing, and payments are held: fail closed).
@@ -32,7 +33,7 @@ import { buildIndex, matchName, type NameIndex } from "../../src/compliance/sanc
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { renewalHealth, type RenewalHealth } from "./sanctionsRenewal.js";
-import type { Sql } from "./store.js";
+import type { Sql, SqlValue } from "./store.js";
 
 /** The record committed with this deployment: the one list an upload may be. */
 const SANCTIONS_RECORD_DEPLOYED = SANCTIONS_RECORD as { dataset_sha256: string; version: string; built_at: string };
@@ -52,7 +53,7 @@ export interface StoredListMeta { sha256: string; version: string; built_at: str
 
 /** Why an upload is refused: nothing was written. */
 export class SanctionsUploadRefused extends Error {
-  constructor(readonly code: "sanctions_list_mismatch" | "sanctions_list_invalid" | "sanctions_list_too_large", message: string) { super(message); this.name = "SanctionsUploadRefused"; }
+  constructor(readonly code: "sanctions_list_mismatch" | "sanctions_list_invalid" | "sanctions_list_too_large" | "sanctions_list_older", message: string) { super(message); this.name = "SanctionsUploadRefused"; }
 }
 
 async function tables(sql: Sql): Promise<void> {
@@ -75,11 +76,22 @@ export function partsOf(text: string): string[] {
   return out;
 }
 
+/** Which stored list a new one may replace, decided inside the write's own batch. */
+export interface Replaces {
+  /** Only one of an earlier date (otherwise: any). */
+  onlyIfNewer?: boolean;
+  /** With `onlyIfNewer`: also the list with this SHA-256, whatever its date (damaged parts, or the same list again). */
+  over?: string;
+  /** Statements that belong to this write, after it in the same batch. */
+  also?: { sql: string; params?: SqlValue[] }[];
+}
+
 /**
- * The platform owner's upload: refused unless its SHA-256 is `expected` (this deployment's committed record) and it
- * passes the schema; then written, parts first and the row naming it last, in one batch. Returns what is in force.
+ * Checks a list and writes it: refused unless its SHA-256 is `expected` (this deployment's committed record) and it
+ * passes the schema; then written, parts first and the row naming it last, in one batch. Returns the row written; with
+ * `onlyIfNewer` another list may still be the one in force (storedListMeta says).
  */
-export async function storeSanctionsList(sql: Sql, text: string, by: string, now: Date, expected: string = SANCTIONS_RECORD_DEPLOYED.dataset_sha256, onlyIfNewer = false): Promise<StoredListMeta> {
+export async function storeSanctionsList(sql: Sql, text: string, by: string, now: Date, expected: string = SANCTIONS_RECORD_DEPLOYED.dataset_sha256, o: Replaces = {}): Promise<StoredListMeta> {
   const bytes = new TextEncoder().encode(text).byteLength;
   if (bytes > SANCTIONS_UPLOAD_MAX_BYTES) throw new SanctionsUploadRefused("sanctions_list_too_large", `the list is ${bytes} bytes, more than ${SANCTIONS_UPLOAD_MAX_BYTES}; nothing was written`);
   const sha = await sha256Hex(text);
@@ -91,8 +103,27 @@ export async function storeSanctionsList(sql: Sql, text: string, by: string, now
   const r = SanctionsDataset.safeParse(parsed);
   if (!r.success) throw new SanctionsUploadRefused("sanctions_list_invalid", `the list does not pass the schema (${r.error.issues.slice(0, 2).map((i) => `${i.path.join(".") || "list"}: ${i.message}`).join("; ")}); nothing was written`);
   const meta: StoredListMeta = { sha256: sha, version: r.data.version, built_at: r.data.built_at, bytes, parts: 0, entries: r.data.entries.length, uploaded_at: now.toISOString(), uploaded_by: by.slice(0, 120) };
-  await writeSanctionsList(sql, text, meta, onlyIfNewer);
+  await writeSanctionsList(sql, text, meta, o);
   return { ...meta, parts: partsOf(text).length };
+}
+
+/**
+ * The platform owner's upload (POST /v1/admin/sanctions): the committed list, checked as above, and never over a newer
+ * list that checks out: that would let a payee listed since then be paid again. A stored list whose parts are damaged is
+ * replaced. Refused ones change nothing. Returns the row in force.
+ */
+export async function uploadSanctionsList(sql: Sql, text: string, by: string, now: Date, expected: string = SANCTIONS_RECORD_DEPLOYED.dataset_sha256): Promise<StoredListMeta> {
+  const was = await storedListMeta(sql);
+  let damaged = false;
+  try { await readStoredSanctionsList(sql, was); } catch (e) {
+    if (!(e instanceof StoredListDamaged)) throw e;
+    damaged = true;
+  }
+  // `over` names the damaged list itself: a sound one stored meanwhile is not replaced by an older one either.
+  const written = await storeSanctionsList(sql, text, by, now, expected, { onlyIfNewer: true, over: damaged ? was!.sha256 : expected });
+  const inForce = await storedListMeta(sql);
+  if (inForce?.sha256 !== written.sha256) throw new SanctionsUploadRefused("sanctions_list_older", `the list in use is newer (updated ${inForce?.built_at ?? "just now"}, this one ${written.built_at}) and is whole, so it stays; nothing changed`);
+  return inForce;
 }
 
 /** The deployment's own copy of the committed list, among the Worker's static files (cloud/scripts/pdfjs.ts writes it). */
@@ -112,18 +143,17 @@ export async function seedSanctionsList(sql: Sql, asset: AssetReader | undefined
     logEvent("warn", "sanctions_list_file_missing", { path: SANCTIONS_ASSET_PATH, status: res?.status ?? null, stored: meta?.version ?? null });
     return meta;
   }
-  await storeSanctionsList(sql, await res.text(), "platform:deploy", now, deployed.dataset_sha256, true);
+  await storeSanctionsList(sql, await res.text(), "platform:deploy", now, deployed.dataset_sha256, { onlyIfNewer: true });
   // Read again: another version of the Worker may have stored a newer list meanwhile, and that one stays in force.
   return storedListMeta(sql);
 }
 
 /**
  * Writes a checked list: its parts, the row naming it, and the parts of any list not in force gone, in one batch.
- * `onlyIfNewer` (the deployment's own file): inside that batch the row changes only when the stored list is older, so two
- * versions of the Worker running at once can never put the older list back. The owner's upload always writes (the repair
- * for damaged parts).
+ * `onlyIfNewer`: inside that batch the row changes only when the stored list is older (or is the one `over` names), so two
+ * versions of the Worker running at once can never put the older list back.
  */
-export async function writeSanctionsList(sql: Sql, text: string, meta: StoredListMeta, onlyIfNewer = false): Promise<void> {
+export async function writeSanctionsList(sql: Sql, text: string, meta: StoredListMeta, { onlyIfNewer = false, over = "", also = [] }: Replaces = {}): Promise<void> {
   await tables(sql);
   const parts = partsOf(text);
   await sql.batch([
@@ -132,10 +162,11 @@ export async function writeSanctionsList(sql: Sql, text: string, meta: StoredLis
     {
       sql: `INSERT INTO sanctions_list (id, sha256, version, built_at, bytes, parts, entries, uploaded_at, uploaded_by) VALUES ('current', ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET sha256 = excluded.sha256, version = excluded.version, built_at = excluded.built_at, bytes = excluded.bytes, parts = excluded.parts,
-          entries = excluded.entries, uploaded_at = excluded.uploaded_at, uploaded_by = excluded.uploaded_by${onlyIfNewer ? "\n        WHERE julianday(excluded.built_at) > julianday(sanctions_list.built_at)" : ""}`,
-      params: [meta.sha256, meta.version, meta.built_at, meta.bytes, parts.length, meta.entries, meta.uploaded_at, meta.uploaded_by],
+          entries = excluded.entries, uploaded_at = excluded.uploaded_at, uploaded_by = excluded.uploaded_by${onlyIfNewer ? "\n        WHERE julianday(excluded.built_at) > julianday(sanctions_list.built_at) OR sanctions_list.sha256 = ?" : ""}`,
+      params: [meta.sha256, meta.version, meta.built_at, meta.bytes, parts.length, meta.entries, meta.uploaded_at, meta.uploaded_by, ...(onlyIfNewer ? [over] : [])],
     },
     { sql: "DELETE FROM sanctions_list_parts WHERE sha256 <> (SELECT sha256 FROM sanctions_list WHERE id = 'current')", params: [] },
+    ...also,
   ]);
 }
 
@@ -149,24 +180,30 @@ export async function storedListMeta(sql: Sql): Promise<StoredListMeta | null> {
   }
 }
 
+/** The stored list does not check out: a part changed or lost in D1. A database that does not answer is not this. */
+export class StoredListDamaged extends Error {
+  constructor(message: string) { super(`${message}: upload it again (POST /v1/admin/sanctions)`); this.name = "StoredListDamaged"; }
+}
+
 /**
  * The list in force, read back and checked: its parts joined, their SHA-256 the row's, the schema passed. Null when
- * none was uploaded. Throws when the stored list does not check out (a part changed or lost in D1) or D1 does not answer.
+ * none was uploaded. Throws StoredListDamaged when it does not check out, and D1's own error when D1 does not answer.
  */
 export async function readStoredSanctionsList(sql: Sql, meta?: StoredListMeta | null): Promise<{ meta: StoredListMeta; dataset: SanctionsDataset } | null> {
   const m = meta === undefined ? await storedListMeta(sql) : meta;
   if (!m) return null;
   const rows = await sql.all<{ n: number; piece: string }>("SELECT n, piece FROM sanctions_list_parts WHERE sha256 = ? ORDER BY n", [m.sha256]);
-  if (rows.length !== m.parts || rows.some((r, i) => r.n !== i)) throw new Error(`the stored sanctions list has ${rows.length} of its ${m.parts} parts: upload it again (POST /v1/admin/sanctions)`);
+  if (rows.length !== m.parts || rows.some((r, i) => r.n !== i)) throw new StoredListDamaged(`the stored sanctions list has ${rows.length} of its ${m.parts} parts`);
   const text = rows.map((r) => r.piece).join("");
   const sha = await sha256Hex(text);
-  if (sha !== m.sha256) throw new Error(`the stored sanctions list does not match its SHA-256 (${sha.slice(0, 16)}… is not ${m.sha256.slice(0, 16)}…): upload it again (POST /v1/admin/sanctions)`);
+  if (sha !== m.sha256) throw new StoredListDamaged(`the stored sanctions list does not match its SHA-256 (${sha.slice(0, 16)}… is not ${m.sha256.slice(0, 16)}…)`);
   return { meta: m, dataset: SanctionsDataset.parse(JSON.parse(text)) };
 }
 
 export interface CloudListHealth {
   ok: boolean;
-  status: "fresh" | "stale" | "missing";
+  /** "unknown": the database did not say just now; nothing about the list follows from that. */
+  status: "fresh" | "stale" | "missing" | "unknown";
   version: string | null;
   updated_at: string | null;
   age_days: number | null;
@@ -179,10 +216,11 @@ export interface CloudListHealth {
 
 /** GET /v1/health's sanctions field: the list here, by the default age (sanctions.max_age_days; a company's CFO may set fewer). */
 export async function sanctionsHealth(sql: Sql, now: Date): Promise<CloudListHealth> {
-  let m: StoredListMeta | null;
-  try { m = await storedListMeta(sql); } catch { m = null; }
+  let m: StoredListMeta | null, read = true;
+  try { m = await storedListMeta(sql); } catch { m = null; read = false; }
   const maxAge = Number(SANCTIONS_MAX_AGE_DEFAULT);
   const renewal = await renewalHealth(sql, now);
+  if (!read) return { renewal, ok: false, status: "unknown", version: null, updated_at: null, age_days: null, deployed: false, words: "the database did not say which sanctions list is here; ask again" };
   if (!m) return { renewal, ok: false, status: "missing", version: null, updated_at: null, age_days: null, deployed: false, words: "no sanctions list in Purser Cloud: payments above the limit to pay alone are held until the deployment's own list is loaded (by itself, on the engine's next start and every day) or the platform owner uploads it (POST /v1/admin/sanctions)" };
   const age = Math.max(0, (now.getTime() - Date.parse(m.built_at)) / 86_400_000);
   const stale = !(age <= maxAge);
@@ -212,6 +250,8 @@ export async function cloudScreen(sql: Sql): Promise<CloudScreen | null> {
   if (screenCache?.sha256 !== meta.sha256) {
     const stored = await readStoredSanctionsList(sql, meta);
     if (!stored) return null;
+    // The old index goes first: a Worker has no room for two (cloud/src/sanctionsFetch.ts).
+    screenCache = null;
     const names: [number, string][] = [];
     stored.dataset.entries.forEach((e, i) => { for (const n of e.names) names.push([i, n]); });
     screenCache = { sha256: meta.sha256, version: meta.version, built_at: stored.dataset.built_at, index: buildIndex(names), entries: stored.dataset.entries };
