@@ -19,12 +19,21 @@ export const SALT = 32;
 /** As it is used: one spelling for the same letters (NFKC), without space at either end. */
 const normal = (p: string) => p.normalize("NFKC").trim();
 
+const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "azertyuiop", "1234567890"];
+/** How many characters are more than the next one in the alphabet, a count or a row of keys; one unit of a repeated text. */
+function effort(s: string): number {
+  const unit = s.slice(0, (s + s).indexOf(s, 1)), next = (a: string, b: string) => Math.abs(a.codePointAt(0)! - b.codePointAt(0)!) <= 1 || ROWS.some((r) => r.includes(a + b) || r.includes(b + a));
+  return [...unit].filter((ch, i, all) => i === 0 || !next(all[i - 1]!, ch)).length;
+}
+
 /** Why a passphrase is refused for a new file, or null. Not asked when opening. */
 export function weakPassphrase(p: string): string | null {
   const s = normal(p);
-  if ([...s].length < MIN_PASSPHRASE) return `The passphrase needs at least ${MIN_PASSPHRASE} characters.`;
+  if (Math.min([...s].length, [...p.trim()].length) < MIN_PASSPHRASE) return `The passphrase needs at least ${MIN_PASSPHRASE} characters.`;
   if (s.length > 1024) return "The passphrase is too long.";
+  if (/\p{Cs}/u.test(p)) return "The passphrase has a character that cannot be stored.";
   if (new Set(s.toLowerCase()).size < 8) return "The passphrase repeats the same few characters.";
+  if (effort(s.toLowerCase()) < 10) return "The passphrase is too easy to guess: a row of keys or numbers. Take another one.";
   return null;
 }
 

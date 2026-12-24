@@ -3,7 +3,8 @@
 // or stale session does any of it. And the whole way: the company seals, only that accountant opens.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newAccountantKey, openKeyFile, readPublicFile } from "../src/sealedout/accountantKey.js";
-import { heard, sha256Hex, spoken, utf8 } from "../src/sealedout/bytes.js";
+import { b64u, heard, sha256Hex, spoken, utf8 } from "../src/sealedout/bytes.js";
+import { accountantFingerprint } from "../src/sealedout/kem.js";
 import { buildPack } from "../src/sealedout/pack.js";
 import { newFileId, openAsAccountant, sealForAccountant } from "../src/sealedout/seal.js";
 import type { SealedStatement } from "../src/sealedout/statement.js";
@@ -103,7 +104,38 @@ describe("an accountant's key", () => {
     const r = await add(A, "Changed", mine), k = r.json.id as string;
     expect((await call(A, "POST", `/v1/accountant-keys/${k}/check`, { heard: spoken(mine.fingerprint) })).status).toBe(200);
     await c.env.sql.run("UPDATE accountant_keys SET public_key = ? WHERE tenant_id = ? AND id = ?", [(JSON.parse(other.publicFile) as { public_key: string }).public_key, A.id, k]);
-    expect((await call(A, "POST", `/v1/accountant-keys/${k}/statement`, { file_id: newFileId(), pack_sha256: "a".repeat(64) })).status).toBe(409);
+    const sign = async () => (await call(A, "POST", `/v1/accountant-keys/${k}/statement`, { file_id: newFileId(), pack_sha256: "a".repeat(64) })).status;
+    expect(await sign()).toBe(409);
+    // Changed with its fingerprint, or its name, or marked checked by hand: Purser's own signature on the check does not fit.
+    await c.env.sql.run("UPDATE accountant_keys SET fingerprint = ? WHERE tenant_id = ? AND id = ?", [other.fingerprint, A.id, k]);
+    expect(await sign()).toBe(409);
+    await c.env.sql.run("UPDATE accountant_keys SET fingerprint = ?, public_key = ? WHERE tenant_id = ? AND id = ?", [mine.fingerprint, (JSON.parse(mine.publicFile) as { public_key: string }).public_key, A.id, k]);
+    expect(await sign()).toBe(200);
+    await c.env.sql.run("UPDATE accountant_keys SET label = 'Another' WHERE tenant_id = ? AND id = ?", [A.id, k]);
+    expect(await sign()).toBe(409);
+    const p = await add(A, "By hand", other);
+    await c.env.sql.run("UPDATE accountant_keys SET status = 'active', checked_by = 'u', checked_at = '2026-12-24T10:00:00.000Z' WHERE tenant_id = ? AND id = ?", [A.id, p.json.id as string]);
+    expect((await call(A, "POST", `/v1/accountant-keys/${p.json.id as string}/statement`, { file_id: newFileId(), pack_sha256: "a".repeat(64) })).status).toBe(409);
+    for (const x of [k, p.json.id as string]) expect((await call(A, "DELETE", `/v1/accountant-keys/${x}`)).status).toBe(200);
+  });
+
+  it("one name is one name however it is written, an invisible one is none, and a key nothing can be sealed to is refused", async () => {
+    const one = await add(A, "Caf\u00e9  Books", mine), two = await add(A, "CAFE\u0301\u00a0books", other);
+    const check = (r: typeof one, k: typeof mine) => call(A, "POST", `/v1/accountant-keys/${r.json.id as string}/check`, { heard: spoken(k.fingerprint) });
+    expect((await check(one, mine)).status).toBe(200);
+    expect((await check(two, other)).json).toMatchObject({ status: "active", replaced: [one.json.id] });
+    expect((await call(A, "DELETE", `/v1/accountant-keys/${two.json.id as string}`)).status).toBe(200);
+    for (const l of ["\u3164", "\u2800", "a\u034fb", "a\u202eb", "   ", "--"]) expect([l, (await add(A, l, mine)).status]).toEqual([l, 400]);
+    const raw = new Uint8Array(1600).fill(255), fingerprint = await accountantFingerprint(raw);
+    expect((await add(A, "Unusable", { publicFile: JSON.stringify({ ...(JSON.parse(mine.publicFile) as object), fingerprint, public_key: b64u(raw) }) })).status).toBe(400);
+  });
+
+  it("the database itself holds one key in use under a name, and one row for a key", async () => {
+    const put = (id: string, key: string, fp: string, status: string) => c.env.sql.run("INSERT INTO accountant_keys (tenant_id, id, label, label_key, public_key, fingerprint, status, added_by, added_at) VALUES (?, ?, 'L', ?, 'k', ?, ?, 'u', 't')", [A.id, id, key, fp, status]);
+    await put("ak_i1", "same", "f1", "active");
+    await expect(put("ak_i2", "same", "f2", "active")).rejects.toThrow(/UNIQUE/i);
+    await expect(put("ak_i3", "other", "f1", "pending")).rejects.toThrow(/UNIQUE/i);
+    await put("ak_i4", "same", "f1", "removed");
   });
 
   it("without a signing secret nothing is sealed for an accountant", async () => {

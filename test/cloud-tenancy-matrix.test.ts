@@ -133,7 +133,7 @@ beforeAll(async () => {
   const bKey = (await c.req("POST", "/v1/keys", { key: B.session, body: { name: "bravo reader", scopes: ["read"] } })).json.id as string;
   await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, 'm_bravo', 't/x/mail/y.eml', 'aa', 1, ?, 'queued')", [B.id, NOW.toISOString()]);
   const ak = await newAccountantKey("a test accountant's long phrase"), pub = JSON.parse(ak.publicFile) as { public_key: string };
-  await c.env.sql.run("INSERT INTO accountant_keys (tenant_id, id, label, public_key, fingerprint, status, added_by, added_at, checked_by, checked_at) VALUES (?, 'ak_bravo0001', 'Bravo books', ?, ?, 'active', 'u', ?, 'u', ?)", [B.id, pub.public_key, ak.fingerprint, NOW.toISOString(), NOW.toISOString()]);
+  await c.env.sql.run("INSERT INTO accountant_keys (tenant_id, id, label, label_key, public_key, fingerprint, status, added_by, added_at, checked_by, checked_at) VALUES (?, 'ak_bravo0001', 'Bravo books', 'bravo books', ?, ?, 'active', 'u', ?, 'u', ?)", [B.id, pub.public_key, ak.fingerprint, NOW.toISOString(), NOW.toISOString()]);
   // A month's kept report of B's: were A shown it, B's id and supplier in it are a leak.
   // The list makes the table (monthlyDigest.ts), so the owner's own read comes first.
   await c.req("GET", "/v1/records/digests", { key: B.session });

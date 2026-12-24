@@ -96,7 +96,7 @@ describe("gathering an export", () => {
     const rows = enc([]), doc = new TextEncoder().encode("a document"), sha = await sha256Hex(rows);
     const part = (table: string) => ({ table, n: 0, rows: 0, bytes: rows.byteLength, sha256: sha, url: `https://cloud.test/${table}` });
     return { manifest: enc({ format: "purser-cloud-export/v3-staged", tenant: { id: "t_northwind", name: "Northwind Outdoor" }, export_id: "x_abcdefghijkl", created_at: NOW.toISOString(),
-      parts: [part("invoices"), part("users"), part("security_events")], documents_to_fetch: [{ sha256: await sha256Hex(doc), mime: "application/pdf", size: doc.byteLength, filename: "../../evil.pdf" }] }),
+      parts: [part("invoices"), part("users"), part("security_events"), part("audit_rows")], documents_to_fetch: [{ sha256: await sha256Hex(doc), mime: "application/pdf", size: doc.byteLength, filename: "../../evil.pdf" }] }),
       part: async () => rows, document: async () => doc, ...over };
   };
   it("stops whole when a part or a document is not what the manifest lists, or a request fails", async () => {
@@ -108,14 +108,14 @@ describe("gathering an export", () => {
   });
   it("names a document that is gone, in the count and in READ-ME.txt; a supplier's file name never names a file", async () => {
     const g = await gather(await fake({ document: async () => null }), "all");
-    expect([g.files, g.missing.length]).toEqual([3, 1]);
+    expect([g.files, g.missing.length]).toEqual([4, 1]);
     expect(new TextDecoder().decode(g.pack)).toContain(`no longer had them (1):\n${g.missing[0]!}`);
     expect(new TextDecoder().decode((await gather(await fake(), "all")).pack)).not.toContain('"path":"../');
   });
-  it("an accountant's file has the bookkeeping and no people or security events", async () => {
+  it("an accountant's file has the bookkeeping and no list of people, audit log or security events", async () => {
     const text = new TextDecoder().decode((await gather(await fake(), "books")).pack);
     expect(text).toContain("books/invoices-0.json");
-    expect(text).not.toMatch(/books\/(users|security_events)-0\.json/);
+    expect(text).not.toMatch(/books\/(users|security_events|audit_rows)-0\.json/);
     expect(BOOKS_TABLES).not.toContain("users");
   });
 });

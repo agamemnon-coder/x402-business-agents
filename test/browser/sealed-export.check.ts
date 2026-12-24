@@ -138,6 +138,7 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"], [390, "light"], [
   await tryFile(own.bytes.slice(0, -1), pass, "a cut file");
   await cp.setInputFiles("#file", own.at); await cp.fill("#passphrase", pass); await cp.click("#open");
   ok(await cp.waitForSelector("#opened", { timeout: 30_000 }).then(() => true, () => false), "offline, from the disk: the passphrase opens the file");
+  ok(/does not prove who made it/.test((await cp.textContent("#who"))!), "and it says that such a file does not prove who made it");
   if (shots) await cp.screenshot({ path: join(shots, `offline-opened-${tag}.png`) });
   const zip = await download(cp, () => cp.click("#save-all")), files = unzipStore(Buffer.from(zip.bytes)), got = new Map(files.map((f) => [f.path, sha(f.content)]));
   ok(manifest !== null && manifest.parts.length > 50 && manifest.parts.every((p) => got.get(`books/${p.table}-${p.n}.json`) === p.sha256), `all ${manifest?.parts.length ?? 0} parts have the SHA-256 Purser held`);
@@ -146,7 +147,8 @@ for (const [width, scheme] of [[1440, "light"], [390, "dark"], [390, "light"], [
   ok(await cp.waitForSelector(".say.bad", { timeout: 30_000 }).then(() => true, () => false) && !(await cp.$("#opened")), "the accountant's file with another company's code: refused");
   await cp.fill("#sender", sender); await cp.click("#open");
   ok(await cp.waitForSelector("#opened", { timeout: 30_000 }).then(() => true, () => false), "the accountant opens the books offline with their key and the company's code");
-  ok(!/books\/(users|security_events)-/.test((await cp.textContent("#opened"))!), "no people or security events in the accountant's file");
+  ok(/^Signed for the company whose code you typed/.test((await cp.textContent("#who"))!), "it says who signed");
+  ok(!/books\/(users|security_events|audit_rows)-/.test((await cp.textContent("#opened"))!), "no people or security events in the accountant's file");
   ok(asked.length === 0, `the offline page asked for nothing (${asked.join(", ")})`);
   await acc.close(); await clean.close(); up = true;
 }

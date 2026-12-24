@@ -380,7 +380,7 @@
    "uptime_probes": ["error", "target"]
   },
   "people": {
-   "accountant_keys": ["label"],
+   "accountant_keys": ["label", "label_key"],
    "api_keys": ["name"],
    "books_connections": ["account_ref", "ended_reason"],
    "device_revocations": ["by_user", "device"],
@@ -490,7 +490,7 @@
   "approved_by", "area", "at", "attack", "attempt", "attempts", "attest_public_key", "audited", "awx_reference",
   "b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "bill_key", "block", "block_number", "booking_date",
   "bound_tx", "bucket", "busy", "by", "bytes", "cancelled_by", "canonical", "carrier", "cfo_user", "challenge",
-  "change_ref", "changed", "changed_by", "channel", "channels", "check_key", "check_method", "checked_by",
+  "change_ref", "changed", "changed_by", "channel", "channels", "check_key", "check_method", "check_sig", "checked_by",
   "checkout_ref", "claimed_by", "class", "classified_by", "claude", "cleared_by", "client_rate", "cmd", "code",
   "code_challenge", "confirm_by", "confirm_challenge", "confirmed_by", "connected_by", "connector",
   "consecutive_failures", "consent_by", "consent_terms", "content_type", "cost_centre", "count", "counter",

@@ -10,6 +10,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import * as z from "zod/mini";
+import { isMoment } from "./pack.js";
 import { concat, fromB64u, hex, SealedOutError, sha256, utf8 } from "./bytes.js";
 
 /** Both signatures' context: src/crypto/compositeSig.ts COMPOSITE_CONTEXT.sealedExport (a test compares them). */
@@ -23,7 +24,7 @@ const Body = {
   file_id: z.string().check(z.regex(/^[A-Za-z0-9_-]{22}$/)),
   recipient: hex64,
   pack_sha256: hex64,
-  signed_at: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
+  signed_at: z.string().check(z.refine(isMoment)),
   signer: z.strictObject({ scheme: z.literal("ed25519+ml-dsa-65"), key_id: z.string().check(z.maxLength(16)), ed25519: text, ml_dsa_65: text }),
 };
 const Statement = z.strictObject({ ...Body, signatures: z.strictObject({ ed25519: text, ml_dsa_65: text }) });

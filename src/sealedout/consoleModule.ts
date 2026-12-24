@@ -2,7 +2,7 @@
 // the page around it: cloud/src/sealedExportUi.ts). Sealing happens here, in the browser: Purser's server never gets the
 // passphrase, and what is saved to the device is the sealed file alone.
 import { fromB64u, SealedOutError, sha256Hex } from "./bytes.js";
-import { gather, type Source } from "./gather.js";
+import { gather, type Gathered, type Source } from "./gather.js";
 import { accountantFingerprint, KEM_PUBLIC } from "./kem.js";
 import { askPasskey } from "./passkey.js";
 import { newPassphrase, weakPassphrase } from "./passphrase.js";
@@ -11,8 +11,8 @@ import type { SealedStatement } from "./statement.js";
 
 export { newPassphrase, weakPassphrase };
 
-export interface Sealed { file: Uint8Array; name: string; sha256: string; files: number; missing: string[]; exportId: string }
-const named = async (file: Uint8Array, name: string, g: { files: number; missing: string[]; exportId: string }): Promise<Sealed> => ({ file, name, sha256: await sha256Hex(file), files: g.files, missing: g.missing, exportId: g.exportId });
+export interface Sealed { file: Uint8Array; name: string; sha256: string; files: number; missing: string[]; exportId: string; madeAt: string }
+const named = async (file: Uint8Array, name: string, g: Gathered): Promise<Sealed> => ({ file, name, sha256: await sha256Hex(file), files: g.files, missing: g.missing, exportId: g.exportId, madeAt: g.madeAt });
 
 export async function sealCompany(s: Source, o: { passphrase: string; passkeyRpId?: string }): Promise<Sealed> {
   // A passphrase that will be refused is refused before anything is fetched, and the passkey is asked while the person is there.

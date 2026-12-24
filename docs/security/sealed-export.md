@@ -14,16 +14,20 @@
 
 In Purser Cloud, an owner signed in with a passkey opens **Records, Your data**.
 
-1. Choose a passphrase of at least 16 characters, or take the one Purser proposes (125 random bits). Write it down and
+1. Take the passphrase Purser proposes (125 random bits), or choose one of at least 16 characters; a row of keys, a
+   count or a repeated word is refused. Write it down and
    keep it away from the file. **Whoever loses it cannot open the file, and Purser cannot help.**
 2. If the browser can do it, tick the box to let one of your passkeys open the file too. A passkey is never the only way in.
 3. **Seal and save.** The browser fetches the export, compares every part and every document with its SHA-256,
    encrypts all of it and saves one file, `purser-export-<day>.purser-sealed`. Nothing unencrypted is saved.
-4. **Save the opener**, `purser-opener.html`, beside it. The page shows the SHA-256 of both files; write those down.
+4. Read the moment the page gives. Purser makes one export a day at most: if one was still open, that one is sealed, and
+   the page says that what changed since is not in it.
+5. **Save the opener**, `purser-opener.html`, beside it. The page shows the SHA-256 of both files; write those down.
 
 To open it, on any computer, without the internet and without Purser: open `purser-opener.html` in a browser, choose the
 file, type the passphrase. The opener checks everything first and only then shows the files, with a button that saves
-them as a zip. A wrong passphrase, one changed byte or a cut file: refused, and nothing of the contents is shown. What
+them as a zip. A file with a passphrase does not prove who made it, and the opener says so: do not trust one that
+someone else sent you. A wrong passphrase, one changed byte or a cut file: refused, and nothing of the contents is shown. What
 you save from the opener is no longer encrypted.
 
 Inside: every table of the company as Purser holds it (`books/`), the manifest Purser signed, the documents
@@ -37,21 +41,25 @@ Purser can take these books in again (`cloud/src/restore.ts`).
 2. An owner adds the public file on Records, Your data. The key waits.
 3. The owner **calls the accountant on a number they already know**, asks for the code on the accountant's screen and
    types what they hear. The page never shows the code it expects. Another code: refused, and every owner is told.
-4. In the same call the owner reads out the company's own code, so that the accountant can tell who a file is from.
+4. In the same call the owner reads out the company's own code. The accountant types it with every file: a file that
+   another company signed is refused.
 5. **Seal the books for them.** The accountant opens the file with their key file, its passphrase and the company's code.
 
-Another key for the same accountant is a new key: added by a person, waiting, and checked by phone again. The earlier
-one stops when the new one is checked. Each step needs a signed-in owner's fresh passkey check, never an API key, and is
+Another key for the same accountant is a new key: added by a person, waiting, and checked by phone again. When it is
+checked, the earlier key **under the same name** is removed; a key under another name stays until someone removes it. The
+page shows the code of every checked key, to compare with the accountant's own screen. Purser signs each check with a key
+that is not in the database, so a key changed or written there by hand is not used. Each step needs a signed-in owner's fresh passkey check, never an API key, and is
 told to every owner.
 
-The file has the suppliers, invoices, payments, transactions, documents, journal and audit log. It has no people,
-sign-ins, security events or settings.
+The file has the suppliers, invoices, payments, transactions, documents and journal. The list of people, the sign-ins, the
+audit log, the security events and the settings stay out. A name can still be in it: an invoice says who approved it. The
+signed manifest names every part of the full export with its number of rows, also the parts that are not in the file.
 
 ## Who can read what
 
 | Who | What they can read |
 |---|---|
-| Purser's server | The company's books and invoices **while it works on them**, and what it needs to make the export. The export's parts are on Purser's servers for a day at most. It never gets the passphrase, and it cannot open a sealed file |
+| Purser's server | The company's books and invoices **while it works on them**, and what it needs to make the export. The export's parts are on Purser's servers for a day at most. It never gets the passphrase or the accountant's key. One caveat for a file a passkey opens too: a passkey answers to Purser's own web address, so a harmful Purser page that also had the file could ask it |
 | Someone who finds the file | That it is a Purser export, whether it is for the company or an accountant, the day, the size, and a passkey's id or the fingerprint of the accountant's key. No company name, no amount |
 | The accountant | The books and documents sealed for them, for as long as they keep the file. Removing their key stops new files, not files they already have |
 | The browser that seals | Everything, while the page is open: a harmful browser extension could read it too |
@@ -71,7 +79,7 @@ A SHA-256 is a **fingerprint**: it shows that something did not change. It hides
 | Passkey | The WebAuthn PRF extension, on an input of this file's own. It works only on Purser's own web address, so it stands beside the passphrase and never alone: refused when sealing and when opening |
 | Accountant | X25519 **and** ML-KEM-1024 (FIPS 203) combined by HKDF over both secrets, both ciphertexts and both public keys: both must break before the file opens without the key |
 | Sender | Inside the encrypted part, a statement signed with Ed25519 **and** ML-DSA-65 (FIPS 204), the pair Purser signs its export manifests with today; both must verify. It names the file, the company, the accountant's key and the SHA-256 of the contents, so a file cannot be passed on as if it were made for someone else |
-| Files inside | A list with each file's path, size and SHA-256, checked before anything is shown. Only names Purser itself makes; a supplier's file name never names a file |
+| Files inside | A list with each file's path, size and SHA-256, checked before anything is shown. Only names and kinds of file Purser itself writes (nothing that runs); a supplier's file name never names a file |
 
 A file that asks for another method, fewer iterations or an unknown field is refused. A later version gets a new first
 line; version 1 stays readable, held by files kept in `test/fixtures/sealed-export/`.
@@ -99,7 +107,8 @@ and when a log line gets a field nobody judged.
   passkey check. It is not that person's own signature. When Purser Cloud's signing secret is replaced, the company's
   code changes, and it is read to the accountant again.
 - **The page comes from Purser.** The page that seals is served by Purser Cloud, so its code has to be trusted at that
-  moment. The opener can be kept, and its SHA-256 compared.
+  moment; so does the list of accountants' keys it gets from Purser, which is why it shows their codes. The opener can be
+  kept, and its SHA-256 compared: save it with the button, because a copy of the page `/open-export` has one line more.
 - **The phone call is a person's work.** Purser cannot see whether the call took place; it only asks for the code and
   never shows it.
 - **512 MB** is the most a browser seals at once. A larger company uses the staged export

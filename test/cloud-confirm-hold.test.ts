@@ -15,7 +15,7 @@ interface Proposal { id: string; kind: string; status: string; terms_sha256: str
 const EMAIL = "cfo@example.com";
 let c: TestCloud, A: TestTenant, counter = 0;
 const phone = new FakeAuthenticator("platform");
-const mails: { to: string; subject: string }[] = [];
+const mails: { to: string; subject: string; text?: string }[] = [];
 let mailWorks = true;
 const stubEmail: EmailProvider = { name: "stand-in", async send(m) { mails.push(m); return mailWorks ? { ok: true, status: 200, retryable: false } : { ok: false, status: 400, retryable: false }; } };
 const approve = (p: Proposal) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
@@ -57,7 +57,7 @@ describe("the confirmation of an approval", () => {
     const p = await invoiceToPay();
     const before = mails.length;
     expect((await approve(p)).json).toMatchObject({ status: "approved", settled: null });
-    expect(mails.slice(before).some((m) => m.subject.includes(p.id))).toBe(true);
+    expect(mails.slice(before).some((m) => (m.text ?? "").includes(p.id))).toBe(true);
     await minutes(31);
     const r = await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session });
     expect(r.status, JSON.stringify(r.json)).toBe(200);

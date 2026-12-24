@@ -124,15 +124,17 @@ export async function sealOwn(o: { id: string; pack: Uint8Array; passphrase: str
 /** A file only this accountant's key opens. The statement is checked against the pack, the file and the key first. */
 export async function sealForAccountant(o: { id: string; pack: Uint8Array; publicKey: Uint8Array; statement: SealedStatement; now: Date }): Promise<Bytes> {
   const fingerprint = await accountantFingerprint(o.publicKey);
-  await statementFits(o.statement, o.id, fingerprint, o.pack);
+  const { statement } = await statementFits(o.statement, o.id, fingerprint, o.pack);
   const fileKey = secureRandomBytes(32), { enc, secret } = encapsulate(o.publicKey);
   const way: Way = { way: "accountant", kem: KEM_ID, fingerprint, enc: b64u(enc), ...(await wrap(secret, await kemInfo(o.id, fingerprint, enc), fileKey)) };
-  const s = utf8(JSON.stringify(o.statement));
+  const s = utf8(JSON.stringify(statement));
   return write({ kind: "accountant", id: o.id, made_on: o.now.toISOString().slice(0, 10), ways: [way] }, fileKey, concat(u32(s.byteLength), s, o.pack));
 }
 
-async function statementFits(value: unknown, id: string, fingerprint: string, pack: Uint8Array): Promise<{ statement: SealedStatement; sender: string; pack: OpenedPack }> {
+async function statementFits(value: unknown, id: string, fingerprint: string, pack: Uint8Array, expectSender?: string): Promise<{ statement: SealedStatement; sender: string; pack: OpenedPack }> {
   const { statement, sender } = await checkStatement(value);
+  // The sender before anything of theirs is read: a stranger's file is refused as a stranger's.
+  if (expectSender !== undefined && (!/^[0-9a-f]{32}$/.test(expectSender) || !same(utf8(sender.slice(0, 32)), utf8(expectSender)))) throw new SealedOutError("wrong_sender", "this file was not signed by the company whose code you typed. Call the company on a number you know. Nothing was opened");
   if (statement.file_id !== id || statement.recipient !== fingerprint) throw new SealedOutError("bad_statement", "the sender signed another file, or for another accountant: nothing was opened");
   if (statement.pack_sha256 !== (await sha256Hex(pack))) throw new SealedOutError("bad_statement", "what is in the file is not what the sender signed: nothing was opened");
   const opened = await readPack(pack);
@@ -207,7 +209,7 @@ export async function openAsAccountant(file: Uint8Array, seed: Uint8Array, expec
   const all = await contents(file, h, framed, fileKey);
   const n = all.byteLength >= 4 ? readU32(all, 0) : Infinity;
   if (n > 64 * 1024 || 4 + n > all.byteLength) throw new SealedOutError("bad_statement", "the file does not say who sent it: nothing was opened");
-  const fits = await statementFits(json(all.subarray(4, 4 + n)), h.id, w.fingerprint, all.subarray(4 + n));
-  if (!/^[0-9a-f]{32}$/.test(expectSender) || !same(utf8(fits.sender.slice(0, 32)), utf8(expectSender))) throw new SealedOutError("wrong_sender", "this file was not signed by the company whose code you typed. Call the company on a number you know. Nothing was opened");
+  const raw = all.subarray(4, 4 + n), fits = await statementFits(json(raw), h.id, w.fingerprint, all.subarray(4 + n), expectSender);
+  if (!same(utf8(JSON.stringify(fits.statement)), raw)) throw new SealedOutError("bad_statement", "who sent the file is not written as Purser writes it: nothing was opened");
   return { ...fits.pack, statement: fits.statement };
 }

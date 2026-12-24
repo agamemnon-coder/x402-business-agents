@@ -28,7 +28,9 @@ const REFUSED_NL: Readonly<Record<SealedOutCode, string>> = {
   too_large: "Dit is te groot om in een browser te openen.",
   bad_pack: "De inhoud klopt niet met zijn eigen lijst. Er is niets uitgehaald.",
 };
-const words = (e: unknown): string => e instanceof SealedOutError ? (NL ? REFUSED_NL[e.code] : `${e.message[0]!.toUpperCase()}${e.message.slice(1)}${/[.!?]$/.test(e.message) ? "" : "."}`)
+/** A refusal of this page itself, already in the reader's language. */
+class Ask extends Error {}
+const words = (e: unknown): string => e instanceof Ask ? e.message : e instanceof SealedOutError ? (NL ? REFUSED_NL[e.code] : `${e.message[0]!.toUpperCase()}${e.message.slice(1)}${/[.!?]$/.test(e.message) ? "" : "."}`)
   : e instanceof DOMException && e.name === "NotAllowedError" ? t("The passkey was not used.", "De passkey is niet gebruikt.") : t("This browser could not do it. Nothing was opened.", "Deze browser kon dit niet. Er is niets geopend.");
 
 type Child = Node | string | null;
@@ -66,7 +68,7 @@ const rpId = document.querySelector<HTMLMetaElement>('meta[name="purser-rp"]')?.
 const canPasskey = rpId !== "" && window.isSecureContext && "PublicKeyCredential" in window;
 
 /** What a file holds, after every check: only then is anything shown or offered to save. */
-function opened(pack: OpenedPack): HTMLElement {
+function opened(pack: OpenedPack, signedAt?: string): HTMLElement {
   const zip = el("button", { type: "button", id: "save-all" }, t("Save all as a zip", "Alles opslaan als zip"));
   zip.addEventListener("click", () => save(zipOut(pack.files, pack.index.made_at), `purser-${pack.index.export_id}.zip`, "application/zip"));
   const list = el("ul", { className: "files" });
@@ -76,16 +78,20 @@ function opened(pack: OpenedPack): HTMLElement {
     list.append(el("li", {}, one, el("span", {}, size(f.content.byteLength)), el("code", {}, pack.index.files[i]!.sha256)));
   }
   return el("div", { id: "opened" }, el("h3", {}, pack.index.company.name),
+    signedAt ? el("p", { id: "who" }, t(`Signed for the company whose code you typed, on ${signedAt.slice(0, 10)}.`, `Ondertekend voor het bedrijf waarvan je de code typte, op ${signedAt.slice(0, 10)}.`))
+      : el("p", { id: "who", className: "bad" }, t("This file does not prove who made it. If you did not make it yourself, do not trust what is in it.", "Dit bestand bewijst niet wie het maakte. Heb je het niet zelf gemaakt, vertrouw dan niet wat erin staat.")),
     el("p", { id: "opened-count" }, t(`Export ${pack.index.export_id} of ${pack.index.made_at.slice(0, 10)}. ${pack.files.length} files, each with the SHA-256 it was listed with.`, `Export ${pack.index.export_id} van ${pack.index.made_at.slice(0, 10)}. ${pack.files.length} bestanden, elk met de SHA-256 waarmee het op de lijst staat.`)),
     el("p", { className: "fine" }, t("What you save from here is no longer sealed.", "Wat je hier opslaat is niet meer verzegeld.")), zip, list);
 }
 
 function openCard(): HTMLElement {
-  const file = field("file", t("The sealed file", "Het verzegelde bestand"), { type: "file" }), ways = el("div", {}), out = status();
+  const file = field("file", t("The sealed file", "Het verzegelde bestand"), { type: "file" }), ways = el("div", {}), place = el("div", {});
   let turn = 0;
   file.input.addEventListener("change", () => void (async () => {
     const mine = ++turn, f = file.input.files?.[0];
-    ways.replaceChildren(); out.replaceChildren(); out.className = "say";
+    // Each file has its own place for what is said: an answer about an earlier one is written nowhere.
+    const out = status();
+    ways.replaceChildren(); place.replaceChildren(out);
     if (!f) return;
     try {
       if (f.size > MAX_SEALED + 32 * 1024 * 1024) throw new SealedOutError("too_large", "this file is too large to open in a browser");
@@ -93,7 +99,7 @@ function openCard(): HTMLElement {
       if (mine === turn) ways.replaceChildren(...(header.kind === "own" ? ownWays(bytes, header, out) : accountantWays(bytes, out)));
     } catch (e) { if (mine === turn) { out.className = "say bad"; out.replaceChildren(words(e)); } }
   })());
-  return el("section", {}, el("h2", {}, t("Open a file", "Een bestand openen")), file.box, ways, out);
+  return el("section", {}, el("h2", {}, t("Open a file", "Een bestand openen")), file.box, ways, place);
 }
 
 function ownWays(bytes: Uint8Array, header: SealedHeader, out: HTMLElement): HTMLElement[] {
@@ -115,10 +121,10 @@ function accountantWays(bytes: Uint8Array, out: HTMLElement): HTMLElement[] {
   const go = el("button", { type: "button", id: "open" }, t("Open", "Openen"));
   act(go, out, async () => {
     const sender = heard(code.input.value), f = key.input.files?.[0];
-    if (!f) throw new SealedOutError("bad_key", "choose your key file first");
-    if (!sender) throw new SealedOutError("wrong_sender", "type the company's whole code: eight groups of four. Ask for it on the phone, not in the mail that brought this file");
+    if (!f) throw new Ask(t("Choose your key file first.", "Kies eerst je sleutelbestand."));
+    if (!sender) throw new Ask(t("Type the company's whole code: eight groups of four. Ask for it on the phone, not in the mail that brought this file.", "Typ de hele code van het bedrijf: acht groepen van vier. Vraag erom aan de telefoon, niet in de mail waar dit bestand bij zat."));
     const { seed } = await openKeyFile(await f.slice(0, 20_000).text(), pass.input.value);
-    try { const p = await openAsAccountant(bytes, seed, sender); pass.input.value = ""; out.replaceChildren(opened(p)); } finally { seed.fill(0); }
+    try { const p = await openAsAccountant(bytes, seed, sender); pass.input.value = ""; out.replaceChildren(opened(p, p.statement.signed_at)); } finally { seed.fill(0); }
   });
   return [el("p", {}, t("This file was sealed for one accountant's key.", "Dit bestand is voor de sleutel van één accountant verzegeld.")), key.box, pass.box, code.box, go];
 }

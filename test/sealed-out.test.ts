@@ -110,6 +110,25 @@ describe("the pack inside", () => {
   });
 });
 
+describe("a passphrase for a new file", () => {
+  it("is not short in disguise, a row of keys, a count, or one word again and again", () => {
+    for (const p of ["1234567890123456", "abcdefghijklmnop", "qwertyuiopasdfgh", "zxcvbnmasdfghjkl", "password12345678", "Northwind1Northwind1", "\ufdfa", "\ud800".repeat(16), "aaaaaaaaaaaaaaaa", "short"]) expect([p, weakPassphrase(p)]).not.toEqual([p, null]);
+    for (const p of ["de kat zit op het dak van de buren", "Correct horse 7 battery", newPassphrase(), newPassphrase()]) expect([p, weakPassphrase(p)]).toEqual([p, null]);
+  });
+});
+
+describe("what a pack may hold", () => {
+  const one = (path: string) => buildPack(about, [{ path, content: utf8("x") }]);
+  const reindex = (change: (text: string) => string) => { const at = 33, len = readU32(pack, 29), head = utf8(change(new TextDecoder().decode(pack.subarray(at, at + len)))); return concat(pack.subarray(0, 29), u32(head.byteLength), head, pack.subarray(at + len)); };
+  it("only the kinds of file Purser writes: nothing that runs, nothing a folder obeys", async () => {
+    for (const p of ["documents/changed-bank-account.pdf.hta", "setup.exe", "autorun.inf", "desktop.ini", "a.lnk", "noextension"]) expect(await code(one(p)), p).toBe("bad_pack");
+  });
+  it("one way of writing its list: no padding, no second key of a name, no day that does not exist, not too many files", async () => {
+    expect(await code(readPack(reindex((t) => t)))).toBe("opened");
+    for (const [what, f] of [["padding", (t: string) => `${t}   `], ["twice", (t: string) => t.replace('{"format"', '{"format":"x","format"')], ["day", (t: string) => t.replace(about.made_at, "9999-99-99T99:99:99.999Z")], ["many", (t: string) => t.replace('"files":[', `"files":[${"{},".repeat(20_001)}`)]] as const) expect(await code(readPack(reindex(f))), what).toBe("bad_pack");
+  });
+});
+
 describe("sealed for an accountant", () => {
   const KEYPASS = "an accountant's own long words";
   const signer = compositeSigner(new Uint8Array(32).fill(3)), other = compositeSigner(new Uint8Array(32).fill(4));

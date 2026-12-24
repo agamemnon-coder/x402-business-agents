@@ -2223,7 +2223,7 @@ export const ROUTES: Route[] = [
   } },
   { method: "POST", path: "/v1/accountant-keys/{id}/check", summary: "Check an accountant's key: { heard }, the 32 characters the accountant read out on the phone, compared with the key's own fingerprint. The same: the key can be used, and an earlier key under the same label is removed. Another: 409, and the key stays unusable. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told.", need: "admin", run: async (c) => {
     securityOwner(c);
-    const out = await checkAccountantKey(db(c), c.params[0]!, (await body(c, CheckBody, 1_000)).heard, c.caller!.principal, c.now);
+    const out = await checkAccountantKey(db(c), c.caller!.tenantId, c.params[0]!, (await body(c, CheckBody, 1_000)).heard, c.caller!.principal, c.now);
     if (!out.matches) {
       await tellWhoHears(c, "accountant_key.mismatch", { key_id: out.key.id, label: out.key.label }, true);
       return err(409, "that is not this key's code. Do not use this key: ask the accountant to send their public file again, and call them on a number you already know");

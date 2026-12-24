@@ -4,26 +4,29 @@
 //
 //   "purser.sealed-export-pack/v1\n" || u32 length of the index || index (JSON) || the files' bytes, in the index's order
 //
-// A path is made of plain characters only: no "..", no leading "/", no backslash, no name Windows keeps for itself, and
-// no two paths that differ only in case. A pack with any of these is refused whole; so is one whose bytes do not hash
+// A path is made of plain characters only: no "..", no leading "/", no backslash, no name Windows keeps for itself, no kind of
+// file Purser does not write (nothing that runs), and no two paths that differ only in case. A pack with any of these is refused whole; so is one whose bytes do not hash
 // to its index, or that is a byte longer or shorter than its index says.
 
 import * as z from "zod/mini";
-import { concat, json, readU32, SealedOutError, sha256Hex, u32, utf8, type Bytes } from "./bytes.js";
+import { concat, json, readU32, same, SealedOutError, sha256Hex, u32, utf8, type Bytes } from "./bytes.js";
 
 const MAGIC = utf8("purser.sealed-export-pack/v1\n");
 export const MAX_FILES = 20_000;
-const MAX_INDEX = 16 * 1024 * 1024;
+const MAX_INDEX = 8 * 1024 * 1024;
 
 const SEGMENT = /^(?!\.)[A-Za-z0-9._-]{1,120}(?<!\.)$/;
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i;
-export const safePath = (p: string): boolean => p.length <= 240 && p.split("/").every((s) => SEGMENT.test(s) && !RESERVED.test(s));
+const KIND = /\.(json|txt|pdf|png|jpg|xml|eml|csv|bin)$/;
+export const safePath = (p: string): boolean => p.length <= 240 && KIND.test(p) && p.split("/").every((s) => SEGMENT.test(s) && !RESERVED.test(s));
 
+/** A moment as toISOString writes it, and one that exists. */
+export const isMoment = (s: string): boolean => { const t = Date.parse(s); return !Number.isNaN(t) && new Date(t).toISOString() === s; };
 const Index = z.strictObject({
   format: z.literal("purser.sealed-export-pack/v1"),
   company: z.strictObject({ id: z.string().check(z.regex(/^t_[A-Za-z0-9_-]{6,64}$/)), name: z.string().check(z.maxLength(300)) }),
   export_id: z.string().check(z.regex(/^x_[A-Za-z0-9]{6,40}$/)),
-  made_at: z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)),
+  made_at: z.string().check(z.refine(isMoment)),
   files: z.array(z.strictObject({
     path: z.string().check(z.refine(safePath)),
     bytes: z.int().check(z.nonnegative()),
@@ -64,8 +67,10 @@ export async function readPack(pack: Uint8Array): Promise<OpenedPack> {
   if (pack.byteLength < at || !MAGIC.every((x, i) => pack[i] === x)) throw bad("it does not hold a Purser export");
   const len = readU32(pack, MAGIC.byteLength);
   if (len > MAX_INDEX || pack.byteLength < at + len) throw bad("its list of files does not fit it");
-  const r = Index.safeParse(json(pack.subarray(at, at + len)));
-  if (!r.success) throw bad("its list of files is not well formed");
+  const raw = json(pack.subarray(at, at + len)), listed = (raw as { files?: unknown } | null | undefined)?.files;
+  if (!Array.isArray(listed) || listed.length > MAX_FILES) throw bad("its list of files is not well formed");
+  const r = Index.safeParse(raw);
+  if (!r.success || !same(utf8(JSON.stringify(r.data)), pack.subarray(at, at + len))) throw bad("its list of files is not well formed");
   checkPaths(r.data.files);
   if (r.data.files.reduce((n, f) => n + f.bytes, at + len) !== pack.byteLength) throw bad("its size is not the size of the files it lists");
   const files: PackFile[] = [];

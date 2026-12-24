@@ -24,13 +24,13 @@ async function seDocument(sha){for(let i=0;;i++){const r=await fetch('/v1/docume
   if(r.status===429&&i<20){await new Promise((ok)=>setTimeout(ok,Math.min(60,Number(r.headers.get('retry-after'))||10)*1000));continue}
   const j=await r.json().catch(()=>({}));throw new Error(j.error||r.statusText)}}
 // The staged export (./exports.ts), as the sealing reads it.
-async function seSource(box){const {x}=await stagedExport();
-  return {manifest:new Uint8Array(await signedGet(x.manifest_url)),part:async(u)=>new Uint8Array(await signedGet(u)),document:seDocument,
+async function seSource(box){const {x,reused}=await stagedExport();
+  return {reused,manifest:new Uint8Array(await signedGet(x.manifest_url)),part:async(u)=>new Uint8Array(await signedGet(u)),document:seDocument,
     progress:(n,of)=>seSay(box,t('cs.se.busy',{n:String(n),of:String(of)}))}}
-function seSaved(box,r,how){saveFile(new Blob([r.file],{type:'application/octet-stream'}),r.name);
+function seSaved(box,r,how,reused){saveFile(new Blob([r.file],{type:'application/octet-stream'}),r.name);
   const op=btn(t('cs.se.opener'),'','download');op.onclick=async()=>{op.disabled=true;try{const b=await (await fetch('__SE_OPENER__')).arrayBuffer();
       if(hexOf(await crypto.subtle.digest('SHA-256',b))!=='__SE_OPENER_SHA__')throw new Error(t('cs.se.opener_bad'));saveFile(new Blob([b],{type:'text/html'}),'purser-opener.html')}catch(e){box.append(note(e.message,'bad'))}finally{op.disabled=false}};
-  box.replaceChildren(note(t('cs.se.saved',{name:r.name,n:String(r.files)}),'ok'),r.missing.length?note(t('cs.se.missing',{n:String(r.missing.length)}),'bad'):'',el('p','',how),el('div','row2',[op]),
+  box.replaceChildren(note(t('cs.se.saved',{name:r.name,n:String(r.files)}),'ok'),el('p','',t(reused?'cs.se.as_of_open':'cs.se.as_of',{at:stamp(r.madeAt)})),r.missing.length?note(t('cs.se.missing',{n:String(r.missing.length)}),'bad'):'',el('p','',how),el('div','row2',[op]),
     el('p','fine',t('cs.se.hashes')),el('code','se-code',r.name+'  '+r.sha256),el('code','se-code','purser-opener.html  __SE_OPENER_SHA__'))}
 
 function seOwn(){
@@ -44,8 +44,8 @@ function seOwn(){
       if(a.value!==b.value)throw new Error(t('cs.se.not_same'));
       const m=await seModule(),weak=m.weakPassphrase(a.value);if(weak)throw new Error(weak);
       seSay(out,t('cs.se.start'));await seFresh();
-      const r=await m.sealCompany(await seSource(out),{passphrase:a.value,...(pk.checked?{passkeyRpId:CFG.rpId}:{})});
-      a.value=b.value='';shown.textContent='';shown.hidden=true;seSaved(out,r,t('cs.se.how_own'))}
+      const src=await seSource(out),r=await m.sealCompany(src,{passphrase:a.value,...(pk.checked?{passkeyRpId:CFG.rpId}:{})});
+      a.value=b.value='';shown.textContent='';shown.hidden=true;seSaved(out,r,t('cs.se.how_own'),src.reused)}
     catch(e){seFail(out,e)}finally{go.disabled=false}};
   return el('section','rec-sec',[el('h2','rec-h',t('cs.se.own_h')),el('p','sub',t('cs.se.own_sub')),el('div','row2',[make]),shown,
     el('div','form-row',[fld(t('cs.se.pass'),a),fld(t('cs.se.pass2'),b)]),hasPasskeys()?el('div','form-row',[pkLab]):null,el('p','fine',t('cs.se.lost')),el('div','row2',[go]),out])}
@@ -58,9 +58,9 @@ function seKeyRow(k,redraw){
     const ok=btn(t('cs.se.check'),'primary');ok.onclick=async()=>{ok.disabled=true;out.replaceChildren();try{await seFresh();await api('/v1/accountant-keys/'+encodeURIComponent(k.id)+'/check',{method:'POST',body:{heard:heard.value}});await redraw()}catch(e){seFail(out,e)}finally{ok.disabled=false}};
     return el('div','se-key',[el('b','',k.label),' ',el('span','sub',t('cs.se.pending')),el('p','',t('cs.se.call')),el('div','form-row',[fld(t('cs.se.heard'),heard)]),el('div','row2',[ok,rm]),out])}
   const go=btn(t('cs.se.seal_for'),'primary','download');go.onclick=async()=>{go.disabled=true;seSay(out,t('cs.se.start'));try{await seFresh();
-      const m=await seModule(),r=await m.sealBooks(await seSource(out),k,async(b)=>(await api('/v1/accountant-keys/'+encodeURIComponent(k.id)+'/statement',{method:'POST',body:b})).statement);
-      seSaved(out,r,t('cs.se.how_acc'))}catch(e){seFail(out,e)}finally{go.disabled=false}};
-  return el('div','se-key',[el('b','',k.label),' ',el('span','sub',t('cs.se.checked',{day:recDay(k.checked_at)})),el('div','row2',[go,rm]),out])}
+      const m=await seModule(),src=await seSource(out),r=await m.sealBooks(src,k,async(b)=>(await api('/v1/accountant-keys/'+encodeURIComponent(k.id)+'/statement',{method:'POST',body:b})).statement);
+      seSaved(out,r,t('cs.se.how_acc'),src.reused)}catch(e){seFail(out,e)}finally{go.disabled=false}};
+  return el('div','se-key',[el('b','',k.label),' ',el('span','sub',t('cs.se.checked',{day:recDay(k.checked_at)})),el('p','fine',t('cs.se.their_code')),el('code','se-code',k.fingerprint.slice(0,32).toUpperCase().match(/.{4}/g).join(' ')),el('div','row2',[go,rm]),out])}
 
 async function seAccountant(){
   const sec=el('section','rec-sec',[]);

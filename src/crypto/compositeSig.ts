@@ -51,6 +51,7 @@ export const COMPOSITE_CONTEXT = {
   webhook: "purser.cloud-webhook/v1",
   // 24 Dec 2026: the statement inside a file sealed for an accountant (src/sealedout/statement.ts).
   sealedExport: "purser.sealed-export-statement/v1",
+  accountantKeyCheck: "purser.accountant-key-check/v1",
   // 12 Dec 2026, agent passports (src/agentpass/passport.ts): the company's signature on a passport, an agent's on its
   // spend request, the company's on an agent-to-agent receipt and on a Know-Your-Agent card. Each its own context, so
   // no signature made for one is ever taken as another.

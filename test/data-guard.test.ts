@@ -48,7 +48,7 @@ describe("every stored column is named", () => {
   });
 
   it("fails on a new column, whatever it is called, and on a column that is gone", () => {
-    const more = (t: string, c: string) => new Map([...tables, [t, { columns: new Set([...(tables.get(t)?.columns ?? []), c]) }]]);
+    const more = (t: string, c: string) => new Map<string, { columns: ReadonlySet<string> }>([...tables, [t, { columns: new Set([...(tables.get(t)?.columns ?? []), c]) }]]);
     for (const [t, c] of [["invoices", "iban"], ["vendors", "contact_email"], ["users", "phone"], ["payments", "extra_json"], ["a_new_table", "value"], ["invoices", "nota"], ["users", "geboortedatum"]] as const) expect(problems(more(t, c), REG), c).toHaveLength(1);
     expect(problems(more("invoices", "reminded_at"), REG)).toEqual([]);
     expect(problems(tables, { ...REG, sealed: { ...REG.sealed, webhooks: ["secret", "url_sealed"] } })).toEqual(["webhooks.url_sealed is named but does not exist"]);

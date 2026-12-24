@@ -1,7 +1,7 @@
 // What goes into a sealed export (./seal.ts), gathered in the company's own browser from Purser Cloud's staged export
 // (cloud/src/exports.ts): the manifest, its parts and the documents it lists, each checked against the SHA-256 the
 // manifest gives before it goes in. One that does not match stops the whole export; nothing is saved. For an accountant
-// only the bookkeeping goes in: no people, sessions, security events or settings.
+// only the bookkeeping goes in: no list of people, sign-ins, audit log, security events or settings.
 //
 //   READ-ME.txt                 what this is and how to check it
 //   books/manifest.json         the manifest as Purser signed it, without its download links
@@ -14,8 +14,8 @@ import { json, SealedOutError, sha256Hex, utf8, type Bytes } from "./bytes.js";
 import { buildPack, type PackFile } from "./pack.js";
 import { MAX_SEALED } from "./seal.js";
 
-/** The tables an accountant's file carries (cloud/src/restore.ts BOOKS, the same). */
-export const BOOKS_TABLES: readonly string[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries", "audit_rows"];
+/** The tables an accountant's file carries (cloud/src/restore.ts BOOKS without the audit log, which names who did what). */
+export const BOOKS_TABLES: readonly string[] = ["vendors", "invoices", "payments", "transactions", "documents", "ledger_entries"];
 
 const hex64 = z.string().check(z.regex(/^[0-9a-f]{64}$/));
 const Manifest = z.looseObject({
@@ -36,7 +36,7 @@ export interface Source {
   document: (sha256: string) => Promise<Uint8Array | null>;
   progress?: (done: number, of: number) => void;
 }
-export interface Gathered { pack: Bytes; files: number; missing: string[]; company: { id: string; name: string }; exportId: string }
+export interface Gathered { pack: Bytes; files: number; missing: string[]; company: { id: string; name: string }; exportId: string; madeAt: string }
 
 const readMe = (company: string, exportId: string, at: string, scope: "all" | "books", missing: readonly string[]) => [
   `${scope === "all" ? "Everything Purser Cloud held for" : "The books of"} ${company}, export ${exportId} of ${at.slice(0, 16).replace("T", " ")} UTC.`, "",
@@ -77,5 +77,5 @@ export async function gather(s: Source, scope: "all" | "books"): Promise<Gathere
   const pack = await buildPack(about, [
     { path: "READ-ME.txt", content: utf8(readMe(m.tenant.name, m.export_id, m.created_at, scope, missing)) },
     { path: "books/manifest.json", content: utf8(JSON.stringify(signed)) }, ...files]);
-  return { pack, files: files.length, missing, company: about.company, exportId: m.export_id };
+  return { pack, files: files.length, missing, company: about.company, exportId: m.export_id, madeAt: m.created_at };
 }
