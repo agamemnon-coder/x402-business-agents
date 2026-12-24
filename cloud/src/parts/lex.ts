@@ -74,7 +74,7 @@ export function blocksOf(src: string): Block[] {
     if (c === " " || c === "\t" || c === "\r") { i++; if (fresh) fresh = false; continue; }
     if (c === "/" && src[i + 1] === "/") { parts.push(src.slice(from, i)); const e = src.indexOf("\n", i); i = from = e < 0 ? n : e; continue; }
     if (c === "/" && src[i + 1] === "*") { parts.push(src.slice(from, i), " "); const e = src.indexOf("*/", i + 2); if (e < 0) refuse(src, i, "a comment that does not end"); i = from = e + 2; continue; }
-    if (depth === 0 && !ended && fresh && DECLARES.test(src.slice(i, i + 16))) refuse(src, i, "a statement before this one without its ';'");
+    if (depth === 0 && !ended && fresh && kind(src, i) === 1) refuse(src, i, "a statement before this one without its ';'");
     if (depth === 0 && ended) {
       // A statement starts: at the first column it starts a block.
       if (fresh) { parts.push(src.slice(from, i)); from = i; flush(); }

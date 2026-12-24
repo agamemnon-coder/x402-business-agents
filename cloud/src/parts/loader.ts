@@ -6,8 +6,8 @@
 // ./page.ts.
 
 export const PART_WORDS = {
-  en: { h: "This page did not load", p: "Part of Purser did not arrive. Nothing was signed or paid. Check your connection and try again.", b: "Try again", renewed: "Purser was renewed", reload: "This tab is from before the update. Reload it to go on. Nothing was signed or paid.", again: "Reload", typed: "What you typed on the page before; copy it before you reload" },
-  nl: { h: "Deze pagina is niet geladen", p: "Een deel van Purser is niet aangekomen. Er is niets getekend of betaald. Controleer je verbinding en probeer het opnieuw.", b: "Opnieuw proberen", renewed: "Purser is vernieuwd", reload: "Dit tabblad is van vóór de vernieuwing. Laad het opnieuw om verder te gaan. Er is niets getekend of betaald.", again: "Opnieuw laden", typed: "Wat je op de vorige pagina typte; kopieer het voordat je opnieuw laadt" },
+  en: { h: "This page did not load", p: "Part of Purser did not arrive. Opening this page signed or paid nothing; what you did before stands. Check your connection and try again.", b: "Try again", renewed: "Purser was renewed", reload: "This tab is from before the update. Reload it to go on. Opening this page signed or paid nothing; what you did before stands.", again: "Reload", typed: "What you typed on the page before; copy it before you reload" },
+  nl: { h: "Deze pagina is niet geladen", p: "Een deel van Purser is niet aangekomen. Door deze pagina te openen is niets getekend of betaald; wat je eerder deed, blijft staan. Controleer je verbinding en probeer het opnieuw.", b: "Opnieuw proberen", renewed: "Purser is vernieuwd", reload: "Dit tabblad is van vóór de vernieuwing. Laad het opnieuw om verder te gaan. Door deze pagina te openen is niets getekend of betaald; wat je eerder deed, blijft staan.", again: "Opnieuw laden", typed: "Wat je op de vorige pagina typte; kopieer het voordat je opnieuw laadt" },
 } as const;
 
 /** How long a file may take before the page says it did not come. */
@@ -21,11 +21,11 @@ partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session'))partFor(
 `;
 
 export const LOADER_JS = String.raw`
-// What the person typed on the page they leave (never a password field), for the one case that the next does not come. In
-// this tab's memory only. Listened to before route() does, which takes the page away.
+// What the person typed on the page they leave for the one case that the next does not come: never a password
+// field, nor a web address or a long unbroken text, which may be a key (a chat channel's address is one). In this tab's memory only. Listened to before route() does, which takes the page away.
 const PART_TYPING=new WeakSet();let PART_TYPED=[];
 document.addEventListener('input',(e)=>{if(e.target)PART_TYPING.add(e.target)},true);
-addEventListener('hashchange',()=>{PART_TYPED=[...document.querySelectorAll('#view input,#view textarea')].filter((x)=>PART_TYPING.has(x)&&x.value&&(x.tagName==='TEXTAREA'||['text','search','email','tel','url','number','date'].includes(x.type)))
+addEventListener('hashchange',()=>{PART_TYPED=[...document.querySelectorAll('#view input,#view textarea')].filter((x)=>PART_TYPING.has(x)&&x.value&&!/:\/\/|\S{24}/.test(x.value)&&(x.tagName==='TEXTAREA'||['text','search','email','tel','number','date'].includes(x.type)))
   .map((x)=>[(x.labels&&x.labels[0]&&x.labels[0].textContent||x.getAttribute('aria-label')||x.placeholder||'').trim(),x.value])});
 const PART_IN=new Set(),PART_ON=new Map();
 // Each late view's own function, once every file it needs has run to its last line. The name itself stays the shell's
@@ -50,7 +50,7 @@ function partIn(id,rules,views){partCss(rules);Object.assign(PART_VIEW,views);PA
 // The words only late files say: in the page's one catalogue before the file's own code runs.
 const partWords=(m)=>{Object.assign(L.m,m)};
 // Whether a file of this page is gone from the server: Purser was renewed since this tab was opened.
-async function partGone(name){for(const id of PARTS.views[name]||[])if(!PART_IN.has(id)){try{if((await fetch(PARTS.files[id][0],{cache:'no-store'})).status===404)return true}catch(e){}}return false}
+async function partGone(name){for(const id of PARTS.views[name]||[])if(!PART_IN.has(id)){try{if((await fetch(PARTS.files[id][0],{cache:'no-store',signal:AbortSignal.timeout(5000)})).status===404)return true}catch(e){}}return false}
 function partFailed(gone){const w=PARTS.words,b=btn(gone?w.again:w.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();
   const kept=PART_TYPED.map(([name,value])=>{const x=el('textarea','');x.readOnly=true;x.value=value;return el('label','',[name,x])});
   view().replaceChildren(stateBox('bad','triangle-alert',gone?w.renewed:w.h,gone?w.reload:w.p,[b]),...(kept.length?[el('div','card',[el('h2','',w.typed),...kept])]:[]))}

@@ -30,7 +30,9 @@ describe("the reader of the console's script", () => {
     }
     expect(blocksOf(one.script).flatMap((b) => b.names).sort()).toEqual(names.sort());
     expect(acting).toBeGreaterThan(0);
-    expect(blocksOf(one.script).filter((b) => b.acts).length).toBeGreaterThan(0);
+    // Each block's mark of doing something when the page opens is the parser's too.
+    const wrong = blocksOf(one.script).filter((b) => b.acts !== ts.createSourceFile("b.js", b.text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS).statements.some((x) => !(ts.isVariableStatement(x) || ts.isFunctionDeclaration(x) || ts.isClassDeclaration(x) || ts.isEmptyStatement(x))));
+    expect(wrong.map((b) => b.text.slice(0, 80))).toEqual([]);
   });
   it("refuses what it cannot read, instead of guessing", () => {
     expect(() => blocksOf("const a=`x${1}`;")).toThrow(/template/);
@@ -38,7 +40,7 @@ describe("the reader of the console's script", () => {
     for (const [what, src, why] of [
       ["a template in a template", "const a=`x${`y${1}`}`;", /template/], ["a string that does not end", 'const a="x\n";', /does not end/], ["a comment that does not end", "const a=1;/* const b=2;", /comment that does not end/],
       ["a '/' after a '}'", "function a(){if(1){}/x'/.test('')}", /divide or start/], ["a statement before without its ';'", "const a=1\nfunction b(){}", /without its ';'/],
-      ["a bracket too many", "function a(){}}\nconst b=1;", /nothing opened/], ["a bracket too few", "function a(){\nconst b=1;", /not closed/],
+      ["a call after a statement without its ';'", "const a=1\nfoo();", /without its ';'/], ["a bracket too many", "function a(){}}\nconst b=1;", /nothing opened/], ["a bracket too few", "function a(){\nconst b=1;", /not closed/],
     ] as const) expect(() => blocksOf(src), what).toThrow(why);
     expect(() => splitScript("function route(){}\nconst a=1;\nconst a=2;")).toThrow(/twice/);
   });
@@ -195,8 +197,8 @@ describe("the document", () => {
     expect(own.match(/<link id="look"[^>]*>/)![0]).toMatch(/nonce="abc123".*integrity="sha384-.*crossorigin="anonymous"/);
   });
   it("says what happened, in both languages, when a part does not come", () => {
-    expect(PART_WORDS.en.p).toContain("Nothing was signed or paid");
-    expect(PART_WORDS.nl.p).toContain("niets getekend of betaald");
+    expect(PART_WORDS.en.p).toContain("Opening this page signed or paid nothing; what you did before stands");
+    expect(PART_WORDS.nl.p).toContain("niets getekend of betaald; wat je eerder deed, blijft staan");
     for (const s of Object.values(PART_WORDS)) expect(doc).toContain(s.h);
   });
 });
@@ -211,7 +213,7 @@ const box={querySelector:()=>null,replaceChildren:(x)=>drawn.push(x.h||'loading'
 function aView(...a){return PART_VIEW.aView?PART_VIEW.aView(...a):partView('aView',a)}
 ({aView,leave:()=>{RUN++}})`;
     const files: Record<string, string> = { s1: "const shared=1;partIn('s1',[]);", a: o.a ?? "function aViewOwn(x){drawn.push('a '+x+shared)}partIn('a',[],{aView:aViewOwn});" };
-    const g: Record<string, unknown> = { drawn, addEventListener() {}, fetch: async () => ({ status: o.status ?? 503 }), setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, gaps: o.gaps ?? 0, words: PART_WORDS.en } };
+    const g: Record<string, unknown> = { drawn, AbortSignal, addEventListener() {}, fetch: async () => ({ status: o.status ?? 503 }), setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, gaps: o.gaps ?? 0, words: PART_WORDS.en } };
     g.document = { addEventListener() {}, getElementById: () => ({ sheet: { cssRules: [] } }), createElement: () => ({ remove() {} }), head: { append: (x: { src?: string; integrity: string; onload?: () => void; onerror?: () => void }) => {
       if (!x.src) return;
       const id = x.src.slice(1); added.push({ id, integrity: x.integrity });

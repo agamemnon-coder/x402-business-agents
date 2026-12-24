@@ -81,13 +81,17 @@ for (const [what, file] of [["the shell", p.shell[lang].path], ["the stylesheet"
   w.instead.answer = (path) => (away.has(path) ? { status: 404, body: "not found" } : null);
   const page = await open(w.guest, "invoices", false);
   await page.waitForSelector("#view input[type=search]");
+  // Beside it a password, a chat channel's address (a secret) in two kinds of field, and a key: none may be shown again.
+  await page.evaluate(() => { for (const [id, type] of [["x-pass", "password"], ["x-url", "url"], ["x-text", "text"], ["x-key", "text"]] as const) { const i = document.createElement("input"); i.id = id; i.type = type; document.getElementById("view")!.append(i); } });
+  await page.locator("#x-pass").pressSequentially("hunter2"); await page.locator("#x-url").pressSequentially("https://chat.example/T0/B0");
+  await page.locator("#x-text").pressSequentially("https://chat.example/T0/B0"); await page.locator("#x-key").pressSequentially("k".repeat(30));
   await page.locator("#view input[type=search]").pressSequentially("Bergtex <b>");
   for (const id of p.views.get("booksView")!) away.add(p.late.get(id)![lang].path);
   await page.evaluate(() => { location.hash = "#/books"; });
   await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
   const seen = await page.evaluate(() => ({ text: document.getElementById("view")!.innerText, typed: [...document.querySelectorAll<HTMLTextAreaElement>("#view textarea")].map((x) => [x.value, x.readOnly]), buttons: document.querySelectorAll("#view button").length }));
   ok(seen.text.includes(PART_WORDS[lang].renewed) && seen.buttons === 1, "a file gone after an update: says Purser was renewed, and one button", JSON.stringify(seen).slice(0, 300));
-  ok(JSON.stringify(seen.typed) === JSON.stringify([["Bergtex <b>", true]]), "and shows what was typed on the page before", JSON.stringify(seen.typed));
+  ok(JSON.stringify(seen.typed) === JSON.stringify([["Bergtex <b>", true]]), "and shows what was typed on the page before, but no password, web address or key", JSON.stringify(seen.typed));
   away.clear(); await page.context().close();
   w.instead.answer = (path) => (away.has(path) ? (changed ? { status: 200, body: "document.title='changed'" } : { status: 503, body: "away" }) : null);
 }

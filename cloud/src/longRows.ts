@@ -22,7 +22,7 @@ function longRows(list,items,row){
   // The height of one row as it stands, for those not drawn yet and those out of sight.
   const one=list.lastElementChild.getBoundingClientRect().height||64,rest=document.createElement('div');let at=first;
   const keep=()=>{rest.style.height=one*(items.length-at)+'px'};rest.setAttribute('aria-hidden','true');list.setAttribute('aria-busy','true');keep();list.append(rest);
-  const more=(all)=>{if(list.rowsTurn!==turn||rest.parentNode!==list){if(list.rowsTurn===turn)ROWS_LEFT.delete(list);return}
+  const more=(all)=>{if(list.rowsTurn!==turn||rest.parentNode!==list)return;
     const end=performance.now()+piece,add=[];do{const r=row(items[at++]);r.style.contentVisibility='auto';r.style.containIntrinsicSize='auto '+one+'px';add.push(r)}while(at<items.length&&(all===true||performance.now()<end));
     rest.before(...add);
     if(at<items.length){keep();later()}else{rest.remove();list.removeAttribute('aria-busy');ROWS_LEFT.set(list,null)}};
