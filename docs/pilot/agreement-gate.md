@@ -62,12 +62,14 @@ deleted with the company's data.
 **Withdrawing it.** Under the company: **Withdraw** (`POST /v1/admin/tenants/{id}/agreement/withdraw`), the same person with
 the same fresh passkey check. It only stops new invoices of the company's own. It deletes nothing, stops no payment and
 leaves practice invoices alone. The owners are told, and it is in the security events (`pilot.agreement_withdrawn`). Only
-a new record opens the way in again.
+a new record opens the way in again, also one made to change the contact. It works under the platform freeze; recording
+waits. When a colleague made a new record at the same moment nothing is withdrawn, and the answer says so.
 
 **A draft opens nothing.** [binding-texts.json](../compliance/binding-texts.json) says per text whether its document
 control calls it a draft (`draft`) and how many notes marked *Counsel: open* it still has (`counsel_open`); the test
 holds both to the text. Version 0.2 has drafts and open notes in both languages, so it can be recorded, and still no real
-invoice comes in. When the marks are gone, record the agreement again: a record keeps the marks of its own day.
+invoice comes in. When the text is final
+it gets a new version number, the company signs that version, and you record it: a record keeps the marks of its own day.
 
 ## What is refused until then
 
@@ -123,7 +125,9 @@ While the runner holds nothing new, its pushes go through.
 error: it sends the runner's health report (alert codes, no words), and it fetches a fresh account binding where the
 company pays from an Airwallex account through Purser. That binding holds for an hour, and without a fresh one the runner
 pays nothing. So what was signed can be paid as long as the runner keeps pushing. Nothing is lost on the company's own
-computer. A runner from before 22 December 2026 stops at the refusal and needs this version.
+computer. A runner from before 22 December 2026 stops at the refusal and needs this version. The
+runner is always told `agreement_missing` (or `transfer_record_missing`), which every version since knows, with the real
+reason in the words and in `gate_code`.
 
 A push that goes through is not looked at further. While the check is closed, these are still stored from the company's
 own runner (its `sync` key, nobody else's):

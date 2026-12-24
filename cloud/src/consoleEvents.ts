@@ -95,12 +95,15 @@ export const EVENT_WORDS: Readonly<Record<string, readonly [string, string]>> = 
   "ask.answer": ["Ask Purser answered a question", "Ask Purser beantwoordde een vraag"],
   "ask.tool": ["Ask Purser looked something up in the company's data", "Ask Purser zocht iets op in de gegevens van het bedrijf"],
   "privacy.accepted": ["A person accepted the privacy statement", "Een persoon accepteerde de privacyverklaring"],
+  "mail.forwarding_confirmation": ["Gmail asked to confirm forwarding invoices to Purser", "Gmail vroeg om het doorsturen van facturen naar Purser te bevestigen"],
+  "company.offboarded": ["The company was closed", "Het bedrijf is afgesloten"],
+  "export.ended_by_erasure": ["A prepared export ended because a person in it was erased", "Een klaargezette export is vervallen omdat een persoon erin is gewist"],
   "console.pages_set": ["The pages in the menu were changed", "De pagina's in het menu zijn gewijzigd"],
 };
 
 export const EVENTS_CARD_WORDS = {
-  en: { h: "Security events", lede: "What happened to your company's access, keys and settings, newest first. Only owners see this.", by: "by {who}", you: "you", none: "Nothing yet.", older: "Show older ones", failed: "The events could not be read: {error}" },
-  nl: { h: "Beveiligingsgebeurtenissen", lede: "Wat er met de toegang, sleutels en instellingen van je bedrijf gebeurde, de nieuwste eerst. Alleen eigenaren zien dit.", by: "door {who}", you: "jij", none: "Nog niets.", older: "Toon oudere", failed: "De gebeurtenissen konden niet worden gelezen: {error}" },
+  en: { h: "Security events", lede: "What happened to your company's access, keys and settings, newest first. Owners read it here.", by: "by {who}", you: "you", none: "Nothing yet.", older: "Show older ones", failed: "The events could not be read: {error}" },
+  nl: { h: "Beveiligingsgebeurtenissen", lede: "Wat er met de toegang, sleutels en instellingen van je bedrijf gebeurde, de nieuwste eerst. Eigenaren lezen het hier.", by: "door {who}", you: "jij", none: "Nog niets.", older: "Toon oudere", failed: "De gebeurtenissen konden niet worden gelezen: {error}" },
 } as const;
 
 const json = (x: unknown): string => JSON.stringify(x).replace(/</g, "\\u003c");

@@ -351,7 +351,7 @@ describe("recording the agreement", () => {
     expect(events.map((e) => e.detail_json).join()).not.toContain("Signatory");
     // On the platform's page: the version and the day only. In the company's export: what it signed and who signed.
     const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
-    expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02" });
+    expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02", draft: true });
     const exported = JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement);
     expect(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement_texts)).toContain(BINDING.agreements["0.2"].nl[0]!.sha256);
     expect(exported).toContain("Test Signatory");

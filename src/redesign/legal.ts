@@ -263,8 +263,8 @@ export const VERWERKER_PARTY = "**[Gegevens van de verwerker: naam, handelsnaam,
 
 /** The notes for the lawyer that a template carries in italics; left out of the page, counted on it. */
 const COUNSEL_NOTE = /\s*\*(?:Lawyer|Owner to confirm|Counsel: open)[^*]*\*/g;
-/** How many points a template leaves open for counsel. */
-export const counselOpen = (md: string) => (md.match(/\*Counsel: open\b/g) ?? []).length;
+/** How many points a template leaves open: every note the page leaves out counts, whatever it is called. */
+export const counselOpen = (md: string) => (md.match(/\*(?:Lawyer|Owner to confirm|Counsel: open)\b/g) ?? []).length;
 
 /** A template's text for the site: from its first clause to "See also", the lawyer's notes left out. */
 export function templateBody(md: string, from: string): string {

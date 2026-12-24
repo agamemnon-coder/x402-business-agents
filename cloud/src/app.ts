@@ -135,7 +135,7 @@ import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
 import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
 import { recordSubprocessorAgreement, SubprocessorAgreementBody, subprocessorAgreements, withdrawSubprocessorAgreement } from "./subprocessorAgreements.js";
-import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, withdrawAgreement } from "./pilotAgreement.js";
+import { AgreementBody, agreementOf, isGateRefusal, leakContacts, leakContactOf, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen, RUNNER_GATE_CODE, withdrawAgreement } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
 import { cloudScreen, sanctionsHealth, seedSanctionsList, SanctionsUploadRefused, SANCTIONS_UPLOAD_MAX_BYTES, storeSanctionsList, type CloudScreen } from "./sanctionsList.js";
 import { routeMailFor, type MailRouteCfg } from "./mailRoute.js";
@@ -1290,7 +1290,7 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, tenantId, { kind: "pilot.agreement_recorded", actor: by, hook: "pilot.agreement_recorded", detail: { version: agreement.version, signed_on: agreement.signed_on, replaced: replaced ?? "none" }, event: false }, c.now);
     return json(201, { agreement, leak_contact, replaced });
   } },
-  { method: "POST", path: "/v1/admin/tenants/{id}/agreement/withdraw", summary: "For the platform owner in person: withdraws a company's recorded pilot agreement ({ confirmed: true }). From then on its own new invoices are refused (403 agreement_withdrawn); nothing is deleted, no payment is stopped, practice invoices work, and only a new record opens it again. An admin session and that admin's fresh passkey check, as for recording; a key is refused (403 agreement_person). The company's owners are told, and its security events say so. Answers { agreement, already (true: it was withdrawn before and nothing changed) }, or 404 with no agreement on record.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/tenants/{id}/agreement/withdraw", summary: "For the platform owner in person: withdraws a company's recorded pilot agreement ({ confirmed: true }). From then on its own new invoices are refused (403 agreement_withdrawn); nothing is deleted, no payment is stopped, practice invoices work, and only a new record opens it again. An admin session and that admin's fresh passkey check, as for recording; a key is refused (403 agreement_person). The company's owners are told, and its security events say so. Answers { agreement, already (true: it was withdrawn before and nothing changed) }, or 404 with no agreement on record, or 409 agreement_replaced when a new record was made at the same moment (nothing withdrawn).", need: "platform", run: async (c) => {
     requireAdminPerson(c);
     await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
     const tenantId = await openCompany(c);
@@ -1841,7 +1841,10 @@ export const ROUTES: Route[] = [
     // here. A push about what is already here goes on.
     if (b.invoices.length || b.documents.length) {
       try { await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now); } catch (e) {
-        if (!isGateRefusal(e) || b.invoices.some((i) => !before.has(i.id)) || await newDocument(db(c), b.documents.map((d) => d.sha256)) || await invoiceRewritten(db(c), b.invoices)) throw e;
+        if (!isGateRefusal(e) || b.invoices.some((i) => !before.has(i.id)) || await newDocument(db(c), b.documents.map((d) => d.sha256)) || await invoiceRewritten(db(c), b.invoices)) {
+          if (isGateRefusal(e) && e.code !== "transfer_record_missing") return json(403, { error: e.message, code: RUNNER_GATE_CODE, gate_code: e.code });
+          throw e;
+        }
       }
     }
     const head = (await syncState(db(c))).ledger.entry_id;

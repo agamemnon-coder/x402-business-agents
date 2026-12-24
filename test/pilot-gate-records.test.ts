@@ -7,7 +7,9 @@ import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { AGREEMENT_JS, AGREEMENT_WORDS } from "../cloud/src/consoleAgreement.js";
 import { NL_EXACT, NL_PATTERNS } from "../cloud/src/consoleNl.js";
-import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, SUBPROCESSOR_MISSING, agreementOf, isDraftVersion, ownInvoicesState, requireOwnInvoicesOpen, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import { ADMIN_STEP_UP_ALWAYS } from "../cloud/src/adminPasskeys.js";
+import type { Sql } from "../cloud/src/store.js";
+import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, SUBPROCESSOR_MISSING, agreementOf, agreementsByCompany, isDraftVersion, ownInvoicesState, requireOwnInvoicesOpen, useBedrockSetting, recordAgreement, withdrawAgreement, type AgreementBody } from "../cloud/src/pilotAgreement.js";
 import { DPA_SUBPROCESSORS } from "../src/compliance/dpaSubprocessors.js";
 import { personalDataRecipients } from "../src/compliance/templates.js";
 import { GATE_CODES } from "../src/compliance/gateCodes.js";
@@ -146,6 +148,69 @@ describe("withdrawing a recorded agreement", () => {
     try { expect((await withdraw(T)).status).toBeGreaterThanOrEqual(500); expect(await state(T)).toBe("open"); } finally { await c.env.sql.run("DROP TRIGGER no_wd_event"); }
     await c.env.sql.run("ALTER TABLE pilot_agreement_withdrawals RENAME TO wd_away");
     try { await expect(state(T)).rejects.toThrow(/no such table/); expect((await upload(T)).status).toBeGreaterThanOrEqual(500); } finally { await c.env.sql.run("ALTER TABLE wd_away RENAME TO pilot_agreement_withdrawals"); }
+  }, 60_000);
+});
+
+describe("a withdrawal and what happens beside it", () => {
+  /** The database as the withdrawal sees it, with `first` done between its reading and its writing. */
+  const between = (first: () => Promise<unknown>): Sql => {
+    let once = true;
+    return new Proxy(c.env.sql, { get: (o, k) => k !== "batch" ? ((v: unknown) => typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(o) : v)(Reflect.get(o, k)) : async (...a: Parameters<Sql["batch"]>) => { if (once) { once = false; await first(); } return o.batch(...a); } });
+  };
+  const told = async (T: TestTenant) => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE tenant_id = ? AND kind = 'pilot.agreement_withdrawn'", [T.id]))!.n;
+
+  it("a record made meanwhile: nothing is withdrawn, nothing is logged, and it says so instead of reporting success", async () => {
+    const T = await c.tenant("rec-race-new");
+    const sql = between(() => recordAgreement(c.env.sql, T.id, { ...signed, language: "en" } as AgreementBody, "platform:other", c.clock.now));
+    await expect(withdrawAgreement(sql, T.id, "platform:a", c.clock.now)).rejects.toMatchObject({ status: 409, code: "agreement_replaced" });
+    expect(await agreementOf(c.env.sql, T.id)).toMatchObject({ version: "0.2", withdrawn_at: null });
+    expect(await told(T)).toBe(0);
+  });
+
+  it("two at once: one withdraws, the other hears that it was done already, and it is logged once", async () => {
+    const T = await c.tenant("rec-race-two");
+    const sql = between(() => withdrawAgreement(c.env.sql, T.id, "platform:first", c.clock.now));
+    expect(await withdrawAgreement(sql, T.id, "platform:second", c.clock.now)).toMatchObject({ already: true, agreement: { withdrawn_at: c.clock.now.toISOString() } });
+    expect(await told(T)).toBe(1);
+    expect(await state(T)).toBe("agreement_withdrawn");
+  });
+
+  it("works under the platform freeze, for it only closes; recording waits", async () => {
+    const T = await c.tenant("rec-wd-freeze");
+    expect((await admin("POST", "/v1/admin/freeze", { on: true, reason: "drill" })).status).toBe(200);
+    try {
+      expect((await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed)).status).toBe(503);
+      expect((await admin("POST", "/v1/admin/subprocessor-agreements/resend", { counterparty: "Example Ltd", document: "Terms", agreed_on: "2026-11-02", read_by: "Test Reader", confirmed: true })).status).toBe(503);
+      expect((await admin("POST", `/v1/admin/tenants/${T.id}/agreement/withdraw`, { confirmed: true })).status).toBe(200);
+      expect((await admin("POST", "/v1/admin/subprocessor-agreements/resend/withdraw", { confirmed: true })).status).toBe(200);
+    } finally { expect((await admin("POST", "/v1/admin/freeze", { on: false, reason: "drill over" })).status).toBe(200); }
+    expect(await state(T)).toBe("agreement_withdrawn");
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+  }, 60_000);
+
+  it("the platform page says of a draft that it opens nothing", async () => {
+    const T = await c.tenant("rec-draft-page", { agreement: false }), U = await c.tenant("rec-final-page");
+    expect((await admin("POST", `/v1/admin/tenants/${T.id}/agreement`, signed)).status).toBe(201);
+    const of = (await agreementsByCompany(c.env.sql));
+    expect(of.get(T.id)).toEqual({ version: "0.2", signed_on: signed.signed_on, draft: true });
+    expect(of.get(U.id)).not.toHaveProperty("draft");
+    for (const w of [AGREEMENT_WORDS.en, AGREEMENT_WORDS.nl]) expect((w as Record<string, string>).has_draft).toBeTruthy();
+    expect(AGREEMENT_JS).toContain("agw(a.draft?'has_draft':'has'");
+  }, 60_000);
+
+  it("the contact and the readers' names are read with a fresh passkey check only, whatever the deployment asks of its admins", () => {
+    for (const r of ["GET /v1/admin/leak-contacts", "GET /v1/admin/tenants/{id}/agreement", "GET /v1/admin/subprocessor-agreements"]) expect(ADMIN_STEP_UP_ALWAYS.has(r), r).toBe(true);
+  });
+
+  it("a company's runner hears a code that every version knows, with the real one beside it", async () => {
+    const T = await c.tenant("rec-runner");
+    const push = () => c.req("POST", "/v1/sync", { key: T.key, body: { invoices: [{ id: "AP-0001", vendor: "V", invoice_no: "1", due_date: "2026-12-02", currency: "EUR", total: "10.00", status: "ready", doc_sha256: "a".repeat(64), body: {}, received_at: c.clock.now.toISOString(), updated_at: c.clock.now.toISOString() }] } });
+    await c.env.sql.run("DELETE FROM pilot_leak_contacts WHERE tenant_id = ?", [T.id]);
+    const r = await push();
+    expect([r.status, r.json.code, r.json.gate_code], JSON.stringify(r.json)).toEqual([403, "agreement_missing", "leak_contact_missing"]);
+    expect(String(r.json.error)).toMatch(/whom to call/);
+    await admin("POST", `/v1/admin/tenants/${T.id}/agreement/withdraw`, { confirmed: true });
+    expect((await push()).json).toMatchObject({ code: "agreement_missing", gate_code: "agreement_withdrawn" });
   }, 60_000);
 });
 

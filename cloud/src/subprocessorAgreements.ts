@@ -60,7 +60,7 @@ export async function recordSubprocessorAgreement(sql: Sql, id: string, b: Subpr
   return r;
 }
 
-/** One that ended: marked, never deleted. It closes the gate for every company until a new one is recorded. Null: none on record. */
+/** One that ended: marked, not deleted; a new record for the same provider takes its place, and the platform log keeps both moments. It closes the gate for every company until a new one is recorded. Null: none on record. */
 export async function withdrawSubprocessorAgreement(sql: Sql, id: string, by: string, now: Date): Promise<SubprocessorAgreement | null> {
   if (!known(id)) return null;
   await sql.run("UPDATE subprocessor_agreements SET withdrawn_at = ?, withdrawn_by = ? WHERE provider = ? AND withdrawn_at IS NULL", [now.toISOString(), by, id]);

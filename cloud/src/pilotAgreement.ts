@@ -112,13 +112,15 @@ export async function agreementOf(sql: Sql, tenantId: string): Promise<Agreement
   return { ...row, ...(await textsOf(sql, tenantId, row)), withdrawn_at: gone?.withdrawn_at ?? null };
 }
 
-export interface CompanyAgreement { version: string; signed_on: string; withdrawn_on?: string }
+export interface CompanyAgreement { version: string; signed_on: string; withdrawn_on?: string; /** Its text is no final one: it opens nothing. */ draft?: true }
 
 /** Each company's recorded version and day, and the day it was withdrawn, for the platform's own page (./platformView.ts): never who signed. */
 export async function agreementsByCompany(sql: Sql): Promise<Map<string, CompanyAgreement>> {
   try {
-    return new Map((await sql.all<{ tenant_id: string; version: string; signed_on: string; withdrawn_at: string | null }>("SELECT a.tenant_id, a.version, a.signed_on, w.withdrawn_at FROM pilot_agreement a LEFT JOIN pilot_agreement_withdrawals w ON w.tenant_id = a.tenant_id AND w.recorded_at = a.recorded_at"))
-      .map((r) => [r.tenant_id, { version: r.version, signed_on: r.signed_on, ...(r.withdrawn_at ? { withdrawn_on: r.withdrawn_at.slice(0, 10) } : {}) }]));
+    const rows = await sql.all<{ tenant_id: string; version: string; signed_on: string; recorded_at: string; withdrawn_at: string | null }>("SELECT a.tenant_id, a.version, a.signed_on, a.recorded_at, w.withdrawn_at FROM pilot_agreement a LEFT JOIN pilot_agreement_withdrawals w ON w.tenant_id = a.tenant_id AND w.recorded_at = a.recorded_at");
+    const out = new Map<string, CompanyAgreement>();
+    for (const r of rows) out.set(r.tenant_id, { version: r.version, signed_on: r.signed_on, ...(r.withdrawn_at ? { withdrawn_on: r.withdrawn_at.slice(0, 10) } : {}), ...((await textsOf(sql, r.tenant_id, r)).draft === false ? {} : { draft: true as const }) });
+    return out;
   } catch (e) {
     if (missingTable(e)) return new Map();
     throw e;
@@ -179,10 +181,17 @@ export async function withdrawAgreement(sql: Sql, tenantId: string, by: string, 
   const a = await agreementOf(sql, tenantId);
   if (!a) return null;
   if (a.withdrawn_at) return { agreement: a, already: true };
-  const at = now.toISOString();
-  await sql.batch([{ sql: "INSERT INTO pilot_agreement_withdrawals (tenant_id, recorded_at, version, withdrawn_at, withdrawn_by) VALUES (?, ?, ?, ?, ?)", params: [tenantId, a.recorded_at, a.version, at, by] },
-    event(sql, tenantId, at, "pilot.agreement_withdrawn", by, { version: a.version, signed_on: a.signed_on })]);
-  return { agreement: { ...a, withdrawn_at: at }, already: false };
+  const at = now.toISOString(), id = `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
+  // Only the record that was read, and only while it stands: another one made meanwhile, or a withdrawal that was first,
+  // leaves both writes empty. What is answered is then read from the database, never assumed.
+  await sql.batch([
+    { sql: "INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) SELECT a.tenant_id, ?, ?, 'pilot.agreement_withdrawn', ?, ? FROM pilot_agreement a WHERE a.tenant_id = ? AND a.recorded_at = ? AND NOT EXISTS (SELECT 1 FROM pilot_agreement_withdrawals w WHERE w.tenant_id = a.tenant_id AND w.recorded_at = a.recorded_at)",
+      params: [id, at, by, JSON.stringify({ version: a.version, signed_on: a.signed_on }), tenantId, a.recorded_at] },
+    { sql: "INSERT INTO pilot_agreement_withdrawals (tenant_id, recorded_at, version, withdrawn_at, withdrawn_by) SELECT a.tenant_id, a.recorded_at, a.version, ?, ? FROM pilot_agreement a WHERE a.tenant_id = ? AND a.recorded_at = ? AND NOT EXISTS (SELECT 1 FROM pilot_agreement_withdrawals w WHERE w.tenant_id = a.tenant_id AND w.recorded_at = a.recorded_at)",
+      params: [at, by, tenantId, a.recorded_at] }]);
+  const is = await agreementOf(sql, tenantId);
+  if (!is?.withdrawn_at || is.recorded_at !== a.recorded_at) throw new PilotRefused(409, "agreement_replaced", "a new record of this agreement was made at the same moment: nothing was withdrawn. Look at the new record and withdraw that one");
+  return { agreement: is, already: !(await sql.first("SELECT id FROM security_events WHERE tenant_id = ? AND id = ?", [tenantId, id])) };
 }
 
 /**
@@ -287,6 +296,12 @@ export async function requireOwnInvoicesOpen(sql: Sql, tenantId: string, now: Da
 
 type GateRefusal = PilotRefused & { code: GateCode };
 /** Whether a refusal is this gate's: it stands until a person records something, so a queued e-mail waits and is not retried. */
+/**
+ * The gate's refusal as a company's runner hears it (POST /v1/sync). A runner goes on paying what is signed after a
+ * refusal it knows (src/cloudsync/client.ts); one from before 24 December 2026 knows "agreement_missing" and not the
+ * codes added since. So every one of them is told with that code, the real one beside it in gate_code.
+ */
+export const RUNNER_GATE_CODE = "agreement_missing";
 export const isGateRefusal = (e: unknown): e is GateRefusal => e instanceof PilotRefused && isGateCode(e.code);
 
 /**
