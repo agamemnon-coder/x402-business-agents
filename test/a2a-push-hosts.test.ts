@@ -1,7 +1,7 @@
 // The hosts a supplier's agent may be nudged at: a list the company keeps (cloud/src/a2a/pushHosts.ts). The refusals first: who
 // may change it, with what proof, and which names. Purser calls no other host for a supplier.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pushHostRoutes, PUSH_HOSTS_MAX } from "../cloud/src/a2a/pushHosts.js";
+import { PUSH_HOST_BODIES, pushHostRoutes, PUSH_HOSTS_MAX } from "../cloud/src/a2a/pushHosts.js";
 import { STEP_UP_HEADER } from "../cloud/src/stepUp.js";
 import { a2aNext, nextKit, type NextCtx } from "./support/a2aNext.js";
 import { STOCKLINE, supplierKey } from "./support/a2aSupplier.js";
@@ -48,10 +48,23 @@ describe("the list of push hosts", { timeout: 60_000 }, () => {
     const said = (await c.env.sql.all<{ kind: string }>("SELECT kind FROM security_events WHERE tenant_id = ? AND kind LIKE 'a2a.push_host%' ORDER BY at, kind", [A.id])).map((x) => x.kind).sort();
     expect(said).toEqual(["a2a.push_host_added", "a2a.push_host_removed"]);
   });
+  it("does not change when its security record cannot be written", async () => {
+    await call("POST", A.session, { host: "kept.stockline.test" }, up);
+    await c.env.sql.run("CREATE TRIGGER no_record BEFORE INSERT ON security_events WHEN NEW.kind LIKE 'a2a.push_host%' BEGIN SELECT RAISE(ABORT, 'full'); END", []);
+    try {
+      await expect(call("POST", A.session, { host: "new.stockline.test" }, up)).rejects.toThrow();
+      await expect(call("DELETE", A.session, undefined, up, `${PATH}/kept.stockline.test`)).rejects.toThrow();
+    } finally { await c.env.sql.run("DROP TRIGGER no_record", []); }
+    expect(await hosts(A)).toEqual(["kept.stockline.test"]);
+  });
   it("is not shown to a supplier's agent, and holds no more than its cap, also of many at once", async () => {
     expect((await call("GET", await supplierKey(c, B, STOCKLINE.name))).status).toBe(403);
     const all = await Promise.all(Array.from({ length: PUSH_HOSTS_MAX + 5 }, (_, i) => call("POST", B.session, { host: `h${i}.stockline.test` }, upB)));
     expect(all.filter((x) => x.status === 200).length).toBe(PUSH_HOSTS_MAX);
     expect((await hosts(B)).length).toBe(PUSH_HOSTS_MAX);
+  });
+  it("says for the OpenAPI document what each route that takes a body takes", () => {
+    const writes = pushHostRoutes<NextCtx>(nextKit).filter((r) => r.method === "POST").map((r) => `${r.method} ${r.path}`);
+    expect(Object.keys(PUSH_HOST_BODIES)).toEqual(writes);
   });
 });

@@ -167,7 +167,6 @@ async function setConfig(c: PushCtx, who: Supplier, params: unknown): Promise<Ob
   const now = (await seen(db, [row], engine ? await engine.invoices() : [], c.now))[0]!;
   if (TERMINAL.has(now.state)) throw new A2aFault(V1_ERRORS.unsupportedOperation, "task_finished", "this task is finished; it will not change again");
   if (egressProblem(q.url) !== null || new URL(q.url).hostname.toLowerCase() === origin) throw badParams(NOT_TAKEN_URL);
-  if (!(await hostListed(db, new URL(q.url).hostname.toLowerCase()))) throw badParams(NOT_TAKEN_URL);
   // The supplier's own names for its configs live under its supplier and task: one name never meets another supplier's.
   const givenId = q.id ?? `push_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
   const id = `psh_${(await sha256Hex(`${who.binding}\u0000${taskId}\u0000${givenId}`)).slice(0, 32)}`;
@@ -175,6 +174,8 @@ async function setConfig(c: PushCtx, who: Supplier, params: unknown): Promise<Ob
   const tooMany = () => badParams(`at most ${PUSH_PER_KEY} live push configs a key: delete one first`);
   if (had?.state !== "live" && (await db.count("a2a_push_configs", { key_id: who.keyId, state: "live" })) >= PUSH_PER_KEY) throw tooMany();
   if (!(await withinRate(c.env.sql, `a2a-push-set:${who.tenantId}:${who.keyId}`, c.now, { windowSec: 3600, max: OFFERS_PER_HOUR }))) throw new A2aFault(V1_ERRORS.invalidRequest, "rate_limited", `at most ${OFFERS_PER_HOUR} addresses an hour`);
+  // After the caps, so a guess at a host costs what any other address does, and is answered in the same words.
+  if (!(await hostListed(db, new URL(q.url).hostname.toLowerCase()))) throw badParams(NOT_TAKEN_URL);
   const secret: Secret = { token: q.token, ...(q.authentication ? { bearer: q.authentication.credentials } : {}) };
   if (!out || !(await answersChallenge(q.url, secret, out, origin, c.now))) throw badParams(NOT_TAKEN_URL);
 

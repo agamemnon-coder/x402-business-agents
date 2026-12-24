@@ -98,6 +98,11 @@ describe("an address is not taken", { timeout: 60_000 }, () => {
     await listed("agent.stockline.test");
     expect((await set(stock, task, { url: "https://Agent.Stockline.test/purser" })).error).toBeUndefined();
   });
+  it("with no way to find out which hosts the company allows: a guess counts and is answered like any other address that is not taken", async () => {
+    dns["agent.stockline.test"] = ["10.0.0.7"];
+    const tries = async (url: string) => { later(61); const said: unknown[] = []; for (let i = 0; i < 12; i++) said.push((await set(stock, task, { url })).error); return said; };
+    expect(await tries("https://guess.stockline.test/")).toEqual(await tries(URL_OK));
+  });
   it("when its name resolves to a private address, also to one among public ones, or to none", async () => {
     for (const ips of [["10.0.0.7"], ["93.184.215.14", "192.168.1.1"], ["169.254.169.254"], ["::1"], ["fd00::1"], ["::ffff:10.0.0.1"], ["93.184.215.14", "64:ff9b::a00:1"], [], undefined]) {
       if (ips) dns["agent.stockline.test"] = ips; else delete dns["agent.stockline.test"];

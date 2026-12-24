@@ -3,14 +3,13 @@
 // sockets, startTls({ expectedServerHostname }): not supported; fetch takes no address). So a name is not trusted for what
 // it resolved to a moment ago: Purser calls only a host that an owner of the company added here.
 //
-// Exact names, never a pattern. An owner, signed in, with a fresh passkey assertion adds and removes; that is checked here
-// too, not only by the router's lists (../stepUp.ts). Taking one off stops the nudges to it at the next run.
+// Exact names, never a pattern. An owner, signed in, with a fresh passkey assertion adds and removes; each route checks
+// that itself, whatever the router's lists (../stepUp.ts) say. Taking one off stops the nudges to it at the next run.
 import { z } from "zod";
 import { randomToken } from "../crypto.js";
 import { egressProblem } from "../egress.js";
 import type { Caller } from "../auth.js";
 import { freshPasskey } from "../stepUp.js";
-import type { SqlValue } from "../store.js";
 import type { Stmt, TenantDb } from "../tenant.js";
 import type { FrontCtx } from "./serve.js";
 
@@ -40,6 +39,8 @@ async function owner(c: PushHostCtx): Promise<Caller | null> {
   const w = c.caller;
   return w?.kind === "session" && w.user && !w.via && w.role === "owner" && (await freshPasskey(c.env.sessionSecret, c.req, w, c.now, { signIn: false })) ? w : null;
 }
+/** Room for one more, and not there yet. */
+const ROOM = "(SELECT COUNT(*) FROM a2a_push_hosts WHERE tenant_id = ?) < ? AND NOT EXISTS (SELECT 1 FROM a2a_push_hosts h WHERE h.tenant_id = ? AND h.host = ?)";
 const event = (db: TenantDb, now: Date, kind: string, by: string, host: string): Stmt => db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind, actor: by, detail_json: JSON.stringify({ host }) });
 
 export function pushHostRoutes<C extends PushHostCtx>(kit: HostKit<C>): HostRoute<C>[] {
@@ -55,20 +56,18 @@ export function pushHostRoutes<C extends PushHostCtx>(kit: HostKit<C>): HostRout
       const db = c.db!, host = hostName((await kit.body(c, HostIn, 1_000)).host, c.env.origin);
       if (host === null) return kit.json(400, { error: "host: one exact public host name, such as agent.supplier.com; not an address, a local name, a pattern, or Purser's own", code: "invalid_host" });
       if (await hostListed(db, host)) return kit.json(200, { host });
-      // The cap holds in the write itself.
-      const s = db.insert("a2a_push_hosts", { host, added_by: who.user!, added_at: c.now.toISOString() });
-      const params: SqlValue[] = [...s.params, db.tenantId, PUSH_HOSTS_MAX];
-      const n = await db.change({ sql: s.sql.replace(/^INSERT(.*) VALUES \((.*)\)$/s, "INSERT OR IGNORE$1 SELECT $2 WHERE (SELECT COUNT(*) FROM a2a_push_hosts WHERE tenant_id = ?) < ?"), params });
-      if (n !== 1) return (await hostListed(db, host)) ? kit.json(200, { host }) : kit.json(409, { error: `at most ${PUSH_HOSTS_MAX} hosts: remove one first`, code: "too_many" });
-      await db.apply([event(db, c.now, "a2a.push_host_added", who.user!, host)]);
+      // The cap holds in the writes themselves, and the change and its record are one transaction.
+      const add = db.insert("a2a_push_hosts", { host, added_by: who.user!, added_at: c.now.toISOString() });
+      await db.apply([event(db, c.now, "a2a.push_host_added", who.user!, host), add].map((s) => ({ sql: s.sql.replace(/^INSERT(.*) VALUES \((.*)\)$/s, `INSERT$1 SELECT $2 WHERE ${ROOM}`), params: [...s.params, db.tenantId, PUSH_HOSTS_MAX, db.tenantId, host] })));
+      if (!(await hostListed(db, host))) return kit.json(409, { error: `at most ${PUSH_HOSTS_MAX} hosts: remove one first`, code: "too_many" });
       return kit.json(200, { host });
     } },
     { method: "DELETE", path: "/v1/a2a/push-hosts/{host}", need: "admin", summary: "Takes a host off the list (an owner, signed in, with a fresh passkey assertion; never a key): nothing is sent to it any more.", run: async (c) => {
       const who = await owner(c);
       if (!who) return refused();
       const db = c.db!, host = (c.params[0] ?? "").toLowerCase();
-      if ((await db.change(db.delete("a2a_push_hosts", { host }))) !== 1) return kit.json(404, { error: "no such host on this list", code: "not_found" });
-      await db.apply([event(db, c.now, "a2a.push_host_removed", who.user!, host)]);
+      if (!(await hostListed(db, host))) return kit.json(404, { error: "no such host on this list", code: "not_found" });
+      await db.apply([event(db, c.now, "a2a.push_host_removed", who.user!, host), db.delete("a2a_push_hosts", { host })]);
       return kit.json(200, { host, removed: true });
     } },
   ];
