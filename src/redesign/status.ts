@@ -171,8 +171,8 @@ table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
   table.ck tr { border-top: 1px solid var(--border); padding: 8px 0; }
   table.ck th, table.ck td { border-top: 0; padding: 3px 0; }
   table.ck th[scope="row"] { font-size: 16px; }
-  table.ck td { position: relative; padding-left: 11.5em; }
-  table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 11em; color: var(--muted); font-weight: 600; }
+  table.ck td { position: relative; padding-left: 9.7em; }
+  table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 9.5em; color: var(--muted); font-weight: 600; }
   table.ck td br { display: none; }
 }`;
 
