@@ -61,8 +61,8 @@ changes anything itself ([security/post-quantum.md](security/post-quantum.md#cry
 Three workflows, each with Anthropic's own action, `anthropics/claude-code-action`, pinned to one commit, the model
 `claude-opus-5-5` and no other, the repository secret `KIT11_ANTHROPIC_API_KEY`, no permissions at the top and the
 least each job needs, Harden-Runner as the first step, and credentials never kept by the checkout. Without the key,
-or when the model service refuses it, the review and the audit are red and say that nothing was reviewed; `@claude`
-says so in a notice. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
+or when the model service refuses it, the review and the audit are red and say that nothing was reviewed. `@claude`
+says in a notice that it has no key; when the service refuses it, its run is red. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
 needs, read in its source at the pinned commit (Bun's release on GitHub, npm, Claude Code's installer and download,
 the Anthropic API, GitHub). Each sets `--permission-mode default` with an explicit list of tools: the action's own
 default is auto mode, where a safety review may pass a call that no rule allows; in default mode a call outside the
