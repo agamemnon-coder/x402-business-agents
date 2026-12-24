@@ -144,6 +144,8 @@ function todayTop(m,items,H,o){
   const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';
   const f=el('form','td-ask',[ic(asks?'sparkles':'search'),inp,(()=>{const b=btn(td(asks?'ask_b':'find_b'),'primary r');b.type='submit';return b})()]);
   f.onsubmit=(e)=>{e.preventDefault();const q=inp.value.trim();if(asks&&q.length>2){askPurser(q);inp.value=''}else palette(q)};out.push(f);
+  // Once per person and per text: what the AI can get wrong (./consoleMay.ts).
+  const told=aiCard(m);if(told)out.push(told);
   // A sandbox company (23 Dec 2026, the owner: "make sure the homepage looks clean with nice functional graphs"): its first steps
   // while they go on, at most three rows of each kind, and four figures under what needs this person.
   const box=o.box,way=box&&!over?welcomeLine(box.time&&box.time.told,items,H):null,most=box?3:6;if(way)out.push(way);

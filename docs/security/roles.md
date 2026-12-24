@@ -90,6 +90,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the company's record of data breaches (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/incidents` | yes | yes | yes | yes | yes | yes | read |
 | See what one person made less strict and that waits a day (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/waiting` | yes | yes | yes | yes | yes | yes | read |
 | Start a waiting change now, as the second person: their own passkey over it (24 Dec); the route itself then admits only an owner or the CFO, never who asked, and no key | `POST /v1/waiting/{id}/confirm` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Say that you read what the AI gets wrong, for yourself only (24 Dec); it blocks nothing | `POST /v1/me/ai-told` | yes | yes | yes | yes | yes | yes | none (session only) |
+| What a person would be able to do in each role, before it is changed (24 Dec); the route itself then admits only a signed-in owner | `GET /v1/users/{id}/role-rights` | yes | yes | no | no | no | no | admin |
 | Stop a waiting change (24 Dec); the route itself then admits only an owner or the CFO, and no key | `POST /v1/waiting/{id}/stop` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Find the invoices that name a person (24 Dec); the route itself then admits only an owner with their passkey | `POST /v1/engine/person-search` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |

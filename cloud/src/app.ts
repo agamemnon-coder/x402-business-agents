@@ -66,7 +66,9 @@ import { accessToken, ConnectRefused, connections, disconnect, finishConnect, re
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
+import { AI_TOLD, recordTold, toldOf } from "./aiTold.js";
 import { otherDeciders } from "./deciders.js";
+import { rolesFor, whoMay } from "./whoMay.js";
 import { confirmWaiting, ConfirmWaitBody, loosensSetting, requireDecider, settingNow, stopWaiting, waitingList, waitOrNow, WaitRefused, type WaitSetting, type WaitValue } from "./looseningWait.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
@@ -1648,6 +1650,8 @@ export const ROUTES: Route[] = [
       ...(c.caller!.via && c.caller!.user ? { has_passkey: (await db(c).count("credentials", { user_id: c.caller!.user })) > 0 } : {}),
       // Why this person may approve (docs/security/roles.md): "cfo", or "owner_without_cfo" (the console's note); null: they may not.
       approves: c.caller!.approves ?? null,
+      // What the AI gets wrong (./aiTold.ts): the text's version while this person has not read it, else null. It blocks nothing.
+      ai_told_due: c.caller!.kind === "session" && c.caller!.user && !isDemoTenant(c.caller!.tenantId) && (await toldOf(c.env.sql, c.caller!.tenantId, c.caller!.user)).get(c.caller!.user)?.version !== AI_TOLD.version ? AI_TOLD.version : null,
       user: c.caller!.user ? { id: c.caller!.user, display_name: person?.display_name ?? null, role: person?.role ?? null, language: isDemoTenant(c.caller!.tenantId) ? null : person?.language ?? null } : null,
       // The demo's shared guest has no language of its own: the page keeps the choice in the browser (POST /v1/me/language).
       language: !isDemoTenant(c.caller!.tenantId) && (person?.language === "en" || person?.language === "nl") ? person.language : companyLanguage,
@@ -1663,6 +1667,12 @@ export const ROUTES: Route[] = [
       sandbox: await sandboxOf(c),
       // The console menu's pages outside accounts payable (./consolePages.ts): hidden by default for a pilot company.
       pages: await consolePages(c.env.sql, c.caller!.tenantId) });
+  } },
+  { method: "POST", path: "/v1/me/ai-told", summary: "The signed-in person read what the AI gets wrong: { version } as GET /v1/me ai_told_due said it. Kept once per version as their own security event (ai.told) and shown with its date in the access review. Only for oneself, never a key; another version than today's is refused (409). Not having read it blocks nothing.", need: "read", run: async (c) => {
+    const b = await body(c, z.object({ version: z.string().max(40) }).strict(), 1_000);
+    if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) return err(403, "only a signed-in person records this, for themselves");
+    const told = await recordTold(c.env.sql, { tenantId: c.caller!.tenantId, userId: c.caller!.user, version: b.version, now: c.now });
+    return told ? json(200, { told }) : json(409, { error: "this text has changed since: read it again", code: "old_version", version: AI_TOLD.version });
   } },
   { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
     json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },
@@ -2064,11 +2074,16 @@ export const ROUTES: Route[] = [
     const page = await paged<Record<string, unknown>>(db(c), "users", "id", {}, c.url.searchParams, (r) => r);
     return json(200, { ...page, items: await withAccess(c.env.sql, c.caller!.tenantId, page.items as Record<string, unknown>[]) });
   } },
+  { method: "GET", path: "/v1/users/{id}/role-rights", summary: "What this person would be able to do in each role, with everyone else as they are now (a signed-in owner): { roles: { owner, cfo, accountant, clerk, viewer } }, each a list of sentence names made from the same rights the API checks. For the line under the role before it is changed; changes nothing.", need: "admin", run: async (c) => {
+    ownerPersonOnly(c, "reads who may do what");
+    const roles = await rolesFor(c.env.sql, c.caller!.tenantId, c.params[0]!);
+    return roles ? json(200, { roles }) : notFound("person");
+  } },
   { method: "GET", path: "/v1/access-review.csv", summary: "The access review as CSV (a signed-in owner, with a fresh passkey assertion): one line per person with their role, when they were added, their last sign-in, their passkeys, their linked accounts and their status (active, invited, deactivated, erased).", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "exports the access review");
-    const rows = await accessReview(c.env.sql, c.caller!.tenantId);
+    const rows = await accessReview(c.env.sql, c.caller!.tenantId), told = await toldOf(c.env.sql, c.caller!.tenantId);
     c.audit.detail = { ...(c.audit.detail ?? {}), people: rows.length };
-    return new Response(accessReviewCsv(rows), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    return new Response(accessReviewCsv(rows, (id) => told.get(id)?.at ?? null), { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="purser-access-review-${c.now.toISOString().slice(0, 10)}.csv"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
   { method: "GET", path: "/v1/access-review", summary: "The access review (a signed-in owner, with a fresh passkey assertion, as the CSV): everyone who can reach the company now (people with their role, status, passkey ids, linked sign-in accounts and last sign-in; every live API key with its purpose and last use; outside agents: AI connector tokens, supplier agents' keys and agent passports with their end), the SHA-256 fingerprint of who has access and how, the last sign-off and when the next is due (90 days after it).", need: "admin", run: async (c) => {
     // Who has access is itself sensitive (as the CSV is): a signed-in owner, with a fresh passkey assertion.
@@ -2076,7 +2091,9 @@ export const ROUTES: Route[] = [
     const tenantId = c.caller!.tenantId;
     const list = await accessList(c.env.sql, tenantId, c.now);
     const last = await lastSignOff(c.env.sql, tenantId);
-    return json(200, { ...list, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
+    // What each may do and when they were told of the AI's mistakes: beside the list, outside its fingerprint (./whoMay.ts, ./aiTold.ts).
+    const told = await toldOf(c.env.sql, tenantId);
+    return json(200, { ...list, may: await whoMay(c.env.sql, c.env.engine?.(tenantId) ?? null, tenantId, list.people), ai_told: Object.fromEntries(told), ai_told_version: AI_TOLD.version, fingerprint: await accessFingerprint(list), last_sign_off: last, due_at: await dueAt(c.env.sql, tenantId, last), every_days: REVIEW_EVERY_DAYS });
   } },
   { method: "POST", path: "/v1/access-review/challenge", summary: "Start an owner's sign-off of the access review (a signed-in owner): { fingerprint } as GET /v1/access-review showed it. Answers a one-time challenge for five minutes and the statement it stands for (the company, the owner, the fingerprint, the time, a nonce); the owner's passkey signs SHA-256(\"purser/access-review/v1\" ‖ SHA-256(statement)). 409 when the list changed since.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "signs the access review off");

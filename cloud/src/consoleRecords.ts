@@ -40,7 +40,7 @@ REC_PAGES.access=async function(body){
   const r=await api('/v1/access-review');
   const last=r.last_sign_off;const due=Date.parse(r.due_at)<=Date.now();
   const state=el('p','rec-state'+(due?' due':''),last?t(due?'cs.rec.acc.last_due':'cs.rec.acc.last',{at:recDay(last.at),by:(r.people.find((p)=>p.id===last.by)||{}).person||last.by,due:recDay(r.due_at)}):t('cs.rec.acc.never',{due:recDay(r.due_at)}));
-  const people=r.people.map((p)=>recRow(p.person,[cap(tk('cs.role.'+p.role,p.role)),t(p.passkeys===1?'cs.rec.acc.pk_one':'cs.rec.acc.pk',{n:String(p.passkeys)}),...(p.linked||[]).map((l)=>t('cs.rec.acc.linked',{provider:cap(String(l.provider))})),p.last_sign_in?t('cs.rec.acc.signed_in',{at:recDay(p.last_sign_in)}):t('cs.rec.acc.never_in')].join(' · '),tk('cs.rec.acc.st.'+p.status,p.status)));
+  const people=r.people.map((p)=>myRow(recRow(p.person,[cap(tk('cs.role.'+p.role,p.role)),t(p.passkeys===1?'cs.rec.acc.pk_one':'cs.rec.acc.pk',{n:String(p.passkeys)}),...(p.linked||[]).map((l)=>t('cs.rec.acc.linked',{provider:cap(String(l.provider))})),p.last_sign_in?t('cs.rec.acc.signed_in',{at:recDay(p.last_sign_in)}):t('cs.rec.acc.never_in')].join(' · '),tk('cs.rec.acc.st.'+p.status,p.status)),p,r));
   const keys=r.keys.map((k)=>recRow(k.name,[k.purpose?tk('cs.rec.acc.purpose.'+k.purpose,String(k.purpose)):null,t('cs.rec.acc.can',{s:String(k.scopes).split(/[ ,]+/).filter(Boolean).join(', ')}),k.created_by?t('cs.rec.acc.by',{who:k.created_by}):null,k.expires_at?t('cs.rec.acc.until',{at:recDay(k.expires_at)}):null].filter(Boolean).join(' · '),k.last_used_at?t('cs.rec.acc.used',{at:recDay(k.last_used_at)}):t('cs.rec.acc.unused')));
   const agents=r.agents.map((a)=>recRow(a.name,[t(a.kind==='connector'?'cs.rec.acc.connector':a.kind==='supplier_agent'?'cs.rec.acc.supplier_agent':'cs.rec.acc.passport'),t('cs.rec.acc.can',{s:a.can}),t('cs.rec.acc.since',{at:recDay(a.since)}),a.until?t('cs.rec.acc.until',{at:recDay(a.until)}):null].filter(Boolean).join(' · '),a.last_used_at?t('cs.rec.acc.used',{at:recDay(a.last_used_at)}):a.kind==='connector'?t('cs.rec.acc.unused'):''));
   const out=el('div','');out.setAttribute('role','status');
@@ -62,7 +62,7 @@ REC_PAGES.access=async function(body){
       catch(e){if(e instanceof Expired)return;out.replaceChildren(note(e.status===409?t('cs.rec.acc.changed'):e.message,e.status===409?'':'bad'))}finally{sign.disabled=false}}}
   const fp=el('p','fine rec-fp',[t('cs.rec.acc.fp')+' ',el('code','',String(r.fingerprint).slice(0,16)+'…')]);
   const change=el('a','',t('cs.rec.acc.change'));change.href='#/settings?at=people';
-  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),
+  body.replaceChildren(el('section','rec-sec rec-sum',[state,el('div','row2',[sign,change].filter(Boolean)),out,fp]),...[myOne(r)].filter(Boolean),
     recList(t('cs.rec.acc.people'),people,t('cs.rec.acc.none')),recList(t('cs.rec.acc.keys'),keys,t('cs.rec.acc.no_keys')),recList(t('cs.rec.acc.agents'),agents,t('cs.rec.acc.no_agents')));
 };
 // Monthly: this month so far, read now; then each month kept, its SHA-256 beside it. The e-mail switch tells every owner.

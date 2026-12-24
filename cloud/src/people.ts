@@ -195,10 +195,10 @@ const cell = (v: string | number | null): string => {
   return `"${safe.replace(/"/g, '""')}"`;
 };
 
-/** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts), one person a line. */
-export function accessReviewCsv(rows: AccessRow[]): string {
-  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts"].join(",");
-  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" ")].map(cell).join(","))].join("\r\n") + "\r\n";
+/** The access review as CSV (person, role, created, last sign-in, passkeys, status, linked accounts, when they were told what the AI gets wrong), one person a line. */
+export function accessReviewCsv(rows: AccessRow[], toldAt: (id: string) => string | null = () => null): string {
+  const head = ["person", "role", "created", "last_sign_in", "passkeys", "status", "linked_accounts", "told_what_ai_gets_wrong"].join(",");
+  return [head, ...rows.map((r) => [r.person, r.role, r.created, r.last_sign_in, r.passkeys, r.status, r.linked_accounts.join(" "), toldAt(r.id)].map(cell).join(","))].join("\r\n") + "\r\n";
 }
 
 /** The people a GET /v1/users page lists, with their last sign-in, passkeys, linked accounts and whether they are deactivated. */

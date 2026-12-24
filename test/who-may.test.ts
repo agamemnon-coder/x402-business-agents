@@ -1,0 +1,71 @@
+// Who may do what, in words (cloud/src/whoMay.ts, consoleMay.ts): every right scopesOf gives has a sentence, no sentence
+// stands for a right it refuses, and only a signed-in owner reads them. The access review's fingerprint does not move.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { scopesOf, type Role, type Scope } from "../cloud/src/auth.js";
+import { MAY_SAYS, MAY_WORDS } from "../cloud/src/consoleMay.js";
+import { MAY, mayNow, mayOf, ROLES, type May } from "../cloud/src/whoMay.js";
+import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+
+const COMPANIES = [{ companyHasCfo: true }, { companyHasCfo: false }];
+const needs = (k: May, side: "has" | "hasNot") => { const m = MAY[k] as { has?: Scope; hasNot?: Scope } | null; return m?.[side]; };
+
+describe("each sentence and its right", () => {
+  it.each(ROLES.flatMap((role) => COMPANIES.map((o) => [role, o] as const)))("%s %o: a sentence for every right, and none for a right it has not", (role: Role, o) => {
+    const scopes = scopesOf(role, o), says = mayOf(role, o);
+    for (const s of scopes) expect(says.some((k) => needs(k, "has") === s), `${role} has ${s} and no sentence says it`).toBe(true);
+    for (const k of says) {
+      const has = needs(k, "has"), not = needs(k, "hasNot");
+      if (has) expect(scopes.has(has), `${role}: "${MAY_SAYS.en[k]}" promises ${has}`).toBe(true);
+      if (not) expect(scopes.has(not), `${role}: "${MAY_SAYS.en[k]}" denies ${not}`).toBe(false);
+    }
+  });
+
+  it("has every sentence in English and Dutch, and no word left over", () => {
+    for (const l of ["en", "nl"] as const) expect(Object.keys(MAY_SAYS[l]).sort()).toEqual(Object.keys(MAY).sort());
+    expect(Object.keys(MAY_WORDS.nl).sort()).toEqual(Object.keys(MAY_WORDS.en).sort());
+  });
+
+  it("a person who left may do nothing, one who never came nothing yet, one without a passkey only reads", () => {
+    const o = { companyHasCfo: false };
+    expect(mayNow({ role: "owner", status: "deactivated", passkeys: 2 }, o)).toEqual(["nothing"]);
+    expect(mayNow({ role: "owner", status: "erased", passkeys: 0 }, o)).toEqual(["nothing"]);
+    expect(mayNow({ role: "cfo", status: "invited", passkeys: 0 }, o)).toEqual(["nothing_yet"]);
+    expect(mayNow({ role: "cfo", status: "active", passkeys: 0 }, o)).toEqual(["no_passkey"]);
+  });
+});
+
+describe("who reads it", () => {
+  let c: TestCloud, A: TestTenant, B: TestTenant;
+  beforeEach(async () => { c = testCloud(); A = await c.tenant("may-a"); B = await c.tenant("may-b"); });
+  afterEach(() => c.close());
+  const review = async () => (await c.req("GET", "/v1/access-review", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).json;
+
+  it("an owner sees each person's rights; the fingerprint stands for who has access, not for the words", async () => {
+    const before = await review();
+    const owner = before.people[0].id as string;
+    expect(before.may.people[owner]).toContain("approve_no_cfo");
+    const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
+    const after = await review();
+    expect(after.may.people[cfo.id]).toEqual(["approve", "read"]);
+    expect(after.may.people[owner]).toEqual(["manage", "read", "not_approve_cfo"]);
+    expect(Object.keys(after.may.people).sort()).toEqual(after.people.map((p: { id: string }) => p.id).sort());
+    // Read what the AI gets wrong: the sentences and the date change, who has access does not.
+    expect((await c.req("POST", "/v1/me/ai-told", { key: A.session, body: { version: after.ai_told_version } })).status).toBe(200);
+    const read = await review();
+    expect(read.fingerprint).toBe(after.fingerprint);
+    expect(read.ai_told[owner].version).toBe(after.ai_told_version);
+  });
+
+  it("before a role is changed, an owner reads what it would allow; a CFO, a key and another company do not", async () => {
+    const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
+    const roles = (await c.req("GET", `/v1/users/${cfo.id}/role-rights`, { key: A.session })).json.roles;
+    // The only CFO made owner: then nobody else is CFO, so as an owner they approve.
+    expect(roles.owner).toContain("approve_no_cfo");
+    expect(roles.cfo).toContain("approve");
+    expect(roles.viewer).toEqual(["read", "not_approve", "read_only"]);
+    const path = `/v1/users/${cfo.id}/role-rights`;
+    expect((await c.req("GET", path, { key: cfo.session })).status).toBe(403);
+    expect((await c.req("GET", path, { key: A.key })).status).toBe(403);
+    expect((await c.req("GET", path, { key: B.session })).status).toBe(404);
+  });
+});
