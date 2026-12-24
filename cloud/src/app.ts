@@ -660,6 +660,11 @@ async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, str
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false }, c.now);
 }
 
+/** The calendar and spreadsheet links a person made stopped with their access (./feeds.ts endFeedsOf wrote the event): the owners can make new ones. */
+async function tellLinksStopped(c: Ctx, person: string, reason: string, links: number): Promise<void> {
+  if (links) await tellPersonChange(c, "feed_link.revoked", { person, reason, links: String(links) });
+}
+
 /** Only a signed-in owner (a passkey session, never a key): a person's deactivation, reactivation, role and the access review. */
 function ownerPersonOnly(c: Ctx, what: string): void {
   if (!(c.caller!.kind === "session" && c.caller!.role === "owner" && !c.caller!.via)) throw new AuthError(403, `only a signed-in owner ${what}`);
@@ -950,7 +955,7 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "alert.target_confirmed", { pending: c.params[0]! }, true);
     return json(200, out);
   } },
-  { method: "GET", path: "/v1/chat-hooks", summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves.", need: "admin", run: async (c) => json(200, await chatHooks(c.env.sql, c.caller!.tenantId)) },
+  { method: "GET", path: "/v1/chat-hooks", summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid, payment.reopened and books.closed there; a message only tells and links to Purser Cloud, it never approves.", need: "admin", run: async (c) => json(200, await chatHooks(c.env.sql, c.caller!.tenantId)) },
   { method: "POST", path: "/v1/chat-hooks/{product}", summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only.", need: "admin", run: async (c) => {
     const b = await body(c, SetChatHook, 2_000);
     const product = chatProductOf(c);
@@ -2095,6 +2100,7 @@ export const ROUTES: Route[] = [
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
     const out = await deactivatePerson(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.deactivated", { person: id, keys_revoked: String(out.keys_revoked) });
+    await tellLinksStopped(c, id, "deactivated", out.links_stopped);
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/reactivate", summary: "Reactivate a deactivated person (a signed-in owner, with a fresh passkey assertion): they sign in again with their passkeys. Keys revoked at the deactivation stay revoked; an approver enrols a new approval key.", need: "admin", run: async (c) => {
@@ -2119,6 +2125,7 @@ export const ROUTES: Route[] = [
     if (engine === "failed") return err(502, `the engine could not revoke ${id}'s approval keys; nothing was changed: send it again`);
     const out = await changeRole(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, role: b.role, by: c.caller!.principal, caller: c.caller!, now: c.now });
     await tellPersonChange(c, "person.role_changed", { person: id, from: out.from, to: out.to, keys_revoked: String(out.keys_revoked) });
+    await tellLinksStopped(c, id, "role_changed", out.links_stopped);
     return json(200, { ...out, approval_keys_revoked: engine.revoked, approvals_voided: engine.voided });
   } },
   { method: "POST", path: "/v1/users/{id}/enrolment", summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG. A person without a passkey starts over: accounts linked with an earlier invite stop signing in and their sessions end (accounts_unlinked names them).", need: "admin", run: async (c) => {
@@ -2197,6 +2204,7 @@ export const ROUTES: Route[] = [
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
     if (out && (out.credentials_removed || out.keys_revoked)) await tellOwners(c, "passkey.removed", { person: id, reason: "erased", passkeys: String(out.credentials_removed), keys: String(out.keys_revoked) });
+    if (out) await tellLinksStopped(c, id, "erased", out.links_stopped);
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);

@@ -7,6 +7,7 @@
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
+import { endFeedsOf, feedsEndedAt } from "./feeds.js";
 import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
@@ -90,7 +91,7 @@ async function ownAlertTargets(db: TenantDb, tenantId: string, email: string | n
   return { ids, unchecked };
 }
 
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number }> {
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number; links_stopped: number }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ role: string; erased_at: string | null; email: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -134,6 +135,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      // The calendar and spreadsheet links they made: whoever has the address reads the invoice list (./feeds.ts).
+      ...endFeedsOf(db, userId, by, "erased", iso),
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -146,7 +149,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     if (now?.erased_at) throw new PrivacyRefused(`${userId} was already erased`);
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account (another owner was erased at the same time)");
   }
-  return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length };
+  return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length, links_stopped: await feedsEndedAt(db, userId, iso) };
 }
 
 /** How many of a person's own security events their copy carries (the newest first): the log keeps a year. */
