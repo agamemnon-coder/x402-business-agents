@@ -363,6 +363,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     readInvoiceAgain: async (a) => { const r = await host.readInvoiceAgain(a); if (r.ok && r.read) await kept(host.sync()); return r; },
     askPayeeBank: async (a) => host.askPayeeBank(a),
     payees: async () => host.payees(),
+    payeeOnFile: async (id) => host.payeeOnFile(id),
     negotiated: async (r, f) => host.negotiated(r, f),
     agreed: async (x, f) => host.agreed(x, f),
     suppliers: async () => host.suppliers(),

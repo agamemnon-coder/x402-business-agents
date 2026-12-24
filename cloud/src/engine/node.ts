@@ -251,6 +251,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       readInvoiceAgain: async (a) => { const h = await host(), r = await h.readInvoiceAgain(a); if (r.ok && r.read) await h.sync(); return r; },
       askPayeeBank: async (a) => (await host()).askPayeeBank(a),
       payees: async () => (await host()).payees(),
+      payeeOnFile: async (id) => (await host()).payeeOnFile(id),
       negotiated: async (r, f) => (await host()).negotiated(r, f),
       agreed: async (x, f) => (await host()).agreed(x, f),
       suppliers: async () => (await host()).suppliers(),

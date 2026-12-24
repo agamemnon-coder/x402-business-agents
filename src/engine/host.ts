@@ -135,6 +135,7 @@ export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.j
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
 import { useNotaryLinkFromEnv } from "../notary/client.js";
+import { payeeOnFile, type PayeeOnFile } from "./payeeOnFile.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -3488,6 +3489,12 @@ export class EngineHost {
     // The hash as stored with the proposal (what the passkey signs), never one recomputed from the instruction's text.
     const converts = !!(terms as { conversion?: unknown }).conversion;
     return { proposal_id: p.proposal_id, status: p.status, terms, canonical: canonicalTerms(terms), terms_sha256: p.terms_sha256, approved, expires_at: p.expires_at, ...(converts ? { fx_limit_bps: fxMarkupLimitBps(db) } : {}) };
+  }
+
+  /** The whole account number on file for each payment of a proposal's terms (./payeeOnFile.ts): beside them, never in them. */
+  payeeOnFile(proposalId: string): PayeeOnFile[] {
+    const t = this.terms(proposalId);
+    return t ? payeeOnFile(this.deps.db, t.terms as Record<string, unknown>) : [];
   }
 
   /**
