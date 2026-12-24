@@ -6,8 +6,8 @@ import type { Event, Expect, Lang } from "./blocks.js";
 /** The story's companies (labels only: every test company is seeded the same). */
 export const COMPANIES = ["Harbour Linen (test)", "Polder Print (test)", "Canal Bikes (test)"] as const;
 
-/** A scenario as the Worker holds it (cloud/src/try/scenarios.gen.ts): its files already PDFs. */
-export interface ScenarioPdfs { id: string; event: Event; lang: Lang; title: string; expect: Expect; files: { filename: string; base64: string }[] }
+/** A scenario as the Worker holds it (cloud/src/try/scenarios.gen.ts): its files by name. */
+export interface ScenarioInfo { id: string; event: Event; lang: Lang; title: string; expect: Expect; files: { filename: string }[] }
 
 export const SEED_MAX = 2 ** 31 - 1;
 

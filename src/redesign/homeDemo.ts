@@ -10,6 +10,7 @@
 // it is the engine's rule (within the limit, from a supplier on file, needs nobody), and nothing is paid by moving it.
 
 import { createHash } from "node:crypto";
+import { SAMPLE_DUE_DAYS } from "../config/trySample.js";
 import { SAMPLES } from "../../cloud/src/engine/samples.gen.js";
 import { TRY_ALONE_LIMIT } from "../config/policy.js";
 import { PLATE_CSS } from "../ui/plate.js";
@@ -24,24 +25,25 @@ export const HELD_WORDS = {
   new_supplier: { sub: "New supplier", why: "Nobody at your company has checked this supplier's bank account yet, so nothing is paid to it.", next: "Someone confirms the account with the supplier. You add the supplier with Face ID, and the invoice can go on." },
   possible_fraud: { sub: "The bank account is not the one on file", why: "This supplier was always paid on another account. A changed account is a common sign of invoice fraud.", next: "Call the supplier on the number you already have, not the one on the invoice. Only then does anyone sign the new account." },
 } as const;
-export interface DemoInvoice { key: string; vendor: string; no: string; cents: number; due: string; dueLong: string; dueIso: string; held?: { sub: string; why: string; next: string } }
+export interface DemoInvoice { key: string; vendor: string; no: string; cents: number; /** "due in 14 days": a test company's samples are dated the day it is made (src/engine/tryWorld.ts), so no page has a date. */ due: string; held?: { sub: string; why: string; next: string } }
 /** The invoices: samples the engine really has (cloud/src/engine/samples.gen.ts), with what it does with each. */
 export const DEMO_INVOICES: readonly DemoInvoice[] = (["within", "clean", "unknown", "bank"] as const).map((key) => {
   const s = SAMPLES.find((x) => x.key === key), r = s?.row;
   if (!s || !r || r.currency !== "EUR") throw new Error(`the home demo has no sample ${key}`);
-  const due = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC", ...o }).format(new Date(`${r.due_date}T12:00:00Z`));
   const held = s.expect.status === "ready" ? undefined : HELD_WORDS[s.expect.finding as keyof typeof HELD_WORDS];
   if (s.expect.status !== "ready" && !held) throw new Error(`the home demo has no words for ${key}`);
-  return { key, vendor: r.vendor, no: r.invoice_no, cents: Math.round(Number(r.amount) * 100), due: due({}), dueLong: due({ year: "numeric" }), dueIso: r.due_date, ...(held ? { held } : {}) };
+  return { key, vendor: r.vendor, no: r.invoice_no, cents: Math.round(Number(r.amount) * 100), due: `in ${SAMPLE_DUE_DAYS} days`, ...(held ? { held } : {}) };
 });
 export const SIGNED = DEMO_INVOICES.find((i) => i.key === "clean")!;
 /** The record the sample bills on Home come from. */
 const SAMPLES_REC = "cloud/src/engine/samples.gen.ts";
-/** What the seal rests on before the engine has written any terms: the sample invoice's own row. */
-export const SAMPLE_SHA256 = createHash("sha256").update(JSON.stringify(SAMPLES.find((s) => s.key === "clean")!.row)).digest("hex");
+/** The sample invoice's own row without its due date, which moves with the day a test company is made; `amount` as given. */
+const sampleRow = (amount?: string) => { const { due_date: _moves, ...row } = SAMPLES.find((s) => s.key === "clean")!.row!; return JSON.stringify(amount ? { ...row, amount } : row); };
+/** What the seal rests on before the engine has written any terms: the sample invoice's row. */
+export const SAMPLE_SHA256 = createHash("sha256").update(sampleRow()).digest("hex");
 
 /** The example's changed cent: the same row with one cent more. Its half of the seal is drawn from this. */
-export const SAMPLE_ASKED_SHA256 = createHash("sha256").update(JSON.stringify({ ...SAMPLES.find((s) => s.key === "clean")!.row, amount: ((SIGNED.cents + 1) / 100).toFixed(2) })).digest("hex");
+export const SAMPLE_ASKED_SHA256 = createHash("sha256").update(sampleRow(((SIGNED.cents + 1) / 100).toFixed(2))).digest("hex");
 
 export const euros = (cents: number) => `€${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const euro = (n: number) => `€${n.toLocaleString("en-US")}`;

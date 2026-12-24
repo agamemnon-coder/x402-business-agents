@@ -20,6 +20,11 @@ const BERGTEX = SEEDED_SUPPLIERS.find((s) => s.key === "bergtex")!;
 /** The clean sample, on file and payable; the others are variations of it, so each tells one thing. The pages'
  * illustration shows this invoice (cloud/src/scene.ts). */
 export const CLEAN: InvoiceFields = { supplier: BERGTEX, invoiceNo: "BTX-2026-21", amountCents: 185_000, issueDate: "2026-11-09", dueDate: "2027-01-08", iban: BERGTEX.iban };
+/**
+ * Days from a sample's invoice date to its due date. A test company's samples are dated from the day the company is made
+ * (src/engine/tryWorld.ts sampleSourcesOn), so a page that has no company yet says "due in 14 days", never a date.
+ */
+export const SAMPLE_DUE_DAYS = 14;
 
 /**
  * 17 Nov: the cash sample's context (src/engine/tryWorld.ts CASH_SAMPLE): filing it adds this much, once, to the test

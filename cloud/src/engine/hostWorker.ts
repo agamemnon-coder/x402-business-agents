@@ -353,6 +353,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     pqLegRecoveryCancel: async (a) => host.pqLegRecoveryCancel(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
+    uploadScenario: async (id, file) => host.uploadScenario(id, file),
     clearHold: async (id, twins) => host.clearHold(id, twins),
     rejectHold: async (id, credential) => host.rejectHold(id, credential),
     rejectInvoice: async (a) => host.rejectInvoice(a),

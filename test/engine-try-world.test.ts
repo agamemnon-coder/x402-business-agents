@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pdfOf } from "../src/e2e/documents.js";
 import { sqlOver } from "../src/relay/local.js";
 import { AwxPayoutDesk, requestIdOf, type PayoutRail } from "../worker/src/awxPayout.js";
-import { rowOf, SAMPLE_SOURCES, samplePdf, samplesFile } from "../src/engine/tryWorld.js";
+import { rowOf, SAMPLE_SOURCES, samplePdf, sampleSourcesOn, samplesFile } from "../src/engine/tryWorld.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { onSampleDay } from "./support/sampleDay.js";
@@ -56,8 +56,8 @@ describe("the sample tray", () => {
       { key: "cash", title: "Inside the limit — but cash says wait", filename: "bergtex-BTX-2026-24.pdf" },
     ]);
     // 14 Nov (inbox table): each sample's row as its document says it, and the engine's measured outcome for it.
-    expect((r.json.items as { key: string; row: unknown; expect: unknown }[]).map((x) => [x.key, x.row, x.expect])).toEqual(SAMPLE_SOURCES.map((x) => [x.key, rowOf(x), x.expect]));
-    expect((r.json.items as { row: { vendor: string; invoice_no: string; amount: string; due_date: string } }[])[4]!.row).toEqual({ vendor: "Zeeland Verpakkingen B.V.", invoice_no: "ZV-4471", currency: "EUR", amount: "484.00", due_date: "2027-01-08" });
+    expect((r.json.items as { key: string; row: unknown; expect: unknown }[]).map((x) => [x.key, x.row, x.expect])).toEqual(sampleSourcesOn(day(0)).map((x) => [x.key, rowOf(x), x.expect]));
+    expect((r.json.items as { row: { vendor: string; invoice_no: string; amount: string; due_date: string } }[])[4]!.row).toEqual({ vendor: "Zeeland Verpakkingen B.V.", invoice_no: "ZV-4471", currency: "EUR", amount: "484.00", due_date: day(14) });
     expect((await c.req("POST", "/v1/engine/samples/nope", { key: s })).status).toBe(404);
   });
 

@@ -13,7 +13,7 @@ import { pdfOf } from "../e2e/documents.js";
 import { invoicePdf } from "./invoicePdf.js";
 // The clean sample and the suppliers on file, as data (src/config/trySample.ts): the cloud Worker's illustration
 // shows the clean sample without loading the engine.
-import { CASH_COMMITTED, CLEAN, SEEDED_SUPPLIERS, supplierKey, type InvoiceFields } from "../config/trySample.js";
+import { CASH_COMMITTED, CLEAN, SAMPLE_DUE_DAYS, SEEDED_SUPPLIERS, supplierKey, type InvoiceFields } from "../config/trySample.js";
 export { CASH_COMMITTED, CLEAN, SEEDED_SUPPLIERS, supplierKey, type InvoiceFields };
 
 export interface Sample {
@@ -56,13 +56,18 @@ export function invoiceText(f: InvoiceFields): string {
   ].join("\n");
 }
 
+/** The days the samples' invoices carry (YYYY-MM-DD). */
+interface SampleDates { issue: string; due: string; paidIssue: string; paidDue: string; cashIssue: string; cashDue: string }
+export interface SampleSource { key: string; title: string; filename: string; text: string; fields?: InvoiceFields; expect: Sample["expect"] }
+const dutchDate = (iso: string) => iso.split("-").reverse().join("-");
+
 /** A new supplier's invoice in its own (Dutch) layout; its IBAN is a published test IBAN. */
-const NEW_SUPPLIER = `Zeeland Verpakkingen B.V.
+const newSupplier = (d: SampleDates) => `Zeeland Verpakkingen B.V.
 BTW-nummer: NL123456789B01
 Factuur
 Factuurnummer: ZV-4471
-Factuurdatum: 09-11-2026
-Vervaldatum: 08-01-2027
+Factuurdatum: ${dutchDate(d.issue)}
+Vervaldatum: ${dutchDate(d.due)}
 Subtotaal € 400,00
 BTW 21% € 84,00
 Totaal te betalen € 484,00
@@ -75,14 +80,14 @@ Betalingskenmerk: ZV-4471`;
  * sample keyed PAID_SAMPLE is this file, so sending it is the same file again, and its renumbered copy meets a paid
  * original. Its total differs from the clean sample's, so the clean one is never taken for a copy of it.
  */
-export const PAID_ORIGINAL: InvoiceFields = { ...CLEAN, invoiceNo: "BTX-2026-17", amountCents: 162_000, issueDate: "2026-11-02", dueDate: "2027-01-04" };
+const paidOriginal = (d: SampleDates): InvoiceFields => ({ ...CLEAN, invoiceNo: "BTX-2026-17", amountCents: 162_000, issueDate: d.paidIssue, dueDate: d.paidDue });
 /** The sample whose PDF is the paid original (seeded into each test company before the visitor arrives). */
 export const PAID_SAMPLE = "again";
 /** The clean sample: a second run in the same company files a fresh invoice (src/engine/host.ts uploadSample). */
 export const CLEAN_SAMPLE = "clean";
 /** The sample the agent pays alone: Bergtex's small invoice, EUR 120.00, within the test company's limit (owner, 16 Nov). */
 export const ALONE_SAMPLE = "within";
-const WITHIN_LIMIT: InvoiceFields = { ...CLEAN, invoiceNo: "BTX-2026-23", amountCents: 12_000 };
+const withinLimit = (clean: InvoiceFields): InvoiceFields => ({ ...clean, invoiceNo: "BTX-2026-23", amountCents: 12_000 });
 /**
  * 17 Nov (judging: "financial context influences what the agent decides"): an invoice inside the agent's limit that the
  * agent does not pay now, because paying it from EUR would take the test company's EUR below its cash floor
@@ -92,24 +97,42 @@ const WITHIN_LIMIT: InvoiceFields = { ...CLEAN, invoiceNo: "BTX-2026-23", amount
  * untouched unless this one is filed first; the agent's EUR 120.00 still fits after it (TRY_ALONE_LIMIT).
  */
 export const CASH_SAMPLE = "cash";
-const CASH_WAITS: InvoiceFields = { ...CLEAN, invoiceNo: "BTX-2026-24", amountCents: 48_000, issueDate: "2026-11-12", dueDate: "2027-01-15" };
+const cashWaits = (d: SampleDates): InvoiceFields => ({ ...CLEAN, invoiceNo: "BTX-2026-24", amountCents: 48_000, issueDate: d.cashIssue, dueDate: d.cashDue });
 
 /**
  * The tray, in order. Each outcome holds in a fresh test company, in any order: the duplicates meet the seeded paid
  * original, not a sample the visitor filed first (try-fixes, 13 Nov: a fresh company answered "Ready to pay" for both).
  */
-export const SAMPLE_SOURCES: { key: string; title: string; filename: string; text: string; fields?: InvoiceFields; expect: Sample["expect"] }[] = [
-  { key: CLEAN_SAMPLE, title: "A supplier's invoice", filename: "bergtex-BTX-2026-21.pdf", text: invoiceText(CLEAN), fields: CLEAN, expect: { kind: "invoice", status: "ready" } },
-  { key: PAID_SAMPLE, title: "An invoice you already paid, sent again", filename: "bergtex-BTX-2026-17.pdf", text: invoiceText(PAID_ORIGINAL), fields: PAID_ORIGINAL, expect: { kind: "duplicate_document" } },
-  { key: "renumbered", title: "A paid invoice under a new number", filename: "bergtex-BTX-2026-17A.pdf", text: invoiceText({ ...PAID_ORIGINAL, invoiceNo: "BTX-2026-17A" }), fields: { ...PAID_ORIGINAL, invoiceNo: "BTX-2026-17A" }, expect: { kind: "invoice", status: "needs_review", finding: "possible_duplicate" } },
-  { key: "bank", title: "An invoice with new bank details", filename: "bergtex-BTX-2026-22.pdf", text: invoiceText({ ...CLEAN, invoiceNo: "BTX-2026-22", amountCents: 238_000, iban: "DE44500105175407324931" }), fields: { ...CLEAN, invoiceNo: "BTX-2026-22", amountCents: 238_000, iban: "DE44500105175407324931" }, expect: { kind: "invoice", status: "blocked", finding: "possible_fraud" } },
-  { key: "unknown", title: "An invoice from a new supplier", filename: "zeeland-ZV-4471.pdf", text: NEW_SUPPLIER, expect: { kind: "invoice", status: "needs_vendor", finding: "new_supplier" } },
-  // 16 Nov (owner): a small invoice from the supplier on file, to its account on file, inside the agent's limit to pay
-  // alone (TRY_ALONE_LIMIT, EUR 500.00): ready like the clean one, and on Pay the agent pays it alone (src/ap/pay.ts payAlone).
-  { key: ALONE_SAMPLE, title: "A small invoice inside the agent's limit", filename: "bergtex-BTX-2026-23.pdf", text: invoiceText(WITHIN_LIMIT), fields: WITHIN_LIMIT, expect: { kind: "invoice", status: "ready" } },
-  // 17 Nov: inside the limit, ready like the small one, but the cash check holds it (CASH_SAMPLE above): nothing is sent.
-  { key: CASH_SAMPLE, title: "Inside the limit — but cash says wait", filename: "bergtex-BTX-2026-24.pdf", text: invoiceText(CASH_WAITS), fields: CASH_WAITS, expect: { kind: "invoice", status: "ready" } },
-];
+function traySources(d: SampleDates): SampleSource[] {
+  const clean: InvoiceFields = { ...CLEAN, issueDate: d.issue, dueDate: d.due }, paid = paidOriginal(d), within = withinLimit(clean), cash = cashWaits(d);
+  return [
+    { key: CLEAN_SAMPLE, title: "A supplier's invoice", filename: "bergtex-BTX-2026-21.pdf", text: invoiceText(clean), fields: clean, expect: { kind: "invoice", status: "ready" } },
+    { key: PAID_SAMPLE, title: "An invoice you already paid, sent again", filename: "bergtex-BTX-2026-17.pdf", text: invoiceText(paid), fields: paid, expect: { kind: "duplicate_document" } },
+    { key: "renumbered", title: "A paid invoice under a new number", filename: "bergtex-BTX-2026-17A.pdf", text: invoiceText({ ...paid, invoiceNo: "BTX-2026-17A" }), fields: { ...paid, invoiceNo: "BTX-2026-17A" }, expect: { kind: "invoice", status: "needs_review", finding: "possible_duplicate" } },
+    { key: "bank", title: "An invoice with new bank details", filename: "bergtex-BTX-2026-22.pdf", text: invoiceText({ ...clean, invoiceNo: "BTX-2026-22", amountCents: 238_000, iban: "DE44500105175407324931" }), fields: { ...clean, invoiceNo: "BTX-2026-22", amountCents: 238_000, iban: "DE44500105175407324931" }, expect: { kind: "invoice", status: "blocked", finding: "possible_fraud" } },
+    { key: "unknown", title: "An invoice from a new supplier", filename: "zeeland-ZV-4471.pdf", text: newSupplier(d), expect: { kind: "invoice", status: "needs_vendor", finding: "new_supplier" } },
+    // 16 Nov (owner): a small invoice from the supplier on file, to its account on file, inside the agent's limit to pay
+    // alone (TRY_ALONE_LIMIT, EUR 500.00): ready like the clean one, and on Pay the agent pays it alone (src/ap/pay.ts payAlone).
+    { key: ALONE_SAMPLE, title: "A small invoice inside the agent's limit", filename: "bergtex-BTX-2026-23.pdf", text: invoiceText(within), fields: within, expect: { kind: "invoice", status: "ready" } },
+    // 17 Nov: inside the limit, ready like the small one, but the cash check holds it (CASH_SAMPLE above): nothing is sent.
+    { key: CASH_SAMPLE, title: "Inside the limit — but cash says wait", filename: "bergtex-BTX-2026-24.pdf", text: invoiceText(cash), fields: cash, expect: { kind: "invoice", status: "ready" } },
+  ];
+}
+
+/** The committed files (cloud/src/engine/samples.gen.ts): the tray as it was first dated, November 2026. */
+const FIRST: SampleDates = { issue: CLEAN.issueDate, due: CLEAN.dueDate, paidIssue: "2026-11-02", paidDue: "2027-01-04", cashIssue: "2026-11-12", cashDue: "2027-01-15" };
+export const SAMPLE_SOURCES: SampleSource[] = traySources(FIRST);
+
+/**
+ * The tray as a test company made on `day` (YYYY-MM-DD, UTC) has it: the same invoices, dated that day and due
+ * SAMPLE_DUE_DAYS later (the cash sample a week after that, the invoice already paid a week before it). A fixed due date
+ * runs out: past it an invoice is no longer "ready" for a discount and says it is late. The same day gives the same
+ * dates, and so the same bytes (src/engine/invoicePdf.ts is deterministic).
+ */
+export function sampleSourcesOn(day: string): SampleSource[] {
+  const on = (plus: number) => new Date(Date.parse(`${day}T00:00:00Z`) + plus * 86_400_000).toISOString().slice(0, 10);
+  return traySources({ issue: on(0), due: on(SAMPLE_DUE_DAYS), paidIssue: on(-7), paidDue: on(SAMPLE_DUE_DAYS - 4), cashIssue: on(0), cashDue: on(SAMPLE_DUE_DAYS + 7) });
+}
 
 /** Who a demo invoice is billed to: the visitor's test company (a sample is made once, for any company). */
 export const BILL_TO_SAMPLE = "Your test company · Purser demo";
@@ -118,12 +141,12 @@ export const BILL_TO_SAMPLE = "Your test company · Purser demo";
  * A sample's PDF: an invoice from a supplier on file in the enterprise layout (src/engine/invoicePdf.ts, the same as
  * "write your own"); the new supplier's in its own plain layout, as a different supplier would send it.
  */
-export function samplePdf(s: (typeof SAMPLE_SOURCES)[number]): Promise<Buffer> {
+export function samplePdf(s: SampleSource): Promise<Buffer> {
   return s.fields ? invoicePdf({ fields: s.fields, supplierKey: supplierKey(s.fields.supplier.name), billTo: BILL_TO_SAMPLE }) : pdfOf(s.text);
 }
 
 /** A sample's row in /try's inbox table: from its fields, or (the new supplier's own layout) from the text it prints. */
-export function rowOf(s: (typeof SAMPLE_SOURCES)[number]): NonNullable<Sample["row"]> {
+export function rowOf(s: SampleSource): NonNullable<Sample["row"]> {
   if (s.fields) {
     const c = String(s.fields.amountCents);
     return { vendor: s.fields.supplier.name, invoice_no: s.fields.invoiceNo, currency: "EUR", amount: `${c.slice(0, -2) || "0"}.${c.slice(-2).padStart(2, "0")}`, due_date: s.fields.dueDate };
