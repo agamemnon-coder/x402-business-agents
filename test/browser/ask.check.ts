@@ -113,6 +113,25 @@ async function sane(page: Page, what: string): Promise<void> {
 }
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: false }); };
 
+// 0. The microphone's first press: the line about where the voice goes is in sight before the browser listens, on the page
+// and in the button's panel at its smallest (cloud/src/ask/extras.ts listenAfter). A made-up recogniser notes what it saw.
+for (const [what, path, height] of [["/ask", "/ask", 844], ["the panel", "/ask?embed=1", 186]] as const) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height } });
+  const page = await ctx.newPage();
+  watch(page, `${what}, voice`);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.SpeechRecognition = class { start() { const l = document.querySelector(".xvoice"), r = l?.getBoundingClientRect(); w.heardAt = w.heardAt ?? []; (w.heardAt as unknown[]).push({ text: l?.textContent, inView: !!r && r.height > 0 && r.top >= -1 && r.bottom <= innerHeight + 1 }); } abort() { /* nothing runs */ } };
+  });
+  await page.goto(`${ORIGIN}${path}`);
+  ok(!(await page.locator(".xvoice").isVisible()), `${what}: no line about the voice before the microphone is pressed`);
+  await page.locator(".xmic").click();
+  const at = await page.waitForFunction(() => (window as unknown as { heardAt?: { text: string; inView: boolean }[] }).heardAt?.[0], undefined, { timeout: 5_000 }).then((h) => h.jsonValue(), () => null);
+  ok(at?.inView === true && at.text === "Your browser turns your voice into text, on your device or at its maker's service. We get only the text.", `${what}: listening starts with the line in sight (${JSON.stringify(at)})`);
+  await shot(page, `0-voice-${height}`);
+  await ctx.close();
+}
+
 // 1. /ask at 390 px, light.
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" });

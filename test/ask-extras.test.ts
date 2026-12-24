@@ -49,6 +49,41 @@ describe("Ask Purser's extras", () => {
     expect(ASK_BUTTON_JS).toContain("f.setAttribute('allow', 'clipboard-write; microphone');");
   });
 
+  // The page's own function, run here with a made-up observer: the browser says when the line is in sight.
+  const listenAfter = () => {
+    const src = /const listenAfter = \(line, start\) => \{[\s\S]*?\n\};/.exec(EXTRAS_JS)?.[0];
+    if (!src) throw new Error("no listenAfter in the page's script: nothing shows the line before listening");
+    let seen: ((e: { isIntersecting: boolean; intersectionRatio: number }[]) => void) | null = null;
+    class Observer { constructor(cb: typeof seen) { seen = cb; } observe() { /* the test says when */ } disconnect() { seen = null; } }
+    const line = { hidden: true, scrollIntoView() { /* no layout here */ } };
+    const run = new Function("IntersectionObserver", "chatting", `${src}; return listenAfter;`)(Observer, () => undefined) as (l: typeof line, start: () => void) => () => void;
+    let started = 0;
+    const cancel = run(line, () => { started++; });
+    return { line, cancel, started: () => started, see: (ratio: number) => seen?.([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]) };
+  };
+
+  it("voice: does not listen before the line about where the voice goes is in sight", () => {
+    const v = listenAfter();
+    expect(v.line.hidden).toBe(false);
+    expect(v.started()).toBe(0); // shown, not yet seen
+    v.see(0); v.see(0.4);
+    expect(v.started()).toBe(0);
+    v.see(1); v.see(1);
+    expect(v.started()).toBe(1);
+    // A second tap while it waits: nothing starts.
+    const c = listenAfter(); const see = c.see; c.cancel(); see(1);
+    expect(c.started()).toBe(0);
+  });
+
+  it("voice: the line's own words, in both languages, and one place where the recogniser starts: behind the line", async () => {
+    expect(EXTRAS_WORDS.en.voiceLine).toBe("Your browser turns your voice into text, on your device or at its maker's service. We get only the text.");
+    expect(EXTRAS_WORDS.nl.voiceLine).toBe("Je browser maakt tekst van je stem, op je apparaat of bij de maker van de browser. Wij krijgen alleen de tekst.");
+    expect(EXTRAS_JS.match(/rec\.start\(\)/g)).toHaveLength(1);
+    expect(EXTRAS_JS).toContain("waiting = listenAfter(vline, () => {");
+    // Read out by a screen reader when it appears.
+    expect(EXTRAS_JS).toContain("vline.setAttribute('role', 'status')");
+  });
+
   it("a chart only from the answer's own figures: none from fewer than two, none across currencies", () => {
     const card = { kind: "invoices", items: [{ vendor: "Bergtex", currency: "EUR", total: "1850.00" }, { vendor: "Zeeland", currency: "EUR", total: "484.00" }] };
     expect(figs([card], "")).toEqual([{ label: "Bergtex", cur: "EUR", v: 1850 }, { label: "Zeeland", cur: "EUR", v: 484 }]);
