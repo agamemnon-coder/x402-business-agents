@@ -78,6 +78,179 @@
     },
     "ask": "claude-haiku-5-5",
     "eval_manifest_sha256": "a1a519293c300d721effaa8805c5bd786f2b583f36ccca3f7553b0070a2b6604",
+    "uses": [
+      {
+        "use": "Ask Purser",
+        "file": "cloud/src/ask/model.ts",
+        "models": [
+          "claude-haiku-5-5"
+        ],
+        "on": "with the Claude key"
+      },
+      {
+        "use": "Ask Purser, when Claude is away (Cloudflare Workers AI)",
+        "file": "cloud/src/ask/fallback.ts",
+        "models": [],
+        "on": "off unless the owner names a model (AI_FALLBACK_WORKERS_AI_MODEL)"
+      },
+      {
+        "use": "Every Claude call's second route (Amazon Bedrock): the same Claude models",
+        "file": "src/lib/aiChain.ts",
+        "models": [],
+        "on": "off unless the owner sets AI_BEDROCK_REGION, AI_BEDROCK_MODELS and the token"
+      },
+      {
+        "use": "The reader and the review in Purser Cloud's engine",
+        "file": "cloud/src/engine/claudeAccess.ts",
+        "models": [
+          "claude-haiku-5-5",
+          "claude-sonnet-5-5"
+        ],
+        "on": "with ENGINE_CLAUDE"
+      },
+      {
+        "use": "Sentinel Guard's triage",
+        "file": "src/guard/triage.ts",
+        "models": [
+          "claude-opus-5-5",
+          "claude-haiku-5-5",
+          "claude-sonnet-5-5"
+        ],
+        "on": "the first is the default; GUARD_MODEL picks another of these"
+      },
+      {
+        "use": "The hands-on demo's reader and payables agents",
+        "file": "src/try/claude.ts",
+        "models": [
+          "claude-haiku-5-5",
+          "claude-sonnet-5-5"
+        ],
+        "on": "on the demo"
+      },
+      {
+        "use": "Talk the agent round",
+        "file": "worker/src/talkRound.ts",
+        "models": [
+          "claude-haiku-5-5"
+        ],
+        "on": "off unless TRY_TALK"
+      },
+      {
+        "use": "The negotiation demo, both sides",
+        "file": "src/negotiate/claude.ts",
+        "models": [
+          "claude-haiku-5-5"
+        ],
+        "on": "on the demo"
+      },
+      {
+        "use": "The Growth desk",
+        "file": "src/growth/agents.ts",
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "on": "off unless GROWTH_AGENTS"
+      },
+      {
+        "use": "The Crypto Steward's briefing",
+        "file": "src/crypto/steward/briefing.ts",
+        "models": [
+          "claude-opus-5-5"
+        ],
+        "on": "when the maintainer runs it"
+      },
+      {
+        "use": "Purser Sentinel's advisor",
+        "file": "src/sentinel/advisor.ts",
+        "models": [
+          "claude-opus-5-5"
+        ],
+        "on": "when the maintainer runs it"
+      },
+      {
+        "use": "The workstation's agents and Ask",
+        "file": "appliance/workstation/src/agentRegistry.ts",
+        "models": [
+          "claude-opus-5-5",
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5",
+          "qwen3-8b"
+        ],
+        "on": "the owner's choice, per agent"
+      },
+      {
+        "use": "The workstation's local AI",
+        "file": "appliance/workstation/src/llm.ts",
+        "models": [
+          "qwen3-4b",
+          "qwen3-8b",
+          "qwen3-14b",
+          "qwen3-30b-a3b"
+        ],
+        "on": "off until the owner fetches the weights"
+      },
+      {
+        "use": "The appliance's assistant",
+        "file": "appliance/shell/src/assistant.ts",
+        "models": [],
+        "on": "off by default; the owner types the model"
+      },
+      {
+        "use": "The Linux node's security reader",
+        "file": "node-linux/ai-reader/model.json",
+        "models": [
+          "qwen3-8b"
+        ],
+        "on": "optional"
+      }
+    ],
+    "local": [
+      {
+        "id": "qwen3-4b",
+        "pinned_in": "appliance/workstation/src/llm.ts",
+        "repository": "Qwen/Qwen3-4B-GGUF",
+        "commit": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+        "file": "Qwen3-4B-Q4_K_M.gguf",
+        "bytes": 2497280256,
+        "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+      },
+      {
+        "id": "qwen3-8b",
+        "pinned_in": "appliance/workstation/src/llm.ts",
+        "repository": "Qwen/Qwen3-8B-GGUF",
+        "commit": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "file": "Qwen3-8B-Q4_K_M.gguf",
+        "bytes": 5027783488,
+        "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+      },
+      {
+        "id": "qwen3-14b",
+        "pinned_in": "appliance/workstation/src/llm.ts",
+        "repository": "Qwen/Qwen3-14B-GGUF",
+        "commit": "530227a7d994db8eca5ab5ced2fb692b614357fd",
+        "file": "Qwen3-14B-Q4_K_M.gguf",
+        "bytes": 9001752960,
+        "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0"
+      },
+      {
+        "id": "qwen3-30b-a3b",
+        "pinned_in": "appliance/workstation/src/llm.ts",
+        "repository": "Qwen/Qwen3-30B-A3B-GGUF",
+        "commit": "e4d4bafdfb96a411a163846265362aceb0b9c63a",
+        "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+        "bytes": 18556685824,
+        "sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5"
+      },
+      {
+        "id": "qwen3-8b",
+        "pinned_in": "node-linux/ai-reader/model.json",
+        "repository": "Qwen/Qwen3-8B-GGUF",
+        "commit": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "file": "Qwen3-8B-Q4_K_M.gguf",
+        "bytes": 5027783488,
+        "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+      }
+    ],
     "retirements": []
   },
   "packages": [
