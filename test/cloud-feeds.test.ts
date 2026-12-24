@@ -1,15 +1,16 @@
 // The read-only links for a calendar and a spreadsheet (cloud/src/feeds.ts, feedFiles.ts; migration 0081). It holds:
 // only a signed-in owner with a fresh passkey assertion makes or stops one, and every owner is told; the address is
 // shown once and its token kept as a hash only; a guessed, revoked or wrong-kind token and a closed company get one and
-// the same 404; one company's link never shows another's invoices; no account number or document leaves; a supplier's
+// the same 404; the links of an owner who is deactivated, demoted or erased stop with their access; one company's link never shows another's invoices; no account number or document leaves; a supplier's
 // name starts no formula and no calendar line of its own; the token is in no log line; 10,000 invoices stay bounded.
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { csvCell, CALENDAR_MAX, dueCalendar, fold, invoicesCsv, moneyWords, SHEET_MAX, type FeedInvoice } from "../cloud/src/feedFiles.js";
-import { FEED_MISSES_PER_MINUTE, FEED_PER_LINK_PER_HOUR } from "../cloud/src/feeds.js";
+import { FEED_MISSES_PER_MINUTE, FEED_PER_LINK_PER_HOUR, makeFeed } from "../cloud/src/feeds.js";
 import { redact } from "../cloud/src/log.js";
+import { deactivatePerson } from "../cloud/src/people.js";
 import { exportTenant } from "../cloud/src/privacy.js";
-import { ORIGIN, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, t: TestTenant, other: TestTenant;
 beforeEach(async () => { c = testCloud(); t = await c.tenant("northwind"); other = await c.tenant("southwind"); await c.env.sql.run("UPDATE tenants SET language = 'en'"); });
@@ -78,6 +79,41 @@ describe("making and stopping a link", () => {
     expect((await Promise.all([ask(), ask()])).map((r) => r.status).sort()).toEqual([201, 409]);
     expect((await make("calendar")).status).toBe(201);
     expect((await make("sheet", {}, other)).status).toBe(201);
+  });
+});
+
+describe("a link's maker loses their access", () => {
+  // A second owner, Sam, makes links; the first owner stays.
+  const second = async (): Promise<TestTenant> => { const p = await addPerson(c, "northwind", t.session, "owner", "Sam Example"); return { ...t, owner: p.id, session: p.session, ownerPasskey: p.passkey }; };
+  const flows = {
+    deactivated: (id: string) => ["POST", `/v1/users/${id}/deactivate`, {}] as const,
+    role_changed: (id: string) => ["POST", `/v1/users/${id}/role`, { role: "viewer" }] as const,
+    erased: (id: string) => ["POST", `/v1/users/${id}/erase`, {}] as const,
+  };
+  it.each(Object.keys(flows) as (keyof typeof flows)[])("%s: their links answer 404 at once, the other links stay, it is written down and the owners are told", async (how) => {
+    const hooks: string[] = [];
+    c.env.outbound = async (_u, i) => { hooks.push(String(i.body)); return new Response("ok"); };
+    await c.req("POST", "/v1/webhook", { key: t.key, body: { url: "https://hooks.example/x" } });
+    const sam = await second();
+    const gone = [await make("sheet", {}, sam), await make("calendar", {}, sam)], kept = [await make("sheet"), await make("sheet", {}, other)];
+    for (const l of [...gone, ...kept]) expect((await get(pathOf(l))).status).toBe(200);
+    const [method, path, body] = flows[how](sam.owner);
+    const done = await c.req(method, path, { key: t.session, headers: await up(), body });
+    expect([done.status, done.json]).toEqual([200, expect.objectContaining({ links_stopped: 2 })]);
+    for (const l of gone) expect((await get(pathOf(l))).status).toBe(404);
+    for (const l of kept) expect((await get(pathOf(l))).status).toBe(200);
+    const events = await c.env.sql.all<{ tenant_id: string; actor: string; detail_json: string }>("SELECT * FROM security_events WHERE kind = 'feed_link.revoked'");
+    expect(events.map((e) => [e.tenant_id, JSON.parse(e.detail_json)])).toEqual([[t.id, { person: sam.owner, reason: how, links: 2 }]]);
+    expect(hooks.filter((b) => b.includes("security.feed_link_revoked"))).toHaveLength(1);
+  });
+
+  it("nobody who made no link raises such an event, and an owner whose access just ended leaves no new link", async () => {
+    const sam = await second();
+    await deactivatePerson(c.env.sql, { tenantId: t.id, userId: sam.owner, by: t.owner, caller: { kind: "session", principal: t.owner }, now: c.clock.now });
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM security_events WHERE kind = 'feed_link.revoked'"))!.n).toBe(0);
+    // The request that was under way when the deactivation landed: the write itself looks again.
+    await expect(makeFeed(c.env.sql, { kind: "session", role: "owner", tenantId: t.id, principal: sam.owner, user: sam.owner } as never, { kind: "sheet" }, ORIGIN, c.clock.now)).rejects.toThrow(/still has access/);
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM feed_links"))!.n).toBe(0);
   });
 });
 

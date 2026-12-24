@@ -2,6 +2,7 @@
 // or writes to the books:
 //   events     what a push from the runner changed, as business events for the company's signed webhook:
 //              payment.paid (an invoice became paid), approval.needed (an invoice was filed for the CFO's Face ID),
+//              payment.reopened (an invoice is paid no more: the bank returned it, or the line was a mistake),
 //              books.closed (a year-end closing entry reached the ledger). Ids, amounts and days only; never a name.
 //   chat       an event as a Slack (Block Kit) or Microsoft Teams (Adaptive Card) message: a FORMAT, for a team that
 //              relays its webhook into chat itself; approval alerts (./alerts.ts) post the same formats to a Slack or
@@ -13,7 +14,7 @@ import { isClosingKey } from "../../src/ledger/reports.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
 
-export const BUSINESS_EVENTS = ["payment.paid", "approval.needed", "books.closed"] as const;
+export const BUSINESS_EVENTS = ["payment.paid", "payment.reopened", "approval.needed", "books.closed"] as const;
 export type BusinessEvent = { type: (typeof BUSINESS_EVENTS)[number]; data: Record<string, string> };
 
 /** The invoices' statuses before a push, for the ids the push names (read before applySync). */
@@ -24,6 +25,18 @@ export async function statusesBefore(db: TenantDb, batch: SyncBatch): Promise<Ma
     if (r) out.set(i.id, r.status);
   }
   return out;
+}
+
+/**
+ * How often this invoice became paid, from its kept versions and the one now, and the proposal it was last paid under.
+ * The same for whoever asks again; one higher each time a reopened invoice is paid again.
+ */
+async function timesPaid(db: TenantDb, id: string, now: { body_json: string; status: string }): Promise<{ count: number; proposal: string | null }> {
+  const kept = await db.select<{ body_json: string }>("object_history", { kind: "invoice", id }, { order: ["version"] });
+  const all = kept.map((r) => JSON.parse(r.body_json) as { status?: string; proposal_id?: string | null });
+  all.push({ ...(JSON.parse(now.body_json) as { proposal_id?: string | null }), status: now.status });
+  const paid = all.filter((v) => v.status === "paid");
+  return { count: Math.max(1, all.filter((v, n) => v.status === "paid" && all[n - 1]?.status !== "paid").length), proposal: paid.at(-1)?.proposal_id ?? null };
 }
 
 /**
@@ -38,7 +51,11 @@ export async function eventsOf(db: TenantDb, batch: SyncBatch, before: Map<strin
     if (!now || now.status === before.get(i.id)) continue;
     const body = JSON.parse(now.body_json) as { proposal_id?: string | null; paid_at?: string | null };
     // A backlog's first push (an invoice the cloud never held, already paid) is history, not news.
-    if (now.status === "paid" && before.has(i.id)) events.push({ type: "payment.paid", data: { invoice_id: i.id, amount: now.total, currency: now.currency, paid_at: body.paid_at ?? i.updated_at, ...(body.proposal_id ? { proposal_id: body.proposal_id } : {}), link: `${origin}/#/invoices` } });
+    const left = before.get(i.id) === "paid", paid = now.status === "paid" && before.has(i.id);
+    const times = left || paid ? await timesPaid(db, i.id, now) : null;
+    // Paid no more: what a receiver did on payment.paid may have to be undone. It reads the invoice again to know.
+    if (left) events.push({ type: "payment.reopened", data: { invoice_id: i.id, amount: now.total, currency: now.currency, status: now.status, reopened_at: i.updated_at, ...(times!.proposal ? { proposal_id: times!.proposal } : {}), paid_count: String(times!.count), link: `${origin}/#/invoices`, note: "This invoice no longer counts as paid. Read it again before you act." } });
+    if (paid) events.push({ type: "payment.paid", data: { invoice_id: i.id, amount: now.total, currency: now.currency, paid_at: body.paid_at ?? i.updated_at, ...(body.proposal_id ? { proposal_id: body.proposal_id } : {}), paid_count: String(times!.count), link: `${origin}/#/invoices` } });
     if (now.status === "waiting_cfo") events.push({ type: "approval.needed", data: { invoice_id: i.id, amount: now.total, currency: now.currency, due_date: now.due_date, ...(body.proposal_id ? { proposal_id: body.proposal_id } : {}), approve_in: `${origin}/#/invoices`, note: "Only the CFO approves, in Purser Cloud, with Face ID." } });
   }
   for (const e of batch.ledger_entries.filter((x) => x.entry_id > ledgerHeadBefore && isClosingKey(x.source_key))) {
@@ -50,6 +67,7 @@ export async function eventsOf(db: TenantDb, batch: SyncBatch, before: Map<strin
 
 const WORDS: Record<BusinessEvent["type"], (d: Record<string, string>) => { title: string; text: string; button: string; url: string }> = {
   "payment.paid": (d) => ({ title: "Payment paid", text: `Invoice ${d.invoice_id} was paid: ${d.currency} ${d.amount}${d.proposal_id ? ` (approved by the CFO as ${d.proposal_id})` : ""}.`, button: "Open in Purser", url: d.link ?? "" }),
+  "payment.reopened": (d) => ({ title: "Payment reopened", text: `Invoice ${d.invoice_id}, ${d.currency} ${d.amount}, no longer counts as paid. Look at it in Purser before you do anything.`, button: "Open in Purser", url: d.link ?? "" }),
   // An approval alert (./alerts.ts) adds the payee and why it waits; the signed webhook's event carries neither (no names).
   "approval.needed": (d) => ({ title: `${d.test_money ? "[TEST MONEY] " : ""}Waiting for the CFO's Face ID`,
     text: d.payee
