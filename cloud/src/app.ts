@@ -1311,7 +1311,7 @@ export const ROUTES: Route[] = [
     const row = await agreementOf(c.env.sql, tenantId);
     return row ? json(200, { agreement: row, leak_contact: await leakContactOf(c.env.sql, tenantId) }) : notFound("pilot agreement");
   } },
-  { method: "GET", path: "/v1/admin/subprocessor-agreements", summary: "For the platform owner: Purser's own agreement with each subprocessor the data processing agreement names (Annex III), as recorded: { items: [{ id, name, in_annex, missing (in words what is not on record, or null), agreement or null }], missing (how many of the annex's) }. While one is missing no company's own invoices are taken in (403 subprocessor_agreement_missing; docs/pilot/agreement-gate.md).", need: "platform", run: async (c) => json(200, await subprocessorAgreements(c.env.sql)) },
+  { method: "GET", path: "/v1/admin/subprocessor-agreements", summary: "For the platform owner: Purser's own agreement with each subprocessor the data processing agreement names (Annex III), as recorded: { items: [{ id, name, in_annex, needed (an invoice can reach it), why, missing (in words what is not on record, or null), agreement or null }], missing (how many of the needed ones) }. While a needed one is missing no company's own invoices are taken in (403 subprocessor_agreement_missing; docs/pilot/agreement-gate.md).", need: "platform", run: async (c) => json(200, await subprocessorAgreements(c.env.sql)) },
   { method: "POST", path: "/v1/admin/subprocessor-agreements/{id}", summary: "For the platform owner in person: records Purser's agreement with one subprocessor, by its id in the third-party register: { counterparty, document (its title and version, or a link), agreed_on (YYYY-MM-DD, not in the future), read_by (who read it for Purser), confirmed: true }. An admin session and that admin's fresh passkey check; a key is refused (403 agreement_person). Recording again replaces the row. Answers 201 { agreement, missing (how many are still to do) }, or 404 for a provider the agreement does not name.", need: "platform", run: async (c) => {
     requireAdminPerson(c);
     const b = await body(c, SubprocessorAgreementBody, 4_000), id = c.params[0]!, by = `platform:${c.audit.admin ?? "legacy"}`;
@@ -1321,7 +1321,7 @@ export const ROUTES: Route[] = [
     c.audit.detail = { subprocessor: id, agreed_on: agreement.agreed_on };
     return json(201, { agreement, missing: (await subprocessorAgreements(c.env.sql)).missing });
   } },
-  { method: "POST", path: "/v1/admin/subprocessor-agreements/{id}/withdraw", summary: "For the platform owner in person: an agreement with a subprocessor that ended ({ confirmed: true }). Its row stays, marked withdrawn; no company's own new invoices are taken in until a new one is recorded. The same session and passkey check as recording. Answers { agreement, missing }, or 404 with none on record.", need: "platform", run: async (c) => {
+  { method: "POST", path: "/v1/admin/subprocessor-agreements/{id}/withdraw", summary: "For the platform owner in person: an agreement with a subprocessor that ended ({ confirmed: true }). Its row stays, marked withdrawn; where an invoice can reach that subprocessor, no company's own new invoices are taken in until a new one is recorded. The same session and passkey check as recording. Answers { agreement, missing }, or 404 with none on record.", need: "platform", run: async (c) => {
     requireAdminPerson(c);
     await body(c, z.object({ confirmed: z.literal(true) }).strict(), 1_000);
     const id = c.params[0]!, by = `platform:${c.audit.admin ?? "legacy"}`;

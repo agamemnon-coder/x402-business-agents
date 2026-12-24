@@ -162,17 +162,22 @@ typing what the document says does not, because nothing is sent.
 ## Purser's own agreements
 
 The [data processing agreement](../compliance/templates/dpa.md#annex-iii-subprocessors) promises the company that Purser
-has an agreement with each subprocessor it names. So real invoices wait until **every** one of them is on record: who it
-is with, which document, its date, and who read it. A service that would touch the invoice and is not in the annex
-(Amazon Bedrock, where it is switched on) needs one too. Nothing recorded means practice invoices only.
+has an agreement with each subprocessor it names. Real invoices wait until **every one that an invoice, its text or its
+payer and payee can reach** is on record: who it is with, which document, its date, and who read it. A service that would
+touch the invoice and is not in the annex (Amazon Bedrock, where it is switched on) needs one too. Nothing recorded means
+practice invoices only.
 
 On the platform page: **Purser's agreements with its services** (`GET /v1/admin/subprocessor-agreements`, `POST
 /v1/admin/subprocessor-agreements/{id}`), by a person with a fresh passkey check, as for the pilot agreement. One that ends
-is withdrawn there; that closes the way in for every company until a new one is recorded.
+is withdrawn there; if an invoice can reach that service, the way in closes for every company until a new one is recorded.
 
-The annex names 22 services, among them some that a company's invoice never reaches. A service added to the annex closes
-the way in until its agreement is recorded; a shorter list means a new version of the data processing agreement. The
-record does not say that an agreement is sufficient.
+The annex names 22 services; the way in asks for 17. Five are on the list and are not asked for, because no invoice
+reaches them: Apple (it signs a person in), GitHub (source code), and Telegram, CallMeBot and Discord (Purser's own notice
+of a pilot request). [src/compliance/dpaSubprocessors.ts](../../src/compliance/dpaSubprocessors.ts) says yes or no for each
+service, and why. A test refuses a "no" for a service that the [record of processing](../compliance/gdpr.md) lists as
+receiving the data of an invoice, a payment or its approval. The promise in the agreement covers all 22 all the same: the
+other five need their agreement too, only the way in does not wait for them. The record does not say that an agreement is
+sufficient.
 
 ## The services that would touch the invoice
 

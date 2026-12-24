@@ -253,6 +253,11 @@ describe("signing in with the admin's passkey alone", () => {
     expect(sent[1]!.body).toMatch(/Admin max-2026q4c signed in .* Not you\?/);
     expect(sent.map((s) => s.body).join()).not.toContain(r.json.session as string);
     expect(sent.map((s) => s.body).join()).not.toMatch(/pak_|pas\./);
+    // The alarm was the registration's, once: signing in again gives one push and no alarm.
+    c.clock.now = new Date(c.clock.now.getTime() + 2 * 3_600_000);
+    sent.length = 0;
+    expect((await signIn(p)).status).toBe(200);
+    expect(sent.map((s) => s.title)).toEqual(["Purser: admin sign-in"]);
   });
 
   // Red team, 18 Dec 2026.

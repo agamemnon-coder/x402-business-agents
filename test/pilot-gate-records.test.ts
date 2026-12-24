@@ -10,7 +10,8 @@ import { NL_EXACT, NL_PATTERNS } from "../cloud/src/consoleNl.js";
 import { ADMIN_STEP_UP_ALWAYS } from "../cloud/src/adminPasskeys.js";
 import type { Sql } from "../cloud/src/store.js";
 import { AGREEMENT_DRAFT, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, SUBPROCESSOR_MISSING, agreementOf, agreementsByCompany, isDraftVersion, ownInvoicesState, requireOwnInvoicesOpen, useBedrockSetting, recordAgreement, withdrawAgreement, type AgreementBody } from "../cloud/src/pilotAgreement.js";
-import { DPA_SUBPROCESSORS } from "../src/compliance/dpaSubprocessors.js";
+import { DPA_SUBPROCESSORS, GATE_SUBPROCESSORS, SUBPROCESSORS } from "../src/compliance/dpaSubprocessors.js";
+import { PROCESSOR_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { personalDataRecipients } from "../src/compliance/templates.js";
 import { GATE_CODES } from "../src/compliance/gateCodes.js";
 import { bindingTexts } from "../src/redesign/legal.js";
@@ -267,7 +268,7 @@ describe("whom to call at the company when data leaks", () => {
   }, 60_000);
 });
 
-describe("an agreement with every subprocessor the data processing agreement names", () => {
+describe("an agreement with every subprocessor an invoice can reach", () => {
   const full = { counterparty: "Example Ltd", document: "Data processing addendum, version 3", agreed_on: "2026-11-02", read_by: "Test Reader", confirmed: true };
   const record = (id: string, body: unknown = full, key?: string, up?: string | null) => admin("POST", `/v1/admin/subprocessor-agreements/${id}`, body, key, up);
   const list = async () => (await admin("GET", "/v1/admin/subprocessor-agreements")).json as { items: { id: string; name: string; missing: string | null; agreement: Record<string, unknown> | null }[]; missing: number };
@@ -280,6 +281,29 @@ describe("an agreement with every subprocessor the data processing agreement nam
     expect([...annex.matchAll(/^\| \*\*(.+?)\*\* \|/gm)].map((m) => m[1])).toEqual(personalDataRecipients().map((p) => p.name));
   });
 
+  it("each says whether an invoice, its text or its payer and payee can reach it, and why; every yes is asked for by the gate", async () => {
+    for (const [id, s] of Object.entries(SUBPROCESSORS)) { expect(typeof s.reaches_invoices, id).toBe("boolean"); expect(s.why, id).toMatch(/^[A-Z][^\n]{20,200}\.$/); }
+    const yes = Object.entries(SUBPROCESSORS).filter(([, s]) => s.reaches_invoices).map(([id]) => id);
+    expect([...GATE_SUBPROCESSORS]).toEqual(yes);
+    // The record of processing decides, not this list alone: of what Purser does for the company, only the sign-in (R1)
+    // holds nothing of an invoice, so whoever receives data of any other activity can never say no.
+    const signInOnly = new Set(["R1"]);
+    for (const a of PROCESSOR_ACTIVITIES.filter((x) => !signInOnly.has(x.id))) for (const id of a.recipients.filter((x) => x in SUBPROCESSORS)) expect(yes, `${id} receives ${a.id} ${a.name}`).toContain(id);
+    expect(PROCESSOR_ACTIVITIES.find((a) => a.id === "R1")!.data).not.toMatch(/invoice|supplier|payee|amount/i);
+    expect(Object.keys(SUBPROCESSORS).filter((id) => !yes.includes(id)).sort()).toEqual(["apple", "callmebot", "discord", "github", "telegram"]);
+  });
+
+  it("one that an invoice cannot reach is on the list and does not close the gate", async () => {
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+    for (const id of DPA_SUBPROCESSORS.filter((x) => !GATE_SUBPROCESSORS.includes(x))) await c.env.sql.run("DELETE FROM subprocessor_agreements WHERE provider = ?", [id]);
+    expect(await state(T)).toBe("open");
+    const l = await list() as { items: { id: string; missing: string | null; needed?: boolean; why?: string }[]; missing: number };
+    expect(l.missing).toBe(0);
+    expect(l.items.find((x) => x.id === "github")).toMatchObject({ needed: false, missing: expect.stringMatching(/GitHub/), why: SUBPROCESSORS.github.why });
+    expect(l.items.find((x) => x.id === "airwallex")).toMatchObject({ needed: true });
+    await recordTestAgreement(c.env.sql, T.id, c.clock.now);
+  });
+
   it("nothing recorded: practice only; each missing one refuses by itself and is named, in English and Dutch", async () => {
     const all = await c.env.sql.all<Record<string, string>>("SELECT * FROM subprocessor_agreements");
     expect(all).toHaveLength(DPA_SUBPROCESSORS.length);
@@ -288,7 +312,7 @@ describe("an agreement with every subprocessor the data processing agreement nam
     expect((await c.req("POST", "/v1/sandbox/generate", { key: T.session, body: { pack: "mixed", n: 1, seed: "sub" } })).status).toBe(201);
     await recordTestAgreement(c.env.sql, T.id, c.clock.now);
     expect(await state(T)).toBe("open");
-    for (const p of personalDataRecipients()) {
+    for (const p of personalDataRecipients().filter((x) => GATE_SUBPROCESSORS.includes(x.id))) {
       await c.env.sql.run("UPDATE subprocessor_agreements SET withdrawn_at = 'x' WHERE provider = ?", [p.id]);
       await expect(requireOwnInvoicesOpen(c.env.sql, T.id, c.clock.now), p.id).rejects.toMatchObject({ status: 403, code: "subprocessor_agreement_missing", message: SUBPROCESSOR_MISSING(p.name) });
       expect(NL_PATTERNS.map(([re, to]) => [new RegExp(re).exec(SUBPROCESSOR_MISSING(p.name)), to] as const).find(([m]) => m)?.[0]?.[1], p.name).toBe(p.name);
@@ -298,7 +322,7 @@ describe("an agreement with every subprocessor the data processing agreement nam
   }, 60_000);
 
   it("a service that would touch the invoice and is not in the annex needs one too", async () => {
-    expect(DPA_SUBPROCESSORS as readonly string[]).not.toContain("aws-bedrock");
+    expect(DPA_SUBPROCESSORS).not.toContain("aws-bedrock");
     useBedrockSetting(true);
     try { expect(await state(T)).toBe("subprocessor_agreement_missing"); expect((await list()).items.find((x) => x.id === "aws-bedrock")).toBeTruthy(); } finally { useBedrockSetting(false); }
     expect(await state(T)).toBe("open");
