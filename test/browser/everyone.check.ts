@@ -209,6 +209,25 @@ async function onFilePress() {
   }
 }
 
+/** A batch of the invoices a person ticked: each payment with the account on file, and the press reads it again. */
+async function batch() {
+  for (const width of [1440, 390]) {
+    const { p, close, errors } = await w.open(browser, { viewport: { width, height: 900 } });
+    await p.addInitScript(`{ window.__n = 0; window.__asked = 0; const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/terms$/.test(String(u && u.url || u)) || ++window.__n < 2) return r; const j = await r.json(); j.payee_on_file = j.terms.lines.map(() => ({ state: "differs" })); return new Response(JSON.stringify(j), { status: r.status, headers: r.headers }); }; navigator.credentials.get = async () => { window.__asked++; throw new DOMException("no", "NotAllowedError"); }; }`);
+    await open(p, "#/invoices", ".selrow:not(.th) .selcb input"); await p.locator(".selrow:not(.th) .selcb input")[width === 1440 ? "first" : "last"]().check(); await p.click(".selbar .btn.primary");
+    const sign = p.locator(".selpanel .acts .btn.primary"); await sign.waitFor(); await p.waitForSelector(".selpanel .acts .btn.primary:enabled");
+    const text = async () => (await p.locator(".selpanel").innerText()).replace(/\s+/g, " "), said = await p.locator(".selpanel .ev-say > .vh").last().textContent() ?? "";
+    ok(/On file: [A-Z0-9 ]{9,}/.test(await text()) && /On file for this supplier: \w \w \w \w,/.test(said), `a batch at ${width} px: the whole account on file is shown and said at its payment`);
+    ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `a batch at ${width} px: no sideways scroll`);
+    if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-${width}.png` });
+    await sign.click(); await p.waitForTimeout(700);
+    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing/.test(await text()) && /Careful: this is not the account on file/.test(await text()), `a batch at ${width} px: changed at the press, no passkey is asked`);
+    await sign.click(); await p.waitForTimeout(700); ok(await p.evaluate("window.__asked") === 1, `a batch at ${width} px: a new press asks for the passkey`);
+    ok(!errors.length, `a batch at ${width} px: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await close();
+  }
+}
+
 /** On a laptop of 1440 by 900 the button that signs is in sight, and its card stays short whatever stands above it (513 px down to the button before 24 Dec 2026). */
 async function laptop() {
   for (const lang of ["en", "nl"] as const) {
@@ -272,7 +291,7 @@ const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("batch", batch), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();
