@@ -8,7 +8,7 @@ confirmed.
 ## What it does
 
 Reads the accounts, suppliers and open bills. Writes a bill and a journal entry **as drafts** (Purser always tells Visma
-not to post by itself), and reads them back. Your bookkeeper books them.
+not to post by itself), and reads the bill back. Your bookkeeper books them.
 
 - A payment has no draft. Purser records it only on a bill your bookkeeper has booked, for exactly what is open.
 - Visma has no mark for a payment: a bill with nothing open counts as paid, also when your bookkeeper paid or credited it.

@@ -8,9 +8,9 @@ vendor's own system, once, with test data.
 |---|---|---|---|---|---|
 | Moneybird | yes | yes | supplier, bill with PDF, credit note, payment, journal entry | yes | its sandbox, [once, 12 Nov](../runs/2026-11-12-moneybird-sandbox.md); open bills: stand-in only |
 | [e-Boekhouden.nl](e-boekhouden.md) | yes | yes | supplier, bill, payment, journal entry (counts at once) | bill and payment | stand-in |
-| [Visma eAccounting](visma-eaccounting.md) | yes | yes | supplier, bill and journal entry as drafts; payment on a booked bill | yes | stand-in |
+| [Visma eAccounting](visma-eaccounting.md) | yes | yes | supplier, bill and journal entry as drafts; payment on a booked bill | bill and payment | stand-in |
 | [QuickBooks Online](quickbooks.md) | yes | yes, without a bank account | supplier, bill, payment, journal entry (counts at once) | the bill's total | stand-in |
-| [AFAS Profit](afas.md) | yes, never makes one | yes, without a BIC | bill blocked for payment, payment, journal entry (counts at once) | yes | stand-in |
+| [AFAS Profit](afas.md) | yes, never makes one | yes, without a BIC | bill blocked for payment, payment, journal entry (counts at once) | bill and payment | stand-in |
 | Exact Online | yes | no | supplier, purchase entry, credit note, bank entry, journal entry | payment status only | stand-in |
 | Business Central | yes | no | supplier, invoice, credit note, journal entry; the payment waits in a journal for a person | the total | stand-in |
 | Odoo 17, 18 | yes | no | supplier, bill, credit note, payment, journal entry; a person matches payment and bill | the total | stand-in |

@@ -37,7 +37,7 @@ import { erpMaster, masterRows, setErpMaster } from "./master.js";
 import { buildRunRecord, runRecordMarkdown, type RunStep } from "./runRecord.js";
 import { buildSandboxWorld, recodeSandboxInvoice } from "./sandboxWorld.js";
 import { ledgerItems } from "./source.js";
-import { correct, resolve, syncAll, syncStatus, type SyncItem } from "./sync.js";
+import { busy, correct, resolve, syncAll, syncStatus, type SyncItem } from "./sync.js";
 import { decodeCallForTest } from "./xmlrpc.js";
 
 export interface CliDeps {
@@ -230,7 +230,7 @@ export async function runErpCli(args: string[], d: CliDeps): Promise<number> {
       }
       const res = await syncAll(d.db, c, items(d.db));
       for (const r of res) d.out(`${r.kind.padEnd(8)} ${r.id.padEnd(28)} ${r.outcome}${r.externalId ? ` ${r.externalId}` : ""}${r.detail ? `: ${r.detail}` : ""}`);
-      return res.some((r) => r.outcome === "failed" || r.outcome === "invalid") ? 1 : 0;
+      return res.some((r) => r.outcome === "failed" || r.outcome === "invalid" || r.detail === busy(c.name)) ? 1 : 0;
     } finally {
       // Said after every live command, also one that stopped: the count is the log's, written before each request left.
       d.out(`${readCallLog(resolvePath(d.env.ERP_CALL_LOG!)).length} of ${Number(d.env.ERP_CALL_BUDGET)} approved requests used`);
