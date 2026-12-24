@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
-import { mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
+import { ownedDomain, mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -57,6 +57,12 @@ const meta = (id: string) => {
 const codes = (id: string) => apInvoice(db, id)!.findings.map((f) => f.code);
 const mail = async (head: string, text = EN, opts?: Parameters<typeof ingestEmail>[5]) =>
   ingestEmail(db, deps, withHeaders(head, emlWith(await pdfOf(text))), {}, "email", opts);
+
+describe("whose domain it is, to count mail by its sender", () => {
+  it("is the last two labels, and three under a name that others register below", () => {
+    for (const [d, own] of [["mail.supplier.nl", "supplier.nl"], ["a.b.abc.nl", "abc.nl"], ["supplier.co.uk", "supplier.co.uk"], ["mail.supplier.com.au", "supplier.com.au"], ["shop.myshopify.com", "shop.myshopify.com"], ["co.uk", "co.uk"], ["supplier.example", "supplier.example"]] as const) expect(ownedDomain(d), d).toBe(own);
+  });
+});
 
 describe("reading a receiving server's results (no DNS)", () => {
   const body = emlWith(Buffer.from("%PDF-1.4 x"));

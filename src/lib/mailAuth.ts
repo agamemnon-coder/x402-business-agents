@@ -116,6 +116,16 @@ const SHARED = new Set(["amazonaws.com", "appspot.com", "asso.fr", "azurewebsite
  * is a company's (abc.nl), because an unsure answer only makes a person look.
  */
 const oneOwner = (d: string): boolean => !SHARED.has(d) && !/^(?:[a-z0-9-]{1,4}|info|name|store|commune)\.[a-z]{2}$/.test(d);
+/** Second levels under a country that registries sell names below: co.uk, com.au, or.at. */
+const SECOND_LEVEL = /^(?:ac|asn|asso|co|com|edu|firm|gen|go|gob|gouv|gov|gv|id|ind|info|ltd|me|mil|ne|net|nhs|nom|or|org|plc|police|priv|sch|web)\.[a-z]{2}$/;
+/**
+ * The part of a domain that one owner most likely holds, to count mail by who sends it and never to trust it: the last two
+ * labels, or three under a name that others register below. Two owners under a suffix not known here count as one.
+ */
+export function ownedDomain(domain: string): string {
+  const labels = domain.split("."), two = labels.slice(-2).join(".");
+  return SHARED.has(two) || SECOND_LEVEL.test(two) ? labels.slice(-3).join(".") : two;
+}
 /**
  * DMARC's relaxed alignment, on the careful side: the same domain, or one a subdomain of the other where the upper one is
  * one owner's. Two different subdomains of one company do not count as aligned: that needs the public suffix list.
