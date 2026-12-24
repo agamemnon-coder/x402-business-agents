@@ -117,7 +117,7 @@ What the pages ask (no page sets `hints`):
 **The CFO policy keys and a security-key backup:**
 
 - `approval.device_bound` on: a key whose authenticator says it is backup-eligible (a synced passkey) is refused when
-  it is enrolled and at every signature (`src/policy/deviceBound.ts`, `src/passkey/process.ts` lines 175 and 375), also
+  it is enrolled and at every signature (`src/policy/deviceBound.ts`, `src/passkey/process.ts`), also
   when it signs for a new key. It cannot be switched on while no active approval key is device-bound. A
   hardware security key is device-bound, so it fits, and it is the recommended backup for such a company. An
   iCloud-synced phone passkey does not fit: under this policy the phone needs a device-bound passkey too.
