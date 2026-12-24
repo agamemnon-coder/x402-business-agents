@@ -32,12 +32,12 @@ describe("controls:fresh", () => {
   it("never says proven without the day it ends, so the pages stay true when nobody writes them again", () => {
     const rows = [...text(OWNER_PAGE).split("\n"), ...text(AUDITOR_PAGE).split("\n")].filter((l) => /^\| PC-\d/.test(l)), said = rows.map((l) => l.split(" | ")[1]!);
     expect(rows).toHaveLength(CONTROLS.length * 2);
-    for (const s of said) if (s.startsWith("proven")) expect(s).toMatch(/^proven until .*\d{4}$/);
-    expect(said.filter((s) => s.startsWith("proven"))).toHaveLength(page.counts.proven * 2);
+    for (const s of said) if (s.startsWith("proven")) expect(s).toMatch(/^proven (in part )?until .*\d{4}$/);
+    expect(said.filter((s) => s.startsWith("proven until"))).toHaveLength(page.counts.proven * 2);
   });
   it("a proof past its day turns the page written then to too old, and no longer counts as proven", () => {
     const later = freshAt(Date.parse("2028-01-01T12:00:00Z"));
-    expect(later.counts).toMatchObject({ proven: 0, paper: 0 });
+    expect(later.counts).toMatchObject({ proven: 0, part: 0, paper: 0 });
     expect(ownerPage(later)).toContain("**TOO OLD**");
     expect(ownerPage(later) + auditorBlock(later)).not.toContain("proven until");
   });
@@ -71,7 +71,7 @@ describe("controls:fresh", () => {
     expect(fileOf(record(), repo(files))).toBe("r/x-2026-12-20.json");
     expect(state(files, "2026-12-21T12:00:00Z")).toBe("failed");
     const f: Fresh = { ...page, controls: readControls(repo(files), [], Date.parse("2026-12-21T12:00:00Z"), all({ proofs: [record()], open: "-" })) };
-    f.counts = { proven: 0, tested: 0, paper: 0, old: 0, failed: f.controls.length, none: 0 };
+    f.counts = { proven: 0, part: 0, tested: 0, paper: 0, old: 0, failed: f.controls.length, none: 0 };
     for (const md of [ownerPage(f), auditorBlock(f)]) { expect(md).toContain("**LAST RUN DID NOT PASS**"); expect(md).not.toMatch(/it ran|\*\*TOO OLD\*\*|proven until/); }
     expect(auditorBlock(f)).toContain(NOT_PASSED);
     // In the list of dates it is due on the day it failed, not weeks later.
@@ -80,6 +80,15 @@ describe("controls:fresh", () => {
   it("a record dated in the future proves nothing", () => {
     const files = { "r/x-2026-12-01.json": { ran: "2027-12-01", ok: true } }, c = readControls(repo(files), [], DEC, all({ proofs: [record()], open: "-" }))[0]!;
     expect([c.state, c.proofs[0]!.says, c.good_until]).toEqual(["failed", FUTURE, null]);
+  });
+  it("a record of only a part of a control is never counted as proven", () => {
+    const files = { "r/x-2026-12-01.json": { ran: "2026-12-01", ok: true } };
+    expect(readControls(repo(files), [], DEC, all({ part: true, proofs: [record()], open: "the rest" }))[0]!.state).toBe("part");
+    const now = freshAt(DEC), part = now.controls.filter((c) => c.state === "part").map((c) => c.id);
+    expect(part).toEqual(["PC-03", "PC-16", "PC-32"]);
+    expect(now.counts.part).toBe(3);
+    for (const md of [ownerPage(now), auditorBlock(now)]) expect(md.match(/proven in part until/g)).toHaveLength(3);
+    expect(flattery([{ id: "PC-01", state: "proven" }], [{ ...now.controls[0]!, id: "PC-01", state: "part" }])).toHaveLength(1);
   });
   it("a list a person wrote and dated is paper, however fresh", () => {
     expect(state({ "r/x-2026-12-01.json": { ran: "2026-12-01", ok: true } }, "2026-12-02T12:00:00Z", record({ byHand: true }))).toBe("paper");

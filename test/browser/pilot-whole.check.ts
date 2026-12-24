@@ -169,8 +169,11 @@ try {
   await seen("09-ask"); await f.locator(".cx, #x, button[aria-label]").last().press("Escape").catch(() => {});
 
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
-  await go(`invoices/${ready}`, "#held-look"); await page.click("#held-look");
-  ok(await page.locator("#held-yes").isDisabled(), "the second button is not awake yet: a double tap pays nothing");
+  await go(`invoices/${ready}`, "#held-look");
+  // Read the moment the button is there: it sleeps 900 ms, and a busy machine may ask later than that.
+  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const every = setInterval(() => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) { clearInterval(every); done(b.disabled); } }, 5); }));
+  await page.click("#held-look");
+  ok(await asleep, "the second button is not awake yet: a double tap pays nothing");
   const again = await seen("10-look-again"), terms = (await c.env.sql.first<{ vendor: string; total: string }>("SELECT vendor, total FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, ready]))!;
   const card = await page.locator("#pay").innerText();
   ok(card.includes(terms.vendor) && card.replace(/\D/g, "").includes(terms.total.replace(/\D/g, "")) && /\d{4}\b/.test(card) && again.length > 0, "it shows again who is paid and how much");

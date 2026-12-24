@@ -3,7 +3,8 @@
   "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
   "as_of": "2026-12-24",
   "counts": {
-    "proven": 17,
+    "proven": 14,
+    "part": 3,
     "tested": 16,
     "paper": 3,
     "old": 0,
@@ -50,7 +51,7 @@
     {
       "id": "PC-03",
       "name": "Limits as hashed policy versions",
-      "state": "proven",
+      "state": "part",
       "proofs": [
         {
           "kind": "record",
@@ -302,7 +303,7 @@
     {
       "id": "PC-16",
       "name": "Each AI reading logged",
-      "state": "proven",
+      "state": "part",
       "proofs": [
         {
           "kind": "record",
@@ -333,7 +334,7 @@
         }
       ],
       "good_until": "2027-06-25",
-      "open": "The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown."
+      "open": "No rotation on the hosted service, and the other keys were not drilled. The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown."
     },
     {
       "id": "PC-18",
@@ -635,7 +636,7 @@
           "limit_days": 183,
           "good_until": "2027-06-25",
           "ok": true,
-          "says": "a company that leaves is gone, rows and files, and its files put back do not open; on a local copy"
+          "says": "a company that leaves is gone, rows and files, and its encrypted files put back alone, without the database, do not open; on a local copy"
         },
         {
           "kind": "test",
@@ -657,12 +658,12 @@
         }
       ],
       "good_until": "2027-06-25",
-      "open": "Drilled on a local copy. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record."
+      "open": "Drilled on a local copy. A restore of the whole database (up to 30 days back) brings the keys back too; the company must then be purged again. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record."
     },
     {
       "id": "PC-32",
       "name": "Supply chain: SBOM, signed releases, dependency and secret scanning",
-      "state": "proven",
+      "state": "part",
       "proofs": [
         {
           "kind": "record",

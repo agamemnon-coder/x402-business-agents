@@ -44,10 +44,10 @@ belongs to what must be kept is a question for the lawyer ([below](#for-the-lawy
 
 ## How a person is recognised
 
-By their id, their e-mail address, or a whole field that is their name; never by a word inside a text. "Jan" is not "Jan
-Jansen", a person called "read" is in no key's list of rights, and a namesake with another e-mail address is somebody
-else. The price: a label such as "laptop of Jan" that somebody else typed stays until the company is purged. The
-erasure's answer and its record name those keys (`key_names_to_check`) and the proposals with the same name
+By their id or their e-mail address, never by a name alone: another person can have the same name. "Jan" is not "Jan
+Jansen", a person called "read" is in no key's list of rights, and a proposal with their name but not their e-mail
+address stays as it is. The price: a label such as "laptop of Jan" that somebody else typed stays until the company is purged. The
+erasure's answer, its record and a notice to every owner name those keys (`key_names_to_check`) and the proposals with the same name
 (`changes_to_check`), for the name the person has at that moment: after a corrected name, a label with the old one is
 not found. There is no route yet that changes a label.
 

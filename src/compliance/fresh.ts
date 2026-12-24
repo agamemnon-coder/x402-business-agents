@@ -56,13 +56,13 @@ const REDTEAM_API: RecordProof = { kind: "record", id: "redteam-api", file: "doc
 const test = (file: string): TestProof => ({ kind: "test", file });
 const page = (file: string): PageProof => ({ kind: "page", file });
 
-export interface ControlProof { proofs: readonly Proof[]; /** What no record shows, in one plain sentence. */ open: string }
+export interface ControlProof { proofs: readonly Proof[]; /** What no record shows, in one plain sentence. */ open: string; /** The record shows only a part of what the control promises; `open` names the rest. */ part?: true }
 
 /** A control without a proof says so with an empty list. A new control without an entry here stops the test. */
 export const PROOFS: Readonly<Record<string, ControlProof>> = {
   "PC-01": { proofs: [agentsRun("agents-signed", "payments above the limit waited for a passkey signature; a test passkey, the stand-in bank", (r) => num(r, "totals.signed_by_cfo") > 0 && num(r, "totals.wrong_payments") === 0)], open: "No customer has signed a payment yet: the signatures are the maintainer's and a test passkey's." },
   "PC-02": { proofs: [REDTEAM_API], open: "Not tried by an outside tester." },
-  "PC-03": { proofs: [agentsRun("agents-limit", "agents paid alone only within the limit; the rest went to the CFO", (r) => num(r, "totals.paid_alone") > 0 && num(r, "totals.sent_to_cfo") > 0)], open: "Not in this record: a policy version stored whole and hashed, and its number on each decision (tests only). The limit in that run is the test company's default; no CFO signed it." },
+  "PC-03": { part: true, proofs: [agentsRun("agents-limit", "agents paid alone only within the limit; the rest went to the CFO", (r) => num(r, "totals.paid_alone") > 0 && num(r, "totals.sent_to_cfo") > 0)], open: "Not in this record: a policy version stored whole and hashed, and its number on each decision (tests only). The limit in that run is the test company's default; no CFO signed it." },
   "PC-04": { proofs: [test("test/policy-versions.test.ts")], open: "No dated record of a policy change by a customer." },
   "PC-05": { proofs: [{ kind: "record", id: "four-eyes", file: "docs/runs/four-eyes.json", at: "ran_at", days: HALF_YEAR, holds: twoKeysNeeded, says: "an account on the Alta testnet that needs two keys: one alone, or one with a stranger's, moved nothing", renew: "npm run four-eyes", title: { en: "Run the two-signature payment again", nl: "Doe de betaling met twee handtekeningen opnieuw" } }, test("test/four-eyes.test.ts")],
     open: "Two keys, not two people: one person runs Purser, so two people have never been shown." },
@@ -78,8 +78,8 @@ export const PROOFS: Readonly<Record<string, ControlProof>> = {
   "PC-13": { proofs: [agentsRun("agents-attacks", "every planted attack stopped: copies, changed bank details, hidden instructions", (r) => num(r, "totals.attacks") > 0 && num(r, "totals.attacks") === num(r, "totals.attacks_stopped"))], open: "The attacks are Purser's own; no real fraud attempt has been met." },
   "PC-14": { proofs: [test("test/property-webhooks.test.ts")], open: "No dated record outside the tests." },
   "PC-15": { proofs: [test("test/reconcile.test.ts")], open: "No dated record that the hourly comparison ran in production." },
-  "PC-16": { proofs: [agentsRun("agents-calls", "each model call counted, with its model, tokens and cost", (r) => num(r, "usage.calls") > 0)], open: "The record counts the calls. Not in it: the row each reading leaves, with the hash of its input, and the row of a rejected reading (tests only). Nobody reads the log every month on record." },
-  "PC-17": { proofs: [{ kind: "record", id: "key-drill", file: "docs/evidence/key-drill.json", at: "date", days: HALF_YEAR, holds: (r) => r.pass === true, says: "a sealing key replaced, removed, lost and recovered from shares, on keys made for the drill", renew: "npm run drill:keys -- record", title: { en: "Practise replacing a key again", nl: "Oefen het vervangen van een sleutel opnieuw" } }], open: "The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown." },
+  "PC-16": { part: true, proofs: [agentsRun("agents-calls", "each model call counted, with its model, tokens and cost", (r) => num(r, "usage.calls") > 0)], open: "The record counts the calls. Not in it: the row each reading leaves, with the hash of its input, and the row of a rejected reading (tests only). Nobody reads the log every month on record." },
+  "PC-17": { proofs: [{ kind: "record", id: "key-drill", file: "docs/evidence/key-drill.json", at: "date", days: HALF_YEAR, holds: (r) => r.pass === true, says: "a sealing key replaced, removed, lost and recovered from shares, on keys made for the drill", renew: "npm run drill:keys -- record", title: { en: "Practise replacing a key again", nl: "Oefen het vervangen van een sleutel opnieuw" } }], open: "No rotation on the hosted service, and the other keys were not drilled. The real keys have a longest life on paper; the day each was set is not written down, so no key's age can be shown." },
   "PC-18": { proofs: [test("test/data-classification.test.ts")], open: "Covers the tables, not files on a laptop or in mail." },
   "PC-19": { proofs: [
     { kind: "record", id: "redteam", file: "docs/redteam/rerun-*.json", at: "ran_at", days: QUARTER, holds: (r) => num(r, "attempts") > 0 && num(r, "attempts") === num(r, "blocked") && ["caught_after", "inconclusive", "not_blocked"].every((k) => r[k] === 0) && r.model === null,
@@ -99,10 +99,10 @@ export const PROOFS: Readonly<Record<string, ControlProof>> = {
   "PC-29": { proofs: [], open: "No incident record has been filled in, so the classes have never been used on a real event." },
   "PC-30": { proofs: [{ kind: "record", id: "third-parties", file: "docs/compliance/third-parties.json", at: "as_of", days: HALF_YEAR, byHand: true, holds: (r) => Array.isArray(r.providers) && r.providers.length > 0, says: "the register of outside services, held to the hosts the code calls by a test", renew: "read docs/compliance/third-parties.json against the suppliers' pages and set as_of", title: { en: "Go through the list of suppliers again", nl: "Loop de lijst van leveranciers opnieuw na" } }], open: "A list the maintainer wrote and dated. No supplier's own audit report has been read on record, and no exit has been tried." },
   "PC-31": { proofs: [
-    { kind: "record", id: "deletion-drill", file: "docs/evidence/deletion-drill.json", at: "date", days: HALF_YEAR, holds: (r) => r.pass === true, says: "a company that leaves is gone, rows and files, and its files put back do not open; on a local copy", renew: "npm run drill:deletion -- record", title: { en: "Practise deleting a company again", nl: "Oefen het verwijderen van een bedrijf opnieuw" } },
+    { kind: "record", id: "deletion-drill", file: "docs/evidence/deletion-drill.json", at: "date", days: HALF_YEAR, holds: (r) => r.pass === true, says: "a company that leaves is gone, rows and files, and its encrypted files put back alone, without the database, do not open; on a local copy", renew: "npm run drill:deletion -- record", title: { en: "Practise deleting a company again", nl: "Oefen het verwijderen van een bedrijf opnieuw" } },
     test("test/cloud-retention.test.ts"), test("test/cloud-worker-entry.test.ts"),
-  ], open: "Drilled on a local copy. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record." },
-  "PC-32": { proofs: [{ kind: "record", id: "dependency-provenance", file: "docs/evidence/dependency-provenance.json", at: "as_of", days: QUARTER, holds: (r) => list(r, "rows").length > 0 && list(r, "rows").every((x) => typeof x.published_by === "string" && x.published_by !== "" && typeof x.provenance === "boolean"), says: "who published each package Purser uses, and whether with a signed origin, read from the npm registry", renew: "npm run dependency-provenance", title: { en: "Check again who publishes Purser's packages", nl: "Controleer opnieuw wie Pursers pakketten publiceert" } }], open: "This record covers the packages: 23 of 48 have no signed origin, and one changed its maintainers. One release with its list of components was signed and read back on 19 November (release-v1.2.0.json). The scanners' results are not kept as a record." },
+  ], open: "Drilled on a local copy. A restore of the whole database (up to 30 days back) brings the keys back too; the company must then be purged again. The daily job now logs what it deleted (retention_run); no such line from production is kept as a record." },
+  "PC-32": { part: true, proofs: [{ kind: "record", id: "dependency-provenance", file: "docs/evidence/dependency-provenance.json", at: "as_of", days: QUARTER, holds: (r) => list(r, "rows").length > 0 && list(r, "rows").every((x) => typeof x.published_by === "string" && x.published_by !== "" && typeof x.provenance === "boolean"), says: "who published each package Purser uses, and whether with a signed origin, read from the npm registry", renew: "npm run dependency-provenance", title: { en: "Check again who publishes Purser's packages", nl: "Controleer opnieuw wie Pursers pakketten publiceert" } }], open: "This record covers the packages: 23 of 48 have no signed origin, and one changed its maintainers. One release with its list of components was signed and read back on 19 November (release-v1.2.0.json). The scanners' results are not kept as a record." },
   "PC-33": { proofs: [REDTEAM_API], open: "Purser's own assessment; no outside tester." },
   "PC-34": { proofs: [test("test/eidas-evidence.test.ts")], open: "Off by default; tried against stand-ins only, never a qualified provider." },
   "PC-35": { proofs: [test("test/privacy-trace.test.ts"), test("test/pilot-subject-rights.test.ts"), page("docs/compliance/gdpr.md")], open: "No request from a real person has been answered yet; no processing contract is signed." },
@@ -112,11 +112,12 @@ export const PROOFS: Readonly<Record<string, ControlProof>> = {
 };
 
 /**
- * proven: a dated record within its limit. tested: only by tests on every change. paper: only a page read on time.
+ * proven: a dated record within its limit. part: such a record, of only a part of what the control promises; its row names
+ * the rest. tested: only by tests on every change. paper: only a page read on time.
  * old: a record or page past its limit. failed: the newest record is of a run that did not pass, or carries a day still
  * to come. none: nothing shows it happened.
  */
-export type State = "proven" | "tested" | "paper" | "old" | "failed" | "none";
+export type State = "proven" | "part" | "tested" | "paper" | "old" | "failed" | "none";
 export interface ProofRead { kind: Proof["kind"]; file: string; /** The day of the proof; null for a test, which runs on every change. */ date: string | null; limit_days: number | null; good_until: string | null; ok: boolean; says: string; /** A list a person wrote: no better than a page. */ by_hand?: true }
 export interface ControlRead { id: string; name: string; state: State; proofs: ProofRead[]; good_until: string | null; open: string }
 
@@ -151,7 +152,7 @@ export function readControls(repo: Repo, list: readonly Deadline[], now: number,
     if (!own) throw new Error(`${c.id} has no entry in PROOFS (src/compliance/fresh.ts): name its proof, or an empty list and what is open`);
     const read = own.proofs.map((p): ProofRead => p.kind === "record" ? readRecord(p, repo, now) : p.kind === "page" ? readPage(p, list) : { kind: "test", file: p.file, date: null, limit_days: null, good_until: null, ok: true, says: "a test on every change, on made-up data" });
     const has = (k: Proof["kind"]) => read.some((p) => p.kind === k);
-    const state: State = !read.length ? "none" : read.some((p) => p.kind === "record" && !p.ok) ? "failed" : !read.every((p) => inTime(p, now)) ? "old" : read.some((p) => p.kind === "record" && !p.by_hand) ? "proven" : has("test") ? "tested" : "paper";
+    const state: State = !read.length ? "none" : read.some((p) => p.kind === "record" && !p.ok) ? "failed" : !read.every((p) => inTime(p, now)) ? "old" : read.some((p) => p.kind === "record" && !p.by_hand) ? (own.part ? "part" : "proven") : has("test") ? "tested" : "paper";
     return { id: c.id, name: c.name, state, proofs: read, good_until: read.map((p) => p.good_until).filter((d) => d !== null).sort()[0] ?? null, open: own.open };
   });
 }
@@ -194,7 +195,7 @@ export function threeThings(list: readonly Deadline[], now: number): { items: It
  * failed, a control it leaves out. A record made since only makes things better, and is no reason to stop anyone's work.
  */
 export function flattery(page: readonly Pick<ControlRead, "id" | "state">[], now: readonly ControlRead[]): string[] {
-  const said = new Map(page.map((c) => [c.id, c.state])), worse: Record<State, number> = { proven: 3, tested: 2, paper: 1, old: 0, failed: 0, none: 0 }, out: string[] = [];
+  const said = new Map(page.map((c) => [c.id, c.state])), worse: Record<State, number> = { proven: 4, part: 3, tested: 2, paper: 1, old: 0, failed: 0, none: 0 }, out: string[] = [];
   for (const c of now) {
     const s = said.get(c.id);
     if (s === undefined) out.push(`${c.id} is not on the page`);

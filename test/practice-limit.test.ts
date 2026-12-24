@@ -17,7 +17,7 @@ import { practiceAloneRefusal, practiceLimit, practiceLimitInForce, practiceReco
 import { PRACTICE_PLANNED } from "../src/policy/practiceNow.js";
 import { policyApprovalCheck, WITHIN_LIMIT } from "../src/policy/signedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { generateBatch, PACKS, pilotPack, pilotShape, SMALL_TOGETHER, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
+import { generateBatch, onePersonMost, PACKS, pilotPack, pilotShape, SMALL_TOGETHER, totalOf, type SandboxInvoice } from "../src/sandbox/generator.js";
 import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 type Bill = { id: string; status: string; vendor: string; invoice_no: string; total: string; currency: string; practice?: true; alone_limit: unknown };
@@ -238,5 +238,17 @@ describe("the pack a pilot gets", () => {
       expect(is.filter((i) => i.fraud).length, what).toBe(was.filter((i) => i.fraud).length);
       expect(new Set(mine).size, what).toBe(mine.length);
     }
+  });
+
+  // 24 Dec 2026: about 1 first pack in 75 had so many tiny bills that its big one asked for a second person, who is not there.
+  it("never holds a bill the only person there cannot sign, in thousands of first packs", () => {
+    const stuck: string[] = [];
+    for (const today of ["2026-12-24", "2027-01-04"]) for (let k = 0; k < 3_000; k++) {
+      const is = pilotPack({ seed: `fit-${k}`, pack: "mixed", n: 10, today, billTo: "x" }, caps), own = is.filter((i) => i.supplier.name === "Bergtex Textil GmbH" && !i.expect.held).map(totalOf);
+      for (const [j, x] of own.entries()) { const most = onePersonMost(own.filter((_, q) => q !== j)); if (x > caps.small && most !== null && x > most) stuck.push(`${today} fit-${k}: ${x} over ${most}`); }
+      if (is.filter((i) => !i.expect.held && i.currency === "EUR" && totalOf(i) <= caps.small).reduce((s, i) => s + totalOf(i), 0) > SMALL_TOGETHER) stuck.push(`${today} fit-${k}: the small ones together`);
+      if (!own.some((x) => x > caps.small) || own.filter((x) => x <= caps.small).length < pilotShape(10).small || new Set(own).size !== own.length) stuck.push(`${today} fit-${k}: the shape`);
+    }
+    expect(stuck).toEqual([]);
   });
 });

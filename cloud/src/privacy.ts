@@ -106,7 +106,8 @@ const REFUSED_HERE = "tenant_id = ? AND decided_by = ? AND decided_at = ? AND id
  *   - a key they made (their id; it is revoked now) loses their name anywhere in its label. Any other key that holds their
  *     name is named for an owner (`look`), never renamed: whoever may read may choose their own name, "Runner" too.
  *   - a key with a purpose is never renamed either: its label is compared letter by letter (./a2aCounterparty.ts binding_taken).
- *   - a proposed person with another e-mail address is somebody else of the same name: named for an owner, not touched.
+ *   - a proposed person with their name but not their e-mail address may be somebody else of that name: named for an
+ *     owner (`lookChanges`), not touched.
  */
 async function namedElsewhere(db: TenantDb, userId: string, user: { display_name: string; email: string | null }): Promise<{ keys: { id: string; name: string }[]; look: string[]; changes: { id: string; body: string }[]; lookChanges: string[] }> {
   const names = [user.display_name, user.email ?? ""].map((n) => n.trim()).filter((n) => n.length > 1);
@@ -124,8 +125,7 @@ async function namedElsewhere(db: TenantDb, userId: string, user: { display_name
     if (!r.body && r.status !== "pending") continue;
     let params: unknown = [], body: Record<string, unknown> = {};
     try { params = JSON.parse(r.params_json); body = (JSON.parse(r.body || "{}") as Record<string, unknown> | null) ?? {}; } catch { /* not JSON: only its id can say whose it is */ }
-    const theirs = (Array.isArray(params) && params.includes(userId)) || same(body.email, user.email)
-      || (body.email === undefined && same(body.display_name, user.display_name)) || (r.proposed_by_user === userId && spells(body.name));
+    const theirs = (Array.isArray(params) && params.includes(userId)) || same(body.email, user.email) || (r.proposed_by_user === userId && spells(body.name));
     if (theirs) changes.push({ id: r.id, body: r.body ? JSON.stringify({ erased: true, ...Object.fromEntries(CHANGE_KEEPS.filter((f) => f in body).map((f) => [f, body[f]])) }) : "" });
     else if (same(body.display_name, user.display_name) || spells(body.name)) lookChanges.push(r.id);
   }

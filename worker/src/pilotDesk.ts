@@ -901,7 +901,7 @@ export class PilotDesk {
     }
     if (EXTRA_COLUMNS.some((f) => c[f] !== undefined)) this.sql.exec("INSERT OR REPLACE INTO pilot_extra (ref, phone, residence, comments) SELECT ref, ?, ?, ? FROM pilot_requests WHERE ref = ?", extra.phone, extra.residence, extra.comments, ref);
     const corrected = Object.entries(c).filter(([, v]) => v !== undefined).map(([k]) => k);
-    this.logLine({ level: "info", event: "pilot_subject_request", action: "correct", requests: 1, fields: corrected.length });
+    this.logLine({ level: "info", event: "pilot_subject_request", action: "correct", reference: ref, requests: 1, fields: corrected.length });
     return json(200, { action: "correct", reference: ref, corrected, corrected_at: this.now().toISOString(),
       elsewhere: "Not corrected by this: the company's record and the Growth desk, if the person is there too (correct them there), and the e-mail and notices already sent." });
   }

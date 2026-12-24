@@ -13,13 +13,13 @@ export const FRESH_FILE = "docs/evidence/controls-fresh.json", OWNER_PAGE = "doc
 export interface Fresh { format: string; note: string; as_of: string; counts: Record<State, number>; controls: ControlRead[] }
 
 export function freshAt(now: number, list: readonly Deadline[] = companyDeadlines()): Fresh {
-  const controls = readControls(REPO, list, now), counts: Record<State, number> = { proven: 0, tested: 0, paper: 0, old: 0, failed: 0, none: 0 };
+  const controls = readControls(REPO, list, now), counts: Record<State, number> = { proven: 0, part: 0, tested: 0, paper: 0, old: 0, failed: 0, none: 0 };
   for (const c of controls) counts[c.state]++;
   return { format: "purser-controls-fresh/v1", note: "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.", as_of: new Date(now).toISOString().slice(0, 10), counts,
     controls };
 }
 
-export const STATE_WORDS: Record<State, string> = { proven: "proven", tested: "tested only", paper: "on paper only", old: "TOO OLD", failed: "LAST RUN DID NOT PASS", none: "not proven" };
+export const STATE_WORDS: Record<State, string> = { proven: "proven", part: "proven in part", tested: "tested only", paper: "on paper only", old: "TOO OLD", failed: "LAST RUN DID NOT PASS", none: "not proven" };
 /** A state that ends names its last day, so that the page stays true when nobody writes it again. */
 const stateWords = (c: ControlRead): string => c.state === "failed" ? (c.proofs.some((p) => p.says === FUTURE) ? "**DATED IN THE FUTURE**" : `**${STATE_WORDS.failed}**`) : c.state === "old" ? "**TOO OLD**" : c.good_until ? `${STATE_WORDS[c.state]} until ${day(c.good_until)}` : STATE_WORDS[c.state];
 /** Read these pages with today's date beside them. */
@@ -32,7 +32,7 @@ export function ownerPage(f: Fresh): string {
   L.push("# Is each protection still shown to work?", "", `<!-- Made by npm run controls:fresh (src/compliance/fresh.ts). Never edit it: renew the record, then run it again. -->`, "");
   if (failed.length) L.push(`**Of ${failed.length} ${failed.length === 1 ? "control" : "controls"} the last run did not pass:** ${failed.map((c) => c.id).join(", ")}.`, "");
   L.push(old.length ? `**${old.length} ${old.length === 1 ? "is" : "are"} too old.** Run what the last column says.` : `No proof was too old on ${day(f.as_of)}. ${PAST}`, "");
-  L.push(`Of ${f.controls.length} controls: ${f.counts.proven} have a dated record within its limit, ${f.counts.tested} only a test on made-up data, ${f.counts.paper} only a page, ${f.counts.none} nothing that shows it happened, ${f.counts.old} a proof that is too old, ${f.counts.failed} a last run that did not pass.`, "");
+  L.push(`Of ${f.controls.length} controls: ${f.counts.proven} have a dated record within its limit, ${f.counts.part} such a record of only a part (their rows name the rest), ${f.counts.tested} only a test on made-up data, ${f.counts.paper} only a page, ${f.counts.none} nothing that shows it happened, ${f.counts.old} a proof that is too old, ${f.counts.failed} a last run that did not pass.`, "");
   L.push("| Control | State | Last shown | Good until | Still open |", "|---|---|---|---|---|");
   for (const c of f.controls) {
     const last = c.proofs.map((p) => p.date ? `${p.date} (${link(p.file)})` : link(p.file)).join("<br>");
@@ -46,6 +46,7 @@ export function auditorBlock(f: Fresh): string {
   const L = ["<!-- fresh:start: made by npm run controls:fresh; do not edit by hand -->", "", `As read on ${day(f.as_of)}. ${PAST} **${HONEST_LINE}**`, "",
     "| What stands behind it | Controls | How to read it |", "|---|---|---|",
     `| Proven, until the day named | ${f.counts.proven} | a dated record of it working, within its limit on the day above; on test money and made-up companies |`,
+    `| Proven in part, until the day named | ${f.counts.part} | such a record, but of only a part of what the control promises: the last column names the rest |`,
     `| Tested only | ${f.counts.tested} | a test on every change; no dated record of use |`,
     `| On paper only | ${f.counts.paper} | a page, with a day to read it again |`,
     `| Too old | ${f.counts.old} | the proof is past its limit |`,

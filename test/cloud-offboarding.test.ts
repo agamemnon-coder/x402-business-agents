@@ -25,6 +25,9 @@ import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-11-08T12:00:00Z")); // the test cloud's own day: the seeded books are dated by the machine's clock, and the seven years count from their last one
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");

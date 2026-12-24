@@ -130,6 +130,10 @@ describe("a pilot request's data-subject rights (Arts. 15, 17, 20)", () => {
       const said = await r.text();
       expect(JSON.parse(said)).toMatchObject({ action: "correct", reference: "PR-AAAAAAAAA1", corrected: ["name", "email", "phone", "residence"] });
       expect(said).not.toMatch(/de Vries|Utrecht|@/);
+      // The log says which request, so a correction can be traced; never what was corrected into what.
+      const line = logs.find((l) => l.event === "pilot_subject_request" && l.action === "correct")!;
+      expect(line).toMatchObject({ reference: "PR-AAAAAAAAA1", fields: 4 });
+      expect(JSON.stringify(line)).not.toMatch(/de Vries|Utrecht|@/);
       // Found by the corrected address, no longer by the wrong one; what was not named is as it was.
       expect(await of("ada@northwind.example")).toEqual([]);
       expect(await of("ada.devries@northwind.example")).toEqual([{ ...before, name: "Ada de Vries", email: "ada.devries@northwind.example", phone: null, residence: "Utrecht" }]);

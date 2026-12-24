@@ -38,6 +38,7 @@ export const STAYS_AFTER_PURGE: Readonly<Record<string, string>> = {
 const SPENT = "challenges";
 
 export const NOT_SHOWN = [
+  "A restore of the whole database, possible up to 30 days back: it brings the documents and their keys back together, so they open again. The company must then be purged again.",
   "That the daily job ran on the hosted service: its own log line (retention_run) shows that, on the day it is read.",
   "Copies in a backup kept elsewhere: Purser deletes none there.",
   "The tables in which the company that left had no row: that each of those is purged too is held by test/privacy-coverage.test.ts.",
@@ -118,7 +119,7 @@ export async function runDeletionDrill(purge: typeof purgeExpired = purgeExpired
     cpSync(kept, c.dir, { recursive: true });
     let opened = false, said = "read as nothing";
     try { opened = (await c.env.blobs.get(oneFile)) !== null; } catch (e) { said = e instanceof Error ? e.constructor.name : "refused"; }
-    step("shredded", "its encrypted files put back, as from a backup: they do not open, their key is gone", files("leaves").length === before.leaves.files.length && !opened, opened ? "a file opened" : `refused: ${said}`);
+    step("shredded", "its encrypted files put back alone, without the database: they do not open, their key went with its rows", files("leaves").length === before.leaves.files.length && !opened, opened ? "a file opened" : `refused: ${said}`);
     const counts = Object.fromEntries(WHO.map((w) => [w, { rows_before: before[w].rows, files_before: before[w].files.length, rows_after: after[w].rows, files_after: after[w].files }])) as DeletionRecord["counts"];
     return { counts, tables_read: tables, tables_filled: filled, steps, pass: steps.every((s) => s.pass) };
   } finally { c.close(); useFieldKey(undefined); rmSync(kept, { recursive: true, force: true }); }

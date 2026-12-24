@@ -68,7 +68,7 @@ flowchart TB
 ## The classification
 
 Every place in the code where a model or a statistical model makes an output, found by searching `src/`, `cloud/src/`,
-`worker/src/` and the appliance's interface on 21 December 2026. That search missed five, added on 24 December under
+`worker/src/` and the appliance's interface on 21 December 2026. That search missed six, added on 24 December under
 [Found later](#found-later); since then [a test](../../test/ai-surfaces-classified.test.ts) fails when a file that calls a
 model is named by no row. The tiers of the added rows are the engineering reading, for the owner to confirm.
 

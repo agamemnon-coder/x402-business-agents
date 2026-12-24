@@ -169,7 +169,7 @@ Official Journal; consolidated versions and later amendments were not checked. T
 - **What Purser has:** The CFO policy changes only by an approved, hash-versioned change (loosening needs two people); software changes go through a pull request with CI and a threat-model gate on security-sensitive paths; Dependabot, OSV-Scanner and dependency review for updates. (PC-03, PC-04, PC-21, PC-32)
   Evidence: [policyChange.ts](../../src/executors/policyChange.ts), [loosens.ts](../../src/policy/loosens.ts), [owner-actions.md#3-a-ruleset-on-main-done-19-november](../../docs/security/owner-actions.md#3-a-ruleset-on-main-done-19-november), [CODEOWNERS](../../.github/CODEOWNERS), [dependabot.yml](../../.github/dependabot.yml), [osv-scanner.yml](../../.github/workflows/osv-scanner.yml). Tests: [policy-sod.test.ts](../../test/policy-sod.test.ts), [policy-versions.test.ts](../../test/policy-versions.test.ts), [ci-workflows.test.ts](../../test/ci-workflows.test.ts), [threat-model-gate.test.ts](../../test/threat-model-gate.test.ts). Records: none.
 - **The gap:** One maintainer: software changes have no second human reviewer, and the ruleset on main requires no review; no written patch policy with time limits.
-- **Owner action:** Bring in a second reviewer (GOVERNANCE.md, how a second maintainer joins) and require a review in the ruleset; write patch time limits by severity.
+- **Owner action:** Bring in a second reviewer (GOVERNANCE.md, how a second maintainer joins) and require a review in the ruleset.
 - **Rows it answers in the control map:** DORA Art. 9(4)(e).
 
 #### Art. 10 Detection

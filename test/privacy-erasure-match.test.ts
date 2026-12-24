@@ -1,6 +1,7 @@
 // Whom an erasure and a correction touch, and whom not (24 Dec 2026, the review of the auditor's visit): a person is
 // matched by id, by e-mail address or by a whole field, never by a word in a text. Each test here failed on the first
 // version, which took every word that was a name.
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eraseUser } from "../cloud/src/privacy.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -34,11 +35,16 @@ describe("an erasure", () => {
     const jan = await addPerson(c, "match-co", A.session, "viewer", "Jan");
     const whole = await make("jan"), among = await make("laptop of Jan");
     const other = await propose("/v1/users", { display_name: "Jan Jansen", email: "jan.jansen@else.example", role: "viewer" });
-    const his = await propose("/v1/users", { display_name: "Jan", role: "accountant" });
+    const his = await propose("/v1/users", { display_name: "J.", email: "JAN@match.example", role: "accountant" }), bare = await propose("/v1/users", { display_name: "Jan", role: "viewer" });
+    await c.env.sql.run("UPDATE users SET email = 'jan@match.example' WHERE tenant_id = ? AND id = ?", [A.id, jan.id]);
     const r = await erase(jan.id);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(await change(other)).toMatchObject({ status: "pending", decided_by: null, body: expect.stringContaining("Jan Jansen") });
-    expect(r.json).toMatchObject({ changes_refused: [his], key_names_to_check: expect.arrayContaining([whole.id, among.id]) });
+    expect(r.json).toMatchObject({ changes_refused: [his], key_names_to_check: expect.arrayContaining([whole.id, among.id]), changes_to_check: [bare] });
+    // A name alone may be a namesake's: that proposal waits on, whole, and every owner reads which ones to look at.
+    expect(await change(bare)).toMatchObject({ status: "pending", decided_by: null, body: expect.stringContaining("Jan") });
+    const left = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'person.name_left'", [A.id]);
+    expect(left.map((x) => JSON.parse(x.detail_json) as unknown)).toEqual([expect.objectContaining({ person: jan.id, keys: expect.stringContaining(among.id), changes: bare, owners_told: expect.stringContaining(A.owner) })]);
     const names = Object.fromEntries((await c.env.sql.all<{ id: string; name: string }>("SELECT id, name FROM api_keys WHERE tenant_id = ?", [A.id])).map((k) => [k.id, k.name]));
     expect([names[whole.id], names[among.id]]).toEqual(["jan", "laptop of Jan"]);
     // What was asked stays, never of whom; the body's keyed hash stays on the row.
@@ -82,7 +88,8 @@ describe("an erasure", () => {
 
   it("a proposed key with the name in its label is named to the owner; an expired proposal is never called refused", async () => {
     const p = await addPerson(c, "match-co", A.session, "viewer", "Ella Eerder");
-    const label = await propose("/v1/keys", { name: "laptop of Ella Eerder", scopes: ["read"] }), past = await propose("/v1/users", { display_name: "Ella Eerder", role: "viewer" }), invite = await propose(`/v1/users/${p.id}/enrolment`, undefined);
+    const label = await propose("/v1/keys", { name: "laptop of Ella Eerder", scopes: ["read"] }), past = await propose("/v1/users", { display_name: "Ella Eerder", email: "ella@match.example", role: "viewer" }), invite = await propose(`/v1/users/${p.id}/enrolment`, undefined);
+    await c.env.sql.run("UPDATE users SET email = 'ella@match.example' WHERE tenant_id = ? AND id = ?", [A.id, p.id]);
     await c.env.sql.run("UPDATE pending_changes SET expires_at = '2026-11-01T00:00:00.000Z' WHERE tenant_id = ? AND id IN (?, ?)", [A.id, past, invite]);
     expect((await erase(p.id)).json).toMatchObject({ changes_refused: [], changes_to_check: [label] });
     expect(await change(past)).toMatchObject({ status: "pending", decided_by: null, decided_at: null, body: '{"erased":true,"role":"viewer"}' });
@@ -91,7 +98,8 @@ describe("an erasure", () => {
 
   it("a change confirmed while the erasure is under way keeps its decision, who took it and when", async () => {
     const p = await addPerson(c, "match-co", A.session, "viewer", "Mila Midden");
-    const id = await propose("/v1/users", { display_name: "Mila Midden", role: "viewer" });
+    const id = await propose("/v1/users", { display_name: "Mila Midden", email: "mila@match.example", role: "viewer" });
+    await c.env.sql.run("UPDATE users SET email = 'mila@match.example' WHERE tenant_id = ? AND id = ?", [A.id, p.id]);
     const sql = { ...c.env.sql, batch: async (s: Parameters<typeof c.env.sql.batch>[0]) => {
       await c.env.sql.run("UPDATE pending_changes SET status = 'confirmed', decided_by = 'u_boss', decided_at = '2026-11-10T09:00:00.000Z' WHERE tenant_id = ? AND id = ?", [A.id, id]);
       await c.env.sql.batch(s);
@@ -114,5 +122,15 @@ describe("an erasure", () => {
     expect(copy.alert_addresses_not_opened).toBe(1);
     expect((await erase(o.id)).status).toBe(200);
     expect((await c.env.sql.all<{ id: string }>("SELECT id FROM pilot_feedback WHERE tenant_id = ?", [A.id])).map((f) => f.id)).toEqual(["fb_2"]);
+  });
+
+  it("what still holds the name reaches the owners, also when the engine's step fails; the console shows it", async () => {
+    const p = await addPerson(c, "match-co", A.session, "viewer", "Nora Later"), key = await make("phone of Nora Later");
+    const real = c.env.engine!;
+    c.env.engine = ((id: string) => ({ ...real(id), forgetPasskey: async () => { throw new Error("down"); } })) as unknown as typeof real;
+    try { expect((await erase(p.id)).status).toBe(502); } finally { c.env.engine = real; }
+    const told = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'person.name_left'", [A.id]);
+    expect(told.map((x) => JSON.parse(x.detail_json) as Record<string, unknown>).filter((x) => x.person === p.id)).toEqual([expect.objectContaining({ keys: key.id, changes: null })]);
+    expect(readFileSync("cloud/src/console.ts", "utf8")).toMatch(/r\.key_names_to_check.*r\.changes_to_check.*cs\.erase_left/);
   });
 });
