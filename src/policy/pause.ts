@@ -6,7 +6,8 @@
 //
 // Order, so that a failure always leaves the agent stopped:
 //   pause:  the switch goes on first (nothing signs from that moment), then the mandate is revoked on chain;
-//   resume: the mandate is restored on chain first, then the switch goes off. A failed restore leaves it paused.
+//   resume: the mandate is restored on chain first, then the switch goes off. A failed restore leaves it paused, and a
+//           mandate bound by a resume that then did not go through is revoked again (24 Dec 2026).
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -46,12 +47,17 @@ export function resumeExpiresIn(expiry: number, nowSeconds = Math.floor(Date.now
   return left;
 }
 
-/** Agents paused in Purser whose mandate was not revoked on chain since that pause (a failed or interrupted revoke). */
+/**
+ * Agents paused in Purser whose mandate is not revoked on chain: a failed or interrupted revoke since that pause, or a
+ * resume that bound a fresh mandate and then did not go through. Not while that resume still runs: its switch comes next.
+ */
 export function pausesNotRevoked(db: DB): string[] {
   const rows = db.prepare("SELECT key FROM settings WHERE key LIKE 'pause.%' AND value = 'on' ORDER BY key").all() as { key: string }[];
+  const last = (sql: string, subject: string) => (db.prepare(`SELECT MAX(seq) AS s FROM audit_log WHERE ${sql} AND subject = ?`).get(subject) as { s: number | null }).s ?? 0;
   return rows.map((r) => r.key).filter((key) => {
-    const since = (db.prepare("SELECT MAX(seq) AS s FROM audit_log WHERE event = 'policy.changed' AND subject = ?").get(key) as { s: number | null }).s ?? 0;
-    return !db.prepare("SELECT 1 FROM audit_log WHERE event = 'mandate.revoked' AND subject = ? AND seq > ?").get(agentOf(key), since);
+    const live = Math.max(last("event = 'policy.changed'", key),
+      last("event = 'mandate.resumed' AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.proposal_id = json_extract(payload_json, '$.proposal_id') AND p.status = 'EXECUTING')", agentOf(key)));
+    return last("event = 'mandate.revoked'", agentOf(key)) <= live;
   }).map(agentOf);
 }
 
@@ -76,10 +82,26 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
   const resumes = terms.changes.filter((c) => c.key.startsWith("pause.") && c.to !== "on").map((c) => agentOf(c.key));
   const pauses = terms.changes.filter((c) => c.key.startsWith("pause.") && c.to === "on").map((c) => agentOf(c.key));
 
+  // A resume that does not go through leaves its agents paused, so the mandates it bound are revoked again. One that
+  // cannot be revoked now is an alarm, and the sync finishes it (pausesNotRevoked).
+  const bound: string[] = [];
+  const notResumed = async (error: string) => {
+    finishExecution(db, proposalId, "FAILED", { error }, now);
+    for (const agent of bound) {
+      try {
+        const r = await chain.revoke(agent);
+        audit(db, "owner-signer", "mandate.revoked", agent, { agent, proposal_id: proposalId, tx: r.tx, credential_hash: r.credential_hash, reason: "its resume did not go through: the agent stays paused" }, now);
+      } catch (e) {
+        audit(db, "owner-signer", "mandate.revoke_failed", agent, { agent, proposal_id: proposalId, error: (e as Error).message, note: "its resume did not go through; the agent is paused in Purser and signs nothing; the revoke is retried by npm run pause -- sync" }, now);
+      }
+    }
+  };
+
   // Resume: the chain first. Until the mandate is back, the agent stays paused in Purser too.
   for (const agent of resumes) {
     try {
       const r = await chain.resume(agent);
+      bound.push(agent);
       if (r.bound === false) {
         // The pause's revoke never landed: the old mandate is still bound, nothing new was bound, nothing re-granted.
         audit(db, "owner-signer", "mandate.resume_not_needed", agent, { agent, proposal_id: proposalId, credential_hash: r.credential_hash, note: "its mandate was still bound: the revoke had not happened" }, now);
@@ -90,7 +112,7 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
         ...(r.spent_before !== undefined ? { spent_before: r.spent_before } : {}), ...(r.budget !== undefined ? { budget: r.budget } : {}),
       }, now);
     } catch (e) {
-      finishExecution(db, proposalId, "FAILED", { error: `resume ${agent}: ${(e as Error).message}` }, now);
+      await notResumed(`resume ${agent}: ${(e as Error).message}`);
       throw e;
     }
   }
@@ -98,7 +120,7 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
   // The chain took its time: a stop set meanwhile (an incident) is not the one signed for, and nothing is switched off.
   const later = resumes.length ? stopLiftRefusal(db, proposalId, terms) : null;
   if (later) {
-    finishExecution(db, proposalId, "FAILED", { error: later }, now);
+    await notResumed(later);
     throw new Error(later);
   }
 
@@ -118,8 +140,8 @@ export async function executePauseChange(db: DB, proposalId: string, chain: Paus
 }
 
 /**
- * Finishes a pause whose revoke failed (npm run pause -- sync): for each agent paused in Purser with no mandate.revoked
- * since that pause, revokes it now. The chain's own check makes a second revoke a no-op. Returns the agents revoked.
+ * Finishes a pause whose revoke failed (npm run pause -- sync): for each agent paused in Purser whose mandate is not
+ * revoked (pausesNotRevoked), revokes it now. The chain's own check makes a second revoke a no-op. Returns the agents revoked.
  */
 export async function syncPauses(db: DB, chain: PauseChain, now = new Date()): Promise<string[]> {
   const done: string[] = [];

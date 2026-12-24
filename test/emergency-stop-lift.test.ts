@@ -10,7 +10,7 @@ import { emergencyStopRef } from "../src/policy/emergencyStop.js";
 import { frozen, paused } from "../src/policy/rules.js";
 import { stopped, velocityObserve } from "../src/policy/velocity.js";
 import { describeTerms, stopsLifted } from "../src/approve/client.js";
-import { executePauseChange, type PauseChain } from "../src/policy/pause.js";
+import { executePauseChange, pausesNotRevoked, syncPauses, type PauseChain } from "../src/policy/pause.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 
 const T0 = new Date("2026-12-24T10:00:00Z");
@@ -140,18 +140,66 @@ describe("lifting one agent's stop or pause", () => {
 });
 
 describe("a stop set while a resume runs on the chain", () => {
-  it("is not the one signed for: nothing is switched off, and the agent stays paused", async () => {
-    process.env.KIT11_AGENTS = "on";
-    const db = world(), p = proposePolicyChange(db, { changes: [{ key: "pause.sourcing", to: "on" }], reason: "x" }, "human", at(0)).proposal_id;
-    sign(db, p, 0);
-    await executePauseChange(db, p, chain, at(0));
+  beforeAll(() => { process.env.KIT11_AGENTS = "on"; });
+  afterAll(() => { delete process.env.KIT11_AGENTS; });
+
+  /** Two agents paused, and a resume signed while sourcing is also stopped; the stop is set anew while the chain runs. */
+  async function resuming(o: { revokeFails?: boolean; secondFails?: boolean } = {}) {
+    const db = world(), live = new Set(["sourcing", "support"]), down = { revoke: false };
+    const model: PauseChain = {
+      revoke: (a) => { if (down.revoke) return Promise.reject(new Error("rpc down")); live.delete(a); return Promise.resolve({ tx: "0x1", credential_hash: `0x${a}` }); },
+      resume: (a) => { if (o.secondFails && a === "support") return Promise.reject(new Error("rpc down")); live.add(a); down.revoke = !!o.revokeFails; if (!o.secondFails) db.prepare("UPDATE settings SET updated_at = ? WHERE key = 'stop.sourcing'").run(at(4).toISOString()); return Promise.resolve({ tx: "0x2", credential_hash: `0x${a}2`, spent_before: "0.00" }); },
+    };
+    const both = ["pause.sourcing", "pause.support"], pause = proposePolicyChange(db, { changes: both.map((key) => ({ key, to: "on" as const })), reason: "x" }, "human", at(0)).proposal_id;
+    sign(db, pause, 0);
+    await executePauseChange(db, pause, model, at(0));
+    expect([...live]).toEqual([]);
     trip(db, 1);
-    const both = proposePolicyChange(db, { changes: [{ key: "pause.sourcing", to: "off" }, { key: "stop.sourcing", to: "off" }], reason: "x" }, "human", at(2)).proposal_id;
-    sign(db, both, 3);
-    const slow: PauseChain = { ...chain, resume: (a) => { db.prepare("UPDATE settings SET updated_at = ? WHERE key = 'stop.sourcing'").run(at(4).toISOString()); return chain.resume(a); } };
-    await expect(executePauseChange(db, both, slow, at(4))).rejects.toThrow(/ask for the lift again/);
-    delete process.env.KIT11_AGENTS;
-    expect([paused(db, "sourcing"), stopped(db, "sourcing"), row(db, both).status]).toEqual([true, true, "FAILED"]);
+    const id = proposePolicyChange(db, { changes: [...both, "stop.sourcing"].map((key) => ({ key, to: "off" as const })), reason: "x" }, "human", at(2)).proposal_id;
+    sign(db, id, 3);
+    const ran = executePauseChange(db, id, model, at(4));
+    return { db, live, down, model, id, ran };
+  }
+
+  it("is not the one signed for: nothing is switched off, the agents stay paused, and no mandate stays live on the chain", async () => {
+    const { db, live, id, ran } = await resuming();
+    await expect(ran).rejects.toThrow(/ask for the lift again/);
+    expect([paused(db, "sourcing"), paused(db, "support"), stopped(db, "sourcing"), row(db, id).status]).toEqual([true, true, true, "FAILED"]);
+    expect([...live]).toEqual([]);
+    expect(pausesNotRevoked(db)).toEqual([]);
+  });
+
+  it("a revoke that fails then is an alarm, and the sync finishes it, once", async () => {
+    const w = await resuming({ revokeFails: true });
+    await expect(w.ran).rejects.toThrow(/ask for the lift again/);
+    expect([...w.live].sort()).toEqual(["sourcing", "support"]);
+    expect(pausesNotRevoked(w.db)).toEqual(["sourcing", "support"]);
+    w.down.revoke = false;
+    expect(await syncPauses(w.db, w.model, at(5))).toEqual(["sourcing", "support"]);
+    expect([...w.live]).toEqual([]);
+    expect(await syncPauses(w.db, w.model, at(6))).toEqual([]);
+  });
+
+  it("the same when a second agent's mandate could not be bound: the first one's is taken back", async () => {
+    const w = await resuming({ secondFails: true });
+    await expect(w.ran).rejects.toThrow(/rpc down/);
+    expect([paused(w.db, "sourcing"), paused(w.db, "support"), row(w.db, w.id).status]).toEqual([true, true, "FAILED"]);
+    expect([...w.live]).toEqual([]);
+  });
+
+  it("honest: a resume no stop crosses leaves its mandates live, and the sync takes none away while it runs", async () => {
+    const db = world(), live = new Set(["sourcing"]), model: PauseChain = {
+      revoke: (a) => { live.delete(a); return Promise.resolve({ tx: "0x1", credential_hash: "0xa" }); },
+      resume: (a) => { live.add(a); return Promise.resolve({ tx: "0x2", credential_hash: "0xb", spent_before: "0.00" }); },
+    };
+    const change = (to: "on" | "off", min: number, keys: string[]) => { const id = proposePolicyChange(db, { changes: keys.map((key) => ({ key, to })), reason: "x" }, "human", at(min)).proposal_id; sign(db, id, min); return id; };
+    await executePauseChange(db, change("on", 0, ["pause.sourcing", "pause.support"]), model, at(0));
+    // While the second agent's mandate is bound, a sync in another process looks for what is not revoked.
+    const seen: string[][] = [];
+    await executePauseChange(db, change("off", 1, ["pause.sourcing", "pause.support"]), { ...model, resume: (a) => { seen.push(pausesNotRevoked(db)); return model.resume(a); } }, at(1));
+    expect(seen).toEqual([[], []]);
+    expect([paused(db, "sourcing"), paused(db, "support"), [...live].sort()]).toEqual([false, false, ["sourcing", "support"]]);
+    expect(pausesNotRevoked(db)).toEqual([]);
   });
 });
 
