@@ -148,7 +148,8 @@ call-back's own routes (`GET /v1/engine/callbacks`, `POST /v1/engine/callbacks/o
 /v1/engine/callbacks/{id}/statement`, `POST /v1/engine/callbacks/{id}/outcome`) let a reader in, then admit only a
 signed-in owner, CFO or AP clerk (never a viewer, an accountant or a key), and the outcome is recorded only with that
 person's own approval passkey, past its cooling-off ([fraud-defense.md](fraud-defense.md)). A note of a call about a held bill
-(`GET /v1/engine/bill-calls`, `GET /v1/engine/bill-calls/{id}/statement`, `POST /v1/engine/bill-calls/{id}/note`) asks
+(`GET /v1/engine/bill-calls`, `GET /v1/engine/bill-calls/{id}/statement`, `GET
+/v1/engine/bill-calls/{id}`, `POST /v1/engine/bill-calls/{id}/note`; withdrawing one: an owner, another than who noted it) asks
 exactly the same of the person, and pays nothing; "Ask again before sensitive changes" is on by default (since 5
 December 2026, for new and existing companies), so sensitive routes need a fresh passkey check unless an owner switched
 it off, and a policy, limit, payee, role or key change needs one always (cloud/src/stepUp.ts `CONTROL_ROUTES`). The

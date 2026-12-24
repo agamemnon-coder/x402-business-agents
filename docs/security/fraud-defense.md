@@ -59,7 +59,10 @@ to type.
   nobody answered, signed with a passkey under a tag of its own ("purser/bill-call/v1") over the bill, its account and the
   number called. It ends no hold, adds no payee and no payment check reads it, so when the company pays that account for
   real, the call-back above is still asked. A "no" is named first on every later bill with that account, whoever sends
-  it. A number put on file after the bill came counts only with the place it was found, and never when the bill prints it.
+  it. A number put on file after the first bill of that supplier with that account came counts only with
+  the place it was found, and never when such a bill prints it; one typed on the card that may not be used is not stored.
+  A "no" noted by mistake can be withdrawn by another owner than the one who noted it, with a passkey over a statement
+  of its own: both stay on file and on the page, and no hold ends with it.
 - **A number from the bill is not a known number** (22 December 2026). What a bill's page and the mail it came with
   print is kept with the document as digits and addresses only (`printedMeta`). A contact put on file after that document
   came and printed on it, or on another bill with the same new account, is refused. One on file before it came is the
