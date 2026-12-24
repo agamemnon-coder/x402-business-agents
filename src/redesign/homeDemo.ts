@@ -180,14 +180,20 @@ export const DEMO_JS = `(() => {
   const X = C.shows, story = [["wait", ${JSON.stringify(DEMO_COPY.idle.replace("{limit}", euro(DEMO_LIMIT.start)))}, "waiting", 2600], ["sign", X.sign, "signing", 5400], ["pay", X.pay, "", 2600], ["cent", X.cent, "", 1900, true], ["refuse", X.refuse, "refused", 5200, true]];
   let i = 0, timer = 0, stopped = true;
   const turn = () => {
-    if (stopped) return; if (document.hidden) { timer = setTimeout(turn, 1200); return; }
+    if (stopped) return; if (document.hidden || (i === 1 && !("ahead" in root.dataset))) { timer = setTimeout(turn, document.hidden ? 1200 : 300); return; }
     const [what, words, state, ms, cent] = story[i]; i = (i + 1) % story.length;
     root.dataset.show = what; say.textContent = words; if (state) paint(state);
     if (cent) { const u = document.createElement("u"); u.textContent = MORE.slice(-1); am.replaceChildren(MORE.slice(0, -1), u); } else am.textContent = NOW;
     timer = setTimeout(turn, ms);
   };
   const face = () => { halt.setAttribute("aria-label", stopped ? C.play : C.pause); halt.toggleAttribute("data-stopped", stopped); };
-  const play = () => { stopped = false; face(); turn(); };
+  // The later pictures wait for the page: asked for (data-ahead, src/ui/plate.ts) a moment after it has loaded, by when a
+  // drawing has mostly taken their place, and nothing is signed before that.
+  const ahead = () => { root.dataset.ahead = ""; }, loading = document.readyState === "loading" || document.readyState === "interactive";
+  let asked = false;
+  const play = () => { stopped = false; face(); turn(); if (asked) return; asked = true;
+    if (loading && document.readyState !== "complete") addEventListener("load", () => setTimeout(ahead, 900), { once: true }); else ahead();
+  };
   // The names under the buttons stop with it.
   halt.addEventListener("click", () => { if (stopped) play(); else { stopped = true; clearTimeout(timer); face(); } document.documentElement.toggleAttribute("data-still", stopped); });
   halt.hidden = false; face();

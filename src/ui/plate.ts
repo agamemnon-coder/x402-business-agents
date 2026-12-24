@@ -540,7 +540,8 @@ export const STILL_ROOM = { side: .14, top: .14, bottom: .20 } as const;
 const vars = (theme: string, small: boolean) => `{ ${PLATE_STILLS.filter((x) => x.theme === theme && x.small === small).map((x) => `--s-${x.name}: url("/assets/${versioned(x.file)}");`).join(" ")} }`;
 export const PLATE_CSS = `
 /* The still stands there from the first paint, goes in the same frame as the first drawing, and comes back when that is lost.
-   The browser fetches the one it needs; the other two when the visitor has started without a drawing, so that nothing flashes. */
+   The browser fetches the first alone; the other two once the page has loaded, the example plays and no drawing has come
+   (data-ahead, src/redesign/homeDemo.ts), so that nothing flashes and a phone does not wait for them (24 Dec 2026). */
 :root .demo ${vars("light", false)} :root[data-theme="dark"] .demo ${vars("dark", false)}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .demo ${vars("dark", false)} }
 @media (max-width: 1180px) { :root .demo ${vars("light", true)} :root[data-theme="dark"] .demo ${vars("dark", true)} }
@@ -548,7 +549,7 @@ export const PLATE_CSS = `
 .demo { --s-signed: var(--s-signed-ab); --s-refused: var(--s-refused-ab); } .demo[data-keys="passkey"] { --s-signed: var(--s-signed-a); --s-refused: var(--s-refused-a); } .demo[data-keys="pq-passkey"] { --s-signed: var(--s-signed-b); --s-refused: var(--s-refused-b); }
 .d-stage::before { content: ""; position: absolute; inset: -14% -14% -20%; background: var(--s-waiting) center / 100% 100% no-repeat; pointer-events: none; }
 .demo:is([data-seal="signed"], [data-seal="signing"]) .d-stage::before { background-image: var(--s-signed); } .demo[data-seal="refused"] .d-stage::before { background-image: var(--s-refused); }
-.demo:not([data-live], [data-state="idle"]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }
+.demo[data-ahead]:not([data-live]) .d-stage::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: .01; background: var(--s-signed), var(--s-refused); pointer-events: none; }
 .demo[data-live] .d-stage::before { background: none; }
 /* The drawing has more room than its square, for the shadow and the pen; it takes no room in the page and no clicks. */
 .d-seal { position: absolute; z-index: 1; inset: -14% calc(-14% - max(0px, (100vw - 1440px) / 2)) -30% -14%; pointer-events: none; } .d-seal canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .d-seal canvas[hidden] { display: none; }

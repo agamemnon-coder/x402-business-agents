@@ -115,6 +115,8 @@ describe("how the page has it", () => {
   });
   it("has a still for each state, theme and width, and shows no signed one before the page says so", () => {
     expect(PLATE_STILLS).toHaveLength(28); for (const { file } of PLATE_STILLS) { const b = LOGOS[file]!.body; expect(b.toString("latin1", 8, 12)).toBe("WEBP"); expect(b.length).toBeLessThan(150_001); expect(createHash("sha256").update(b).digest("hex").slice(0, 12)).toBe(ASSET_VERSIONS[file]); expect(PLATE_CSS).toContain(`/assets/${file}?v=`); }
+    // 24 Dec 2026: the first picture alone at once; the others only when the page has loaded and the example plays.
+    expect(PLATE_CSS).toMatch(/\.demo\[data-ahead\]:not\(\[data-live\]\) \.d-stage::after \{[^}]*var\(--s-signed\), var\(--s-refused\)/); expect(PLATE_CSS.match(/::after/g)).toHaveLength(1); expect(demoHtml()).not.toContain("data-ahead");
     expect(PLATE_CSS).toMatch(/\.d-stage::before \{[^}]*var\(--s-waiting\)/); expect(demoHtml()).not.toMatch(/data-(seal|live|keys)/); expect(demoHtml()).toContain(`aria-label="${DEMO_COPY.seal.waiting}"`);
   });
 });
