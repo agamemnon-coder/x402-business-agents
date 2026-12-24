@@ -159,6 +159,19 @@ describe.each(["en", "nl"] as const)("after one signature for several bills (%s)
   });
 });
 
+describe.each(["en", "nl"] as const)("the first signature (%s)", (lang) => {
+  it("several bills and no key yet: the card offers to add Face ID, signs nothing, and then asks for the signature again", async () => {
+    const asked: string[] = [], r = filed(3);
+    const p = portal<{ made(r: object, ids: string[]): Promise<FakeElement> }>("made:(r,ids)=>{approvalPasskey=async()=>({});return batchPanel(r,ids,new Map(),async()=>{})}", lang, (m, path) => { if (m !== "GET") asked.push(path); return undefined; });
+    const box = await p.made(r, r.planned.map((x) => x.id));
+    await press({ view: box }, M[lang]["cs.sel.sign"]!);
+    expect(textOf(box)).toContain(M[lang]["cs.eng.setup"]); expect(textOf(box)).not.toContain(M[lang]["cs.sel.sign"]);
+    await press({ view: box }, M[lang]["cs.eng.setup"]!);
+    expect(textOf(box)).toContain(M[lang]["cs.sel.sign"]); expect(textOf(box)).toContain("Payee 2");
+    expect(asked).toEqual([]);
+  });
+});
+
 describe.each(["en", "nl"] as const)("one name for a bill that is ready (%s)", (lang) => {
   const T = TODAY_WORDS[lang], within = { currency: "EUR", amount: "500.00", within: true };
   const items = [bill("A"), bill("B"), bill("C", { status: "needs_review" })];

@@ -204,7 +204,7 @@ try {
   ok(((await C.page.textContent("#pay dl.facts dt")) ?? "").trim() === "Amount", `the payment's terms read in the page's language (${((await C.page.textContent("#pay dl.facts dt")) ?? "").trim()})`);
   await C.page.click("#pay details.about-sign > summary");
   await full("13-proposal-why-faceid");
-  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "Set up approval on this device", "the first approval starts by setting up approval on this device");
+  ok(((await C.page.textContent("#pay .btn")) ?? "").trim() === "First time: add Face ID", "the first approval starts by setting up approval on this device");
   await C.page.click("#pay .btn");
   await C.page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   await full("14-approval-set-up");

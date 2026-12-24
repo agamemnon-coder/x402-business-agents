@@ -120,7 +120,7 @@ async function awxSign(p){
   // The signer's own approval key (each approver has their own; only the CFO, or an owner of a company with no CFO, approves).
   if(!(await me()).scopes.includes('approve'))throw new Error(t('cs.eng.cfo_approves'));
   const mine=eng&&eng.my_passkey;
-  if(!mine)throw new Error(t('cs.eng.setup'));
+  if(!mine)throw Object.assign(new Error(t('cs.eng.setup')),{first:true});
   // Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts), except
   // for a key with a post-quantum worker leg (./pqHybridUi.ts): that one signs through WebAuthn with its PRF, and the
   // body carries the leg's signature too (approvalBody), as on the payment card.
@@ -166,12 +166,16 @@ async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned
   const c=factsIn(p).batch_card,head=noSign(p)||p.copy_held||!c?t('cs.sel.result'):t(c.count===1?'cs.sel.one1':'cs.sel.one',{n:c.count});
   const show=(st,extra)=>panel.replaceChildren(el('h2','',st?t('cs.sel.result'):head),...(st?[...(extra||[]),batchTable(ids,r,st,rows),batchHash(p)]
     :[...batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
+  // No approval key yet: the step the payment card offers, here in place of the button; the batch is signed after it.
+  const addKey=()=>{const b=btn(t('cs.eng.setup'),'primary','key-round'),said=el('div','');said.setAttribute('role','status');
+    b.onclick=async()=>{b.disabled=true;try{const r=await approvalPasskey();engineStale();show(null);panel.append(keyNote(r))}catch(e){if(!(e instanceof Expired)){b.disabled=false;said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+    sign.parentElement.replaceChildren(b,said);b.focus()};
   if(sign)sign.onclick=async()=>{sign.disabled=true;
     try{const a=await awxSign(p),ok=a.status==='approved',held=ok?await decidedBox(p.id,moved):null,st=await batchStates(planned);
       // Paid only where the engine says so of that bill; without an answer its words about the signature stand.
       const said=ok&&st&&!held?note(batchSaid(p,planned,st),planned.every((x)=>st[x.id]==='PAID')?'ok':'warn'):note(a.message,ok?'ok':'bad');
       show(st||{},held?[]:[said,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
-    catch(e){if(!(e instanceof Expired)){sign.disabled=false;panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
+    catch(e){if(!(e instanceof Expired)){sign.disabled=false;if(e&&e.first){addKey();return}panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
   show(null);return panel}
 // On Invoices: Sign all that are ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){

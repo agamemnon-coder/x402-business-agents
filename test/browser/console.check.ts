@@ -885,7 +885,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
 async function engineSetUp(E: EnginePass) {
   const p = E.page;
   ok((await apiAs(E, "/v1/engine")).passkey === null, "engine pass: the engine has no approval passkey yet");
-  ok((await p.textContent("#pay .btn"))?.trim() === "Set up approval on this device", "engine pass: so the card's button reads \"Set up approval on this device\"");
+  ok((await p.textContent("#pay .btn"))?.trim() === "First time: add Face ID", "engine pass: so the card's button reads \"First time: add Face ID\"");
   await p.click("#pay .btn");
   await p.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const pk = (await apiAs(E, "/v1/engine")).passkey as { credential_id: string; label: string } | null;
