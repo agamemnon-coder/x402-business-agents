@@ -76,6 +76,54 @@ describe("two EUR 6,000.00 payments to one payee, each signed by one person befo
   });
 });
 
+describe("an unusual amount, and payments made after it was signed", () => {
+  const later = (min: number) => new Date(NOW.getTime() + min * 60_000);
+  const paid = (db: DB, amount: string, at: Date, ben = "ben_kiel") => { const id = pay(db, amount, "Kiel GmbH", ben); expect(approveSigned(db, id, at, "carla")).toBe("APPROVED"); beginExecution(db, id, () => {}, at); finishExecution(db, id, "EXECUTED", {}, at); return id; };
+
+  it("a payment that ran is read as it was signed: four small ones later, under another account, do not undo its signature", () => {
+    const db = company();
+    for (let i = 0; i < 3; i++) paid(db, "300.00", NOW);
+    const big = paid(db, "1000.00", later(1));
+    for (let i = 0; i < 4; i++) paid(db, "100.00", later(2 + i), "ben_kiel_2");
+    expect(paymentDossier(db, big, later(9))!.signature).toMatchObject({ verifies: true });
+    expect(approvalSignatureRefusal(db, big)).toBeNull();
+  });
+
+  it("one not yet begun is weighed with what was approved before it, not with what came after", () => {
+    const db = company();
+    for (let i = 0; i < 3; i++) paid(db, "300.00", NOW);
+    const big = pay(db, "1000.00");
+    expect(approveSigned(db, big, later(1), "carla")).toBe("APPROVED");
+    for (let i = 0; i < 4; i++) paid(db, "100.00", later(2 + i));
+    expect(approvalSignatureRefusal(db, big)).toBeNull();
+    expect(beginExecution(db, big, () => {}, later(9))).toMatchObject({ amount: "1000.00" });
+  });
+
+  it("refused: one not yet begun, far above what was paid before it, on one person's signature", () => {
+    const db = company();
+    set(db, "approval.two_people_multiple", "off");
+    for (let i = 0; i < 4; i++) paid(db, "100.00", NOW, "ben_kiel_2");
+    const big = pay(db, "1000.00");
+    expect(approveSigned(db, big, later(1), "carla")).toBe("APPROVED");
+    set(db, "approval.two_people_multiple", "3");
+    expect(approvalSignatureRefusal(db, big)).toMatch(TWO);
+    expect(() => beginExecution(db, big, () => {}, later(2))).toThrow(TWO);
+    expect(signerStopped(db, big)).toMatch(TWO);
+  });
+
+  it("refused also once it ran: signed terms that ask for two people, with one signature behind them", () => {
+    const db = company();
+    for (let i = 0; i < 4; i++) paid(db, "100.00", NOW);
+    const big = pay(db, "1000.00");
+    expect(approveSigned(db, big, later(1), "carla")).toBe("PENDING_APPROVAL");
+    const sha = (db.prepare("SELECT terms_sha256 AS s FROM proposals WHERE proposal_id = ?").get(big) as { s: string }).s;
+    db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'carla', 'passkey', ?, ?)").run(big, sha, sha.slice(0, 8), later(1).toISOString());
+    db.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(big);
+    expect(approvalSignatureRefusal(db, big)).toMatch(TWO);
+    expect(paymentDossier(db, big, later(9))!.signature).toMatchObject({ verifies: false });
+  });
+});
+
 describe("a payment whose answer from the bank was lost", () => {
   /** An earlier one-person payment to the supplier, then this one, sent once: the bank made it (or not) and the answer was lost. */
   async function lost(made: boolean) {

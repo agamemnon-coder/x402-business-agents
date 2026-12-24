@@ -136,9 +136,10 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   const { people, bothKeys } = named(a.approver);
   // Four eyes is read from the signed terms (src/policy/fourEyes.ts), not only from the names on the row.
   let needs = people.length;
-  // The earlier payments to its payee count only while it may still be sent (`live`): once it ran, or its payout may be
-  // out, it is looked up as it was signed (24 Dec 2026).
-  try { if (fourEyes(db, p, undefined, undefined, { parts: live })) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
+  // What else was paid to its payee counts only while it may still be sent (`live`): once it ran, or its payout may be
+  // out, it is looked up as it was signed (24 Dec 2026): the earlier payments are not added again, and an unusual amount
+  // is what its signed terms say.
+  try { if (fourEyes(db, p, undefined, undefined, { ran: !live })) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
   // Key transparency (4 Dec, src/keylog/log.ts): and only as the company's key log holds it, at a signed tree head
   // consistent with the last one seen (a no-op while the log is off for this ledger).

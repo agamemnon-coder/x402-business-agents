@@ -303,23 +303,24 @@ function lineEurCents(kind: string, terms: PaymentTerms): number | null {
 
 /**
  * `value`: the policy to read the threshold from; the one in force unless the simulator replays a proposed one
- * (src/policy/simulate.ts). `parts: false`: without the earlier payments to its payees, for a payment that ran or whose
- * payout may be out (./signedApproval.ts): they were counted before it began, and it is looked up now, not judged again.
+ * (src/policy/simulate.ts). `ran`: for a payment that ran or whose payout may be out (./signedApproval.ts): without the
+ * earlier payments to its payees, and an unusual amount by its signed terms alone. Both were asked before it began, and
+ * it is looked up now, not judged again. `parts: false`: a batch's line, whose earlier payments the batch counted.
  */
-export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), o: { parts?: boolean; seen?: EarlierRead } = {}): boolean {
+export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), o: { parts?: boolean; ran?: boolean; seen?: EarlierRead } = {}): boolean {
   // Block 1: the account's owners are two passkeys with a threshold of two; Purser asks for both as the chain will.
   if (p.kind === "owners_execute") return true;
   // Segregation of duties (src/policy/policySod.ts): a policy change that loosens above the CFO's threshold for it.
   if (p.kind === "policy_change" && sodChanges(db, p.terms_json, now).length > 0) return true;
   const v = value(FOUR_EYES_KEY);
   // With the earlier payments to a payee of it that one person approved (24 Dec 2026: a bill cut into parts).
-  if (o.parts !== false && splitOver(db, p, v, now, o.seen)) return true;
+  if (o.parts !== false && !o.ran && splitOver(db, p, v, now, o.seen)) return true;
   // A batch needs two people when any of its lines would on its own (one Face ID never approves what needs two), and
   // when its lines together are above the threshold (red team 6: three lines under it, EUR 4,617.20 in all, one person).
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
     // The payees' totals above were the whole batch's, so no line is weighed with the earlier payments once more.
-    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now, { parts: false }))) return true;
+    if (lines.some((l) => fourEyes(db, { kind: l.kind, terms_json: JSON.stringify(l.terms) }, value, now, { parts: false, ...(o.ran ? { ran: true } : {}) }))) return true;
     if (v === "") return false;
     let sum = 0;
     for (const l of lines) {
@@ -331,7 +332,7 @@ export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, va
   }
   // 30 Nov (src/policy/usualAmount.ts): a supplier payment far above what its payee is usually paid, whatever the
   // threshold: from its signed terms (two_people), else read live from the policy and the payee's paid history.
-  if (twoPeopleReason(db, p, value, now)) return true;
+  if (twoPeopleReason(db, p, value, now, o.ran)) return true;
   if (v === "") return false;
   const threshold = toCents(v);
   const t = JSON.parse(p.terms_json) as { amount?: string; card?: { monthly?: string } };

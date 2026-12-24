@@ -15,7 +15,8 @@
 // cannot drop it without the signatures failing. fourEyes() reads it from the signed terms, at decide() and in the
 // execution guard (src/policy/signedApproval.ts counts the verifying signatures); code never approves such terms alone
 // (approveWithinLimit, and policyApprovalCheck at execution). For terms filed without it (before this rule, or before the
-// CFO tightened the multiple) fourEyes() also reads the rule live, with the policy and history in force.
+// CFO tightened the multiple) fourEyes() also reads the rule live until the payment runs, with the policy in force and
+// what was paid before its approval; a payment that ran is judged by its signed terms alone.
 //
 // A rising trend (30 Nov, security review finding 4): payments each just under the multiple, paid one after the other,
 // raised the median until the multiple of it was many times what the payee was first paid. Now "usual" is the lower of
@@ -112,16 +113,22 @@ export function signedTwoPeople(t: { two_people?: unknown }): boolean {
 
 /**
  * Why a proposal needs two people for its amount: the requirement in its signed terms, else the rule read live with the
- * policy (`value`) and the payee's paid history in force; null when neither says so, or for any other kind.
+ * policy (`value`) and the payee's paid history; null when neither says so, or for any other kind. `ran`: it was paid, or
+ * its payout may be out, so only its signed terms speak: what was paid since does not judge it again.
  */
-export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), now = new Date()): TwoPeople | true | null {
+export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key), now = new Date(), ran = false): TwoPeople | true | null {
   if (!USUAL_KINDS.has(p.kind)) return null;
   const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>) as (PaymentTerms & { proposal_id?: string; two_people?: unknown }) | null;
   if (!t) return null;
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
-  // As of its approval once it has one, as withTwoPeople reads it when it files (24 Dec: a rising run of payments, too).
-  const mine = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(String(t.proposal_id ?? "")) as { created_at: string } | undefined;
-  return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value), mine ? new Date(mine.created_at) : now, !(mine && approvedBeforeParts(db, String(t.proposal_id))));
+  if (ran) return null;
+  // Once approved: as of its approval, with what was approved before it. An approval from before 24 Dec 2026 as it was
+  // asked then: by the payee's last paid alone, without the older baseline.
+  const id = String(t.proposal_id ?? "");
+  const mine = db.prepare("SELECT created_at FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(id) as { created_at: string } | undefined;
+  if (!mine) return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value), now);
+  const old = approvedBeforeParts(db, id), paid = paidBefore(db).filter((x) => x.first_at <= mine.created_at);
+  return usualAmountRule(t, paid, twoPeopleMultiple(value), old ? undefined : new Date(mine.created_at), !old);
 }
 
 /** The requirement read back from terms, in its one written form. */

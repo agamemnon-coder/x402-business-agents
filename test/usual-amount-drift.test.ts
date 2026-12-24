@@ -169,6 +169,18 @@ describe("a supplier paid under another beneficiary id is still that supplier", 
     expect(twoPeopleReason(db, p, undefined, NOW)).toBeNull();
   });
 
+  it("an approval from before the rule is judged as it was then: by the last paid alone, not by the older baseline", () => {
+    const db = history();
+    for (const d of [20, 15, 10]) payment(db, "290.00", daysAgo(d));
+    setSetting(db, "human", "approval.two_people_multiple", "off");
+    const id = payment(db, "580.00", NOW, false), p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string; terms_sha256: string };
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
+    setSetting(db, "human", "approval.two_people_multiple", "3");
+    expect(twoPeopleReason(db, p, undefined, NOW)).toMatchObject({ usual: "100.00" });
+    asBefore(db);
+    expect(twoPeopleReason(db, p, undefined, NOW)).toBeNull();
+  });
+
   it("the new-payee rules still go by the id: a new payee with an old one's name is new", () => {
     const db = history();
     expect(anomalyReasons(db, filed(db, { amount: "5000.00" }), NOW)).toEqual(expect.arrayContaining([expect.stringMatching(/^first payment to Bergtex/)]));
