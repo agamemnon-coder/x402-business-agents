@@ -114,6 +114,27 @@ const batchPage = (lang: Lang, status: (i: number) => string | null, signed: obj
     : path === "/v1/engine/invoices" ? status(0) === null ? no(503, "down") : ok({ items: Array.from({ length: 5 }, (_, i) => bill(`B${i}`, { status: status(i) })) })
       : path.startsWith("/v1/engine/proposals/") ? ok({ proposal: { status: "FAILED" } }) : undefined);
 
+describe.each(["en", "nl"] as const)("the card above one signature for several bills (%s)", (lang) => {
+  const W = M[lang];
+  it("one sentence, then every payee, account and amount, the count and the total in sight; only the hash is folded", async () => {
+    const r = filed(4), box = await batchPage(lang, () => "ready").made(r, r.planned.map((x) => x.id)), all = box.descendants();
+    const under = new Set(all.filter((e) => e.tagName.toLowerCase() === "details").flatMap((e) => e.descendants())), folded = (e: FakeElement) => under.has(e), leaves = all.filter((e) => !e.children.length);
+    const seen = leaves.filter((e) => !folded(e)).map(textOf).join("\n");
+    expect(seen).toContain(W["cs.sel.one"]!.replace("{n}", "4"));
+    const c = r.proposal.batch_card;
+    for (const x of [c.totals[0]!, lang === "en" ? "4 payments" : "4 betalingen", ...c.lines.flatMap((l) => [l.payee, l.account])]) expect(seen).toContain(x);
+    expect(seen.split("EUR 478.57")).toHaveLength(5);
+    expect(box.descendants().some((e) => e.tagName.toLowerCase() === "button" && !folded(e) && textOf(e) === W["cs.sel.sign"])).toBe(true);
+    expect(seen).not.toContain(r.proposal.terms_sha256);
+    expect(textOf(box)).toContain(r.proposal.terms_sha256);
+  });
+  it("a batch that cannot be shown whole has no such sentence and no button", async () => {
+    const r = filed(4); (r.proposal.batch_card.lines[2] as { account: string }).account = "";
+    const said = textOf(await batchPage(lang, () => "ready").made(r, r.planned.map((x) => x.id)));
+    expect(said).not.toContain(W["cs.sel.one"]!.replace("{n}", "4")); expect(said).not.toContain(W["cs.sel.sign"]);
+  });
+});
+
 describe.each(["en", "nl"] as const)("after one signature for several bills (%s)", (lang) => {
   const W = M[lang], ids = (n: number) => Array.from({ length: n }, (_, i) => `B${i}`);
   const after = async (status: (i: number) => string | null, r = filed(4), asked = ids(4), signed?: object) => { const box = await batchPage(lang, status, signed).made(r, asked); await press({ view: box }, W["cs.sel.sign"]!); return textOf(box); };

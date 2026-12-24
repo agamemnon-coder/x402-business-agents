@@ -132,8 +132,10 @@ async function awxSign(p){
 // What a person sees of a batch before the button (./batchCard.ts), from the engine's reading of the signed terms: what holds
 // for the whole of it, the totals, every line with its own warnings, and the SHA-256 that is signed. o.sign: the button, when
 // this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed.
+// The count, the total and every payee, account and amount stay in sight; only the hash stands under Details.
+const batchHash=(p)=>el('details','',[el('summary','',t('cs.sel.details')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']])]);
 function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null);
-  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),...(o.more||[]),
+  return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),...(o.more||[]),batchHash(p),
     no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 // What the batch did with each invoice it was given: in it (its line's proposal, then where it stands once signed), or not,
 // with the engine's reason. Who is paid and how much: from the batch's signed lines; the list's own figures only for an
@@ -160,8 +162,10 @@ async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned
   // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
   const signer=((await me()).scopes||[]).includes('approve'),sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
   const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!planned.some((y)=>y.id===x));
-  const show=(st,extra)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),...(st?[...(extra||[]),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']]),batchTable(ids,r,st,rows)]
-    :[el('p','sub',t('cs.sel.lede')),...batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
+  // What one signature does, said only of a batch that can be signed as it is shown; the number is the signed terms' own.
+  const c=factsIn(p).batch_card,head=noSign(p)||p.copy_held||!c?t('cs.sel.result'):t(c.count===1?'cs.sel.one1':'cs.sel.one',{n:c.count});
+  const show=(st,extra)=>panel.replaceChildren(el('h2','',st?t('cs.sel.result'):head),...(st?[...(extra||[]),batchTable(ids,r,st,rows),batchHash(p)]
+    :[...batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
   if(sign)sign.onclick=async()=>{sign.disabled=true;
     try{const a=await awxSign(p),ok=a.status==='approved',held=ok?await decidedBox(p.id,moved):null,st=await batchStates(planned);
       // Paid only where the engine says so of that bill; without an answer its words about the signature stand.
