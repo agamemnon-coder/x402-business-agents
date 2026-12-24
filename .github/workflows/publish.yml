@@ -39,7 +39,8 @@ env:
   NODE_VERSION: 24.22.3 # npm 11.19.1: trusted publishing needs npm 11.5.1 or later
 jobs:
   # Before anything is published (not for a dry run): the run is on the version tag itself, the tag's commit is on main
-  # and every required check passed on it. The same gate as release.yml's.
+  # and every required check passed on it. The same checks as release.yml's gate. It stops mistakes: GitHub runs this file
+  # as the tag has it, so who may make a version tag is decided in the repository's settings, not here.
   gate:
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04

@@ -224,7 +224,7 @@ describe("egress blocked where the release, the packages and the deploys are mad
       build: [...GITHUB, ...NODE, "registry.npmjs.org:443", "pypi.org:443", "files.pythonhosted.org:443", ...ARTIFACTS],
       npm: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
     },
-    "mcp-publish.yml": { publish: [...GITHUB, "objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443", "registry.modelcontextprotocol.io:443"] },
+    "mcp-publish.yml": { gate: [...GITHUB, ...NODE], publish: [...GITHUB, "objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443", "registry.modelcontextprotocol.io:443"] },
     "deploy.yml": {
       build: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
       "code-manifest": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", ATTESTATION_BUNDLES, "rekor.sigstore.dev:443"],
@@ -394,11 +394,23 @@ describe("the jobs that sign, publish or hold a secret", () => {
   });
 
   it("mcp-publish.yml refuses a branch, and a called tag that is not the run's", () => {
-    const step = parsed("mcp-publish.yml").jobs.publish!.steps!.find((s) => s.name === "Started on the release tag")!.run!;
+    const { gate, publish } = parsed("mcp-publish.yml").jobs, step = gate!.steps!.find((s) => s.name === "Started on the release tag")!.run!;
+    expect(publish!.needs).toBe("gate");
+    expect(gate!.permissions).toEqual({ contents: "read", checks: "read" });
+    // What checks main and its required checks is publish.yml's own step, word for word.
+    const last = (j: Job) => j.steps!.at(-1)!;
+    expect(last(gate!).run).toBe(last(parsed("publish.yml").jobs.gate!).run);
     expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "" })).toBe(0);
     expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "v2.0.0" })).toBe(0);
     expect(sh(step, { GITHUB_REF: "refs/heads/main", CALLED_TAG: "" })).toBe(1);
     expect(sh(step, { GITHUB_REF: "refs/tags/v2.0.0", CALLED_TAG: "v1.0.0" })).toBe(1);
+  });
+
+  it("a tag that is no final version never reaches the registry, and does not fail the release it made", () => {
+    expect((rel["mcp-registry"] as { if?: string }).if).toBe("${{ !contains(needs.release.outputs.tag, '-') }}");
+    expect((parsed("mcp-publish.yml").jobs.gate as { if?: string }).if).toBe("${{ github.event_name != 'release' || !github.event.release.prerelease }}");
+    // The caller hands on every permission the called workflow's jobs ask for: without one, GitHub refuses the whole file.
+    expect(rel["mcp-registry"]!.permissions).toEqual({ contents: "read", checks: "read", "id-token": "write" });
   });
 
   it("no job that names a secret or can write reads the npm cache or runs install scripts", () => {

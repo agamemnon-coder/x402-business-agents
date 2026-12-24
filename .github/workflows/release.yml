@@ -552,10 +552,13 @@ jobs:
   # The release published above is published with GITHUB_TOKEN, which starts no other workflow, so mcp-publish's own
   # `release: published` trigger never fires for it (the MCP Registry stayed at v1.3.0 through v1.5.4). Called here
   # instead, after the release is published, with the tag: it publishes that tag's server.json to the MCP Registry.
+  # A tag with a suffix (v2.1.0-rc.1) is no final version: its release stands, and the registry keeps the one it has.
   mcp-registry:
     needs: [release, publish]
+    if: ${{ !contains(needs.release.outputs.tag, '-') }}
     permissions:
       contents: read # check out the tag
+      checks: read # the check runs of the tag's commit (mcp-publish's gate)
       id-token: write # the OIDC token the MCP Registry checks for the io.github.agamemnon-coder namespace
     uses: ./.github/workflows/mcp-publish.yml
     with:

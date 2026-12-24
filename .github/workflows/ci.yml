@@ -24,7 +24,7 @@ concurrency:
 # Since 30 November the test job (31 minutes in one runner) is split so its parts run side by side, and its name stays
 # the one check the ruleset requires: static (typecheck, lint, the relay Worker's type check, the audits), test-shard
 # (the vitest suite in four shards, each writing a blob report), test-extra (the engine through the Durable Object
-# handle, the hostile-model eval, the cloud on local D1) and then test itself, which merges the four shards' reports
+# handle, the hostile-model eval, the signature mathematics), test-d1 (the cloud on local D1) and then test itself, which merges the five reports
 # into the run's summary (with coverage, per area and against its floors, on every run, pull requests too since 2 Dec) and fails
 # unless every part passed. The browser jobs (judge, try-walk, webkit, firefox) are skipped when a pull request
 # changes documentation only (job changes, scripts/ci-changes.ts); a job skipped by its `if:` reports itself as passed,
@@ -193,7 +193,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           PURSER_TEST_PART: rest # all but the signature mathematics, which test-extra runs (test/support/ciParts.ts)
-        # COVERAGE is empty on a pull request (word splitting is wanted: it holds the coverage flags otherwise).
+        # Word splitting of COVERAGE is wanted: it holds several flags.
         run: npx vitest run --shard="$SHARD/4" --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-$SHARD.json" $COVERAGE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -202,7 +202,7 @@ jobs:
           path: vitest-blob/
           if-no-files-found: error
           retention-days: 3
-  # The rest of what the test job ran in one runner, beside the shards.
+  # The rest of what the test job ran in one runner, beside the shards, and the signature mathematics.
   test-extra:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -279,7 +279,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: npm run test:d1 -- --shard="$SHARD/3"
-  # The required check: the shards' reports merged into one (the run's summary, and the coverage per area with its
+  # The required check: the shards' and test-extra's reports merged into one (the run's summary, and the coverage per area with its
   # floors), and a failure unless static, every shard, test-extra and test-d1 passed. It runs whatever they did (unless
   # the run was cancelled), so a failed part always shows here as a failed test.
   test:
@@ -317,7 +317,7 @@ jobs:
       - name: Test summary (on the run's page)
         if: always()
         run: npx tsx scripts/ci-test-summary.ts test-results/vitest.json coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
-      - name: Every part passed (static, the four shards, test-extra)
+      - name: Every part passed (static, the four shards, test-extra, test-d1)
         if: always()
         env:
           RESULTS: ${{ toJSON(needs) }}
