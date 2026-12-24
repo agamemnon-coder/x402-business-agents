@@ -9555,7 +9555,7 @@ paths:
       operationId: makePracticeCopy
       tags:
         - Company
-      summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, and the same amount, currency and due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. 201 { invoice, of }"
+      summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, the same figure in euros (a dollar bill's copy is in euros too) and the same due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. With { two_people: true } its payment needs the passkeys of two people, whatever the amount (only that copy; the policy is not changed): 409 needs_second_person when only one person can sign, copy_filed when its payment is filed already. 201 { invoice, of }"
       security:
         - bearer:
             - ap

@@ -141,10 +141,6 @@ async function firstSignature(w: Company, p: Person, f: Firm, bills: Bill[], nl:
   await w.go(p, `invoices/${id}`); await w.shot(p, "2-own-bill", true);
   const copy = p.page.locator(`main button:has-text("${nl ? "oefenkopie" : "practice copy"}")`);
   const text = flat(await w.text(p));
-  if (!(await copy.count()) && f.suppliers[b.supplier]!.cc === "US") {
-    ok(text.includes(nl ? "Purser betaalt nog niet naar dit land" : "Purser does not pay to this country yet"), `${b.no}: the page says Purser does not pay this country`);
-    known(true, `${b.no}: the first own bill is from outside Purser's countries, so nothing is signed on day one`); return;
-  }
   if (!(await copy.count())) {
     ok(cents < 10_000 || cents > 500_000 || !["EUR", "USD"].includes(amounts(f, b).currency), `${b.no}: a practice copy is offered where one can be made (${amounts(f, b).currency} ${amounts(f, b).total})`);
     ok(text.includes(nl ? "Een oefenkopie kan" : "A practice copy can be made"), "where there is no practice copy, the page says why");
@@ -159,7 +155,7 @@ async function firstSignature(w: Company, p: Person, f: Firm, bills: Bill[], nl:
   });
   await w.shot(p, "4-signed", true);
   const card = flat(await p.page.locator("#pay").innerText());
-  ok(nl ? /wordt betaald om/.test(card) : /will be paid at|is paid at/i.test(card), `signed and let go: ${out.sign.taps} taps and ${out.sign.faces} times Face ID (one to set up): ${card.slice(0, 120)}`);
+  ok(nl ? /wordt betaald om/.test(card) : /It goes out at|will be paid at|is paid at/i.test(card), `signed and let go: ${out.sign.taps} taps and ${out.sign.faces} times Face ID (one to set up): ${card.slice(0, 120)}`);
   ok(!/UTC/.test(card), "the moment until which it can be cancelled is on the clock on their wall");
   known(out.sign.taps > 3, `one signature on a practice copy takes ${out.sign.taps} taps, because no alert channel is set up`);
   // Ten minutes later it goes, once.

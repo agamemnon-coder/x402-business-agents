@@ -52,7 +52,7 @@ export function copyVat(inv: { subtotal: string; tax: string; total: string }): 
   return { net_cents: net, vat_cents: vat, pct: Math.abs(Math.round((net * pct) / 100) - vat) <= 1 ? pct : null };
 }
 
-/** What is filed, once per number to try: the same amount and currency, and the same due date where it is still ahead. */
+/** What is filed, once per number to try: the same amount, in the currency given (the pilot sandbox gives euros, the only currency its practice accounts receive), and the same due date where it is still ahead. */
 export function copyInputs(inv: CopyOf, sup: CopySupplier, l: CopyLabel, now: Date): CopyInput[] {
   const today = addDays(now, 0), due = inv.due_date && inv.due_date >= today && inv.due_date <= addDays(now, 60) ? inv.due_date : addDays(now, 30);
   return copyNumbers(inv.invoice_no, inv.id, l).map((invoice_no) => ({ supplier_key: sup.key, invoice_no, amount: inv.total, issue_date: today, due_date: due, iban: sup.iban, currency: inv.currency, note: l.note }));

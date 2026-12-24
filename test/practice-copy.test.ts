@@ -114,6 +114,19 @@ describe("the practice copy", { timeout: 60_000 }, () => {
     expect(parseApFallback(page)).toMatchObject({ invoice_no: k.invoice_no });
   });
 
+  it("of a bill with an account number and no IBAN (a US supplier): blocked as it comes in, never payable, no supplier form, and a copy to sign", async () => {
+    const us = bill("Checkout Sample Inc", "CS-1", REAL, "129.00", "129.00", "0.00").replace(/EUR/g, "USD").replace(/^IBAN: .*\nBIC: .*$/m, "Account number: 000120033\nABA routing number: 021000021\nBank country: US");
+    const inv = await upload(S, us, "us");
+    expect(inv.findings!.map((f) => f.code), JSON.stringify(inv)).toEqual(expect.arrayContaining(["sandbox_real_iban", "new_supplier"]));
+    expect(inv.findings!.map((f) => f.code)).not.toContain("country_not_paid");
+    expect([inv.status, inv.payable]).toEqual(["blocked", false]);
+    expect((await c.req("POST", `/v1/engine/invoices/${inv.id}/pay`, { key: S.session, body: {} })).status).toBe(409);
+    const k = (await copy(S, inv.id)).json.invoice as Inv;
+    expect(k, JSON.stringify(k.findings)).toMatchObject({ status: "ready", currency: "EUR", total: "129.00", practice_copy: { of: inv.id, was: "USD" } });
+    // A live company's own bill of that kind is not touched by this.
+    expect((await upload(O, us, "us-live")).findings!.map((f) => f.code)).not.toContain("sandbox_real_iban");
+  });
+
   it("prints the bill's own VAT, never a German 19% the bill did not have", async () => {
     expect(copyVat({ subtotal: "412.80", tax: "37.15", total: "449.95" })).toEqual({ net_cents: 41280, vat_cents: 3715, pct: 9 });
     // Two rates on one bill: the amounts, without a rate. Not read, or not adding up: the total alone.

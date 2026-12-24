@@ -29,6 +29,7 @@ export const WAYS_WORDS = {
     reject: "This invoice cannot be paid as it is, and looking at it does not change that. If you owe it, ask the supplier for a new one.",
     copy: "You already have this invoice: it is {of}. Do not pay it a second time.", copy_go: "Open {of}", remind: "This is a reminder of {of}, which you already have. See there whether it is paid. The reminder itself is never paid.",
     country: "Read and checked. Purser does not pay to this country yet, so it will not pay this one. You can pay it at your own bank.",
+    country_unread: "Purser could not see on this invoice in which country the supplier's bank is, so it will not pay this one. You can pay it at your own bank.",
     fix: "Purser could not read everything on this invoice. Look at the document: if it is there, correct what was read. Only if it is really missing, ask the supplier for a new one.", fix_go: "Correct what was read",
     paid_before: "A payment for this invoice went out before. Look at that payment first.",
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
@@ -58,6 +59,7 @@ export const WAYS_WORDS = {
     reject: "Deze factuur kan zo niet betaald worden, en nakijken verandert dat niet. Moet je hem wel betalen, vraag de leverancier dan om een nieuwe.",
     copy: "Deze factuur heb je al: het is {of}. Betaal hem niet nog een keer.", copy_go: "Open {of}", remind: "Dit is een herinnering van {of}, die heb je al. Kijk daar of hij betaald is. De herinnering zelf wordt nooit betaald.",
     country: "Gelezen en gecontroleerd. Purser betaalt nog niet naar dit land, dus deze betaalt het niet. Je kunt hem bij je eigen bank betalen.",
+    country_unread: "Purser kon op deze factuur niet zien in welk land de bank van de leverancier zit, dus betaalt het deze niet. Je kunt hem bij je eigen bank betalen.",
     fix: "Purser kon niet alles op deze factuur lezen. Kijk op het document: staat het er wel, verbeter dan wat gelezen is. Alleen als het echt ontbreekt, vraag je de leverancier om een nieuwe.", fix_go: "Verbeter wat gelezen is",
     paid_before: "Er is al eerder een betaling voor deze factuur gedaan. Bekijk eerst die betaling.",
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
@@ -91,7 +93,7 @@ function waysOf(h,o){
   if(!h.clear&&h.next==='reject'){const stop=!!o.may,twin=h.reasons.find((r)=>r.code==='duplicate'&&r.of);
     if(twin)return {say:o.reminder?'remind':'copy',go:'copy',of:twin.of,carry:false,stop};
     if(o.fix&&h.reasons.some((r)=>r.code==='missing_fields'))return {say:'fix',go:'fix',carry:false,stop};
-    if(h.reasons.length&&h.reasons.every((r)=>r.code==='country_not_paid'))return {say:'country',go:null,carry:false,stop}}
+    if(h.reasons.length&&h.reasons.every((r)=>r.code==='country_not_paid'))return {say:h.reasons.every((r)=>/bank country \(none\)/.test(r.detail))?'country_unread':'country',go:null,carry:false,stop}}
   if(!h.clear){const k=h.because==='over_cap'?'over_cap':h.next||'paid_before';
     return {say:k,go:k==='callback'||k==='over_cap'||compare?k:null,carry:false,stop:!!o.may&&!compare}}
   if(o.stopped)return {say:'stopped',go:o.owner?'stopped':null,carry:false,stop:!!o.may};

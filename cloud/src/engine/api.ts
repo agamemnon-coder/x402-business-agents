@@ -276,7 +276,7 @@ export interface EngineApi {
   /** 23 Dec: the approver switches the practice limit on or off, a sandbox company only (src/policy/practiceAlone.ts). */
   practiceLimit(by: string, on?: boolean): Promise<{ ok: true; state: "on" | "off" | "own_limit" } | { ok: false; reason: string }>;
   /** 22 Dec: a practice copy of the company's own invoice, a sandbox company only (src/engine/host.ts practiceCopy): the original is not touched. */
-  practiceCopy(id: string, by: string): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }>;
+  practiceCopy(id: string, by: string, two?: boolean): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }>;
   sandboxReset(by: string): Promise<{ ok: true; archived: string[] } | { ok: false; reason: string }>;
   /**
    * A proposal's stored terms, their canonical text and hash, and whether an approval is stored; fx_quote: on purser-try,

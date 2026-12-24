@@ -23,10 +23,13 @@ je bevalt.
   Purser in de proef nooit. Bij **Wat Purser zou doen** lees je wat er anders was gebeurd.
 - **"Nieuwe leverancier"** blijft bij je eigen facturen staan, ook de tweede keer. Ook dat hoort bij de proef.
 - **Zelf tekenen?** Open je factuur en druk op **Probeer het tekenen met een oefenkopie** (van 100 tot 5.000, euro of
-  dollar). De kopie gaat naar een verzonnen leverancier. Kan het bij een factuur niet, dan staat er waarom: pak dan een
+  dollar; de kopie is altijd in euro). De kopie gaat naar een verzonnen leverancier. Kan het bij een factuur niet, dan staat er waarom: pak dan een
   andere. Na je Face ID bevestig je nog één keer, en je kunt tien minuten annuleren. De tijd bij **Annuleren** is die
   van je eigen klok; alleen de lijst **Wat er gebeurde** staat nog in UTC.
-- **"Purser betaalt nog niet naar dit land"?** Hij is wel gelezen en gecontroleerd. Betaal hem bij je eigen bank.
+- **Met twee mensen tekenen?** Druk op **Oefen met twee mensen**. Dat kan als twee mensen een eigen tekensleutel hebben;
+  een nieuwe sleutel werkt na 72 uur.
+- **"Purser betaalt nog niet naar dit land"?** Hij is wel gelezen en gecontroleerd. Betaal hem bij je eigen bank. Alleen
+  Purser kan een land toevoegen: vraag het bij **Pilotdesk**.
 
 ## Week 1
 

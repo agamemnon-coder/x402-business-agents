@@ -11,10 +11,13 @@
 //   POST /v1/sandbox/reset     an owner, signed in, with a fresh passkey assertion (../stepUp.ts ASSERTION_ROUTES):
 //                              never a wipe (money-path review): refused while money is moving; otherwise the invoices
 //                              not yet paid are archived and nothing that makes a bill pay once, or approves, is touched
+import { samePerson } from "../../src/lib/personName.js";
 import { z } from "zod";
-import { AuthError, type Caller } from "./auth.js";
+import { AuthError, companyHasCfo, type Caller } from "./auth.js";
+import { continuityOf } from "./continuity.js";
 import type { EngineApi, UploadResult } from "./engine/api.js";
 import { companyMode, PilotRefused, reserveIntake, type IntakeChannel } from "./pilot.js";
+import { isDeactivated } from "./people.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import type { Blobs, Sql } from "./store.js";
 import { PRACTICE_ALONE_LIMIT, PRACTICE_NOW_MAX_CENTS } from "../../src/config/practice.js";
@@ -70,7 +73,18 @@ const Reset = z.object({ confirm: z.literal("RESET", { message: "send { confirm:
 
 /** The practice limit: on, unless { on: false } switches it off. */
 const PracticeLimit = z.object({ on: z.boolean().default(true) }).strict();
-const Copy = z.object({ invoice_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
+const Copy = z.object({ invoice_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), two_people: z.literal(true).optional() }).strict();
+
+/** Whether two different people can sign a payment of this company now: each may approve, is not shut out, and has an approval key that works. */
+async function twoCanSign(sql: Sql, tenantId: string, engine: EngineApi): Promise<boolean> {
+  const people = (await new TenantDb(sql, tenantId).select<{ id: string; display_name: string; role: string; erased_at: string | null }>("users", {}, { order: ["id"] })).filter((p) => !p.erased_at);
+  const may: typeof people = [];
+  for (const p of people) if (!(await isDeactivated(sql, tenantId, p.id))) may.push(p);
+  const ready = continuityOf(may, (await engine.status()).passkeys ?? [], { hasCfo: await companyHasCfo(sql, tenantId) })
+    .approvers.filter((a) => a.ready_keys > 0);
+  // Counted as the signatures will be: two accounts in one name are one person (src/policy/samePeople.ts).
+  return ready.some((a, n) => ready.slice(n + 1).some((b) => !samePerson(a.name, b.name)));
+}
 
 /** The caller's company, when it is a sandbox; anything else is refused (403 not_sandbox). */
 export async function requireSandbox(sql: Sql, tenantId: string): Promise<void> {
@@ -123,13 +137,14 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       await engine.sync().catch(() => undefined);
       return json(201, out);
     } },
-    { method: "POST", path: "/v1/sandbox/copies", summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, and the same amount, currency and due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. 201 { invoice, of }", need: "ap", run: async (c) => {
+    { method: "POST", path: "/v1/sandbox/copies", summary: "A sandbox company only: a practice copy of one of the company's own invoices that is blocked because its bank account is real: { invoice_id }. A new invoice with its own number (Practice-copy-...), a supplier on file with a test IBAN, the same figure in euros (a dollar bill's copy is in euros too) and the same due date; the original stays blocked and is never paid. 409 copy_held when Purser's checks hold the original (a duplicate, a changed account, an unverified sender), copy_not_needed, copy_of_copy, copy_amount or copy_currency. Asked again, the same copy. With { two_people: true } its payment needs the passkeys of two people, whatever the amount (only that copy; the policy is not changed): 409 needs_second_person when only one person can sign, copy_filed when its payment is filed already. 201 { invoice, of }", need: "ap", run: async (c) => {
       const who = c.caller!;
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person makes a practice copy");
       await requireSandbox(c.env.sql, who.tenantId);
       const engine = engineOf(c);
-      const { invoice_id } = await kit.body(c, Copy, 500);
-      const out = await engine.practiceCopy(invoice_id, who.user);
+      const { invoice_id, two_people: two = false } = await kit.body(c, Copy, 500);
+      if (two && !(await twoCanSign(c.env.sql, who.tenantId, engine))) return json(409, { error: "two people practise together, and only one can sign here now: invite a second person who may approve, and let them make their own approval key. Nothing was made", code: "needs_second_person" });
+      const out = await engine.practiceCopy(invoice_id, who.user, two);
       if (!out.ok) return json(out.code === "not_found" ? 404 : out.code === "not_sandbox" ? 403 : 409, { error: out.reason, code: out.code });
       if (!out.again) {
         // Counted apart from the company's own invoices on every pilot page (./pilotFigures.ts).

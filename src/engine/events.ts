@@ -214,6 +214,8 @@ const EVENTS: Record<string, Pick> = {
   "policy.changed": copy("key", "from", "to"),
   // A practice copy (src/lib/practiceCopy.ts), and the two ways out of a hold (src/ap/holdClearance.ts): who, never their words.
   "ap.practice_copy": copy("of"),
+  // Made to be signed by two people (src/policy/practiceTwo.ts).
+  "ap.practice_two": copy("of"),
   "ap.do_not_pay": copy("by"),
   "ap.hold_cleared": copy("by", "clearance_id"),
   "ap.hold_clearance_ended": copy("clearance_id", "why"),

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { testCloud } from "../support/cloud.js";
+import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
+import { addPerson, testCloud } from "../support/cloud.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -41,6 +42,7 @@ const status = async (id: string) => ((await c.req("GET", "/v1/engine/invoices",
 let n = 100;
 
 const PORT = 8900 + Math.floor(Math.random() * 90), ORIGIN = `http://localhost:${PORT}`;
+const own = { origin: c.env.origin, rpId: c.env.rpId };
 c.env.origin = ORIGIN; c.env.rpId = "localhost";
 const asset = c.env.asset!;
 c.env.asset = async (p) => (p === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : asset(p));
@@ -120,6 +122,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await open(`invoices/${real.id}`, "#view h1"); await narrow("the real invoice"); await shot("real-invoice");
   const make = p.locator("#view button", { hasText: /practice copy/i });
   ok((await make.count()) === 1, `${at}: a real bill is offered a practice copy`);
+  // One signer here: no button that cannot work, but what is missing and the way to invite.
+  ok((await p.$("#practice-two")) === null && /two people who each/i.test(await words("#practice-two-needs")) && (await p.getAttribute("#practice-two-invite", "href")) === "#/settings?at=people", `${at}: practising with two people says it needs a second person, and offers the invite (${await words("#practice-two-needs")})`);
   if (await make.count()) {
     acts.length = 0; await make.click();
     await p.waitForFunction((id) => location.hash.startsWith("#/invoices/AP-") && !location.hash.endsWith(id), real.id, { timeout: 15_000 }); await p.waitForTimeout(800);
@@ -132,6 +136,42 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(!/Airwallex|Simulate a deposit/.test(await p.evaluate(() => document.getElementById("view")!.innerText)), `${at}: Invoices says nothing about Airwallex while it is off`);
   ok(errors.length === 0, `${at}: no page errors${errors.length ? ` (${errors.slice(0, 3).join(" | ")})` : ""}`);
   await ctx.close();
+}
+// With two signers: one press makes the copy, its page says two people sign, and each signature is one person's.
+{
+  c.env.approvalKeyCoolingHours = 0; c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
+  Object.assign(c.env, own); // the two sign in as the other tests do; the pages are served as before
+  const T2 = await c.tenant("two-wheels", { pilot: true }), key1 = T2.session, second = await addPerson(c, "two-wheels", key1, "owner", "Second Owner");
+  const one = new FakeAuthenticator("platform"), two = new FakeAuthenticator("platform"); let count = 0;
+  const sign = (k: FakeAuthenticator, challenge: string) => k.sign({ challenge, origin: own.origin, rpId: own.rpId, counter: ++count });
+  const enrol = async (session: string, k: FakeAuthenticator, by?: FakeAuthenticator) => {
+    const s = await c.req("POST", "/v1/engine/passkey/start", { key: session, headers: { origin: own.origin } }), credential = k.register({ challenge: s.json.challenge as string, origin: own.origin, rpId: own.rpId });
+    let r = await c.req("POST", "/v1/engine/passkey/finish", { key: session, headers: { origin: own.origin }, body: { code: s.json.code, credential } });
+    if (r.status === 409 && by) r = await c.req("POST", "/v1/engine/passkey/finish", { key: session, headers: { origin: own.origin }, body: { code: s.json.code, credential, endorsement: sign(by, (r.json.endorse as { challenge: string }).challenge) } });
+    if (r.status >= 300) throw new Error(`enrol: ${JSON.stringify(r.json)}`);
+  };
+  await enrol(key1, one); await enrol(second.session, two, one);
+  const real = await c.req("POST", "/v1/engine/documents", { key: key1, headers: { origin: own.origin }, body: { filename: "two.pdf", base64: Buffer.from(await pdfOf(bill("MB-TWO-1", 777, { vendor: "Molen Twee B.V.", iban: "NL02 ABNA 0123 4567 89" }))).toString("base64") } });
+  await c.env.engine!(T2.id).sync();
+  const id = (real.json.invoice as Seen).id;
+  c.env.origin = ORIGIN; c.env.rpId = "localhost";
+  for (const w of [1440, 390]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: shots ? 2 : 1 }), p = await ctx.newPage(), errors: string[] = [];
+    p.on("pageerror", (e) => errors.push(String(e)));
+    await p.goto(`${ORIGIN}/`); await p.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: key1, exp: Date.now() + 9e5, slug: "two-wheels" });
+    await p.goto(`${ORIGIN}/#/invoices/${id}`); await p.reload(); await p.waitForSelector("#view .would"); await p.waitForTimeout(500);
+    const narrow = async () => (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0;
+    if (w === 1440) {
+      ok(await narrow() && (await p.$("#practice-two-needs")) === null, `${w}: with two signers the button is there`);
+      if (shots) await p.screenshot({ path: join(shots, "two-offer.png"), fullPage: true });
+      acts.length = 0; await p.click("#practice-two"); await p.waitForFunction((x) => !location.hash.endsWith(x), id, { timeout: 15_000 });
+    } else await p.click("#view .would .btn.primary");
+    await p.waitForSelector("#view .copy-of"); await p.waitForTimeout(800);
+    ok(/Two people sign this copy/.test((await p.textContent("#view .copy-of")) ?? "") && await narrow(), `${w}: the copy's page says two people sign it, and is no wider than the screen`);
+    if (shots) await p.screenshot({ path: join(shots, `two-copy-${w}.png`), fullPage: true });
+    ok(errors.length === 0, `${w}: no page errors ${errors.join(" | ")}`); await ctx.close();
+  }
+  ok(acts.length === 1, "one request, one copy");
 }
 await browser.close(); server.close(); c.close();
 console.log(failed ? `\nhold ways check: ${failed} problem(s)` : "\nhold ways check: all passed");

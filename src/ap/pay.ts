@@ -27,6 +27,7 @@ import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
 import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
+import { practiceTwoAsked, withPracticeTwo } from "../policy/practiceTwo.js";
 import { planPracticeAlone, practiceLimitInForce } from "../policy/practiceAlone.js";
 import { halt } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
@@ -322,7 +323,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   const payer = !own && (agents.on ?? apAgentsOn()) ? payerGate(db, {
     invoiceId: id, invoiceNo: inv.reading.invoice_no, now, ...(agents.claude !== undefined ? { claude: agents.claude } : {}), ...(agents.planStands ? { planStands: true } : {}), ...(agents.early ? { early: agents.early } : {}),
   }) : null;
-  const out = await plan(db, rail, payer?.gate);
+  // A practice copy made to try signing with two people says so in the terms they sign (src/policy/practiceTwo.ts).
+  const out = await withPracticeTwo(practiceTwoAsked(db, id), () => plan(db, rail, payer?.gate));
   if (out.kind === "proposed") {
     // An earlier "planned for a later day" no longer describes it once it is filed.
     const later = inv.findings.some((f) => f.code === PAY_LATER);

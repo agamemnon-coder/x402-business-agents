@@ -374,7 +374,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     doNotPay: async (a) => host.doNotPay(a),
     clearInvoiceHold: async (a) => host.clearInvoiceHold(a),
     releaseDebit: async (a) => host.releaseDebit(a),
-    practiceCopy: async (id, by) => host.practiceCopy(id, by),
+    practiceCopy: async (id, by, two) => host.practiceCopy(id, by, two),
     practiceLimit: async (by, on) => host.practiceLimit(by, on),
     sandboxReset: async (by) => host.sandboxReset(by, acts.reconcilable()),
     // The terms, and beside them the note on the quote they carry (live from the Airwallex sandbox, or the recorded rate).

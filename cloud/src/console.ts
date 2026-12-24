@@ -329,6 +329,7 @@ button.linkish { border: 0; background: none; padding: 0; font: inherit; color: 
 }
 .drop.eng { position: relative; margin-top: 18px; padding: 12px 14px; }
 .drop.eng .ic { width: 36px; height: 36px; border-radius: 10px; }
+.drop.eng .up-where { display: block; margin-top: 4px; }
 .work { margin-top: 14px; }
 .work h2 { margin-bottom: 10px; }
 .work ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -1049,7 +1050,7 @@ function uploadRow(o){
   const said=el('div','');said.setAttribute('role','status');
   const file=el('input','');file.type='file';file.id='eng-file';file.accept='application/pdf,image/jpeg,image/png,application/xml,text/xml,.pdf,.jpg,.jpeg,.png,.xml';file.multiple=true;file.tabIndex=-1;file.setAttribute('aria-hidden','true');
   const up=btn(t('cs.eng.upload'),'primary');
-  const drop=el('div','drop eng',[ic('file-text'),el('span','sub',t('cs.eng.upload_sub')),up,file]);
+  const drop=el('div','drop eng',[ic('file-text'),el('span','sub',[t('cs.eng.upload_sub'),el('span','up-where',t('cs.eng.upload_where'))]),up,file]);
   // After it is filed: the lists read the cloud's copy, which a sync feeds. The clerk may not ask for one, and the upload's
   // own answer did it (r). Filed stays filed: a sync that fails is said beside it.
   const fed=async(r)=>{if(!(ME&&ME.scopes||[]).includes('admin'))return r;try{return await engineCall('/v1/engine/sync',{method:'POST'})}catch(e){if(e instanceof Expired)throw e;return {error:e.message}}};

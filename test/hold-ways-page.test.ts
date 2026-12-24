@@ -42,12 +42,14 @@ describe("which way out the card offers", () => {
     expect(at("duplicate", "AP-0006")).toEqual({ say: "copy", go: "copy", of: "AP-0006", carry: false, stop: true });
     expect(at("duplicate", "AP-0010", { reminder: true })).toMatchObject({ say: "remind", go: "copy", of: "AP-0010" });
     expect(at("country_not_paid")).toEqual({ say: "country", go: null, carry: false, stop: true });
+    const unread = { code: "country_not_paid", detail: "Purser has no payout guide for bank country (none) yet; a person pays this supplier", of: null };
+    expect(plain(waysOf(hold({ next: "reject", reasons: [unread] }), OWNER))).toMatchObject({ say: "country_unread", go: null });
     // The correction comes before "do not pay this", and only for who may make it.
     expect(at("missing_fields", null, { fix: true })).toEqual({ say: "fix", go: "fix", carry: false, stop: true });
     expect(at("missing_fields")).toMatchObject({ say: "reject", go: null });
     // A country among other reasons is not the whole of it.
     expect(plain(waysOf(hold({ next: "reject", reasons: [{ code: "country_not_paid", detail: "x", of: null }, { code: "sum_mismatch", detail: "x", of: null }] }), OWNER))).toMatchObject({ say: "reject" });
-    for (const w of [WAYS_WORDS.en, WAYS_WORDS.nl]) for (const k of ["copy", "copy_go", "remind", "country", "fix", "fix_go"] as const) expect(w[k]).toBeTruthy();
+    for (const w of [WAYS_WORDS.en, WAYS_WORDS.nl]) for (const k of ["copy", "copy_go", "remind", "country", "country_unread", "fix", "fix_go"] as const) expect(w[k]).toBeTruthy();
   });
 
   it("\"carry on\" is an owner's; \"do not pay this\" is anyone's who may handle invoices; a reader gets neither", () => {

@@ -293,19 +293,26 @@ function whyRecord(i,bank){const why=whyHas(i);if(!why)return null;const ww=rati
 // sandbox pays test accounts only), says what Purser would do with it if it were live. Words only: nothing is filed,
 // signed or paid from here, and the reason is the finding's own words, shown as text.
 const WOULD_IC={pay_alone:'circle-check',ask_cfo:'scan-face',hold:'triangle-alert',wait:'clock',block:'octagon-x'};
-function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practice_copy,free=['pay_alone','ask_cfo'].includes(w.route)||(w.route==='wait'&&w.code==='new_supplier');
+function wouldCard(v,may,eng,adm){const w=v&&v.would;if(!w)return null;const c=v.practice_copy,free=['pay_alone','ask_cfo'].includes(w.route)||(w.route==='wait'&&w.code==='new_supplier');
   // A practice copy (POST /v1/sandbox/copies): a new invoice on a test account to try the signing with; this one is not touched.
   let next=null;const said=el('div','');said.setAttribute('role','status');
   if(c&&c.id){const go=el('a','btn primary',t('cs.would.copy_go'));go.href='#/invoices/'+encodeURIComponent(c.id);next=el('div','acts',go)}
   else if(may&&free&&w.copy)next=el('p','fine',t(w.copy==='amount'?'cs.would.copy_amount':'cs.would.copy_currency'));
-  else if(may&&free){const b=btn(t('cs.would.copy'),'primary','copy');b.id='practice-copy';b.onclick=async()=>{b.disabled=true;said.replaceChildren();
-    try{const r=await api('/v1/sandbox/copies',{method:'POST',body:{invoice_id:v.id}});engineStale();location.hash='#/invoices/'+encodeURIComponent(r.invoice.id)}
-    catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};next=el('div','',[el('p','sub',t('cs.would.copy_sub')),el('div','acts',b)])}
+  else if(may&&free){const b=btn(t('cs.would.copy'),'primary','copy');b.id='practice-copy';
+    // The same copy, signed by two people whatever its amount (src/policy/practiceTwo.ts). With one signer it says what is missing.
+    const can=!!(eng&&eng.continuity&&eng.continuity.checks.two_approvers),two=can?btn(t('cs.would.two'),'','users'):null,both=[b].concat(two||[]);if(two)two.id='practice-two';
+    const make=async(body)=>{both.forEach((x)=>{x.disabled=true});said.replaceChildren();
+      try{const r=await api('/v1/sandbox/copies',{method:'POST',body:Object.assign({invoice_id:v.id},body)});engineStale();location.hash='#/invoices/'+encodeURIComponent(r.invoice.id)}
+      catch(e){both.forEach((x)=>{x.disabled=false});if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};
+    b.onclick=()=>make({});if(two)two.onclick=()=>make({two_people:true});
+    const hours=eng&&eng.cooling_off?Number(eng.cooling_off.hours)||0:0,ask=el('a','',t('cs.would.two_invite'));ask.href='#/settings?at=people';ask.id='practice-two-invite';
+    const alone=el('p','fine',[t('cs.would.two_needs')+' ',hours?t('cs.would.two_wait',{n:hours})+' ':'',adm?ask:t('cs.would.two_owner')]);alone.id='practice-two-needs';
+    next=el('div','',[el('p','sub',v.currency==='EUR'?t('cs.would.copy_sub'):t('cs.would.copy_sub_eur',{cur:v.currency})),el('div','acts',both),two?el('p','fine',t('cs.would.two_sub')):alone])}
   return el('div','card panel would would-'+w.route,[el('div','would-h',[el('span','would-ic',[ic(WOULD_IC[w.route]||'info')]),el('div','',[el('span','would-eye',t('cs.would.h')),el('b','',t('cs.would.'+w.route))])]),
     w.reason||w.code?el('p','would-why',cap(finding({code:w.code,detail:w.reason||''}))+'.'):null,el('p','fine',t('cs.would.sandbox')),next||(c||free?null:el('p','fine',t('cs.would.copy_held'))),said])}
 // On the copy itself: what it is, and the way back to the invoice it was made of.
 function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
-  return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a]),v.vendor?el('p','fine',t('cs.copy.who',{who:v.vendor})):null])}
+  return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a]),c.two_people?el('p','note-info',t('cs.copy.two')):null,c.was?el('p','fine',t('cs.copy.was',{cur:c.was})):null,v.vendor?el('p','fine',t('cs.copy.who',{who:v.vendor})):null])}
 async function invoiceView(id){
   const live=running();title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
@@ -370,7 +377,7 @@ async function invoiceView(id){
   // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
-  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,pay?noteAt:null,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin')),engNow,who.scopes.includes('admin')),fixCard(i,mine,fix),copyCard(mine),stuck,pay,pay?noteAt:null,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
   view().replaceChildren(...[back,kept,top,denied,trail,chain,pay?null:noteAt,besides?null:ways,call,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));

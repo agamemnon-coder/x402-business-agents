@@ -87,7 +87,7 @@ const asked = parserOnly as unknown as { ask: Ask; askPdf?: Ask }, parserAsk = a
 const SMALL = "claude-haiku-stand-in", LARGER = "claude-sonnet-stand-in";
 function truth(f: Firm, b: Bill) {
   const s = f.suppliers[b.supplier]!, a = amounts(f, b), iban = ibanOf(f, b);
-  return { vendor: s.name, vat_id: `${s.cc}000000000`, invoice_no: b.no, issue_date: b.date, due_date: b.due, currency: a.currency, subtotal: a.net, tax: a.vat, total: a.total, iban, bic: "", account_number: iban ? "" : s.account ?? "", routing_type: "", routing_value: "", bank_country: "", reference: b.no, gl_account: "" };
+  return { vendor: s.name, vat_id: `${s.cc}000000000`, invoice_no: b.no, issue_date: b.date, due_date: b.due, currency: a.currency, subtotal: a.net, tax: a.vat, total: a.total, iban, bic: iban ? "" : "TESTUS00XXX", account_number: iban ? "" : s.account ?? "", routing_type: "", routing_value: "", bank_country: iban ? "" : s.cc, reference: b.no, gl_account: "" };
 }
 /** "right": every document is read without a mistake, photos too. "parser": no model at all, so a photo is read by nobody. */
 export function readWith(how: "right" | "parser"): void {

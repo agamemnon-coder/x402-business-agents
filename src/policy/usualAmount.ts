@@ -32,6 +32,7 @@ import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey.js";
+import { PRACTICE_TWO_TERMS, practiceTwoInside, practiceTwoOf } from "./practiceTwo.js";
 import { plainCents } from "./withinLimit.js";
 
 export const TWO_PEOPLE_KEY = "approval.two_people_multiple";
@@ -111,6 +112,8 @@ export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string },
   const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>) as (PaymentTerms & { proposal_id?: string; two_people?: unknown }) | null;
   if (!t) return null;
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
+  // A practice copy made to try signing with two people asks for them on its own record too (./practiceTwo.ts).
+  if (typeof t.proposal_id === "string" && practiceTwoOf(db, t.proposal_id)) return true;
   return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value));
 }
 
@@ -130,7 +133,9 @@ export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }
   const t = paymentOf(terms.kind, terms as Record<string, unknown>);
   if (!t) return terms;
   const why = usualAmountRule(t, paidBefore(db), twoPeopleMultiple((key) => policyValue(db, key)), now);
-  return why ? { ...terms, two_people: why } : terms;
+  if (why) return { ...terms, two_people: why };
+  // A practice copy made to try signing with two people (./practiceTwo.ts), whatever its amount.
+  return practiceTwoInside() ? { ...terms, two_people: { ...PRACTICE_TWO_TERMS } } : terms;
 }
 
 /** Why, in words (the confirm screen's own, src/approve/client.ts), for refusals and messages; null when not needed. */
