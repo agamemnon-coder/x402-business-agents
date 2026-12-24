@@ -3,7 +3,7 @@
 export const SITEMAP_LASTMOD: Readonly<Record<string, string>> = {
   "https://purseragent.com/home": "2026-12-24",
   "https://purseragent.com/watch": "2026-12-24",
-  "https://purseragent.com/proof": "2026-12-22",
+  "https://purseragent.com/proof": "2026-12-24",
   "https://purseragent.com/verify": "2026-12-24",
   "https://purseragent.com/runs": "2026-12-24",
   "https://purseragent.com/trace": "2026-12-22",
