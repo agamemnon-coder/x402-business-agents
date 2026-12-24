@@ -4,7 +4,7 @@
 //   POST /api/pilot-request   the form: JSON from the page's script, or a plain form post without script. Only from
 //                             this site's own pages (Origin), at most RATE_MAX a window per network address and
 //                             PER_EMAIL_DAY a day per e-mail address, ADDRESS_DAY a day per address and NETWORK_DAY per IPv6
-//                             /48; past DAY_CAP a day in all stored without a mail, past DAY_CEILING refused. Checked by
+//                             /48; past DAY_CAP a day in all stored without a mail (the owner is told once), past DAY_CEILING refused. Checked by
 //                             src/business/pilotRequest.ts (zod, strict: since 10 Dec only the name and the work e-mail
 //                             address); stored with those two, the time and a reference.
 //                             The same form sent again within IDEM_WINDOW_MS (a double click, a resubmit) is the same
@@ -25,7 +25,8 @@
 // the name or the e-mail address.
 //
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
-// (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
+// (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after ten minutes; what counts a
+// stored request toward its sender's share of the day (a key for the address, one for an IPv6 /48) after one day.
 
 import { cappedText } from "../../src/lib/cappedBody.js";
 import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
@@ -125,10 +126,13 @@ export const ADDRESS_FILES_DAY = 3;
 export const NETWORK_FILES_DAY = 6;
 /**
  * Requests stored in a day with a mail, a notice and room for a PDF. After it a request is still stored and answered
- * (24 Dec 2026: a flood turned real visitors away), and the owner reads it at /inbox; past the ceiling nothing is.
+ * (24 Dec 2026: a flood turned real visitors away), and the owner reads it at /inbox, told once that the day is full
+ * (tellFull); past the ceiling nothing is.
  */
 export const DAY_CAP = 200;
 export const DAY_CEILING = 1_000;
+/** That the owner was told the day is full (kept a day, see prune), or that the notice failed (kept ten minutes). */
+const FULL_TOLD = "day-full", FULL_FAILED = "full-failed";
 export const IDEM_WINDOW_MS = 10 * 60 * 1000;
 export const FAILS_MAX = 20;
 /** Test notices the owner may send in the rate window (each reaches every channel). */
@@ -312,7 +316,7 @@ export class PilotDesk {
     };
   }
 
-  /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes. */
+  /** Deletes what is past its time: requests after 12 months, keys and the rate window after ten minutes, a sender's share of the day after one day. */
   prune(): { requests: number } {
     const t = this.now().getTime();
     const old = this.sql.exec("SELECT COUNT(*) AS n FROM pilot_requests WHERE at < ?", t - PILOT_RETENTION_DAYS * DAY_MS).toArray()[0] as { n: number };
@@ -643,6 +647,7 @@ export class PilotDesk {
     // Stored: tell the owner now (once per stored request; a repeat above returned before this). Whatever the channel
     // answers, the visitor's answer is the same "Received".
     // The owner's notice and the visitor's confirmation, side by side.
+    if (quiet) await this.tellFull(at);
     if (quiet) this.logLine({ level: "warn", event: "pilot_request_stored", reference: ref, notified: false, reason: `more than ${DAY_CAP} requests in a day: stored without a mail or a notice` });
     else await Promise.all([this.tellOwner(ref, v, at), this.confirmTo(ref, v.email)]);
     return this.received(ref, 201, form);
@@ -742,6 +747,23 @@ export class PilotDesk {
     } catch (e) {
       log({ level: "warn", ...base, notified: false, error: (e as Error)?.name ?? "Error" });
     }
+  }
+
+  /**
+   * The day's number is passed: one notice to the owner in a day, with nobody's data in it, since from here on requests
+   * are only stored. One that did not go is tried again after ten minutes, not with every request of a flood.
+   */
+  private async tellFull(at: number): Promise<void> {
+    if (!this.o.notify || this.count(FULL_TOLD) || this.count(FULL_FAILED)) return;
+    // Noted before the wait, so two requests at the same moment send one.
+    this.sql.exec("INSERT INTO hits (ip, at) VALUES (?, ?)", FULL_TOLD, at);
+    const iso = new Date(at).toISOString();
+    const ok = await this.o.notify({
+      id: `pilot-full:${iso.slice(0, 10)}`, key: "pilot-full", kind: "info", at: iso, subject: `Pilot form: more than ${DAY_CAP} requests in a day`,
+      text: `The requests that come in now are stored, but not sent to you one by one, and their senders get no confirmation e-mail. Past ${DAY_CEILING} in 24 hours the form is closed.\nRead them: https://purseragent.com/inbox`,
+    }).then((sent) => sent.some((d) => d.ok), () => false);
+    if (!ok) this.sql.exec("UPDATE hits SET ip = ? WHERE ip = ?", FULL_FAILED, FULL_TOLD);
+    this.logLine({ level: "warn", event: "pilot_day_full", notified: ok });
   }
 
   private received(reference: string, status: number, form: boolean): Response {

@@ -17,8 +17,9 @@ function world() {
   const db = new Database(":memory:");
   const sql = { exec(q: string, ...b: unknown[]) { const s = db.prepare(q), v = b.map((x) => (x instanceof ArrayBuffer ? Buffer.from(x) : x)); const r = s.reader ? s.all(...v) : (s.run(...v), []); return { toArray: () => r }; } } as unknown as Sql;
   let t = T0;
-  const mails: string[] = [], notices: string[] = [];
-  const d = new PilotDesk(sql, { adminToken: "x".repeat(40), now: () => new Date(t), log: () => {}, confirm: async (to) => { mails.push(to); return { ok: true, error: null } as never; }, notify: async (n) => { notices.push(n.id); return []; } });
+  const mails: string[] = [], notices: string[] = [], tries: { subject: string; text: string }[] = [];
+  let failing = false;
+  const d = new PilotDesk(sql, { adminToken: "x".repeat(40), now: () => new Date(t), log: () => {}, confirm: async (to) => { mails.push(to); return { ok: true, error: null } as never; }, notify: async (n) => { tries.push(n); if (failing) throw new Error("the channel is down"); notices.push(n.id); return [{ ok: true }] as never; } });
   let n = 0;
   const send = async (ip: string, o: { invoice?: boolean; network?: string } = {}) => {
     n++;
@@ -31,7 +32,7 @@ function world() {
   const flood = async (ip: (i: number) => string, rounds: number, o: { invoice?: boolean } = {}) => {
     for (let i = 0; i < rounds; i++) { for (let k = 0; k < RATE_MAX; k++) await send(ip(i), o); t += RATE_WINDOW_MS + 1; }
   };
-  return { send, stored, files, flood, mails, notices, later: (ms: number) => { t += ms; } };
+  return { send, stored, files, flood, mails, notices, tries, channelDown: (on: boolean) => { failing = on; }, later: (ms: number) => { t += ms; } };
 }
 
 describe("one sender cannot fill the pilot form's day", () => {
@@ -83,13 +84,39 @@ describe("one sender cannot fill the pilot form's day", () => {
 });
 
 describe("past the day's number", () => {
-  it("a real request is stored, without a mail or a notice, and a PDF is refused in words; at the ceiling nothing more is stored", async () => {
+  it("the owner gets one notice that the day is full, with nobody's data in it; the next day one again, and a notice that failed is tried again after ten minutes", async () => {
+    const w = world();
+    const fill = async (net: number) => { for (let i = 0; i < DAY_CAP; i++) expect((await w.send(`203.${net}.${i >> 8}.${i & 255}`)).status).toBe(201); };
+    await fill(0);
+    const [before, tried] = [w.notices.length, w.tries.length];
+    w.channelDown(true);
+    // Two at the same moment: one try, which fails; ten minutes later one that goes, and that is all.
+    const said = await Promise.all([w.send("198.51.100.2"), w.send("198.51.100.3")]);
+    expect([w.notices.length, w.tries.length]).toEqual([before, tried + 1]);
+    w.channelDown(false);
+    w.later(RATE_WINDOW_MS + 1);
+    await w.send("198.51.100.4");
+    await w.send("198.51.100.5");
+    expect(w.notices.slice(before)).toHaveLength(1);
+    expect(w.tries.at(-1)).toMatchObject({ subject: `Pilot form: more than ${DAY_CAP} requests in a day`, text: expect.stringMatching(/no confirmation e-mail[\s\S]*\/inbox/) });
+    expect(JSON.stringify(w.tries.at(-1))).not.toMatch(/PR-|@|198\.51/);
+    // What the visitor reads promises a reply, not a mail that is not sent.
+    for (const a of said) { expect(a.status).toBe(201); expect(a.text).toMatch(/reply within/); expect(a.text).not.toMatch(/confirmation|sent you|your inbox/i); }
+    w.later(86_400_001);
+    await fill(1);
+    const next = w.notices.length;
+    await w.send("198.51.100.6");
+    await w.send("198.51.100.7");
+    expect(w.notices.length).toBe(next + 1);
+  });
+
+  it("a real request is stored, without its own mail or notice, and a PDF is refused in words; at the ceiling nothing more is stored", async () => {
     const w = world();
     for (let i = 0; i < DAY_CAP; i++) expect((await w.send(`203.0.${i >> 8}.${i & 255}`)).status).toBe(201);
     const [mails, notices] = [w.mails.length, w.notices.length];
     expect((await w.send("198.51.100.2")).status).toBe(201);
     expect(await w.send("198.51.100.3", { invoice: true })).toMatchObject({ status: 429, text: expect.stringMatching(/without the PDF/) });
-    expect([w.mails.length, w.notices.length]).toEqual([mails, notices]);
+    expect([w.mails.length, w.notices.length]).toEqual([mails, notices + 1]);
     for (let i = 0; w.stored() < DAY_CEILING; i++) await w.send(`100.64.${i >> 8}.${i & 255}`);
     expect(await w.send("198.51.100.4")).toMatchObject({ status: 503, text: expect.stringMatching(/e-mail us/) });
     expect(w.stored()).toBe(DAY_CEILING);
