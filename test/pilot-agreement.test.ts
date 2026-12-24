@@ -15,6 +15,7 @@ import { bringsOwnInvoice } from "../cloud/src/headless/asks.js";
 import { receiveAskMail } from "../cloud/src/headless/channels.js";
 import { receiveEmail } from "../cloud/src/mail.js";
 import { AGREEMENT_MISSING, pruneAgreements, requireOwnInvoicesOpen, servicesTouching, TRANSFER_MISSING, useBedrockSetting } from "../cloud/src/pilotAgreement.js";
+import BINDING from "../docs/compliance/binding-texts.json" with { type: "json" };
 import { MESSAGES } from "../src/ui/i18n.js";
 import { NL_EXACT } from "../cloud/src/consoleNl.js";
 import { PILOT_JS, PILOT_WORDS } from "../cloud/src/consolePilot.js";
@@ -287,7 +288,7 @@ describe("what stays open without one", () => {
 
 // ---- Recording it ------------------------------------------------------------------------------------------------------
 
-const signed = { version: "1.0", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
+const signed = { version: "0.2", language: "en", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", confirmed: true };
 /** A platform admin: the named key, and the person signed in with that admin's passkey, each with a fresh step-up. */
 async function person(x: TestCloud, id: string) {
   const k = await newAdminKey({ id, scopes: ["tenants", "recovery", "read", "try"], days: 30, now: x.clock.now });
@@ -321,14 +322,16 @@ describe("recording the agreement", () => {
     // Not signed yet, a day to come, no name, no tick, another field: nothing is recorded.
     const later = await put(c, T.id, A.session, A.sessionUp, { ...signed, signed_on: "2099-01-01" });
     expect([later.status, later.json.code]).toEqual([400, "agreement_day"]);
-    for (const bad of [{ ...signed, confirmed: false }, { ...signed, version: "final" }, { ...signed, signatory_name: "" }, { ...signed, signed_on: "2026-02-31" }, { ...signed, extra: 1 }]) expect((await put(c, T.id, A.session, A.sessionUp, bad)).status).toBe(400);
+    for (const bad of [{ ...signed, confirmed: false }, { ...signed, version: "final" }, { ...signed, signatory_name: "" }, { ...signed, signed_on: "2026-02-31" }, { ...signed, extra: 1 },
+      // A hash of the caller's own, no language, a version whose text nobody committed.
+      { ...signed, sha256: "a".repeat(64) }, { ...signed, texts: [{ doc: "x", version: "1", sha256: "a".repeat(64) }] }, { ...signed, language: undefined }, { ...signed, version: "7.7" }]) expect((await put(c, T.id, A.session, A.sessionUp, bad)).status).toBe(400);
     for (const id of ["t_demo_company", "t_try_abcdefgh", "t_nobody_here"]) expect((await put(c, id, A.session, A.sessionUp)).status, id).toBe(404);
     expect(await count("pilot_agreement", T)).toBe(0);
     refused(await upload(T.session));
 
     const ok = await put(c, T.id, A.session, A.sessionUp);
     expect(ok.status, JSON.stringify(ok.json)).toBe(201);
-    expect(ok.json).toMatchObject({ replaced: null, agreement: { version: "1.0", signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", recorded_by: "platform:agreement-admin" } });
+    expect(ok.json).toMatchObject({ replaced: null, agreement: { version: "0.2", language: "en", texts: BINDING.agreements["0.2"].en, signed_on: "2026-11-02", signatory_name: "Test Signatory", signatory_role: "Director", recorded_by: "platform:agreement-admin" } });
     // The same upload goes in now, and only this company's: another without a record is still refused.
     const up = await upload(T.session);
     expect(up.status, JSON.stringify(up.json).slice(0, 300)).toBe(200);
@@ -336,21 +339,25 @@ describe("recording the agreement", () => {
     refused(await upload(P.session));
 
     // Audited: the version and the day, never who signed. A new record replaces the old one and says which.
-    const again = await put(c, T.id, A.session, A.sessionUp, { ...signed, version: "1.1" });
-    expect(again.json).toMatchObject({ replaced: "1.0", agreement: { version: "1.1" } });
+    const again = await put(c, T.id, A.session, A.sessionUp, { ...signed, language: "nl" });
+    expect(again.json).toMatchObject({ replaced: "0.2", agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
     const events = await c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'pilot.agreement_recorded' ORDER BY at, id", [T.id]);
     expect(events).toHaveLength(2);
     expect(events.map((e) => e.actor)).toEqual(["platform:agreement-admin", "platform:agreement-admin"]);
-    expect(events.map((e) => e.detail_json).join()).toContain("1.1");
+    expect(events.map((e) => (JSON.parse(e.detail_json) as { language: string }).language).sort()).toEqual(["en", "nl"]);
     expect(events.map((e) => e.detail_json).join()).not.toContain("Signatory");
     // On the platform's page: the version and the day only. In the company's export: what it signed and who signed.
     const row = (await platformCompanies(c.env.sql, c.clock.now)).companies.find((r) => r.id === T.id)!;
-    expect(row.agreement).toEqual({ version: "1.1", signed_on: "2026-11-02" });
-    const exported = /"pilot_agreement":\[\{[^\]]*\}\]/.exec(JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json))?.[0] ?? "";
+    expect(row.agreement).toEqual({ version: "0.2", signed_on: "2026-11-02" });
+    const exported = JSON.stringify((await c.req("GET", "/v1/export", { key: T.key })).json.pilot_agreement);
+    expect(exported).toContain(BINDING.agreements["0.2"].nl[0]!.sha256);
     expect(exported).toContain("Test Signatory");
     expect(exported).not.toMatch(/recorded_by|platform:/);
     const seen = await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } });
-    expect(seen.json).toMatchObject({ agreement: { version: "1.1" } });
+    expect(seen.json).toMatchObject({ agreement: { version: "0.2", language: "nl", texts: BINDING.agreements["0.2"].nl } });
+    // A row from before the languages and hashes were kept says so: nothing is made up for it.
+    await c.env.sql.run("UPDATE pilot_agreement SET language = NULL, texts_json = NULL WHERE tenant_id = ?", [T.id]);
+    expect((await c.req("GET", `/v1/admin/tenants/${T.id}/agreement`, { key: A.session, headers: { [ADMIN_STEP_UP_HEADER]: A.sessionUp } })).json).toMatchObject({ agreement: { language: null, texts: null } });
 
     // A closed company has no agreement to record.
     await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [c.clock.now.toISOString(), O.id]);
@@ -616,6 +623,10 @@ describe("no way around the check", () => {
       expect(html.split("t('cs.mail_to')")).toHaveLength(2);
       for (const used of ["const inbox=m.inbox?agMail(m)", "agClosed(mine)?note(agGate(mine,'g_page'),'warn')", "agClosed(mine)?agw('g_after')", "agClosed(m)?agGate(m,'g_page'):m.inbox?t('cs.start.invoices_sub')", "agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward')"]) expect(html, used).toContain(used);
       expect(Object.keys(AGREEMENT_WORDS.nl)).toEqual(Object.keys(AGREEMENT_WORDS.en));
+      // The platform's form asks for the language of the text and sends no hash.
+      const form = new Function("NL", `${AGREEMENT_JS}\nreturn agreementBody;`)(false) as (f: Record<string, unknown>) => { error?: string; field?: string; body?: unknown };
+      expect(form({ ...signed, language: "" })).toMatchObject({ field: "language", error: "Fill in: Language of the text." });
+      expect(form({ ...signed, sha256: "a".repeat(64) })).toEqual({ body: signed });
     } finally { delete c.env.mailDomain; }
   }, 60_000);
 

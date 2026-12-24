@@ -451,7 +451,7 @@ export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_
 export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_TABLES)[number], readonly string[]>>> = {
   pilot_kyb: ["tenant_id", "company_name", "registration_number", "country", "signatory_name", "signatory_email_domain", "company_domain"],
   // What the company signed and who signed for it; who at Purser recorded it is Purser's own.
-  pilot_agreement: ["tenant_id", "version", "signed_on", "signatory_name", "signatory_role", "recorded_at"],
+  pilot_agreement: ["tenant_id", "version", "language", "texts_json", "signed_on", "signatory_name", "signatory_role", "recorded_at"],
 };
 
 /** One extra table's rows for the company's export, or none when the table was never made. */

@@ -19,14 +19,26 @@ company and gets 403 here.
 
 | Field | What |
 |---|---|
-| `version` | The version printed on the signed text ([template](../compliance/templates/pilot-agreement.md)), e.g. `1.0` |
+| `version` | The version printed on the signed text ([template](../compliance/templates/pilot-agreement.md)), e.g. `0.2`. A version that is not in [binding-texts.json](../compliance/binding-texts.json) is refused (400 `agreement_version`) |
+| `language` | `en` or `nl`: the language of the text they signed |
 | `signed_on` | The day it was signed; not a day still to come |
 | `signatory_name`, `signatory_role` | Who signed for the company, and their role |
 | `confirmed: true` | Your checkbox: you have the signed agreement |
 
+With it the record keeps the SHA-256 of each text accepted with that version: the pilot agreement, the data processing
+agreement (its Annex B), the terms, the acceptable use policy and the service level statement, in that language. Purser
+takes the hashes from the committed file [binding-texts.json](../compliance/binding-texts.json), never from the request: a
+hash sent along is refused. They are hashes of the text as Purser's page shows it, before the parties' own details are
+filled in, not of the file that was signed: whether that file has this text is what the person ticks. A record from
+before 24 December 2026 has no language and no hashes, and says so.
+
+**Changing one of these texts.** Raise its version and the pilot agreement's, in both languages, and add an entry to the
+file. A text that changed under the same number fails [the test](../../test/binding-texts.test.ts). The test works out
+only today's texts again: an entry of an older version is never edited, which a person checks in the pull request.
+
 The signed file itself is not stored in Purser Cloud. A new record replaces the old one; there is no action
 yet that withdraws one, so this check does not close again when an agreement ends. The company's owners are told
-the version and the day, and it is in the company's security events (`pilot.agreement_recorded`).
+the version and the day, and it is, with the language, in the company's security events (`pilot.agreement_recorded`).
 
 ## What is refused until then
 
@@ -153,5 +165,5 @@ check older than a year is only a warning in the log.
 Until 31 December of the seventh year after it was recorded, and as long as the company is open; then the daily job
 deletes it (`pruneAgreements`; [retention](../privacy/retention.md)). It is in the company's export.
 
-Tests: [test/pilot-agreement.test.ts](../../test/pilot-agreement.test.ts), [test/ask-company.test.ts](../../test/ask-company.test.ts) and
+Tests: [test/pilot-agreement.test.ts](../../test/pilot-agreement.test.ts), [test/binding-texts.test.ts](../../test/binding-texts.test.ts), [test/ask-company.test.ts](../../test/ask-company.test.ts) and
 [test/cloud-bank-statements.test.ts](../../test/cloud-bank-statements.test.ts).
