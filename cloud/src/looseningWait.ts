@@ -5,8 +5,9 @@
 // They wait 24 hours, or until another owner or CFO confirms them with their own passkey, over exactly this change
 // (src/lib/challengeDomain.ts secondPersonChallengeOf). The old setting holds meanwhile, every owner and CFO is told, and
 // any of them can stop it. Only who already decided here a day before the change was asked for, with that same passkey,
-// confirms it (./deciders.ts decidedBefore): an account or a passkey added since could be the asker's own. For them the
-// change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
+// confirms it (./deciders.ts noSecond): an account or a passkey added since could be the asker's own. One name is one
+// person: the asker's name as it was when they asked is kept in the row, and a new name for either of them, in the day
+// before or since, makes nobody a second person sooner. For them the change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
 // (src/policy/loosenWait.ts); GET /v1/waiting lists both.
 //
 // Who else there is counts the last 24 hours: an owner who first deactivates, demotes or erases the colleague, or takes
@@ -19,11 +20,10 @@
 import { z } from "zod";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { SECOND_PERSON_TAG, secondPersonChallengeOf } from "../../src/lib/challengeDomain.js";
-import { samePerson } from "../../src/lib/personName.js";
 import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/lib/loosenWaitTime.js";
 import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
-import { decidedBefore, DECIDES, otherDeciders } from "./deciders.js";
+import { decidedBefore, DECIDES, noSecond, otherDeciders, type NoSecond } from "./deciders.js";
 import type { EngineApi } from "./engine/api.js";
 import { removeSink, sinkPlace } from "./evidenceSink.js";
 import { keyAllowlist, setKeyAllowlist } from "./keyNetwork.js";
@@ -52,8 +52,8 @@ export interface Waiting {
   /** What a second person's passkey signs, one line each; the page derives the challenge from it. */
   statement: string;
   mine: boolean; can_confirm: boolean;
-  /** You did not ask for it, but you decide here (or have your passkey) for less than a day before it was asked: you can stop it, not start it. */
-  too_new: boolean;
+  /** Why you can stop it but not start it (./deciders.ts noSecond), or null. */
+  why_not: NoSecond | null;
 }
 
 const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -88,7 +88,7 @@ const open = async (db: TenantDb): Promise<ChangeRow[]> =>
   (await db.select<ChangeRow>("pending_changes", { status: "pending" }, { order: ["proposed_at", "id"] })).filter((r) => r.id.startsWith(WAIT_PREFIX));
 const settingOf = (r: { route: string }) => r.route.slice("wait:".length) as WaitSetting;
 const startOf = (r: { params_json: string }): string => String((JSON.parse(r.params_json) as unknown[])[0]);
-const valuesOf = (r: { body: string }) => JSON.parse(r.body) as { from: WaitValue; to: WaitValue };
+const valuesOf = (r: { body: string }) => JSON.parse(r.body) as { from: WaitValue; to: WaitValue; /** What who asked was called then. */ asked_by_name?: string };
 const statementOf = (tenantId: string, id: string, hash: string) => [SECOND_PERSON_TAG, tenantId, id, hash].join("\n");
 
 export interface WaitEnv extends OwnerNoticeEnv { sessionSecret: string; engine?: ((tenantId: string) => EngineApi) | undefined }
@@ -108,7 +108,8 @@ export async function waitOrNow(env: WaitEnv, a: { tenantId: string; setting: Wa
   const closed = mine.map((r) => db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: a.by, decided_at: iso }));
   if (!waits) { await db.apply(closed); return null; }
   const starts = new Date(a.now.getTime() + LOOSEN_WAIT_MS).toISOString();
-  const row = { id: `${WAIT_PREFIX}${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, route: `wait:${a.setting}`, params_json: JSON.stringify([starts]), body: JSON.stringify({ from, to: a.to }), proposed_by: a.by };
+  const asker = await db.one<{ display_name: string }>("users", { id: a.by });
+  const row = { id: `${WAIT_PREFIX}${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, route: `wait:${a.setting}`, params_json: JSON.stringify([starts]), body: JSON.stringify({ from, to: a.to, asked_by_name: asker?.display_name ?? "" }), proposed_by: a.by };
   const notice = { kind: "security.loosening_waits", actor: a.by, detail: { setting: a.setting, starts_at: starts, change: row.id, asked_by: a.by } };
   const event = await noticeEvent(env.sql, a.tenantId, notice, a.now);
   await db.apply([...closed, db.insert("security_events", { ...event }), db.insert("pending_changes", { ...row, body_mac: await changeMac(env.sessionSecret, row, a.tenantId), confirm_challenge: null, proposed_by_user: a.by, proposed_at: iso,
@@ -130,15 +131,21 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
   requireDecider(c);
   const db = new TenantDb(env.sql, c.tenantId), iso = now.toISOString();
   const names = new Map((await db.select<{ id: string; display_name: string }>("users", {})).map((u) => [u.id, u.display_name]));
-  const items: Waiting[] = (await open(db)).filter((r) => r.expires_at > iso).map((r) => ({
-    id: r.id, kind: "setting", what: settingOf(r), changes: [{ key: settingOf(r), ...valuesOf(r) }], asked_by: r.proposed_by, asked_by_name: names.get(r.proposed_by) ?? null,
-    asked_at: r.proposed_at, starts_at: startOf(r), statement: statementOf(c.tenantId, r.id, r.body_mac), mine: r.proposed_by === c.user, can_confirm: r.proposed_by !== c.user, too_new: false }));
-  for (const w of env.engine ? await env.engine(c.tenantId).policyWaits() : []) {
-    const mine = w.signed_by_id === c.user;
-    items.push({ id: w.proposal_id, kind: "rule", what: "rule", changes: w.changes, asked_by: w.signed_by_id, asked_by_name: (w.signed_by_id && names.get(w.signed_by_id)) || w.signed_by,
-      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256), mine, can_confirm: !mine && w.signed_by_id !== null, too_new: false });
+  const items: Waiting[] = [];
+  const add = async (x: Omit<Waiting, "mine" | "can_confirm" | "why_not">, then: (string | undefined)[]) => {
+    const why_not = await noSecond(env.sql, c.tenantId, { person: c.user!, passkey: "any", asker: x.asked_by, then, asked: askedAt(x) });
+    items.push({ ...x, mine: x.asked_by === c.user, can_confirm: why_not === null, why_not });
+  };
+  for (const r of await open(db)) {
+    if (r.expires_at <= iso) continue;
+    const { from, to, asked_by_name } = valuesOf(r);
+    await add({ id: r.id, kind: "setting", what: settingOf(r), changes: [{ key: settingOf(r), from, to }], asked_by: r.proposed_by, asked_by_name: names.get(r.proposed_by) ?? null,
+      asked_at: r.proposed_at, starts_at: startOf(r), statement: statementOf(c.tenantId, r.id, r.body_mac) }, [asked_by_name]);
   }
-  for (const x of items) if (x.can_confirm && !(await decidedBefore(env.sql, c.tenantId, c.user!, "any", askedAt(x)))) { x.can_confirm = false; x.too_new = true; }
+  for (const w of env.engine ? await env.engine(c.tenantId).policyWaits() : []) {
+    await add({ id: w.proposal_id, kind: "rule", what: "rule", changes: w.changes, asked_by: w.signed_by_id, asked_by_name: (w.signed_by_id && names.get(w.signed_by_id)) || w.signed_by,
+      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256) }, [w.signed_by]);
+  }
   const others = await otherDeciders(env.sql, c.tenantId, c.user, now);
   return { items: items.sort((x, y) => x.starts_at.localeCompare(y.starts_at)), others: others.map((id) => ({ id, name: names.get(id) ?? id })) };
 }
@@ -146,8 +153,12 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
 export const ConfirmWaitBody = z.object({ credential_id: z.string().min(1).max(256), assertion: z.object({ authenticatorData: z.string().max(4096), clientDataJSON: z.string().max(4096), signature: z.string().max(4096) }).strict() }).strict();
 
 const gone = () => new WaitRefused(404, "not_found", "nothing of your company waits under this number");
-const tooNew = () => new WaitRefused(409, "too_new", "whoever starts a change sooner decided here, with this same passkey, for a day before it was asked for; you did not yet. You can stop it, or it starts when its waiting time is over");
-const notOwn = () => new WaitRefused(409, "own_change", "you asked for this yourself: another owner or CFO confirms it, or it starts when its waiting time is over");
+const NOT_SECOND: Record<NoSecond, string> = {
+  own_change: "you asked for this yourself, or under another account with your name: another owner or CFO confirms it, or it starts when its waiting time is over",
+  too_new: "whoever starts a change sooner decided here, with this same passkey and under this same name, for a day before it was asked for; you did not yet. You can stop it, or it starts when its waiting time is over",
+  asker_renamed: "whoever asked for this got another name here less than a day before, or since. So it cannot be started sooner. You can stop it, or it starts when its waiting time is over",
+};
+const refuse = (why: NoSecond) => new WaitRefused(409, why, NOT_SECOND[why]);
 
 /** A second person's own passkey over exactly this change: it starts now. */
 export async function confirmWaiting(env: WaitEnv, c: Caller, id: string, b: { credential_id: string; assertion: AssertionB64 }, o: { rpId: string; origin: string; now: Date }): Promise<{ started: string }> {
@@ -155,11 +166,12 @@ export async function confirmWaiting(env: WaitEnv, c: Caller, id: string, b: { c
   if (!item) throw gone();
   const db = new TenantDb(env.sql, c.tenantId), me = c.user!;
   const my = (await db.one<{ display_name: string }>("users", { id: me }))!.display_name;
-  // One person under two accounts of one name is one person here too, as four eyes reads it (src/lib/personName.ts).
-  if ((!item.can_confirm && !item.too_new) || samePerson(my, item.asked_by_name ?? my)) throw notOwn();
+  if (item.why_not === "own_change") throw refuse("own_change");
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== me) throw new WaitRefused(403, "not_your_passkey", "confirm it with your own passkey");
-  if (!(await decidedBefore(env.sql, c.tenantId, me, { id: b.credential_id }, askedAt(item)))) throw tooNew();
+  // The list said it for any passkey of theirs; what counts is the one that signs.
+  if (!(await decidedBefore(env.sql, c.tenantId, me, { id: b.credential_id }, askedAt(item)))) throw refuse("too_new");
+  if (item.why_not) throw refuse(item.why_not);
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: await secondPersonChallengeOf(item.statement), origin: o.origin, rpId: o.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new WaitRefused(401, "signature", `the passkey's signature is not over this change (${v.why})`);
   await db.apply([db.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
@@ -200,7 +212,7 @@ async function start(env: WaitEnv, tenantId: string, r: ChangeRow, second: { by:
   const broken = await changeMac(env.sessionSecret, r, tenantId) !== r.body_mac;
   const { from, to } = broken ? { from: "", to: "" } : valuesOf(r);
   const maker = await env.sql.first<{ id: string }>("SELECT u.id AS id FROM users u LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id WHERE u.tenant_id = ? AND u.id = ? AND u.role = 'owner' AND u.erased_at IS NULL AND a.deactivated_at IS NULL", [tenantId, r.proposed_by]);
-  const why = broken ? "tampered" : !same(await settingNow(env.sql, tenantId, settingOf(r)), from) ? "setting_moved" : !maker ? "asker_no_owner" : null;
+  const why = !maker ? "asker_no_owner" : broken ? "tampered" : !same(await settingNow(env.sql, tenantId, settingOf(r)), from) ? "setting_moved" : null;
   if (why) {
     if (await end("rejected", `purser:${why}`)) await tellEveryOwner(env, tenantId, { kind: "security.loosening_dropped", actor: "purser", hook: "security.loosening_dropped", detail: { change: r.id, why } }, now);
     throw new WaitRefused(409, why, "this change no longer holds, so nothing was changed: ask for it again");

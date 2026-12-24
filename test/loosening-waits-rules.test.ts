@@ -223,7 +223,7 @@ describe("through the Cloud", () => {
     expect(s.json, JSON.stringify(s.json)).toMatchObject({ status: "approved" });
     return p.id;
   };
-  interface Item { id: string; kind: string; statement: string; mine: boolean; can_confirm: boolean; too_new: boolean }
+  interface Item { id: string; kind: string; statement: string; mine: boolean; can_confirm: boolean; why_not: string | null }
   const items = async (key: string) => (await c.req("GET", "/v1/waiting", { key })).json.items as Item[];
 
   it("the old limit still refuses the payment; a colleague's passkey starts the new one; nobody else's does", async () => {
@@ -265,11 +265,33 @@ describe("through the Cloud", () => {
     const nina = await addPerson(c, "northwind", A.session, "owner", "Nina New"), id = await loosen();
     expect(sent.filter((m) => m.to === "cleo@example.test" && m.text.includes("makes a payment rule less strict"))).toHaveLength(1);
     const [i] = await items(nina.session);
-    expect(i).toMatchObject({ id, can_confirm: false, too_new: true });
+    expect(i).toMatchObject({ id, can_confirm: false, why_not: "too_new" });
     const r = await c.req("POST", `/v1/waiting/${id}/confirm`, { key: nina.session, body: { credential_id: nina.passkey.credential_id, assertion: cloudAssertion(nina.passkey, await secondPersonChallengeOf(i!.statement)) } });
     expect([r.status, r.json.code]).toEqual([409, "too_new"]);
     expect(await four(A.session)).toBe("100.00");
     expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: nina.session })).status).toBe(200);
+  }, 120_000);
+
+  it("one person with two accounts: renaming either one, or both, starts no rule sooner", async () => {
+    const mine = (await c.env.sql.first<{ n: string }>("SELECT display_name AS n FROM users WHERE tenant_id = ? AND id = ?", [A.id, A.owner]))!.n;
+    const twin = await addPerson(c, "northwind", A.session, "owner", `${mine} (Finance)`);
+    await aDay();
+    twin.session = await signIn(c, "northwind", twin.passkey);
+    const id = await loosen();
+    const refused = async (p: TestPerson, code: string) => {
+      const i = (await items(p.session)).find((x) => x.id === id)!;
+      expect(i).toMatchObject({ can_confirm: false, why_not: code });
+      const r = await c.req("POST", `/v1/waiting/${id}/confirm`, { key: p.session, body: { credential_id: p.passkey.credential_id, assertion: cloudAssertion(p.passkey, await secondPersonChallengeOf(i.statement)) } });
+      expect([r.status, r.json.code], JSON.stringify(r.json)).toEqual([409, code]);
+      expect(await four(A.session)).toBe("100.00");
+    };
+    const rename = async (key: string, display_name: string) => expect((await c.req("POST", "/v1/me/name", { key, body: { display_name } })).status).toBe(200);
+    await refused(twin, "own_change");
+    await rename(A.session, "Zoe Else");
+    await refused(twin, "own_change"); // the name it was signed under
+    await refused(bea, "asker_renamed");
+    await rename(twin.session, "Yves Other");
+    await refused(twin, "too_new");
   }, 120_000);
 
   it("signed while nobody can be told: it does not wait untold, it is closed and the old rule stays", async () => {

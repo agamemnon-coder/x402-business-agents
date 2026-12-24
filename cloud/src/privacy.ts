@@ -11,6 +11,7 @@ import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { logEvent } from "./log.js";
+import { noticeEvent } from "./ownerNotice.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openIncidentRows } from "./incidents.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
@@ -135,6 +136,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+      // Their name as it was when they asked for something that waits (./looseningWait.ts); it is no owner's any more, so it never starts.
+      { sql: "UPDATE pending_changes SET body = json_remove(body, '$.asked_by_name') WHERE tenant_id = ? AND proposed_by = ? AND route LIKE 'wait:%'", params: [tenantId, userId] },
       // A staged export made before this holds the person's data as it was (red team 6): it ends now, and one still
       // being built is never kept (its parts leave the store right after, purgeEndedExportParts).
       db.update("exports", { status: "ready" }, { status: "expired", expires_at: iso }),
@@ -191,8 +194,10 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
  * their own name (POST /v1/me/name); an owner corrects a person's name or e-mail (POST /v1/users/{id}/profile, a control
  * route: a session's passkey checked in the last five minutes, always, as for a role change). Never an erased person (their row is a pseudonym now) and never while a legal hold keeps every record
  * as it is. A supplier's bank details are never corrected here: only by the payee-change procedure.
+ * What changed is written down (person.contact_corrected: who, and which fields) with the change or not at all: whoever
+ * just got another name is no second person for a day (./deciders.ts). `event`: that event, for telling the owners.
  */
-export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }): Promise<{ id: string; display_name: string; email: string | null; changed: string[] }> {
+export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, change: { display_name?: string; email?: string | null }, by: string, now: Date): Promise<{ id: string; display_name: string; email: string | null; changed: string[]; event: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const user = await db.one<{ display_name: string; email: string | null; erased_at: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
@@ -202,8 +207,9 @@ export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, 
   if (change.display_name !== undefined && change.display_name !== user.display_name) set.display_name = change.display_name;
   if (change.email !== undefined && change.email !== user.email) set.email = change.email;
   const changed = Object.keys(set);
-  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set)]);
-  return { id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
+  const event = changed.length ? await noticeEvent(sql, tenantId, { kind: "person.contact_corrected", actor: by, detail: { person: userId, fields: changed.join(",") } }, now) : null;
+  if (event) await db.apply([db.update("users", { id: userId, erased_at: null }, set), db.insert("security_events", { ...event })]);
+  return { event: event?.id ?? null, id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
 
 /** A real calendar day YYYY-MM-DD at the start of the text (2027-02-31 is not one). */

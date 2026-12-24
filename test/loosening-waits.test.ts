@@ -11,7 +11,7 @@ import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud
 let c: TestCloud;
 let A: TestTenant;
 type Pk = TestPerson["passkey"];
-interface Item { id: string; kind: string; what: string; statement: string; starts_at: string; mine: boolean; can_confirm: boolean; too_new: boolean; asked_by_name: string; changes: { from: unknown; to: unknown }[] }
+interface Item { id: string; kind: string; what: string; statement: string; starts_at: string; mine: boolean; can_confirm: boolean; why_not: string | null; asked_by_name: string; changes: { from: unknown; to: unknown }[] }
 beforeEach(async () => { c = testCloud(); A = await c.tenant("northwind"); });
 afterEach(() => c.close());
 
@@ -43,7 +43,7 @@ describe("with a colleague who could look at it", () => {
     before.session = await signIn(c, "northwind", before.passkey);
     const i = await stepUpOff(), after = await addPerson(c, "northwind", A.session, "cfo", "Finn Fresh");
     for (const p of [before, after]) {
-      expect((await list(p.session)).items.map((x) => [x.can_confirm, x.too_new, x.mine])).toEqual([[false, true, false]]);
+      expect((await list(p.session)).items.map((x) => [x.can_confirm, x.why_not, x.mine])).toEqual([[false, "too_new", false]]);
       await tooNew(p.session, p.passkey, i);
     }
     // Waiting longer does not help: what counts is the moment the change was asked for.
@@ -58,7 +58,7 @@ describe("with a colleague who could look at it", () => {
     const mine = await addPasskey(c, "northwind", A.session, bea.id), i = await stepUpOff();
     await tooNew(await signIn(c, "northwind", mine), mine, i);
     bea.session = await signIn(c, "northwind", bea.passkey);
-    expect((await list(bea.session)).items.map((x) => [x.can_confirm, x.too_new])).toEqual([[true, false]]);
+    expect((await list(bea.session)).items.map((x) => [x.can_confirm, x.why_not])).toEqual([[true, null]]);
     expect((await confirm(bea.session, bea.passkey, i)).status).toBe(200);
   });
 
@@ -77,7 +77,82 @@ describe("with a colleague who could look at it", () => {
     await aDay(vic, twin);
     await own(`/v1/users/${twin.id}/role`, { role: "cfo" });
     await stepUpOff();
-    expect((await list(await signIn(c, "northwind", twin.passkey))).items).toMatchObject([{ can_confirm: true, too_new: false }]);
+    expect((await list(await signIn(c, "northwind", twin.passkey))).items).toMatchObject([{ can_confirm: true, why_not: null }]);
+  });
+
+  describe("one person with two accounts, and a rename", () => {
+    let twin: TestPerson;
+    beforeEach(async () => { twin = await addPerson(c, "northwind", A.session, "owner", "OWNER (Finance)"); await aDay(bea, twin); });
+    const refused = async (p: { session: string; passkey: Pk }, i: Item, code: string) => {
+      const r = await confirm(p.session, p.passkey, i);
+      expect([r.status, r.json.code], JSON.stringify(r.json)).toEqual([409, code]);
+      expect(await stepUp()).toBe(true);
+      expect((await list(p.session)).items.find((x) => x.id === i.id)).toMatchObject({ can_confirm: false, why_not: code });
+    };
+    const named = async () => (await c.env.sql.all<{ id: string; display_name: string }>("SELECT id, display_name FROM users WHERE tenant_id = ?", [A.id]));
+    const rename = async (key: string, display_name: string) => { const r = await c.req("POST", "/v1/me/name", { key, body: { display_name } }); expect(r.status, JSON.stringify(r.json)).toBe(200); };
+
+    it("the second account renames itself (POST /v1/me/name) and tries again: refused, before and after", async () => {
+      const i = await stepUpOff();
+      await refused(twin, i, "own_change");
+      await rename(twin.session, "Bea Second");
+      await refused(twin, i, "too_new");
+    });
+
+    it("who asked renames themself after asking, or just before it: nobody starts it sooner, by either route", async () => {
+      const i = await stepUpOff();
+      await refused(twin, i, "own_change");
+      await rename(A.session, "Zoe Else");
+      // Its name when it was asked is kept with the change, so the second account is still the same person.
+      await refused(twin, i, "own_change");
+      // For everyone else: who asked was renamed since, so nobody can say who they are.
+      await refused(bea, i, "asker_renamed");
+      expect((await c.req("POST", `/v1/waiting/${i.id}/stop`, { key: bea.session })).status).toBe(200);
+      // Renamed first, then asked: the same.
+      later(23);
+      A.session = await signIn(c, "northwind", A.ownerPasskey); twin.session = await signIn(c, "northwind", twin.passkey);
+      await refused(twin, await stepUpOff(), "asker_renamed");
+      // A day after the rename it is as before: a colleague confirms.
+      await aDay(bea);
+      await ask(A.session, A.ownerPasskey, "POST", "/v1/security/settings", { step_up: true });
+      expect((await confirm(bea.session, bea.passkey, await stepUpOff())).status).toBe(200);
+    });
+
+    it("renamed by an owner's correction (POST /v1/users/{id}/profile) after asking: the same", async () => {
+      const i = await stepUpOff();
+      expect((await ask(A.session, A.ownerPasskey, "POST", `/v1/users/${A.owner}/profile`, { display_name: "Zoe Else" })).status).toBe(200);
+      await refused(bea, i, "asker_renamed");
+    });
+
+    it("who asked is erased meanwhile: no second account of theirs starts it, and their name leaves the row", async () => {
+      const i = await stepUpOff();
+      expect((await ask(twin.session, twin.passkey, "POST", `/v1/users/${A.owner}/erase`)).status).toBeLessThan(300);
+      const r = await confirm(twin.session, twin.passkey, i);
+      expect([r.status, r.json.code]).toEqual([409, "asker_renamed"]);
+      expect(await stepUp(twin.session)).toBe(true);
+      expect((await c.env.sql.first<{ body: string }>("SELECT body FROM pending_changes WHERE id = ?", [i.id]))!.body).not.toMatch(/owner/i);
+      later(25);
+      expect(await startDue(c.env, c.clock.now)).toEqual({ started: 0, dropped: 1 });
+      expect(await stepUp(await signIn(c, "northwind", twin.passkey))).toBe(true);
+    });
+
+    it("a rename is written down with the name or not at all, and every owner is told", async () => {
+      const mails: { to: string; text: string }[] = [];
+      c.env.alerts = { email: { send: async (m: { to: string; text: string }) => { mails.push(m); return { ok: true, status: 200 }; } } } as never;
+      await c.env.sql.run("UPDATE users SET email = 'bea@example.test' WHERE tenant_id = ? AND id = ?", [A.id, bea.id]);
+      const events = async () => c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'person.contact_corrected'", [A.id]);
+      await c.env.sql.exec("CREATE TRIGGER no_notice BEFORE INSERT ON security_events WHEN NEW.kind = 'person.contact_corrected' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+      expect((await c.req("POST", "/v1/me/name", { key: twin.session, body: { display_name: "Bea Second" } })).status).toBeGreaterThanOrEqual(500);
+      expect((await ask(A.session, A.ownerPasskey, "POST", `/v1/users/${twin.id}/profile`, { display_name: "Bea Second" })).status).toBeGreaterThanOrEqual(500);
+      await c.env.sql.exec("DROP TRIGGER no_notice");
+      expect((await named()).find((u) => u.id === twin.id)!.display_name).toBe("OWNER (Finance)");
+      await rename(twin.session, "Bea Second");
+      expect((await events()).map((e) => [e.actor, JSON.parse(e.detail_json).person, JSON.parse(e.detail_json).fields])).toEqual([[twin.id, twin.id, "display_name"]]);
+      expect(mails.filter((m) => m.to === "bea@example.test")).toHaveLength(1);
+      // The same name again changes nothing and tells nobody.
+      await rename(twin.session, "Bea Second");
+      expect(await events()).toHaveLength(1);
+    });
   });
 
   it("the CFO hears of it by e-mail too, the asker is named as the asker, and who left is told nothing", async () => {
