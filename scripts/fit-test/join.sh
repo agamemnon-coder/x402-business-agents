@@ -14,9 +14,9 @@ BASE=charming-maxwell-pezr3l
 # Checks and test tools first, then what touches the money path, then money's surroundings, then the looks.
 ORDER=(
   repo-health outside-check crypto-check break-it
-  take-back sealed-out when-wrong a2a-next os-solo-key sentinel-lab
-  connect-books connect-office money-finder free-check first-firm pilot-play
-  for-everyone thread-look homepage-lab
+  take-back sealed-out when-wrong breach-ready break-in a2a-next os-solo-key sentinel-lab
+  connect-books connect-office money-finder thousand-invoices bookkeeper-desk free-check first-firm pilot-play what-they-keep auditor-visit come-back pilot-opening
+  for-everyone thread-look homepage-lab better-faq pilot-beauty portal-fast
 )
 
 # Written whole by a generator from the rest of the tree: which side is kept does not matter, because generate.sh writes
