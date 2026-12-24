@@ -13,14 +13,14 @@ import type { DB } from "../db/open.js";
 import { DocUnopenable, finderAad, openLedgerText, plainWhereSealed, sealLedgerText } from "../db/ledgerSeal.js";
 import { toCents } from "../lib/money.js";
 import { skeleton } from "../policy/fraudCore.js";
-import { amountsOf, DAYS_CAP, DEDUCTED_CAP, FACTS_VERSION, MONTHS_CAP, readFacts, REF_CAP, supplierName, type Facts } from "./facts.js";
+import { addDays, amountsOf, DAYS_CAP, DEDUCTED_CAP, FACTS_VERSION, MONTHS_CAP, readFacts, REF_CAP, supplierName, type Facts } from "./facts.js";
 import { compare, newest, type Doc, type Found } from "./find.js";
 
 /** Documents read in one call; the page asks again until all are. */
 export const READ_AT_ONCE = 40;
 export interface FinderResult {
-  /** The invoices and credit notes on file, how many of them are read, and how many could not be opened, how many older ones were too many to compare, and whether the words were (cut). */
-  reading: { of: number; done: number; unopened: number; older: number; cut: boolean };
+  /** The invoices and credit notes on file, how many of them are read, and how many could not be opened, how many older ones were too many to compare, how many findings are held back because a paper that was not read may explain them (unread), and whether the words were (cut). */
+  reading: { of: number; done: number; unopened: number; older: number; unread: number; cut: boolean };
   /** Read whole: before that a comparison would miss half and call it a gap. */
   found: Found[];
 }
@@ -101,7 +101,9 @@ export function finderRun(db: DB, now: Date, ask: FinderAsk = {}): Promise<Finde
 }
 
 async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [], own = "", atOnce = READ_AT_ONCE, mayPay = () => true }: FinderAsk): Promise<FinderResult> {
-  const today = now.toISOString().slice(0, 10), rows = apInvoices(db).filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note");
+  const today = now.toISOString().slice(0, 10), every = apInvoices(db), rows = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note");
+  // Papers not read as an invoice or a credit note, by the name on them and the day they came: one may be the very one that seems not to be there.
+  const plain = (i: ApInvoiceRow) => skeleton(supplierName(i.vendor, "", own)), unread = every.filter((i) => i.doc_kind !== "invoice" && i.doc_kind !== "credit_note" && i.vendor).map((i) => [plain(i), i.received_at.slice(0, 10)] as const);
   const kept = new Map((db.prepare("SELECT doc_sha256, basis, facts FROM ap_finder_facts").all() as { doc_sha256: string; basis: string; facts: string }[]).map((r) => [r.doc_sha256, r]));
   const facts = new Map<string, Facts>(), me = seenOf(db), start = performance.now();
   const keep = db.prepare("INSERT INTO ap_finder_facts (doc_sha256, basis, facts, read_at) VALUES (?, ?, ?, ?) ON CONFLICT (doc_sha256) DO UPDATE SET basis = excluded.basis, facts = excluded.facts, read_at = excluded.read_at");
@@ -127,13 +129,13 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
       if (passing(e)) me.later.set(i.doc_sha256, { n: (me.later.get(i.doc_sha256)?.n ?? 0) + 1, at: now.getTime() }); else me.shut.add(i.doc_sha256);
     }
   }
-  const unopened = rows.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256))).length, reading = { of: rows.length, done: facts.size, unopened, older: 0, cut: false };
+  const unopened = rows.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256))).length, reading = { of: rows.length, done: facts.size, unopened, older: 0, unread: 0, cut: false };
   if (facts.size + unopened < rows.length) return { reading, found: [] };
 
   const twins = new Map<string, string[]>();
   for (const t of db.prepare("SELECT invoice_id AS a, twin_id AS b FROM ap_duplicate_clearances").all() as { a: string; b: string }[]) twins.set(t.a, [...(twins.get(t.a) ?? []), t.b]);
   // The same invoices on the same day say the same: compared once. What may be paid is asked each time.
-  const same = createHash("sha256").update(JSON.stringify([today, own, [...paidElsewhere].sort(), unopened, [...twins], rows.map((i) => [i.id, i.vendor, i.invoice_no, i.currency, i.status, i.doc_kind, i.credits_no, i.received_at, basisOf(i), i.findings.map((f) => f.code)])])).digest("hex");
+  const same = createHash("sha256").update(JSON.stringify([today, own, [...paidElsewhere].sort(), unread, unopened, [...twins], rows.map((i) => [i.id, i.vendor, i.invoice_no, i.currency, i.status, i.doc_kind, i.credits_no, i.received_at, basisOf(i), i.findings.map((f) => f.code)])])).digest("hex");
   const byId = new Map(rows.map((i) => [i.id, i])), no = new Set(refused), told = (r: FinderResult): FinderResult => ({
     ...r, found: r.found.filter((f) => f.kind !== "early_discount" || f.invoices.every((x) => { const i = byId.get(x.id); return !!i && !no.has(i.id) && readyToPay(i) && mayPay(i); })),
   });
@@ -155,6 +157,12 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
   if (tries >= TRIES) return { reading: { ...reading, cut: true }, found: [] };
   keep.run(COMPARING, `${same}|${tries + 1}`, "", now.toISOString());
   const some = newest(docs), all = compare(some.docs, today), result = { reading: { ...reading, older: some.left, cut: all.cut }, found: all.found };
+  // It could be that paper: for a missing month one that came around it, for a credit one from 120 days before it. An older letter explains nothing.
+  const explained = (f: Found) => {
+    const from = f.kind === "credit" ? f.invoices[0]?.date : f.kind === "missing" && f.detail.month ? `${f.detail.month}-01` : undefined, who = new Set(f.invoices.map((x) => plain(byId.get(x.id)!)));
+    return !!from && unread.some(([name, came]) => who.has(name) && came >= addDays(from, f.kind === "credit" ? -120 : -45) && (f.kind === "credit" || came <= addDays(from, 31 * (f.detail.step ?? 1) + 62)));
+  };
+  result.found = all.found.filter((f) => !explained(f)); result.reading.unread = all.found.length - result.found.length;
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);
   me.last = { of: same, result };
   return told(result);

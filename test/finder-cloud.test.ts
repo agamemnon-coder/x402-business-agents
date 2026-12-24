@@ -49,7 +49,7 @@ describe("over one company's ledger", () => {
   it("changes nothing but its own notes: no status, no proposal, no audit row, no supplier", async () => {
     const { db } = await ledger(RISE), before = everything(db);
     const r = await finderRun(db, new Date(NOW));
-    expect(r.reading).toEqual({ of: 12, done: 12, unopened: 0, older: 0, cut: false });
+    expect(r.reading).toEqual({ of: 12, done: 12, unopened: 0, older: 0, unread: 0, cut: false });
     expect(r.found.map((f) => [f.kind, f.cents, f.basis])).toEqual([["price_up", 14400, "year"]]);
     expect(everything(db)).toEqual(before);
   });
@@ -63,9 +63,24 @@ describe("over one company's ledger", () => {
 
   it("finds nothing until every document is read, some at a time", async () => {
     const { db } = await ledger(RISE), run = () => finderRun(db, new Date(NOW), { atOnce: 5 });
-    expect(await run()).toEqual({ reading: { of: 12, done: 5, unopened: 0, older: 0, cut: false }, found: [] });
+    expect(await run()).toEqual({ reading: { of: 12, done: 5, unopened: 0, older: 0, unread: 0, cut: false }, found: [] });
     expect((await run()).found).toEqual([]);
     expect((await run()).found).toHaveLength(1);
+  });
+
+  it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
+    const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
+    const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 });
+    const { db } = await ledger([...RISE.filter((_, i) => i !== 5), credit, letter]);
+    db.prepare("UPDATE ap_invoices SET received_at = '2026-08-21T09:00:00Z', issue_date = '2026-08-20' WHERE invoice_no = 'TL-C1'").run();
+    const at = db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, received_at = ? WHERE total = '10.89'");
+    const kinds = async (day: string, vendor = "Testlijn Internet B.V.") => { at.run(vendor, `${day}T09:00:00Z`); const r = await finderRun(db, new Date(NOW)); return [r.found.map((f) => f.kind).sort(), r.reading.unread]; };
+    // An old letter explains neither; one from that month both; one of long after the month only the credit.
+    expect(await kinds("2025-01-10")).toEqual([["credit", "missing", "price_up"], 0]);
+    expect(await kinds("2026-06-10")).toEqual([["price_up"], 2]);
+    expect(await kinds("2026-12-10")).toEqual([["missing", "price_up"], 1]);
+    // Another supplier's letter says nothing about this one.
+    expect(await kinds("2026-06-10", "Iemand Anders B.V.")).toEqual([["credit", "missing", "price_up"], 0]);
   });
 
   it("an invoice that was turned down or stopped is no evidence, only that it arrived", async () => {
@@ -97,7 +112,7 @@ describe("over one company's ledger", () => {
     const odd = apInvoices(db).find((i) => i.invoice_no === "Z-1")!;
     docs.delete(`mem:${odd.doc_sha256}`);
     const r = await finderRun(db, new Date(NOW));
-    expect(r.reading).toEqual({ of: 13, done: 12, unopened: 1, older: 0, cut: false });
+    expect(r.reading).toEqual({ of: 13, done: 12, unopened: 1, older: 0, unread: 0, cut: false });
     expect(r.found).toHaveLength(1);
   });
 

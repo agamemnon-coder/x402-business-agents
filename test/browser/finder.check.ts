@@ -61,6 +61,8 @@ async function walk([w, scheme, lang]: (typeof SIZES)[number], answers: boolean)
   const p: Page = await ctx.newPage(), errors: string[] = [];
   p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   p.on("pageerror", (e) => errors.push(String(e)));
+  let heldBack = 0;
+  p.on("response", (r) => { if (r.url().endsWith("/v1/finder") && r.ok()) void r.json().then((j: { reading?: { unread?: number } }) => { heldBack = j.reading?.unread ?? 0; }, () => undefined); });
   const shot = async (name: string, fullPage = false) => { await p.waitForTimeout(150); if (shots) await p.screenshot({ path: join(shots, `${name}-${w}-${scheme}-${lang}.png`), fullPage }); };
   const narrow = async (what: string) => { const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); ok(over <= 0, `${at}: ${what} is no wider than the screen (${over})`); };
   await p.goto(`${ORIGIN}/`);
@@ -75,6 +77,7 @@ async function walk([w, scheme, lang]: (typeof SIZES)[number], answers: boolean)
   await narrow("the page"); await shot("page"); await shot("whole", true);
   const rows = await p.locator(".fi-row").count(), h1 = await p.locator("h1").first().innerText();
   ok(rows > 0, `${at}: ${rows} findings under "${h1}"`);
+  ok(/Not shown: \d|Niet getoond: \d/.test(await p.locator(".fi").innerText()) === (heldBack > 0), `${at}: says that ${heldBack} are held back`);
   ok(!/undefined|NaN|\{\w+\}|null/.test(await p.locator(".fi").innerText()), `${at}: no empty words`);
   const low = await p.evaluate(() => [...document.querySelectorAll(".fi button, .fi summary, .fi a.btn")].filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
   ok(low.length === 0, `${at}: every control is at least 44 px high (${low.slice(0, 3).join(", ")})`);

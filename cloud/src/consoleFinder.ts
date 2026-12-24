@@ -16,7 +16,7 @@ export const FINDER_WORDS = {
     none_h: "Nothing to look at", none: "Purser compared {n} invoices and credit notes and found nothing that costs you money or is missing.", left_h: "You answered everything", left: "Purser compares again with every new invoice.", few: "Purser needs a few months of invoices before it can compare them. There are {n} now.",
     top1: "One thing", topn: "{n} things", worth1: "{n} worth {sum}", worth: "{n} worth {sum}", plain: "{n} to look at", year: "{amt} a year", once: "{amt} once", and: " and ",
     lede: "Purser compared your own invoices. You say what is right.", lede_unsure1: "One only looks like it, and is not in the amount.", lede_unsuren: "{n} only look like it, and are not in the amount.",
-    reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
+    reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", unread: "Not shown: {n} that may be explained by a paper Purser could not read as an invoice.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
     g_day: "Has a last day", g_money: "Costs you money", g_paper: "Missing paper",
     confirmed: "Money found, confirmed by you: {sum}.", confirmed0: "Nothing is counted as found until you say it is right.",
     right: "Right", wrong: "Not this one", take: "Take back", said_right: "Right. {what}", said_wrong: "Not this one. {what}", s_right: "Noted as right.", s_wrong: "Noted. It does not come back.", s_open: "Taken back.",
@@ -43,7 +43,7 @@ export const FINDER_WORDS = {
     none_h: "Niets om naar te kijken", none: "Purser vergeleek {n} facturen en creditnota's en vond niets dat je geld kost of ontbreekt.", left_h: "Je hebt alles beantwoord", left: "Purser vergelijkt opnieuw bij elke nieuwe factuur.", few: "Purser heeft een paar maanden facturen nodig om te vergelijken. Er zijn er nu {n}.",
     top1: "Eén ding", topn: "{n} dingen", worth1: "{n} van {sum}", worth: "{n}, samen {sum}", plain: "{n} om naar te kijken", year: "{amt} per jaar", once: "{amt} eenmalig", and: " en ",
     lede: "Purser vergeleek je eigen facturen. Jij zegt wat klopt.", lede_unsure1: "Eén lijkt er alleen op en zit niet in het bedrag.", lede_unsuren: "{n} lijken er alleen op en zitten niet in het bedrag.",
-    reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
+    reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", unread: "Niet getoond: {n} die een papier kan verklaren dat Purser niet als factuur kon lezen.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
     g_day: "Heeft een laatste dag", g_money: "Kost je geld", g_paper: "Ontbreekt",
     confirmed: "Geld gevonden, door jou bevestigd: {sum}.", confirmed0: "Niets telt als gevonden tot jij zegt dat het klopt.",
     right: "Klopt", wrong: "Deze niet", take: "Terugdraaien", said_right: "Klopt. {what}", said_wrong: "Deze niet. {what}", s_right: "Genoteerd: klopt.", s_wrong: "Genoteerd. Het komt niet terug.", s_open: "Teruggedraaid.",
@@ -147,6 +147,7 @@ async function finderView(){
     if(D.quiet)out.push(el('p','m',D.quiet===1?fiw('quiet1'):fiw('quietn',{n:D.quiet})));
     if(D.reading.unopened)out.push(el('p','m',fiw('unopened',{n:D.reading.unopened})));
     if(D.reading.older)out.push(el('p','m',fiw('older',{n:D.reading.older})));
+    if(D.reading.unread)out.push(el('p','m',fiw('unread',{n:D.reading.unread})));
     if(D.reading.cut&&!nothing)out.push(el('p','m',fiw('cut')));
     page.replaceChildren(...out)}
   if(!D.on){page.replaceChildren(head(fiw('none_h'),fiw('few',{n:0})));return}

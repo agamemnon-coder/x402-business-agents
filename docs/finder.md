@@ -58,6 +58,8 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   back. After two times "Not this one" for the same kind and supplier it stops asking, and says how many it leaves out.
 - It says "pay by" only for an invoice that is ready or waits for the CFO, with nothing that holds it: no open question,
   no direct debit, no frozen supplier, no stop.
+- While a paper that names a supplier, from around that time, could not be read as an invoice, it does not say that this
+  supplier's invoice is missing or its credit unused: that paper may be the one. The page says how many it holds back.
 - A copy that Purser's own check already asks about is not asked about twice.
 - The card on Home says what is new since this browser last showed the page, or that nothing is.
 
