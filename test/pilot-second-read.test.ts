@@ -32,6 +32,7 @@ const digest = (t: TestTenant, month = "2026-11") => buildDigest(c.env.sql, t.id
 const words = async (t: TestTenant, what: string, lang: string) => (await pdfText(new Uint8Array(await (await c.req("GET", `/v1/sandbox/${what}.pdf?lang=${lang}`, { key: t.session })).res.arrayBuffer()))).text.replace(/\s+/g, " ");
 interface Fraud { sent: number; missed: number; paid: number; not_released: number; outcomes: Record<string, number>; cases: { invoice_id: string; outcome: string; words: string }[] }
 const program = async (t: TestTenant) => ((await c.req("GET", "/v1/pilot/program", { key: t.session })).json as unknown as { fraud: Fraud }).fraud;
+const row = (t: { id: string }, event: string, subject: string, payload: object, ts: string) => c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'human', ?, ?, ?, ?, ?)", [t.id, ++seq, ts, event, subject, JSON.stringify(payload), "0".repeat(64), "0".repeat(64)]);
 /** The monthly mail as an owner gets it. */
 async function mailOf(t: TestTenant, now = new Date("2026-12-02T03:00:00Z")): Promise<string> {
   await c.env.sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z', language = 'en' WHERE id = ?", [t.id]);
@@ -142,7 +143,7 @@ describe("the monthly report and its mail", () => {
     const d = await digest(t), text = await mailOf(t);
     expect(d.held.map((x) => x.invoice).sort()).toEqual(["AP-R-1", "AP-R-7"]); expect(d.failed.map((x) => x.invoice).sort()).toEqual(["AP-R-2", "AP-R-3"]);
     expect(d.paid.map((x) => x.invoice)).toEqual(["AP-R-5"]); expect(d.checked).toBe(1);
-    expect(text).toContain("Held that month: 2"); expect(text).toContain("Failed or came back: 2 · €200.00"); expect(text).toContain("Checked, not paid in a pilot: 1");
+    expect(text).toContain("Held that month, still open: 2"); expect(text).toContain("Failed or came back: 2 · €200.00"); expect(text).toContain("Checked, not paid in a pilot: 1");
   });
   it("keeps the practice invoices apart from the company's own, in every figure and in what waits", async () => {
     const t = await firm([bill("1", "alone", { cents: 11_100 }), bill("2", "alone", { cents: 22_200 }), bill("3", "stopped", { code: "duplicate" }), bill("4", "waiting"), bill("5", "waiting")]);
@@ -150,7 +151,7 @@ describe("the monthly report and its mail", () => {
     const d = await digest(t), text = await mailOf(t);
     expect([d.paid.map((x) => x.invoice), d.held, d.paid_total]).toEqual([["AP-R-1"], [], { EUR: "111.00" }]);
     expect([d.practice.paid.map((x) => x.invoice), d.practice.held.map((x) => x.invoice)]).toEqual([["AP-R-2"], ["AP-R-3"]]);
-    expect(text).toContain("Paid in all: €111.00"); expect(text).toContain("Held that month: 0"); expect(text).toContain("Waiting to be signed: 1 ·");
+    expect(text).toContain("Paid in all: €111.00"); expect(text).toContain("Held that month, still open: 0"); expect(text).toContain("Waiting to be signed: 1 ·");
     expect(text).toContain("Practice invoices: 1 paid, 1 held, 1 waiting"); expect(text).not.toContain("Leverancier 5");
   });
   it("an invoice and its practice copy are one, also when both are practice", async () => {
@@ -163,13 +164,42 @@ describe("the monthly report and its mail", () => {
     await c.env.sql.run("UPDATE invoices SET status = 'blocked' WHERE tenant_id = ? AND id = 'AP-R-2'", [t.id]); await c.env.sql.run("UPDATE invoices SET status = 'rejected' WHERE tenant_id = ? AND id = 'AP-R-3'", [t.id]);
     await c.env.sql.run("UPDATE invoices SET status = 'blocked' WHERE tenant_id = ? AND id = 'AP-R-4'", [t.id]);
     expect(await digest(t)).toMatchObject({ held: [], still: 2, practice: { held: [], still: 1 } });
-    const text = await mailOf(t); expect(text).toContain("Held that month: 0"); expect(text).toContain("Still held now: 2"); expect(text).toContain("Practice invoices: 1 held");
+    const text = await mailOf(t); expect(text).toContain("Held that month, still open: 0"); expect(text).toContain("Still held now: 2"); expect(text).toContain("Practice invoices: 1 held");
   });
   it("a payment by the company's own bank, and one on its way, are said and are not Purser's", async () => {
     const t = await firm([bill("1", "alone"), bill("2", "alone"), bill("3", "alone")]);
     for (const [id, state] of [["AP-R-2", { state: "booked", on: "2026-11-20" }], ["AP-R-3", { state: "filed" }]] as const) await c.env.sql.run("UPDATE invoices SET status = 'bank_file', updated_at = '2026-12-01T09:00:00Z', body_json = json_set(body_json, '$.status', 'bank_file', '$.own_bank', json(?)) WHERE tenant_id = ? AND id = ?", [JSON.stringify(state), t.id, id]);
     const d = await digest(t); expect([d.paid.length, d.bank.map((x) => x.invoice), d.sent, d.way]).toEqual([1, ["AP-R-2"], 1, 0]);
-    const text = await mailOf(t); expect(text).toContain("Paid: 1"); expect(text).toContain("Paid by your own bank: 1 · €100.00"); expect(text).toContain("Sent to your bank, not confirmed: 1"); expect(text).not.toContain("on its way");
+    const text = await mailOf(t); expect(text).toContain("Paid: 1"); expect(text).toContain("Paid by your own bank: 1 · €100.00"); expect(text).toContain("In a file for your bank, not confirmed: 1"); expect(text).not.toContain("on its way");
+  });
+  it("a hold that a person ended, and one they turned down, are said: never a month in which nothing was held", async () => {
+    const t = await firm([bill("1", "cleared", { code: "possible_fraud", after: 3 }), bill("2", "cleared", { code: "possible_duplicate", after: 3 }), bill("3", "turned_down", { code: "possible_fraud" }), bill("4", "held", { code: "read_from_scan" })]);
+    expect(await digest(t)).toMatchObject({ released: 2, turned_down: 1, still: 1, held: [{ invoice: "AP-R-4" }] }); expect(await digest(t, "2026-12")).toMatchObject({ released: 0, turned_down: 0, held: [] });
+    const text = await mailOf(t);
+    expect(text).toContain("Paid: 2"); expect(text).toContain("Held that month, still open: 1\nHeld, released by a person: 2\nTurned down by a person: 1\nStill held now: 1");
+  });
+  it("a payment that was refused, and that a person then released or turned down, is not still open", async () => {
+    const t = await firm([bill("1", "open"), bill("2", "refused"), bill("3", "open")]), T = "2026-11-06T09:00:00.000Z";
+    for (const n of ["1", "2", "3"]) { await c.env.sql.run("UPDATE invoices SET body_json = json_set(body_json, '$.proposal_id', ?) WHERE tenant_id = ? AND id = ?", [`P-X${n}`, t.id, `AP-R-${n}`]); await row(t, "payment.rationale", `P-X${n}`, { proposal_id: `P-X${n}`, outcome: "refused", refused: "the payee changed" }, T); }
+    await row(t, "ap.hold_cleared", "AP-R-1", { by: "M. Halsema", codes: ["possible_fraud"] }, "2026-11-07T09:00:00.000Z");
+    expect(await digest(t)).toMatchObject({ held: [{ invoice: "AP-R-3", why: "the payee changed" }], released: 1, turned_down: 1 });
+  });
+  it("a payment by the own bank is in the report of the month Purser learned of it: never missed, never twice", async () => {
+    const t = await firm(["1", "2", "3", "4"].map((n) => bill(n, "alone"))), DEC = "2026-12-03T08:00:00.000Z", NOV = "2026-11-28T08:00:00.000Z";
+    const own = async (n: string, state: object) => c.env.sql.run("UPDATE invoices SET status = 'bank_file', updated_at = '2026-12-20T09:00:00Z', body_json = json_set(body_json, '$.status', 'bank_file', '$.proposal_id', ?, '$.own_bank', json(?)) WHERE tenant_id = ? AND id = ?", [`P-B${n}`, JSON.stringify(state), t.id, `AP-R-${n}`]);
+    // Booked on the last day of November, read on 3 December.
+    await own("1", { state: "booked", on: "2026-11-30" }); await row(t, "bank_statement.booked", "ref-1", { proposal_id: "P-B1" }, DEC);
+    // An owner said so in November, said it again in December, and the row changed after that.
+    await own("2", { state: "confirmed", on: null }); await row(t, "bank_statement.check_cleared", "P-B2", { proposal_id: "P-B2", answer: "paid" }, NOV); await row(t, "bank_statement.check_cleared", "P-B2", { proposal_id: "P-B2", answer: "paid" }, DEC);
+    // Booked in November, and sent back in December: once in each.
+    await own("3", { state: "returned", on: "2026-11-30" }); await row(t, "bank_statement.booked", "ref-3", { proposal_id: "P-B3" }, NOV); await row(t, "bank_statement.returned", "ref-3", { proposal_id: "P-B3" }, DEC);
+    // Said unpaid in November and put right in December.
+    await own("4", { state: "confirmed", on: null }); await row(t, "bank_statement.check_cleared", "P-B4", { proposal_id: "P-B4", answer: "not_paid" }, NOV); await row(t, "bank_statement.check_cleared", "P-B4", { proposal_id: "P-B4", answer: "paid" }, DEC);
+    // Another company's log says nothing here.
+    const other = await c.tenant("not-this-bank", { sandbox: true }); await row(other, "bank_statement.booked", "ref-1", { proposal_id: "P-B1" }, NOV);
+    const nov = await digest(t), dec = await digest(t, "2026-12"), ids = (l: { invoice: string }[]) => l.map((x) => x.invoice).sort();
+    expect([ids(nov.bank), ids(nov.failed)]).toEqual([["AP-R-2"], []]); expect([ids(dec.bank), ids(dec.failed)]).toEqual([["AP-R-1", "AP-R-4"], ["AP-R-3"]]);
+    expect(dec.bank.find((x) => x.invoice === "AP-R-1")).toMatchObject({ at: DEC, bank_day: "2026-11-30" }); expect(nov.bank[0]).not.toHaveProperty("bank_day");
   });
   it("a month that is kept is not read again", async () => {
     const t = await firm([bill("1", "alone")]), sql = c.env.sql; await mailOf(t); const n = mails.length; let reads = 0;

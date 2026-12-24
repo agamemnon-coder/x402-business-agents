@@ -5,6 +5,8 @@
 // the same bill (whichever route came first), another company's proposal, a statement line with another amount, a bill
 // agreed by negotiation, a payee without a BIC, and who may not read the company's full account number. Published test
 // IBANs only, test money, the Node engine; nothing reaches the network.
+import { BANK_EVENTS, paymentLogOf, readLog } from "../cloud/src/paymentLog.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { engineRoutes } from "../cloud/src/engine/routes.js";
@@ -435,6 +437,10 @@ describe("a bill paid from the company's own bank", () => {
     expect(await fileOf(q.id)).toEqual([409, expect.stringMatching(/recorded that your bank paid this/)]);
     expect(db().prepare("SELECT answer, cleared_by FROM bank_statement_clears WHERE proposal_id = ? ORDER BY rowid").all(q.id)).toEqual([{ answer: "not_paid", cleared_by: A.owner }, { answer: "paid", cleared_by: second.id }]);
     expect(JSON.parse((db().prepare("SELECT payload_json AS j FROM audit_log WHERE event = 'bank_statement.check_cleared' ORDER BY seq DESC LIMIT 1").get() as { j: string }).j)).toMatchObject({ answer: "paid", corrects: "not_paid", by: second.id });
+    // The log's own word on when it was last said to be unpaid, and when it was put right.
+    expect((await c.req("POST", "/v1/engine/sync", { key: A.session })).status).toBe(200);
+    const log = paymentLogOf(await readLog(new TenantDb(c.env.sql, A.id), BANK_EVENTS));
+    expect(log.bankTold(q.id, false)).toBeTruthy(); expect(log.bankTold(q.id, true)! >= log.bankTold(q.id, false)!).toBe(true);
     for (const said of ["paid", "not_paid"] as const) expect((await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: q.id, other: said, text: REASON } })).status).toBe(409);
     expect((await fileOf(q.id))[0]).toBe(409);
   });
@@ -480,6 +486,12 @@ describe("a bill paid from the company's own bank", () => {
     const i = await invoice(inv.id);
     expect(i.own_bank).toMatchObject({ state: "booked", on: bankDay() });
     expect(i.status).toBe(status);
+    // The monthly report (cloud/src/monthlyDigest.ts) reads from this very row when Purser learned of it.
+    const said = db().prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'bank_statement.booked' ORDER BY seq DESC LIMIT 1").get() as { ts: string; payload_json: string };
+    expect(JSON.parse(said.payload_json)).toMatchObject({ proposal_id: p.id });
+    expect((await c.req("POST", "/v1/engine/sync", { key: A.session })).status).toBe(200);
+    const log = paymentLogOf(await readLog(new TenantDb(c.env.sql, A.id), BANK_EVENTS));
+    expect([log.bankTold(p.id, true), log.bankTold(p.id, false)]).toEqual([said.ts, null]);
     // Booked: the file is history, and a second upload is not invited.
     expect((await get(`/v1/engine/proposals/${p.id}/bank-file`)).json.error).toMatch(/^your bank's statement already shows this payment/);
     expect(db().prepare("SELECT status FROM transfers WHERE request_id = (SELECT request_id FROM bank_files WHERE proposal_id = ?)").get(p.id)).toEqual({ status: "FILED" });
