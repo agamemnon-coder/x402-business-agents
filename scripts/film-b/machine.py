@@ -17,6 +17,8 @@ def reset(ground=(.0016, .0030, .0055)):
     bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; c = s.cycles
     c.device = "CPU"; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = .04; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
     c.max_bounces = 8; c.diffuse_bounces = 2; c.glossy_bounces = 5; c.transmission_bounces = 8; c.transparent_max_bounces = 12; c.caustics_reflective = False; c.caustics_refractive = False; c.sample_clamp_indirect = 6; c.blur_glossy = .4
+    crop = opt("crop", "") # x0,x1,y0,y1 from 0 to 1: only that part, at the full number of pixels
+    if crop: s.render.use_border = s.render.use_crop_to_border = True; s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = map(float, crop.split(","))
     r = s.render; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, 100; r.fps = FPS; r.threads_mode = "AUTO"; r.use_persistent_data = False; r.image_settings.file_format = "PNG"; r.image_settings.color_depth = "8"
     s.view_settings.view_transform = "AgX"; s.view_settings.look = "AgX - Medium High Contrast"; w = D.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (*ground, 1); return s
 def nodes(name):
@@ -222,8 +224,8 @@ def s_wait(t=2.6):
     foot = Vector((0, 0, 1.12)) - Vector((math.cos(math.radians(76)), 0, math.sin(math.radians(76)))) * (h / 2); moving(t, (hinge, lambda t: (foot.x, 0, foot.z, math.radians(24 + 52 * stand(t)), 0, ax)))
     box((.24, 3.6, .10), (.02, 0, .08), me, .02); wide = 1.05 + 1.3 * float(rise(t / 1.1))
     for q in (-1, 1): box((3.4, 1.1, 1.9), (3.1, q * wide, .95), ob, .05, 7); box((3.42, .02, .02), (3.1, q * (wide - .55), 1.55), me, .004); q < 0 and box((3.3, .010, .010), (3.1, q * (wide - .555), .16), glow(COOL, 14, f"slot{q}"), 0)
-    back = metal((.50, .52, .55), (90, 90, 1), (.22, .38), .10, 6, "back wall") # the works of the machine, in steel, behind the glass
-    for i in range(9): y = (i - 4) * .52; box((.34, .40, 2.3), (2.05 + .10 * (i % 2), y, 1.15), back, .03, 5); box((.03, .30, .05), (2.05 + .10 * (i % 2) - .175, y, .62 + .22 * ((i * 5) % 4)), me, .008, 3)
+    back = metal((.50, .52, .55), (90, 90, 1), (.22, .38), .10, 6, "back wall"); dim = metal((.10, .11, .125), (90, 90, 1), (.30, .45), .10, 6, "back wall, dark") # the works of the machine, in steel, behind the glass
+    for i in range(9): y = (i - 4) * .52; box((.34, .40, 2.3), (2.05 + .10 * (i % 2), y, 1.15), dim if i < 4 else back, .03, 5); box((.03, .30, .05), (2.05 + .10 * (i % 2) - .175, y, .62 + .22 * ((i * 5) % 4)), me, .008, 3)
     lamp((.95, 0, 2.85), (2.05, 0, 1.0), (3.6, .25), 8 * on + 1, COOL); lamp((.7, -2.0, .35), (1.6, -.4, 1.0), (.2, 1.6), 4 * on, COOL)
     soft((-6.5, 3.0, 3.6), (0, .2, 1.1), (7, 8), 1.9, COOL, 2.0); s = soft((-5.2, 0, 3.6), (0, 0, 1.1), (.30, 7), 9, COOL, 1.4); turn = s.rotation_euler.copy(); moving(t, (s, lambda t: (-5.2, 7.4 - 10.5 * float(rise(((t - .95) if t < 2.5 else (t - 2.65)) / 1.3)), 3.6, turn.x, turn.y, turn.z + .30)))
     for x in D.objects:
