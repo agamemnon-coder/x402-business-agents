@@ -11,7 +11,7 @@ import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { webMcpJs } from "../redesign/webMcp.js";
 import { PQ_WORKER_PATH } from "../../cloud/src/pqHybridUi.js";
 import { REPO_URL } from "../submission/deck.js";
-import { PROOF_BUNDLE_MAX_BYTES, PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
+import { PROOF_BUNDLE_MAX_BYTES, PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath, type ProofResult } from "./bundle.js";
 
 /** The line under the heading, word for word. */
 export const VERIFY_BUNDLE_LEAD = "Don't trust our server: check the payment yourself.";
@@ -37,13 +37,13 @@ export function verdictWords(ok: boolean, b: unknown, v: { valid: string; validR
   return (d && typeof d === "object" && (d as { outcome?: unknown }).outcome === "refused" ? v.validRefused : v.valid) + by;
 }
 /**
- * The line beside the headline when some check was not made: which, and never the ML-DSA signature when that one was checked
- * (`state`: the result's purser.state). The page runs this function's own text.
+ * The line beside the headline when some check was not made: which, and never the ML-DSA signature when that one was checked,
+ * or when the browser could not check Ed25519 either (`purser`: the result's purser). The page runs this function's own text.
  */
-export function uncheckedLine(checks: { check: string; ok: boolean; unchecked?: boolean }[], state: string, v: { partial: string; unpinned: string; others: string }): string {
+export function uncheckedLine(checks: { check: string; ok: boolean; unchecked?: boolean }[], purser: Pick<ProofResult["purser"], "state" | "ml_dsa_only">, v: { partial: string; unpinned: string; others: string }): string {
   const names = checks.filter((c) => c.unchecked).map((c) => c.check);
-  const mlDsa = names.every((n) => n === "post-quantum signature" || (n === "purser signature" && state === "unchecked"));
-  const line = mlDsa ? v.partial : names.length === 1 && names[0] === "purser signature" ? v.unpinned : v.others;
+  const mlDsa = names.every((n) => n === "post-quantum signature" || (n === "purser signature" && purser.ml_dsa_only === true));
+  const line = mlDsa ? v.partial : names.length === 1 && names[0] === "purser signature" && purser.state === "unpinned" ? v.unpinned : v.others;
   return line.split("{p}").join(String(checks.filter((c) => c.ok).length)).split("{n}").join(String(checks.length)).split("{c}").join(names.join(", "));
 }
 /** The largest file the page reads. */
@@ -151,7 +151,7 @@ const JS = `
       var box = $("v-verdict"), bad = v.checks.filter(function (c) { return !c.ok && !c.unchecked; }), unk = v.checks.filter(function (c) { return c.unchecked; });
       box.className = "vv " + (v.ok ? "ok" : "bad");
       box.replaceChildren(ic(v.ok ? "circle-check" : "octagon-x"), el("span", "", [el("b", "", [verdictWords(v.ok, b, D.verdict)]), " ", el("small", "", [!v.ok ? "failed: " + bad.map(function (c) { return c.check; }).join(", ")
-        : unk.length ? uncheckedLine(v.checks, v.purser.state, D.verdict) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
+        : unk.length ? uncheckedLine(v.checks, v.purser, D.verdict) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
       box.hidden = false; box.dataset.ok = String(v.ok); box.dataset.failed = bad.map(function (c) { return c.check; }).join(","); box.dataset.unchecked = unk.map(function (c) { return c.check; }).join(",");
       $("v-checks").replaceChildren.apply($("v-checks"), v.checks.map(function (c) {
         var li = el("li", c.unchecked ? "unk" : c.ok ? "ok" : "bad", [ic(c.unchecked ? "triangle-alert" : c.ok ? "check" : "octagon-x"), el("b", "", [c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);

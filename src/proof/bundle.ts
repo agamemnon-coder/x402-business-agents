@@ -176,9 +176,10 @@ export interface ProofResult {
   complete: boolean;
   /**
    * Purser's signature: verified (both halves, by the pinned keys), unpinned (both halves, by keys nobody pinned: whose is
-   * not known), unchecked (a half not checked here), failed, or none (labelled).
+   * not known), unchecked (a half not checked here), failed, or none (labelled). `ml_dsa_only`, of an unchecked one: Ed25519
+   * verifies, and the ML-DSA half alone was not checked.
    */
-  purser: { state: "verified" | "unpinned" | "unchecked" | "failed" | "none"; words: string };
+  purser: { state: "verified" | "unpinned" | "unchecked" | "failed" | "none"; words: string; ml_dsa_only?: true };
   /** Who signed these terms: the passkey and its post-quantum key, or the passkey alone. Absent when the file is no bundle. */
   approval?: { state: "hybrid" | "unchecked" | "failed" | "passkey-alone"; words: string };
 }
@@ -429,8 +430,10 @@ function pvPurser(b, o, r) {
       var whose = "; whose keys these are is NOT checked, because none is pinned: compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys), or pin those with npm run verify-bundle -- <file> --trust";
       if (pins && (pins.indexOf(s.public_key) < 0 || pins.indexOf(s.pq_public_key) < 0)) return add(false, "signed by " + keys + ", which " + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "are" : "is") + " not the pinned key" + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "s" : ""));
       if (ed !== true || pq !== true) {
-        return add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
+        add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
           + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves") + (pins ? "" : whose), "unchecked");
+        if (ed === true) r.purser.ml_dsa_only = true;
+        return r;
       }
       if (!pins) return add(false, "both halves verify, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ", so it was not changed since it was signed" + whose, "unpinned");
       return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"

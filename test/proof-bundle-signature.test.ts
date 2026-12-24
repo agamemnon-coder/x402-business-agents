@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { validVerdict } from "../scripts/try-verdict.js";
 import { keyIdOf, rawPublicKey } from "../src/audit/checkpoint.js";
 import { withPq } from "../src/audit/checkpointer.js";
@@ -230,11 +230,14 @@ describe("a file signed wholly with a stranger's own keys is never called signed
 
   it("/verify's line names what this browser could not check: the ML-DSA signature only when that is what it was", () => {
     const pass = { check: "terms hash", ok: true }, un = (check: string) => ({ check, ok: false, unchecked: true });
-    const line = (state: string, ...unk: string[]) => uncheckedLine([pass, ...unk.map(un)], state, VERIFY_BUNDLE_VERDICT);
+    const line = (state: ProofResult["purser"]["state"] | "ml-dsa only", ...unk: string[]) =>
+      uncheckedLine([pass, ...unk.map(un)], state === "ml-dsa only" ? { state: "unchecked", ml_dsa_only: true } : { state }, VERIFY_BUNDLE_VERDICT);
     expect(line("unpinned", "purser signature")).toMatch(/^1 of 2 checks pass; whose keys signed this file is NOT checked/);
-    expect(line("unchecked", "purser signature")).toMatch(/^1 of 2 checks pass; the ML-DSA signature is NOT checked/);
+    expect(line("ml-dsa only", "purser signature")).toMatch(/^1 of 2 checks pass; the ML-DSA signature is NOT checked/);
+    expect(line("ml-dsa only", "post-quantum signature", "purser signature")).toMatch(/^1 of 3 checks pass; the ML-DSA signature is NOT checked/);
     expect(line("none", "post-quantum signature")).toMatch(/the ML-DSA signature is NOT checked/);
-    for (const [state, unk] of [["unpinned", ["stark proof", "purser signature"]], ["none", ["stark proof"]], ["unpinned", ["post-quantum signature", "purser signature"]]] as const) {
+    for (const [state, unk] of [["unpinned", ["stark proof", "purser signature"]], ["none", ["stark proof"]], ["unpinned", ["post-quantum signature", "purser signature"]],
+      ["unchecked", ["purser signature"]], ["unchecked", ["post-quantum signature", "purser signature"]]] as const) {
       const l = line(state, ...unk);
       expect(l).toContain(`NOT checked in this browser: ${unk.join(", ")}`);
       expect(l).not.toContain("the ML-DSA signature is");
@@ -268,8 +271,29 @@ describe("where ML-DSA-65 cannot be checked: the Ed25519 half is, and the ML-DSA
     expect(r).toMatchObject({ ok: true, complete: false, purser: { state: "unchecked" } });
     expect(purserCheck(r)).toMatchObject({ ok: false, unchecked: true });
     expect(purserCheck(r)!.detail).toMatch(/Ed25519 \(key [0-9a-f]{16}\) verifies .*; ML-DSA-65 \(key [0-9a-f]{16}\) NOT checked here/);
+    expect(uncheckedLine(r.checks, r.purser, VERIFY_BUNDLE_VERDICT)).toContain("the ML-DSA signature is NOT checked in this browser");
     // A change is still found by the Ed25519 half.
     expect(failed(await verifyProofBundle({ ...copy(paid), note: "edited" }))).toEqual(["purser signature"]);
+  });
+
+  // The review of 24 Dec: /verify then said that the ML-DSA signature was not checked, the one half that was.
+  it("a browser with no Ed25519 in WebCrypto, where ML-DSA-65 was checked or not: /verify's line never says it was ML-DSA alone", async () => {
+    const real = crypto.subtle.importKey.bind(crypto.subtle) as (...a: unknown[]) => Promise<CryptoKey>;
+    const spy = vi.spyOn(crypto.subtle, "importKey").mockImplementation(((...a: unknown[]) =>
+      (a[2] as { name?: string }).name === "Ed25519" ? Promise.reject(new DOMException("no Ed25519", "NotSupportedError")) : real(...a)) as typeof crypto.subtle.importKey);
+    try {
+      for (const [pq, said] of [[true, /ML-DSA-65 \(key [0-9a-f]{16}\) verifies/], ["unavailable", /ML-DSA-65 \(key [0-9a-f]{16}\) NOT checked/]] as const) {
+        const r = await verifyProofBundle(paid, { pqVerify: () => pq });
+        expect(r).toMatchObject({ ok: true, complete: false, purser: { state: "unchecked" } });
+        expect(purserCheck(r)!.detail).toMatch(/Ed25519 \(key [0-9a-f]{16}\) NOT checked: this browser has no Ed25519/);
+        expect(purserCheck(r)!.detail).toMatch(said);
+        const line = uncheckedLine(r.checks, r.purser, VERIFY_BUNDLE_VERDICT);
+        expect(line).toContain("NOT checked in this browser: purser signature");
+        expect(line).not.toContain("the ML-DSA signature is");
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("the library missing in Node: NOT checked; npm run verify-bundle then exits 1 (NOT FULLY CHECKED)", async () => {
