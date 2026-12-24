@@ -1,0 +1,5 @@
+ARC-Authentication-Results: i=2; mx.other.example; dkim=fail
+From: a@b.example
+Subject: Rechnung
+
+Der Betrag wird abgebucht.
