@@ -21,7 +21,9 @@ export interface PushHostCtx extends FrontCtx { params: string[]; env: FrontCtx[
 interface HostKit<C> { json(status: number, body: unknown): Response; body<T>(c: C, schema: z.ZodType<T>, max?: number): Promise<T> }
 interface HostRoute<C> { method: "GET" | "POST" | "DELETE"; path: string; summary: string; need: "admin"; run: (c: C) => Promise<Response> }
 
-const HostIn = z.object({ host: z.string().min(4).max(253) }).strict();
+/** As long as the router reads back from a path (../app.ts match): what is added can be taken off. */
+const HOST_CHARS = 120;
+const HostIn = z.object({ host: z.string().min(4).max(HOST_CHARS) }).strict();
 /** What adding one takes, for the OpenAPI document (../app.ts BODIES). */
 export const PUSH_HOST_BODIES: Record<string, z.ZodType> = { "POST /v1/a2a/push-hosts": HostIn };
 
@@ -67,7 +69,9 @@ export function pushHostRoutes<C extends PushHostCtx>(kit: HostKit<C>): HostRout
       if (!who) return refused();
       const db = c.db!, host = (c.params[0] ?? "").toLowerCase();
       if (!(await hostListed(db, host))) return kit.json(404, { error: "no such host on this list", code: "not_found" });
-      await db.apply([event(db, c.now, "a2a.push_host_removed", who.user!, host), db.delete("a2a_push_hosts", { host })]);
+      const gone = event(db, c.now, "a2a.push_host_removed", who.user!, host);
+      // Two at once: the one that takes it off is the one on record.
+      await db.apply([{ sql: gone.sql.replace(/^INSERT(.*) VALUES \((.*)\)$/s, "INSERT$1 SELECT $2 WHERE EXISTS (SELECT 1 FROM a2a_push_hosts WHERE tenant_id = ? AND host = ?)"), params: [...gone.params, db.tenantId, host] }, db.delete("a2a_push_hosts", { host })]);
       return kit.json(200, { host, removed: true });
     } },
   ];

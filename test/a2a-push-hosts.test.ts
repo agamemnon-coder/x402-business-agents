@@ -57,6 +57,18 @@ describe("the list of push hosts", { timeout: 60_000 }, () => {
     } finally { await c.env.sql.run("DROP TRIGGER no_record", []); }
     expect(await hosts(A)).toEqual(["kept.stockline.test"]);
   });
+  it("takes no name longer than the router reads back from a path, so what is added can be removed", async () => {
+    const long = (n: number) => `${"a".repeat(50)}.${"b".repeat(n - 51 - 5)}.test`;
+    expect((await call("POST", A.session, { host: long(121) }, up)).status).toBe(400);
+    expect((await call("POST", A.session, { host: long(119) }, up)).status).toBe(200);
+    expect((await call("DELETE", A.session, undefined, up, `${PATH}/${long(119)}`)).status).toBe(200);
+  });
+  it("taken off twice at once: on the security record once", async () => {
+    await call("POST", A.session, { host: "twice.stockline.test" }, up);
+    await Promise.all([1, 2].map(() => call("DELETE", A.session, undefined, up, `${PATH}/twice.stockline.test`)));
+    const rows = (await c.env.sql.all<{ d: string }>("SELECT detail_json AS d FROM security_events WHERE tenant_id = ? AND kind = 'a2a.push_host_removed'", [A.id])).filter((r) => r.d.includes("twice.stockline.test"));
+    expect(rows).toHaveLength(1);
+  });
   it("is not shown to a supplier's agent, and holds no more than its cap, also of many at once", async () => {
     expect((await call("GET", await supplierKey(c, B, STOCKLINE.name))).status).toBe(403);
     const all = await Promise.all(Array.from({ length: PUSH_HOSTS_MAX + 5 }, (_, i) => call("POST", B.session, { host: `h${i}.stockline.test` }, upB)));
