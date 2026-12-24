@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { CONSOLE_LOOK } from "../cloud/src/consoleLook.js";
 import { PAYMENT_WORDS } from "../cloud/src/consolePayment.js";
+import { REGISTER_WORDS } from "../cloud/src/consoleRegister.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { WAYS_WORDS } from "../cloud/src/consoleWays.js";
 import { WELCOME_WORDS } from "../cloud/src/consoleWelcome.js";
@@ -252,6 +253,15 @@ describe.each(["en", "nl"] as const)("several bills, signed from Home (%s)", (la
   it("more than twenty: the button names the number that goes in one batch, never all", () => {
     const p = portal<Home>(EXPOSE, lang); p.top(ME, Array.from({ length: 23 }, (_, n) => bill(`B${n}`)), []);
     expect(names(p)).toContain(T.most_b.replace("{n}", "20")); expect(names(p)).not.toContain(all(23));
+  });
+});
+
+describe.each(["en", "nl"] as const)("nothing signed yet (%s)", (lang) => {
+  it("Approvals says so and leads to Home, by the name the menu gives it", async () => {
+    const p = portal<object>("", lang); p.to("#/register"); await settle();
+    const W = REGISTER_WORDS[lang], a = p.view.descendants().find((e) => e.tagName.toLowerCase() === "a" && textOf(e) === W.none_b)!;
+    expect(textOf(p.view)).toContain(W.none_h); expect(a.href).toBe("#/overview");
+    for (const w of [W.none, W.none_b]) expect(w).toContain(M[lang]["cs.nav.overview"]);
   });
 });
 

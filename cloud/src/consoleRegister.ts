@@ -24,7 +24,7 @@ export const REGISTER_WORDS = {
     csv: "Export CSV", csv_busy: "Exporting …", csv_done: "Exported {n} decisions.", csv_cut: "Exported the newest {n} decisions; older ones were left out.",
     listed: "Decisions listed", approved: "Approved", rejected: "Rejected", alone: "Within the limit", other: "Other",
     all: "All", filter: "Show", when: "When", outcome: "Outcome", who: "Who", amount: "Amount", inv_total: "invoice total, not the amount signed", invoice: "Invoice", terms: "Terms hash", row: "Audit row",
-    older: "Load older", none_h: "No decisions yet", none: "When the CFO signs or rejects a payment, or Purser's code pays one within the limit, it is recorded here.",
+    older: "Load older", none_h: "Nothing signed yet", none: "Bills to sign are on Home.", none_b: "Go to Home",
     none_f: "Nothing matches this filter.", note: "Reading the register approves nothing: above the limit only the CFO's passkey over the exact terms does.",
   },
   nl: {
@@ -32,7 +32,7 @@ export const REGISTER_WORDS = {
     csv: "Exporteer CSV", csv_busy: "Exporteren …", csv_done: "{n} besluiten geëxporteerd.", csv_cut: "De nieuwste {n} besluiten geëxporteerd; oudere zijn weggelaten.",
     listed: "Besluiten getoond", approved: "Goedgekeurd", rejected: "Afgewezen", alone: "Binnen de limiet", other: "Overig",
     all: "Alle", filter: "Toon", when: "Wanneer", outcome: "Uitkomst", who: "Wie", amount: "Bedrag", inv_total: "factuurtotaal, niet het getekende bedrag", invoice: "Factuur", terms: "Hash voorwaarden", row: "Auditregel",
-    older: "Oudere laden", none_h: "Nog geen besluiten", none: "Wanneer de CFO een betaling tekent of afwijst, of de code van Purser er een binnen de limiet betaalt, staat dat hier.",
+    older: "Oudere laden", none_h: "Nog niets getekend", none: "Wat je moet tekenen staat op Start.", none_b: "Naar Start",
     none_f: "Niets past bij dit filter.", note: "Het register lezen keurt niets goed: boven de limiet doet alleen de passkey van de CFO over de exacte voorwaarden dat.",
   },
 } as const;
@@ -60,7 +60,7 @@ async function registerView(){const onPage=running();
       said.textContent=more?rgw('csv_cut',{n:all.length}):rgw('csv_done',{n:all.length})}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{csv.disabled=false}};
   const top=head(rgw('h'),rgw('lede'),[csv]);
-  if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[top,stateBox('info','file-check',rgw('none_h'),rgw('none'),[])]));return}
+  if(!items.length){if(!onPage())return;view().replaceChildren(el('div','vx',[top,stateBox('info','file-check',rgw('none_h'),rgw('none'),[(()=>{const a=el('a','btn',rgw('none_b'));a.href='#/overview';return a})()])]));return}
   const figs=el('div','vx-figs');
   const body=el('tbody','');
   const row=(r)=>el('tr','',[
