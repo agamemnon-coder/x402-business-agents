@@ -54,7 +54,7 @@ export async function runMailEnds(env: Env, now: Date): Promise<{ deleted: numbe
     try {
       // Under a legal hold every record stays as it is; a hold that cannot be read counts as one (it throws).
       if (await legalHold(env.sql, id)) continue;
-      for (const m of await env.sql.all<{ id: string; blob_key: string }>(DUE, [id, before])) (await deleteOne(env, id, m, now)) ? out.deleted++ : out.failed++;
+      for (const m of await env.sql.all<{ id: string; blob_key: string }>(DUE, [id, before])) { if (await deleteOne(env, id, m, now)) out.deleted++; else out.failed++; }
       if (await askOwners(env, id, before, now)) out.reminded++;
     } catch (e) { out.failed++; logEvent("error", "mail_ends_company_failed", { tenant: id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now); }
   }

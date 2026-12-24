@@ -23,7 +23,7 @@ beforeEach(async () => {
   await c.env.sql.run("INSERT INTO shadow_marks (tenant_id, id, source, invoice_id, did, by_user, at) VALUES (?, 'sm_1', 'mark', 'AP-1', 'paid', ?, ?)", [A.id, vera.id, stamp]);
 });
 afterEach(() => c.close());
-const forOwner = async (id: string, t = A, session = A.session, pk: TestPerson["passkey"] = A.ownerPasskey) => c.req("GET", `/v1/users/${id}/data`, { key: session, headers: await stepUpHeaders(c, session, pk) });
+const forOwner = async (id: string, session = A.session, pk: TestPerson["passkey"] = A.ownerPasskey) => c.req("GET", `/v1/users/${id}/data`, { key: session, headers: await stepUpHeaders(c, session, pk) });
 
 describe("a person's file is whole", () => {
   it("holds the devices, alert addresses, invites, keys, messages and what others did to their account, hides the other's name", async () => {
@@ -81,7 +81,7 @@ describe("the refusals", () => {
     expect((await forOwner("u_nosuchperson")).status).toBe(404);
     for (const role of ["cfo", "viewer", "clerk"] as const) {
       const p = await addPerson(c, "person-a", A.session, role);
-      expect((await forOwner(vera.id, A, p.session, p.passkey)).status, role).toBe(403);
+      expect((await forOwner(vera.id, p.session, p.passkey)).status, role).toBe(403);
     }
     expect((await c.req("GET", `/v1/users/${vera.id}/data`, { key: A.key })).status).toBe(403);
   });
