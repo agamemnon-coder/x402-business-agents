@@ -74,11 +74,19 @@ const ID = /^[A-Za-z0-9_-]{8,400}$/;
 /** The kinds that pay somebody: only these are called a payment. Any other kind, known here or not, is a request. */
 export const PAYMENT_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "payment_batch", "refund_batch"]);
 
-/** The longest value this window shows; a longer one is refused, never cut. */
-const MAX_SHOWN = 400;
-/** Control, format (bidi, zero-width), private-use and line-separator characters: a person cannot see them, or sees another order. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]/u;
-const unshown = (text: string): string | null => (UNSEEN.test(text) ? "a control or invisible character" : text.length > MAX_SHOWN ? `longer than ${MAX_SHOWN} characters` : null);
+/** The facts the window names in plain words, each from the first of these members that the terms have. */
+const FACTS = { what: ["kind"], payee: ["beneficiary_name", "vendor", "payee", "counterparty"], amount: ["amount", "total"], currency: ["currency"], invoice: ["invoice_no"], account: ["iban_last4"], bic: ["bic"], proposal: ["proposal_id"], expires: ["expires_at"] } as const;
+const FACT_PATHS: ReadonlySet<string> = new Set(Object.values(FACTS).flat().map((k) => `terms.${k}`));
+/** The longest fact and member's name this window shows; a longer one is refused, never cut, and never skipped for another member. */
+const MAX_FACT = 400;
+/** The longest other value: it wraps in the list. A task mandate is one text with up to 50 payees (src/policy/taskMandateCore.ts), 13,000 characters at most. */
+const MAX_SHOWN = 20_000;
+/**
+ * Control, format (bidi, zero-width), private-use and line-separator characters, and those that draw nothing (Unicode's
+ * default ignorables: fillers, joiners, variation selectors; and the blank braille cell): a person cannot see them, or sees another order.
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
+const unshown = (text: string, max: number): string | null => (UNSEEN.test(text) ? "a control or invisible character" : text.length > max ? `longer than ${max} characters` : null);
 
 /**
  * Every value in the terms by its path, in canonical order: terms.a, terms.b[0].c, terms["odd name"]; an empty list or
@@ -87,13 +95,13 @@ const unshown = (text: string): string | null => (UNSEEN.test(text) ? "a control
 function valuesOf(v: unknown, path: string): [string, unknown][] {
   if (v !== null && typeof v === "object") {
     const at: [string, unknown][] = Array.isArray(v) ? v.map((x, i) => [`${path}[${i}]`, x]) : Object.keys(v).sort().map((k) => {
-      const why = unshown(k);
+      const why = unshown(k, MAX_FACT);
       if (why) throw new Error(`this window cannot show the name of a member of ${path} in full (${why}): nothing is signed`);
       return [/^[A-Za-z0-9_-]+$/.test(k) ? `${path}.${k}` : `${path}[${JSON.stringify(k)}]`, (v as Record<string, unknown>)[k]];
     });
     if (at.length) return at.flatMap(([p, x]) => valuesOf(x, p));
   }
-  const why = typeof v === "string" ? unshown(v) : null;
+  const why = typeof v === "string" ? unshown(v, FACT_PATHS.has(path) ? MAX_FACT : MAX_SHOWN) : null;
   if (why) throw new Error(`this window cannot show ${path} in full (${why}): nothing is signed`);
   return [[path, v]];
 }
@@ -105,12 +113,12 @@ function valuesOf(v: unknown, path: string): [string, unknown][] {
  */
 export function rowsOf(terms: Record<string, unknown>): { rows: [string, string][]; title: string; headline: { payee: string; amount: string } | null } {
   const all = valuesOf(terms, "terms");
-  const first = (...keys: string[]) => keys.find((k) => Object.hasOwn(terms, k) && str(terms[k]) !== null);
+  const first = (keys: readonly string[]) => keys.find((k) => Object.hasOwn(terms, k) && str(terms[k]) !== null);
   const text = (k: string | undefined) => (k === undefined ? null : str(terms[k]));
-  const payee = first("beneficiary_name", "vendor", "payee", "counterparty"), amount = first("amount", "total");
-  const currency = amount === undefined ? undefined : first("currency");
+  const payee = first(FACTS.payee), amount = first(FACTS.amount);
+  const currency = amount === undefined ? undefined : first(FACTS.currency);
   const money = amount === undefined ? null : [text(amount), text(currency)].filter(Boolean).join(" ");
-  const named: [string, string | undefined][] = [["What", first("kind")], ["Payee", payee], ["Amount", amount], ["Invoice", first("invoice_no")], ["Account ends", first("iban_last4")], ["BIC", first("bic")], ["Proposal", first("proposal_id")], ["Expires", first("expires_at")]];
+  const named: [string, string | undefined][] = [["What", first(FACTS.what)], ["Payee", payee], ["Amount", amount], ["Invoice", first(FACTS.invoice)], ["Account ends", first(FACTS.account)], ["BIC", first(FACTS.bic)], ["Proposal", first(FACTS.proposal)], ["Expires", first(FACTS.expires)]];
   const rows = named.flatMap(([label, k]): [string, string][] => (k === undefined ? [] : [[label, k === amount ? money! : text(k)!]]));
   const shown = new Set([...named.map(([, k]) => k), currency].filter((k) => k !== undefined).map((k) => `terms.${k}`));
   for (const [path, v] of all) if (!shown.has(path)) rows.push([path, canonical(v)]);

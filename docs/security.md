@@ -216,10 +216,14 @@ An independent review found two weaknesses on the money path. Both are fixed, ea
   that record stands, a limit was in force at that moment and the exact amount is within it, with the signed limit's
   own signature re-verified. `npm run verify` accepts such an approval on the same terms, names the source on its
   line, and fails one without them. Proof: `test/alone-limit-signed.test.ts`.
-  Since 24 December a signed change counts at the first row it stands behind only (`src/lib/policyRows.ts`): the row of
-  an old, higher limit written into the log a second time gives no limit, and neither does a default or a practice limit
+  Since 24 December a signed change counts at the first row that names it only (`src/lib/policyRows.ts`): the row of
+  an old, higher limit written into the log a second time, word for word or with another value, gives no limit, and neither does a default or a practice limit
   once the limit was ever changed. The same rule holds for a task mandate, a company of the group, a card's limits and
   hours, the settings of the post-quantum key and who lifted the emergency stop. Proof: `test/policy-change-replay.test.ts`.
+  Purser Cloud reads a company's emergency stop from the synced log when that company's runner keeps the books: there an
+  "off" lifts it for cards and agent passports only as a passkey-signed change, at the row that change wrote while it ran
+  (`cloud/src/signedChange.ts`), and anything else refuses. That copy holds no signatures: somebody who writes the
+  runner's ledger file could still make up every row of a new signed change there. Proof: `test/agent-cards.test.ts`.
 
 What this did not close then, a passkey written into the database file, the outside audit closed (below).
 

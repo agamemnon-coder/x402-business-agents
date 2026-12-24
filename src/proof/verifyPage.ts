@@ -22,6 +22,8 @@ export const VERIFY_BUNDLE_VERDICT = {
   partial: "{p} of {n} checks pass; the ML-DSA signature is NOT checked in this browser (npm run verify-bundle checks it)",
   /** 24 Dec: this page pins no key, so of a signed file it cannot say by whom: added to the headline, and the line. */
   signer: " · by whom is not known", unpinned: "{p} of {n} checks pass; whose keys signed this file is NOT checked here (npm run verify-bundle checks it, with --trust)",
+  /** 24 Dec: more than one check, or another one than those two (a STARK proof), was not made here: named. */
+  others: "{p} of {n} checks pass; NOT checked in this browser: {c} (npm run verify-bundle checks it)",
 } as const;
 
 /**
@@ -33,6 +35,16 @@ export function verdictWords(ok: boolean, b: unknown, v: { valid: string; validR
   if (!ok) return v.invalid;
   const d = b && typeof b === "object" ? (b as { decision?: unknown }).decision : null, by = b && typeof b === "object" && (b as { purser_signature?: unknown }).purser_signature !== undefined ? v.signer : "";
   return (d && typeof d === "object" && (d as { outcome?: unknown }).outcome === "refused" ? v.validRefused : v.valid) + by;
+}
+/**
+ * The line beside the headline when some check was not made: which, and never the ML-DSA signature when that one was checked
+ * (`state`: the result's purser.state). The page runs this function's own text.
+ */
+export function uncheckedLine(checks: { check: string; ok: boolean; unchecked?: boolean }[], state: string, v: { partial: string; unpinned: string; others: string }): string {
+  const names = checks.filter((c) => c.unchecked).map((c) => c.check);
+  const mlDsa = names.every((n) => n === "post-quantum signature" || (n === "purser signature" && state === "unchecked"));
+  const line = mlDsa ? v.partial : names.length === 1 && names[0] === "purser signature" ? v.unpinned : v.others;
+  return line.split("{p}").join(String(checks.filter((c) => c.ok).length)).split("{n}").join(String(checks.length)).split("{c}").join(names.join(", "));
 }
 /** The largest file the page reads. */
 export const VERIFY_BUNDLE_MAX = PROOF_BUNDLE_MAX_BYTES;
@@ -117,6 +129,7 @@ const JS = `
   var pvAll = verifyProofBundle;
   verifyProofBundle = function (b) { return pvAll(b, { pqVerify: pvPurserVerify }); };
   var verdictWords = ${verdictWords.toString()};
+  var uncheckedLine = ${uncheckedLine.toString()};
   function el(tag, cls, kids) { var n = document.createElement(tag); if (cls) n.className = cls; (kids || []).forEach(function (k) { if (k !== null && k !== undefined) n.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return n; }
   function ic(name) { var s = document.createElement("span"); s.innerHTML = D.icons[name]; var n = s.firstChild; n.setAttribute("class", "i"); return n; }
   function status(text, bad) { $("v-status").textContent = text; $("v-status").className = "status" + (bad ? " bad" : ""); }
@@ -136,10 +149,9 @@ const JS = `
     return verifyProofBundle(b).then(function (v) {
       if (mine !== newest) return;
       var box = $("v-verdict"), bad = v.checks.filter(function (c) { return !c.ok && !c.unchecked; }), unk = v.checks.filter(function (c) { return c.unchecked; });
-      var passed = v.checks.length - bad.length - unk.length;
       box.className = "vv " + (v.ok ? "ok" : "bad");
       box.replaceChildren(ic(v.ok ? "circle-check" : "octagon-x"), el("span", "", [el("b", "", [verdictWords(v.ok, b, D.verdict)]), " ", el("small", "", [!v.ok ? "failed: " + bad.map(function (c) { return c.check; }).join(", ")
-        : unk.length ? (unk.length === 1 && v.purser.state === "unpinned" ? D.verdict.unpinned : D.verdict.partial).split("{p}").join(String(passed)).split("{n}").join(String(v.checks.length)) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
+        : unk.length ? uncheckedLine(v.checks, v.purser.state, D.verdict) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
       box.hidden = false; box.dataset.ok = String(v.ok); box.dataset.failed = bad.map(function (c) { return c.check; }).join(","); box.dataset.unchecked = unk.map(function (c) { return c.check; }).join(",");
       $("v-checks").replaceChildren.apply($("v-checks"), v.checks.map(function (c) {
         var li = el("li", c.unchecked ? "unk" : c.ok ? "ok" : "bad", [ic(c.unchecked ? "triangle-alert" : c.ok ? "check" : "octagon-x"), el("b", "", [c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);

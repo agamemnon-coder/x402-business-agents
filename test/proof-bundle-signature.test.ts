@@ -22,7 +22,7 @@ import {
 } from "../src/proof/bundle.js";
 import { pqProofVerify, proofSigningMessage, signProofBundle } from "../src/proof/bundleSignature.js";
 import { verifyProofBundleIndependent } from "../src/proof/verifyIndependent.js";
-import { VERIFY_BUNDLE_VERDICT, verdictWords } from "../src/proof/verifyPage.js";
+import { uncheckedLine, VERIFY_BUNDLE_VERDICT, verdictWords } from "../src/proof/verifyPage.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
@@ -226,6 +226,19 @@ describe("a file signed wholly with a stranger's own keys is never called signed
     // The recorder of a /try walk takes that one gap, and no other, for a valid file.
     expect(validVerdict(`VALID · by whom is not known ${line}`)).toBe(true);
     expect(validVerdict(`VALID · by whom is not known ${line.replace("11 of", "10 of")}`)).toBe(false);
+  });
+
+  it("/verify's line names what this browser could not check: the ML-DSA signature only when that is what it was", () => {
+    const pass = { check: "terms hash", ok: true }, un = (check: string) => ({ check, ok: false, unchecked: true });
+    const line = (state: string, ...unk: string[]) => uncheckedLine([pass, ...unk.map(un)], state, VERIFY_BUNDLE_VERDICT);
+    expect(line("unpinned", "purser signature")).toMatch(/^1 of 2 checks pass; whose keys signed this file is NOT checked/);
+    expect(line("unchecked", "purser signature")).toMatch(/^1 of 2 checks pass; the ML-DSA signature is NOT checked/);
+    expect(line("none", "post-quantum signature")).toMatch(/the ML-DSA signature is NOT checked/);
+    for (const [state, unk] of [["unpinned", ["stark proof", "purser signature"]], ["none", ["stark proof"]], ["unpinned", ["post-quantum signature", "purser signature"]]] as const) {
+      const l = line(state, ...unk);
+      expect(l).toContain(`NOT checked in this browser: ${unk.join(", ")}`);
+      expect(l).not.toContain("the ML-DSA signature is");
+    }
   });
 
   it("what the signature proves is said for pinned keys only", () => {

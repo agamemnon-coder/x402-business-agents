@@ -154,8 +154,10 @@ page (Purser origin)                 extension
   `revoke`). The service worker and then the window each recompute the hash (terms: RFC 8785 canonical JSON, as Purser
   hashes them) and SHA-256("purser/approve/v1" ‖ hash); only when that equals the challenge does the window offer to
   sign, showing the origin, the payee and the amount from the terms themselves, and then every other member of the
-  signed terms by its path. Terms with a value it cannot show in full (longer than 400 characters, or with a control or
-  invisible character) are refused, naming the member. "Approve this payment?" stands over payments only; any other kind,
+  signed terms by its path. Terms with a value it cannot show in full are refused, naming the member: a payee, an amount
+  or another fact it names in plain words longer than 400 characters, any other value longer than 20,000 (the longest
+  task mandate is about 13,000 and is shown), or one with a control character or one that draws nothing (a zero-width or
+  reordering character, a filler, a variation selector, also the one behind some emoji, or a blank braille cell). "Approve this payment?" stands over payments only; any other kind,
   such as a policy change, is "Approve this request?" with its kind and its new values. A challenge it cannot explain is
   refused and the window says why. Tested: test/pq-authenticator-core.test.ts. Browsers ignore the unknown extension inputs, so the same call is harmless to the
   hardware passkey.

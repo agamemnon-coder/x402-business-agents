@@ -11,11 +11,12 @@ import { checkpointRefusal, writeCheckpoint } from "../src/audit/checkpointer.js
 import { openDb, type DB } from "../src/db/open.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TRIAL_DEFAULT_LABEL } from "../src/lib/aloneRule.js";
+import { repeatsEarlierChange } from "../src/lib/policyRows.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { approvalMethodChecks } from "../src/passkey/webauthn.js";
 import { ALONE_KEY, aloneLimitInForce, setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
-import { cardControlRefusal, cardRaiseRefusal } from "../src/policy/cardRaise.js";
+import { allowedCardLimits, cardControlRefusal, cardRaiseRefusal } from "../src/policy/cardRaise.js";
 import { stopState } from "../src/policy/emergencyStop.js";
 import { mayPayFrom, payFromKey, registerEntity } from "../src/policy/entities.js";
 import { PRACTICE_LIMIT_ON, practiceLimit, practiceLimitInForce, switchPracticeLimitOn } from "../src/policy/practiceAlone.js";
@@ -213,6 +214,58 @@ describe("a card's limit and its other controls", () => {
     signs(db, hours, "Mon-Fri 08:00-18:00 Europe/Amsterdam");
     writeAgain(db, wide, hours);
     expect(await cardControlRefusal(db, hours, WIDE, true, (to) => to === WIDE)).toMatch(/is a copy of/);
+  });
+
+  // The review of 24 Dec: the value was read from the signed terms and never compared with the row, so a row naming the old
+  // raise with its value left out, or written another way, was not seen as a copy and gave the old limit back.
+  const WIDE = "Mon-Sun 06:00-22:00 Europe/Amsterdam", NARROW = "Mon-Fri 08:00-18:00 Europe/Amsterdam";
+  it.each([
+    ["the value written another way", (id: string, to: string) => ({ to: `${to} `, proposal_id: id })],
+    ["one digit less", (id: string, to: string) => ({ to: to.slice(0, -1), proposal_id: id })],
+    ["no value", (id: string) => ({ proposal_id: id })],
+    ["a value that is no text", (id: string, to: string) => ({ to: [to], proposal_id: id })],
+    ["the proposal's id in a list", (id: string, to: string) => ({ to, proposal_id: [id] })],
+    ["no proposal", (_id: string, to: string) => ({ to })],
+  ])("lowered, then a row naming the old signed raise with %s: refused, for a limit, the hours, the merchant categories and the currencies", async (_what, said) => {
+    const db = ledger();
+    const cases: [string, string, string, () => Promise<string | null>][] = [
+      ["card.sourcing.per_tx", "50.00", "20.00", () => cardRaiseRefusal(db, "sourcing", "per_tx", 5000)],
+      ["card.sourcing.hours", WIDE, NARROW, () => cardControlRefusal(db, "card.sourcing.hours", WIDE, true, (to) => to === WIDE)],
+      ["card.sourcing.mccs", "5734,5817", "5734", () => cardControlRefusal(db, "card.sourcing.mccs", "5734,5817", false, (to) => to === "5734,5817")],
+      ["card.sourcing.currencies", "EUR,USD", "EUR", () => cardControlRefusal(db, "card.sourcing.currencies", "EUR,USD", false, (to) => to === "EUR,USD")],
+    ];
+    for (const [key, wide, narrow, refusal] of cases) {
+      const old = signs(db, key, wide);
+      expect(await refusal(), key).toBeNull();
+      signs(db, key, narrow);
+      forgeRow(db, key, "policy.changed", { key, ...said(old, wide) });
+      set(db, key, wide);
+      expect(verifyAuditChain(db).ok).toBe(true);
+      expect(await refusal(), key).toMatch(/is a copy of|does not say|names no policy change/);
+    }
+    // What the card is given: it keeps the lower limit.
+    const has = { perTxCents: 2000, monthlyCents: 10000, currency: "EUR" as const };
+    expect((await allowedCardLimits(db, "sourcing", has, { ...has, perTxCents: 5000 })).limits).toEqual(has);
+    set(db, "card.sourcing.per_tx", "20.00");
+    signs(db, "card.sourcing.per_tx", "50.00");
+    expect((await allowedCardLimits(db, "sourcing", has, { ...has, perTxCents: 5000 })).limits.perTxCents).toBe(5000);
+  });
+
+  it("a row that says another value than the change it names signed is refused, also the first time it is named", async () => {
+    const db = ledger(), key = "card.sourcing.per_tx";
+    const other = signs(db, "card.sourcing.monthly", "90.00");
+    forgeRow(db, key, "policy.changed", { key, to: "50.00", proposal_id: other });
+    expect(await cardRaiseRefusal(db, "sourcing", "per_tx", 5000)).not.toBeNull();
+  });
+});
+
+describe("a repeated change is known by the change it names, whatever value the row says", () => {
+  const row = (seq: number, p: object) => ({ seq, payload_json: JSON.stringify(p) });
+  it("the same proposal a second time is a copy; another one, or the first row, is not", () => {
+    const first = row(1, { proposal_id: "P-1", to: "50.00" });
+    for (const to of [{ to: "50.00" }, { to: "50.0" }, { to: null }, {}]) expect(repeatsEarlierChange([first, row(2, { proposal_id: "P-1", ...to })], row(2, { proposal_id: "P-1", ...to }))).toBe(true);
+    expect(repeatsEarlierChange([first, row(2, { proposal_id: "P-2", to: "50.00" })], row(2, { proposal_id: "P-2", to: "50.00" }))).toBe(false);
+    expect(repeatsEarlierChange([first, row(2, { proposal_id: "P-1" })], first)).toBe(false);
   });
 });
 
