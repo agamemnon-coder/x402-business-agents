@@ -12,6 +12,7 @@
 import { booksCsv, doubleEntry, trialBalance } from "./books.js";
 import { journalCsv, type JournalLine } from "./gl.js";
 import { RECORD_UNCHANGED, TRACE_FILE, type RunTrace } from "../demo/runTrace.js";
+import { csvCell } from "../lib/csv.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { zipStore } from "../lib/zip.js";
 import { EXPLORER_TX } from "../metal/network.js";
@@ -36,7 +37,6 @@ export function t0Line(status = T0_STATUS): string {
   return `Posted to T:0's shared sandbox on 10 Nov: 95 journal entries, debits equal credits (first ${first}).`;
 }
 
-const csvCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/^(.*[",\r\n].*)$/s, (s) => `"${s.replace(/"/g, '""')}"`);
 const csv = (head: string[], rows: string[][]) => [head.join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n") + "\r\n";
 /** The label, on its own first line of each CSV ("#": the README says to skip it). */
 const labelled = (label: string, body: string) => `# ${PACK_LINE} ${label} ${RECORD_UNCHANGED}${body.includes("\r\n") ? "\r\n" : "\n"}${body}`;

@@ -18,6 +18,7 @@
 //   - leave the tab open: it looks again every minute while visible, shows the count of new ones in the tab's title and,
 //     if the owner turned them on, a desktop notification. Only the time of the last look and the alerts switch are kept
 //     (localStorage), never a request or the key.
+import { CSV_QUOTED_JS } from "../lib/csv.js";
 import { esc, header, icon, page } from "../redesign/ui.js";
 import { GROWTH_CSS, GROWTH_HTML, GROWTH_JS } from "./inboxGrowth.js";
 import { COMPANIES_CSS, COMPANIES_HTML, COMPANIES_JS } from "./inboxCompanies.js";
@@ -343,9 +344,9 @@ ${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
     if (!timer) timer = setInterval(function () { if (document.visibilityState === "visible") load(true); }, EVERY_MS);
   };
   var csv = function () {
-    var cell = function (v) { v = String(v == null ? "" : v); if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    ${CSV_QUOTED_JS}
     var lines = [["reference", "name", "email", "phone", "residence", "comments", "status", "received_at"].join(",")];
-    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.phone || "", r.residence || "", r.comments || "", r.status, r.received_at].map(cell).join(",")); });
+    shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.phone || "", r.residence || "", r.comments || "", r.status, r.received_at].map(csvQuoted).join(",")); });
     var a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\\r\\n") + "\\r\\n"], { type: "text/csv" }));
     a.download = "purser-pilot-requests-" + new Date().toISOString().slice(0, 10) + ".csv";
     document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);

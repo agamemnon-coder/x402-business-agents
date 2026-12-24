@@ -120,12 +120,18 @@ in by e-mail is checked for who sent it, from the results the receiving mail ser
 it reads what the receiving server found. One implementation, `src/lib/mailAuth.ts`, serves Purser Cloud's Worker
 (`cloud/src/mailAuth.ts` re-exports it) and the runner's intake (`ingestEmail` in `src/ap/inbox.ts`).
 
-- **Whose result counts.** The newest result only: the highest ARC instance, else the topmost Authentication-Results.
-  It counts as a pass only when a trusted receiving server wrote it: Cloudflare Email Routing (`mx.cloudflare.net`)
+- **Whose result counts.** The topmost result only, by its place and never by its ARC number: each server writes on top
+  of what came in, so anything lower may be the sender's own (24 December 2026). A chain of ARC results that is full or
+  has a gap counts for nothing, and where the topmost ARC result and the topmost Authentication-Results differ, the
+  worse one counts. It counts as a pass only when a trusted receiving server wrote it: Cloudflare Email Routing (`mx.cloudflare.net`)
   always, plus the servers the company names in `PURSER_MAIL_AUTHSERV` (comma-separated authserv-ids, for example its
   own mail server, or `mx.google.com` for a Gmail mailbox). A result a sender wrote lower down, or one in another
   server's name, never counts as a pass.
-- **Pass.** DMARC passed, or SPF and DKIM both passed where the domain publishes no DMARC policy. A pass lowers no
+- **Pass.** DMARC passed; or, where the domain publishes no DMARC policy, SPF and DKIM both passed and at least one of
+  them for the From line's own domain (the same domain, or one a subdomain of the other). SPF and DKIM alone pass for
+  whatever domain the sender owns, so they say nothing about another name in the From line. The mail needs one From line
+  with one address. Purser carries no public suffix list: where a shared name such as `co.uk` or `github.io` could be
+  what two domains have in common, they do not count as the same, and a person looks. A pass lowers no
   other check: the verdict only ever adds a finding, so every other check runs and holds as before (the test files a
   duplicate and a changed account with a pass: both are still held, `test/ap-mail-auth.test.ts`).
 - **Fail.** Anything else a trusted server said, and an explicit `fail`, `softfail` or `permerror` from any server

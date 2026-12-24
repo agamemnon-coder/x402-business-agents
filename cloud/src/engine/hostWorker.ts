@@ -383,6 +383,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     fileSandbox: async (doc, inbox, sha, practice) => host.fileSandbox(doc, inbox, sha, practice),
     sandboxDocument: async (doc, earlier) => host.sandboxDocument(doc, earlier),
     readFiled: async (sha) => host.readFiled(sha),
+    knownMailSender: async (address) => host.knownMailSender(address),
     // Never a wipe (money-path review): refused while a payout at Airwallex is not reconciled, or any payment is unsettled.
     doNotPay: async (a) => host.doNotPay(a),
     clearInvoiceHold: async (a) => host.clearInvoiceHold(a),

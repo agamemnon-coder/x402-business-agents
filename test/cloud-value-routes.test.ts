@@ -142,13 +142,13 @@ describe("the approvals register: GET /v1/approvals/register", () => {
 
   it("exports CSV in the browser with every cell quoted and a formula made inert", () => {
     const js = REGISTER_JS;
-    const cell = /const rgCell=(\(v\)=>\{[^\n]+\});\n/.exec(js)![1]!;
-    const rgCell = new Function(`return ${cell}`)() as (v: unknown) => string;
-    expect(rgCell("=HYPERLINK(\"x\")")).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
-    expect(rgCell("@SUM(1+1)")).toBe("\"'@SUM(1+1)\"");
-    expect(rgCell("-2")).toBe("\"'-2\"");
-    expect(rgCell("Bergtex GmbH")).toBe("\"Bergtex GmbH\"");
-    expect(rgCell(null)).toBe("\"\"");
+    const cell = /const csvQuoted=(\(v\)=>\{[^\n]+\});\n/.exec(js)![1]!;
+    const csvQuoted = new Function(`return ${cell}`)() as (v: unknown) => string;
+    expect(csvQuoted("=HYPERLINK(\"x\")")).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
+    expect(csvQuoted("@SUM(1+1)")).toBe("\"'@SUM(1+1)\"");
+    expect(csvQuoted("-2")).toBe("\"-2\"");
+    expect(csvQuoted("Bergtex GmbH")).toBe("\"Bergtex GmbH\"");
+    expect(csvQuoted(null)).toBe("\"\"");
     expect(REGISTER_CSV_COLUMNS).toEqual(expect.arrayContaining(["at", "who", "terms_sha256", "amount", "outcome"]));
     expect(js).toContain("saveFile(new Blob([rgCsv(all)]");
   });

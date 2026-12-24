@@ -22,6 +22,7 @@
 // been imported into DATEV software here. Test money only.
 
 import type { DB } from "../db/open.js";
+import { noFormula } from "../lib/csv.js";
 import { fromCents } from "../lib/money.js";
 import { isBank, PAYABLES } from "./accounts.js";
 import { LedgerRefused, ledgerRows, verifyLedgerRows } from "./core.js";
@@ -96,7 +97,7 @@ export function datevBuchungsstapel(db: DB, month: string, madeAt: Date): DatevE
   const header = ['"EXTF"', "700", "21", '"Buchungsstapel"', "13", made, "", '"RE"', '"Purser"', '""', /^\d{4,7}$/.test(consultant) ? consultant : "", /^\d{1,5}$/.test(client) ? client : "",
     `${m[1]}0101`, "4", ymd(period.from), ymd(period.to), text(`Purser Zahlungen ${month}`, 30), '""', "1", "0", period.locked ? "1" : "0", '"EUR"', "", '""', "", "", '""', "", "", '""', '""'].join(";");
   const columns = DATEV_COLUMNS.map((c) => `"${c}"`).join(";");
-  const rows = postings.map((p) => [comma(p.amount_cents), p.side, '"EUR"', "", "", "", p.account, p.contra, "", `${p.day.slice(8, 10)}${p.day.slice(5, 7)}`, text(p.doc_ref, 36), '""', "", text(p.text, 60)].join(";"));
+  const rows = postings.map((p) => [comma(p.amount_cents), p.side, '"EUR"', "", "", "", p.account, p.contra, "", `${p.day.slice(8, 10)}${p.day.slice(5, 7)}`, text(p.doc_ref, 36), '""', "", text(noFormula(p.text), 60)].join(";"));
   const csv = [header, columns, ...rows].join("\r\n") + "\r\n";
   const total = postings.reduce((s, p) => s + (p.side === "S" ? p.amount_cents : -p.amount_cents), 0);
   return { month, from: period.from, to: period.to, csv, postings: postings.length, total_cents: total, skipped, warnings };

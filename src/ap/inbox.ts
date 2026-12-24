@@ -13,7 +13,7 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { collectsMeta, collectsOf, debitHeld, holdsAnother, keepCollects, latestNotice, noteCollects, paymentsHeldBy } from "../policy/debitHold.js";
-import { notePrinted, printedMeta } from "../policy/printedContacts.js";
+import { notePrinted, printedIn, printedMeta, type PrintedIn } from "../policy/printedContacts.js";
 import { attachedDebit, debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
 import { openCloneHolds, placeCloneHold, releaseCloneHolds, type CloneHold } from "../policy/cloneHold.js";
 import { closeAsStale } from "../policy/approvals.js";
@@ -127,6 +127,16 @@ function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome
   return { out, ...statusAfter(out.enforced, fresh.findings) };
 }
 
+/** The most read of a mail's From line and of its Subject: anyone can write megabytes in either. */
+const MAX_MAIL_LINE = 2_000;
+/** What a mail says: its words, the line in them that says the supplier collects its bill, and the numbers and addresses it prints. */
+export interface MailSays { words: string; claim: string | null; printed: PrintedIn }
+/** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
+export function mailSays(from: string, subject: string, text: string): MailSays {
+  const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
+  return { words, claim: directDebitClaim(words), printed: printedIn(words) };
+}
+
 export interface IncomingDocument {
   bytes: Buffer;
   filename: string;
@@ -134,8 +144,8 @@ export interface IncomingDocument {
   source: Source;
   /** Where it came from, as the way in knows it (an e-mail's sender and subject, an API caller): kept with the document. */
   meta?: Record<string, string>;
-  /** What the mail it came in says (its sender, subject and words). Read for a notice that the supplier collects the bill and for the numbers it prints; only those are kept. */
-  mail?: string;
+  /** What the mail it came in says (mailSays). Only the line that says the supplier collects the bill and the numbers it prints are kept. */
+  mail?: MailSays;
   /** The code of an e-invoice around this PDF that says the supplier collects it (src/policy/directDebit.ts). */
   collects?: Collects;
   /** The id of the mail it came in, as its way in knows it: the same mail read twice is one notice. */
@@ -280,9 +290,9 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const waits = (inv: ApInvoiceRow | null) => (opts.readAgain?.person ? unreadYet(db, inv) : !!notReadYet(inv));
   // 22 Dec 2026: what outside the page's words says the supplier collects this bill itself: its mail, or the code of the
   // e-invoice around it. The words are data: they can only hold, and only the one line is kept.
-  const claim = doc.mail ? directDebitClaim(doc.mail) : null;
+  const claim = doc.mail?.claim;
   const told: Collects[] = [...(claim ? [{ from: "mail" as const, says: claim }] : []), ...(doc.collects ? [doc.collects] : [])];
-  const message = doc.message || (doc.mail ?? "");
+  const message = doc.message || (doc.mail?.words ?? "");
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
@@ -293,7 +303,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
       // The same PDF again, in a mail that says the supplier collects it: the bill on file is held now.
-      notePrinted(db, sha, [doc.mail ?? ""]);
+      notePrinted(db, sha, [doc.mail?.printed ?? ""]);
       for (const c of told) { if (inv) await supplierCollects(db, deps, inv.id, sha, c, message, now); else noteCollects(db, sha, c, message, now); }
       return { kind: "duplicate_document", sha256: sha, invoice_id: inv?.id ?? null };
     }
@@ -359,12 +369,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail ?? ""]) }), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
     if (code) keepCollects(db, sha, { from: "einvoice", says: code });
-    notePrinted(db, sha, [text, doc.mail ?? ""]);
+    notePrinted(db, sha, [text, doc.mail?.printed ?? ""]);
   }
   // On record as this mail's notice, so the same mail read again is not a new one (src/policy/debitHold.ts).
   for (const c of told) noteCollects(db, sha, c, message, now);
@@ -604,12 +614,12 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
     audit(db, "system", "ap.email_attachments_capped", null, { attached: mail.attachments.length, filed: taken.length, from: sender, subject: mail.subject.slice(0, 200) });
   }
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
-  const code = attachedDebit(mail.xml);
+  const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
   for (const a of taken) {
     // One bad attachment does not stop the others: each refusal is recorded with its reason.
     try {
       results.push(await ingestDocument(db, deps, {
-        bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: `${mail.from}\n\n${mail.subject}\n\n${mail.text}`, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
+        bytes: a.bytes, filename: a.filename, mime: a.mime, source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}), ...(code ? { collects: { from: "einvoice" as const, says: code } } : {}),
         meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
       }, 1));
     } catch (e) {

@@ -223,7 +223,7 @@ async function pilotView(){const onPage=running();
     svg.append(S2('text',{x:hx+dx*0.9+10,y:y+104,class:'pp-k held'},ppw('f_stopped',{n:C.stopped})));
     return el('section','card pp-flowcard',[el('h2','',ppw('f_h')),svg,el('p','fine',ppw('flow_from',{n:C.invoices}))]);
   })();
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppSteps(P,who),flow,
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.pp.h'),over?ppw('w_over_lede'):t('cs.pp.lede')),said,ppWindow(P.window),ppQuota(U),ppWaiting(U),ppSteps(P,who),flow,
     el('div','pp-grid',[dcard('pp-claude',t('cs.pp.claude_h'),P.claude.on?t('cs.pp.claude_on'):t('cs.pp.claude_off'),el('div','',claude)),dcard('pp-drip',t('cs.pp.drip_h'),t('cs.pp.drip_sub'),el('div','',drip))]),
     dcard('pp-saved',t('cs.pp.saved_h'),t('cs.pp.saved_lede'),el('div','',saved)),
     dcard('pp-checks',ppw('checks_h'),ppw('checks_sub'),el('div','',checks)),
@@ -252,8 +252,16 @@ function obLeft(s){if(s.id!=='walkthrough'||s.state!=='open')return null;const w
 function ppQuota(U){
   if(!U||U.quota==null||!(U.quota>0))return null;const used=U.used||0,reset=U.resets_on||'';
   if(used>=U.quota){const box=el('section','card panel pp-quota',[el('h2','',t('cs.quota.used_h')),el('p','',t('cs.quota.used',{quota:String(U.quota),month:U.month||'',reset})),
-      U.mail_refused_at_quota>0?el('p','',t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset})):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
+      U.mail_refused_at_quota>0?el('p','',ppRefused(U,reset)):null,el('p','sub',t('cs.quota.ask'))]);box.setAttribute('role','alert');return box}
   return used>=0.75*U.quota?note(t('cs.quota.near',{used:String(used),quota:String(U.quota),reset}),'warn'):null}
+const ppRefused=(U,reset)=>U.intake_ended?t('cs.quota.mail_ended',{n:String(U.mail_refused_at_quota)}):t('cs.quota.mail',{n:String(U.mail_refused_at_quota),reset});
+// E-mails that wait for a place of the day (cloud/src/edge/newSenders.ts) and from whom, said from the first, whatever the
+// quota's count; and those refused while the pilot stands still, where the quota's own card is not there to say it.
+function ppWaiting(U){if(!U)return null;const n=U.mail_waiting_new_senders||0,said=[],from=U.mail_waiting_from||[];
+  if(n>0){said.push(t(U.intake_ended?'cs.quota.waiting_ended':'cs.quota.waiting',{n:String(n)}));
+    for(const checked of [true,false]){const f=from.filter((x)=>x.checked===checked).slice(0,10).map((x)=>x.emails>1?x.sender+' ('+x.emails+')':x.sender);if(f.length)said.push(t(checked?'cs.quota.waiting_from':'cs.quota.waiting_typed',{who:f.join(', ')}))}}
+  if(U.intake_ended&&U.mail_refused_at_quota>0&&!(U.quota>0&&(U.used||0)>=U.quota))said.push(ppRefused(U,U.resets_on||''));
+  return said.length?el('div','pp-waiting',said.map((x)=>note(x,'warn'))):null}
 const ppUsage=()=>api('/v1/usage').catch((e)=>{if(e instanceof Expired)throw e;return null});
 async function onboardingView(){const onPage=running();
   title(t('cs.ob.h'));
@@ -266,7 +274,7 @@ async function onboardingView(){const onPage=running();
     const li=el('li','ob-'+st,[el('span','ob-n num',String(s.n)),el('div','ob-b',[el('b','',obStep(s)),sub,obLeft(s),href?(()=>{const a=el('a','',[t('cs.ob.next_go'),' ',ic('arrow-right')]);a.href=href;return a})():null]),el('span','ob-st',t('cs.ob.state.'+st))]);
     if(P.next&&P.next.n===s.n)li.setAttribute('aria-current','step');return li}));
   const card=el('section','card panel ob-card',[el('h2','',t('cs.ob.h')),el('p','pp-big',[el('b','num',String(P.done)),' ',t('cs.ob.done',{shown:P.shown_here})]),ppBar(P.done,P.shown_here||1,t('cs.ob.h')),list]);
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.ob.h'),t('cs.ob.lede')),ppQuota(U),obNext(P),card,feedbackCard(m)].filter(Boolean))}
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.ob.h'),t('cs.ob.lede')),ppQuota(U),ppWaiting(U),obNext(P),card,feedbackCard(m)].filter(Boolean))}
 // The menu's pages outside accounts payable (Settings, for an owner; cloud/src/consolePages.ts): shown or hidden; their
 // routes stay either way.
 async function menuPagesCard(){

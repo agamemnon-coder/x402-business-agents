@@ -171,7 +171,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/sandbox/time` | read | A sandbox company only: the hours Purser saved on the invoices it finished, in proportion to that answer (`cloud/src/savings.ts`). |
 | `GET /v1/sandbox/time.pdf` | read | The same as a statement (PDF, `?lang=` en or nl): the sentence, its working and every finished invoice. 409 until the two questions are answered. |
 | `GET /v1/sandbox/claude` | read | A sandbox company only: what Claude did for it, counted from its own audit log: calls and tokens, reading and deciding, and the cost at list price. Never what was read. |
-| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
+| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent), and `mail_waiting_new_senders`: e-mails that wait for a place of the day for senders the company does not know yet, `mail_waiting_from`: their senders, and `intake_ended`: why a pilot takes in no more. |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). There is one platform admin today, so no recovery can be completed yet. |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
@@ -354,7 +354,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /api` | anyone | The API reference: the OpenAPI document rendered as one HTML page, no script (styles by nonce only). |
 | `GET /.well-known/agent.json` | anyone | The A2A Agent Card: Purser's skills (read and propose; none approves), the bearer auth scheme and where to call it (MCP, REST). |
 | `GET /.well-known/agent-card.json` | anyone | The same A2A Agent Card at its newer well-known name. |
-| `POST /oauth/token` | anyone | `authorization_code` with the PKCE verifier, for an access token. The code is spent on the first try, right or wrong. The token names the connector token it was issued for, never its secret, and lasts 30 days at most (never past the connector token). Revoking the connector token ends it. |
+| `POST /oauth/token` | anyone | `authorization_code` with the PKCE verifier, for an access token; held to the sign-in limit per address. The code is spent on the first try, right or wrong. The token names the connector token it was issued for, never its secret, and lasts 30 days at most (never past the connector token). Revoking the connector token ends it. |
 | `GET /v1/users` | admin | The company's people and their roles, each with `last_sign_in_at`, `passkeys` (a count), `linked_accounts` (the providers) and `deactivated_at` (null: active); paginated (limit, cursor). |
 | `POST /v1/users/{id}/deactivate` | admin | Deactivate a person (a signed-in owner, fresh passkey assertion). First the engine revokes their approval keys (what they signed that has not run goes back; 502 and nothing changed when it cannot be reached); then their sessions end, every API key behind them is revoked, open invites are cancelled, their own e-mail address leaves the alert targets (`alert_targets_removed`; `alert_targets_left` lists who else hears, masked), and they cannot sign in or enrol. A deactivated CFO still counts as the company's CFO: no owner gains `approve`. Never the last owner who can sign in, the caller included (409, refused before the engine is asked). |
 | `POST /v1/users/{id}/reactivate` | admin | Reactivate a deactivated person (a signed-in owner, fresh passkey assertion): they sign in with their passkeys again; keys revoked at the deactivation stay revoked. |
@@ -572,7 +572,7 @@ their accounts and what their bank lines add up to), `proof` (the Airwallex id o
 
 `GET /v1/transactions/summary` gives totals per currency of money that moved only (in, out, between own accounts, fees)
 and the checks: movements not reconciled, without approval, without booking or proof. `GET /v1/transactions/export.csv`
-is the same rows as CSV (cells a spreadsheet would read as a formula start with an apostrophe). On the runner the same
+is the same rows as CSV (what a spreadsheet would run as a formula gets an apostrophe, also after a `;` or a tab inside a cell: `src/lib/csv.ts`, the one guard every CSV export uses). On the runner the same
 register is the Transactions page of `npm run payables` (`/transactions`) and `/api/payables/transactions`.
 
 From the runner: `npm run cloud -- push` and `npm run cloud -- mail`, with `PURSER_CLOUD_URL` and `PURSER_CLOUD_KEY`
@@ -924,8 +924,37 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   pilot), whatever way it came: mail, upload, the manual form or the company's own AI. Since 21 December 2026 the
   practice invoices Purser generates count apart (`practice` in `GET /v1/usage`, 200 a month) and never use it up. It is counted before the document is
   filed and given back when the inbox refuses it or it is the same file again; the 101st is refused with 429
-  `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
-  `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
+  `invoice_quota`, and nothing is filed (an own e-mail past the quota is marked refused with the reason).
+  Mail counts only when it is shown to be the company's own (since 24 December 2026, `cloud/src/edge/newSenders.ts`): it
+  passed the sender checks and comes from a member's address, from the company's own domain, or from one whose earlier e-mail brought an invoice the
+  company has paid. Any other sender's invoice, a new supplier's first one too, is filed and shown and not counted. It
+  has the UTC day's places instead, in four parts that never take each other's: 50 invoices from strangers; 50 that came
+  through the company's own mailbox (it forwards, and SPF shows it) or from a supplier on file at its account on file; 50 of
+  strangers' e-mails that waited and whose sender passed the checks; and 30 of those whose sender did not. So at worst 180
+  invoices a day are read that count against nothing. One sender has 20 a day in a part: one mailbox at a free mail
+  service, one owner's domain elsewhere. Of e-mail that waited, a sender whose e-mail is the oldest in its part can have
+  that one (20 invoices at most) and 20 more. The places are taken before an e-mail is read, as many as it can file, so
+  many at once cannot pass the bound.
+- **E-mail that waits.** Past the day's places an e-mail is not refused: it waits in the inbox and the daily job files it
+  on a later day. In each part the oldest goes first, whatever its size, then the first e-mail of every sender before the
+  second of any, small ones (3 invoices or fewer) before large ones, and a sender with few e-mails waiting before one with
+  a pile. So a supplier's first invoice that passed the checks is filed at the next daily job, unless 30 invoices or more
+  wait before it from other senders that passed them and have no larger pile. One stranger with one mailbox or one domain
+  cannot do that; one with ten or more that each send an e-mail or two can, for as long as those last. E-mail that did not
+  pass the checks never stands before one that did, and can itself wait long behind more of the same, since any name can be
+  typed there. The daily job takes 200 waiting e-mails in all, shared between the companies whose e-mail can be filed
+  then (a pilot that stands still takes no share; what one does not need goes to the others), and ten for each at least.
+  So with many companies waiting, a company's share can be smaller than its places: it then goes to e-mail from known
+  senders and from senders that passed the checks, by turns, and what did not pass is filed only where the share has
+  room left. The pilot pages and Settings say how many wait and from whom (`mail_waiting_new_senders` and
+  `mail_waiting_from` in `GET /v1/usage`; the pages name ten senders of each kind), and what to do for one that cannot
+  wait: upload it, or forward the e-mail from one's own address. A supplier's first e-mail counts as a stranger's until
+  an invoice of it, or one the company uploaded that prints that address, is on file.
+- **The pilot's limits and e-mail.** Once a pilot's 100 invoices are used or its 30 days are over, a new sender's e-mail, and any that
+  was told it waits, stays in the inbox and is filed when Purser extends the pilot. The company's own mail is then refused,
+  as at the month's quota, and counted: `mail_refused_at_quota`, which the pages say. The month's quota alone never
+  holds a new sender's e-mail, since it does not count against it.
+- **The meter.** `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
   75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
 - **Generated invoices.** `POST /v1/sandbox/generate` files a scenario pack (`mixed`, `fraud_week`, `month_end`) into
   the company's inbox. The generator (`src/sandbox/generator.ts`) is deterministic from a seed, needs no network and no

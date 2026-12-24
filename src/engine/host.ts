@@ -43,6 +43,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
+import { addressOf } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
@@ -3473,6 +3474,28 @@ export class EngineHost {
       const out = await this.ingest(filed.doc, { resumeUnread: true, task: filed.task, practice: filed.practice, readKey: filed.readKey });
       return { filed: true, kind: out.kind, invoice: out.invoice };
     });
+  }
+
+  /**
+   * What this company knows of an e-mail address (24 Dec 2026, cloud/src/edge/newSenders.ts). "paid": an e-mail from this
+   * very address, its sender checks passed, brought an invoice the company has paid; a name on an invoice is anyone's to
+   * print, a payment was the company's own. "on_file": such an e-mail, or an invoice the company took in itself that prints
+   * the address, is from a supplier on file at its account on file. That is less: whoever knows a supplier's account can
+   * print it, so it only decides which of the day's places a mail takes. It lowers no check of an invoice.
+   */
+  knownMailSender(address: string): "paid" | "on_file" | null {
+    const a = address.toLowerCase(), { db } = this.deps;
+    if (!a.includes("@")) return null;
+    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from') AS sender, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
+      FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
+      WHERE i.status <> 'rejected' AND (instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0 OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a) as { id: string; status: string; source: string; sender: string | null; auth: string | null; printed: string | null }[];
+    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && addressOf(r.sender ?? "") === a);
+    if (wrote.some((r) => r.status === "paid")) return "paid";
+    const onFile = db.prepare("SELECT 1 FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?");
+    return [...wrote, ...rows.filter((r) => r.source !== "email" && r.printed?.split(" ").includes(a))].some((r) => {
+      const inv = apInvoice(db, r.id), account = inv ? payableAccount(inv.reading) : null;
+      return account !== null && checksPassed(inv!).includes("bank_on_file") && !!onFile.get(ibanSha(account));
+    }) ? "on_file" : null;
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */
