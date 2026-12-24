@@ -14,6 +14,8 @@ import { useDocStore } from "../src/ap/docStore.js";
 import { openDb } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { stopState } from "../src/policy/emergencyStop.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
@@ -126,5 +128,76 @@ describe("Read without AI, chosen while the action waits for its turn", () => {
     expect(await w.open()).toBe(1);
     // Only the one that got its turn holds a read of the allowance.
     expect(await claudeReadsUsed(w.sql, T)).toBe(1);
+  });
+});
+
+// Money-path review, 24 Dec 2026, must fix 1 and should fix 2: the CFO's emergency stop, on the cloud's own wiring
+// (withPilotAllowance around claudeAccess). It neither waits to be filed nor to come into force behind an action that waits
+// for a turn at Claude: that action gives up its wait and goes on without Claude.
+describe("the CFO's emergency stop, while an action waits for its turn and every turn is taken", () => {
+  const RP = "engine.example.invalid", ORIGIN = `https://${RP}`;
+  /** Every wait of the action takes a moment, and is counted; without a stop it would go on for all of BUSY_WAIT's tries. */
+  const slow = (w: Awaited<ReturnType<typeof world>>) => { w.calls.waits = 0; w.hooks.onSleep = () => new Promise((r) => setTimeout(r, 40)); };
+
+  it("is filed at once, and the invoice before it is read by the parser", async () => {
+    const w = await world(), { host, capped } = engine(w.access);
+    await w.hold(); await host.seed();
+    slow(w);
+    const waiting = host.upload({ bytes: await pdfOf(EN), filename: "a.pdf" });
+    while (w.calls.waits === 0) await new Promise((r) => setTimeout(r, 5));
+    expect(await host.emergencyStop(true)).toMatchObject({ ok: true });
+    expect((await waiting).invoice).toBeTruthy();
+    expect(w.calls.waits).toBeLessThan(5);
+    expect(w.calls.model).toBe(0);
+    expect(capped()).toContain("busy");
+    expect(await claudeReadsUsed(w.sql, T), "the read it had claimed is given back").toBe(0);
+  });
+
+  it("once signed, is in force at once; a signature that is not the CFO's still pulls nothing", async () => {
+    const w = await world(), { host, db } = engine(w.access), phone = new FakeAuthenticator(), other = new FakeAuthenticator();
+    await w.hold(); await host.seed();
+    const start = await host.passkeyStart();
+    expect(await host.passkeyFinish({ code: start.code, credential: phone.register({ challenge: start.challenge, origin: ORIGIN, rpId: RP }), label: "CFO" })).toMatchObject({ ok: true });
+    const pull = await host.emergencyStop(true);
+    if (!pull.ok) throw new Error(pull.reason);
+    const p = pull.proposal, by = (a: FakeAuthenticator, counter: number) => ({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: a.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter }) });
+    expect((await host.approve(by(other, 1))).status).not.toBe("approved");
+    expect(stopState(db).on).toBe(false);
+    slow(w);
+    const waiting = host.upload({ bytes: await pdfOf(EN), filename: "a.pdf" });
+    while (w.calls.waits === 0) await new Promise((r) => setTimeout(r, 5));
+    expect((await host.approve(by(phone, 2))).status).toBe("approved");
+    expect(stopState(db).on).toBe(true);
+    expect((await waiting).invoice).toBeTruthy();
+    expect(w.calls.waits).toBeLessThan(5);
+    // In force, so it is no longer asked for: the next action waits for its turn as before.
+    w.calls.waits = 0; w.hooks.onSleep = async () => {};
+    await host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: "T-INV-9", amount: "120.00", issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
+    expect(w.calls).toEqual({ model: 0, waits: BUSY_WAIT.tries });
+  });
+
+  // An owner stops a strange new key in the last seconds of its cooling-off: a veto that waits behind an upload would come too late.
+  it("and what else stops something does not wait either: a key, a payment, a supplier", async () => {
+    const w = await world(), { host } = engine(w.access);
+    await w.hold(); await host.seed();
+    const asks: [string, () => Promise<unknown>][] = [
+      ["key", () => host.revokeKey({ credential_id: "no-such-key", by: "CFO", mode: "veto" })],
+      ["payment", () => host.cancel("P-0000", "CFO")],
+      ["hold", () => host.guardHold({ proposal_id: "P-0000", on: true, by: "CFO" })],
+      ["supplier", () => host.guardFreeze({ payee: "nobody", on: true, by: "CFO" })],
+    ];
+    let n = 0;
+    for (const [what, ask] of asks) {
+      slow(w);
+      const waiting = host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: `T-STOP-${++n}`, amount: `${100 + n}.00`, issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
+      while (w.calls.waits === 0) await new Promise((r) => setTimeout(r, 5));
+      await ask().catch(() => undefined); await waiting;
+      expect(w.calls.waits, what).toBeLessThan(5);
+    }
+    // Letting a payment go again is not urgent: the action before it keeps its place in the queue for Claude.
+    w.calls.waits = 0; w.hooks.onSleep = async () => {};
+    const kept = host.compose({ supplier_key: host.suppliers()[0]!.key, invoice_no: "T-STOP-9", amount: "109.00", issue_date: day(0), due_date: day(14), iban: host.suppliers()[0]!.iban });
+    await host.guardHold({ proposal_id: "P-0000", on: false, by: "CFO" }).catch(() => undefined); await kept;
+    expect(w.calls.waits).toBe(BUSY_WAIT.tries);
   });
 });

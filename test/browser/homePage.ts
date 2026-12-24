@@ -10,10 +10,9 @@
 // test/browser/support/homeDemo.ts (judge-try.check.ts).
 import type { Page } from "playwright";
 import { HERO } from "../../src/config/brand.js";
-import { AWARD_WORDS, HOME_CTA } from "../../src/redesign/home.js";
+import { AWARD_WORDS, HOME_CTA, HOME_CTA_HREF } from "../../src/redesign/home.js";
 import { redTeamRun } from "../../src/redesign/redTeamRecord.js";
 import { TOUR_START_HREF, TOUR_STOPS } from "../../src/redesign/tour.js";
-import { PILOT_PATH } from "../../src/ui/more.js";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The page's sections under the hero, in their order (src/redesign/home.ts homePage). */
@@ -30,7 +29,7 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
 
   if (squash(await page.locator("main h1").innerText()) !== HERO) fail(`the heading is not "${HERO}"`);
   const acts = await page.locator("main .hero .acts a.btn").evaluateAll((as) => as.map((a) => ({ href: a.getAttribute("href"), text: (a.textContent ?? "").trim(), primary: a.classList.contains("primary") })));
-  if (JSON.stringify(acts) !== JSON.stringify([{ href: PILOT_PATH, text: HOME_CTA, primary: false }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
+  if (JSON.stringify(acts) !== JSON.stringify([{ href: HOME_CTA_HREF, text: HOME_CTA, primary: false }, { href: "#how", text: "See how it works", primary: false }])) fail(`the hero's buttons are ${JSON.stringify(acts)}`);
   // The one dark button of the first screen is the demo's own (22 Dec 2026, checked below). Beside it on a wide window, not on a phone, where they come after the demo.
   const first = await page.locator("main .hero .acts a.btn").first().boundingBox();
   if (!first || (o.width > 1180 && first.y + first.height > o.height)) fail("the first button is not in the first screen");

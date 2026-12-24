@@ -11,7 +11,7 @@ import { startJudge } from "../../src/cli/judge.js";
 import { agentRun } from "../../src/redesign/run.js";
 import { checkHome } from "./homePage.js";
 import { CHROME, checkTaps } from "./tapTargets.js";
-import { LOGIN_LABEL, moreLinks, PILOT_LABEL, tabLinks } from "../../src/ui/more.js";
+import { LOGIN_LABEL, moreLinks, DEMO_LABEL, tabLinks } from "../../src/ui/more.js";
 
 const shots = process.argv[2] ?? "test-results/redesign";
 mkdirSync(shots, { recursive: true });
@@ -22,7 +22,7 @@ const failures: string[] = [];
 const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}`); };
 
 /** The header: the row's four, the one button, and the phone's menu (closed) with every page, in order (src/ui/more.ts). */
-const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], pilot: PILOT_LABEL, more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, PILOT_LABEL], open: false });
+const MENU = JSON.stringify({ items: [...tabLinks().map((l) => l.label), LOGIN_LABEL], pilot: DEMO_LABEL, more: ["Home", ...tabLinks().map((l) => l.label), ...moreLinks().map((l) => l.label), LOGIN_LABEL, DEMO_LABEL], open: false });
 async function menu(page: Page, name: string): Promise<void> {
   const seen = await page.evaluate(`(() => {
     const n = document.querySelector('nav[aria-label="Main"]'), h = n && n.closest("header"), d = h && h.querySelector("details.pmore"), t = (e) => e.textContent.trim();

@@ -23,7 +23,8 @@ beforeAll(() => {
   sig = signSums(sums, A.secretKey);
   // The repository's release signature (purser.release-sha256sums/v1) with the same raw key, on purpose.
   release = signReleaseSums(sums, A.secretKey);
-}, 180_000);
+  // Two signatures and two keys in plain JavaScript: just under three minutes on a CI runner that shares its cores (24 Dec 2026).
+}, 480_000);
 
 describe("appliance image signature", () => {
   it("verifies with the signing key and says what it checked", () => {

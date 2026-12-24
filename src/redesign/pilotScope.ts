@@ -11,7 +11,7 @@ import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { QA as AGENT_QA, pilotOffer } from "./forAgents.js";
 import { GUARANTEES } from "./guarantees.js";
 import { REPO_BLOB } from "./metalStory.js";
-import { PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 
 /** An icon for each guarantee the page shows. */
 const G_ICON: Record<string, string> = { "g-terms": "scan-face", "g-once": "rotate-ccw", "g-keys": "lock", "g-log": "file-lock-2" };
@@ -136,7 +136,7 @@ const CSS = `${KIT_CSS}
 ol.ps-tl{list-style: none;margin: 0;padding: 0;display: grid;gap: 12px;grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));position: relative;}
 ol.ps-tl li{position: relative;display: grid;gap: 6px;align-content: start;padding: 18px;border-radius: 18px;background: var(--card);border: 1px solid var(--line);}
 ol.ps-tl li b{font-size: 16px;color: var(--text);} ol.ps-tl li span:last-child{color: var(--muted);font-size: 14px;line-height: 1.45;}
-.ps-n{display: grid;place-items: center;width: 30px;height: 30px;border-radius: 50%;color: var(--muted);font-size: 14px;background: var(--card);border: 1px solid var(--line);}
+.ps-n{display: grid;flex: none;place-items: center;width: 30px;height: 30px;border-radius: 50%;color: var(--muted);font-size: 14px;background: var(--card);border: 1px solid var(--line);}
 @media (min-width:900px){ol.ps-tl::before{content: "";position: absolute;left: 24px;right: 24px;top: 33px;height: 1px;background: var(--line);z-index: -1;}}
 .ps-ul{margin: 0;padding-left: 18px;display: grid;gap: 6px;color: var(--muted);font-size: 16px;line-height: 1.5;}
 .ps a.sk-card code{font-size: 14px;color: var(--muted);}
@@ -154,12 +154,14 @@ ul.ps-sc li{display: flex;align-items: center;gap: 12px;padding: 14px 16px;borde
 .ps legend{padding: 0 6px;color: var(--faint);font-size: 14px;}
 .ps label{display: grid;gap: 6px;font-size: 14px;color: var(--muted);min-width: 0;}
 .ps input[type=text],.ps input[type=number],.ps input[type=date],.ps select,.ps textarea{width: 100%;box-sizing: border-box;min-width: 0;background: var(--sunken);border: 1px solid var(--border);border-radius: 10px;color: var(--text);padding: 10px 12px;font: inherit;font-size: 14px;}
-.ps input:focus,.ps select:focus,.ps textarea:focus{outline: none;border-color: color-mix(in srgb,var(--accent,var(--muted)) 60%,transparent);}
+.ps input:focus,.ps select:focus,.ps textarea:focus{border-color: color-mix(in srgb,var(--accent,var(--muted)) 60%,transparent);}
+.ps input:focus-visible,.ps select:focus-visible,.ps textarea:focus-visible{outline: 3px solid var(--accent);outline-offset: 2px;}
 .ps .ps-c{display: grid;grid-template-columns: 18px 1fr;gap: 12px;align-items: center;padding: 10px 12px;border: 1px solid var(--border);border-radius: 10px;color: var(--text);font-size: 14px;cursor: pointer;transition: border-color var(--dur) var(--ease),background var(--dur) var(--ease);}
 .ps .ps-c:hover{border-color: color-mix(in srgb,var(--accent,var(--muted)) 35%,var(--border));}
 .ps .ps-c:has(input:checked){border-color: color-mix(in srgb,var(--accent,var(--muted)) 55%,transparent);background: color-mix(in srgb,var(--accent,var(--muted)) 8%,transparent);}
 .ps .ps-c input{width: 16px;height: 16px;margin: 0;accent-color: var(--accent,#3fd0bf);}
 .ps .ps-row{display: grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,110px);gap: 10px;}
+@media (max-width:520px){.ps .ps-row{grid-template-columns: minmax(0,1fr);}}
 .ps-side{position: sticky;top: 88px;display: grid;gap: 12px;min-width: 0;}
 .ps-side .ps-h{color: var(--faint);font-size: 14px;}
 .ps pre{background: var(--sunken);border: 1px solid var(--border);border-radius: 14px;padding: 18px;white-space: pre-wrap;word-break: break-word;font-size: 14px;line-height: 1.6;min-height: 360px;max-height: 70vh;overflow: auto;margin: 0;}
@@ -187,7 +189,7 @@ ${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCa
 <div class="sk-grid g2"><article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("building-2", 20)}</span><h3>You bring</h3></div><ul class="ps-ul">${offer.you_bring.map((x) => `<li>${esc(x[0]!.toUpperCase() + x.slice(1))}</li>`).join("")}<li>A person decides: your approver signs above the limit with a passkey (Face ID)</li></ul></article>
 <article class="sk-card"><div class="sk-top"><span class="sk-ic">${icon("agent", 20)}</span><h3>Purser does</h3></div><ul class="ps-ul">${purserDoes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div></section>
 <section class="sk-sec" id="guarantees" aria-labelledby="guarantees-h">${headHtml("Guarantees, each in code", "Each names who refuses and the test that holds it.", "guarantees-h")}
-<div class="sk-grid">${GUARANTEES.filter((g) => g.id in G_ICON).map((g) => `<a class="sk-card" href="${esc(`${REPO_BLOB}/${g.test}`)}"><span class="sk-ic">${icon(G_ICON[g.id] ?? "shield-check", 20)}</span><h3>${esc(g.promise)}</h3><p>${esc(g.by)} · <code>${esc(g.test)}</code></p></a>`).join("")}</div></section>
+<div class="sk-grid">${GUARANTEES.filter((g) => g.id in G_ICON).map((g) => `<a class="sk-card" href="${esc(`${REPO_BLOB}${g.test}`)}"><span class="sk-ic">${icon(G_ICON[g.id] ?? "shield-check", 20)}</span><h3>${esc(g.promise)}</h3><p>${esc(g.by)} · <code>${esc(g.test)}</code></p></a>`).join("")}</div></section>
 <section class="sk-sec" id="success" aria-labelledby="success-h">${headHtml("What you measure", "Pick yours in the scope below; each is written into Annex A.", "success-h")}
 <ul class="ps-sc">${SUCCESS.map(([, l], i) => `<li class="card"><span class="ps-n">${i + 1}</span>${esc(l)}</li>`).join("")}</ul></section>
 <section class="sk-sec" id="scope" aria-labelledby="scope-h">${headHtml("Draft your pilot's scope", "Answer what you know; leave the rest. The annex is written as you type, here in your browser: nothing is sent anywhere. Test money only.", "scope-h")}
@@ -208,12 +210,12 @@ ${heroHtml({ h1: "Your pilot, in a sandbox", lead: `${offer.length[0]!.toUpperCa
   <fieldset><legend>What success looks like</legend>${box("success", SUCCESS)}</fieldset>
   <label>Ending the pilot<textarea name="exit" rows="2" maxlength="300"></textarea></label>
 </form>
-<div class="ps-side"><div class="ps-h">Annex A · preview</div><pre id="ps-out" aria-live="polite"></pre>
+<div class="ps-side"><div class="ps-h">Annex A · preview</div><pre id="ps-out" tabindex="0" role="region" aria-label="Annex A, preview"></pre>
 <div class="ps-act"><button class="btn primary" id="ps-save" type="button">${icon("file-check", 16)}Save as Markdown</button><button class="btn" id="ps-copy" type="button">Copy</button></div>
 <p class="note">The annex belongs to the pilot agreement (<a href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/compliance/templates/pilot-agreement.md">the template</a>). Fill it in together and sign it with the agreement.</p></div>
 </div></section>
 <section class="sk-sec" id="faq" aria-labelledby="faq-h">${headHtml("Before you start", "", "faq-h")}<div class="card ps-faq">${pilotFaq.map(([q, a]) => `<details><summary>${esc(q)}${icon("chevron-down", 16)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
 <p class="sk-acts ps-go"><a class="btn primary" href="/business#pilot">${icon("arrow-right", 18)}Start a pilot</a><a class="btn" href="/pilot.json">The offer as JSON</a></p></section>
 </div></main>`;
-  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, invite: PILOT_PATH, source: "Source: cloud/src/pilot.ts (the limits), /pilot.json (src/redesign/forAgents.ts), src/redesign/guarantees.ts and docs/compliance/templates/pilot-agreement.md (Annex A)." });
+  return page({ title: "Pilot scope", path: "/pilot-scope", tab: "business", description: "Draft your Purser pilot's Annex A in your browser: what it covers, where test payments run, the CFO's limits, who approves, how long and what success looks like. Nothing is sent.", css: CSS, body, stage: false, js: ANNEX_JS, invite: DEMO_PATH, source: "Source: cloud/src/pilot.ts (the limits), /pilot.json (src/redesign/forAgents.ts), src/redesign/guarantees.ts and docs/compliance/templates/pilot-agreement.md (Annex A)." });
 }

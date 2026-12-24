@@ -30,7 +30,9 @@ beforeAll(async () => {
   w = await vaultWorld({ close: true });
   root = join(w.dir, "vault");
   await syncVault(w.db, new LocalSink(root), { company: C, now: w.now, today: w.now.toISOString().slice(0, 10) });
-  index = JSON.parse(readFileSync(join(root, yearIndexPath(C, Number(w.month.slice(0, 4)))), "utf8")) as YearIndex;
+  // The invoice is filed under its own year (2026), its payment and month under the year this runs in.
+  const years = [...new Set([2026, Number(w.month.slice(0, 4))])].map((y) => JSON.parse(readFileSync(join(root, yearIndexPath(C, y)), "utf8")) as YearIndex);
+  index = { ...years[0]!, files: years.flatMap((y) => y.files) };
 }, 60_000);
 afterAll(() => rmSync(w.dir, { recursive: true, force: true }));
 

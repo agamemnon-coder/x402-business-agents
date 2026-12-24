@@ -1790,7 +1790,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
       const pk={credential_id:f.json.credential_id};
       // Where the passkey can hold it, the second key is bound at once (one more confirmation); refused or cancelled, the
       // passkey signs alone, as it does on a device without it.
-      if(prfReported(made)){busy(A.second);try{await pqEnrol()}catch(e){}idle();if(S.screen!=='approve')return}
+      let two=false;if(prfReported(made)){busy(A.second);said.replaceChildren(note(A.secondWhy));try{await pqEnrol();two=true}catch(e){}idle();if(S.screen!=='approve')return;said.replaceChildren(...(two?[note(A.secondDone)]:[]))}
       eng=Object.assign({},eng,{passkey:pk});stage();
       api('GET','/v1/engine').then((st)=>{if(st.status===200&&st.json&&typeof st.json==='object')eng=Object.assign({},st.json,{passkey:st.json.passkey||(eng&&eng.passkey)||pk})});
       return;

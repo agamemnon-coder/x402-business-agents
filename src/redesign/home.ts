@@ -23,7 +23,7 @@ import { metalStory, REPO_BLOB } from "./metalStory.js";
 import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js";
 import { esc, page } from "./ui.js";
 import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
-import { PILOT_LABEL, PILOT_PATH } from "../ui/more.js";
+import { DEMO_PATH } from "../ui/more.js";
 import { PILOT_REPLY_WORKING_DAYS, pageViewJs } from "../business/pilotRequest.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { TOUR_ID } from "./tour.js";
@@ -79,7 +79,8 @@ export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
 export const HOME_SUB = IDEA;
 /** Why, in two sentences, with both limits of the claim: above the limit, and the exact amount. */
 export const HOME_LEAD = "AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount with Face ID.";
-export const HOME_CTA = PILOT_LABEL;
+/** Beside the demo (its own button, and the header's) the first screen offers the next step: the pilot's form. */
+export const HOME_CTA = "Book a pilot", HOME_CTA_HREF = "/business#pilot";
 /** The award, as the committed record of Airwallex's announcement has it (./awards.ts): the count in words, the event's name. */
 const COUNT_WORDS = ["", "One award", "Two awards", "Three awards", "Four awards", "Five awards"];
 export const AWARD_WORDS = `${COUNT_WORDS[AWARDS.awards.length] ?? `${AWARDS.awards.length} awards`} at the ${AWARDS.event}`;
@@ -357,7 +358,7 @@ export function homePage(run: AgentRun = agentRun()): string {
   const body = `<main class="home">
 <section class="hero"><div class="wrap"><div class="hero-t">${homeHeadingHtml()}
 <p class="l">${esc(HOME_LEAD)}</p>
-<div class="acts"><a class="btn" href="${PILOT_PATH}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
+<div class="acts"><a class="btn" href="${HOME_CTA_HREF}">${esc(HOME_CTA)}</a><a class="btn" href="#how">See how it works</a></div>
 ${worksWithHtml("connections")}
 <p class="award" id="${TOUR_ID}"><a href="${PRESS_PATH}">${esc(AWARD_WORDS)}</a>. Test money only, for now.</p></div>
 ${demoHtml()}</div></section>
@@ -377,7 +378,7 @@ ${whoHtml()}
 </main>`;
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}${WORKS_WITH_CSS}${QUESTIONS_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: PILOT_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: `${SEAL_CSS}${HOME_CSS}${GLOBE_CSS}${DEMO_CSS}${MOVING_CSS}${ONE_INVOICE_CSS}${RAILS_CSS}${RAIL_ROWS_CSS}${CONNECTS_CSS}${T0_ZERO_CSS}${WORKS_WITH_CSS}${QUESTIONS_CSS}`, scripts: `${motionTag()}\n${plateTag()}\n${railsTag()}`, body, invite: DEMO_PATH, inviteSeal: true, inviteHead: CLOSING, workers: [PQ_WORKER_PATH], js: `${CFO_FORWARD_JS}\n${pageViewJs("home")}\n${SEAL_JS}\n${WINDOW_JS}\n${NOTE_JS}\n${globeJs()}\n${DEMO_JS}\n${HOME_WEBMCP_JS}`, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real: HOME_REAL,

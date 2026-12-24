@@ -60,9 +60,9 @@ export const T0_ZERO_CSS = `.t0z { font-feature-settings: "tnum"; }`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The one control of a scene, shown once it has played. */
 const AGAIN = "Play again", RAIL_NAMES: Record<RailFacts["k"], string> = { airwallex: "Airwallex", alta: "Alta", visa: "Visa", t0: "T:0" };
-/** The scene: its still picture, one per theme (the browser fetches only the one it shows), and its facts for the script. */
+/** The scene: its still picture, one per theme (lazy, so the browser fetches only the one it shows; `eager` only asks for it first), and its facts for the script. */
 export function railSceneHtml(f: RailFacts, opts: { eager?: boolean } = {}): string {
-  const img = (theme: "light" | "dark") => `<img class="rs-${theme}" src="/assets/${versioned(RAIL_STILLS[f.k][theme])}" alt="" width="${RAIL_BOX.w * 2}" height="${RAIL_BOX.h * 2}" decoding="async" loading="${opts.eager ? "eager" : "lazy"}">`;
+  const img = (theme: "light" | "dark") => `<img class="rs-${theme}" src="/assets/${versioned(RAIL_STILLS[f.k][theme])}" alt="" width="${RAIL_BOX.w * 2}" height="${RAIL_BOX.h * 2}" decoding="async" loading="lazy"${opts.eager ? ' fetchpriority="high"' : ""}>`;
   return `<div class="rs-w"><div class="rs" data-rail="${f.k}" data-rec="${esc(f.rec)}" data-facts="${esc(JSON.stringify(railData(f)))}" role="img" aria-label="${esc(railLabel(f))}">${img("light")}${img("dark")}</div><button type="button" class="rs-again" aria-label="${AGAIN}: ${RAIL_NAMES[f.k]}" hidden>${AGAIN}</button></div>`;
 }
 

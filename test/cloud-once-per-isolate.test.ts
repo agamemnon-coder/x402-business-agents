@@ -99,6 +99,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "src/cli/relay.ts declines": NODE,
   "src/cli/reliability.ts letThroughDone": NODE,
   "src/crypto/falcon.ts lib": NODE,
+  "src/engine/host.ts earlies": COMPANY,
   "src/engine/host.ts early": COMPANY,
   "src/engine/host.ts tail": COMPANY,
   "src/fhe/seal.ts runtime": NODE,

@@ -195,8 +195,8 @@ Do these once, in this order, signed in as the maintainer with two-factor authen
    disallow tokens", so only the workflow (and you, with your second factor) can publish.
 5. **PyPI: a pending trusted publisher.** On pypi.org, Your account, Publishing, Add a new pending publisher, GitHub:
    PyPI project name `purser-client`, owner `agamemnon-coder`, repository `x402-business-agents`, workflow name
-   `publish.yml`, environment name `pypi`. PyPI reserves the name for this publisher until its first upload; the first
-   publish of publish.yml creates the project. Check the name is free first (`https://pypi.org/project/purser-client/`
+   `publish.yml`, environment name `pypi`. A pending publisher does not hold the name: only the first upload does, and
+   that is what creates the project, so run the first publish straight after this step. Check the name is free first (`https://pypi.org/project/purser-client/`
    answers 404).
 6. **Publish:** push the release tag as before, then Actions, publish, Run workflow on that tag with `dry_run` off, and
    approve the `npm` and `pypi` jobs when GitHub asks.
@@ -233,6 +233,10 @@ environment exists, and a dry run of publish.yml has built and checked both tarb
    (npm 10.9 and later let the command-line flag override `publishConfig`). So 0.1.0 of each carries no provenance;
    every later version comes from publish.yml, with it. Check each page: `https://www.npmjs.com/package/purser-pq-webauthn`
    and `https://www.npmjs.com/package/purser-pq-scan`.
+
+   Then put `npm install purser-pq-webauthn` and `npm install --save-dev purser-pq-scan` back in the two READMEs, and take
+   the two names off the list in `test/sdk-packages.test.ts`: until then that test refuses a page that tells people to
+   install a name we do not hold.
 
 3. **Add the trusted publisher**, on npmjs.com, for each of the two packages: the package, Settings, Trusted
    publisher, GitHub Actions: organization or user `agamemnon-coder`, repository `x402-business-agents`, workflow

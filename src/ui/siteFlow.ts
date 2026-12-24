@@ -1,12 +1,12 @@
 // The way on, at the end of a page (21 Dec 2026, the owner's banknote design): one night band across the page, one line
-// and one button, to the trial on the visitor's own invoices. On Home a detail of the demo payment's seal lies in it.
-import { PILOT_LABEL, PILOT_PATH } from "./more.js";
+// and one button, to the working demo (24 Dec 2026). On Home a detail of the demo payment's seal lies in it.
+import { DEMO_LABEL, DEMO_PATH } from "./more.js";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-export const PILOT_HREF = PILOT_PATH;
-export const PILOT_HEAD = "Try it on an invoice you got this week.";
-export const PILOT_BUTTON = PILOT_LABEL;
+export const PILOT_HREF = DEMO_PATH;
+export const PILOT_HEAD = "Pay a test invoice with your Face ID.";
+export const PILOT_BUTTON = DEMO_LABEL;
 
 export function pilotInviteHtml(href = PILOT_HREF, /** Home: the canvas its script draws the seal's detail in. */ seal = false, /** Home closes on its own line; the invitation then stands under it. */ head = ""): string {
   return `<section class="end" aria-labelledby="h-end">${seal ? '<canvas id="end-band" aria-hidden="true"></canvas>' : ""}<div class="wrap">${head ? `<div><h2 id="h-end">${esc(head)}</h2><p>${esc(PILOT_HEAD)}</p></div>` : `<h2 id="h-end">${esc(PILOT_HEAD)}</h2>`}<a class="btn" href="${esc(href)}">${esc(PILOT_BUTTON)}</a></div></section>`;

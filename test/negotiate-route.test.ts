@@ -13,6 +13,9 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { loadAgentPq } from "../src/crypto/agentIdentitySuite.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-11-08T12:00:00Z")); // the test cloud's own day: the agreement is dated by the cloud and checked by the engine
 
 let c: TestCloud;
 const asked: { model: string; max_tokens: number }[] = [];

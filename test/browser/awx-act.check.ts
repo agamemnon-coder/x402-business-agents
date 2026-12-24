@@ -123,8 +123,8 @@ await page.click("#pay >> text=Approve with passkey");
 await page.waitForTimeout(1500);
 // Pay: planned at "Airwallex" (the stand-in), signed, sent, followed to PAID.
 await page.reload();
-await page.waitForSelector("#pay >> text=Pay…", { timeout: 20_000 });
-await page.click("#pay >> text=Pay…");
+await page.waitForSelector("#pay >> text=/^(Read and sign|Pay it)$/", { timeout: 20_000 });
+await page.click("#pay >> text=/^(Read and sign|Pay it)$/");
 await page.waitForSelector("#pay >> text=Approve with passkey", { timeout: 20_000 });
 ok(/Airwallex sandbox, with test money/.test((await page.textContent("#pay")) ?? ""), "the payment card says it runs at the Airwallex sandbox, with test money");
 await page.click("#pay >> text=Approve with passkey");

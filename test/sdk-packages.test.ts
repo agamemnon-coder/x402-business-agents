@@ -105,3 +105,22 @@ print(json.dumps({"version": purser_client.__version__, "installed": purser_clie
     expect(JSON.parse(out.stdout)).toEqual({ version: "2.0.0", installed: true, name: "purser-client", meta_version: "2.0.0", license: "MIT", python: ">=3.10", requires: null, ops: 15, repr: "Purser('https://purser.example.com')" });
   });
 });
+
+// Names we do not hold on npm yet: whoever registers one first would run code on the machine of everybody who follows
+// an install line of ours. Take a name off only when npm shows it under the owner's account (docs/releasing.md).
+describe("package names we do not hold yet", () => {
+  const NOT_OURS_YET = ["purser-pq-scan", "purser-pq-webauthn"];
+  const MAY_SAY_IT = new Set(["docs/releasing.md", "docs/oss/launch.md"]); // the owner's publish steps; the launch post held until then
+  const line = new RegExp(String.raw`\b(?:npm (?:install|i|add)|npx|pnpm (?:add|dlx)|yarn (?:add|dlx)|bunx)(?: -(?!-no\b)\S+)* (?:${NOT_OURS_YET.join("|")})\b`);
+
+  it("no page tells people to install one from npm", () => {
+    const pages = execFileSync("git", ["ls-files", "*.md"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter((f) => f && !MAY_SAY_IT.has(f));
+    expect(pages).toContain("packages/pq-scan/README.md");
+    expect(pages.filter((f) => line.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
+  });
+
+  it("knows a bad line from a good one", () => {
+    for (const bad of ["npm install purser-pq-webauthn", "npm install --save-dev purser-pq-scan", "npx purser-pq-scan .", "npx -y purser-pq-scan ."]) expect(line.test(bad), bad).toBe(true);
+    for (const good of ["npx --no purser-pq-scan .", "npm install /path/to/clone/packages/pq-scan/purser-pq-scan-0.1.0.tgz"]) expect(line.test(good), good).toBe(false);
+  });
+});

@@ -100,7 +100,7 @@ try {
   const mine = async () => c.env.sql.first<{ id: string; status: string; total: string }>("SELECT id, status, total FROM invoices WHERE tenant_id = ? AND invoice_no = '2026-0412'", [t.id]);
   for (let i = 0; i < 60 && !(await mine()); i++) await page.waitForTimeout(250);
   ok((await mine())?.total === "1210.00", `her own invoice is read: ${JSON.stringify(await mine())}`);
-  await go(`invoices/${(await mine())!.id}`, "main .card");
+  await go(`invoices/${(await mine())!.id}`, "main .card:visible");
   ok(/1[.,]210[.,]00/.test(await seen("03-own-invoice")), "its page shows the amount on the paper");
 
   // 3. Practice invoices, and one that is held.
@@ -115,7 +115,7 @@ try {
   await go("invoices", "a[href^='#/invoices/AP-']"); await seen("04-invoices");
   const one = async (status: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? AND status = ? AND invoice_no <> '2026-0412' ORDER BY id LIMIT 1", [t.id, status]))?.id;
   const held = await one("needs_review");
-  if (held) { await go(`invoices/${held}`, "main .card"); await seen("05-held"); }
+  if (held) { await go(`invoices/${held}`, "main .card:visible"); await seen("05-held"); }
 
   // 4. A practice payment: the page says it goes out at once, and why, before she signs. After her passkey it is paid.
   await page.goto(`${ORIGIN}/${start}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
@@ -169,8 +169,11 @@ try {
   await seen("09-ask"); await f.locator(".cx, #x, button[aria-label]").last().press("Escape").catch(() => {});
 
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
-  await go(`invoices/${ready}`, "#held-look"); await page.click("#held-look");
-  ok(await page.locator("#held-yes").isDisabled(), "the second button is not awake yet: a double tap pays nothing");
+  await go(`invoices/${ready}`, "#held-look");
+  // Read the moment the button is there: it sleeps 900 ms, and a busy machine may ask later than that.
+  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const every = setInterval(() => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) { clearInterval(every); done(b.disabled); } }, 5); }));
+  await page.click("#held-look");
+  ok(await asleep, "the second button is not awake yet: a double tap pays nothing");
   const again = await seen("10-look-again"), terms = (await c.env.sql.first<{ vendor: string; total: string }>("SELECT vendor, total FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, ready]))!;
   const card = await page.locator("#pay").innerText();
   ok(card.includes(terms.vendor) && card.replace(/\D/g, "").includes(terms.total.replace(/\D/g, "")) && /\d{4}\b/.test(card) && again.length > 0, "it shows again who is paid and how much");
@@ -189,8 +192,8 @@ try {
   await go(`invoices/${ready}`, "a.back");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
-  await go("transactions", "main .card"); await seen("13-payments");
-  await go("books", "main .card"); await seen("14-books");
+  await go("transactions", "main .card:visible"); await seen("13-payments");
+  await go("books", "main .card:visible"); await seen("14-books");
   await go("exit", ".xr-meta"); await seen("15-report");
 
   // 7. All her data in one file.

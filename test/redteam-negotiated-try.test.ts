@@ -10,6 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { negotiateClaudeOf } from "../cloud/src/try/negotiateRoutes.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-11-08T12:00:00Z")); // the test cloud's own day: the agreement is dated by the cloud and checked by the engine
 
 let c: TestCloud;
 const d = (n: number) => new Date(Date.parse("2026-11-08T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);

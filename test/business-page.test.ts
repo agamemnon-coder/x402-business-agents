@@ -24,7 +24,7 @@ import { repoHref } from "../src/redesign/productPage.js";
 import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
-import { moreLinks, PILOT_LABEL, tabLinks } from "../src/ui/more.js";
+import { DEMO_LABEL, DEMO_PATH, moreLinks, tabLinks } from "../src/ui/more.js";
 import { SEAL_PART_JS } from "../src/redesign/parts.js";
 import { PASS_JS, PILOT_OFFLINE } from "../src/redesign/pilotPass.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
@@ -75,12 +75,12 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(BUSINESS_PAGE.match(/<h1\b/g)).toHaveLength(1);
     expect(BUSINESS_HEAD).toBe("Invoices on autopilot. Within your limits.");
     const head = m.slice(0, m.indexOf('<section class="two"'));
-    expect(text(head)).toContain(`${BUSINESS_HEAD} ${BUSINESS_RUN} ${PILOT_BOOK} ${PILOT_LABEL}`);
+    expect(text(head)).toContain(`${BUSINESS_HEAD} ${BUSINESS_RUN} ${PILOT_BOOK} ${DEMO_LABEL}`);
     expect(t).not.toContain(BUSINESS_LINE);
     expect(BUSINESS_PAGE).toMatch(/property="og:description" content="Invoices on autopilot/);
     expect(head).toMatch(/<button class="btn primary"[^>]*popovertarget="pilot"/);
-    expect(head).toContain('href="/pilot"');
-    expect(m).toMatch(/<div class="bzr" id="pilot" popover>/);
+    expect(head).toContain(`href="${DEMO_PATH}"`);
+    expect(m).toMatch(/<div class="bzr" id="pilot" popover role="dialog" aria-labelledby="bzf-h">/);
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
     expect(BUSINESS_PAGE).toContain(`<meta name="description" content="${BUSINESS_QUESTION}`);
     // 2 Dec (site audit): the pilot's line says the key is a sandbox company's, test money.
