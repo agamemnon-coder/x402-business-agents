@@ -67,6 +67,7 @@ for b in "$BASE" "${work[@]}"; do
     for f in "${GENERATED[@]}"; do
       if git ls-files -u -- "$f" | grep -q .; then git checkout -q --ours -- "$f"; git add -- "$f"; echo "generated:     $f, to be written again"; fi
     done
+    if git ls-files -u -- cloud/src/console.ts | grep -q . && python3 scripts/fit-test/union-line.py cloud/src/console.ts; then git add cloud/src/console.ts; echo "list:          cloud/src/console.ts, both sides' names kept"; fi
     if [ -z "$(git ls-files -u)" ] && [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then git commit -q --no-edit; continue; fi
     echo "CLASH in claude/$b: solve it the way both meant it, commit, run this again" >&2; exit 1; }
 done
