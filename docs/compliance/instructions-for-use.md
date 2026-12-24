@@ -145,7 +145,7 @@ From the eval records and the impact assessment; on test cases, not production (
 ## 11. Reporting a problem
 
 Report anything the AI got wrong, or anything that misled one of your people, to the provider: a security weakness
-through the private route in [SECURITY.md](../../SECURITY.md), everything else to the contact in your pilot agreement or
-as an issue on the repository. Say which invoice or proposal, what you expected and what happened; never paste a key, a
+through the private route in [SECURITY.md](../../SECURITY.md), everything else to the contact in your pilot agreement or,
+where nothing in it is private, with the public form [A concern about the AI](https://github.com/agamemnon-coder/x402-business-agents/issues/new?template=ai_concern.yml). Say which invoice or proposal, what you expected and what happened; never paste a key, a
 card number or a password. How Purser handles it: [qms.md](qms.md#i-ai-incidents-and-serious-malfunctions). If you
 believe it caused serious harm, stop the agents first ([section 5](#5-how-to-stop-it)) and tell us at once.

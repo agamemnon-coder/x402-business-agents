@@ -76,6 +76,30 @@ describe("the rail problem form", () => {
   });
 });
 
+// 24 December: a concern about the AI (ISO/IEC 42001 A.3.3) had no form: only a bug, a feature or a vulnerability.
+describe("the form for a concern about the AI", () => {
+  const form = read(".github/ISSUE_TEMPLATE/ai_concern.yml");
+  const required = (id: string) => /required: true/.test(form.split(`    id: ${id}\n`)[1]?.split(/\n {2}- type: /)[0] ?? "");
+
+  it("asks what, where and what happened, and promises nothing real is in it", () => {
+    for (const id of ["kind", "where", "what", "redacted"]) expect(required(id), id).toBe(true);
+    expect(required("harm")).toBe(false);
+    for (const k of ["wrong or misleading", "could not tell it was AI", "outside its task", "unfairly", "data was used"]) expect(form, k).toContain(k);
+  });
+
+  it("says it is public, sends what must be private elsewhere, and says to stop the agents first when money is at risk", () => {
+    expect(form).toContain("**This form is public.**");
+    expect(form).toContain("/SECURITY.md");
+    expect(form).toContain("stop the agents first");
+  });
+
+  it("is where the instructions for use, the quality system and the statement of applicability send people", () => {
+    const url = "https://github.com/agamemnon-coder/x402-business-agents/issues/new?template=ai_concern.yml";
+    for (const f of ["docs/compliance/instructions-for-use.md", "docs/compliance/qms.md"]) expect(read(f), f).toContain(url);
+    expect(read("docs/compliance/iso42001-soa.md")).toContain("ISSUE_TEMPLATE/ai_concern.yml");
+  });
+});
+
 describe("the issue chooser", () => {
   const config = read(".github/ISSUE_TEMPLATE/config.yml");
 
