@@ -124,7 +124,10 @@ describe("the digest", () => {
     const one = await c.req("GET", "/v1/records/digests/2026-11", { key: A.session });
     expect((one.json.digest as { paid: unknown[] }).paid).toHaveLength(1);
     expect(mails.filter((m) => m.to === "owner@digest.test")).toHaveLength(1);
-    expect(mails[0]!.text).toMatch(/^Purser's monthly report for 2026-11: 1 paid \(EUR 10\.00\), 0 held/);
+    // Counts and sums inside; the subject says which month and nothing else (cloud/src/keepsMail.ts).
+    expect(mails[0]!.subject).toBe("Purser in november 2026");
+    expect(mails[0]!.text).toMatch(/Betaald: 1\nDaarvan getekend: 1\nTegengehouden, niet betaald: 0/);
+    expect(mails[0]!.text).toContain("Samen betaald: € 10,00");
     // Another company reads only its own.
     expect(((await c.req("GET", "/v1/records/digests/2026-11", { key: B.session })).json.digest as { paid: unknown[] }).paid).toEqual([]);
     // The mail off: the next month is still kept and every owner still reads it in the portal, no e-mail goes out.

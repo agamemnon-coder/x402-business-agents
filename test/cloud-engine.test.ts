@@ -697,10 +697,11 @@ describe("the Worker's bundle", () => {
     // src/executors, better-sqlite3 through src/db) arrives only where a host loads it: never from the route table.
     const out = await build({ entryPoints: ["cloud/src/worker.ts"], bundle: true, write: false, metafile: true, format: "esm", platform: "neutral", packages: "external", logLevel: "silent" });
     // A file of our own that arrives by import() is read on first use, not at the start: the statement of the hours saved
-    // (cloud/src/savingsPdf.ts, which draws with pdfkit), and nothing else.
+    // (cloud/src/savingsPdf.ts, which draws with pdfkit), and the papers a
+    // pilot ends with (keepsFile.ts and what it draws with). Nothing else.
     const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
     walk("cloud/src/worker.ts");
-    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
+    expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/keepsAccountant.ts", "cloud/src/keepsFacts.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/savingsPdf.ts"]);
     const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     expect(inputs.filter((p) => /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)

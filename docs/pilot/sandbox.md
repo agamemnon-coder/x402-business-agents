@@ -61,6 +61,9 @@ With a pilot key a person is in at once, with no passkey: the key opens a look a
 - **What it saved.** The hours saved on the invoices Purser finished, against the company's own answer, as a statement
   to download (`GET /v1/sandbox/time.pdf`). An invoice a person still had to decide on counts for less, and one that
   waits counts for nothing (`cloud/src/savings.ts`).
+- **What stays on the desk.** At the end, two papers for people who never opened the portal: the report of the month,
+  for whoever decides (`GET /v1/sandbox/report.pdf`), and one page for the accountant (`GET /v1/sandbox/accountant.pdf`).
+  Every figure in them comes from the company's own records; one that is not on record is left out.
 
 ## Bring your own AI
 

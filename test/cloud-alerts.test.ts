@@ -99,7 +99,10 @@ describe("an approval alert on every channel", () => {
     // E-mail through the provider adapter, with the delivery's id as its idempotency key.
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe(EMAIL);
-    expect(mails[0]!.subject).toContain("Bergtex");
+    expect(mails[0]!.subject).toBe("Een betaling wacht op je handtekening (testgeld)");
+    // The supplier, the amount and the invoice are inside the mail, not in its subject or its first lines (test/keeps-mail.test.ts).
+    expect(mails[0]!.text).toContain("Bergtex");
+    expect(mails[0]!.text.slice(0, 140)).not.toMatch(/Bergtex|1850|AP-/);
     expect(mails[0]!.idempotencyKey).toMatch(/^ad_[0-9a-f]{32}$/);
     // Slack (Block Kit) and Teams (an Adaptive Card), in the formats connections.ts already speaks.
     const slack = JSON.parse(to("hooks.slack.com")[0]!.body) as { text: string; blocks: { type: string; elements?: { url?: string }[] }[] };
@@ -114,7 +117,7 @@ describe("an approval alert on every channel", () => {
     expect(hook.type).toBe("approval.needed");
     expect(JSON.stringify(hook)).not.toMatch(/Bergtex/);
     // Nothing that approves: no token, no code, no reply word; the only link is the console's page, without a query.
-    const everything = [...sent.map((s) => s.body), ...mails.map((m) => m.text + m.subject)].join("\n");
+    const everything = [...sent.map((s) => s.body), ...mails.map((m) => `${m.text}\n${m.subject}`)].join("\n");
     expect(everything).not.toMatch(FORBIDDEN);
     const urls = [...everything.matchAll(/https:\/\/[^\s"\\)]+/g)].map((m) => m[0]).filter((u) => new URL(u).hostname !== "adaptivecards.io");
     // (the signed webhook's event keeps its existing approve_in, the invoices page).
@@ -280,7 +283,7 @@ describe("each notifier against its stand-in", () => {
     expect(res).toEqual({ ok: true, status: 200, retryable: false, providerRef: "re_123" });
     expect(r.calls[0]!.url).toBe("https://api.resend.com/emails");
     expect(r.calls[0]!.headers["idempotency-key"]).toBe("ad_same");
-    expect(JSON.parse(r.calls[0]!.body)).toMatchObject({ to: [EMAIL], subject: expect.stringContaining("[TEST MONEY]") });
+    expect(JSON.parse(r.calls[0]!.body)).toMatchObject({ to: [EMAIL], subject: expect.stringContaining("(test money)"), html: expect.stringContaining("Open Purser"), text: expect.stringContaining("Open Purser") });
   });
 
   it("Slack and Teams: the chat formats, with the payee made plain (no markup, one line)", async () => {

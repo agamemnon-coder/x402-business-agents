@@ -13,11 +13,12 @@ import { savedHeadline, type SavedRow, type Savings } from "./savings.js";
 
 export { savedHeadline };
 
-type Lang = "en" | "nl";
+export type Lang = "en" | "nl";
 type Cut = keyof typeof PDF_CUTS;
 type How = SavedRow["how"];
 
-const INK = "#0b1c2c", TEAL = "#007f78", RED = "#c22a0c", PAPER = "#fdfcf8", RULE = "#0b1c2c", HAIR = "#b9c4c8";
+export const INK = "#0b1c2c", TEAL = "#007f78", RED = "#c22a0c";
+const PAPER = "#fdfcf8", RULE = "#0b1c2c", HAIR = "#b9c4c8";
 const PW = 595.28, PH = 841.89, L = 42, R = PW - 42, W = R - L;
 
 /** The page's words. {x} is filled in; the plural words are picked by count. */
@@ -77,21 +78,21 @@ const MONTHS: Record<Lang, string[]> = {
 
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
 const ymd = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso)); return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { y: m[1]!, m: Number(m[2]) - 1, d: Number(m[3]) } : null; };
-const day = (iso: string, lang: Lang) => { const x = ymd(iso); return x ? `${x.d} ${MONTHS[lang][x.m]} ${x.y}` : ""; };
+export const day = (iso: string, lang: Lang) => { const x = ymd(iso); return x ? `${x.d} ${MONTHS[lang][x.m]} ${x.y}` : ""; };
 /** A ledger line's date: "3 Dec", with the year when the lines are of more than one. */
 const shortDay = (iso: string, lang: Lang, year: boolean) => { const x = ymd(iso); return x ? `${x.d} ${MONTHS[lang][x.m]!.slice(0, 3)}${year ? ` ${x.y.slice(2)}` : ""}` : ""; };
 /** "1–23 December 2026", with only as much of the first date as differs. */
-const span = (p: { from: string; to: string }, lang: Lang) => {
+export const span = (p: { from: string; to: string }, lang: Lang) => {
   const a = ymd(p.from), b = ymd(p.to);
   if (!a || !b) return "";
   if (a.y !== b.y) return `${day(p.from, lang)} – ${day(p.to, lang)}`;
   return a.m !== b.m ? `${a.d} ${MONTHS[lang][a.m]} – ${day(p.to, lang)}` : a.d !== b.d ? `${a.d}–${day(p.to, lang)}` : day(p.to, lang);
 };
-const grouped = (n: number, lang: Lang) => String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === "nl" ? "." : ",");
+export const grouped = (n: number, lang: Lang) => String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === "nl" ? "." : ",");
 const point = (lang: Lang) => (lang === "nl" ? "," : ".");
 /** One decimal; none when it is a whole number, unless a column asks for it. */
 const decimal = (n: number, lang: Lang, always = false) => { const t = Math.round(Math.max(0, n) * 10); return grouped(Math.floor(t / 10), lang) + (always || t % 10 ? `${point(lang)}${t % 10}` : ""); };
-const moneyOf = (c: number, lang: Lang) => `${c < 0 ? "−" : ""}${grouped(Math.floor(Math.abs(c) / 100), lang)}${point(lang)}${String(Math.abs(c) % 100).padStart(2, "0")}`;
+export const moneyOf = (c: number, lang: Lang) => `${c < 0 ? "−" : ""}${grouped(Math.floor(Math.abs(c) / 100), lang)}${point(lang)}${String(Math.abs(c) % 100).padStart(2, "0")}`;
 /** A plain decimal ("420.55") as integer cents; anything else is null and is never added up. */
 const centsOf = (s: string) => { const m = /^(-?)(\d{1,13})(?:\.(\d{1,2}))?$/.exec(String(s).trim()); return m ? (m[1] ? -1 : 1) * (Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0"))) : null; };
 /** "18 h 10 min": the exact time, to the minute. */
@@ -117,7 +118,7 @@ const PLAIN: Record<string, string> = { ł: "l", Ł: "L", đ: "d", Đ: "D", ħ: 
 const base = new Map<string, string>();
 const plain = (c: string) => { let b = base.get(c); if (b === undefined) base.set(c, (b = c.normalize("NFD")[0]!)); return b; };
 /** Untrusted text: only letters the typeface has (an accent it lacks is dropped, its letter kept), on one line, capped. */
-function safe(raw: string, max: number): string {
+export function safe(raw: string, max: number): string {
   const s = [...String(raw).slice(0, 400).normalize("NFC").replace(/\s+/g, " ")]
     .map((c) => (CODE.has(c) ? c : PLAIN[c] ?? [...c.normalize("NFKD")].filter((x) => CODE.has(x)).join(""))).join("").replace(/ +/g, " ").trim();
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
@@ -127,7 +128,7 @@ const readable = (s: string) => /[\p{L}\p{N}]/u.test(s);
 const pairsOf = (cut: Cut) => new Map(Object.entries(PDF_CUTS[cut].kern).flatMap(([a, s]) => [...s.matchAll(/([^\d-])(-?\d+)/gu)].map((m) => [a + m[1]!, Number(m[2])] as const)));
 const KERN: Record<Cut, Map<string, number>> = { text: pairsOf("text"), strong: pairsOf("strong") };
 
-interface Type { size: number; cut?: Cut; color?: string; /** Between letters, in thousandths of the size. */ track?: number; /** Figures of one width, for a column. */ tab?: boolean; align?: "left" | "right" }
+export interface Type { size: number; cut?: Cut; color?: string; /** Between letters, in thousandths of the size. */ track?: number; /** Figures of one width, for a column. */ tab?: boolean; align?: "left" | "right" }
 /** A line's bytes, and what is taken back after each: kerning and tracking, in thousandths. */
 function shape(t: string, o: Type): { codes: number[]; adjust: number[]; width: number } {
   const cut = PDF_CUTS[o.cut ?? "text"], pairs = KERN[o.cut ?? "text"], codes: number[] = [], adjust: number[] = [], cs = [...t];
@@ -139,10 +140,10 @@ function shape(t: string, o: Type): { codes: number[]; adjust: number[]; width: 
   });
   return { codes, adjust, width: width * o.size / 1000 };
 }
-const widthOf = (t: string, o: Type) => shape(t, o).width;
+export const widthOf = (t: string, o: Type) => shape(t, o).width;
 
 /** A text's lines at a width. A last line of one word takes the word before it along. */
-function wrap(t: string, width: number, o: Type): string[] {
+export function wrap(t: string, width: number, o: Type): string[] {
   const lines: string[][] = [[]];
   for (const word of t.split(" ")) {
     const now = lines[lines.length - 1]!;
@@ -153,7 +154,7 @@ function wrap(t: string, width: number, o: Type): string[] {
   return lines.map((l) => l.join(" "));
 }
 /** A text cut to a width; `middle` keeps its end too, for a reference a person looks up. */
-function clip(t: string, width: number, o: Type, middle = false): string {
+export function clip(t: string, width: number, o: Type, middle = false): string {
   if (widthOf(t, o) <= width) return t;
   const cs = [...t];
   for (let n = cs.length - 1; n > 0; n--) {
@@ -167,7 +168,7 @@ const sized = (t: string, width: number, o: Type, min: number): Type => { let si
 
 // ---- The engraving: a hash in, fine lines out ----
 
-const two = (v: number) => String(Math.round(v * 100) / 100);
+export const two = (v: number) => String(Math.round(v * 100) / 100);
 /** A smooth curve through points with their slopes, as PDF path operators. */
 function curve(p: [number, number, number, number][]): string {
   let out = `${two(p[0]![0])} ${two(p[0]![1])} m`;
@@ -194,13 +195,13 @@ function band(h: number[], w: number, height: number): string {
 }
 // ---- The page ----
 
-class Sheet {
+export class Sheet {
   readonly doc: PDFKit.PDFDocument;
   readonly done: Promise<Buffer>;
   private readonly fonts: Record<Cut, PDFKit.PDFKitReference>;
   private plate: PDFKit.PDFKitReference | null = null;
-  constructor(title: string, lang: Lang, at: Date) {
-    this.doc = new PDFDocument({ size: "A4", margin: 0, lang, displayTitle: true, autoFirstPage: false, info: { Title: title, Author: "Purser", Creator: "Purser", Producer: "Purser", CreationDate: at, ModDate: at } });
+  constructor(title: string, lang: Lang, at: Date, more: PDFKit.PDFDocumentOptions = {}) {
+    this.doc = new PDFDocument({ size: "A4", margin: 0, lang, displayTitle: true, autoFirstPage: false, ...more, info: { Title: title, Author: "Purser", Creator: "Purser", Producer: "Purser", CreationDate: at, ModDate: at } });
     const chunks: Buffer[] = [];
     this.doc.on("data", (c: Buffer) => chunks.push(c));
     this.done = new Promise((res, rej) => { this.doc.on("end", () => res(Buffer.concat(chunks))); this.doc.on("error", rej); });
@@ -221,9 +222,9 @@ class Sheet {
     f.end("");
     return f;
   }
-  page(): void {
+  page(paper: string | null = PAPER): void {
     this.doc.addPage({ size: "A4", margin: 0 });
-    this.doc.rect(0, 0, PW, PH).fill(PAPER);
+    if (paper) this.doc.rect(0, 0, PW, PH).fill(paper);
     this.doc.page.fonts.PurserText = this.fonts.text;
     this.doc.page.fonts.PurserStrong = this.fonts.strong;
   }

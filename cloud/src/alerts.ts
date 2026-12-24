@@ -16,12 +16,13 @@
 
 import { z } from "zod";
 import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
+import { noLinks, plain } from "./alertWords.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
+import { keepMail } from "./keepsMail.js";
 import { logEvent } from "./log.js";
 import { egressAllowed } from "./egress.js";
-import { dlpText } from "../../src/lib/dlp.js";
 import { reviewIsAi } from "../../src/lib/aiMark.js";
 import { hookUrl, MonitorRefused, notify, type Outbound } from "./monitor.js";
 import { openFieldOrNull, sealField } from "./sealedFields.js";
@@ -50,6 +51,8 @@ export const MAX_ALERT_TARGETS = 10;
 export interface ApprovalAlert {
   /** The event's idempotency key: the invoice, its proposal and the moment it started to wait. */
   key: string;
+  /** The supplier's own number on the invoice; only the e-mail shows it. */
+  invoice_no?: string;
   invoice_id: string;
   proposal_id: string | null;
   amount: string;
@@ -81,24 +84,9 @@ export interface Notifier {
 
 // --- The words -------------------------------------------------------------------------------------------------------
 
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-/**
- * No link of anyone else's reaches a message (final review S3): a payee's name and the reason come from an invoice, which
- * anyone can send, and a link in them would sit beside Purser's own. Web addresses, e-mail addresses and anything shaped
- * like a domain are taken out; the only link an alert carries is the approval page's.
- */
-export function noLinks(s: string): string {
-  return s.replace(/\b(?:https?|ftp):\/\/\S+/gi, "(link removed)").replace(/\bwww\.\S+/gi, "(link removed)")
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "(link removed)")
-    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b(?:\/\S*)?/gi, "(link removed)");
-}
-/** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
-// P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
-// markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
-// ntfy, WhatsApp or an inbox in them.
-const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+export { noLinks };
 
-/** The alert as plain text (WhatsApp, the e-mail's text part): five short lines. */
+/** The alert as plain text (WhatsApp, ntfy): five short lines. */
 export function alertText(a: ApprovalAlert): string {
   return [
     `${a.test_money ? "[TEST MONEY] " : ""}Purser: a payment waits for your Face ID.`,
@@ -294,7 +282,8 @@ async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbo
 /** An e-mail provider: one message, with an idempotency key the provider keeps (a retry is not a second e-mail). */
 export interface EmailProvider {
   readonly name: string;
-  send(m: { to: string; subject: string; text: string; idempotencyKey: string }): Promise<SendResult>;
+  /** `html`: the same words set as a page (./keepsMail.ts); the text part always goes with it. */
+  send(m: { to: string; subject: string; text: string; html?: string; idempotencyKey: string }): Promise<SendResult>;
 }
 
 /** Resend's API (POST https://api.resend.com/emails, bearer key, Idempotency-Key header). */
@@ -305,7 +294,7 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
       const r = await statusOf(out("https://api.resend.com/emails", {
         method: "POST", redirect: "manual", ...timeout(),
         headers: { authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json", "idempotency-key": m.idempotencyKey },
-        body: JSON.stringify({ from: cfg.from, to: [m.to], subject: m.subject, text: m.text }),
+        body: JSON.stringify({ from: cfg.from, to: [m.to], subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }),
       }));
       const id = (r.body as { id?: unknown } | null)?.id;
       const ok = r.status >= 200 && r.status < 300;
@@ -314,9 +303,12 @@ export function resendEmail(cfg: { apiKey: string; from: string }, out: Outbound
   };
 }
 
-export function emailNotifier(p: EmailProvider): Notifier {
-  return { channel: "email", send: (to, alert, idempotencyKey) => p.send({ to, subject: alertSubject(alert), text: alertText(alert), idempotencyKey }) };
+/** The mail "a payment waits for you" (./keepsMail.ts), in the company's language: no amount, supplier or account before it is opened. */
+export function emailNotifier(p: EmailProvider, about: () => Promise<{ lang: "en" | "nl"; company?: string }> = async () => ({ lang: "en" })): Notifier {
+  return { channel: "email", send: async (to, a, idempotencyKey) => { const { lang, company } = await about(); return p.send({ to, idempotencyKey, ...keepMail({ kind: "waits", ...(company ? { company } : {}), open: a.link, test_money: a.test_money, amount: a.amount, currency: a.currency, payee: a.payee, invoice: a.invoice_id, ...(a.invoice_no ? { invoice_no: a.invoice_no } : {}), due: a.due_date, why: a.why }, lang) }); } };
 }
+/** The company's name and language, for its mails; English when it does not read. */
+const aboutOf = async (sql: Sql, tenantId: string): Promise<{ lang: "en" | "nl"; company?: string }> => { const r = await sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [tenantId]); return r ? { lang: r.language === "nl" ? "nl" : "en", company: r.name } : { lang: "en" }; };
 
 /** Slack's or Teams' incoming webhook, in the formats of ./connections.ts (Block Kit, an Adaptive Card). */
 export function chatNotifier(to: "slack" | "teams", out: Outbound): Notifier {
@@ -373,7 +365,7 @@ export const AI_REVIEW_PREFIX = "AI review (advice only): ";
 
 /** The alert for an invoice that now waits for the CFO, from the company's own rows (the payee is the invoice's supplier). */
 export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean): Promise<ApprovalAlert | null> {
-  const inv = await db.one<{ vendor: string; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
+  const inv = await db.one<{ vendor: string; invoice_no: string | null; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
   if (!inv) return null;
   const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown };
   // Why it waits: the runner's own reason when it sends one, else the second sentence of its review note (what the
@@ -386,7 +378,7 @@ export async function approvalAlertOf(db: TenantDb, data: Record<string, string>
   const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : noteWhy || "Purser holds this payment until the CFO approves it with Face ID.";
   return {
     key: `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${inv.updated_at}`,
-    invoice_id: data.invoice_id!, proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
+    invoice_id: data.invoice_id!, ...(inv.invoice_no ? { invoice_no: inv.invoice_no } : {}), proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
     why, due_date: data.due_date ?? "", link: `${origin}/#/invoices/${encodeURIComponent(data.invoice_id!)}`, test_money: testMoney,
   };
 }
@@ -533,7 +525,7 @@ function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out"
 function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<string, string>): Notifier | null {
   if (!env.out) return null;
   if (channel === "whatsapp") return env.providers?.twilio ? twilioWhatsApp(env.providers.twilio, env.out) : null;
-  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email) : null;
+  if (channel === "email") return env.providers?.email ? emailNotifier(env.providers.email, () => aboutOf(env.sql, env.tenantId)) : null;
   if (channel === "slack" || channel === "teams") return chatNotifier(channel, env.out);
   if (channel === "ntfy") return ntfyNotifier(env.out);
   return webhookNotifier(env.sql, env.tenantId, data, env.now, env.out, env.retryDelayMs);

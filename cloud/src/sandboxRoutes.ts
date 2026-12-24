@@ -210,6 +210,17 @@ export function sandboxRoutes<C extends SandboxCtx>(kit: SandboxKit<C>): Sandbox
       const pdf = await savingsPdf({ company, lang: asked === "en" || asked === "nl" ? asked : await langOf(c.env.sql, t), asOf: c.now.toISOString(), s });
       return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="purser-hours-saved-${c.now.toISOString().slice(0, 10)}.pdf"`, "cache-control": "no-store" } });
     } },
+    // The two papers a pilot ends with (./keepsReport.ts, ./keepsAccountant.ts), drawn when they are asked for (./keepsFile.ts).
+    ...(["report", "accountant"] as const).map((what): SandboxRoute<C> => ({ method: "GET", path: `/v1/sandbox/${what}.pdf`, need: "read",
+      summary: what === "report" ? "A sandbox company only: the pilot's report (PDF) for whoever decides: what came in, what was paid and by whose decision, what was held and why, what went wrong, and every payment with its fingerprint. ?lang= en or nl, else the company's language."
+        : "A sandbox company only: one page (PDF) for the company's accountant: what they get, how an invoice goes into the books, with one from the company's own ledger, and how to check it. ?lang= en or nl, else the company's language.",
+      run: async (c) => {
+        const t = c.caller!.tenantId, asked = c.url.searchParams.get("lang");
+        await requireSandbox(c.env.sql, t);
+        const { keepsFile } = await import("./keepsFile.js");
+        const pdf = await keepsFile(what, new TenantDb(c.env.sql, t), c.env.sql, c.now, asked === "en" || asked === "nl" ? asked : await langOf(c.env.sql, t));
+        return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="purser-${what === "report" ? "pilot-report" : "for-the-accountant"}-${c.now.toISOString().slice(0, 10)}.pdf"`, "cache-control": "no-store" } });
+      } })),
     { method: "GET", path: "/v1/sandbox/claude", summary: "A sandbox company only: what Claude did for it, from its own audit log: calls and tokens for reading and for deciding, the cost at list price, the newest calls (never what was read), and the reads it has left.", need: "read", run: async (c) => {
       const t = c.caller!.tenantId;
       await requireSandbox(c.env.sql, t);
