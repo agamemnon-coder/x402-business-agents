@@ -191,3 +191,8 @@ The number is how surely the question would stop that person.
 - (3) Do you do any transaction monitoring or unusual-payment reporting, or is that entirely left to the bank and Airwallex?
 - (3) When a payment fails, is returned or sits in an unclear state, how do I find out and who puts it right without paying twice?
 - (2) Can I hand a court or our claims team proof of who approved what, and does it show it was really that person?
+
+**After the trace (24 December).** Two readers traced the answers to the code and a third tried to refute them; 21 answers
+were made more exact. Two fresh readers then answered 20 questions from only those answers, one in English and one in
+Dutch: every sum was right and neither found a fact that the text got wrong. What they had to read twice was rewritten,
+and was not read again by anyone new. Both still doubt that our screens "never" show what is in an invoice.
