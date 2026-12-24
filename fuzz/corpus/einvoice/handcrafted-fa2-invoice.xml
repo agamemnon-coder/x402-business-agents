@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made by hand for Purser's tests (v1.7.0), in the shape of the Polish KSeF structured invoice FA(2). The seller, its
+     NIP and the buyer are made up; the IBAN is the PL documentation example. Test money only. -->
+<Faktura xmlns="http://crd.gov.pl/wzor/2023/06/29/12648/">
+  <Naglowek>
+    <KodFormularza kodSystemowy="FA (2)" wersjaSchemy="1-0E">FA</KodFormularza>
+    <WariantFormularza>2</WariantFormularza>
+    <DataWytworzeniaFa>2026-11-20T09:30:00Z</DataWytworzeniaFa>
+    <SystemInfo>handcrafted</SystemInfo>
+  </Naglowek>
+  <Podmiot1>
+    <DaneIdentyfikacyjne>
+      <NIP>1234567854</NIP>
+      <Nazwa>Tatra Outdoor Sp. z o.o.</Nazwa>
+    </DaneIdentyfikacyjne>
+    <Adres>
+      <KodKraju>PL</KodKraju>
+      <AdresL1>ul. Testowa 1</AdresL1>
+      <AdresL2>00-001 Warszawa</AdresL2>
+    </Adres>
+  </Podmiot1>
+  <Podmiot2>
+    <DaneIdentyfikacyjne>
+      <KodUE>NL</KodUE>
+      <NrVatUE>123456789B01</NrVatUE>
+      <Nazwa>Northwind Outdoor B.V.</Nazwa>
+    </DaneIdentyfikacyjne>
+  </Podmiot2>
+  <Fa>
+    <KodWaluty>EUR</KodWaluty>
+    <P_1>2026-11-20</P_1>
+    <P_1M>Warszawa</P_1M>
+    <P_2>FV/2026/11/042</P_2>
+    <P_6>2026-11-19</P_6>
+    <P_13_1>600.00</P_13_1>
+    <P_14_1>138.00</P_14_1>
+    <P_14_1W>591.71</P_14_1W>
+    <P_15>738.00</P_15>
+    <Adnotacje>
+      <P_16>2</P_16>
+      <P_17>2</P_17>
+      <P_18>2</P_18>
+      <P_18A>2</P_18A>
+      <Zwolnienie><P_19N>1</P_19N></Zwolnienie>
+      <NoweSrodkiTransportu><P_22N>1</P_22N></NoweSrodkiTransportu>
+      <P_23>2</P_23>
+      <PMarzy><P_PMarzyN>1</P_PMarzyN></PMarzy>
+    </Adnotacje>
+    <RodzajFaktury>VAT</RodzajFaktury>
+    <FaWiersz>
+      <NrWierszaFa>1</NrWierszaFa>
+      <P_7>Trekking poles, carbon</P_7>
+      <P_8A>szt</P_8A>
+      <P_8B>10</P_8B>
+      <P_9A>45.00</P_9A>
+      <P_11>450.00</P_11>
+      <P_12>23</P_12>
+    </FaWiersz>
+    <FaWiersz>
+      <NrWierszaFa>2</NrWierszaFa>
+      <P_7>Freight to Rotterdam</P_7>
+      <P_8A>usl</P_8A>
+      <P_8B>1</P_8B>
+      <P_9A>150.00</P_9A>
+      <P_11>150.00</P_11>
+      <P_12>23</P_12>
+    </FaWiersz>
+    <Platnosc>
+      <TerminPlatnosci>
+        <Termin>2026-12-04</Termin>
+      </TerminPlatnosci>
+      <FormaPlatnosci>6</FormaPlatnosci>
+      <RachunekBankowy>
+        <NrRB>PL61109010140000071219812874</NrRB>
+        <SWIFT>WBKPPLPP</SWIFT>
+      </RachunekBankowy>
+    </Platnosc>
+  </Fa>
+</Faktura>
