@@ -42,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "e48d918f723145e537463264af1f07b8807619796f70c4d8bc725a751eee5c64"
+      "record_sha256": "c1869e1c4893b338e066e3127425b5157e836a534710fc8e51ca6ba9cbea93e0"
     },
     {
       "id": "attacks-stopped",
@@ -91,7 +91,7 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "905177ddab960caad87ecdd537bac18162e2918b1fc9984035431a2aae656ab7"
+      "record_sha256": "6c5b4e88ce8f3daf7d379897005f8753db5aae36bf0dab3bbee401ef4d6c4437"
     },
     {
       "id": "fuzz-runs",
@@ -112,7 +112,7 @@
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
+      "record_sha256": "8ed7062148b76c1a92a4eabbedd89fa2ddda535c9094357a91eb8ea15b94a4f5"
     },
     {
       "id": "awards",
@@ -133,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
+      "record_sha256": "8ed7062148b76c1a92a4eabbedd89fa2ddda535c9094357a91eb8ea15b94a4f5"
     }
   ],
-  "bundle_sha256": "baa55d3a56b7e4fe1b2edca244d9b8023c5b11f3a91c3c77b31b91ccc3315a95"
+  "bundle_sha256": "19c0da383c08549d7eb4f537edd6abfc6bab043b9cf9a0159e2d33768957995f"
 }

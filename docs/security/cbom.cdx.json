@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:9bae4843-9583-5b4f-ad2c-810194d1b611",
+  "serialNumber": "urn:uuid:fb89fac3-ab19-57b4-90fd-9fcb6254f4bc",
   "version": 1,
   "metadata": {
     "component": {
@@ -196,6 +196,9 @@
           },
           {
             "location": "src/compliance/kyb.ts"
+          },
+          {
+            "location": "src/compliance/sanctions/euStream.ts"
           },
           {
             "location": "src/compliance/sanctions/list.ts"
@@ -750,6 +753,9 @@
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
+            "location": "cloud/src/engine/companyKeyKept.ts"
+          },
+          {
             "location": "cloud/src/engine/fileKey.ts"
           },
           {
@@ -760,6 +766,9 @@
           },
           {
             "location": "cloud/src/evidenceSink.ts"
+          },
+          {
+            "location": "cloud/src/headless/auditor.ts"
           },
           {
             "location": "cloud/src/headless/channels.ts"

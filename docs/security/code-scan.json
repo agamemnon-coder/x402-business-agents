@@ -2,8 +2,8 @@
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
   "network": 237,
-  "process": 144,
-  "file-write": 476,
+  "process": 146,
+  "file-write": 480,
   "dynamic-code": 15,
   "time-literal": 55,
   "opaque-blob": 0,
@@ -857,6 +857,10 @@
   },
   "src/ops/ownerAccounts.ts": {
    "network": 1
+  },
+  "src/ops/platformCopy.ts": {
+   "process": 2,
+   "file-write": 4
   },
   "src/ops/processes.ts": {
    "process": 3
