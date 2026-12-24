@@ -26,6 +26,8 @@ export function proofOutline(db: DB, period: ProofPeriod, maxRows = Number.POSIT
   try { p = periodAuditRows(db, period); } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : String(e) }; }
   const { decisions, approvals } = deriveRules();
   const named = new Set([...deriveSection(p.rows, decisions), ...deriveSection(p.rows, approvals)].map((e) => e.subject));
+  // A batch the period names brings its lines: what happened to it happened to them.
+  for (const l of db.prepare("SELECT batch_id, proposal_id FROM batch_lines").all() as { batch_id: string; proposal_id: string }[]) if (named.has(l.batch_id)) named.add(l.proposal_id);
   // A payment: a proposal whose terms carry an amount in a currency (a rule or a key is none). Asked of its invoice, too.
   const all = db.prepare(`SELECT p.proposal_id AS id, i.id AS invoice FROM proposals p LEFT JOIN ap_invoices i ON i.proposal_id = p.proposal_id
     WHERE json_extract(p.terms_json, '$.amount') IS NOT NULL AND json_extract(p.terms_json, '$.currency') IS NOT NULL ORDER BY p.created_at, p.proposal_id`).all() as { id: string; invoice: string | null }[];

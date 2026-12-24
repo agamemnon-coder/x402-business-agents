@@ -1,8 +1,19 @@
 // The two pages inside "Proof of a period" (./proofPeriod.ts), English and Dutch beside each other: what is in the file,
 // and how to check it without Purser. They say what the records say and call it no audit opinion.
+/** What a payment stands on: src/policy/signedApproval.ts approvalBasis, or not approved, or approved on something that does not check. */
+export type Kind = "passkey" | "batch" | "limit" | "code" | "typed" | "none" | "broken";
+export const HOW_APPROVED: Record<"en" | "nl", Record<Kind, string>> = {
+  en: { passkey: "signed with a passkey on the payment itself", batch: "signed with a passkey through a batch", limit: "by code within the limit a person signed", code: "by code within a limit nobody signed",
+    typed: "typed by hand on a test ledger", none: "not approved", broken: "an approval on record that does not check" },
+  nl: { passkey: "getekend met een passkey op de betaling zelf", batch: "getekend met een passkey via een batch", limit: "door code binnen de limiet die een mens tekende", code: "door code binnen een limiet die niemand tekende",
+    typed: "met de hand getypt op een testlogboek", none: "niet goedgekeurd", broken: "een goedkeuring die niet klopt" },
+};
+/** How many of each kind, a line each: the four a reader asks for always, the others when there are any. */
+const counted = (f: ProofFacts, lang: "en" | "nl") => (["passkey", "batch", "limit", "none", "code", "typed", "broken"] as const).map((k) => [k, f.kinds.filter((x) => x === k).length] as const)
+  .filter(([k, n]) => n > 0 || k === "passkey" || k === "batch" || k === "limit" || k === "none").map(([k, n]) => `\n                            ${n} ${HOW_APPROVED[lang][k]}`).join("");
 export interface ProofFacts {
   company: string; period: string; from: string; to: string; running: boolean; made_at: string; by: string;
-  payments: number; checked: number; rules: number; held: number; reviews: number; incidents: number; months: number; events: number; cut: boolean;
+  payments: number; kinds: Kind[]; /** Of a signed kind, whose signature is in a form this file cannot carry. */ unsigned: number; /** Dossiers in signed/. */ signed: number; rules: number; held: number; reviews: number; incidents: number; months: number; events: number; cut: boolean;
   first_row: number; rows: number; before: string; head: string; log_rows: number; log_head: string; key_id: string | null;
 }
 type Page = Record<"en" | "nl", (f: ProofFacts) => string>;
@@ -17,9 +28,12 @@ Made on ${time(f.made_at)} by ${f.by}. That it was made is in the company's secu
 Test money only: no real money moved.
 
 What is in it
-  payments.csv            ${f.payments} payments that something happened to in this period. ${f.checked} carry an approval whose signature checks.
-  payments/               Per payment a dossier to read (PDF) and to check (JSON): the exact terms, who approved, the
-                          passkey's signature, the checks and the log's lines about it.
+  payments.csv            ${f.payments} payments that something happened to in this period. How each was approved:${counted(f, "en")}${f.unsigned ? `
+                          For ${f.unsigned} of them the signature is not in this file: signature_in is empty there.` : ""}
+  payments/               Per payment a dossier to read (PDF) and to check (JSON): the exact terms, who or what approved it,
+                          the passkey's signature if the payment itself was signed, the checks and the log's lines.${f.signed ? `
+  signed/                 What other payments stand on (${f.signed}): a batch, or the limit code kept to, as a dossier. The
+                          passkey's signature is in there. It may be older than this period.` : ""}
   rules.csv               ${f.rules} times a payment rule was changed or asked to change.
   held-and-refused.csv    ${f.held} times something was held or refused.
   access-reviews.json     ${f.reviews} times an owner signed off who has access.
@@ -44,9 +58,13 @@ Gemaakt op ${time(f.made_at)} door ${f.by}. Dat het is gemaakt, staat bij de bev
 Alleen testgeld: er is geen echt geld overgemaakt.
 
 Wat erin zit
-  payments.csv            ${f.payments} betalingen waar in deze periode iets mee gebeurde. ${f.checked} hebben een goedkeuring met een handtekening die klopt.
+  payments.csv            ${f.payments} betalingen waar in deze periode iets mee gebeurde. Zo is elke goedgekeurd:${counted(f, "nl")}${f.unsigned ? `
+                          Van ${f.unsigned} staat de handtekening niet in dit bestand: daar is signature_in leeg.` : ""}
   payments/               Per betaling een dossier om te lezen (PDF) en om te controleren (JSON): de precieze gegevens, wie
-                          goedkeurde, de handtekening van de passkey, de controles en de regels uit het logboek.
+                          of wat goedkeurde, de handtekening van de passkey als de betaling zelf is getekend, de controles
+                          en de regels uit het logboek.${f.signed ? `
+  signed/                 Waar andere betalingen op steunen (${f.signed}): een batch, of de limiet waar code zich aan hield, als
+                          dossier. Daar staat de handtekening van de passkey in. Die kan ouder zijn dan deze periode.` : ""}
   rules.csv               ${f.rules} keer werd een betaalregel gewijzigd of werd daarom gevraagd.
   held-and-refused.csv    ${f.held} keer werd iets tegengehouden of geweigerd.
   access-reviews.json     ${f.reviews} keer tekende een eigenaar af wie toegang heeft.
@@ -89,10 +107,18 @@ export const HOW_TO_CHECK: Page = {
    What came before the period is not in here: only that one hash stands for it. Purser checked the whole log, from its first
    row, before it made this file.
 
-3. Did a person approve exactly this payment? Take payments/<payment>/dossier.json. The approval's receipt holds the
-   passkey's public key, the signed data and the signature (ES256). The challenge inside clientDataJSON is the SHA-256 of
-   the words "purser/approve/v1" followed directly by the 32 bytes of terms_sha256. Any WebAuthn library checks it. That the public
-   key belongs to that person is what Purser recorded: ask the person.
+3. Did a person sign? payments.csv says how each payment was approved, and signature_in names the dossier that holds the
+   signature. Empty: this file holds no signature for that payment. In that dossier:
+   a. terms.sha256 is the SHA-256 of terms.terms as JSON, with the keys sorted at every level and no spaces.
+   b. The approval's receipt holds the passkey's public key, the signed data and the signature (ES256). The challenge inside
+      clientDataJSON is the SHA-256 of the words "purser/approve/v1" followed directly by the 32 bytes of terms.sha256. Any
+      WebAuthn library checks it. That the public key belongs to that person is what Purser recorded: ask the person.
+   Signed on the payment itself: that dossier is the payment's own, and you are done.
+   Signed through a batch: check a and b on the batch in signed/. Then find the payment's number in the batch's
+      terms.terms.lines. The terms_sha256 there must be the one in payments.csv, and the SHA-256 (as in a) of the terms in
+      payments/<payment>/dossier.json. So the one signature covers that payment's exact terms.
+   By code within the limit a person signed: no person signed this payment. Check a and b on the change in signed/. Its
+      terms.terms.changes name the limit (ap.alone_eur). The payment's amount must be within it.
 ${f.key_id ? `
 4. Is the list signed by the company's key? signature.json carries an Ed25519 and an ML-DSA-65 signature. Key: ${f.key_id}
    Compare it with the key Purser shows on its Post-quantum page, where you can also download it as keys.json. Then, in
@@ -120,10 +146,19 @@ ${f.key_id ? `
    Wat voor de periode kwam, staat hier niet in: alleen die ene hash staat ervoor. Purser controleerde het hele logboek, vanaf
    de eerste regel, voordat dit bestand werd gemaakt.
 
-3. Keurde een mens precies deze betaling goed? Neem payments/<betaling>/dossier.json. In de "receipt" van de goedkeuring staan
-   de publieke sleutel van de passkey, de getekende gegevens en de handtekening (ES256). De challenge in clientDataJSON is de
-   SHA-256 van de woorden "purser/approve/v1" met direct daarachter de 32 bytes van terms_sha256. Elke WebAuthn-bibliotheek kan dit
-   controleren. Dat de sleutel van die persoon is, is wat Purser opschreef: vraag het die persoon.
+3. Tekende een mens? In payments.csv staat hoe elke betaling is goedgekeurd. Bij signature_in staat in welk dossier de
+   handtekening zit. Is dat leeg, dan zit er voor die betaling geen handtekening in dit bestand. In dat dossier:
+   a. terms.sha256 is de SHA-256 van terms.terms als JSON, met de sleutels op elk niveau op volgorde en zonder spaties.
+   b. In de "receipt" van de goedkeuring staan de publieke sleutel van de passkey, de getekende gegevens en de handtekening
+      (ES256). De challenge in clientDataJSON is de SHA-256 van de woorden "purser/approve/v1" met direct daarachter de 32
+      bytes van terms.sha256. Elke WebAuthn-bibliotheek kan dit controleren. Dat de sleutel van die persoon is, is wat Purser
+      opschreef: vraag het die persoon.
+   Getekend op de betaling zelf: dat dossier is van de betaling zelf, en je bent klaar.
+   Getekend via een batch: controleer a en b bij de batch in signed/. Zoek dan het nummer van de betaling in terms.terms.lines
+      van de batch. De terms_sha256 daar moet dezelfde zijn als in payments.csv, en als de SHA-256 (zoals bij a) van de terms in
+      payments/<betaling>/dossier.json. Zo dekt die ene handtekening precies die betaling.
+   Door code binnen de limiet die een mens tekende: geen mens tekende deze betaling. Controleer a en b bij de wijziging in
+      signed/. In terms.terms.changes staat de limiet (ap.alone_eur). Het bedrag van de betaling moet daarbinnen vallen.
 ${f.key_id ? `
 4. Is de lijst getekend met de sleutel van het bedrijf? In signature.json staan een Ed25519- en een ML-DSA-65-handtekening.
    Sleutel: ${f.key_id}

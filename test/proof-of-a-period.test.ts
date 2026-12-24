@@ -2,7 +2,7 @@
 // parts; anyone can check it with sha256sum and a few lines of code, without Purser. Refused: every other role, a key, no
 // fresh passkey, another company, a second download with the same link, and a file over an audit log that does not verify.
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { jcs } from "@metalntwx/metal-pay/mandates";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { AUDIT_GUARDS } from "../src/audit/intact.js";
+import { audit } from "../src/audit/log.js";
 import { proofOutline } from "../src/audit/proofPeriod.js";
 import { verifyManifest } from "../src/crypto/cloudExportManifest.js";
 import type { DB } from "../src/db/open.js";
@@ -33,16 +34,29 @@ beforeEach(async () => {
 }, 60_000);
 afterEach(() => { useCloudPqSecret(null); c.close(); rmSync(dir, { recursive: true, force: true }); });
 
-/** One invoice, read, filed and signed by the owner's passkey. */
-async function onePayment(): Promise<void> {
+type Filed = { id: string; terms_sha256: string; challenge: string };
+/** The owner's approval passkey, enrolled; it signs what is filed. */
+async function enrol(): Promise<(p: Filed) => Promise<void>> {
   await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } });
   const phone = new FakeAuthenticator();
   const st = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
   await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
-  await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "b.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
-  const p = (await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session })).json.proposal as { id: string; terms_sha256: string; challenge: string };
-  const s = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } });
-  expect(s.json, JSON.stringify(s.json)).toMatchObject({ status: "approved" });
+  let counter = 0;
+  return async (p) => {
+    const s = await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
+    expect(s.json, JSON.stringify(s.json)).toMatchObject({ status: "approved" });
+  };
+}
+/** Two more invoices of the supplier on file. */
+const invoice = (no: string, net: string, vat: string, total: string) => EN.replaceAll("BTX-2026-21", no).replace("1,554.62", net).replace("295.38", vat).replace("1,850.00", total);
+const SMALL = invoice("BTX-2026-22", "336.13", "63.87", "400.00"), THIRD = invoice("BTX-2026-23", "1,000.00", "190.00", "1,190.00");
+const upload = async (text: string) => c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "b.pdf", mime: "application/pdf", base64: (await pdfOf(text)).toString("base64") } });
+const pay = async (invoice: string) => { const r = await c.req("POST", `/v1/engine/invoices/${invoice}/pay`, { key: A.session }); expect(r.json.proposal, JSON.stringify(r.json)).toBeTruthy(); return r.json.proposal as Filed & { status: string }; };
+/** One invoice, read, filed and signed by the owner's passkey. */
+async function onePayment(): Promise<void> {
+  const sign = await enrol();
+  await upload(EN);
+  await sign(await pay("AP-0001"));
 }
 const start = async (t: TestTenant, period = "2026-11", body: object = {}) => c.req("POST", "/v1/records/proof", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { period, ...body } });
 async function make(t: TestTenant, period = "2026-11", body: object = {}) {
@@ -134,6 +148,107 @@ describe("the file", () => {
     // The staged export of the whole company is not held up by it, and does not show it.
     expect((await c.req("GET", `/v1/export/staged/${made.id}`, { key: A.key })).status).toBe(404);
     expect((await c.req("POST", "/v1/export/staged", { key: A.session })).status).toBe(201);
+  }, 90_000);
+});
+
+describe("what a payment stands on, from the zip alone", () => {
+  type Dossier = { terms: { terms: Record<string, unknown>; sha256: string }; approvals: { passkeys: { receipt: { public_key: object; assertion: { authenticatorData: string; clientDataJSON: string; signature: string } } | null }[] }[] };
+  const sha = (x: string | Buffer) => createHash("sha256").update(x).digest();
+  const b64 = (x: string) => Buffer.from(x, "base64url");
+  /** As HOW-TO-CHECK.txt says: the terms as JSON, the keys sorted, no spaces. */
+  const plain = (v: unknown): unknown => Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, plain(x)])) : v;
+  const hashOf = (terms: unknown) => sha(JSON.stringify(plain(terms))).toString("hex");
+  /** The signature of a dossier over its own terms, by Node's crypto alone. */
+  function signed(d: Dossier): boolean {
+    const r = d.approvals.flatMap((a) => a.passkeys).find((k) => k.receipt)?.receipt;
+    if (!r) return false;
+    const client = JSON.parse(b64(r.assertion.clientDataJSON).toString("utf8")) as { challenge: string };
+    expect(b64(client.challenge)).toEqual(sha(Buffer.concat([Buffer.from("purser/approve/v1"), Buffer.from(hashOf(d.terms.terms), "hex")])));
+    return verify("sha256", Buffer.concat([b64(r.assertion.authenticatorData), sha(b64(r.assertion.clientDataJSON))]), createPublicKey({ key: r.public_key as never, format: "jwk" }), b64(r.assertion.signature));
+  }
+  const lines = (files: Map<string, Buffer>) => { const [head, ...rows] = files.get("payments.csv")!.toString("utf8").trim().split("\r\n"); return rows.map((r) => Object.fromEntries(head!.split(",").map((h, i) => [h, r.split(",")[i]!]))); };
+  const read = (files: Map<string, Buffer>, path: string) => JSON.parse(files.get(path)!.toString("utf8")) as Dossier;
+
+  it("two payments of one batch: the batch's own signature is in the file and names both, also when it was signed before the period", async () => {
+    const sign = await enrol();
+    await upload(EN); await upload(THIRD);
+    const r = await c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ["AP-0001", "AP-0002"] } });
+    expect(r.status, JSON.stringify(r.json)).toBe(201);
+    const batch = r.json.proposal as Filed;
+    await sign(batch);
+    const paid = (r.json.planned as { proposal_id: string }[]).map((x) => x.proposal_id);
+    const check = (files: Map<string, Buffer>) => {
+      expect(sums().status).toBe(0);
+      expect(lines(files).map((x) => [x.payment, x.approved_how, x.signature_in])).toEqual(paid.map((id) => [id, "signed with a passkey through a batch", `signed/${batch.id}/dossier.json`]));
+      const b = read(files, `signed/${batch.id}/dossier.json`);
+      expect([hashOf(b.terms.terms), signed(b)]).toEqual([batch.terms_sha256, true]);
+      expect(verifyDossier(b).checks.filter((x) => !x.ok)).toEqual([]);
+      const listed = b.terms.terms.lines as { proposal_id: string; terms_sha256: string }[];
+      for (const id of paid) {
+        const d = read(files, `payments/${id}/dossier.json`);
+        expect(signed(d)).toBe(false);
+        // The offline verifier passes no line on its own: it sends the reader to the batch.
+        expect(verifyDossier(d).checks.filter((x) => !x.ok)).toMatchObject([{ check: "signatures", detail: expect.stringContaining(batch.id) }]);
+        expect(listed.find((l) => l.proposal_id === id)!.terms_sha256).toBe(hashOf(d.terms.terms));
+        expect(lines(files).find((l) => l.payment === id)!.terms_sha256).toBe(hashOf(d.terms.terms));
+        expect((d as unknown as { signature: object }).signature).toMatchObject({ verifies: true, by: "batch", signed_in: batch.id });
+      }
+      // One batch, in the file once, though two payments stand on it.
+      expect([...files.keys()].filter((p) => p.startsWith("signed/"))).toEqual([`signed/${batch.id}/dossier.json`]);
+      const top = files.get("START-HERE.txt")!.toString("utf8"), how = files.get("HOW-TO-CHECK.txt")!.toString("utf8");
+      expect(top).toMatch(/2 signed with a passkey through a batch/);
+      expect(top).toMatch(/0 signed with a passkey on the payment itself/);
+      expect(how).toContain("terms.terms.lines");
+    };
+    check(unpack(await zipOf((await make(A)).url)));
+    // A month later something else happens to both payments: the batch was signed before, and is in that month's file too.
+    c.clock.now = new Date("2026-12-02T12:00:00Z"); vi.setSystemTime(c.clock.now);
+    A.session = await signIn(c, "northwind", A.ownerPasskey);
+    for (const id of paid) audit(ledgers.get(A.id)!, "system", "proposal.looked_at", id, {}, c.clock.now);
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir);
+    const later = unpack(await zipOf((await make(A, "2026-12")).url));
+    expect(later.get("audit/log-0001.jsonl")!.toString("utf8")).not.toContain("batch.filed");
+    check(later);
+  }, 110_000);
+
+  it("a payment by code within the signed limit is no signed payment: each kind in its own words and its own number, in both languages", async () => {
+    const sign = await enrol();
+    const limit = (await c.req("POST", "/v1/engine/policy/security", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { changes: [{ key: "ap.alone_eur", to: "500.00" }] } })).json.proposal as Filed;
+    await sign(limit);
+    await upload(SMALL); await upload(EN); await upload(THIRD);
+    const alone = await pay("AP-0001");
+    expect(alone.status).not.toBe("PENDING_APPROVAL");
+    const mine = await pay("AP-0002"), waits = await pay("AP-0003");
+    await sign(mine);
+    const files = unpack(await zipOf((await make(A)).url));
+    const at = (id: string) => { const l = lines(files).find((x) => x.payment === id)!; return [l.approved_how, l.signature_in]; };
+    expect(at(alone.id)).toEqual(["by code within the limit a person signed", `signed/${limit.id}/dossier.json`]);
+    expect(at(mine.id)).toEqual(["signed with a passkey on the payment itself", `payments/${mine.id}/dossier.json`]);
+    expect(at(waits.id)).toEqual(["not approved", ""]);
+    // The limit a person signed: its signature checks from the zip, over terms that name the amount.
+    const l = read(files, `signed/${limit.id}/dossier.json`);
+    expect([signed(l), hashOf(l.terms.terms)]).toEqual([true, limit.terms_sha256]);
+    expect(l.terms.terms.changes).toMatchObject([{ key: "ap.alone_eur", to: "500.00" }]);
+    expect(signed(read(files, `payments/${mine.id}/dossier.json`))).toBe(true);
+    const top = files.get("START-HERE.txt")!.toString("utf8");
+    for (const n of ["1 signed with a passkey on the payment itself", "0 signed with a passkey through a batch", "1 by code within the limit a person signed", "1 not approved"]) expect(top).toContain(n);
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir);
+    const nl = unpack(await zipOf((await make(A, "2026-11", { lang: "nl" })).url));
+    expect(lines(nl).map((x) => x.approved_how).sort()).toEqual(["door code binnen de limiet die een mens tekende", "getekend met een passkey op de betaling zelf", "niet goedgekeurd"]);
+    const boven = nl.get("START-HERE.txt")!.toString("utf8");
+    for (const n of ["1 getekend met een passkey op de betaling zelf", "0 getekend met een passkey via een batch", "1 door code binnen de limiet die een mens tekende", "1 niet goedgekeurd"]) expect(boven).toContain(n);
+  }, 110_000);
+
+  it("a signature that no longer checks is counted as neither", async () => {
+    await onePayment();
+    const db = ledgers.get(A.id)!;
+    for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'passkey_assertions'").all() as { name: string }[]) db.exec(`DROP TRIGGER ${t.name}`);
+    db.prepare("DELETE FROM passkey_assertions").run();
+    const files = unpack(await zipOf((await make(A)).url));
+    expect(lines(files).map((x) => [x.approved_how, x.signature_in])).toEqual([["an approval on record that does not check", ""]]);
+    const top = files.get("START-HERE.txt")!.toString("utf8");
+    expect(top).toContain("0 signed with a passkey on the payment itself");
+    expect(top).toContain("1 an approval on record that does not check");
   }, 90_000);
 });
 

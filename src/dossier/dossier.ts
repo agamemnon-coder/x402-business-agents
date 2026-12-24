@@ -25,7 +25,7 @@ import { APPROVE_TAG, CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { challengeFor, rawChallengeFor } from "../passkey/storedSignature.js";
 import { sha256Hex } from "../lib/terms.js";
 import { approvalHashOf, coseP256 } from "../metal/ownersExecute.js";
-import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { approvalBasis, approvalSignatureRefusal, type ApprovalBasis } from "../policy/signedApproval.js";
 import { policyAt, policySha } from "../policy/versions.js";
 import { RECEIPT_FORMAT } from "../try/receipt.js";
 
@@ -66,7 +66,13 @@ export interface PaymentDossier {
     cosigners: { credential_id: string; person: string; approver: string; at: string }[];
   }[];
   /** Whether the approval on record stands on its signature now, as the execution guard checks it. */
-  signature: { verifies: boolean; detail: string };
+  signature: {
+    verifies: boolean; detail: string;
+    /** What it stands on (src/policy/signedApproval.ts approvalBasis), or null when it does not verify. */
+    by: ApprovalBasis["by"] | null;
+    /** The batch, or the policy change that set the limit, whose own dossier holds the passkey signature; null when this one does, or none exists. */
+    signed_in: string | null;
+  };
   policy: { at_proposal: PolicyAt | null; at_approval: PolicyAt | null };
   checks: {
     invoices: { id: string; invoice_no: string; vendor: string; status: string; total: string; currency: string; doc_sha256: string; mail_auth: string | null; read_by?: string | null; findings: { code: string; level: string; detail: string }[]; checker: Record<string, unknown> | null }[];
@@ -182,8 +188,11 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
     cosigners,
   }));
   const approved = approvals.find((a) => a.decision === "APPROVED");
-  let refusal: string | null;
-  try { refusal = approved ? approvalSignatureRefusal(db, pid) : `${pid} has no approval`; } catch (e) { refusal = (e as Error).message; }
+  let refusal: string | null, basis: ApprovalBasis | null = null;
+  try {
+    refusal = approved ? approvalSignatureRefusal(db, pid) : `${pid} has no approval`;
+    if (refusal === null) basis = approvalBasis(db, pid);
+  } catch (e) { refusal = (e as Error).message; }
 
   // The invoices this payment pays, with their checks and how their e-mail was authenticated.
   const invoices = (db.prepare("SELECT id, invoice_no, vendor, status, total, currency, doc_sha256, findings_json, read_by FROM ap_invoices WHERE proposal_id = ? ORDER BY id").all(pid) as
@@ -227,7 +236,7 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
       challenge: challengeFor(signed), challenge_words: `a passkey signs SHA-256("${APPROVE_TAG}" || the terms hash's 32 bytes), base64url`,
     },
     approvals,
-    signature: { verifies: approved !== undefined && refusal === null, detail: refusal ?? `the approval on record stands on ${approved!.method === "passkey" ? "its passkey signature, verified again now against the stored public key" : `the CFO's policy (${approved!.method})`}` },
+    signature: { verifies: approved !== undefined && refusal === null, detail: refusal ?? basisWords(basis, approved!.method), by: basis?.by ?? null, signed_in: basis?.in ?? null },
     policy: { at_proposal: policyOf(db, p.policy_version, payee), at_approval: policyOf(db, approved?.policy_version, payee) },
     checks: { invoices, guard },
     rail: { transfers },
@@ -239,6 +248,16 @@ export function paymentDossier(db: DB, id: string, now = new Date()): PaymentDos
       "The transfer: rail.transfers[].transfer_id is the rail's own id (the Airwallex sandbox, or a simulated bank); look it up there. Test money only.",
     ],
   };
+}
+
+/** What a standing approval stands on, in words: no more than is so. */
+function basisWords(b: ApprovalBasis | null, method: string): string {
+  const now = "verified again now against the stored public key";
+  if (b?.by === "passkey") return `the approval on record stands on its passkey signature, ${now}`;
+  if (b?.by === "batch") return `the approval on record stands on the passkey signature over batch ${b.in}, ${now}; the batch's signed terms list this payment with its terms hash. This dossier holds no signature of its own: see the dossier of ${b.in}`;
+  if (b?.by === "limit") return `no person signed this payment: Purser's code approved it within the limit to pay alone that a person signed in ${b.in} (that passkey signature ${now})`;
+  if (b?.by === "code") return "no person signed this payment: Purser's code approved it within a default limit that nobody signed";
+  return `the approval on record stands (${method})`;
 }
 
 /** One step of the audit log in a few words: its event, and the reason or status its payload states. */

@@ -1,5 +1,6 @@
 // One file with all proof of a period (24 Dec 2026; Records, Monthly): a month, a quarter or a year in one zip. In it: a
-// page to start with, the payments with each one's dossier and its passkey's signature, the rules that changed, what was
+// page to start with, the payments with each one's dossier and what its approval stands on (a passkey's signature on the
+// payment, or over its batch or the limit code kept to, whose dossier is then in signed/), the rules that changed, what was
 // held or refused, the access reviews, the monthly reports, the data breaches, what the Cloud recorded about access and
 // settings, the period's own run of the audit log, and the SHA-256 of every file; signed by the company's export key when
 // this cloud has one (./pqSigning.ts), else hashes alone, and the page says which.
@@ -30,7 +31,7 @@ import { logEvent } from "./log.js";
 import { buildDigest, keptDigest, monthOf } from "./monthlyDigest.js";
 import { noticeEvent, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { companySigner } from "./pqSigning.js";
-import { START_HERE, HOW_TO_CHECK, type ProofFacts } from "./proofWords.js";
+import { HOW_APPROVED, HOW_TO_CHECK, START_HERE, type Kind, type ProofFacts } from "./proofWords.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -63,10 +64,12 @@ interface State {
   outline: Omit<ProofOutline, "payments">; payments: number;
   /** Where the log and the payments stand, and the zip so far: its parts' names, its size and its number of files. */
   seq: number; head: string; paid: number; parts: string[]; offset: number; files: number;
+  /** The batches and signed limits whose dossiers are in the zip already (signed/<id>/): each once. */
+  signed: string[];
 }
 interface Row { id: string; status: string; created_by: string; parts_json: string; created_at: string }
 /** What a part leaves for the last one: its files' hashes and directory lines, and the lines of the lists. */
-interface Left { sums: [string, string][]; directory: string; payments: string[]; rules: string[]; held: string[]; counts: { checked: number } }
+interface Left { sums: [string, string][]; directory: string; payments: string[]; rules: string[]; held: string[]; kinds: Kind[]; unsigned: number }
 
 const key = (tenantId: string, id: string, name: string) => `exports/${tenantId}/${id}/${name}.json`;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -99,18 +102,23 @@ export async function startProof(sql: Sql, blobs: Blobs, engine: EngineApi | nul
     await drop(blobs, a.tenantId, old.id);
   }
   const s: State = { proof: 1, period: a.period, from: p.from, to: p.to, months: p.months, lang: a.lang, at: iso, last: iso, outline, payments: payments.length,
-    seq: outline.first_seq - 1, head: outline.before_head, paid: 0, parts: [], offset: 0, files: 0 };
+    seq: outline.first_seq - 1, head: outline.before_head, paid: 0, parts: [], offset: 0, files: 0, signed: [] };
   await blobs.put(key(a.tenantId, id, "payments"), enc.encode(JSON.stringify(payments)), { kind: "export" });
   await t.apply([t.insert("exports", { id, status: "building", created_at: iso, expires_at: new Date(a.now.getTime() + EXPORT_KEEP_HOURS * 3_600_000).toISOString(), created_by: a.by, parts_json: JSON.stringify(s), bytes: 0, downloaded_at: null })]);
   return { id, period: a.period, done: 0, of: total(s) };
 }
 
-const PAID_HEAD = "payment,invoice,payee,amount,currency,status,filed_at,decided_by,how,decided_at,signature_checks,terms_sha256";
+const PAID_HEAD = "payment,invoice,payee,amount,currency,status,filed_at,decided_by,method,decided_at,approved_how,signature_in,terms_sha256";
 const EVENT_HEAD = "row,at,what,about,by,details";
 const eventLine = (e: PackEvent) => line([e.seq, e.ts, e.event, e.subject, e.actor, JSON.stringify(e.payload)]);
-function paidLine(id: string, d: PaymentDossier): string {
+/** What the payment stands on: never "signed" for one no person signed. */
+const kindOf = (d: PaymentDossier): Kind => d.signature.verifies && d.signature.by ? d.signature.by : d.approvals.some((x) => x.decision === "APPROVED") ? "broken" : "none";
+/** Whether a dossier holds a passkey's approval that can be checked from the file alone. */
+const holdsSignature = (d: PaymentDossier | null): boolean => !!d && d.signature.by === "passkey" && d.approvals.some((x) => x.passkeys.some((k) => k.outcome === "APPROVED" && k.receipt));
+const folder = (id: string) => id.replace(/[^A-Za-z0-9._-]+/g, "_");
+function paidLine(id: string, d: PaymentDossier, how: string, where: string): string {
   const a = d.approvals.at(-1);
-  return line([id, d.checks.invoices.map((i) => i.id).join(" "), d.payment.payee, d.payment.amount, d.payment.currency, d.payment.status, d.payment.created_at, a?.approver, a?.method, a?.at, d.signature.verifies ? "yes" : "no", d.terms.sha256]);
+  return line([id, d.checks.invoices.map((i) => i.id).join(" "), d.payment.payee, d.payment.amount, d.payment.currency, d.payment.status, d.payment.created_at, a?.approver, a?.method, a?.at, how, where, d.terms.sha256]);
 }
 
 type Made = { status: "building"; done: number; of: number } | { status: "ready"; url: string; link_expires_at: string; files: number; bytes: number; signed: boolean };
@@ -126,7 +134,7 @@ export async function nextPart(env: { sql: Sql; blobs: Blobs; origin: string; se
   s.last = a.now.toISOString();
   const end = async (e: ProofRefused): Promise<never> => { await t.apply([t.update("exports", { id: a.id }, { status: "failed" })]); await drop(blobs, a.tenantId, a.id); throw e; };
   const files: ZipEntry[] = [];
-  const left: Left = { sums: [], directory: "", payments: [], rules: [], held: [], counts: { checked: 0 } };
+  const left: Left = { sums: [], directory: "", payments: [], rules: [], held: [], kinds: [], unsigned: 0 };
   const lastRow = s.outline.first_seq + s.outline.rows - 1;
   let closing: { signed: boolean } | null = null;
   if (s.seq < lastRow) {
@@ -142,10 +150,17 @@ export async function nextPart(env: { sql: Sql; blobs: Blobs; origin: string; se
     for (const id of ids.slice(s.paid, s.paid + PAYMENTS_A_PART)) {
       const [d, pdf] = [await engine.dossier(id), await engine.dossierPdf(id)];
       if (!d || !pdf) return end(new ProofRefused(409, "changed", `no file was made: payment ${id} could not be read`));
-      const at = `payments/${id.replace(/[^A-Za-z0-9._-]+/g, "_")}`;
+      const at = `payments/${folder(id)}`;
       files.push({ path: `${at}/dossier.json`, content: jsonFile(d) }, { path: `${at}/dossier.pdf`, content: pdf });
-      left.payments.push(paidLine(id, d));
-      if (d.signature.verifies) left.counts.checked++;
+      // Its signature may be over a batch, or over the limit code kept to: that dossier goes along, from whatever day it is.
+      const on = d.signature.verifies ? d.signature.signed_in : null, signed = on ? await engine.dossier(on) : d;
+      if (on && !signed) return end(new ProofRefused(409, "changed", `no file was made: ${on}, which payment ${id} stands on, could not be read`));
+      const over = on ? `signed/${folder(on)}/dossier.json` : `${at}/dossier.json`;
+      if (on && !s.signed.includes(on)) { files.push({ path: over, content: jsonFile(signed) }); s.signed.push(on); }
+      const kind = kindOf(d), where = holdsSignature(signed) ? over : "";
+      left.payments.push(paidLine(id, d, HOW_APPROVED[s.lang][kind], where));
+      left.kinds.push(kind);
+      if (!where && (kind === "passkey" || kind === "batch" || kind === "limit")) left.unsigned++;
     }
     s.paid += PAYMENTS_A_PART;
   } else closing = await lastFiles(env, a, s, files);
@@ -211,7 +226,7 @@ async function lastFiles(env: { sql: Sql; blobs: Blobs }, a: { tenantId: string;
   const paid = pick("payments"), rules = pick("rules"), held = pick("held");
   const signer = companySigner(a.tenantId, "exportManifest");
   const company = (await sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [a.tenantId]))?.name ?? "";
-  const facts: ProofFacts = { company, period: s.period, from: s.from, to: s.to, running: s.months.includes(monthOf(a.now)), made_at: s.at, by: names.get(a.by) ?? a.by, payments: paid.length, checked: lefts.reduce((n, l) => n + l.counts.checked, 0),
+  const facts: ProofFacts = { company, period: s.period, from: s.from, to: s.to, running: s.months.includes(monthOf(a.now)), made_at: s.at, by: names.get(a.by) ?? a.by, payments: paid.length, kinds: lefts.flatMap((l) => l.kinds), unsigned: lefts.reduce((n, l) => n + l.unsigned, 0), signed: s.signed.length,
     rules: rules.length, held: held.length, reviews: reviews.length, incidents: incidents.length, months: s.months.length, events: Math.min(events.length, MAX_EVENTS), cut,
     first_row: s.outline.first_seq, rows: s.outline.rows, before: s.outline.before_head, head: s.outline.head, log_rows: s.outline.log_rows, log_head: s.outline.log_head, key_id: signer?.key_id ?? null };
   files.push(

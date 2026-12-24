@@ -4,7 +4,7 @@
 // Text is text, never HTML.
 export const PROOF_WORDS = {
   en: {
-    h: "Proof of a period", p: "One file with every payment and its signature, the rules that changed, what was held, who had access, and the log. An auditor can check it without Purser.",
+    h: "Proof of a period", p: "One file with every payment and how it was approved, with the passkey's signature where a person signed, the rules that changed, what was held, who had access, and the log. An auditor can check it without Purser.",
     pick: "Period", months: "Month", quarters: "Quarter", years: "Year", quarter: "Quarter {q}, {y}", b: "Make the file", busy: "Making the file: part {n} of {of}. Keep this page open.",
     ready: "Your file is ready: {n} files, {size}.", signed: "Its list of files is signed by your company's key.", unsigned: "It carries hashes, not a signature.",
     b_get: "Download", once: "The download works once, for 15 minutes. After that, make the file again.", care: "It holds names and bank details. Every owner is told that you made it. It is not an audit opinion.",
@@ -13,7 +13,7 @@ export const PROOF_WORDS = {
     who: "For whom", who_ph: "Year-end audit", days: "Works for", day_n: "{n} days", link_b: "Make a link", link_once: "Copy this link now. We show it once.", until: "It works until {at}. Anyone who has it can read this, so send it only to your auditor.", copy: "Copy", copied: "Copied", stop: "Stop this link", stopped: "Stopped. The link no longer works.", need: "Write down for whom it is.",
   },
   nl: {
-    h: "Bewijs van een periode", p: "Eén bestand met elke betaling en de handtekening, de regels die veranderden, wat werd tegengehouden, wie toegang had, en het logboek. Een accountant kan het controleren zonder Purser.",
+    h: "Bewijs van een periode", p: "Eén bestand met elke betaling en hoe die is goedgekeurd, met de handtekening van de passkey waar een mens tekende, de regels die veranderden, wat werd tegengehouden, wie toegang had, en het logboek. Een accountant kan het controleren zonder Purser.",
     pick: "Periode", months: "Maand", quarters: "Kwartaal", years: "Jaar", quarter: "Kwartaal {q}, {y}", b: "Maak het bestand", busy: "Het bestand wordt gemaakt: deel {n} van {of}. Laat deze pagina open.",
     ready: "Je bestand is klaar: {n} bestanden, {size}.", signed: "De lijst met bestanden is getekend met de sleutel van je bedrijf.", unsigned: "Er staan hashes in, geen handtekening.",
     b_get: "Downloaden", once: "Downloaden kan één keer, binnen 15 minuten. Maak daarna het bestand opnieuw.", care: "Er staan namen en bankgegevens in. Elke eigenaar krijgt bericht dat jij het maakte. Het is geen oordeel van een accountant.",
