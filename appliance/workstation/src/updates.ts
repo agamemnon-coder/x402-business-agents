@@ -8,6 +8,8 @@
 //     (same SPKI SHA-256). Anything else is refused and the page says which link of the chain is missing;
 //   - a staged image whose security version (SECURITY_VERSION in its own os-release, appliance/security-version) is
 //     below the booted one's, or that names none while the booted one does, is refused: purser-svn would not bless it.
+//     Refused is also dropped, right after staging (dropBelowFloor, purser-update-floor, the stage unit's ExecStopPost):
+//     a staged image starts at any restart, not only at this page's button.
 //     A lower version or an older build date with the same security version is a downgrade warning, not a refusal;
 //   - staging and restarting wait for AC power or a battery at or above BATTERY_MIN, and never happen during a call
 //     (a Purser Meet window open, or any program holding the camera);
@@ -168,6 +170,26 @@ export function assessStaged(booted: { version: string | null; built: string | n
   else if (c === null && staged.version !== booted.version) warn.push(`the versions cannot be compared (${staged.version ?? "none"} and ${booted.version ?? "none"})`);
   if (staged.built && booted.built && Date.parse(staged.built) < Date.parse(booted.built)) warn.push(`built ${staged.built.slice(0, 10)}, before the booted image (${booted.built.slice(0, 10)})`);
   return { level: refuse.length ? "refuse" : warn.length ? "warn" : "ok", why: [...refuse, ...warn] };
+}
+
+/**
+ * After staging: an image assessStaged refuses is taken away before any restart can start it, and bootc is asked again
+ * whether it is gone. Not ok (the unit fails, and the journal says why): bootc's answer cannot be read, or the image is
+ * still there. Nothing staged, or an image at or above the floor: nothing is touched.
+ */
+export function dropBelowFloor(d: { status: () => string | null; readText: (path: string) => string | null; drop: () => void; tpmFloor?: number | null }): { ok: boolean; dropped: boolean; why: string } {
+  const svnOf = (e: BootEntry | null | undefined) => { const root = deploymentRoot(e); return root ? securityVersion(d.readText(`${root}/usr/lib/os-release`)) : null; };
+  const before = parseBootc(d.status());
+  if (!before.ok) return { ok: false, dropped: false, why: `whether the staged image may start is not known: ${before.reason}` };
+  const { booted, staged } = before.host.status;
+  if (!staged) return { ok: true, dropped: false, why: "nothing is staged" };
+  const at = { version: null, built: null };
+  const a = assessStaged({ ...at, svn: svnOf(booted) ?? securityVersion(d.readText("/usr/lib/os-release")) }, { ...at, svn: svnOf(staged) }, d.tpmFloor ?? null);
+  if (a.level !== "refuse") return { ok: true, dropped: false, why: "the staged image is at or above this machine's security version" };
+  d.drop();
+  const after = parseBootc(d.status());
+  if (!after.ok || after.host.status.staged) return { ok: false, dropped: false, why: `${a.why[0]!}; it could not be dropped and may start at the next restart: do not restart, run "run0 rpm-ostree cleanup --pending"` };
+  return { ok: true, dropped: true, why: `dropped the staged image: ${a.why[0]!}` };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
