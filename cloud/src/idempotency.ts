@@ -90,10 +90,11 @@ export async function idempotent(sql: Sql, o: { tenantId: string; key: string; r
     if (took.changes === 1) return keep(sql, o, run);
     const r = await sql.first<Row>("SELECT fingerprint, status, content_type, body, created_at, expires_at FROM idempotency_keys WHERE tenant_id = ? AND key = ?", [o.tenantId, o.key]);
     if (!r) continue;
-    const lost = r.status === null && Date.parse(r.created_at) + ABANDONED_MS <= o.now.getTime();
-    if (r.expires_at <= created || lost) {
-      // Past its 24 hours, or held by a request that never answered: free again (only this very row is removed).
-      await sql.run("DELETE FROM idempotency_keys WHERE tenant_id = ? AND key = ? AND created_at = ?", [o.tenantId, o.key, r.created_at]);
+    const expired = r.expires_at <= created, lost = !expired && r.status === null && Date.parse(r.created_at) + ABANDONED_MS <= o.now.getTime();
+    if (expired || lost) {
+      // Past its 24 hours, or held by a request that never answered: free again (only this very row is removed). A
+      // request that answered since the row was read is handled: its row stays, and is read again.
+      await sql.run(`DELETE FROM idempotency_keys WHERE tenant_id = ? AND key = ? AND created_at = ?${lost ? " AND status IS NULL" : ""}`, [o.tenantId, o.key, r.created_at]);
       continue;
     }
     if (r.fingerprint !== o.fingerprint.now && !o.fingerprint.before.includes(r.fingerprint)) throw new IdempotencyRefused(422, "this Idempotency-Key was used for another request (another body or route) in the last 24 hours: use a new key for a new request");
@@ -105,14 +106,15 @@ export async function idempotent(sql: Sql, o: { tenantId: string; key: string; r
 
 /** The first request: run, then keep its answer, or let the key go when the answer is worth trying again. */
 async function keep(sql: Sql, o: { tenantId: string; key: string; fingerprint: Fingerprint; now: Date }, run: () => Promise<Response>): Promise<Response> {
-  const free = () => sql.run("DELETE FROM idempotency_keys WHERE tenant_id = ? AND key = ? AND status IS NULL", [o.tenantId, o.key]);
+  const own = "WHERE tenant_id = ? AND key = ? AND fingerprint = ? AND created_at = ?", mine = [o.tenantId, o.key, o.fingerprint.now, o.now.toISOString()];
+  // Its own hold only: a request that took over after ABANDONED_MS keeps the key while it runs.
+  const free = () => sql.run(`DELETE FROM idempotency_keys ${own} AND status IS NULL`, mine);
   let res: Response;
   try { res = await run(); } catch (e) { await free().catch(() => undefined); throw e; }
   if (res.status >= 500 || res.status === 429) { await free(); return res; }
   const text = await res.text();
   // Handled, first and alone: from here on the key is never let go, whatever becomes of the answer.
   const row = { fingerprint: o.fingerprint.now, status: res.status, content_type: res.headers.get("content-type"), created_at: o.now.toISOString() };
-  const own = "WHERE tenant_id = ? AND key = ? AND fingerprint = ? AND created_at = ?", mine = [o.tenantId, o.key, row.fingerprint, row.created_at];
   const handled = () => sql.run(`UPDATE idempotency_keys SET status = ?, content_type = ? ${own}`, [row.status, row.content_type, ...mine]);
   await handled().catch(handled); // once more: a row left without it is let go after ABANDONED_MS
   try {

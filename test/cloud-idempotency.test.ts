@@ -219,6 +219,50 @@ describe("Idempotency-Key on the engine's money routes", () => {
       await refused("o-1", calls);
     });
 
+    describe("a request that takes longer than the five minutes a key is held", () => {
+      const wait = () => { let go!: (v: unknown) => void, fail!: (e: Error) => void; const p = new Promise((a, b) => { go = a; fail = b; }); return { p, go, fail }; };
+      const minutes = (n: number) => { c.clock.now = new Date(c.clock.now.getTime() + n * 60_000); };
+      const asked = async (calls: Record<string, number>, n: number) => { for (let i = 0; i < 500 && (calls.proposeBatch ?? 0) < n; i++) await new Promise((r) => setTimeout(r, 2)); expect(calls.proposeBatch).toBe(n); };
+
+      it("answers while another is about to take its key over: that one gets the answer, and nothing runs again", async () => {
+        const slow = wait(), calls = stub({ proposeBatch: () => slow.p }), sql = c.env.sql;
+        const first = batch("l-1");
+        await asked(calls, 1);
+        minutes(6);
+        // Between the second request's reading of the row and its DELETE, the first one answers.
+        c.env.sql = new Proxy(sql, { get: (t, m) => {
+          const f = Reflect.get(t, m) as unknown;
+          if (m !== "run") return typeof f === "function" ? (f as (...a: unknown[]) => unknown).bind(t) : f;
+          return async (q: string, p?: unknown[]) => {
+            if (q.startsWith("DELETE FROM idempotency_keys")) { slow.go(answer); await first; }
+            return (t.run as (q: string, p?: unknown[]) => unknown)(q, p);
+          };
+        } });
+        let second;
+        try { second = await batch("l-1"); } finally { c.env.sql = sql; }
+        expect([second.status, second.res.headers.get("idempotent-replayed"), second.json]).toEqual([201, "true", (await first).json]);
+        expect(calls.proposeBatch).toBe(1);
+      });
+
+      it("fails after another took its key over: the other keeps the key while it runs", async () => {
+        const one = wait(), two = wait(), turns = [one, two];
+        const calls = stub({ proposeBatch: () => turns.shift()!.p });
+        const first = batch("l-2");
+        await asked(calls, 1);
+        minutes(6);
+        const second = batch("l-2");
+        await asked(calls, 2);
+        one.fail(new Error("the engine went away"));
+        expect((await first).status).toBeGreaterThanOrEqual(500);
+        const third = await batch("l-2");
+        expect([third.status, third.json.error]).toEqual([409, expect.stringContaining("still running")]);
+        two.go(answer);
+        expect((await second).status).toBe(201);
+        expect((await batch("l-2")).res.headers.get("idempotent-replayed")).toBe("true");
+        expect(calls.proposeBatch).toBe(2);
+      });
+    });
+
     it("a row from before is read until it expires; after the session secret changed the same request is still the same", async () => {
       const calls = stub({ proposeBatch: async () => answer });
       const plain = createHash("sha256").update(`POST /v1/engine/batch\n${JSON.stringify(body)}`).digest("hex");

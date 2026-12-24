@@ -30,14 +30,14 @@ const AUDIT_OPENINGS_PER_HOUR = 60;
  * in small letters. Anything shaped like one goes, a word after it too: the file has the terms whole, for the SHA-256.
  */
 const IBAN_IN_TERMS = /(?<![A-Z0-9])(?:IBAN)?[A-Z]{2}\d{2}(?:[\s.\-/]?[A-Z0-9]){10,30}(?![A-Z0-9])/gi;
-/** An IBAN that passes its check, also stuck to a word before or after it; a hash (forty hex digits or more) is left whole. */
+/** An IBAN that passes its check, also stuck to a word before or after it; a hash (40, 64, 96 or 128 hex digits) is left whole. */
 function stuckMasked(s: string): string {
   let out = "", from = 0;
-  const hashes = [...s.matchAll(/[0-9a-f]{40,}/gi)].map((m) => [m.index, m.index + m[0].length] as const);
+  const hashes = [...s.matchAll(/[0-9a-f]{40,}/gi)].filter((m) => [40, 64, 96, 128].includes(m[0].length)).map((m) => [m.index, m.index + m[0].length] as const);
   for (const m of s.matchAll(/(?=([A-Z]{2})\d{2})/gi)) {
     const at = m.index, need = IBAN_LENGTHS[m[1]!.toUpperCase()];
     if (!need || at < from || hashes.some(([a, b]) => at >= a && at < b)) continue;
-    const text = new RegExp(`^[A-Z0-9](?:[\\s.\\-/]?[A-Z0-9]){${need - 1}}`, "i").exec(s.slice(at, at + 2 * need))?.[0];
+    const text = new RegExp(`^[A-Z0-9](?:[\\s.\\-/]{0,3}[A-Z0-9]){${need - 1}}`, "i").exec(s.slice(at, at + 4 * need))?.[0];
     const iban = text?.replace(/[^A-Z0-9]/gi, "");
     if (!text || !iban || !ibanValid(iban)) continue;
     out += `${s.slice(from, at)}…${iban.slice(-4)}`;

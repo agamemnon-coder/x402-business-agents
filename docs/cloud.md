@@ -65,6 +65,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
   same key and body answers the first answer's status and body again (`Idempotent-Replayed: true`) and nothing runs
   twice; another body or route, 422; while the first still runs, 409. A 5xx or 429 is not kept: send the same key again.
   When a kept answer cannot be shown (its key is away, the row was changed), 409 "already handled": nothing runs again.
+  A request that ended without an answer on record (the server stopped, or five minutes passed) does not hold its key: the
+  same key then runs again. An invoice already filed is refused by the engine; a test deposit is booked a second time.
 - **Lists** answer `{ "items": [...], "next_cursor": "…" | null }`. Ask for the next page with `?cursor=<next_cursor>`;
   `limit` is 1 to 200 (default 50). Every list pages this way, except the engine's (`/v1/engine`): its invoices and
   archive files come whole, and its events page with `?after=<seq>` and `next`.

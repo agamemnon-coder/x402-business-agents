@@ -120,6 +120,7 @@ Where that is not enough:
   ([owner-checklist.md](../privacy/owner-checklist.md), item 21). The job does not check that rule.
 - **No new copy, no delete.** When the job stops running, the old copies stay until the store's own rule ends them.
 - **Copies made before 24 December 2026** have no end note beside them and are never deleted by this code.
+  Nor is a copy more than 430 days old, which only happens when the job stood still for months.
 - **The store's token can then delete.** Whoever steals it can delete the copies. A store with a lock on young files
   (object lock, a retention rule) limits that.
 
