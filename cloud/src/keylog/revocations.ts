@@ -11,6 +11,8 @@
 //   when the engine     reapplyKeptRevocations: the kept list read from D1 (a read that fails fails the open: no engine
 //   opens               acts without it), each still-active key revoked again, every owner told; then the mirror
 //                       catches up with what the engine holds.
+//   its company key     the revocations it held at its open may be another company's (../engine/companyKeyKept.ts): not
+//   not accepted        written, and its owners not told of keys switched off, until the key is accepted.
 // Only ids, kinds and times: no key material.
 
 import type { DB } from "../../../src/db/open.js";
@@ -18,6 +20,7 @@ import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
+import { heldAtOpen, writable, type HeldAtOpen, type OtherLedger } from "../engine/heldAtOpen.js";
 import type { Sql } from "../store.js";
 
 export const REVOCATIONS_TABLE = "CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('passkey', 'pq_leg')), revoked_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id))";
@@ -44,9 +47,10 @@ export async function revocationsKeptOutside(sql: Sql, tenantId: string): Promis
   return (await sql.all<{ credential_id: string }>("SELECT credential_id FROM approval_key_revocations WHERE tenant_id = ? ORDER BY revoked_at, credential_id", [tenantId])).map((r) => r.credential_id);
 }
 
-/** Writes to D1 every revocation the engine holds that `known` does not; adds them to `known`. Throws when D1 refuses. */
-export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string; known: Set<string>; now: Date }): Promise<string[]> {
-  const fresh = revokedInEngine(a.db).filter((r) => !a.known.has(r.credential_id));
+/** Writes to D1 every revocation the engine holds that neither `known` nor `held` does; adds them to `known`. Throws when D1 refuses. */
+export async function mirrorRevocations(a: { db: DB; sql: Sql; tenantId: string; known: Set<string>; held?: HeldAtOpen | null; now: Date }): Promise<string[]> {
+  const unknown = revokedInEngine(a.db).filter((r) => !a.known.has(r.credential_id)), may = await writable(a.held, unknown.map((r) => r.credential_id));
+  const fresh = unknown.filter((r) => may.has(r.credential_id));
   if (!fresh.length) return [];
   await a.sql.exec(REVOCATIONS_TABLE);
   for (const r of fresh) {
@@ -61,14 +65,15 @@ type Reapplier = { reapplyRevocations(ids: readonly string[], why: string): Prom
 /**
  * When the engine opens: the kept revocations applied again (a D1 read that fails rejects, and the open with it), every
  * owner told of what was revoked again or switched off as it opened, and the mirror brought up to what the engine holds. Answers what it did and the
- * set of ids now known to be kept in D1 (for revocationMirroring).
+ * set of ids now known to be kept in D1, and what is held back while the engine's key is not accepted (for revocationMirroring).
  */
-export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: string; host: Reapplier; notice?: Omit<OwnerNoticeEnv, "sql">; now?: () => Date }): Promise<{ revoked: string[]; voided: string[]; known: Set<string> }> {
+export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: string; host: Reapplier; notice?: Omit<OwnerNoticeEnv, "sql">; otherLedger?: OtherLedger; now?: () => Date }): Promise<{ revoked: string[]; voided: string[]; known: Set<string>; held: HeldAtOpen | null }> {
   const now = a.now ?? (() => new Date());
   const ids = await revocationsKeptOutside(a.sql, a.tenantId);
   const known = new Set(ids);
   const r = ids.length ? await a.host.reapplyRevocations(ids, "revoked before the company's engine was restored from an earlier copy") : { revoked: [], voided: [] };
-  if (a.db) await mirrorRevocations({ db: a.db, sql: a.sql, tenantId: a.tenantId, known, now: now() });
+  const held = a.db ? await heldAtOpen(a.otherLedger, revokedInEngine(a.db).map((k) => k.credential_id).filter((id) => !known.has(id))) : null;
+  if (a.db) await mirrorRevocations({ db: a.db, sql: a.sql, tenantId: a.tenantId, known, held, now: now() });
   if (r.revoked.length) {
     const detail = { what: "keylog_revocation_reapplied", detail: `${r.revoked.length} approval key(s) revoked earlier were active again after a restore and were revoked again; ${r.voided.length} approval(s) they signed went back` };
     logEvent("warn", "keylog_revocation_reapplied", { tenant: a.tenantId, keys: r.revoked.length, voided: r.voided.length });
@@ -79,13 +84,13 @@ export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: s
   // engine keeps them as not told until the event every owner reads is written: an open that failed above, or a D1 that
   // refused the event, has the next open tell it.
   const old = a.host.stoppedAtOpen;
-  if (old?.keys.length) {
+  if (old?.keys.length && !await a.otherLedger?.()) {
     logEvent("warn", "security_keys_stopped_at_open", { tenant: a.tenantId, keys: old.keys.length, voided: old.voided.length });
     const told = await tellEveryOwner({ sql: a.sql, ...(a.notice ?? {}) }, a.tenantId, { kind: "security_key.stopped", actor: "purser", hook: "security.security_key_stopped",
       detail: { keys: old.keys.map((k) => k.slice(0, 12)).join(" "), reason: "added before Purser kept keys by person; its person adds it again in Settings", voided: old.voided.join(" ") || null } }, now());
     if (told.recorded) a.host.stoppedAtOpenTold?.();
   }
-  return { ...r, known };
+  return { ...r, known, held };
 }
 
 /**
@@ -93,7 +98,7 @@ export async function reapplyKeptRevocations(a: { db?: DB; sql: Sql; tenantId: s
  * D1 will not take it, the action answers a RevocationMirrorError (the key is revoked in the engine; what is missing is
  * the restore safeguard), and a security event is recorded where D1 still takes one.
  */
-export function revocationMirroring<T extends object>(api: T, o: { db: () => DB | null; sql: Sql; tenantId: string; known: () => Set<string> | null; now?: () => Date }): T {
+export function revocationMirroring<T extends object>(api: T, o: { db: () => DB | null; sql: Sql; tenantId: string; known: () => Set<string> | null; held?: () => HeldAtOpen | null; now?: () => Date }): T {
   const out: Record<string, unknown> = {};
   for (const [name, f] of Object.entries(api)) {
     out[name] = typeof f !== "function" ? f : async (...args: unknown[]) => {
@@ -101,7 +106,7 @@ export function revocationMirroring<T extends object>(api: T, o: { db: () => DB 
       try { result = await (f as (...x: unknown[]) => unknown)(...args); } catch (e) { failure = { e }; }
       const db = o.db(), known = o.known();
       if (db && known) {
-        try { await mirrorRevocations({ db, sql: o.sql, tenantId: o.tenantId, known, now: (o.now ?? (() => new Date()))() }); } catch (e) {
+        try { await mirrorRevocations({ db, sql: o.sql, tenantId: o.tenantId, known, held: o.held?.() ?? null, now: (o.now ?? (() => new Date()))() }); } catch (e) {
           const why = (e as Error).message.slice(0, 200);
           logEvent("error", "revocation_mirror_failed", { tenant: o.tenantId, error: why });
           try { await recordSecurityEvent(o.sql, { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "revocation_mirror_missing", detail: why } }, new Date(), alarmRules(undefined)); } catch { /* D1 is what failed */ }

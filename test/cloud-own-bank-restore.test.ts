@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { KEY_PRINTS_TABLE, keyPrint } from "../cloud/src/engine/companyKeyKept.js";
 import { FILED_TABLE, filedRegister } from "../cloud/src/engine/filedPayouts.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
+import { guardCron } from "../cloud/src/guard.js";
 import { sqliteSql } from "../cloud/src/node.js";
 import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
@@ -19,6 +20,8 @@ import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { recordBlocked } from "../src/policy/blocked.js";
+import { frozenPayees, setPayeeFreeze } from "../src/policy/guardHold.js";
+import { setPersonStop, standingPersonStop } from "../src/policy/personStop.js";
 import { laterAttemptIds } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -488,6 +491,74 @@ describe("after any restore: the two ways round the register (24 Dec 2026)", () 
     expect((await pay(w, await plainBill(w))).status).toBe(200);
     expect(await register(w)).toEqual(keptRows);
     expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).json).toMatchObject({ fed: true, error: null });
+  }, 60_000);
+
+  /** Every row this cloud's database holds, as text. */
+  async function everything(w: World): Promise<string> {
+    const tables = await w.c.env.sql.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'", []);
+    return JSON.stringify(await Promise.all(tables.map((t) => w.c.env.sql.all(`SELECT * FROM "${t.name}"`, []))));
+  }
+  const stopsOf = (w: World) => w.c.env.sql.all<{ stop_id: string; stopped_by_id: string | null; lifted_at: string | null }>("SELECT stop_id, stopped_by_id, lifted_at FROM payment_stops", []);
+
+  it("a refused copy that holds a frozen payee, a standing stop, a revoked key and a switched off one: none of it is written under this company, at an open, after an action or in the guard's pass, and the right engine pays on", async () => {
+    const { w, copy: plain } = await withAnothersCopy();
+    const own = snapshot(w), stopId = `ps-${"b".repeat(32)}`;
+    const theirs = new Database(plain) as unknown as DB;
+    setPayeeFreeze(theirs, { payee: "their-supplier", on: true, by: "purser-guard" }, w.c.clock.now);
+    setPersonStop(theirs, { id: stopId, by: "Someone else", by_id: "u_of_the_other_company" }, w.c.clock.now);
+    theirs.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    theirs.prepare("INSERT INTO engine_stopped_untold (id, what) VALUES ('their-usb-key', 'key')").run();
+    const key = (theirs.prepare("SELECT credential_id FROM passkeys").get() as { credential_id: string }).credential_id;
+    const copy = (theirs as unknown as { serialize(): Buffer }).serialize();
+    const marks = ["their-supplier", stopId, "u_of_the_other_company", key, "their-usb-ke"];
+    for (let i = 0; i < 2; i += 1) {
+      w.restore(copy);
+      expect((await w.c.req("GET", "/v1/engine/invoices", { key: w.t.session })).status).toBe(200);
+      expect((await w.c.req("GET", "/v1/engine", { key: w.t.session })).status).toBe(200);
+      await guardCron({ sql: w.c.env.sql, engine: w.c.env.engine! }, w.c.clock.now);
+      // It tightens itself all the same: what the copy held still stands in it.
+      expect([frozenPayees(w.db()), standingPersonStop(w.db())?.id]).toEqual([["their-supplier"], stopId]);
+      const all = await everything(w);
+      expect(marks.filter((m) => all.includes(m)), "of the other company, in this cloud's database").toEqual([]);
+    }
+    // The right engine put back: nothing of the other ledger stands on it.
+    w.restore(own);
+    expect((await pay(w, await plainBill(w))).status).toBe(200);
+    expect([frozenPayees(w.db()), standingPersonStop(w.db())]).toEqual([[], null]);
+  }, 60_000);
+
+  it("a person of this company who stops all payments on a refused engine that stood stopped already: their stop is kept, in their name, and stands on the right engine", async () => {
+    const { w, copy: plain } = await withAnothersCopy();
+    const own = snapshot(w), theirs = new Database(plain) as unknown as DB;
+    setPersonStop(theirs, { id: `ps-${"b".repeat(32)}`, by: "Someone else", by_id: "u_of_the_other_company" }, w.c.clock.now);
+    w.restore((theirs as unknown as { serialize(): Buffer }).serialize());
+    expect((await w.c.req("POST", "/v1/engine/payment-stop", { key: w.t.session, body: { on: true } })).status).toBe(200);
+    const kept = await stopsOf(w);
+    expect(kept).toEqual([{ stop_id: expect.stringMatching(/^ps-/) as string, stopped_by_id: w.t.owner, lifted_at: null }]);
+    expect(await everything(w)).not.toContain("u_of_the_other_company");
+    w.restore(own);
+    const r = await pay(w, await plainBill(w));
+    expect(standingPersonStop(w.db())?.id).toBe(kept[0]!.stop_id);
+    if (r.status === 200) expect(JSON.stringify((await sign(w, r.json.proposal as Proposal)).json)).toMatch(/stopped_by_person/);
+    expect(files(w)).toBe(1);
+  }, 60_000);
+
+  it("the key accepted: what the engine held at its open is written then, and an owner can undo the freeze", async () => {
+    const { w, copy: plain } = await withAnothersCopy();
+    const theirs = new Database(plain) as unknown as DB, stopId = `ps-${"c".repeat(32)}`;
+    setPayeeFreeze(theirs, { payee: "a-supplier", on: true, by: "purser-guard" }, w.c.clock.now);
+    setPersonStop(theirs, { id: stopId, by: "Olga", by_id: null }, w.c.clock.now);
+    theirs.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    w.restore((theirs as unknown as { serialize(): Buffer }).serialize());
+    const look = () => w.c.req("GET", "/v1/engine/invoices", { key: w.t.session });
+    const kept = async () => [(await stopsOf(w)).map((r) => r.stop_id), (await w.c.env.sql.all("SELECT 1 FROM approval_key_revocations", [])).length];
+    await look();
+    expect(await kept()).toEqual([[], 0]);
+    await w.c.env.sql.run("UPDATE engine_key_prints SET print = 'compared'", []);
+    await look();
+    expect(await kept()).toEqual([[stopId], 1]);
+    await guardCron({ sql: w.c.env.sql, engine: w.c.env.engine! }, w.c.clock.now);
+    expect(await w.c.env.sql.all("SELECT target FROM guard_actions WHERE action = 'freeze_payee' AND status = 'active'", [])).toEqual([{ target: "a-supplier" }]);
   }, 60_000);
 
   it("both hosts of an engine, the Durable Object and its Node twin, ask before the register, the archive and the read model are written", () => {

@@ -48,7 +48,7 @@ import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, anchorSignerFrom, checkpointResets, companyCheckpoints, type AnchorSignerEnv, type CheckpointSecrets } from "./checkpoints.js";
 import { companyKeyLog, keyLogging } from "../keylog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
-import { reapplyKeptFreezes } from "./freezesKept.js";
+import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptStops, stopMirroring } from "./stopsKept.js";
 import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
@@ -283,11 +283,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   });
   // P07-023: approval keys revoked after the point this object was restored to are revoked again before it acts, with
   // the key log on or off. A D1 that cannot be read fails the open (cloud/src/keylog/revocations.ts).
-  const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice });
+  const keptRevocations = await reapplyKeptRevocations({ db, sql, tenantId, host, notice, otherLedger });
   // A person's stop set after the point this object was restored to stands again before it acts (./stopsKept.ts).
-  const keptStops = await reapplyKeptStops({ db, sql, tenantId });
+  const keptStops = await reapplyKeptStops({ db, sql, tenantId, otherLedger });
   // And so does every payee Sentinel Guard froze (./freezesKept.ts).
-  await reapplyKeptFreezes({ db, sql, tenantId });
+  await reapplyKeptFreezes({ db, sql, tenantId, otherLedger });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
     await host.seed();
@@ -338,7 +338,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     releaseHold: async (a) => host.releaseHold(a),
     guardHold: async (a) => host.guardHold(a),
     guardFreeze: async (a) => host.guardFreeze(a),
-    guardFrozen: async () => host.guardFrozen(),
+    guardFrozen: async () => frozenForRows(host.guardFrozen(), otherLedger),
     alarmPause: async (a) => host.alarmPause(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
@@ -451,7 +451,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // And each with the company's file key fetched before it, and what did not open told after it (./fileKey.ts).
   await companyFiles.leave();
   const screened = withEngineFiles(withSanctionsList(restart, sanctions), companyFiles);
-  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
+  return { api: withEngineFiles(withSanctionsList(canaryReporting(revocationMirroring(stopMirroring(keyLogging(anchoring(api, checkpoints), keyLog), { sql, tenantId, at: () => ({ db, stops: keptStops.known }) }), { db: () => db, sql, tenantId, known: () => keptRevocations.known, held: () => keptRevocations.held }), { db, sql, tenantId, state }), sanctions), companyFiles), resume: screened.resume, pending: () => host.resumable(), reconcile: screened.reconcile, reconcilable: () => acts.reconcilable(), readAgain: screened.readAgain, readAgainAt: () => host.readAgainAt() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

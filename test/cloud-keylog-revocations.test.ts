@@ -135,9 +135,30 @@ describe("revocations mirrored from the engine's own rows (P07-023)", () => {
     } finally { c.close(); }
   });
 
+  it("an engine whose company key is not accepted: what it held revoked, and its switched off keys, wait; a key a person revokes in it is written; all is once the key is accepted", async () => {
+    const c = testCloud();
+    try {
+      const t = (await c.tenant("acme")).id, sql = c.env.sql, db = openDb(":memory:"), key = { other: true };
+      const otherLedger = async () => (key.other ? "another key" : null);
+      const host = { reapplyRevocations: () => Promise.resolve({ revoked: [], voided: [] }), stoppedAtOpen: { keys: ["usb-key-0123456789"], voided: ["P-0001"] } };
+      const told = async () => (await sql.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'security_key.stopped'", [t])).length;
+      keyRow(db, "key-theirs", "REVOKED");
+      const open = await reapplyKeptRevocations({ db, sql, tenantId: t, host, otherLedger });
+      const api = revocationMirroring({ revoke: async () => { keyRow(db, "key-here", "REVOKED"); }, look: async () => null }, { db: () => db, sql, tenantId: t, known: () => open.known, held: () => open.held });
+      expect([await revocationsKeptOutside(sql, t), await told()]).toEqual([[], 0]);
+      await api.revoke();
+      expect(await revocationsKeptOutside(sql, t)).toEqual(["key-here"]);
+      key.other = false;
+      await api.look();
+      expect((await revocationsKeptOutside(sql, t)).sort()).toEqual(["key-here", "key-theirs"]);
+      await reapplyKeptRevocations({ db, sql, tenantId: t, host, otherLedger });
+      expect(await told()).toBe(1);
+    } finally { c.close(); }
+  });
+
   it("the Durable Object's open applies the kept list whatever the key log, and mirrors after every action", () => {
     const src = readFileSync("cloud/src/engine/hostWorker.ts", "utf8");
-    expect(src).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(\{ db, sql, tenantId, host, notice \}\);/);
+    expect(src).toMatch(/\n {2}const keptRevocations = await reapplyKeptRevocations\(\{ db, sql, tenantId, host, notice, otherLedger \}\);/);
     expect(src).not.toMatch(/if \(keyLog[^)]*\)\s*(await )?reapplyKeptRevocations/);
     expect(src).toContain("revocationMirroring(stopMirroring(keyLogging(");
     const node = readFileSync("cloud/src/engine/node.ts", "utf8");

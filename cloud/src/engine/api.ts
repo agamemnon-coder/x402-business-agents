@@ -160,7 +160,7 @@ export interface EngineApi {
    * payeeKey): on by the guard, off only after an owner's undo with a fresh passkey assertion (cloud/src/guard.ts).
    */
   guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }>;
-  /** The keys of the payees frozen in the engine (src/engine/host.ts guardFrozen): read only, for the guard's rows. */
+  /** The keys of the payees frozen in the engine (src/engine/host.ts guardFrozen): read only, for the guard's rows; none while its key is not accepted (./freezesKept.ts frozenForRows). */
   guardFrozen(): Promise<string[]>;
   /**
    * The alarm pause in the engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): armed by the Worker's guard on a
