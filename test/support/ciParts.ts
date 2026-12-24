@@ -17,7 +17,7 @@ export const PURE_CRYPTO = [
   "test/anchor-root-seal.test.ts", "test/appliance-pq-sign.test.ts", "test/falcon.test.ts", "test/frodokem.test.ts",
   "test/hqc.test.ts", "test/lms-state.test.ts", "test/pq-differential.test.ts", "test/pq-release-sign.test.ts",
   "test/pq-robustness.test.ts", "test/pq-vectors-slh.test.ts", "test/pq-vectors.test.ts", "test/pq-zoo.test.ts",
-  "test/purser-os-hardening.test.ts", "test/purser-os.test.ts", "test/release-attest.test.ts",
+  "test/purser-os-hardening.test.ts", "test/purser-os.test.ts", "test/release-attest.test.ts", "test/release-sign.test.ts",
 ];
 
 /** What this run takes: "crypto" only PURE_CRYPTO, "rest" everything else, unset the whole suite. */

@@ -191,7 +191,7 @@ Workstation's is written by every `workstation-image` run from the built image's
 ## Post-quantum signature (SLH-DSA)
 
 Every signature above is classical (ECDSA P-256 for Sigstore and SLSA, the maintainer's SSH key for the tag). From 4
-December 2026 release.yml's `release` job can also sign `SHA256SUMS` with **SLH-DSA-SHA2-192s** (FIPS 205, hash-based,
+December 2026 release.yml can also sign (its job `sign`, since 24 December) `SHA256SUMS` with **SLH-DSA-SHA2-192s** (FIPS 205, hash-based,
 NIST security category 3) and publish `SHA256SUMS.slh-dsa.sig` with the other files: one step, right after
 `SHA256SUMS` is written, with the maintainer's secret key from the `release` environment's secret
 `PQ_RELEASE_SIGNING_KEY` in that step's `env` alone. Without the secret it writes a notice and the release is made as

@@ -836,15 +836,16 @@ file by its SHA-256, so one signature covers them all.
 - **Where the key is.** The maintainer makes the key pair on their own computer; nothing in the repository or in CI
   generates one. The public key is committed at `docs/security/pq-release-key.pub` (one line,
   `purser-release-key-v1 slh-dsa-sha2-192s <base64>`); the secret key goes in one GitHub secret,
-  `PQ_RELEASE_SIGNING_KEY`, in the `release` environment, which the release job names. The public key is
+  `PQ_RELEASE_SIGNING_KEY`, in the `release` environment, which the job `sign` names. The public key is
   committed; v2.0.0 (14 December 2026) is the first release that carries the signature.
-- **In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `release`): one step, right
+- **In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `sign`): one step, right
   after `SHA256SUMS` is written, gets the secret through its own `env` (never in a `run:` line, never printed, unset
-  before the check that follows), signs with `scripts/pq-release-sign.ts`, refuses a secret key whose public key is
-  not the tag's `docs/security/pq-release-key.pub`, verifies the signature and writes the result to the run's summary;
+  before the check that follows), signs with `scripts/release-sign.mjs` (Node's own OpenSSL, no package installed in the job), refuses a secret key
+  whose public key is not the tag's `docs/security/pq-release-key.pub` and verifies the signature; the job
+  `check-signatures`, without a secret, verifies it again with `scripts/pq-release-sign.ts`, on the run's summary;
   `SHA256SUMS.slh-dsa.sig` is then published with the other files. Without the secret, or for a tag without the
-  script or the public key, it writes a notice and the release is made as before. Signing needs no network, so
-  Harden-Runner's list is unchanged. `test/pq-release-sign.test.ts` holds the step to that.
+  script or the public key, it writes a notice and the release is made as before. Signing needs no network.
+  `test/pq-release-sign.test.ts` and `test/release-sign.test.ts` hold the step to that.
 
 **Verify a release's post-quantum signature**, in the folder with the release's files, with a clone of this repository
 (Node 22.18 or later, `npm ci` once in the clone):
@@ -872,7 +873,7 @@ trustworthy as the repository: compare its SHA-256 (the `key` the check prints) 
 2. Keep a copy of `~/purser-release-slh-dsa.key` offline (a password manager or an encrypted drive). It is the only
    copy: lose it and the next release needs a new key.
 3. Put the secret key in GitHub. Settings, Environments: open `release` (create it if no release has run since this
-   change; the release job names it), under Deployment branches and tags choose Selected and add the tag rule `v*`,
+   change; its job `sign` names it), under Deployment branches and tags choose Selected and add the tag rule `v*`,
    then Add environment secret: name `PQ_RELEASE_SIGNING_KEY`, value the one line of the secret key file. Or with the
    GitHub CLI, which reads the value from the file without showing it:
 
@@ -883,7 +884,7 @@ trustworthy as the repository: compare its SHA-256 (the `key` the check prints) 
    A repository secret of the same name works too (leave out `--env release`), but then a workflow on any branch could
    read it; the environment limited to `v*` tags keeps it to release runs.
 4. Commit `docs/security/pq-release-key.pub` on a branch and merge it as a pull request, before the next release is
-   tagged: the release job signs only for a tag that holds the public key. Put the key's SHA-256 (the `key-sha256`
+   tagged: the job `sign` signs only for a tag that holds the public key. Put the key's SHA-256 (the `key-sha256`
    line of the first `SHA256SUMS.slh-dsa.sig`, or the one keygen printed) in that release's notes.
 5. Tag the next release as before ([releasing.md](../releasing.md#making-a-release)). In the run's summary, the step
    "Post-quantum signature over SHA256SUMS" prints `SHA256SUMS.slh-dsa.sig: OK: …`, and the release lists
@@ -897,9 +898,8 @@ releases signed before stay verifiable with the public key their tag holds.
 - It does not replace the other signatures; it sits beside them. Sigstore and SLSA say which workflow built the files;
   this signature says the maintainer's key vouched for `SHA256SUMS`. The SSH tag signature and the Sigstore and SLSA
   certificates stay classical until OpenSSH, Sigstore and GitHub offer post-quantum ones.
-- The secret key is a GitHub secret: whoever can run code in the release job with that environment (GitHub itself, or
-  code the signing step loads, which is `@noble/post-quantum` and its `@noble` dependencies from the tag's lockfile)
-  could sign. Our code never sends it anywhere or writes it out.
+- The secret key is a GitHub secret: whoever can run code in the job `sign` with that environment (GitHub itself, the
+  actions it uses by commit, Node, or `scripts/release-sign.mjs` of the tag) could sign. No npm package runs there. Our code never sends it anywhere or writes it out.
 - Each file is bound to `SHA256SUMS` by SHA-256, which the [CBOM](cbom.cdx.json) puts at NIST category 2; the
   signature is category 3. The library is not independently audited ([above](#the-library)).
 - Releases made before the key is set carry no post-quantum signature, and the nightly
@@ -938,10 +938,11 @@ Refusals tested in `test/release-attest.test.ts`:
 - each missing leg, a broken leg, and another key;
 - on the appliance: no attestation when one is required, a missing leg, a broken leg and another commit.
 
-**In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `release`): one step, after the
-SLH-DSA signature over `SHA256SUMS`, signs the tag into `dist/<tag>.purser-attestation` with the secret
-`PQ_RELEASE_ATTEST_KEY`, verifies it against the tag's `docs/security/release-attest-key.pub` and uploads it with the
-release. Without the secret, or for a tag without the script or the public key, it skips with a notice.
+**In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `sign`): one step, after the
+SLH-DSA signature over `SHA256SUMS`, signs the tag into `<tag>.purser-attestation` with the secret
+`PQ_RELEASE_ATTEST_KEY` (`scripts/release-sign.mjs`) and verifies it against the tag's
+`docs/security/release-attest-key.pub`; `check-signatures` verifies it with `scripts/release-attest.ts`, and it is
+uploaded with the release. Without the secret, or for a tag without the script or the public key, it skips with a notice.
 
 **Not done.** No attestation key exists yet, so no release carries the file. Until the maintainer makes the key
 offline, commits its public half and sets the secret on the `release` environment, the step skips.

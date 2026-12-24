@@ -38,19 +38,25 @@ describe("one Node version", () => {
     expect((JSON.parse(read("package-lock.json")) as { packages: Record<string, { engines?: { node: string } }> }).packages[""]!.engines!.node).toBe(engines);
   });
 
-  it("every setup-node step reads it; the one exception, publish.yml, runs Node 24 for npm's trusted publishing", () => {
-    let steps = 0;
+  it("every setup-node step reads it; the exceptions, on Node 24: publish.yml (npm's trusted publishing), and what signs a release or tests that", () => {
+    let steps = 0, signing = 0;
     for (const f of workflows) {
       const text = read(`${WF}/${f}`);
       for (const m of text.matchAll(/uses: actions\/setup-node@[0-9a-f]{40}[^\n]*\n {8}with:\n((?: {10}[^\n]+\n)+)/g)) {
         steps++;
         if (f === "publish.yml") expect(m[1]).toContain("node-version: ${{ env.NODE_VERSION }}");
+        else if (m[1]!.includes("SIGNING_NODE")) { expect(["release.yml", "ci.yml"]).toContain(f); signing++; }
         else expect({ f, with: m[1] }).toEqual({ f, with: expect.stringContaining("node-version-file: .nvmrc") });
       }
       // No 22.x pinned by hand anywhere.
       expect({ f, pinned22: /node-version: "?22\b/.test(text) }).toEqual({ f, pinned22: false });
     }
     expect(read(`${WF}/publish.yml`)).toMatch(/^ {2}NODE_VERSION: 24\.\d+\.\d+ # [^\n]*trusted publishing/m);
+    expect(signing).toBe(2);
+    // The Node that signs is the one CI tests the signing script with.
+    const versions = ["release.yml", "ci.yml"].map((f) => /SIGNING_NODE: (24\.\d+\.\d+)/.exec(read(`${WF}/${f}`))?.[1]);
+    expect(versions[0]).toMatch(/^24\./);
+    expect(versions[1]).toBe(versions[0]);
     expect(steps).toBeGreaterThanOrEqual(10);
   });
 });
@@ -208,7 +214,9 @@ describe("egress blocked where the release, the packages and the deploys are mad
     "release.yml": {
       gate: [...GITHUB, ...NODE],
       build: [...GITHUB, "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS],
-      release: [...GITHUB, "uploads.github.com:443", "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
+      sign: [...GITHUB, "codeload.github.com:443", ...NODE, ...ARTIFACTS],
+      "check-signatures": [...GITHUB, "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS],
+      release: [...GITHUB, "uploads.github.com:443", "codeload.github.com:443", ...ARTIFACTS, ...SIGSTORE],
       publish: [...GITHUB, "uploads.github.com:443", ...ARTIFACTS],
     },
     "publish.yml": {
@@ -259,7 +267,8 @@ describe("the release gate", () => {
   it("is release.yml's first job; the release waits for it; it reads the checks with a read-only token", () => {
     expect(Object.keys(rel.jobs)[0]).toBe("gate");
     expect(rel.jobs.build!.needs).toBe("gate");
-    expect(rel.jobs.release!.needs).toEqual(["gate", "build"]);
+    expect(rel.jobs.sign!.needs).toEqual(["gate", "build"]);
+    expect(rel.jobs.release!.needs).toEqual(["gate", "build", "sign", "check-signatures"]);
     expect(rel.jobs.gate!.permissions).toEqual({ contents: "read", checks: "read" });
     const run = rel.jobs.gate!.steps!.map((s) => s.run ?? "").join("\n");
     expect(run).toContain('git merge-base --is-ancestor "$commit" origin/main');
@@ -345,16 +354,24 @@ describe("the jobs that sign, publish or hold a secret", () => {
   const runs = (j: Job) => (j.steps ?? []).map((s) => s.run ?? "").join("\n");
   const rel = parsed("release.yml").jobs;
 
-  it("release.yml builds and scans in a job that can only read; the signing job installs no development package and checks the files against the tag", () => {
+  it("release.yml builds and scans in a job that can only read; the signing job installs nothing and checks the files against the tag; what checks the signatures holds no secret", () => {
     expect(rel.build!.permissions).toEqual({ contents: "read" });
     expect(JSON.stringify(rel.build)).not.toContain("secrets.");
     expect(runs(rel.build!)).toContain("npx tsx scripts/secret-scan-artifacts.ts");
-    const sign = runs(rel.release!);
-    expect(sign).not.toMatch(/\bnpx\b|\btsx\b/);
-    expect(sign.match(/npm ci[^\n]*/g)).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund"]);
+    const sign = runs(rel.sign!);
+    // No package reaches the job with the secrets, nor the one that writes the release: nothing installed, no registry.
+    for (const j of [rel.sign!, rel.release!]) {
+      expect(runs(j)).not.toMatch(/\b(npm|npx|tsx|pnpm|yarn|pip|curl|wget)\b(?! run pq-release-verify| run verify-release)/);
+      expect(JSON.stringify(j.steps![0])).not.toContain("registry.npmjs.org");
+    }
+    expect(rel.sign!.permissions).toEqual({ contents: "read" });
+    expect(Object.entries(rel).filter(([, j]) => JSON.stringify(j).includes("secrets.")).map(([n]) => n)).toEqual(["sign"]);
+    expect(rel["check-signatures"]!.permissions).toEqual({ contents: "read" });
+    expect(runs(rel["check-signatures"]!).match(/npm ci[^\n]*/g)).toEqual(["npm ci --omit=dev --ignore-scripts --no-audit --no-fund"]);
+    for (const j of [rel["check-signatures"]!, rel.release!]) expect(runs(j)).toContain('sha256sum --strict -c "$RUNNER_TEMP/signed.sha256"');
     expect(sign).toContain('cmp "$RUNNER_TEMP/again.tar.gz" "dist/x402-business-agents-$TAG.tar.gz"');
     expect(sign).toContain('node scripts/sbom-reproducible.mjs compare docs/security/sbom.cdx.json "dist/x402-business-agents-$TAG.sbom.cdx.json"');
-    const names = rel.release!.steps!.map((s) => s.name ?? "");
+    const names = rel.sign!.steps!.map((s) => s.name ?? "");
     expect(names.indexOf("Check both files against the tag")).toBeGreaterThan(-1);
     expect(names.indexOf("Check both files against the tag")).toBeLessThan(names.findIndex((n) => n.startsWith("Post-quantum signature")));
   });

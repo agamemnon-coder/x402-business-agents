@@ -174,48 +174,41 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
-  release:
+  # Signing in its own job (24 December 2026): it holds the two post-quantum keys and does nothing else. It takes the
+  # build job's files, checks them against the tag, writes SHA256SUMS and signs. It installs no package: the signatures
+  # are made by Node's own OpenSSL (scripts/release-sign.mjs), which needs Node 24, so this job does not read .nvmrc.
+  sign:
     needs: [gate, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    # The GitHub environment that holds the post-quantum signing key (PQ_RELEASE_SIGNING_KEY, 4 Dec 2026), so it can be
-    # limited to version tags (Settings, Environments, release: deployment tags v*). GitHub creates the environment on
-    # the first run if it does not exist; it needs no reviewer. Only the signing step below reads the secret.
+    timeout-minutes: 10
+    # The GitHub environment that holds the two keys, so they can be limited to version tags (Settings, Environments,
+    # release: deployment tags v*). GitHub creates the environment on the first run if it does not exist.
     environment:
       name: release
     permissions:
-      contents: write # create the release and upload its files
-      id-token: write # sign the attestations (Sigstore, through this workflow's OIDC token)
-      attestations: write # store the attestations on this repository
+      contents: read # the tag
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      SIGNING_NODE: 24.22.3 # SLH-DSA and ML-DSA with a context string, in node:crypto (24.8 or later)
     outputs:
-      tag: ${{ env.TAG }}
       hashes: ${{ steps.sums.outputs.hashes }}
+      signed: ${{ steps.signed.outputs.signed }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (the checkout, the release and its uploads, the Node download setup-node may make), npm (the signing
-          # scripts' runtime dependencies), and Sigstore with the Actions OIDC token for the attestations.
+          # GitHub (the checkout, the build job's files, the Node download setup-node may make). No package registry.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
-            uploads.github.com:443
             codeload.github.com:443
             objects.githubusercontent.com:443
             release-assets.githubusercontent.com:443
             raw.githubusercontent.com:443
             nodejs.org:443
-            registry.npmjs.org:443
             pipelines.actions.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
-            token.actions.githubusercontent.com:443
-            fulcio.sigstore.dev:443
-            rekor.sigstore.dev:443
-            tuf-repo-cdn.sigstore.dev:443
-            timestamp.sigstore.dev:443
       - name: Check the tag's name
         run: |
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
@@ -223,13 +216,9 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
-      # The Node version the tag names in .nvmrc; a tag from before .nvmrc (30 November) has none and was built with
-      # 22.22.0, so that is used for it. The file written here is not in the tarball (git archive of the tag).
-      - name: Node version (the tag's .nvmrc)
-        run: test -f .nvmrc || echo 22.22.0 > .nvmrc
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ env.SIGNING_NODE }}
       # The tag's name against the version the tagged commit declares: package.json's version must be the tag without
       # its v, and server.json (the MCP Registry entry) must say the same, or nothing is released. v1.5.1 to v1.5.4
       # were tagged with both still at 1.5.0, so the registry and `npm pkg get version` named an older release.
@@ -260,10 +249,6 @@ jobs:
           git archive --format=tar.gz --prefix="x402-business-agents-$TAG/" -o "$RUNNER_TEMP/again.tar.gz" "$commit"
           cmp "$RUNNER_TEMP/again.tar.gz" "dist/x402-business-agents-$TAG.tar.gz"
           node scripts/sbom-reproducible.mjs compare docs/security/sbom.cdx.json "dist/x402-business-agents-$TAG.sbom.cdx.json"
-      # The two signing scripts below need @noble/post-quantum and @noble/curves: the runtime dependencies alone, from
-      # the lockfile, without install scripts. No development package is ever in this job.
-      - name: The runtime dependencies (for the signing scripts)
-        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       # SHA256SUMS is sha256sum's output for the tarball and the bill of materials, so its base64 is exactly the subject
       # list the SLSA generator takes (base64-subjects, job slsa-provenance).
       - name: SHA256SUMS
@@ -273,37 +258,27 @@ jobs:
           sha256sum "x402-business-agents-$TAG.tar.gz" "x402-business-agents-$TAG.sbom.cdx.json" > SHA256SUMS
           cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
           echo "hashes=$(base64 -w0 SHA256SUMS)" >> "$GITHUB_OUTPUT"
-      # A post-quantum signature over SHA256SUMS (4 December 2026): SLH-DSA-SHA2-192s (FIPS 205, hash-based) with the
-      # maintainer's key, beside the classical signatures above and below (docs/security/post-quantum.md, "Release
-      # signature"). The secret key reaches this step alone, through env: never a `run:` interpolation, never printed,
-      # and unset once used. Without the secret (not set yet, or not given to this job) the release is
-      # made as before, with a notice. A tag from before this step has no script or no public key: skipped the same way.
-      # The public key the signature must match is the tag's own docs/security/pq-release-key.pub; a secret key for
-      # another key fails the step rather than publish a signature no one can check.
+      # Each secret reaches its own step alone, through env: never a `run:` interpolation, never printed, unset once used.
+      # Without the secret, or for a tag without the script or the public key, the release is made as before, with a
+      # notice. The public keys are the tag's own; a secret for another key fails the step rather than publish a
+      # signature no one can check (docs/security/post-quantum.md, "Release signature" and "Release attestation").
       - name: Post-quantum signature over SHA256SUMS (SLH-DSA, when the key is set)
-        working-directory: dist
         env:
           PQ_RELEASE_SIGNING_KEY: ${{ secrets.PQ_RELEASE_SIGNING_KEY }}
         run: |
+          mkdir signed
+          cp dist/SHA256SUMS signed/
           if [ -z "${PQ_RELEASE_SIGNING_KEY:-}" ]; then
             echo "::notice title=Post-quantum signature::PQ_RELEASE_SIGNING_KEY is not set for this job, so $TAG has no SHA256SUMS.slh-dsa.sig (docs/security/post-quantum.md, the maintainer's steps)"
             exit 0
           fi
-          if [ ! -f ../scripts/pq-release-sign.ts ] || [ ! -f ../docs/security/pq-release-key.pub ]; then
+          if [ ! -f scripts/release-sign.mjs ] || [ ! -f docs/security/pq-release-key.pub ]; then
             unset PQ_RELEASE_SIGNING_KEY
-            echo "::notice title=Post-quantum signature::$TAG has no scripts/pq-release-sign.ts or no docs/security/pq-release-key.pub, so it has no SHA256SUMS.slh-dsa.sig"
+            echo "::notice title=Post-quantum signature::$TAG has no scripts/release-sign.mjs or no docs/security/pq-release-key.pub, so it has no SHA256SUMS.slh-dsa.sig"
             exit 0
           fi
-          node ../scripts/pq-release-sign.ts sign SHA256SUMS --expect-key ../docs/security/pq-release-key.pub > SHA256SUMS.slh-dsa.sig
+          node scripts/release-sign.mjs sums dist/SHA256SUMS --expect-key docs/security/pq-release-key.pub > signed/SHA256SUMS.slh-dsa.sig
           unset PQ_RELEASE_SIGNING_KEY
-          checked="$(node ../scripts/pq-release-sign.ts verify SHA256SUMS SHA256SUMS.slh-dsa.sig --key ../docs/security/pq-release-key.pub)"
-          echo "SHA256SUMS.slh-dsa.sig: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
-      # A post-quantum attestation of the tag itself (docs/security/post-quantum.md, "Release attestation"): the tag
-      # object, its commit and a SHA-256 of every file of its tree, signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s
-      # by the maintainer's hybrid key (scripts/release-attest.ts). The secret reaches this step alone, through env: never
-      # a `run:` interpolation, never printed, unset once used. Without the secret, or for a tag without the script or the
-      # public key, the release is made as before, with a notice. A secret for another key fails the step. No network, so
-      # Harden-Runner's list is unchanged; the job's permissions are unchanged (it writes to dist/, uploaded with the rest).
       - name: Post-quantum attestation of the tag (Ed25519 + ML-DSA-87 + SLH-DSA, when the key is set)
         env:
           PQ_RELEASE_ATTEST_KEY: ${{ secrets.PQ_RELEASE_ATTEST_KEY }}
@@ -312,15 +287,158 @@ jobs:
             echo "::notice title=Release attestation::PQ_RELEASE_ATTEST_KEY is not set for this job, so $TAG has no $TAG.purser-attestation (docs/security/post-quantum.md, Release attestation)"
             exit 0
           fi
-          if [ ! -f scripts/release-attest.ts ] || [ ! -f docs/security/release-attest-key.pub ]; then
+          if [ ! -f scripts/release-sign.mjs ] || [ ! -f docs/security/release-attest-key.pub ]; then
             unset PQ_RELEASE_ATTEST_KEY
-            echo "::notice title=Release attestation::$TAG has no scripts/release-attest.ts or no docs/security/release-attest-key.pub, so it has no $TAG.purser-attestation"
+            echo "::notice title=Release attestation::$TAG has no scripts/release-sign.mjs or no docs/security/release-attest-key.pub, so it has no $TAG.purser-attestation"
             exit 0
           fi
-          node scripts/release-attest.ts sign --tag "$TAG" --repo . --expect-key docs/security/release-attest-key.pub > "dist/$TAG.purser-attestation"
+          node scripts/release-sign.mjs tag "$TAG" --expect-key docs/security/release-attest-key.pub > "signed/$TAG.purser-attestation"
           unset PQ_RELEASE_ATTEST_KEY
-          checked="$(node scripts/release-attest.ts verify "dist/$TAG.purser-attestation" --tag "$TAG" --repo . --key docs/security/release-attest-key.pub)"
-          echo "$TAG.purser-attestation: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
+      # What the next jobs hold the downloaded files to: a job output, not a file in the artifact.
+      - name: The digests of what was signed
+        id: signed
+        working-directory: signed
+        run: echo "signed=$(sha256sum -- * | base64 -w0)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signatures
+          path: signed
+          if-no-files-found: error
+          retention-days: 5
+
+  # The signatures checked by the other implementation, @noble/post-quantum, as everybody who downloads a release checks
+  # them. This job installs packages, so it holds no secret and can only read; the release waits for it.
+  check-signatures:
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the tag
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (the checkout, the sign job's files, the Node download setup-node may make) and npm.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: Check the tag's name
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      # The Node version the tag names in .nvmrc; a tag from before .nvmrc (30 November) has none and was built with
+      # 22.22.0, so that is used for it. The file written here is not in the tarball (git archive of the tag).
+      - name: Node version (the tag's .nvmrc)
+        run: test -f .nvmrc || echo 22.22.0 > .nvmrc
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: SHA256SUMS and the signatures, as the sign job made them
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signatures
+          path: signed
+      - name: Hold them to the sign job's digests
+        env:
+          SIGNED: ${{ needs.sign.outputs.signed }}
+        run: |
+          printf '%s' "$SIGNED" | base64 -d > "$RUNNER_TEMP/signed.sha256"
+          test -s "$RUNNER_TEMP/signed.sha256"
+          test "$(ls -A signed | sort)" = "$(sed 's/^[0-9a-f]\{64\} [ *]//' "$RUNNER_TEMP/signed.sha256" | sort)"
+          (cd signed && sha256sum --strict -c "$RUNNER_TEMP/signed.sha256")
+      - name: The runtime dependencies (for the two checking scripts)
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Check the signatures with the tag's public keys
+        run: |
+          if [ -f signed/SHA256SUMS.slh-dsa.sig ]; then
+            checked="$(node scripts/pq-release-sign.ts verify signed/SHA256SUMS signed/SHA256SUMS.slh-dsa.sig --key docs/security/pq-release-key.pub)"
+            echo "SHA256SUMS.slh-dsa.sig: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f "signed/$TAG.purser-attestation" ]; then
+            checked="$(node scripts/release-attest.ts verify "signed/$TAG.purser-attestation" --tag "$TAG" --repo . --key docs/security/release-attest-key.pub)"
+            echo "$TAG.purser-attestation: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  release:
+    needs: [gate, build, sign, check-signatures]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # create the release and upload its files
+      id-token: write # sign the attestations (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the attestations on this repository
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    outputs:
+      tag: ${{ env.TAG }}
+      hashes: ${{ needs.sign.outputs.hashes }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (the checkout, the release and its uploads) and Sigstore with the Actions OIDC token for the
+          # attestations. No package registry: this job installs nothing and runs no script of the repository.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            uploads.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
+      - name: Check the tag's name
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - name: The files the build job made
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+      - name: SHA256SUMS and the signatures, as the sign job made them
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signatures
+          path: signed
+      - name: Hold them to the sign job's digests
+        env:
+          SIGNED: ${{ needs.sign.outputs.signed }}
+        run: |
+          printf '%s' "$SIGNED" | base64 -d > "$RUNNER_TEMP/signed.sha256"
+          test -s "$RUNNER_TEMP/signed.sha256"
+          test "$(ls -A signed | sort)" = "$(sed 's/^[0-9a-f]\{64\} [ *]//' "$RUNNER_TEMP/signed.sha256" | sort)"
+          (cd signed && sha256sum --strict -c "$RUNNER_TEMP/signed.sha256")
+      # SHA256SUMS now stands on the sign job's word; the two release files must be the ones it names.
+      - name: Put them together
+        run: |
+          echo "TAG_COMMIT=$(git rev-parse --verify "refs/tags/$TAG^{commit}")" >> "$GITHUB_ENV"
+          test "$(ls -A dist | sort | tr '\n' ' ')" = "x402-business-agents-$TAG.sbom.cdx.json x402-business-agents-$TAG.tar.gz "
+          cp signed/* dist/
+          (cd dist && sha256sum --strict -c SHA256SUMS)
       # actions/attest is GitHub's attestation action; attest-build-provenance (v4) and attest-sbom (v4, deprecated)
       # are wrappers around it, and their READMEs point new workflows here.
       - name: Attest build provenance (SLSA) for the tarball, the bill of materials and SHA256SUMS

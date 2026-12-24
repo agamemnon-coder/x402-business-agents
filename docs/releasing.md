@@ -73,8 +73,10 @@ only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run t
    whose SLSA provenance would name the branch, as v1.6.1's and v1.7.0's do). Every job of ours in release.yml, publish.yml (but `pypi`, below) and mcp-publish.yml blocks outbound
    traffic to anything but the hosts it lists (Harden-Runner `egress-policy: block`). Then the job `build`, which may only
    read, makes the source tarball (`git archive` of the tag) and the runtime bill of materials (CycloneDX) and scans the
-   tarball for secrets; the job `release`, which holds the signing rights and installs no development package, checks
-   both against the tag, writes `SHA256SUMS`, attests them
+   tarball for secrets. The job `sign` holds the two post-quantum keys (environment `release`) and installs no package: it
+   checks both files against the tag, writes `SHA256SUMS` and signs with Node's own OpenSSL (`scripts/release-sign.mjs`).
+   The job `check-signatures`, without a secret, checks those signatures with the library's code. The job `release`, which
+   installs nothing either, holds the files to the sign job's digests, attests them
    through GitHub's artifact attestations (SLSA build provenance and an SBOM attestation, signed with Sigstore through
    the workflow's own OIDC identity) and publishes all of it, with the attestation bundles, on the tag's GitHub
    release. Its next job, `slsa-provenance`, then runs the SLSA project's generic generator
@@ -284,7 +286,7 @@ Two independent signatures, each with a documented way to check it:
   attestation).
 - **`SHA256SUMS`, post-quantum** (from 4 December 2026, once the maintainer's key is set; no release has it yet):
   `SHA256SUMS.slh-dsa.sig`, an SLH-DSA-SHA2-192s (FIPS 205) signature by the maintainer's key, made by release.yml's
-  `release` job with the secret `PQ_RELEASE_SIGNING_KEY` (environment `release`); without the secret the release is
+  `sign` job with the secret `PQ_RELEASE_SIGNING_KEY` (environment `release`); without the secret the release is
   made without it. Check with `npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key
   docs/security/pq-release-key.pub`. The one-time key setup (key pair on the maintainer's own computer, the secret in
   the `release` environment, the public key committed before the tag):
