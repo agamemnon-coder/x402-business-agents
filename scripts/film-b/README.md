@@ -10,4 +10,4 @@ python scripts/film-b/machine.py <assets dir> <out dir> open,read,stop,wait,engr
 python scripts/film-b/machine.py <assets dir> <out dir> engrave --size 1280x720 --spp 20 --fps 30 --frames 0-100
 ```
 
-`look/` holds the six key frames and the moving test of the engraving.
+`look/` holds the six key frames and the moving test of the engraving. [PLAN.md](PLAN.md) has the shots and what each frame costs.

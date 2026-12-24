@@ -91,9 +91,6 @@ def lit(mask, col, power, size, at, rot, under=None):
     m = D.materials.new("lit-" + mask); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); o = add(t, "ShaderNodeOutputMaterial"); p = picture(t, mask, True); e = add(t, "ShaderNodeEmission", inp={0: (*col, 1), 1: power}); c = add(t, "ShaderNodeBsdfTransparent"); x = add(t, "ShaderNodeMixShader")
     t.links.new(p.outputs[0], x.inputs[0]); t.links.new(c.outputs[0], x.inputs[1]); t.links.new(e.outputs[0], x.inputs[2]); t.links.new(x.outputs[0], o.inputs[0]); w, h = size; q = mesh("lit", [(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0), (w / 2, h / 2, 0), (-w / 2, h / 2, 0)], [(0, 1, 2, 3)], m, [(0, 0), (1, 0), (1, 1), (0, 1)]); q.location, q.rotation_euler = at, rot; q.visible_shadow = False; return q
 
-def inlay(mask, size, at, rot):
-    """A drawing let into the face as metal: it takes the light of the room, it has none of its own."""
-    q = lit(mask, (1, 1, 1), 1, size, at, rot); t = q.data.materials[0].node_tree; x = [n for n in t.nodes if n.type == "MIX_SHADER"][0]; b = add(t, "ShaderNodeBsdfPrincipled", inp={"Base Color": (.86, .89, .92, 1), "Metallic": 1., "Roughness": .24}); t.links.new(b.outputs[0], x.inputs[2]); return q
 def word(text, size, at, rot, deep):
     """Real letters, to cut out of a thing: the house's own type, at its own weight."""
     from fontTools.ttLib import TTFont
@@ -122,23 +119,24 @@ def blade(x, col=TEAL, power=26, length=3.05, low=.42):
     return s, l
 
 # ---- Shots. Each sets its whole scene; t is its own time in seconds. ----
-def s_open(t=0):
-    """Out of black, one edge of silver."""
-    reset((.0004, .0008, .0015)); ob, me = obsidian(), metal(way=(.5, 90, 90), rough=(.13, .34), bump=.04); bed(ob, me, 0, 26); steel = metal((.62, .64, .66), (60, 60, 1), (.12, .25), .06)
-    bridge(ob, me, 13); blade(13, power=14); lamp((5, 4.6, 2.6), (3, -1, 0), (14, .35), 120, COOL, 120); lamp((2.8, -.2, 1.9), (.2, -1.6, .1), (.5, 1.6), 15, COOL); lamp((-1.9, -4.6, .9), (.6, -1.9, 0), (3.4, .16), 34, COOL); lamp((-3.4, .8, .5), (0, -1.2, -.1), (.10, 1.4), 12, COOL)
-    soft((-3.4, 1.5, -1.9), (0, -1.1, -.25), (2.6, 3.4), 1.0, COOL, 1.6); inlay("mark", (.24, .24), (-.0010, -1.02, -.25), (math.pi / 2, 0, -math.pi / 2)); camera((-1.62, -2.62, .60), (.62, -1.30, -.03), 58, 2.4, (.02, -1.60, .08))
+def s_open(t=1.7):
+    """Out of black, the first lines of the signature are cut: silver, one after the other."""
+    s_engrave(t, 3, True)
 def s_read(t=0):
     """The blade of light goes over the bill, line by line."""
     reset((.0008, .0014, .0022)); ob, me = obsidian(), metal(); steel = metal((.62, .64, .66), (60, 60, 1), (.12, .25), .06); bed(ob, me); bridge(ob, me, .06, .5, .62, 1.5); blade(.06, (.0, .80, .60), .80, low=.62); lamp((.06, 0, .58), (.06, 0, 0), (.02, 3), .45, (.0, .80, .62), 110)
     sheet(paper("bill"), ((.50, .0, .012), (0, 0, -math.pi / 2)), lambda u, v: .010 * np.sin(v * 5 + u * 2) + .012); stops(steel, 1.62, lambda i: (0, .05, .2, .5, .85, .98, .98, .98, .98, .98, .98)[i], low=.62); box((.62, 4.6, .8), (1.75, 0, 1.1), ob, .045, 7)
-    lamp((-3.0, -3.4, 2.6), (0, -.3, 0), (.5, 3), 84, WARM); lamp((4.6, 2.5, 1.0), (1.5, 0, .3), (.2, 5), 90, COOL); soft((-4.5, -1.5, 1.5), (1.6, 0, .6), (2, 5), 2.0, COOL, 1.5); lamp((.5, 5, .8), (.8, 0, .2), (5, .15), 16, COOL); lamp((-2.4, 1.6, 2.2), (1.5, 0, .3), (.16, 3), 44, COOL); camera((-1.62, -1.02, .54), (.55, -.27, .13), 64, 2.6, (.04, -.42, .02))
+    lamp((-3.0, -3.4, 2.6), (0, -.3, 0), (.5, 3), 270, (1., .82, .60)); lamp((4.6, 2.5, 1.0), (1.5, 0, .3), (.2, 5), 150, COOL); soft((-4.5, -1.5, 1.5), (1.6, 0, .6), (2, 5), 3.4, COOL, 1.5); lamp((.5, 5, .8), (.8, 0, .2), (5, .15), 16, COOL); lamp((-2.4, 1.6, 2.2), (1.5, 0, .3), (.16, 3), 44, COOL); camera((-1.62, -1.02, .54), (.55, -.27, .13), 64, 2.6, (.04, -.42, .02))
 def s_stop(t=0):
-    """The last four digits do not match: one stop falls, and the light turns."""
-    reset((.0010, .0010, .0016)); ob, me = obsidian(), metal(); steel = metal((.60, .615, .63), (1, 1, 90), (.16, .30), .10); bed(ob, me); gx = .20
-    sheet(paper("trick"), ((.98, .0, .012), (0, 0, -math.pi / 2)), lambda u, v: .012 + .045 * np.exp(-((v - .165) / .045) ** 2) * (.7 + .3 * np.sin(5 * u + 1)), (120, 260)); gate = box((.10, 3.02, 1.7), (gx, 0, .862), steel, .014, 5); gate.data.polygons.foreach_set("use_smooth", [False] * 6); gate.modifiers["b"].harden_normals = False; cut = word("Stopped.", .46, (gx, .05, .54), (math.pi / 2, 0, -math.pi / 2), .2); b = gate.modifiers.new("cut", "BOOLEAN"); b.object = cut; b.operation = "DIFFERENCE"; b.solver = "EXACT"; box((.01, 2.6, .8), (gx - .012, 0, .57), glow((1., .030, .006), 1.5, "back"), 0)
+    """The account on the bill is not the account on file: the gate falls, and only the wrong number turns red."""
+    reset((.0010, .0011, .0016)); ob, me = obsidian(), metal(); steel = metal((.60, .615, .63), (1, 1, 90), (.16, .30), .10); bed(ob, me); gx, ny = .20, -.46
+    sheet(paper("trick"), ((.98, .0, .012), (0, 0, -math.pi / 2)), lambda u, v: .012 + .045 * np.exp(-((v - .165) / .045) ** 2) * (.7 + .3 * np.sin(5 * u + 1)), (120, 260)); gate = box((.10, 3.02, 1.7), (gx, 0, .862), steel, .014, 5); gate.data.polygons.foreach_set("use_smooth", [False] * 6); gate.modifiers["b"].harden_normals = False
+    for i, (text, wide, y, z) in enumerate((("3000", .86, ny, .36), ("Account on file", .80, .50, .30))):
+        cut = word(text, .4, (gx, y, z), (math.pi / 2, 0, -math.pi / 2), .2); k = wide / cut.dimensions.x; cut.scale = (k, k, 1); b = gate.modifiers.new(f"cut{i}", "BOOLEAN"); b.object = cut; b.operation = "DIFFERENCE"; b.solver = "EXACT"
+    box((.01, 2.6, .8), (gx - .012, 0, .57), glow((.80, .92, 1.), 1.05, "back"), 0)
     for q in (-1, 1): box((.34, .2, 2.4), (gx, q * 1.72, 1.0), ob, .03)
-    box((.012, 3.0, .010), (gx - .056, 0, .100), glow((1., .04, .01), 5, "slot"), 0); lamp((gx - .12, 0, .20), (gx - .12, 0, 0), (.02, 2.9), 1.1, (1., .03, .008), 130)
-    lamp((-2.2, 2.6, 1.5), (0, 0, .2), (.3, 2.4), 22, COOL); lamp((-2.2, -3.0, 2.0), (-.2, -.6, 0), (.5, 2), 34, WARM); lamp((-3.2, 0, 3.4), (gx, 0, .9), (.3, 5), 26, COOL); camera((-1.42, -1.16, .60), (.10, -.27, .25), 38, 3.2, (-.06, -.60, .03))
+    box((.012, .92, .012), (gx - .056, ny, .100), glow((1., .04, .01), 6, "slot"), 0); lamp((gx - .14, ny, .20), (gx - .22, ny, 0), (.02, .86), .8, (1., .03, .008), 100)
+    lamp((-2.2, 2.6, 1.5), (0, 0, .2), (.3, 2.4), 26, COOL); lamp((-2.2, -3.0, 2.0), (-.2, -.6, 0), (.5, 2), 34, WARM); lamp((-3.2, 0, 3.4), (gx, 0, .9), (.3, 5), 26, COOL); camera((-1.62, -.98, .66), (.10, -.17, .20), 36, 3.8, (-.02, -.46, .1))
 def s_wait(t=0):
     """The machine has opened: one payment, on dark glass, waits."""
     reset((.0008, .0014, .0024)); ob, me = obsidian(), metal((.55, .58, .61)); bed(ob, me, -12, 12); tilt = math.radians(76); ax = -math.pi / 2; w, h = 3.2, 2.0; c = Vector((0, 0, 1.12))
@@ -151,15 +149,20 @@ def s_wait(t=0):
 SR, G0, GW, GD = 4.2, .0, .0098, .0098 # the seal's radius here; a groove's half width and depth
 def curves():
     d = json.load(open(os.path.join(A, "seal.json"))); th = np.linspace(0, 2 * math.pi, d["steps"] + 1); fine = np.linspace(0, 2 * math.pi, 60001); return [(np.interp(fine, th, r) * SR, fine) for r in d["lines"]]
-def s_engrave(t=1.7):
+def dark_room(p, a):
+    """The opening: a low lens behind the point, looking along the line it has just cut, one light from the far side."""
+    to = lambda along, side, z: Vector((p[0] + math.cos(a) * along - math.sin(a) * side, p[1] + math.sin(a) * along + math.cos(a) * side, z)); at = Vector((p[0], p[1], .05))
+    soft(to(4.2, .6, 2.2), at, (4.2, 1.6), 2.6, COOL, 1.6); lamp(to(1.8, 2.6, .8), at, (.10, 2.4), 34, COOL); lamp(to(-2.0, -1.5, 1.7), at, (.5, 1.2), 20, COOL); lamp(to(-1.2, 1.9, .9), at, (.10, 2.2), 14, COOL); lamp(to(1.2, -1.9, .35), at, (.06, 1.6), 2.2, TEAL)
+    camera(to(-1.22, -.62, .36), to(.13, .06, .075), 50, 3.4, at)
+def s_engrave(t=1.7, me_i=21, first=False):
     """A steel point cuts the signature's lines, close enough to see the curl of metal."""
-    reset((.0012, .0018, .0028)); cs = curves(); me_i = 21; r0, th = cs[me_i]; T0 = 3.822; go = lambda s: np.interp(s, L, np.arange(len(L))); xy = np.stack([r0 * np.cos(th), r0 * np.sin(th)], 1); L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]); base = np.interp(T0, th, L); now = base + .34 * (t - 1.7)
+    reset((.0012, .0018, .0028)); cs = curves(); r0, th = cs[me_i]; T0 = 3.822; go = lambda s: np.interp(s, L, np.arange(len(L))); xy = np.stack([r0 * np.cos(th), r0 * np.sin(th)], 1); L = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]); base = np.interp(T0, th, L); now = base + .34 * (t - 1.7)
     k = int(go(now)); tip = xy[k]; way = lambda c, g: (lambda e: e / np.hypot(*e))(xy[c + g] - xy[c - g]); d = way(k, 220); mb = int(go(base)); mid = xy[mb]; a0 = math.atan2(*way(mb, 1500)[::-1]); nx, ny = 2100, 1700; X, Y = np.meshgrid(np.linspace(-2.0, 2.0, nx), np.linspace(-1.6, 1.6, ny), indexing="ij"); wx, wy = X + mid[0], Y + mid[1]
     pts = [np.stack([r * np.cos(a), r * np.sin(a)], 1) for i, (r, a) in enumerate(cs) if i < me_i]; P = np.concatenate(pts); keep = (abs(P[:, 0] - mid[0]) < 2.05) & (abs(P[:, 1] - mid[1]) < 1.65); q = np.stack([wx.ravel(), wy.ravel()], 1)
     def cut(tree, w, dep): # a V with a round foot, and the metal it pushed up beside it
         e, _ = tree.query(q, distance_upper_bound=w * 2.6, workers=-1); e = np.where(np.isfinite(e), e, 9.) / w; return -dep * np.clip(1 - e ** 1.15, 0, 1) + dep * .05 * np.exp(-((e - 1.22) / .20) ** 2), np.clip((1.12 - e) / .22, 0, 1)
     z, fresh = cut(cKDTree(P[keep]), GW * .82, GD * .8); own = xy[max(0, k - 9000):k + 1]; z2, f2 = cut(cKDTree(own), GW * 1.35, GD * 1.35); z = np.where(np.abs(z2) > 1e-4, z2, z); fresh = np.maximum(fresh * .8, f2)
-    v = np.stack([X.ravel(), Y.ravel(), z], 1); m, n, b = nodes("plate"); at = add(n, "ShaderNodeAttribute", attribute_name="cut"); mx = add(n, "ShaderNodeMix", data_type="RGBA"); mx.inputs[6].default_value = (.46, .49, .53, 1); mx.inputs[7].default_value = (.34, .37, .41, 1); n.links.new(at.outputs["Fac"], mx.inputs[0]); n.links.new(mx.outputs[2], b.inputs["Base Color"]); b.inputs["Metallic"].default_value = 1
+    v = np.stack([X.ravel(), Y.ravel(), z], 1); m, n, b = nodes("plate"); at = add(n, "ShaderNodeAttribute", attribute_name="cut"); mx = add(n, "ShaderNodeMix", data_type="RGBA"); mx.inputs[6].default_value = (.085, .096, .112, 1) if first else (.46, .49, .53, 1); mx.inputs[7].default_value = (.88, .92, .96, 1) if first else (.34, .37, .41, 1); n.links.new(at.outputs["Fac"], mx.inputs[0]); n.links.new(mx.outputs[2], b.inputs["Base Color"]); b.inputs["Metallic"].default_value = 1
     no, ro = grain(n, (1.2, 90, 1), 5, .26, .40); mr = add(n, "ShaderNodeMix", data_type="FLOAT"); mr.inputs[3].default_value = .17; n.links.new(at.outputs["Fac"], mr.inputs[0]); n.links.new(ro.outputs[0], mr.inputs[2]); n.links.new(mr.outputs[0], b.inputs["Roughness"]); u = add(n, "ShaderNodeBump", inp={"Strength": .12, "Distance": .002}); n.links.new(no.outputs[0], u.inputs["Height"]); n.links.new(u.outputs[0], b.inputs["Normal"])
     o = mesh("plate", v, grid(nx, ny), m); o.data.attributes.new("cut", "FLOAT", "POINT").data.foreach_set("value", fresh.astype(np.float32)); p2 = tip - mid; a = math.atan2(d[1], d[0])
     # The graver: a square steel bar ground to a point, in a brushed holder, leaning back over the line it cuts.
@@ -174,31 +177,43 @@ def s_engrave(t=1.7):
     rng = np.random.default_rng(5) # and a few that fell before
     for i in range(0):
         n2 = 160; ss = np.linspace(0, 1, n2); rr = rng.uniform(.012, .026); ph2 = ss * rng.uniform(5, 13); q2 = np.stack([rr * np.cos(ph2)[:, None] + 0 * e, ss[:, None] * rng.uniform(.03, .10) + .006 * e, rr + rr * np.sin(ph2)[:, None] + 0 * e], -1).reshape(-1, 3); w = mesh("chip", q2, grid(n2, rows), cu); w.modifiers.new("s", "SOLIDIFY").thickness = .0022; an = rng.uniform(0, 6.28); w.rotation_euler = (0, 0, an); w.location = (0 + rng.uniform(.30, .62) * (1 if i % 2 else -1), rng.uniform(-.42, .30), .002)
-    look = Vector((p2[0], p2[1], .07)); ang = a0 - math.radians(62 - 5 * (t - 1.7)); b0 = a0 - math.radians(62); far = lambda q, o=0: (-math.cos(b0 + o) * q, -math.sin(b0 + o) * q); soft((*far(5, .25), 2.7), (0, 0, 0), (8, 4.4), .42, COOL, 1.5); lamp((1.6, 2.8, 1.6), (0, 0, 0), (.9, 3.2), 60, COOL); lamp((-2.4, 1.2, .7), (0, 0, 0), (.12, 2.6), 3, TEAL); lamp((-.6, -1.6, 2.2), (0, 0, 0), (1.8, .4), 26, COOL); lamp((2.2, -1.2, .5), (0, 0, .05), (.1, 1.6), 6, COOL)
-    camera(look + Vector((math.cos(ang) * 1.05, math.sin(ang) * 1.05, .52)), look + Vector((0, 0, .02)), 60, 5.0, look)
+    if first: dark_room(p2, a)
+    else: look = Vector((p2[0], p2[1], .07)); ang = a0 - math.radians(62 - 5 * (t - 1.7)); b0 = a0 - math.radians(62); far = lambda q, o=0: (-math.cos(b0 + o) * q, -math.sin(b0 + o) * q); soft((*far(5, .25), 2.7), (0, 0, 0), (8, 4.4), .42, COOL, 1.5); lamp((1.6, 2.8, 1.6), (0, 0, 0), (.9, 3.2), 60, COOL); lamp((-2.4, 1.2, .7), (0, 0, 0), (.12, 2.6), 3, TEAL); lamp((-.6, -1.6, 2.2), (0, 0, 0), (1.8, .4), 26, COOL); lamp((2.2, -1.2, .5), (0, 0, .05), (.1, 1.6), 6, COOL)
+    if not first: camera(look + Vector((math.cos(ang) * 1.05, math.sin(ang) * 1.05, .52)), look + Vector((0, 0, .02)), 60, 5.0, look)
     sc = bpy.context.scene; sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = .5; go2 = Vector((*d, 0)) * (.34 / FPS) # the lens and the tool travel with the point, so the plate blurs
     for x in (sc.camera, tool, c):
         at0 = x.location.copy()
         for f, k2 in ((0, -1), (2, 1)): x.location = at0 + go2 * k2; x.keyframe_insert("location", frame=f)
     sc.frame_set(1)
+def feather(size, at):
+    """The mark as an engraver draws it: five lines side by side along every stroke; at the quill's end they run on, and open."""
+    paths = []; ar = lambda cx, cy, r, a0, a1: [(cx + r * math.cos(x), cy + r * math.sin(x)) for x in np.linspace(math.radians(a0), math.radians(a1), 60)] # src/ui/icons.ts, feather, as points
+    vane = [*ar(12.67, 17, 2, 90, 45), *ar(16, 8, 6, 45, -135), *ar(7, 11.328, 2, -135, -180), *ar(6, 18, 1, 180, 90), (12.67, 19)]; strokes = [(vane, 1), ([(17.5, 15), (9, 15)], 0), ([(20.2, 10.5), (13.5, 10.5)], 0), ([(16, 8), (2, 22)], 2)]
+    k = size / 24
+    for pts, kind in strokes:
+        p = np.array(pts, float); seg = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))]); u = np.linspace(0, seg[-1], 5000); p = np.stack([np.interp(u, seg, p[:, i]) for i in (0, 1)], 1)
+        if kind == 2: # past the quill: a long turn downward, then the seal's own slow waves
+            m = 5000; w = np.linspace(0, 1, m); ang = math.radians(135) - math.radians(38) * np.clip(w / .55, 0, 1) ** 1.4; step = 17 / m; q = p[-1] + np.stack([np.cumsum(np.cos(ang)) * step, np.cumsum(np.sin(ang)) * step], 1); run = np.concatenate([np.zeros(len(p)), w]); p = np.concatenate([p, q])
+        else: run = np.zeros(len(p))
+        g = np.gradient(p, axis=0); g /= np.hypot(*g.T)[:, None] + 1e-9; n = np.stack([-g[:, 1], g[:, 0]], 1)
+        if kind == 1: pad = 60; n = np.stack([np.convolve(np.concatenate([n[-pad:, i], n[:, i], n[:pad, i]]), np.ones(61) / 61, "same")[pad:-pad] for i in (0, 1)], 1)
+        for j in range(-2, 3): o = j * .30 * (1 + 9 * run ** 1.8) + .5 * run * np.sin(run * 9 + j * .45); l = p + n * np.asarray(o)[:, None]; paths.append(np.stack([(l[:, 0] - 12) * k + at[0], -(l[:, 1] - 12) * k + at[1]], 1))
+    return paths
 def s_end(t=0):
-    """Everything has closed into one black card."""
-    reset((.0008, .0014, .0024)); w, h, r = 3.424, 2.16, .125; m, n, b = nodes("card"); uv = add(n, "ShaderNodeUVMap", uv_map="UVMap"); tx, am, se = picture(n, "card", True, uv.outputs[0]), picture(n, "test", True, uv.outputs[0]), picture(n, "relief", True, uv.outputs[0])
-    b.inputs["IOR"].default_value = 1.5; both = add(n, "ShaderNodeMath", operation="MAXIMUM"); n.links.new(tx.outputs[0], both.inputs[0]); n.links.new(am.outputs[0], both.inputs[1]); n.links.new(both.outputs[0], b.inputs["Metallic"]); c1 = add(n, "ShaderNodeMix", data_type="RGBA"); c1.inputs[6].default_value = (.0045, .006, .008, 1); c1.inputs[7].default_value = (.90, .93, .96, 1); c2 = add(n, "ShaderNodeMix", data_type="RGBA"); c2.inputs[7].default_value = (1., .56, .16, 1)
-    n.links.new(tx.outputs[0], c1.inputs[0]); n.links.new(am.outputs[0], c2.inputs[0]); n.links.new(c1.outputs[2], c2.inputs[6]); n.links.new(c2.outputs[2], b.inputs["Base Color"]); n.links.new(c2.outputs[2], b.inputs["Emission Color"]); em = add(n, "ShaderNodeMath", operation="MULTIPLY", inp={1: .62}); n.links.new(both.outputs[0], em.inputs[0]); n.links.new(em.outputs[0], b.inputs["Emission Strength"])
-    ro = add(n, "ShaderNodeMix", data_type="FLOAT"); ro.inputs[2].default_value = .24; ro.inputs[3].default_value = .44; quiet = add(n, "ShaderNodeMath", operation="SUBTRACT", inp={0: 1.}); n.links.new(both.outputs[0], quiet.inputs[1]); fine = add(n, "ShaderNodeMath", operation="MULTIPLY"); n.links.new(se.outputs[0], fine.inputs[0]); n.links.new(quiet.outputs[0], fine.inputs[1]); n.links.new(fine.outputs[0], ro.inputs[0]); n.links.new(ro.outputs[0], b.inputs["Roughness"]); mx = add(n, "ShaderNodeMath", operation="MULTIPLY_ADD", inp={1: -.45}); n.links.new(fine.outputs[0], mx.inputs[0]); n.links.new(both.outputs[0], mx.inputs[2]); u = add(n, "ShaderNodeBump", inp={"Strength": .5, "Distance": .006}); n.links.new(mx.outputs[0], u.inputs["Height"]); n.links.new(u.outputs[0], b.inputs["Normal"])
-    a = np.linspace(0, math.pi / 2, 17); ring = [((w / 2 - r) * sx + r * math.cos(x + o), (h / 2 - r) * sy + r * math.sin(x + o)) for sx, sy, o in ((1, 1, 0), (-1, 1, math.pi / 2), (-1, -1, math.pi), (1, -1, 1.5 * math.pi)) for x in a]
-    M = D.meshes.new("card"); M.from_pydata([(x, y, 0) for x, y in ring], [], [list(range(len(ring)))]); uvl = M.uv_layers.new(name="UVMap"); [setattr(uvl.data[i], "uv", (ring[l.vertex_index][0] / w + .5, ring[l.vertex_index][1] / h + .5)) for i, l in enumerate(M.loops)]; M.materials.append(m); M.materials.append(metal((.70, .73, .76), (1, 1, 60), (.12, .24), .05)); c = link(D.objects.new("card", M)); so = c.modifiers.new("s", "SOLIDIFY"); so.thickness = .055; so.offset = -1; so.material_offset_rim = 1; bv = c.modifiers.new("b", "BEVEL"); bv.width = .008; bv.segments = 4; bv.limit_method = "ANGLE"
-    only = D.collections.new("card only"); only.objects.link(c); c.location = (0, 0, .30); c.rotation_euler = (math.radians(4), 0, 0); box((14, 14, .4), (0, 0, -.2), obsidian(), 0); k = soft((1.5, 2.0, 4.7), (1.5, 2.0, 0), (1.9, 9), 1.15, COOL, 1.3); k.rotation_euler = (0, 0, math.radians(-32)); k = soft((-2.9, 2.6, 4.7), (0, 0, 0), (.7, 9), .8, COOL, 1.3); k.rotation_euler = (0, 0, math.radians(-32))
-    for l in (lamp((3.4, .2, .75), (0, 0, .28), (.5, 4), 70, COOL), lamp((-3.4, -.4, .75), (0, 0, .28), (.5, 4), 50, COOL), lamp((0, -2.8, .7), (0, -1, .28), (5, .4), 110, COOL), lamp((0, 3.4, .6), (0, 1, .28), (5, .3), 60, COOL)): l.light_linking.receiver_collection = only
-    camera((0, -1.62, 4.95), (0, -.01, .28), 41, 5.6, (0, .1, .33), math.radians(-1.5))
+    """The same lines, come together: they are the feather."""
+    reset((.0008, .0012, .0020)); w, h = 3.56, 2.0025; nx, ny = 2600, 1500; X, Y = np.meshgrid(np.linspace(-2.2, 2.2, nx), np.linspace(-1.3, 1.3, ny), indexing="ij"); P = np.concatenate(feather(1.56, (1.06, .19))); e, _ = cKDTree(P).query(np.stack([X.ravel(), Y.ravel()], 1), distance_upper_bound=.03, workers=-1); gw = .0074; e = np.where(np.isfinite(e), e, 9.) / gw
+    z = -gw * np.clip(1 - e ** 1.15, 0, 1) + gw * .05 * np.exp(-((e - 1.22) / .2) ** 2); m, n, b = nodes("plate"); at = add(n, "ShaderNodeAttribute", attribute_name="cut"); mx = add(n, "ShaderNodeMix", data_type="RGBA"); mx.inputs[6].default_value = (.060, .068, .080, 1); mx.inputs[7].default_value = (.86, .90, .94, 1); n.links.new(at.outputs["Fac"], mx.inputs[0]); n.links.new(mx.outputs[2], b.inputs["Base Color"]); b.inputs["Metallic"].default_value = 1
+    no, ro = grain(n, (1.2, 90, 1), 5, .30, .44); mr = add(n, "ShaderNodeMix", data_type="FLOAT"); mr.inputs[3].default_value = .20; n.links.new(at.outputs["Fac"], mr.inputs[0]); n.links.new(ro.outputs[0], mr.inputs[2]); n.links.new(mr.outputs[0], b.inputs["Roughness"]); u = add(n, "ShaderNodeBump", inp={"Strength": .10, "Distance": .002}); n.links.new(no.outputs[0], u.inputs["Height"]); n.links.new(u.outputs[0], b.inputs["Normal"])
+    o = mesh("plate", np.stack([X.ravel(), Y.ravel(), z], 1), grid(nx, ny), m); o.data.attributes.new("cut", "FLOAT", "POINT").data.foreach_set("value", np.clip((1.1 - e) / .2, 0, 1).astype(np.float32)); lit("endtext", (.88, .93, .97), .80, (w, h), (0, 0, .002), (0, 0, 0)); lit("endtest", (1., .56, .16), .72, (w, h), (0, 0, .0022), (0, 0, 0))
+    soft((2.6, 2.2, 3.6), (.8, .2, 0), (3.2, 2.6), 1.6, COOL, 1.6); soft((-3.4, 2.0, 3.2), (-.6, 0, 0), (1.6, 4), .9, COOL, 1.6); lamp((3.6, -.6, .8), (.9, .1, 0), (.2, 3), 46, COOL); lamp((.4, 3.2, .7), (.9, 0, 0), (3, .2), 40, COOL); lamp((-1.6, -2.6, .5), (.4, -.5, 0), (2, .1), 5, TEAL)
+    camera((0, -1.15, 4.55), (0, -.02, 0), 46, 4.0, (.4, .1, 0), math.radians(-1.0))
 
-def render(name):
-    s = bpy.context.scene; s.render.filepath = os.path.join(OUT, name + ".png"); q = time.time(); bpy.ops.render.render(write_still=True); print(f"{name}: {time.time() - q:.1f} s at {W}x{H}, {SPP} samples", flush=True)
+def render(name, since):
+    s = bpy.context.scene; s.render.filepath = os.path.join(OUT, name + ".png"); q = time.time(); bpy.ops.render.render(write_still=True); print(f"{name}: {time.time() - q:.1f} s, {time.time() - since:.1f} s with its scene, at {W}x{H}, {SPP} samples", flush=True)
 if "--frames" in sys.argv: # a moving test: every frame's scene is made from its own time
     a, b = map(int, opt("frames", "0-0").split("-"))
     for shot in SHOTS:
         for f in range(a, b):
-            if not os.path.exists(os.path.join(OUT, f"{shot}-{f:04d}.png")): globals()["s_" + shot](f / FPS); render(f"{shot}-{f:04d}")
+            if not os.path.exists(os.path.join(OUT, f"{shot}-{f:04d}.png")): q = time.time(); globals()["s_" + shot](f / FPS); render(f"{shot}-{f:04d}", q)
 else:
-    for shot in SHOTS: globals()["s_" + shot](); render(shot)
+    for shot in SHOTS: q = time.time(); globals()["s_" + shot](); render(shot, q)
