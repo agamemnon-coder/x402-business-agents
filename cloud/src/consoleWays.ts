@@ -122,7 +122,7 @@ function waysCard(v,o){
     el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:d&&d.of||''})),
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no,
-    fold?el('details','ways-all',[el('summary','',wyw('h')),list]):null].filter(Boolean));
+    fold?el('details','ways-all',[el('summary','',wyw('h')+(h.reasons.length>1?' ('+h.reasons.length+')':'')),list]):null].filter(Boolean));
   return box}
 /** On a phone the document is under the card: one tap to it. */
 function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-see');b.onclick=()=>{const d=$('#as-received');if(d){d.tabIndex=-1;d.scrollIntoView({block:'start'});d.focus({preventScroll:true})}};return b}

@@ -113,10 +113,10 @@ const filed = (n: number, not_planned: unknown[] = []) => {
 };
 interface Batch { made(r: object, ids: string[]): Promise<FakeElement>; moved: number }
 /** The batch's card, with a signature the engine answers `signed` to, and each invoice's status after it. */
-const batchPage = (lang: Lang, status: (i: number) => string | null, signed: object = { status: "approved", message: "Approved." }, me: object = ME) =>
-  portal<Batch>(`moved:0,made:(r,ids)=>{awxSign=async()=>(${JSON.stringify(signed)});decidedBox=async()=>null;return batchPanel(r,ids,new Map(),async()=>{})}`, lang, (_m, path) => path === "/v1/me" ? ok(me)
+const batchPage = (lang: Lang, status: (i: number) => string | null, signed: object = { status: "approved", message: "Approved." }, me: object = ME, now: object = filed(4).proposal, eng = "") =>
+  portal<Batch>(`moved:0,made:(r,ids)=>{awxSign=async()=>(${JSON.stringify(signed)});decidedBox=async()=>null;${eng}return batchPanel(r,ids,new Map(),async()=>{})}`, lang, (_m, path) => path === "/v1/me" ? ok(me)
     : path === "/v1/engine/invoices" ? status(0) === null ? no(503, "down") : ok({ items: Array.from({ length: 5 }, (_, i) => bill(`B${i}`, { status: status(i) })) })
-      : path.startsWith("/v1/engine/proposals/") ? ok({ proposal: { status: "FAILED" } }) : undefined);
+      : path === "/v1/engine/proposals/P-9" ? ok({ proposal: now }) : path.startsWith("/v1/engine/proposals/") ? ok({ proposal: { status: "FAILED" } }) : undefined);
 
 describe.each(["en", "nl"] as const)("the card above one signature for several bills (%s)", (lang) => {
   const W = M[lang];
@@ -162,10 +162,35 @@ describe.each(["en", "nl"] as const)("after one signature for several bills (%s)
   });
 });
 
+describe.each(["en", "nl"] as const)("several bills, when one press is not the end of it (%s)", (lang) => {
+  const W = M[lang], ids = ["B0", "B1", "B2", "B3"], buttons = (b: FakeElement) => b.descendants().filter((e) => e.tagName.toLowerCase() === "button").map((e) => textOf(e).trim());
+  it("in the cancel window: when it goes out, and the button that cancels it", async () => {
+    const box = await batchPage(lang, () => "waiting_cfo", { status: "approved", message: "Approved.", cooldown_until: "2026-12-24T18:15:00Z" }).made(filed(4), ids);
+    await press({ view: box }, W["cs.sel.sign"]!);
+    expect(textOf(box)).toContain(W["cs.eng.waits_until"]!.split("{when}")[0]!); expect(buttons(box)).toContain(W["cs.eng.cancel_pay"]);
+    expect(textOf(box)).not.toMatch(/ (paid|betaald), /);
+  });
+  it("decided elsewhere while the card stood open: no signature is asked for", async () => {
+    const box = await batchPage(lang, () => "paid", undefined, ME, { ...filed(4).proposal, status: "EXECUTED" }, "awxSign=async()=>{throw new Error('asked')};").made(filed(4), ids);
+    await press({ view: box }, W["cs.sel.sign"]!);
+    expect(textOf(box)).toContain(W["cs.eng.changed_open"]); expect(textOf(box)).not.toContain("asked"); expect(buttons(box)).not.toContain(W["cs.sel.sign"]);
+  });
+  it("signed by this person already, or collected by the supplier: no button and no promise of one signature", async () => {
+    for (const [more, says] of [[{ cosigned_by: ["k1"] }, PAYMENT_WORDS[lang].seal_cosigned], [{ supplier_collects: true }, PAYMENT_WORDS[lang].debit]] as const) {
+      const r = filed(4), box = await batchPage(lang, () => "ready", undefined, ME, undefined, "engineStatus=async()=>({my_passkeys:[{credential_id:'k1'}]});").made({ ...r, proposal: { ...r.proposal, ...more } }, ids);
+      expect(textOf(box)).toContain(says); expect(buttons(box)).not.toContain(W["cs.sel.sign"]); expect(textOf(box)).not.toContain(W["cs.sel.one"]!.replace("{n}", "4"));
+    }
+  });
+  it("a bill of the batch the list does not show is counted all the same", () => {
+    const p = portal<{ said(p: object, planned: object[], st: object): string }>("said:batchSaid", lang), r = filed(3);
+    expect(p.said(r.proposal, r.planned.slice(0, 2), { B0: "PAID", B1: "PAID" })).toBe(W["cs.sel.paid_some"]!.replace("{n}", "2").replace("{of}", "3"));
+  });
+});
+
 describe.each(["en", "nl"] as const)("the first signature (%s)", (lang) => {
   it("several bills and no key yet: the card offers to add Face ID, signs nothing, and then asks for the signature again", async () => {
     const asked: string[] = [], r = filed(3);
-    const p = portal<{ made(r: object, ids: string[]): Promise<FakeElement> }>("made:(r,ids)=>{approvalPasskey=async()=>({});return batchPanel(r,ids,new Map(),async()=>{})}", lang, (m, path) => { if (m !== "GET") asked.push(path); return undefined; });
+    const p = portal<{ made(r: object, ids: string[]): Promise<FakeElement> }>("made:(r,ids)=>{approvalPasskey=async()=>({});return batchPanel(r,ids,new Map(),async()=>{})}", lang, (m, path) => { if (m !== "GET") asked.push(path); return path === "/v1/engine/proposals/P-9" ? ok({ proposal: r.proposal }) : undefined; });
     const box = await p.made(r, r.planned.map((x) => x.id));
     await press({ view: box }, M[lang]["cs.sel.sign"]!);
     expect(textOf(box)).toContain(M[lang]["cs.eng.setup"]); expect(textOf(box)).not.toContain(M[lang]["cs.sel.sign"]);

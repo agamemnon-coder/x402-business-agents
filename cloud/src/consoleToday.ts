@@ -95,6 +95,7 @@ function heldKey(i){const fs=(i.findings||[]).filter((f)=>f&&f.level!=='warn'&&f
   if(!code&&i.status==='needs_vendor')return 'w_new';return TD_WHY[code]||'w_person'}
 const heldWhy=(i)=>td(heldKey(i));
 // Ready, and still something a check noted: that, never "every check passed".
+const readySub=(i)=>(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('passed');
 const readyWhy=(i)=>(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('n_ready');
 // What to do about it, in a few words; empty where the reason says it already.
 const heldNext=(i)=>{const k=TD_NEXT[heldKey(i)];return k?td(k):''};
@@ -175,10 +176,10 @@ function todayTop(m,items,H,o){
   if(signs&&!off&&!m.demo){const by=new Map();for(const i of Q.sign)if(IN_BATCH.has(i.id)&&!st(i))by.set(IN_BATCH.get(i.id),(by.get(IN_BATCH.get(i.id))||0)+1);for(const [id,n] of by)out.push(tdSignAll(n,(moved)=>openBatch(id,moved),n<Q.sign.length))}
   // The work first (24 Dec 2026): held, ready, then what waits for others or is on its way; the figures come after all of it.
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
-  group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link(Q.may?'sign':'send','',i)}));
+  group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:readySub(i)+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link(Q.may?'sign':'send','',i)}));
   // Only for who both files payments and signs them; at most twenty in one batch (src/policy/batchLines.ts).
   const some=Q.ready.filter((i)=>i!==first);if(signs&&owner&&CFG.engine&&!off&&!m.demo&&some.length>1)out.push(tdSignAll(Math.min(20,some.length),(moved)=>tdFile(some.slice(0,20),moved),some.length>20));
-  group('td-lim','lim_h',Q.lim.filter((i)=>i!==first),3,'in_limit',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
+  group('td-lim','lim_h',Q.lim.filter((i)=>i!==first),3,'in_limit',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:readySub(i)+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
   group('td-open','open_h',Q.others,6,'waiting_cfo',(i)=>need(i,st(i)==='guard'?el('span','st',td('waits',{who:td('own')})):el('span','st',td('waits',{who:td('cfo')}))));
   group('td-signed','signed_h',wayRows(Q.out,(H&&H.stands)||{}),3,'waiting_cfo',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:st(i)==='signed'?due(i):td('at_'+st(i)),amt:maI(i),mark:T[i.id]&&st(i)==='signed'?tdSeal(T[i.id],'signed'):tdMark('clock'),right:el('span','st',td('on_'+st(i)))}));
   const file=fileRows(items,over?{}:(H&&H.stands)||{});

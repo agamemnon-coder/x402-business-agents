@@ -135,7 +135,7 @@ async function awxSign(p){
 // this person may sign; no button, and why, when a line cannot be shown or the batch cannot be signed.
 // The count, the total and every payee, account and amount stay in sight; only the hash stands under Details.
 const batchHash=(p)=>el('details','',[el('summary','',t('cs.sel.details')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono']])]);
-function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):null);
+function batchAbove(p,o){const no=noSign(p)||(p.copy_held?pmw('twin_btn'):p.supplier_collects?pmw('debit'):null);
   return [p.read_by_ai?aiLine(t('av.ai')):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,[]),'warn'):null,batchView(p),...(o.more||[]),batchHash(p),
     no?note(no,'bad'):o.sign?el('div','acts',[o.sign]):o.wait||null].filter(Boolean)}
 // What the batch did with each invoice it was given: in it (its line's proposal, then where it stands once signed), or not,
@@ -150,7 +150,7 @@ function batchTable(ids,r,st,rows){const cd=r.proposal&&factsIn(r.proposal).batc
   return el('div','scroll',[el('table','table seltbl',[el('thead','',[el('tr','',[el('th','',t('supplier')),el('th','',t('amount')),el('th','',t('cs.sel.batch')),el('th','',t('status'))])]),tb])])}
 /** What became of a signed batch, in one sentence: how many of its bills the engine now says are paid. The amount only when
  *  every one is: then it is the total that was signed. st: each bill's own state, as read back (batchStates). Pure. */
-function batchSaid(p,planned,st){const c=factsIn(p).batch_card,of=planned.length,n=planned.filter((x)=>st[x.id]==='PAID').length;
+function batchSaid(p,planned,st){const c=factsIn(p).batch_card,of=c?c.count:planned.length,n=planned.filter((x)=>st[x.id]==='PAID').length;
   return n===of&&n>0&&c&&c.count===n?t(n===1?'cs.sel.paid_all1':'cs.sel.paid_all',{n,total:c.totals.map((x)=>x.replace(/^EUR /,cur('EUR')+gap('EUR'))).join(' + ')}):t('cs.sel.paid_some',{n,of})}
 /** Where each bill of a batch stands, from the engine: paid once its invoice is, else what its own payment says. Null without an answer. */
 async function batchStates(planned){const ev=await api('/v1/engine/invoices').catch((e)=>{if(e instanceof Expired)throw e;return null});if(!ev)return null;
@@ -159,23 +159,30 @@ async function batchStates(planned){const ev=await api('/v1/engine/invoices').ca
   return st}
 /** One filed batch, from its card with the button to what became of every bill. r: the engine's answer ({ proposal, planned,
  *  not_planned }); ids: what was asked for, so a bill that is not in it says why; moved: reads the page's own list again. */
-async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned||[];
+async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned||[],eng0=await engineStatus();
   // Only who approves signs (the CFO, or an owner of a company with no CFO), with their own approval key.
-  const signer=((await me()).scopes||[]).includes('approve'),sign=signer?btn(t('cs.sel.sign'),'primary','scan-face'):null;
+  const signer=((await me()).scopes||[]).includes('approve'),signed1=sealStateOf(p,((eng0&&eng0.my_passkeys)||[]).map((k)=>k.credential_id))==='cosigned',sign=signer&&!signed1?btn(t('cs.sel.sign'),'primary','scan-face'):null;
   const panel=el('div','card panel selpanel'),out=ids.filter((x)=>!planned.some((y)=>y.id===x));
-  // What one signature does, said only of a batch that can be signed as it is shown; the number is the signed terms' own.
-  const c=factsIn(p).batch_card,head=noSign(p)||p.copy_held||!c?t('cs.sel.result'):t(c.count===1?'cs.sel.one1':'cs.sel.one',{n:c.count});
+  // Signed by this person already (four eyes): a second person signs next, so there is nothing to press.
+  // What one signature is for, said only of a batch that can be signed as it is shown; the number is the signed terms' own.
+  const c=factsIn(p).batch_card,head=noSign(p)||p.copy_held||p.supplier_collects||signed1||!c?t('cs.sel.result'):t(c.count===1?'cs.sel.one1':'cs.sel.one',{n:c.count});
   const show=(st,extra)=>panel.replaceChildren(el('h2','',st?t('cs.sel.result'):head),...(st?[...(extra||[]),batchTable(ids,r,st,rows),batchHash(p)]
-    :[...batchAbove(p,{sign,wait:note(t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
+    :[...batchAbove(p,{sign,wait:note(signed1?pmw('seal_cosigned'):t('cs.sel.waits'),'info'),more:out.length?[batchTable(out,r,null,rows)]:[]})]));
   // No approval key yet: the step the payment card offers, here in place of the button; the batch is signed after it.
   const addKey=()=>{const b=btn(t('cs.eng.setup'),'primary','key-round'),said=el('div','');said.setAttribute('role','status');
     b.onclick=async()=>{b.disabled=true;try{const r=await approvalPasskey();engineStale();show(null);panel.append(keyNote(r))}catch(e){if(!(e instanceof Expired)){b.disabled=false;said.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
     sign.parentElement.replaceChildren(b,said);b.focus()};
   if(sign)sign.onclick=async()=>{sign.disabled=true;
-    try{const a=await awxSign(p),ok=a.status==='approved',held=ok?await decidedBox(p.id,moved):null,st=await batchStates(planned);
+    // Signed, changed or cancelled elsewhere while this card stood open: nobody is asked for a signature on it, as on the payment card.
+    try{const other=await timingChanged(p,async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal);
+      if(other){panel.replaceChildren(el('h2','',t('cs.sel.result')),note(changedWords(p,other,await engineStatus()),'warn'),batchTable(ids,r,await batchStates(planned),rows));if(movedOn(p,other))await moved();return}
+      const a=await awxSign(p),ok=a.status==='approved',held=ok?await decidedBox(p.id,moved):null,st=await batchStates(planned);
       // Paid only where the engine says so of that bill; without an answer its words about the signature stand.
-      const said=ok&&st&&!held?note(batchSaid(p,planned,st),planned.every((x)=>st[x.id]==='PAID')?'ok':'warn'):note(a.message,ok?'ok':'bad');
-      show(st||{},held?[]:[said,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
+      const c1=factsIn(p).batch_card,every=!!st&&!!c1&&planned.filter((x)=>st[x.id]==='PAID').length===c1.count,wait1=ok&&!held&&a.cooldown_until;
+      const said=ok&&st&&!held?note(batchSaid(p,planned,st),every?'ok':'warn'):note(a.message,ok?'ok':a.status==='cosigned'?'info':'bad');
+      // In the cancel window: when it goes out, and the button that stops it. Not all paid otherwise: the engine's own words too.
+      const line=el('div',''),stop=wait1?decidedParts(p,{approve:true,said:line,draw:(kids)=>panel.replaceChildren(el('h2','',t('cs.sel.result')),...kids.filter(Boolean)),moved}).cancel():null;
+      show(st||{},held?[]:[wait1?goesNote(await engineStatus(),a.cooldown_until,goesAt(p,a.cooldown_until,true),'warn'):said,stop,wait1?line:null,ok&&st&&!wait1&&!every?note(a.message,'info'):null,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
     catch(e){if(!(e instanceof Expired)){sign.disabled=false;if(e&&e.first){addKey();return}panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
   show(null);return panel}
 /** The one place the console files a batch (POST /v1/engine/batch). Then the list is told, as after a single bill is sent for
@@ -184,6 +191,7 @@ async function fileBatch(ids){const r=await engineCall('/v1/engine/batch',{metho
   await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});return r}
 /** A batch that waits for its signature, opened again (Home, the page of a bill in it): the engine's own batch and the bills it says are in it. */
 async function openBatch(id,moved){const [q,ev]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(id)),api('/v1/engine/invoices')]);
+  if(q.proposal.status!=='PENDING_APPROVAL')throw new Error(t('cs.eng.changed_open'));
   const items=ev.items||[],planned=items.filter((i)=>i.proposal&&i.proposal.in_batch===id).map((i)=>({id:i.id,proposal_id:i.proposal.id}));
   return batchPanel({proposal:q.proposal,planned,not_planned:[]},planned.map((x)=>x.id),new Map(items.map((i)=>[i.id,i])),moved)}
 // On Invoices: Sign all that are ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
