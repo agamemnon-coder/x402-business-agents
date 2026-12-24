@@ -25,16 +25,29 @@ export const HOOK_OFF_AFTER = 20;
 
 export interface Outbound { (url: string, init: RequestInit): Promise<Response> }
 
-/** Public: whether the database and the document store answer, the version, and how much mail waits in all. */
-export async function cloudHealth(sql: Sql, blobs: Blobs, version: string): Promise<{ status: number; body: Record<string, unknown> }> {
+/** The guard runs every five minutes (./guard.ts GUARD_CRON): with no finished pass for this long it does not run. */
+export const GUARD_SILENT_MS = 20 * 60_000;
+
+/**
+ * Public: whether the database and the document store answer, the version, how much mail waits in all, and whether the
+ * guard still runs (`guard_ok`: a pass finished in the last twenty minutes). A silent guard does not make the site down
+ * (`ok` and the status stay about D1 and R2): payments go on under every other check, and a watcher reads this field.
+ */
+export async function cloudHealth(sql: Sql, blobs: Blobs, version: string, now: Date = new Date()): Promise<{ status: number; body: Record<string, unknown> }> {
   let d1 = "ok", r2 = "ok", queued: number | null = null;
   try {
     await sql.first("SELECT 1 AS ok");
     queued = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE status = 'queued'"))?.n ?? 0;
   } catch { d1 = "down"; }
   try { await blobs.list("health/"); } catch { r2 = "down"; }
+  let guard = false;
+  // The row the guard writes at the end of a pass (./guard.ts HEARTBEAT_ROW); no such table, or none yet: it has not run.
+  try {
+    const at = Date.parse((await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = 't_guard_pass' AND at = 'last'"))?.v ?? "");
+    guard = Math.abs(now.getTime() - at) <= GUARD_SILENT_MS;
+  } catch { /* it has not run */ }
   const ok = d1 === "ok" && r2 === "ok";
-  return { status: ok ? 200 : 503, body: { ok, version, d1, r2, mail_queued: queued } };
+  return { status: ok ? 200 : 503, body: { ok, version, d1, r2, mail_queued: queued, guard_ok: guard } };
 }
 
 export const HealthReport = z.object({

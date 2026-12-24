@@ -25,7 +25,7 @@ import { securityEventEvent, securityLogEvent, auditRowEvents } from "../../src/
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
-import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
+import { atLeast, GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding, type GuardSeverity } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, noLinks, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
@@ -43,7 +43,7 @@ import { TenantDb } from "./tenant.js";
 /** Every five minutes (cloud/wrangler.jsonc triggers.crons). */
 export const GUARD_CRON = "*/5 * * * *";
 export const GUARD_WINDOW_HOURS = 24;
-/** Companies read per pass at most, the most recently active first. */
+/** Companies looked at per pass at most; with more, each pass goes on where the last one stopped (nextTurn). */
 export const GUARD_TENANTS_MAX = 200;
 export const GUARD_ROWS_MAX = 2000;
 
@@ -51,7 +51,7 @@ export const GUARD_ROWS_MAX = 2000;
 export const GUARD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS guard_actions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, origin TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('active', 'done', 'undone')), undone_by TEXT, undone_at TEXT, severity TEXT, since TEXT, told INTEGER, tries INTEGER, PRIMARY KEY (tenant_id, id))",
   "CREATE INDEX IF NOT EXISTS guard_actions_active ON guard_actions (tenant_id, status, action)",
-  "CREATE TABLE IF NOT EXISTS guard_incidents (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, finding TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL, source TEXT NOT NULL, PRIMARY KEY (tenant_id, id))",
+  "CREATE TABLE IF NOT EXISTS guard_incidents (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, finding TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL, title TEXT NOT NULL, explanation TEXT NOT NULL, source TEXT NOT NULL, last_at TEXT, PRIMARY KEY (tenant_id, id))",
   "CREATE TABLE IF NOT EXISTS guard_proposals (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, finding TEXT NOT NULL, why TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'dismissed')), decided_by TEXT, decided_at TEXT, PRIMARY KEY (tenant_id, id))",
   "CREATE TABLE IF NOT EXISTS guard_log (tenant_id TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL, action TEXT, target TEXT, finding TEXT, why TEXT NOT NULL, origin TEXT, prev_hash TEXT NOT NULL, row_hash TEXT NOT NULL, PRIMARY KEY (tenant_id, seq))",
   "CREATE TABLE IF NOT EXISTS guard_runs (tenant_id TEXT NOT NULL, at TEXT NOT NULL, findings_hash TEXT NOT NULL, triaged INTEGER NOT NULL, PRIMARY KEY (tenant_id, at))",
@@ -59,7 +59,7 @@ export const GUARD_SCHEMA = [
 ];
 
 /** Columns added after the tables were first made (24 Dec): a database from before gets them here, once. */
-const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"] };
+const ADDED: Readonly<Record<string, readonly string[]>> = { guard_actions: ["severity TEXT", "since TEXT", "told INTEGER", "tries INTEGER"], guard_incidents: ["last_at TEXT"] };
 const createTables = oncePerDb(GUARD_SCHEMA), upToDate = new WeakSet<Sql>();
 export async function guardTables(sql: Sql): Promise<void> {
   await createTables(sql);
@@ -86,7 +86,21 @@ export async function activeTenants(sql: Sql, now: Date, hours = GUARD_WINDOW_HO
   await add("SELECT DISTINCT tenant_id FROM security_log WHERE at >= ? AND tenant_id IS NOT NULL");
   await add("SELECT DISTINCT tenant_id FROM security_events WHERE at >= ?");
   await add("SELECT DISTINCT tenant_id FROM audit_rows WHERE ts >= ?");
-  return [...ids].filter((t) => /^t_[A-Za-z0-9_-]{6,64}$/.test(t) && !t.startsWith("t_try_")).sort().slice(0, GUARD_TENANTS_MAX);
+  return [...ids].filter((t) => /^t_[A-Za-z0-9_-]{6,64}$/.test(t) && !t.startsWith("t_try_")).sort();
+}
+
+/**
+ * Two rows of guard_runs that are no company's: the last company looked at (written as the pass goes, so one the Worker
+ * is stopped in does not start again at the same company), and the time the last pass finished (./monitor.ts cloudHealth).
+ */
+export const TURN_ROW = "t_guard_turn", HEARTBEAT_ROW = "t_guard_pass";
+const keep = (sql: Sql, id: string, value: string) => sql.run("INSERT OR REPLACE INTO guard_runs (tenant_id, at, findings_hash, triaged) VALUES (?, 'last', ?, 0)", [id, value]);
+const kept = async (sql: Sql, id: string) => (await sql.first<{ v: string }>("SELECT findings_hash AS v FROM guard_runs WHERE tenant_id = ? AND at = 'last'", [id]))?.v ?? null;
+
+/** This pass's companies: those after the last one looked at, then from the start again, at most `max`. */
+export function nextTurn(all: readonly string[], after: string | null, max = GUARD_TENANTS_MAX): string[] {
+  const i = after === null ? 0 : all.findIndex((t) => t > after), from = i < 0 ? 0 : i;
+  return [...all.slice(from), ...all.slice(0, from)].slice(0, max);
 }
 
 /** One company's events of the window, from its own rows only. */
@@ -247,9 +261,11 @@ export function cloudPort(env: GuardCloudEnv, now: () => Date = () => new Date()
     async openIncident(t, a, f, tri) {
       const clock = now();
       await restrict(t, "open_incident", a.target, a, clock, "done");
+      // One incident for as long as it goes on; quiet for a day, then again, is another (24 Dec: it was one for ever).
+      if ((await goingOn(sql, t, clock)).some((i) => i.finding === f.id)) return noteIncidents(sql, t, [f], clock);
       const inc = tri?.incidents.find((i) => i.finding_ids.includes(f.id));
-      await sql.run("INSERT OR IGNORE INTO guard_incidents (tenant_id, id, at, finding, kind, severity, title, explanation, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [t, `gi_${(await sha256Hex(`${t}|${f.id}`)).slice(0, 24)}`, clock.toISOString(), f.id, f.kind, f.severity, (inc?.title ?? f.summary).slice(0, 160), (inc?.explanation ?? f.summary).slice(0, 1200), inc ? "triage" : "detector"]);
+      await sql.run("INSERT OR IGNORE INTO guard_incidents (tenant_id, id, at, finding, kind, severity, title, explanation, source, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [t, `gi_${(await sha256Hex(`${t}|${f.id}|${clock.toISOString()}`)).slice(0, 24)}`, clock.toISOString(), f.id, f.kind, f.severity, (inc?.title ?? f.summary).slice(0, 160), (inc?.explanation ?? f.summary).slice(0, 1200), inc ? "triage" : "detector", f.at]);
     },
     async pausePayments(t, f) {
       // The alarm pause in the company's engine (src/engine/host.ts alarmPause, src/policy/alarmPause.ts): every payment
@@ -327,9 +343,25 @@ function mayTriage(sql: Sql, now: Date) {
 
 // --- The cron ---------------------------------------------------------------------------------------------------------
 
-export interface GuardCronResult { report: PassReport; canary: CanaryResult | null; drift: Alarm[]; tenants: number }
+// An incident goes on while its newest evidence is less than a day old: the window the detectors read.
+type Going = { id: string; finding: string; severity: GuardSeverity; last_at: string; source: string };
+const goingOn = (sql: Sql, tenantId: string, now: Date) => sql.all<Going>("SELECT id, finding, severity, COALESCE(last_at, at) AS last_at, source FROM guard_incidents WHERE tenant_id = ? AND COALESCE(last_at, at) >= ?", [tenantId, new Date(now.getTime() - GUARD_WINDOW_HOURS * 3_600_000).toISOString()]);
+/** Writes the newest evidence of these findings, and the worst they have been, into the incidents that go on. */
+async function noteIncidents(sql: Sql, tenantId: string, fs: readonly GuardFinding[], now: Date): Promise<void> {
+  if (!fs.length) return;
+  for (const i of await goingOn(sql, tenantId, now)) {
+    const f = fs.find((x) => x.id === i.finding);
+    if (!f) continue;
+    const worse = !atLeast(i.severity, f.severity);
+    if (f.at <= i.last_at && !worse) continue;
+    await sql.run("UPDATE guard_incidents SET last_at = ?, severity = ? WHERE tenant_id = ? AND id = ?", [f.at > i.last_at ? f.at : i.last_at, worse ? f.severity : i.severity, tenantId, i.id]);
+    if (worse && i.source === "detector") await sql.run("UPDATE guard_incidents SET title = ?, explanation = ? WHERE tenant_id = ? AND id = ?", [f.summary.slice(0, 160), f.summary.slice(0, 1200), tenantId, i.id]);
+  }
+}
 
-/** One pass: the canary when due, the drift check, then every active company's guard. Never throws for one company. */
+export interface GuardCronResult { report: PassReport; canary: CanaryResult | null; drift: Alarm[]; tenants: number; /** Companies whose turn ended in an error: the next pass looks at them again. */ failed: string[] }
+
+/** One pass: the canary when due, the drift check, then each active company's guard in its turn. One company's error is logged and ends only its own turn. */
 export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | null; modelSetting?: string | undefined }, now: Date): Promise<GuardCronResult> {
   await guardTables(env.sql);
   const port = cloudPort(env, () => now);
@@ -345,20 +377,28 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const told = drift.length ? await env.sql.first("SELECT 1 FROM security_log WHERE tenant_id IS NULL AND kind = 'integrity.alarm' AND actor = 'purser-guard' AND at >= ?", [new Date(now.getTime() - 86_400_000).toISOString()]).catch(() => null) : null;
   if (drift.length && !told) await recordSecurityEvent(env.sql, { kind: "integrity.alarm", tenant: null, actor: "purser-guard", detail: { what: "guard_canary_missed", why: drift[0]!.detail.slice(0, 200) } }, now);
 
-  const tenants = await activeTenants(env.sql, now);
-  const events: GuardEvent[] = [];
-  for (const t of tenants) {
-    try { events.push(...(await tenantEvents(env.sql, t, now))); } catch (e) { logEvent("error", "guard_read_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+  const m = guardModel(env.modelSetting, now), ask = env.askModel ? askTriage(env.askModel) : null;
+  const report: PassReport = { at: now.toISOString(), tenants: [], synthetic: [], note: ask ? null : "no API key: detectors alone, no triage" };
+  const tenants = nextTurn(await activeTenants(env.sql, now), await kept(env.sql, TURN_ROW)), failed: string[] = [];
+  for (const [i, t] of tenants.entries()) {
+    try {
+      const r = await guardPass(port, await tenantEvents(env.sql, t, now), now, { ask, model: m.model, mayTriage: mayTriage(env.sql, now) });
+      report.tenants.push(...r.tenants);
+      for (const x of r.tenants) await noteIncidents(env.sql, x.tenant, x.findings, now);
+    } catch (e) { failed.push(t); logEvent("error", "guard_company_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
     // An alarm pause the engine no longer holds (it ended by itself, or was lifted) is closed: nothing to undo.
     try { await closeEndedPauses(env.sql, env.engine, t); } catch { /* the row stays active; the next pass asks again */ }
     // A payee frozen in the engine that no row here says: it gets one, or no owner could undo it.
     try { const e = env.engine?.(t); if (e) await rowsForFrozen(env.sql, t, await e.guardFrozen(), now); }
     catch (e) { logEvent("warn", "guard_frozen_read_failed", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }
+    // Every so often, not after each: where the next pass starts when this one is cut off.
+    if (i % 25 === 24 || i === tenants.length - 1) await keep(env.sql, TURN_ROW, t);
   }
-  const m = guardModel(env.modelSetting, now);
-  const report = await guardPass(port, events, now, { ask: env.askModel ? askTriage(env.askModel) : null, model: m.model, mayTriage: mayTriage(env.sql, now) });
+  report.tenants.sort((a, b) => (a.tenant < b.tenant ? -1 : 1));
+  // The heartbeat: this pass came to its end, and not with errors alone (a company without events proves nothing).
+  if (!failed.length || report.tenants.length) await keep(env.sql, HEARTBEAT_ROW, now.toISOString());
   if (m.note) report.note = [report.note, m.note].filter(Boolean).join("; ");
-  return { report, canary, drift, tenants: tenants.length };
+  return { report, canary, drift, tenants: tenants.length, failed };
 }
 
 /**
