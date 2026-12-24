@@ -30,7 +30,7 @@ const sentences = (l: string) => l.split(/(?<=[^\d\s.]{3}[.!?;])\s+|\s{2,}(?=[\p
 export function saysChanged(line: string): boolean {
   return sentences(line.slice(0, 600)).some((written) => {
     const s = written.replace(THE_BILL, " ").replace(NO_BANK_ACCOUNT, " ");
-    return ACCOUNT.test(s) && CHANGE.test(s) && !NOT_CHANGED.test(s) && !(YOUR_OWN.test(s) && !OURS.test(s) && !/\b[A-Z]{2}\d{2}[ A-Z0-9]{10}/.test(s));
+    return ACCOUNT.test(s) && CHANGE.test(s) && !NOT_CHANGED.test(s) && !WARNING.test(s) && !(YOUR_OWN.test(s) && !OURS.test(s) && !/\b[A-Z]{2}\d{2}[ A-Z0-9]{10}/.test(s));
   });
 }
 
@@ -51,7 +51,7 @@ const HOURS = /\b(?:niet|not|nicht|pas|no)\b[^.!?]{0,20}\b(?:na|voor|tussen|buit
 const LATE = /^\s*(?:bij|indien|wanneer|als|na|zonder|if|in case|in the event|after|late|for late|wenn|bei|falls|nach|en cas|si|tout retard|pass[ée]|in caso|se|em caso|caso|w przypadku|ved|vid|f[øo]r sen|bij gebreke)\b[^!?]{0,220}\b(?:rente|interest|zinsen|verzug|verzugszinsen|incasso\w*|kosten|costs?|charges?|fees?|geb[üu]hr\w*|p[ée]nalit[ée]s?|int[ée]r[êe]ts?|retard|indemnit[ée]|intereses|mora|interessi|juros|odsetki|rente[rn]?|gebyr|dr[öo]jsm[åa]lsr[äa]nta|suspend\w*|opgeschort|verschuldigd|due)\b/iu;
 const TAKEN_BACK = /^[^.!?]{0,40}\b(?:retour\w*|returns?|refunds?|umtausch|r[üu]ckgabe|remboursement|reembolso|rimborso)\b[^.!?]{0,80}/iu;
 /** A supplier's own warning: "we will never tell you about a change by e-mail". */
-const WARNING = /(?<!\p{L})(?:never|nooit|niemals|nie|jamais|nunca|mai|aldrig|aldri|nigdy)\s+(?:\p{L}+\s+){0,3}?(?:tell|inform|notify|announce|send|communicate|change|ask|per|via|by|par|por|mitteilen|[äa]ndern|melden|doorgeven|wijzigen|vragen|bitten|demander\p{L}*|communiqu\p{L}*|comunic\p{L}*|modific\p{L}*|informu\p{L}*|zmieni\p{L}*|meddele|[æeäa]ndr\p{L}*)(?!\p{L})/iu;
+const WARNING = /(?<!\p{L})(?:never|nooit|niemals|nie|jamais|nunca|mai|aldrig|aldri|nigdy)\s+(?!meer|again|mehr|plus)(?:\p{L}+\s+){0,3}?(?:tell|inform|notify|announce|send|communicate|change|ask|per|via|by|par|por|mitteilen|[äa]ndern|melden|doorgeven|wijzigen|vragen|bitten|demander\p{L}*|communiqu\p{L}*|comunic\p{L}*|modific\p{L}*|informu\p{L}*|zmieni\p{L}*|meddele|[æeäa]ndr\p{L}*)(?!\p{L})/iu;
 export const saysNotChanged = (line: string): boolean => NOT_CHANGED.test(line) || WARNING.test(line);
 export const ordinary = (line: string): string => line.split(/(?<=[^\d\s]{2}[.!?])\s+/).map((s) => (HOURS.test(s) || LATE.test(s) || WARNING.test(s) || TAKEN_BACK.test(s) ? " " : s)).join(" ").trim();
 

@@ -64,4 +64,3 @@ export function headOf(cell: string): "Invoice number" | "Invoice date" | "Due d
   const whole = (re: RegExp) => re.exec(cell)?.[0].length === cell.length;
   return whole(DUE) ? "Due date" : whole(DATE) ? "Invoice date" : whole(INVOICE_NO) ? "Invoice number" : "";
 }
-export const kindOf = (l: string) => labelled(l.trim());

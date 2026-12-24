@@ -101,7 +101,7 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
 const DOMESTIC = /\bsort\s?code\b\D{0,12}\d{2}[ -]?\d{2}[ -]?\d{2}\b|\b(?:bankgiro|plusgiro|bg|pg)\b\D{0,8}\d{2,8}-\d{1,4}\b|\breg(?:\.|istrerings)?\s?-?(?:nr|nummer)?\.?\D{0,4}\d{4}\b\D{0,24}\bkonto\D{0,14}\d{6,10}\b|\b(?:routing|aba)\b\D{0,20}\d{9}\b|\bkontonr\.?\D{0,4}\d{4}[ .]\d{2}[ .]\d{5}\b/i;
 
 /** A label for the holder that stands alone. */
-const HOLDER_ALONE = /^\s*(?:(?:naam )?rekeninghouder|naam (?:van de )?rekening|(?:op|ten) naam van|t\.?\s?n\.?\s?v\.?|account (?:name|holder)|beneficiary(?: name)?|kontoinhaber(?:in)?|zahlungsempf[äa]nger|empf[äa]nger|beg[üu]nstigter|titulaire(?: du compte)?|b[ée]n[ée]ficiaire|titular(?: de la cuenta| da conta)?|intestatario(?: del conto)?|beneficiario|benefici[áa]rio|posiadacz rachunku|odbiorca|kontoha(?:ver|vare)|modtager|mottaker|mottagare|kontoinnehavare)\s*:?\s*$/iu;
+const HOLDER_ALONE = /^\s*(?:(?:naam )?rekeninghouder|naam (?:van de )?rekening|(?:op naam|ten name) van|t\.?\s?n\.?\s?v\.?|account (?:name|holder)|beneficiary(?: name)?|kontoinhaber(?:in)?|zahlungsempf[äa]nger|empf[äa]nger|beg[üu]nstigter|titulaire(?: du compte)?|b[ée]n[ée]ficiaire|titular(?: de la cuenta| da conta)?|intestatario(?: del conto)?|beneficiario|benefici[áa]rio|posiadacz rachunku|odbiorca|kontoha(?:ver|vare)|modtager|mottaker|mottagare|kontoinnehavare)\s*:?\s*$/iu;
 const HOLDER = /(?:(?<![\p{L}])t\.?\s?n\.?\s?v\.?|\bten name van|\b(?:naam )?rekeninghouder|\bnaam (?:van de )?rekening|\brekening(?:nummer)? op naam(?: van)?|\bop naam van|\bin the name of|\baccount (?:name|holder)|\bname of (?:the )?account(?: holder)?|\bpayable to|\bbeneficiary(?: name)?|\bkontoinhaber(?:in)?|\bzahlungsempf[äa]nger|\bbeg[üu]nstigter|\btitulaire(?: du compte)?(?! du)|\b[àa] l['’]ordre de|\btitular(?: de la cuenta| da conta)?(?! d[ea] )(?=\s*:?\s+\S)|\bintestatario(?: del conto)?(?! del)|\bintestat[oa] a|\bconto intestato a|\bposiadacz rachunku|\bkontoha(?:ver|vare)|\bkontoinnehavare|\bbeneficiario|\bb[ée]n[ée]ficiaire|\bempf[äa]nger|\bodbiorca|\bmodtager|\bmottaker|\bmottagare|\bbenefici[áa]rio)\s*:?\s+(.{2,80})/iu;
 /** The name the account is said to be held in. */
 export function holderIn(lines: readonly string[]): string {
@@ -117,7 +117,9 @@ export function holderIn(lines: readonly string[]): string {
 
 const NO_NAME = /^$|^(?:from|afzender|van|absender|exp[ée]diteur|remitente|mittente|sender|fatt?ura|factura|facture|rechnung|faktura|invoice|factuur|ban(?:k|que|ca|co)|iban|date|datum)$|www\.|@|https?:|^(?:invoice|due) (?:date|number)|:\s*\d/i;
 /** Whether a name stands on the paper as a cell of its own, not only behind the words for an account's holder. */
-export const printed = (lines: readonly string[], name: string): boolean => lines.some((l, i) => !HOLDER.test(l) && ![...(lines[i - 1] ?? "").split(/ {2,}/), ...l.split(/ {2,}/)].some((c) => HOLDER_ALONE.test(c)) && [...cellsOf(l), ...(/ {2,}/.test(l.trim()) || !l.trim() ? [] : [`${l.trim()} ${(lines[i + 1] ?? "").trim().split(/ {2,}/)[0]}`])].some((c) => c.length < 90 && sameName(cleanText(c), name)));
+export const printed = (lines: readonly string[], name: string): boolean => lines.some((l, i) => !HOLDER.test(l) && ![...(lines[i - 1]?.trim() ? lines[i - 1]! : lines[i - 2] ?? "").split(/ {2,}/), ...l.split(/ {2,}/)].some((c) => HOLDER_ALONE.test(c)) && [...cellsOf(l), ...(/ {2,}/.test(l.trim()) || !l.trim() ? [] : [`${l.trim()} ${below1(lines, i).trim().split(/ {2,}/)[0]}`])].some((c) => c.length < 90 && sameName(cleanText(c), name)));
+/** The line below, past one empty line. */
+const below1 = (lines: readonly string[], i: number): string => lines[i + 1]?.trim() ? lines[i + 1]! : lines[i + 2] ?? "";
 /** The holder, also where it stands under its label, in a column, or runs on into the next line. */
 function holderOn(lines: readonly string[]): string {
   const clean = (s: string) => cleanText(s.replace(/[),;]+[.\s]*$/, "").replace(/\.{2,}$/, "."));
@@ -125,7 +127,7 @@ function holderOn(lines: readonly string[]): string {
     const cells = lines[i]!.trim().split(/ {2,}/), k = cells.findIndex((c) => HOLDER_ALONE.test(c));
     if (k < 0) continue;
     if (cells[k + 1] && !/:$/.test(cells[k + 1]!) && /:$/.test(cells[k]!)) return clean(cells[k + 1]!);
-    const below = (lines[i + 1] ?? "").trim().split(/ {2,}/), under = below.length === cells.length ? below[k]! : below.find((c) => /\p{L}{2}/u.test(c) && !/\d{4}/.test(c)) ?? "";
+    const below = (cells.length === 1 ? below1(lines, i) : lines[i + 1] ?? "").trim().split(/ {2,}/), under = below.length === cells.length ? below[k]! : below.find((c) => /\p{L}{2}/u.test(c) && !/\d{4}/.test(c)) ?? "";
     if (/\p{L}{2}/u.test(under) && !/\d{5}/.test(under)) return clean(under);
   }
   const one = clean(holderIn(lines)), at = one ? lines.findIndex((l) => HOLDER.test(l) && l.includes(one)) : -1;
@@ -148,7 +150,7 @@ export function tableLines(lines: readonly string[]): string[] {
     heads.forEach((h, k) => { if (k) out.push(plainLabel(/\d/.test(h) ? h : `${h}: ${heads[k + 1] ?? ""}`)); });
   });
   // A label alone on its line, the value alone on the next.
-  lines.forEach((l, i) => { const known = headOf(l.trim().replace(/:$/, "")); if (known && /^\s*\S*\d\S*(?: \S+){0,3}\s*$/.test(lines[i + 1] ?? "")) out.push(`${known}: ${plainDates(lines[i + 1]!)}`); });
+  lines.forEach((l, i) => { const known = headOf(l.trim().replace(/:$/, "")); if (known && /^\s*\S*\d\S*(?: \S+){0,3}\s*$/.test(below1(lines, i))) out.push(`${known}: ${plainDates(below1(lines, i))}`); });
   return out;
 }
 
