@@ -85,6 +85,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Stop every payment at once, with the session (22 Dec); the route itself then admits only an owner or whoever may approve; starting again is a policy change approved with one's own passkey | `POST /v1/engine/payment-stop` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Write down a data breach, or add a line to one (24 Dec); the route itself then admits only an owner or the CFO, with their passkey | `POST /v1/incidents/{id}/lines` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Read the company's record of data breaches (24 Dec); the route itself then admits only an owner or the CFO, and no key | `GET /v1/incidents` | yes | yes | yes | yes | yes | yes | read |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
 | File a waiting headless ask into the engine as a proposal (approves nothing: the CFO then signs its exact terms) | `POST /v1/headless/asks/{id}/file` | no | yes | yes | no | no | no | never |
 | Reject a waiting headless ask | `POST /v1/headless/asks/{id}/reject` | no | yes | yes | no | no | no | never |

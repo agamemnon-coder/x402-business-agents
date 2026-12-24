@@ -12,6 +12,7 @@ import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
+import { openIncidentRows } from "./incidents.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
 import { FILE_KEY_TABLES, shredFileKeys } from "./sealedFiles.js";
@@ -412,7 +413,7 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
  * Sentinel Guard findings, card actions, autopilot digests, approval-key revocations and key-log heads stayed. Every
  * table with a company's id is in one list here or in KEPT_PAST_PURGE (test/privacy-coverage.test.ts reads the schema).
  */
-export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops"] as const;
+export const EDGE_TENANT_TABLES = ["agent_models_seen", "monthly_digests", "digest_settings", "filed_payouts", "security_findings", "closing_keys", "autopilot_runs", "engine_companies", "company_modes", "intake_counts", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "card_reads", "approval_key_revocations", "keylog_heads", "keylog_anchors", "engine_checkpoint_anchors", "engine_checkpoint_anchor_sigs", "payment_stops", "incident_entries"] as const;
 
 /** The access tables the purge deletes in its first write, with the company's rows (they always exist: migration 0001). */
 export const PURGE_ACCESS_TABLES = ["api_keys", "challenges", "oauth_connections", "oauth_states", "oauth_codes", "books_connections", "oidc_states", "tenant_deks"] as const;
@@ -440,7 +441,7 @@ export const KEPT_PAST_PURGE: Readonly<Record<string, string>> = {
  * approved actions, the revoked approval keys, the files made for its own bank (ids and times), the business identity check and the signed agreement (each with its signatory's name). Each may not
  * exist yet. Not restored (./restore.ts restores TENANT_TABLES): they are the company's copy, Art. 15 and 20.
  */
-export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement"] as const;
+export const EXPORT_EXTRA_TABLES = ["autopilot_runs", "monthly_digests", "guard_actions", "guard_incidents", "guard_canaries", "guard_proposals", "guard_log", "guard_runs", "agent_cards", "card_actions", "approval_key_revocations", "filed_payouts", "pilot_kyb", "payment_stops", "pilot_agreement", "incident_entries"] as const;
 
 /**
  * Of an extra table, only these columns leave in the export (review, 21 Dec): of the business identity check, what the
@@ -457,10 +458,13 @@ export const EXPORT_EXTRA_COLUMNS: Readonly<Partial<Record<(typeof EXPORT_EXTRA_
 /** One extra table's rows for the company's export, or none when the table was never made. */
 export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof EXPORT_EXTRA_TABLES)[number]): Promise<Record<string, unknown>[]> {
   const cols = EXPORT_EXTRA_COLUMNS[table]?.join(", ") ?? "*";
-  try { return await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
+  let rows: Record<string, unknown>[];
+  try { rows = await sql.all<Record<string, unknown>>(`SELECT ${cols} FROM ${table} WHERE tenant_id = ? ORDER BY rowid`, [tenantId]); } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     return [];
   }
+  // What the company wrote about its own data breaches is sealed at rest and open in its own copy (./incidents.ts).
+  return table === "incident_entries" ? openIncidentRows(sql, tenantId, rows) : rows;
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */

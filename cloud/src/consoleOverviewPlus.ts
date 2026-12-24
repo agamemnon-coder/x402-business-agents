@@ -151,6 +151,8 @@ async function overviewNext(){
   const phone=matchMedia('(max-width: 640px)').matches,net=m.demo?ovNet():null;
   // What needs this person now, first (cloud/src/consoleToday.ts); the figures and charts follow under their own line.
   const today1=todayTop(m,items,H,{now,pilot,stopped:stopOn(eng),first:eng&&eng.practice_first,box:inSandbox(m)?{time,claude}:null});
+  // A data breach whose 72 hours run goes before all (./consoleGov.ts).
+  today1.unshift(gvHome(m));
   // Four figures, each from the records; a change or a meter only where the records hold what it compares with.
   // The cash position: the books' opening balance plus what moved since (GET /v1/dashboard money.cash, each day's balance),
   // the ledger's bank when every movement is booked, as Books and Cash & FX show it.

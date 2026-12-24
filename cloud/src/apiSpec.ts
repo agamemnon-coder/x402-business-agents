@@ -357,6 +357,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/access-review/challenge": "startAccessReviewSignOff",
   "POST /v1/access-review/sign-off": "signOffAccessReview",
   "GET /v1/records/data": "getYourData",
+  // 24 Dec 2026: the company's own record of data breaches (./incidents.ts).
+  "GET /v1/incidents": "listDataBreaches", "POST /v1/incidents": "recordDataBreach", "POST /v1/incidents/{id}/lines": "addDataBreachLine",
   "GET /v1/records/digests": "listMonthlyDigests",
   "GET /v1/agents/models": "listAgentModels",
   "GET /v1/records/digests/{month}": "getMonthlyDigest",

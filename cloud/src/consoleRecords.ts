@@ -1,23 +1,26 @@
-// Records (22 Dec 2026, governance): the one menu entry for what a firm shows its accountant or auditor, at most three
+// Records (22 Dec 2026, governance): the one menu entry for what a firm shows its accountant or auditor, at most four
 // pages: Access (who can reach the company, signed off by an owner with a passkey), Monthly (the digest every owner
-// gets) and Your data (who processes it, how long each kind is kept, export and erasure). The rest lives where people
+// gets), Your data (who processes it, how long each kind is kept, export and erasure) and, since 24 Dec 2026, Incidents
+// (the company's own record of data breaches with the 72-hour clock, ./consoleGov.ts; an owner's and the CFO's only:
+// for anyone else the tab is not there). It was three; the law asks a firm for this record too (GDPR Art. 33(5)). The rest lives where people
 // already look: the payment page says why it was paid or held (./consoleDossier.ts), people are changed in Settings.
 // Read only, except an owner's sign-off, which changes nobody's access. Light and dark, 1440 and 390 (the design's
 // tokens; rows like the Connections page's, no pills).
-export const RECORDS_TABS = ["access", "monthly", "data"] as const;
+export const RECORDS_TABS = ["access", "monthly", "data", "incidents"] as const;
 
 export const RECORDS_JS = String.raw`
 const REC_TABS=${JSON.stringify(RECORDS_TABS)};
 // Each page, by its tab: a tab is in the row only once its page is here.
 const REC_PAGES={};
-function recTabs(on){
-  return el('nav','rec-tabs',REC_TABS.filter((k)=>REC_PAGES[k]).map((k)=>{const a=el('a','rec-tab'+(k===on?' on':''),t('cs.rec.tab.'+k));a.href='#/records'+(k==='access'?'':'/'+k);if(k===on)a.setAttribute('aria-current','page');return a}));
+const recTabName=(k)=>k==='incidents'?gvw('tab'):t('cs.rec.tab.'+k);
+function recTabs(on,m){
+  return el('nav','rec-tabs',REC_TABS.filter((k)=>REC_PAGES[k]&&(k!=='incidents'||gvMay(m))).map((k)=>{const a=el('a','rec-tab'+(k===on?' on':''),recTabName(k));a.href='#/records'+(k==='access'?'':'/'+k);if(k===on)a.setAttribute('aria-current','page');return a}));
 }
 async function recordsView(q,tab){const onPage=running();
-  tab=REC_TABS.includes(tab)?tab:'access';
+  const m=await me();tab=REC_TABS.includes(tab)&&(tab!=='incidents'||gvMay(m))?tab:'access';
   title(t('cs.nav.records'));
   const body=el('div','rec-body');
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab),body);
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.records'),t('cs.rec.lede')),recTabs(tab,m),body);
   await REC_PAGES[tab](body,q);
 }
 // One row: what it is, a line under it, and what stands, in words.
@@ -87,6 +90,7 @@ REC_PAGES.monthly=async function(body){
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.now',{month:recMonth(r.this_month.month)})),...recDigest(r.this_month)]),
     el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.kept')),kept.length?el('div','rec-months',kept):el('p','sub',t('cs.rec.mo.none_kept'))]));
 };
+REC_PAGES.incidents=(body)=>gvIncidents(body);
 const recMonth=(ym)=>{const d=new Date(ym+'-01T00:00:00Z');return isNaN(d)?ym:d.toLocaleDateString(NL?'nl-NL':'en-GB',{month:'long',year:'numeric',timeZone:'UTC'})};
 // Your data: one's own export for everyone; the company's export and erasures where an owner already does them; who
 // processes it, how long it stays and what an erasure keeps, from the code's own sources.
