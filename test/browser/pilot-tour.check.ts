@@ -19,6 +19,7 @@ import { TenantDb } from "../../cloud/src/tenant.js";
 import { AwxCardsDesk } from "../../worker/src/awxCards.js";
 import { CVV, fakeSandbox, PAN } from "../support/awxCardsFake.js";
 import { testCloud, type TestTenant } from "../support/cloud.js";
+import { MEASURE } from "./support/measureLogos.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -81,30 +82,6 @@ const server = createServer(async (req, res) => {
 });
 await new Promise<void>((done) => server.listen(PORT, "127.0.0.1", () => done()));
 
-/** What is measured on a screen, in the page (its own frames too). */
-const MEASURE = `(() => {
-  const out = [], seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
-  let logos = 0, cards = 0;
-  for (const i of document.images) {
-    if (!seen(i) || !i.naturalWidth || i.matches(".dk-qri, .qr")) continue;
-    logos++;
-    const s = getComputedStyle(i), r = i.getBoundingClientRect(), n = i.naturalWidth / i.naturalHeight;
-    const w = i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), h = i.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
-    const fits = s.objectFit === "contain" || s.objectFit === "scale-down" || s.objectFit === "none";
-    if (!fits && Math.abs(w / h / n - 1) > .03) out.push("squashed: " + (i.alt || i.className || i.src.slice(0, 60)) + " " + Math.round(w) + "x" + Math.round(h) + ", its own shape is " + n.toFixed(2));
-    const drawn = fits ? Math.min(h, w / n) : h;
-    if (drawn < 8) out.push("too small to read: " + (i.alt || i.className) + " is " + drawn.toFixed(1) + " px high");
-  }
-  for (const k of document.querySelectorAll(".acard, .pcbk, .nocard")) {
-    if (!seen(k)) continue;
-    cards++;
-    const w = k.offsetWidth, h = k.offsetHeight;
-    if (Math.abs(w / h - 1.586) > .02) out.push("a card of " + w + "x" + h + " is not 1.586");
-    if (w > 421) out.push("a card " + w + " px wide");
-    if (/\\d{5,}|(\\d{4}[ \\u00a0]){2,}/.test(k.textContent)) out.push("a card shows more than four digits");
-  }
-  return { out, logos, cards, over: document.documentElement.scrollWidth - innerWidth };
-})()`;
 
 const invoiceOf = async (id: string) => (await c.env.sql.first<{ id: string }>("SELECT id FROM invoices WHERE tenant_id = ? ORDER BY CASE status WHEN 'needs_review' THEN 1 ELSE 0 END, id LIMIT 1", [id]))?.id;
 let logos = 0, cards = 0, screens = 0;
