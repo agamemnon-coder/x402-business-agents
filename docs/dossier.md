@@ -54,10 +54,13 @@ The PDF carries no signature. It is for reading; only the JSON file can be check
 2. **payment block**: the payee, account, amount, currency, reference and invoice number shown are the ones those terms say;
 3. **signature n**: each passkey's ES256 signature verifies with its public key over SHA-256("purser/approve/v1" ‖
    that hash), for the stated site, with user verification (the same check as `npm run verify-receipt`);
-4. **audit rows**: each row hashes to its `row_hash` from its `prev_hash`, and the row that records the approval names
+4. **approval stands**: when an approval is on record, or the payment is approved, executing, executed or failed, the
+   approval was made by a passkey or by the CFO's policy, and the execution guard's own check found that it stood when the
+   dossier was made (`signature.verifies`). A payment that still waits, or that was rejected, has no such line;
+5. **audit rows**: each row hashes to its `row_hash` from its `prev_hash`, and the row that records the approval names
    these terms;
-5. **company signature**: the key you pinned with `--trust` (or `PURSER_CHECKPOINT_TRUST`) signed this whole dossier;
-6. **checkpoint**: its Ed25519 (and, when hybrid, ML-DSA) signature verifies and its key is the pinned one. The rows in a
+6. **company signature**: the key you pinned with `--trust` (or `PURSER_CHECKPOINT_TRUST`) signed this whole dossier;
+7. **checkpoint**: its Ed25519 (and, when hybrid, ML-DSA) signature verifies and its key is the pinned one. The rows in a
    dossier are one payment's only, so they do not run on to the row the checkpoint signed. A genuine checkpoint beside
    them therefore does not show that they are in the company's log; the company's signature on the dossier does.
 
@@ -69,12 +72,18 @@ make a dossier and sign it with a key of their own.
 | `VALID` | 0 | Every check passes, and the company's key, the one you pinned, signed this whole dossier |
 | `CONSISTENT, NOT TIED TO THE COMPANY` | 3 | The paper agrees with itself, and that is all: no key pinned, or no company signature. Anyone can make such a paper about a payment that never was |
 | `CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG` | 3 | The company signed it, but it holds no signed checkpoint |
-| `NOT VALID` | 1 | Something was changed, does not verify, or is signed by another key than the one you pinned; it names the check |
+| `NOT VALID` | 1 | Something was changed, does not verify, is signed by another key than the one you pinned, or the approval on record does not stand; it names the check |
 
 One cent changed in the terms or in the payment block, one audit row changed, one byte of a signature changed, or a
 signature taken from another record: `NOT VALID` (tested). An invented payment beside a genuine checkpoint, a dossier with
 its checkpoint or its signature taken out, and an invented row "linked" to the checkpoint by hashes alone are never `VALID`
 (tested).
+
+The company's key signs what its ledger says, and someone who can write the ledger's file can add an approval row and a
+rightly hashed audit row to it. Such an approval has no passkey signature and no policy record behind it, so the dossier
+is `NOT VALID` with the company's own signature on it (tested), as the execution guard would refuse the payment. The same
+answer comes for an honest payment whose approval no longer stands, for example because the CFO's key was revoked before
+the payment began: it is not a payment anyone should read as approved.
 
 What `VALID` means is that the company's own ledger said this when the dossier was made. It does not prove who holds a
 passkey, that these are all of the payment's rows, or that the bank moved the money. For the whole chain, run

@@ -26,12 +26,16 @@ import { dossierPdf } from "../src/dossier/pdf.js";
 import { signDossier } from "../src/dossier/signature.js";
 import { closingWords, verifyDossier } from "../src/dossier/verify.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
+import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
+import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { canonicalTerms, RECEIPT_FORMAT } from "../src/try/receipt.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 import { approveSigned, testPasskey } from "./support/signedApproval.js";
+import { withTestDefaults } from "./support/testDefaults.js";
 
 // The executor checks the terms against the real clock, so the world runs on it too.
 const now = new Date();
@@ -371,6 +375,100 @@ describe("an invented or altered dossier is never VALID with the company's key p
 
   it("a paper that is no dossier, or has a hole in it, is NOT VALID and never throws", () => {
     for (const x of [null, [], { format: DOSSIER_FORMAT }, { ...copy(dossier), payment: null }, { ...copy(dossier), approvals: [null] }, { ...copy(dossier), company_signature: "yes" }]) expect(verifyDossier(x, pin()).verdict).toBe("not_valid");
+  });
+});
+
+/** A ledger with one payment waiting for the CFO, checkpointed by the company's key. */
+function pendingLedger(own = openDb(":memory:")) {
+  const id = nextProposalId(own);
+  const terms = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: new Date(now.getTime() + 3_600_000).toISOString(), amount: "120.00", currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-30" } as Terms;
+  const sha = createProposal(own, { terms, createdBy: "treasury" }, now).terms_sha256;
+  writeCheckpoint(own);
+  /** The dossier as its reader gets it. */
+  const read = () => JSON.parse(JSON.stringify(paymentDossier(own, id))) as PaymentDossier;
+  return { own, id, sha, read };
+}
+/** An audit row by someone who can write the ledger's file and holds no key: hashed right, unknown to Purser's code. */
+function forgeRow(own: DB, id: string, event: string, payload: Record<string, unknown>): void {
+  const last = own.prepare("SELECT seq, row_hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; row_hash: string };
+  const row = { seq: last.seq + 1, ts: now.toISOString(), actor: "human", event, subject: id, payload_json: JSON.stringify(payload), prev_hash: last.row_hash };
+  const row_hash = createHash("sha256").update(row.prev_hash + jcs({ seq: row.seq, ts: row.ts, actor: row.actor, event, subject: id, payload } as Json)).digest("hex");
+  own.prepare("INSERT INTO audit_log (seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (@seq, @ts, @actor, @event, @subject, @payload_json, @prev_hash, @row_hash)").run({ ...row, row_hash });
+}
+const forgeApproval = (own: DB, id: string, sha: string, method: string) =>
+  own.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, note, created_at) VALUES (?, 'APPROVED', ?, 'The CFO', ?, ?, NULL, ?)").run(id, sha, method, sha.slice(0, 8), now.toISOString());
+const detailOf = (d: unknown, check: string) => verifyDossier(d, pin()).checks.find((c) => c.check === check)?.detail ?? "";
+
+describe("an approval that does not stand is never VALID, though the company's key signed the dossier", () => {
+  it.each(["web", "passkey", "policy"])("an approval row by '%s' and its audit row written into the ledger by someone without a key", (method) => {
+    const { own, id, sha, read } = pendingLedger();
+    expect(verifyDossier(read(), pin()).verdict).toBe("valid");
+    forgeApproval(own, id, sha, method);
+    own.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
+    forgeRow(own, id, "proposal.approved", { terms_sha256: sha });
+    const d = read();
+    // The checkpoint check sees nothing wrong (no money row), so the company's key signs what its ledger says.
+    expect(d.company_signature).toMatchObject({ signed: true });
+    expect(d.signature.verifies).toBe(false);
+    const r = verifyDossier(d, pin());
+    expect(r.verdict).toBe("not_valid");
+    expect(faults(d)).toContain("approval stands");
+    expect(detailOf(d, "approval stands")).toContain(d.signature.detail);
+    expect(closingWords(r, "f.json")).toMatch(/^NOT VALID: f\.json \(.*approval stands/);
+    expect(detailOf(d, "signatures")).not.toMatch(/not approved yet/);
+    if (method !== "policy") expect(detailOf(d, "signatures")).not.toMatch(/CFO's policy/);
+    own.close();
+  });
+
+  it("a payment marked approved or paid with no approval on record at all", () => {
+    const { own, id, sha, read } = pendingLedger();
+    forgeRow(own, id, "proposal.approved", { terms_sha256: sha });
+    for (const status of ["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]) {
+      own.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(status, id);
+      const d = read();
+      expect(d.company_signature).toMatchObject({ signed: true });
+      expect(faults(d)).toEqual(["approval stands"]);
+      expect(detailOf(d, "approval stands")).toContain(status);
+    }
+    own.close();
+  });
+
+  it("the dossier's own words that it does not stand, another method, or no words at all", () => {
+    const says = resigned({ ...copy(dossier), signature: { verifies: false, detail: "its key was revoked" } });
+    expect(faults(says)).toEqual(["approval stands"]);
+    expect(detailOf(says, "approval stands")).toMatch(/its key was revoked/);
+    const typed = copy(dossier);
+    typed.approvals[0]!.method = "cli";
+    expect(faults(resigned(typed))).toEqual(["approval stands"]);
+    for (const signature of [undefined, null, { verifies: "true", detail: "x" }]) expect(faults(resigned({ ...copy(dossier), signature } as unknown as PaymentDossier))).toEqual(["approval stands"]);
+  });
+
+  it("a waiting, a rejected and a policy-approved payment stay VALID, each in its own words", () => {
+    const waiting = pendingLedger();
+    const w = waiting.read();
+    expect(verifyDossier(w, pin())).toMatchObject({ verdict: "valid" });
+    expect(detailOf(w, "signatures")).toMatch(/not approved yet/);
+    expect(detailOf(w, "signatures")).not.toMatch(/policy/);
+    expect(detailOf(w, "approval stands")).toBe("");
+
+    const { own, id, sha, read } = pendingLedger();
+    decide(own, { proposalId: id, decision: "REJECTED", typedPrefix: sha.slice(0, 8), approver: "max", method: "web" }, now);
+    const no = read();
+    expect(no.payment.status).toBe("REJECTED");
+    expect(notOk(no)).toEqual([]);
+    expect(detailOf(no, "signatures")).toMatch(/rejected/);
+
+    const db3 = withTestDefaults(openDb(":memory:"));
+    expect(setSystemDefaultAloneLimit(db3, "500.00", now, TRIAL_DEFAULT_LABEL)).toBe(true);
+    const small = pendingLedger(db3);
+    expect(approveWithinLimit(db3, { proposalId: small.id, limit: { currency: "EUR", amount: "500.00" }, rule: "within the EUR 500.00 limit", agent: "payer" }, now)).toEqual({ ok: true });
+    const alone = small.read();
+    expect(alone.approvals[0]!.method).toBe("policy");
+    expect(notOk(alone)).toEqual([]);
+    expect(detailOf(alone, "signatures")).toMatch(/CFO's policy/);
+    expect(detailOf(alone, "approval stands")).toMatch(/policy/);
+    expect(detailOf(dossier, "approval stands")).toMatch(/passkey/);
+    for (const x of [waiting.own, own, db3]) x.close();
   });
 });
 

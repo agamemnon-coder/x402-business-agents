@@ -4,7 +4,8 @@
 //   valid      every check passes, and the company's key, pinned by the reader, signed the whole dossier;
 //   not_tied   nothing in the paper contradicts itself, but nothing shows that it is the company's: no pinned key, no
 //              company signature, or no signed checkpoint. Anyone can make a paper that only agrees with itself;
-//   not_valid  something was changed, does not verify, or is signed by another key than the pinned one.
+//   not_valid  something was changed, does not verify, is signed by another key than the pinned one, or shows an approval
+//              that does not stand.
 // Why a genuine checkpoint beside the rows is not enough (24 Dec 2026): the rows are this payment's only, so they do not
 // run on to the head the checkpoint signed, and a list of hashes in between proves nothing (src/audit/log.ts
 // checkChainLinks). What a valid dossier proves and what it does not: DOSSIER_MEANS.
@@ -36,6 +37,9 @@ export function closingWords(r: DossierResult, file: string): string {
     ? `CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG: ${open}\nThe company's key signed this paper, but it holds no signed checkpoint of the company's audit log. Ask the company for the dossier again.`
     : `CONSISTENT, NOT TIED TO THE COMPANY: ${open}\nThe dossier agrees with itself, and that is all: anyone can make such a paper about a payment that never was. Do not take it as the company's word. Ask the company for its audit checkpoint key (never take it from the file) and for a dossier signed with it.`;
 }
+
+/** The statuses a payment only reaches with an approval (src/policy/approvals.ts). */
+const NEEDS_APPROVAL = new Set(["APPROVED", "EXECUTING", "EXECUTED", "FAILED"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -79,7 +83,21 @@ function checkDossier(input: unknown, o: { trusted?: string[] }): DossierResult 
     const same = k.receipt.terms_sha256 === D.terms.sha256;
     add(`signature ${n}`, r.ok && same, r.ok && same ? `passkey ${k.credential_id.slice(0, 12)}…${k.label ? ` (${k.label})` : ""} signed these terms: ${r.checks.map((c) => c.check).join(", ")} pass` : !same ? "the signature is over another terms hash" : failed.map((c) => `${c.check}: ${c.detail}`).join("; "));
   }
-  if (n === 0) add("signatures", D.approvals.every((a) => a.method !== "passkey"), D.approvals.some((a) => a.method === "passkey") ? "a passkey approval without its signed assertion" : "no passkey signature in this dossier (approved by the CFO's policy, or not approved yet)");
+  const approval = D.approvals.find((a) => a.decision === "APPROVED");
+  if (n === 0) add("signatures", D.approvals.every((a) => a.method !== "passkey"), D.approvals.some((a) => a.method === "passkey") ? "a passkey approval without its signed assertion"
+    : `no passkey signature in this dossier (${approval ? (approval.method === "policy" ? "approved by the CFO's policy" : `the approval on record was made by ${approval.method}, which signs nothing`) : D.approvals.length ? "the payment was rejected" : "not approved yet"})`);
+  // Whether the approval stands, as the execution guard judged it when the dossier was made (signature.verifies). Someone
+  // who can write the ledger's file can add an approval row and its audit row, and the company's key then signs what its
+  // ledger says (found 24 Dec 2026). So an approval that does not stand, or a payment carried on without one, is never ok.
+  const carriedOn = NEEDS_APPROVAL.has(D.payment.status);
+  if (approval || carriedOn) {
+    const said = isObj(D.signature) ? D.signature : null;
+    const stands = approval !== undefined && said?.verifies === true && (approval.method === "passkey" || approval.method === "policy");
+    add("approval stands", stands, stands ? `approved by ${approval.method === "policy" ? "the CFO's policy" : "passkey"}, and the approval stood when this dossier was made`
+      : !approval ? `the payment is ${D.payment.status}, but the dossier holds no approval of it`
+      : said?.verifies === true ? `approved by ${approval.method}: only a passkey or the CFO's policy approves a payment`
+      : `the approval on record does not stand: ${typeof said?.detail === "string" ? said.detail : "the dossier does not say that it does"}`);
+  }
 
   // 3. The audit rows: each hashes to its row_hash from its prev_hash, and consecutive rows link.
   const rows = [...D.audit.rows].sort((x, y) => x.seq - y.seq);
