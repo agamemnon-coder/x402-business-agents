@@ -31,8 +31,8 @@ function noSign(p,lang){const f=factsIn(p,lang),fs=Array.isArray(f.facts)?f.fact
 /** The warnings that stand above the terms: for a batch only those of the whole of it, its lines carry their own. Pure. */
 function warningsOf(p,lang){const f=factsIn(p,lang),ws=f.warnings||[],c=f.batch_card;if(!c)return ws;
   return ws.slice(0,ws.length-c.lines.reduce((n,l)=>n+l.warnings.length,0)).filter((x)=>x!==c.problem)}
-/** What an earlier request of the same invoice is (./billState.ts): known to be out, not known, or '' when there is none. From the invoice's own list, pid left out. Pure. */
-const earlierIn=(u,pid)=>{const xs=(Array.isArray(u)?u:[]).filter((q)=>q.proposal_id!==pid);return xs.some((q)=>q.why==='out')?'out':xs.length?'unknown':''};
+/** What an earlier request of the same invoice is (./billState.ts): known to be out, not known, or '' when there is none. From the invoice's own list, by the rule of ./billState.ts earlierOf; no list is not known. Pure. */
+const earlierIn=(u,pid)=>!Array.isArray(u)?'unknown':u.some((q)=>q.why==='out'&&q.proposal_id!==pid)?'out':u.some((q)=>q.why!=='unread'||q.proposal_id!==pid)?'unknown':'';
 /** The same as the engine's routes answer it with a proposal: of the whole of it, or of one line of a batch. Pure. */
 const earlierOn=(p,id)=>{const xs=(p&&p.earlier||[]).filter((x)=>!id||x.proposal_id===id).map((x)=>x.state);return xs.includes('out')?'out':xs.length?'unknown':''};
 /** That, in words beside the button: out takes the button away, not known stands above it. */

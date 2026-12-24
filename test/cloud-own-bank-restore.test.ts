@@ -184,6 +184,17 @@ describe("paid through Airwallex, then the ledger restored", () => {
     const other = await w.c.tenant("other-co"); expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: other.session })).status).toBe(404);
   }, 60_000);
 
+  it("a request that waits again after a restore, while the company's copy knows its payment, says so beside the button", async () => {
+    for (const own of [false, true]) {
+      open?.close(); const w = await world(), id = await airwallexBill(w), p = await planned(w, id, own), before = snapshot(w);
+      const read = async () => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { status: string; earlier?: object[] };
+      expect(await read()).not.toHaveProperty("earlier");
+      await sign(w, p); expect(own ? files(w) : w.awx.transfers.length).toBe(1);
+      w.restore(before);
+      expect(await read()).toMatchObject({ status: "PENDING_APPROVAL", earlier: [{ proposal_id: p.id, state: "unknown" }] });
+    }
+  }, 60_000);
+
   it("Airwallex silent or switched off: no plan, and no file for one already signed; a supplier it does not hold is not affected", async () => {
     const w = await world(), id = await airwallexBill(w);
     const p = await planned(w, id);
