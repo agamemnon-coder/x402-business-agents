@@ -666,7 +666,7 @@ const deploymentOf = async (c: Ctx): Promise<Deployment> => {
   // Whether payments can go to Airwallex: the company's engine says; an engine that does not answer counts as yes.
   const engine = c.env.engine?.(c.caller!.tenantId);
   const bank = engine ? await engine.airwallex().then((v) => v.airwallex.on, () => true) : true;
-  return { mail: !!c.env.alerts?.email, secondModel: c.env.ai?.([]).hops.some((h) => h.hop === "workers_ai" && h.configured) ?? false, bank };
+  return { mail: !!c.env.alerts?.email, bank };
 };
 const personOptions = async (c: Ctx) => ({ nl: c.url.searchParams.get("lang") === "nl", deployment: await deploymentOf(c) });
 
@@ -2073,7 +2073,7 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on because someone here set it, or off), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl", await deploymentOf(c), c.now)) },
+  { method: "GET", path: "/v1/records/data", summary: "Your data, as the code keeps it: who gets it (each service of the register the compliance documents use, sorted for this company: always, on and theirs to switch off, or off; place: where it keeps the data, as far as the register records it), which changes are announced before they start, how long each kind stays (the constants the purge and the prunes use), what an erasure never touches (?lang=nl in Dutch), and for a signed-in owner (never a key) whether a legal hold is set. Reads only.", need: "read", run: async (c) => json(200, await yourData(c.env.sql, c.caller!.tenantId, c.caller!.kind === "session" && c.caller!.role === "owner", c.url.searchParams.get("lang") === "nl", await deploymentOf(c), c.now)) },
   { method: "GET", path: "/v1/records/digests", summary: "The monthly reports kept for the company (an owner), newest first: month, when made, SHA-256; whether this cloud can send e-mail (mail_ready) and whether the report's e-mail is on; and this month so far, read now from the company's records (not kept).", need: "admin", run: async (c) => {
     const tenantId = c.caller!.tenantId;
     return json(200, { items: await keptDigests(c.env.sql, tenantId), mail_ready: mailReady(c.env), mail_on: mailReady(c.env) && await digestMailOn(c.env.sql, tenantId), this_month: await buildDigest(c.env.sql, tenantId, monthOf(c.now)) });

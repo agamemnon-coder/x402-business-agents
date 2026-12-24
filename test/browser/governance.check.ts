@@ -100,7 +100,7 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   { name: "data", hash: "#/records/data", wait: ".rec-rows li.rec-row", check: async (p) => {
     const heads = await p.$$eval(".rec-h", (xs) => xs.map((x) => x.textContent));
     return [[heads.join("|") === "Suppliers' contact persons|Someone asks about their data|Who gets your data|How it is encrypted|How long it stays|What an erasure never touches", `contacts, a person's question, who, the key, how long, what stays (${heads.join(", ")})`],
-      [(await p.$$eval(".gv-g h3", (xs) => xs.map((x) => x.textContent))).join("|") === "Always|Because you switched it on" || (await p.locator(".gv-g h3").count()) >= 1, "the services in groups, the ones that are off folded"],
+      [(await p.$$eval(".gv-g h3", (xs) => xs.map((x) => x.textContent))).join("|") === "Always|On, and your company can switch it off" || (await p.locator(".gv-g h3").count()) >= 1, "the services in groups, the ones that are off folded"],
       [/From 1 February 2027: Claude Opus 4\.8 becomes Claude Opus 9/.test((await p.locator(".gv-ch").textContent()) ?? ""), "what changes soon stands first"],
       [await search(p), "a search says which invoice names the person, and why it stays"],
       [(await p.locator("#rec-mine").count()) === 1, "anyone downloads their own data"],

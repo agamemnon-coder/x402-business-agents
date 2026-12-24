@@ -4,10 +4,12 @@ import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sealField } from "../cloud/src/sealedFields.js";
+import { GOV_WORDS } from "../cloud/src/consoleGov.js";
+import { PUSH_HOSTS } from "../cloud/src/headless/push.js";
 import { NEVER, RULES, whoGets, type Party } from "../cloud/src/whoGets.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
-const REG = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; criticality: string; data_shared: { level: string }[] }[] }).providers;
+const REG = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; criticality: string; data_shared: { level: string }[]; transfer: { data_country: string } }[] }).providers;
 let c: TestCloud, A: TestTenant, B: TestTenant;
 beforeEach(async () => { c = testCloud(); A = await c.tenant("who-a"); B = await c.tenant("who-b"); });
 afterEach(() => c.close());
@@ -52,6 +54,56 @@ describe("sorted for one company", () => {
     expect(g.google).toBe("off");
     const b = groups(await whoGets(c.env.sql, B.id));
     for (const id of ["twilio", "resend", "microsoft", "apple"]) expect(b[id], id).toBe("off");
+  });
+
+  it("Claude is on, not 'always', where the company has the switch; without the switch it says none", async () => {
+    const p = await c.tenant("who-pilot", { sandbox: true, pilot: true });
+    const of = async (id: string) => (await whoGets(c.env.sql, id)).find((x) => x.id === "anthropic")!;
+    expect(await of(p.id)).toMatchObject({ group: "on", switch_at: "#/pilot" });
+    expect((await c.req("POST", "/v1/pilot/program/claude", { key: p.session, body: { claude: "off" } })).status).toBe(200);
+    expect(await of(p.id)).toMatchObject({ group: "off" });
+    expect(await of(A.id)).toMatchObject({ group: "always" });
+    expect(await of(A.id)).not.toHaveProperty("switch_at");
+  });
+
+  it("the second model never gets a company's question: Ask in a company goes to Claude only", async () => {
+    expect(NEVER["cloudflare-workers-ai"]).toMatch(/Claude only/);
+    expect(readFileSync("cloud/src/ask/routes.ts", "utf8")).toContain("? c.env.askModel.claudeOnly ?? c.env.askModel : undefined");
+    expect((await whoGets(c.env.sql, A.id, { mail: true })).map((p) => p.id)).not.toContain("cloudflare-workers-ai");
+  });
+
+  it("every push service a phone may name has its own rule, so a browser never sends to one that is left out", async () => {
+    const before = groups(await whoGets(c.env.sql, A.id));
+    const seen: string[] = [];
+    for (const [n, host] of PUSH_HOSTS.entries()) {
+      await c.env.sql.run("DELETE FROM headless_push_subs WHERE tenant_id = ?", [A.id]);
+      await c.env.sql.run("INSERT INTO headless_push_subs (tenant_id, id, user_id, endpoint, p256dh, auth, created_at, removed_at) VALUES (?, ?, ?, ?, '', 's', ?, NULL)", [A.id, `p${n}`, A.owner, host, at]);
+      const g = groups(await whoGets(c.env.sql, A.id)), on = Object.keys(g).filter((id) => g[id] === "on" && before[id] === "off");
+      expect(on, host).toHaveLength(1);
+      seen.push(on[0]!);
+    }
+    expect(seen).toEqual(["google", "mozilla", "apple", "microsoft"]);
+  });
+
+  it("the company's own AWS key and its own outside copy are in the list once they are set", async () => {
+    await c.env.sql.run("INSERT INTO tenant_keys (tenant_id, id, mode, provider, key_ref, kref, enabled_at, enabled_by) VALUES (?, 'main', 'byok', 'aws-kms', 'arn', 'k', ?, 'x')", [A.id, at]);
+    await c.env.sql.run("INSERT INTO evidence_sinks (tenant_id, id, endpoint, bucket, region, prefix, access_key_id, credential, created_at, created_by, seq, consecutive_failures) VALUES (?, 'main', 'https://s3.example', 'b', 'eu', '', 'k', 's', ?, 'x', 0, 0)", [A.id, at]);
+    const g = groups(await whoGets(c.env.sql, A.id)), b = groups(await whoGets(c.env.sql, B.id));
+    expect([g["aws-kms"], g["evidence-store"], g["google-cloud-kms"]]).toEqual(["on", "on", "off"]);
+    expect([b["aws-kms"], b["evidence-store"]]).toEqual(["off", "off"]);
+  });
+
+  it("no service is said to be in the EU, whole, while the register puts its data elsewhere", async () => {
+    const country = Object.fromEntries(REG.map((p) => [p.id, p.transfer.data_country]));
+    for (const p of await whoGets(c.env.sql, A.id, { mail: true })) {
+      if (country[p.id] === "US") expect(["us", "eu_in_part"], p.id).toContain(p.place);
+      else expect(p.place, p.id).toBeNull();
+    }
+    const cf = (await whoGets(c.env.sql, A.id)).find((p) => p.id === "cloudflare")!;
+    expect(cf.place).toBe("eu_in_part");
+    // The words of that place name the limit, in both languages.
+    expect(GOV_WORDS.en.who_eu_in_part).toMatch(/EU.*elsewhere/);
+    expect(GOV_WORDS.nl.who_eu_in_part).toMatch(/EU.*elders/);
   });
 
   it("Claude is off once the company switched it off, and Amazon with it", async () => {

@@ -1,0 +1,124 @@
+// What Home and Records say about a data breach, who gets the data and one person's data (cloud/src/consoleGov.ts), with
+// the page's own script (./support/pageScript.ts): Home never says that nothing waits while a clock runs or cannot be read,
+// and a search that could not open every invoice never says that nobody is in them.
+import { describe, expect, it } from "vitest";
+import { consolePage } from "../cloud/src/console.js";
+import { GOV_WORDS } from "../cloud/src/consoleGov.js";
+import type { FakeElement } from "./support/fakeDom.js";
+import { runPage, type PageAnswer } from "./support/pageScript.js";
+
+const ORIGIN = "https://app.example";
+const page = consolePage("n", { origin: ORIGIN, rpId: "app.example", mailDomain: "", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } });
+const open = <F>(expose: string, lang: "en" | "nl" = "en", answer?: (m: string, path: string) => PageAnswer): F => runPage<F>(page, expose, {
+  origin: ORIGIN, meta: "purser-cloud", ...(answer ? { answer } : {}),
+  stored: { "purser.cloud.language": lang, "purser.cloud.session": JSON.stringify({ token: "test", exp: Date.now() + 3_600_000, slug: "acme" }) },
+});
+const settle = async () => { for (let n = 0; n < 40; n++) await new Promise((r) => setTimeout(r, 0)); };
+const all = (n: FakeElement, tag: string) => n.descendants().filter((e) => e.tagName === tag);
+const inHours = (h: number) => new Date(Date.now() + h * 3_600_000 + 60_000).toISOString();
+const OWNER = { kind: "session", role: "owner", approves: true, scopes: ["admin", "ap", "approve"], tenant: { name: "Acme" }, user: { id: "u1" } };
+type Clocks = { hours: number; running: { id: string; due_at: string; source: string; again?: true }[] } | null;
+const top = (clocks: Clocks | undefined, items: object[] = [], lang: "en" | "nl" = "en") => {
+  const p = open<{ top(m: unknown, items: unknown, H: unknown, o: unknown): FakeElement[]; clock(m: unknown, c: unknown): unknown }>("({top:todayTop,clock:gvClock})", lang);
+  const out = p.top(OWNER, items, null, { now: Date.now(), pilot: null, stopped: false, breach: p.clock(OWNER, clocks) });
+  return { h1: out.flatMap((e) => [e, ...e.descendants()]).find((e) => e.tagName === "h1")!.textContent, all: out.map((e) => e.textContent).join(" | "), links: out.flatMap((e) => e.descendants()).filter((e) => e.tagName === "a").map((a) => a.href) };
+};
+const one = (o: object = {}) => ({ hours: 72, running: [{ id: "inc_1", due_at: inHours(50), source: "company", ...o }] });
+const ready = { id: "AP-1", status: "ready", vendor: "Bergtex", currency: "EUR", total: "10.00", findings: [] };
+
+describe("Home while the 72 hours of a data breach run", () => {
+  it("makes the breach the heading when nothing else waits, and never says that nothing waits", () => {
+    const h = top(one());
+    expect(h.h1).toBe("Data breach: 2 days left to report it");
+    expect(h.all).not.toContain("Nothing waits for you.");
+    expect(h.links).toContain("#/records/incidents");
+    // Once, not twice.
+    expect(h.all.split("2 days left").length).toBe(2);
+    expect(top(one(), [], "nl").h1).toBe("Datalek: nog 2 dagen om het te melden");
+  });
+
+  it("stands above what else waits for this person", () => {
+    const h = top(one(), [ready]);
+    expect(h.h1).not.toContain("Data breach");
+    expect(h.all.indexOf("Data breach: 2 days left")).toBeGreaterThanOrEqual(0);
+    expect(h.all.indexOf("Data breach: 2 days left")).toBeLessThan(h.all.indexOf(h.h1));
+  });
+
+  it("asks to look again when Purser sent more after 'not reported', and says it when the hours are over", () => {
+    expect(top(one({ again: true })).h1).toMatch(/^Data breach: there is more to know\. Look again/);
+    expect(top(one({ due_at: inHours(-3) })).h1).toBe("Data breach: the 72 hours to report it are over");
+  });
+
+  it("says in one line that the clocks could not be read, and does not say that nothing waits", () => {
+    const h = top(null);
+    expect(h.all).toContain(GOV_WORDS.en.home_unread);
+    expect(h.all).not.toContain("Nothing waits for you.");
+    expect(h.h1).toBe(GOV_WORDS.en.home_pay0);
+  });
+
+  it("is as before when no clock runs", () => {
+    const h = top({ hours: 72, running: [] });
+    expect(h.h1).toBe("Nothing waits for you.");
+    expect(h.links).not.toContain("#/records/incidents");
+  });
+});
+
+describe("one incident on its page", () => {
+  const line = (o: object) => ({ id: "l", at: "2026-12-20T10:00:00.000Z", by: "u1", kind: "opened", aware_at: null, people_about: null, records_about: null, data: [], people: [], reported_at: null, ...o });
+  const card = (i: object) => open<{ el: FakeElement }>(`({el:gvCard(${JSON.stringify({ id: "inc_1", purser_ref: null, source: "company", late: false, notice_text: { en: "", nl: "" }, ...i })},72,{},()=>{})})`).el;
+  it("Purser's own first notice keeps its day when the company corrects when it knew, and a reopened choice is said", () => {
+    const e = card({ source: "purser", purser_ref: "INC-2026-001", status: "running", again: true, aware_at: "2026-12-22T10:00:00.000Z", due_at: "2026-12-25T10:00:00.000Z", lines: [line({ by: "platform:x", aware_at: "2026-12-20T10:00:00.000Z" })] });
+    expect(all(e, "h2")[0]!.textContent).toMatch(/Purser told you on 20 December/);
+    expect(e.textContent).toContain(GOV_WORDS.en.again_p);
+    expect(e.textContent).toContain(GOV_WORDS.en.s_again);
+    expect(all(e, "button").map((b) => b.textContent)).toEqual(expect.arrayContaining([GOV_WORDS.en.b_reported, GOV_WORDS.en.b_not]));
+  });
+  it("asks why it was late when an earlier time makes a report late, and only then", () => {
+    const e = card({ status: "reported", aware_at: "2026-12-20T10:00:00.000Z", due_at: "2026-12-23T10:00:00.000Z", lines: [line({ aware_at: "2026-12-20T10:00:00.000Z" }), line({ kind: "reported", reported_at: "2026-12-21T10:00:00.000Z", reference: "AP-1" })] });
+    (all(e, "button").find((b) => b.textContent === GOV_WORDS.en.b_add)!.onclick as () => void)();
+    const late = e.descendants().find((x) => x.className === "gv-f" && x.textContent.startsWith("Why is it later"))!, aware = all(e, "input").find((x) => x.type === "datetime-local")!;
+    expect(late.hidden).toBe(true);
+    aware.value = "2026-12-10T10:00"; (aware.oninput as () => void)();
+    expect(late.hidden).toBe(false);
+    aware.value = "2026-12-20T09:00"; (aware.oninput as () => void)();
+    expect(late.hidden).toBe(true);
+  });
+});
+
+describe("the search for one person", () => {
+  const search = async (r: object, lang: "en" | "nl" = "en") => {
+    const el = open<{ el: FakeElement }>("({el:gvPersonSearch()})", lang, (_m, path) => (path.startsWith("/v1/engine/person-search") ? { status: 200, json: { found_in: [], found_stopped: false, not_opened: [], stays: "These invoices stay.", ...r } } : { status: 404, json: { error: "none" } })).el;
+    all(el, "input")[0]!.value = "Vera";
+    await (all(el, "form")[0]!.onsubmit as (e: object) => Promise<void>)({ preventDefault: () => undefined });
+    await settle();
+    return el.descendants().find((e) => e.className === "gv-res")!;
+  };
+  it("with nothing found and some not opened, it does not say that no invoice names the person", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const r = await search({ not_opened: ["AP-1", "AP-2", "AP-3"] }, lang);
+      expect(all(r, "b")[0]!.textContent).toBe(GOV_WORDS[lang].ps_none_open);
+      expect(r.textContent).not.toContain(GOV_WORDS[lang].ps_none);
+      expect(r.textContent).toContain("AP-1, AP-2, AP-3");
+    }
+    expect(all(await search({}), "b")[0]!.textContent).toBe(GOV_WORDS.en.ps_none);
+  });
+});
+
+describe("who gets the data", () => {
+  const draw = (r: object, lang: "en" | "nl" = "en") => open<{ el: FakeElement }>(`({el:gvWho(${JSON.stringify(r)})})`, lang).el;
+  const claude = { id: "anthropic", name: "Anthropic (Claude API)", does: "x", place: "us", group: "on", switch_at: "#/pilot" };
+  it("says that Claude can be switched off, and where; and Cloudflare's place with its limit", () => {
+    const e = draw({ processors: [claude, { id: "cloudflare", name: "Cloudflare", does: "x", place: "eu_in_part", group: "always" }] });
+    expect(e.textContent).toMatch(/You can switch this off/);
+    expect(all(e, "a").map((a) => a.href)).toContain("#/pilot");
+    expect(e.textContent).toContain(GOV_WORDS.en.who_eu_in_part);
+    expect(all(e, "span").map((s) => s.textContent)).not.toContain("EU");
+    expect(draw({ processors: [{ ...claude, group: "always", switch_at: undefined }] }).textContent).not.toMatch(/You can switch this off/);
+  });
+  it("a change that began already is said to have begun", () => {
+    const c = { id: "x", what: "service", from: "A", to: "B", says: "Mail.", starts_on: "2027-01-10", sooner_because: "A stopped." };
+    expect(draw({ processors: [], coming: [{ ...c, began: true }] }).textContent).toMatch(/Since 10 January 2027: A became B/);
+    expect(draw({ processors: [], coming: [c] }).textContent).toMatch(/This changes soon.*From 10 January 2027: A becomes B/);
+  });
+  it("every word is there in both languages", () => { expect(Object.keys(GOV_WORDS.nl).sort()).toEqual(Object.keys(GOV_WORDS.en).sort()); });
+});

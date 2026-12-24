@@ -476,6 +476,7 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Twilio** (WhatsApp) | An approval alert's phone number and message | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Slack**, **Microsoft Teams** | An approval alert's message, to the company's own incoming webhook | Opt-in (chat hook) | [cloud/src/chatHooks.ts](../../cloud/src/chatHooks.ts) | The provider's |
 | **ntfy** | An approval alert's message (amount, payee, why it waits, the link), to the topic the company chose (ntfy.sh or its own server) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | The provider's, or the company's own server |
+| **Google**, **Apple**, **Mozilla**, **Microsoft** (push messages) | The push address of the person's own browser or phone, and a message sealed to it that says how many payments wait: no amount, no supplier, no link | Opt-in (a person switches on push messages; which service it is depends on their browser) | [cloud/src/headless/push.ts](../../cloud/src/headless/push.ts) | The provider's |
 | **Google**, **Microsoft**, **GitHub**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail (GitHub: its id and @name) | Opt-in (a person links an account or accepts an invite with it) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
 | **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
 
@@ -487,6 +488,9 @@ For what Purser itself decides (its own activities, not a company's data; 21 Dec
 | **GitHub**, **Google**, **Microsoft** (pilot form sign-in) | The person's own sign-in at the provider they chose; Purser's Worker exchanges the one-time code and reads back the account's name and verified e-mail address, then drops the token. The provider is the source of that data (Art. 14), not a recipient of the request | Opt-in: the person clicks Continue with … | [worker/src/pilotSignin.ts](../../worker/src/pilotSignin.ts) | The provider's |
 | **GitHub** (security reports) | A private vulnerability report and the reporter's account (R16) | When someone reports one there ([SECURITY.md](../../SECURITY.md)) | outside the product | not documented in this repository |
 | **Cloudflare** (Email Routing), **Microsoft** (Outlook.com) | A message to `privacy@purseragent.com` or `security@purseragent.com`, routed to the owner's mailbox (R13, R16) | When someone writes | outside the product | The provider's |
+
+Not subprocessors but the company's own accounts, which it sets itself: its key in AWS KMS or Google Cloud KMS
+([byok.md](../security/byok.md)) and its own file store for an outside copy ([cloud/src/evidenceSink.ts](../../cloud/src/evidenceSink.ts)).
 
 Not subprocessors of company data: ElevenLabs (used only by scripts that voice the demo film), GitHub (the code; and
 the reports above), Sigstore (a release's evidence digest and signature; no company or personal data), Google Cloud KMS

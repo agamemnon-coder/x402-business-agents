@@ -1,7 +1,7 @@
 // "Your data" (22 Dec 2026, governance): what happens with the company's data, in one page of Records, each part from
 // the one source the rest of Purser uses, never a second list:
 //   who gets it        the services of the register (docs/compliance/third-parties.json) sorted for this company: always,
-//                      on because someone here set it, or off (./whoGets.ts); and the changes announced (src/lib/announced.ts)
+//                      on and theirs to switch off, or off (./whoGets.ts); and the changes announced (src/lib/announced.ts)
 //   how long it stays  the constants the purge, the prunes and the pilot's end use (./privacy.ts, ./securityLog.ts,
 //                      ./sessions.ts, ./recovery.ts, ./idempotency.ts, ./pilotEnd.ts)
 //   a legal hold       the row the purge itself checks (./privacy.ts legalHold), for an owner
