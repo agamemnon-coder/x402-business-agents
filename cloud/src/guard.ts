@@ -33,7 +33,7 @@ import type { EngineApi, ProposalView } from "./engine/api.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
-import { recordSecurityEvent } from "./securityLog.js";
+import { recordFinding } from "./securityLog.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -300,8 +300,7 @@ export async function guardCron(env: GuardCloudEnv & { askModel?: AskModel | nul
   const history = (await env.sql.all<{ at: string; detected: number }>("SELECT at, detected FROM guard_canaries WHERE tenant_id = ? ORDER BY at", [CANARY_TENANT])).map((h) => ({ at: h.at, detected: h.detected === 1 }));
   const drift = guardCanaryMissed(canaryMissed(history, now));
   // A guard that stops seeing a known attack is a platform integrity alarm (the security log's integrity rule raises it at one).
-  const told = drift.length ? await env.sql.first("SELECT 1 FROM security_log WHERE tenant_id IS NULL AND kind = 'integrity.alarm' AND actor = 'purser-guard' AND at >= ?", [new Date(now.getTime() - 86_400_000).toISOString()]).catch(() => null) : null;
-  if (drift.length && !told) await recordSecurityEvent(env.sql, { kind: "integrity.alarm", tenant: null, actor: "purser-guard", detail: { what: "guard_canary_missed", why: drift[0]!.detail.slice(0, 200) } }, now);
+  if (drift.length) await recordFinding(env.sql, { tenant: "platform", what: "guard_canary_missed", key: {}, event: { kind: "integrity.alarm", tenant: null, actor: "purser-guard", detail: { what: "guard_canary_missed", why: drift[0]!.detail.slice(0, 200) } } }, now);
 
   const tenants = await activeTenants(env.sql, now);
   const events: GuardEvent[] = [];

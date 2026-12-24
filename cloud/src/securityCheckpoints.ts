@@ -41,7 +41,7 @@ import { oncePerDb } from "./oncePerDb.js";
 import { COMPOSITE_SCHEME, publicOf, verifyComposite, type CompositeKey } from "../../src/crypto/compositeSig.js";
 import { logEvent } from "./log.js";
 import { cloudPqReady, companySigner, companyVerifyKeys } from "./pqSigning.js";
-import { recordSecurityEvent } from "./securityLog.js";
+import { recordFinding } from "./securityLog.js";
 import type { Sql } from "./store.js";
 
 export const SECURITY_CHECKPOINT_SCHEMA = "purser.security-events-checkpoint/v1";
@@ -98,7 +98,7 @@ export type MakeOutcome = { made: true; n: number; id: string; events: number } 
 /** The refusal of a run: an error line, a tamper alarm in the platform's log, a security event of the company (once a day). Never throws. */
 async function refuseRun(sql: Sql, tenantId: string, problem: { n: number; code: string; why: string }, now: Date): Promise<void> {
   logEvent("error", "security_checkpoint_refused", { tenant: tenantId, n: problem.n, code: problem.code });
-  await recordSecurityEvent(sql, { kind: "tamper.alarm", tenant: tenantId, actor: "purser", detail: { what: "security_checkpoint_refused", n: problem.n, code: problem.code } }, now);
+  await recordFinding(sql, { tenant: tenantId, what: "security_checkpoint_refused", key: { n: problem.n, code: problem.code }, event: { kind: "tamper.alarm", tenant: tenantId, actor: "purser", detail: { what: "security_checkpoint_refused", n: problem.n, code: problem.code } } }, now);
   try {
     await sql.run("INSERT OR IGNORE INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [tenantId, `se_cp_refused_${now.toISOString().slice(0, 10)}`.replace(/[^A-Za-z0-9_]/g, "x"), now.toISOString(), "security.checkpoint_refused", "purser",
       JSON.stringify({ n: problem.n, code: problem.code, what: "the company's security events or their signed checkpoints were changed: no checkpoint is signed over them until this is looked into" })]);

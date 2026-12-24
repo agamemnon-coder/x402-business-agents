@@ -9,7 +9,8 @@
 //   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
 //     is told when their authentication factor changes, not only the owners), through the same provider.
 // Where no mail can go (no provider on this cloud, or no owner has an address) the event, the webhook and the log say "no
-// e-mail was sent" (24 Dec 2026): a mail that did not go is never claimed, nor left for the reader to guess.
+// e-mail was sent" (24 Dec 2026). A caller that wrote the event itself (`event: false`) has it in the webhook and the log
+// only, and a mail a provider refused is in the log and the result: the event names the owners told, and claims no mail.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
 // otherwise lead an owner to a page of theirs). Telling never fails the request it is about: a failure is logged.
 import type { AlertProviders } from "./alerts.js";

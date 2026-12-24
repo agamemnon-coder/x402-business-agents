@@ -11,6 +11,7 @@
 // - Each read of personal or financial data (ASVS V8.3.5): data.access, with who, which route and from which network;
 //   never what was read.
 import { sendAlarmPushes } from "./alarmPush.js";
+import { logEvent } from "./log.js";
 import { bump, keyIdOf } from "./auth.js";
 import { endAllSessions } from "./sessions.js";
 import { windowStart } from "../../src/lib/securityEvents.js";
@@ -169,8 +170,9 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
   const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail,
-    // Once the owner listed the keys they planted, only one of those reaches their phone.
-    ...(audit.honeytoken && env.plantedTokens?.trim() && !env.plantedTokens.split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}) };
+    // Only a key the owner planted, by their own list, reaches their phone.
+    ...(audit.honeytoken && !(env.plantedTokens ?? "").split(/[\s,]+/).includes(audit.honeytoken) ? { quiet: true } : {}) };
+  if (audit.honeytoken && !env.plantedTokens?.trim()) logEvent("error", "alarm_push_off", { rule: "honeytoken", note: "no push was sent: PLANTED_HONEYTOKENS lists no planted key" }, now);
   if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
     await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));

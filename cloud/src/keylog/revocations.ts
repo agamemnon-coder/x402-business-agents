@@ -17,7 +17,7 @@ import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
-import { recordSecurityEvent } from "../securityLog.js";
+import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
 const TABLE = "CREATE TABLE IF NOT EXISTS approval_key_revocations (tenant_id TEXT NOT NULL, credential_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('passkey', 'pq_leg')), revoked_at TEXT NOT NULL, PRIMARY KEY (tenant_id, credential_id))";
@@ -104,7 +104,7 @@ export function revocationMirroring<T extends object>(api: T, o: { db: () => DB 
         try { await mirrorRevocations({ db, sql: o.sql, tenantId: o.tenantId, known, now: (o.now ?? (() => new Date()))() }); } catch (e) {
           const why = (e as Error).message.slice(0, 200);
           logEvent("error", "revocation_mirror_failed", { tenant: o.tenantId, error: why });
-          try { await recordSecurityEvent(o.sql, { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "revocation_mirror_missing", detail: why } }, new Date(), alarmRules(undefined)); } catch { /* D1 is what failed */ }
+          try { await recordFinding(o.sql, { tenant: o.tenantId, what: "revocation_mirror_missing", key: { detail: why }, event: { kind: "integrity.alarm", tenant: o.tenantId, actor: "purser", detail: { what: "revocation_mirror_missing", detail: why } } }, (o.now ?? (() => new Date()))(), alarmRules(undefined)); } catch { /* D1 is what failed */ }
           throw new RevocationMirrorError(`an approval key was revoked in the engine, but its restore safeguard could not be written to D1 (${why}); the action is reported as failed until it is`);
         }
       }

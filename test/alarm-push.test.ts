@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendAlarmPushes, type AlarmPushEnv } from "../cloud/src/alarmPush.js";
 import { recordFinding, recordSecurityEvent, STANDING_REPEAT_MS, type Finding, type SecurityEvent } from "../cloud/src/securityLog.js";
+import { makeSecurityCheckpoint, runSecurityCheckpoints } from "../cloud/src/securityCheckpoints.js";
+import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { newHoneytoken } from "../cloud/src/auth.js";
 import { alarmRules, SECURITY_KINDS } from "../src/lib/securityEvents.js";
 import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -18,7 +20,7 @@ beforeEach(async () => {
   env = { sql: c.env.sql, operatorNtfy: { url: "https://ntfy.sh/purser-alarm-test", token: "tk_test" }, outbound: (url, init) => { sent.push({ url, init }); return answer(); } };
   for (const k of ["log", "info", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation(() => undefined);
 });
-afterEach(() => { vi.restoreAllMocks(); c.close(); });
+afterEach(() => { useCloudPqSecret(null); vi.restoreAllMocks(); c.close(); });
 
 const event = (kind: SecurityEvent["kind"], over: Partial<SecurityEvent> = {}): SecurityEvent => ({ kind, tenant: A.id, actor: "purser", detail: { what: "canary_tripped", agent: "payer" }, ...over });
 const record = (e: SecurityEvent, ms: number, rules = alarmRules(undefined)) => recordSecurityEvent(c.env.sql, e, at(ms), rules);
@@ -91,7 +93,42 @@ describe("what gives no push", () => {
     expect(logged()).toContain("security.alarm");
   });
 
-  it("a key that is not on the list of planted ones, once there is a list", async () => {
+  it("a honeytoken while the owner listed none: the log says the list is missing", async () => {
+    Object.assign(c.env, { operatorNtfy: env.operatorNtfy, outbound: env.outbound });
+    expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);
+    await push(MIN);
+    expect(sent).toEqual([]);
+    expect(logged()).toMatch(/alarm_push_off.*PLANTED_HONEYTOKENS/);
+    expect(logged()).toContain("security.alarm");
+  });
+
+  it("a changed record that every daily run finds again: one push, not one a day", async () => {
+    useCloudPqSecret(Buffer.alloc(32, 7).toString("base64url"));
+    await c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, 'se_x', ?, 'test.event', 'purser', '{}')", [A.id, at(0).toISOString()]);
+    await makeSecurityCheckpoint(c.env.sql, A.id, at(1), { force: true });
+    await c.env.sql.run("UPDATE security_events SET actor = 'somebody' WHERE tenant_id = ?", [A.id]);
+    for (let d = 1; d < 6; d++) { await runSecurityCheckpoints(c.env.sql, at(d * STANDING_REPEAT_MS)); await push(d * STANDING_REPEAT_MS + 1_000); }
+    expect(sent).toHaveLength(1);
+  });
+
+  it("what every new company does once: its first checkpoints, and a payment before it chose who hears of it; the same later is loud", async () => {
+    const first = event("integrity.alarm", { detail: { what: "audit_checkpoint_reset", reason: "first_use", stored: 0 } });
+    await c.env.sql.run("UPDATE tenants SET created_at = ? WHERE id = ?", [at(0).toISOString(), A.id]);
+    await record(first, MIN);
+    await record(event("integrity.alarm", { detail: { what: "confirmation_undelivered", no_channel_yet: "yes" } }), MIN);
+    await push(2 * MIN);
+    expect(sent).toEqual([]);
+    for (const [i, e] of [{ ...first, detail: { ...first.detail, reason: "owner_reset" } }, { ...first, detail: { ...first.detail, stored: 3 } }, { ...first, tenant: "t_unknown01" }, event("integrity.alarm", { detail: { what: "confirmation_undelivered" } })].entries()) {
+      await record(e, (2 * i + 1) * HOUR);
+      await push((2 * i + 1) * HOUR + 1_000);
+      expect(sent, JSON.stringify(e.detail)).toHaveLength(i + 1);
+    }
+    await record(first, 25 * HOUR);
+    await push(25 * HOUR + 1_000);
+    expect(sent).toHaveLength(5);
+  });
+
+  it("a key that is not on the list of planted ones", async () => {
     const planted = newHoneytoken(), ids = `kHONEYaaaaaaa, ${planted.slice(4, 17)}`;
     Object.assign(c.env, { operatorNtfy: env.operatorNtfy, outbound: env.outbound, plantedTokens: ids });
     expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);
@@ -182,8 +219,9 @@ describe("what does", () => {
   });
 
   it("goes out with the request that raised it, and a push that fails never changes the answer", async () => {
-    Object.assign(c.env, { operatorNtfy: env.operatorNtfy, outbound: env.outbound });
-    expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);
+    const planted = newHoneytoken();
+    Object.assign(c.env, { operatorNtfy: env.operatorNtfy, outbound: env.outbound, plantedTokens: planted.slice(4, 17) });
+    expect((await c.req("GET", "/v1/invoices", { key: planted })).status).toBe(401);
     expect(sent.map((s) => s.init.body)).toEqual([expect.stringMatching(/planted key/)]);
     answer = () => Promise.reject(new Error("away"));
     expect((await c.req("GET", "/v1/invoices", { key: newHoneytoken() })).status).toBe(401);

@@ -5,7 +5,8 @@
 //
 //   loud    tampering, a planted key, an integrity alarm, and a change to who runs or recovers Purser (LOUD_ADMIN).
 //   quiet   everything a stranger can set off from outside: wrong keys, refusals, rate limits, bad webhook signatures, a
-//           canary in a mailed invoice, and, with PLANTED_HONEYTOKENS set, any key not on that list.
+//           canary in a mailed invoice, any honeytoken the owner did not list in PLANTED_HONEYTOKENS. Nor what every new
+//           company does once (startsAfresh).
 //
 // The push names the rule and says to read the log: no company, no id, no detail, because the topic is another service's.
 // A standing finding raised again (recordFinding, daily) gives none. At most one per rule per hour; what comes in that
@@ -40,12 +41,31 @@ type LoudRule = keyof typeof WORDS;
 const LOUD_ADMIN: ReadonlySet<string> = new Set(["POST /v1/admin/passkey", "POST /v1/admin/freeze", "POST /v1/admin/tenants/{id}/recovery", "POST /v1/admin/tenants/{id}/recovery/{request}/approve"]);
 const isLoud = (name: string): name is LoudRule => Object.hasOwn(WORDS, name);
 
+const NEW_COMPANY_MS = 24 * 3_600_000;
+
+/**
+ * What every new company does once and no protection failed at: its audit checkpoints start (first_use, in its first day),
+ * and a payment is signed before it chose who hears about it (./alerts.ts noChannelYet). Both stay in the security log and
+ * every owner is told of them; they are no integrity alarm of the company. The same events later, or after a channel was
+ * removed, count.
+ */
+export const startsAfresh = (d: Record<string, unknown>, at: string, createdAt: string | null): boolean =>
+  (d.what === "confirmation_undelivered" && d.no_channel_yet === "yes")
+  || (d.what === "audit_checkpoint_reset" && d.reason === "first_use" && Number(d.stored) === 0 && createdAt !== null && Date.parse(at) - Date.parse(createdAt) < NEW_COMPANY_MS);
+
+/** The same for an event as it is raised. A company that cannot be read counts as an old one: the push goes out. */
+async function firstDay(sql: Sql, e: SecurityEvent, now: Date): Promise<boolean> {
+  if (e.kind !== "integrity.alarm" || !e.detail) return false;
+  const created = e.detail.reason === "first_use" && e.tenant ? await sql.first<{ created_at: string }>("SELECT created_at FROM tenants WHERE id = ?", [e.tenant]).catch(() => null) : null;
+  return startsAfresh(e.detail, now.toISOString(), created?.created_at ?? null);
+}
+
 /** Notes a push for each loud rule this event is a new alarm of. `rules` empty: an event recorded without an alarm. */
 export async function noteAlarmPush(sql: Sql, e: SecurityEvent, now: Date, rules: readonly AlarmRule[]): Promise<void> {
   if (!rules.length || e.quiet || e.detail?.standing === true || (e.kind === "tamper.alarm" && e.detail?.what === "canary_tripped")) return;
   const hit = rules.filter((r) => isLoud(r.name) && r.kinds.includes(e.kind)).map((r) => ({ name: r.name, threshold: r.threshold, windowSec: r.windowSec }));
   if (e.kind === "admin.action" && LOUD_ADMIN.has(e.route ?? "")) hit.push({ name: "admin", threshold: 1, windowSec: 600 });
-  if (!hit.length) return;
+  if (!hit.length || (await firstDay(sql, e, now))) return;
   try {
     await pushTable(sql);
     for (const r of hit) {

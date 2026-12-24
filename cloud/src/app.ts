@@ -301,7 +301,7 @@ export interface CloudEnv {
    * tester's feedback pings it with the company's address and the kind of note, never the text. Unset: no ping.
    */
   operatorNtfy?: { url: string; token?: string };
-  /** The ids of the honeytokens the owner planted (Worker secret PLANTED_HONEYTOKENS, comma-separated). Unset: a push for any (./alarmPush.ts). */
+  /** The ids of the honeytokens the owner planted (Worker secret PLANTED_HONEYTOKENS, comma-separated). Only these send a push (./alarmPush.ts). */
   plantedTokens?: string;
   /** 18 Dec 2026: a new company's mail address made on Cloudflare (./mailRoute.ts), from the Worker secret MAIL_ROUTE_TOKEN. */
   mailRoute?: MailRouteCfg;
