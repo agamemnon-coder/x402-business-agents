@@ -29,6 +29,8 @@ export interface HoldWays {
 
 /** The Checker agent's own hold (src/ap/checkerAgent.ts): code's checks never find it again by themselves. */
 export const CHECKER_HOLD = "checker_hold";
+/** What an ordinary invoice may mention in its small print. */
+export const WORDS_MENTIONED = ["reminder_words", "credit_words", "receipt_words"] as const;
 /** The reasons a person can answer by looking. Anything not named here is not. */
 export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
@@ -39,6 +41,9 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
+  // 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt (src/ap/classify.ts ruleSignals). One
+  // that is so by its own name or by the model is `reminder`, `credit_note` or `receipt`, which no look ends.
+  ...WORDS_MENTIONED,
   "peppol_direct_debit", "peppol_payee_not_seller", "peppol_rule", "peppol_several_accounts", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
 ]);
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */

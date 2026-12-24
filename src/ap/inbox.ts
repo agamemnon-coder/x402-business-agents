@@ -35,9 +35,9 @@ import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, typ
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
-import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
+import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
-import { CLEARED_FINDING } from "../lib/holdClear.js";
+import { CLEARED_FINDING, WORDS_MENTIONED } from "../lib/holdClear.js";
 import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
 import { cleanText, parseApFallback } from "./reading.js";
@@ -403,7 +403,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(scan ? { scan: true as const } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}), ...(again ? { selfId: again, arrivesNow: true } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
-  const rules = readFully ? ruleSignals(checkText) : { credit_note: false, reminder: false };
+  const rules: RuleSignals = readFully ? ruleSignals(checkText) : { credit_note: null, reminder: null, receipt: null };
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
@@ -421,12 +421,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
-    if ((cls.kind === "credit_note" || rules.credit_note) && !findings.some((x) => x.code === "credit_note")) {
+    if ((cls.kind === "credit_note" || rules.credit_note === "title") && !findings.some((x) => x.code === "credit_note")) {
       findings.push({ code: "credit_note", level: "review", detail: `a credit note${cls.kind === "credit_note" ? "" : " by its own words (whatever the model's label)"}: nothing is paid; a person sets it against this supplier's next invoice` });
     }
-    if (cls.kind === "reminder" || rules.reminder) {
-      findings.push(reminderFinding(findings));
-    }
+    if (cls.kind === "reminder" || rules.reminder === "title") findings.push(reminderFinding(findings));
+    if (cls.kind === "invoice") findings.push(...mentions(rules, cls.by === "rules").filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
     // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
       findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
@@ -512,6 +511,20 @@ function reminderFinding(findings: readonly Finding[]): Finding {
   return findings.some((x) => x.code === "duplicate" || x.code === "possible_duplicate")
     ? { code: "reminder", level: "warn", detail: "a payment reminder for an invoice on file: it is never paid twice" }
     : { code: "reminder", level: "review", detail: "a payment reminder that matches no invoice on file: a person finds the invoice it is about; a reminder is never paid on its own" };
+}
+
+/**
+ * 24 Dec 2026: an invoice that only mentions a reminder, a credit note or a receipt ("bij te late betaling sturen wij een
+ * herinnering"). It is not one by its own name nor by the model, so a person reads it, and their passkey can end the hold
+ * (src/lib/holdClear.ts). `byRules`: no model labelled it, so the mention of a receipt counts too; "payable on receipt" is
+ * ordinary, and with a model's label only a receipt by its own name is held. `of`: the finding that already says more.
+ */
+function mentions(s: RuleSignals, byRules: boolean): { of: string; finding: Finding }[] {
+  return [
+    ...(s.credit_note === "mention" ? [{ of: "credit_note", finding: { code: "credit_words", level: "review" as const, detail: "the document mentions a credit note: a person checks that this is an invoice before anything is paid" } }] : []),
+    ...(s.reminder === "mention" ? [{ of: "reminder", finding: { code: "reminder_words", level: "review" as const, detail: "the document mentions a reminder: a person checks that this is the invoice itself before anything is paid" } }] : []),
+    ...(s.receipt === "title" || (byRules && s.receipt) ? [{ of: "receipt", finding: { code: "receipt_words", level: "review" as const, detail: "the document mentions a receipt: a person checks that this invoice is still to be paid" } }] : []),
+  ];
 }
 
 /**
@@ -697,16 +710,20 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (under) findings.push(under);
       const blind = uncheckedFinding(unchecked);
       if (blind) findings.push(blind);
-      if (scanned?.transcription) {
-        const signals = ruleSignals(scanned.transcription);
-        if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });
-        if (signals.reminder && !findings.some((x) => x.code === "reminder")) findings.push({ code: "reminder", level: "review", detail: "a payment reminder by its own words on the page: a reminder is never paid on its own" });
-      }
+      // What its words mention does not change either: held again on every check, until a person ends that (withClearance).
+      for (const held of before.filter((x) => (WORDS_MENTIONED as readonly string[]).includes(x.code))) findings.push(held);
       // What the document is does not change on a second look (24 Dec 2026: these were put back after the status was decided,
       // so a real payment reminder became ready to pay, and its payment was filed).
       const credit = before.find((x) => x.code === "credit_note");
       if (credit && !findings.some((x) => x.code === "credit_note")) findings.push(credit);
       if ((inv.doc_kind === "reminder" || before.some((x) => x.code === "reminder")) && !findings.some((x) => x.code === "reminder")) findings.push(reminderFinding(findings));
+      // A scan's words are in its transcription: one filed before a rule existed is held by it from now on.
+      if (scanned?.transcription) {
+        const signals = ruleSignals(scanned.transcription);
+        if (signals.credit_note === "title" && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });
+        if (signals.reminder === "title" && !findings.some((x) => x.code === "reminder")) findings.push({ code: "reminder", level: "review", detail: "a payment reminder by its own words on the page: a reminder is never paid on its own" });
+        if (inv.doc_kind === "invoice") for (const m of mentions(signals, false)) if (!findings.some((x) => x.code === m.of || x.code === m.finding.code)) findings.push(m.finding);
+      }
       // A sandbox company's invoice with a real account stays blocked on every check (src/engine/host.ts puts the block there
       // as it is filed): a second look never makes it payable.
       const real = realIbanOf(before);
