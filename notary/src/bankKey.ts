@@ -19,7 +19,13 @@
 //      enrolment in force, each co-signature checked here with both halves; at or below the first tier (a payment code
 //      approves within the CFO's limit, no passkey): the day's total this notary released below the tier stays within the
 //      manifest's alone_day_max;
-//   5. it never released for this request id, these terms or this nonce before (a replay, or a second release, is refused).
+//   5. it never answered this nonce (a replay gets nothing), and never released for this request id for another payment
+//      (another payee, amount or currency), for these terms under another request id, or to another executor. For exactly
+//      the same payment under the same request id, on the same approval or on a new one the CFO signed after it ran out,
+//      it releases again once its last share no longer opens, MAX_RELEASES times in all: until 24 Dec 2026 never, so one
+//      notary off at the wrong moment, or a failed login at the bank, left a bill without a key for good. Not a way to
+//      pay twice: the bank makes one transfer per request id, and the ledger gives no key to a payout that was begun with
+//      one and may be at the bank (src/bankkey/vault.ts bankKeyUsedRefusal).
 // Only then: its share, opened in memory, sealed to the executor's one-use key bound to (company, manifest, terms hash,
 // request id, nonce, not-after, its key id, the executor key's id), and wiped; the release record signed with both of
 // its keys and appended, fsynced, to its hash-chained release log BEFORE it answers. The log names hashes and ids only.
@@ -41,6 +47,8 @@ export const BANK_KEY_FORMAT = "purser.bank-key/v1";
 export const RELEASE_CONTEXT = "purser.bank-key/release/v1";
 export const BANK_KEY_KEM_FILE = "notary-bank-key-x-wing.seed";
 export const SENT_SKEW_MS = 120_000;
+/** The most releases for one payment; then a person settles it (docs/security/bank-key-quorum.md, "A payment that waits"). */
+export const MAX_RELEASES = 5;
 const enc = new TextEncoder();
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const unb64u = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
@@ -161,6 +169,8 @@ const vaultLine = z.strictObject({ type: z.literal("vault"), company: z.string()
 const releaseLine = z.strictObject({
   type: z.literal("release"), seq: z.string().regex(/^\d+$/), prev_sha256: z.string().regex(HEX64), company: z.string(), manifest_sha256: z.string().regex(HEX64),
   terms_sha256: z.string().regex(HEX64), request_id: z.string().regex(REQUEST_ID), nonce_sha256: z.string().regex(HEX64), executor: z.string(), executor_kid: HEX(64),
+  /** Which payment it was (paymentSha), since 24 Dec 2026; a line without it answers for its own terms only. */
+  payment_sha256: z.string().regex(HEX64).optional(),
   below_tier_cents: z.string().regex(/^\d+$/), released_at: z.string().regex(ISO_UTC), not_after: z.string().regex(ISO_UTC), release_sha256: z.string().regex(HEX64),
 });
 type VaultRecord = z.infer<typeof vaultLine> & { m: BankKeyManifest };
@@ -196,15 +206,20 @@ export class BankKeyStore {
     this.vaults.set(line.company, { ...line, m: manifestSchema.parse(JSON.parse(line.manifest)) });
   }
 
-  /** A release already given for this request id, these terms or this nonce (for this company). */
-  released(company: string, o: { request_id: string; terms_sha256: string; nonce_sha256: string }): ReleaseRecord | null {
-    return this.releases.find((r) => r.company === company && (r.request_id === o.request_id || r.terms_sha256 === o.terms_sha256 || r.nonce_sha256 === o.nonce_sha256)) ?? null;
+  /** Every release already given for this request id, these terms or this nonce (for this company). */
+  releasesFor(company: string, o: { request_id: string; terms_sha256: string; nonce_sha256: string }): ReleaseRecord[] {
+    return this.releases.filter((r) => r.company === company && (r.request_id === o.request_id || r.terms_sha256 === o.terms_sha256 || r.nonce_sha256 === o.nonce_sha256));
   }
 
-  /** What this notary released below the first tier for `company` on the UTC day of `at`, in cents. */
-  releasedBelowTier(company: string, at: Date): bigint {
+  /**
+   * What this notary released below the first tier for `company` on the UTC day of `at`, in cents: each payment once,
+   * however often its key was released (one request id, one transfer). `except`: the request id being asked for now.
+   */
+  releasedBelowTier(company: string, at: Date, except?: string): bigint {
     const day = at.toISOString().slice(0, 10);
-    return this.releases.filter((r) => r.company === company && r.released_at.slice(0, 10) === day).reduce((n, r) => n + BigInt(r.below_tier_cents), 0n);
+    const of = new Map<string, bigint>();
+    for (const r of this.releases) if (r.company === company && r.released_at.slice(0, 10) === day && r.request_id !== except) of.set(r.request_id, BigInt(r.below_tier_cents));
+    return [...of.values()].reduce((n, x) => n + x, 0n);
   }
 
   /** Appends a release, chained to the one before it, fsynced before the share leaves. */
@@ -309,6 +324,9 @@ export interface Release {
 /** `legacy`: released on a manifest that pins no ML-DSA-65 executor key (a v2 request, Ed25519 alone); the HTTP face logs a warning. */
 export type ReleaseResult = { ok: true; release: Release; log: { seq: string; head_sha256: string }; legacy?: true } | Refusal;
 
+/** The payment itself, whatever approval carries it: its request id, payee, amount and currency. */
+const paymentSha = (c: { rid: string; payee: string; amount: string; currency: string }): string => sha256Hex(canonical({ request_id: c.rid, payee: c.payee, amount: c.amount, currency: c.currency }));
+
 export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): ReleaseResult {
   const p = releaseSchema.safeParse(body);
   if (!p.success) return refuse(400, "bad_request", p.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ").slice(0, 300));
@@ -363,13 +381,18 @@ export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): R
     if (counted.size < Number(c.tier.k)) return refuse(403, "quorum_short", `${c.tier.k} distinct notaries of ${c.tier.from.join(", ")} must have co-signed these exact terms before a bank key is released; ${counted.size === 0 ? "none did" : `only ${[...counted].sort().join(" and ")} did`}`);
   } else {
     belowTierCents = c.amountCents;
-    const used = bk.store.releasedBelowTier(req.company, now);
+    const used = bk.store.releasedBelowTier(req.company, now, c.rid);
     if (used + c.amountCents > cents(m.alone_day_max)) return refuse(403, "alone_cap", `below the first tier this notary releases at most ${m.currency} ${m.alone_day_max} a day for this company (released today: ${(Number(used) / 100).toFixed(2)})`);
   }
-  // 5. Never twice.
+  // 5. Never on a used nonce, never for anything but this payment, and for this payment one live share at a time.
   const nonceSha = sha256Hex(req.nonce);
-  const before = bk.store.released(req.company, { request_id: c.rid, terms_sha256: c.sha, nonce_sha256: nonceSha });
-  if (before) return refuse(409, before.nonce_sha256 === nonceSha ? "replay" : "already_released", before.nonce_sha256 === nonceSha ? "this release request was answered before: a replay gets nothing" : "a share was already released for this request id or these terms: one release per payout");
+  const before = bk.store.releasesFor(req.company, { request_id: c.rid, terms_sha256: c.sha, nonce_sha256: nonceSha });
+  if (before.some((r) => r.nonce_sha256 === nonceSha)) return refuse(409, "replay", "this release request was answered before: a replay gets nothing");
+  const payment = paymentSha(c);
+  if (before.some((r) => r.request_id !== c.rid || (r.terms_sha256 !== c.sha && r.payment_sha256 !== payment) || r.executor !== ex.name)) return refuse(409, "already_released", "a share was already released for this request id or these terms in another payment or to another executor: never again for either");
+  if (before.length >= MAX_RELEASES) return refuse(409, "already_released", `a share was released ${MAX_RELEASES} times for this payment already: a person settles it`);
+  const again = Math.max(0, ...before.map((r) => Date.parse(r.not_after)));
+  if (now.getTime() <= again) return refuse(409, "already_released", `a share was already released for this payment: again after ${new Date(again).toISOString()}`);
   // The share: opened in memory, sealed to the executor's one-use key under the release binding, wiped.
   const expiresMs = Date.parse(c.expires);
   const notAfter = new Date(Math.min(now.getTime() + Number(m.window_seconds) * 1000, expiresMs)).toISOString();
@@ -378,14 +401,14 @@ export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): R
   let sealed: Sealed;
   try {
     sealed = sealBound(executorKey, plain, releaseBinding({ company: req.company, manifest_sha256: vault.manifest_sha256, terms_sha256: c.sha, request_id: c.rid, nonce: req.nonce, not_after: notAfter, notary_key_id: d.keys.keyId, executor_kid: executorKid }));
-  } finally { wipe(plain); }
+  } catch { return refuse(400, "bad_request", "the executor's one-use key is not an X-Wing public key"); } finally { wipe(plain); }
   const releasedAt = now.toISOString();
   const sealedSha = sha256Hex(canonical(sealed));
   const fields = { company: req.company, manifest_sha256: vault.manifest_sha256, terms_sha256: c.sha, request_id: c.rid, nonce: req.nonce, executor_kid: executorKid, sealed_sha256: sealedSha, released_at: releasedAt, not_after: notAfter, key_id: d.keys.keyId };
   const release: Release = { scheme: "ed25519+ml-dsa-65", ...fields, sealed, ...both(d.keys, releaseMessage(fields), RELEASE_CONTEXT) };
   const line = bk.store.recordRelease({
     company: req.company, manifest_sha256: vault.manifest_sha256, terms_sha256: c.sha, request_id: c.rid, nonce_sha256: nonceSha, executor: ex.name, executor_kid: executorKid,
-    below_tier_cents: belowTierCents.toString(), released_at: releasedAt, not_after: notAfter, release_sha256: sha256Hex(canonical({ ...fields, ed25519: release.ed25519, ml_dsa_65: release.ml_dsa_65 })),
+    payment_sha256: payment, below_tier_cents: belowTierCents.toString(), released_at: releasedAt, not_after: notAfter, release_sha256: sha256Hex(canonical({ ...fields, ed25519: release.ed25519, ml_dsa_65: release.ml_dsa_65 })),
   });
   return { ok: true, release, log: { seq: line.seq, head_sha256: bk.store.head().head_sha256 }, ...(hybrid ? {} : { legacy: true as const }) };
 }

@@ -186,7 +186,8 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
     // Whatever a request makes the code throw, this request is answered and the process goes on: a throw left unhandled in
     // a promise ends Node, and a notary that is down holds up every payment that needs it.
     const answered = (fn: () => Promise<Answer> | Answer, status: number, code: string) => Promise.resolve().then(fn).catch((e: unknown): Answer => {
-      o.log({ ts: d.now().toISOString(), level: "error", route: path, status, client, error: String((e as Error)?.message ?? e).slice(0, 200) });
+      // The kind of error only: its message can quote the body.
+      o.log({ ts: d.now().toISOString(), level: "error", route: path, status, client, outcome: code, error: e instanceof Error ? e.name : "unknown" });
       return { status, body: { ok: false, code, reason: "this request could not be answered; the notary goes on" } };
     });
     const peer = o.relay ? PEER_PATH.exec(path) : null;

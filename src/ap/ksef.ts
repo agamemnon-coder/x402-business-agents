@@ -106,7 +106,7 @@ function paidFindings(platnosci: XmlElement[], currency: string): Finding[] {
   const mark = all("Zaplacono"), dates = all("DataZaplaty"), partMark = all("ZnacznikZaplatyCzesciowej"), parts = all("ZaplataCzesciowa");
   const out: Finding[] = [];
   if (mark.length || dates.length || partMark.some((x) => t(x) === "2")) {
-    const on = dates.map((x) => clean(t(x))).filter(Boolean).join(", ");
+    const on = dates.slice(0, 5).map((x) => clean(t(x))).filter(Boolean).join(", ");
     out.push({ code: "paid_claim", level: "review", detail: `the invoice is marked already paid (${mark.length ? "Zaplacono" : dates.length ? "DataZaplaty" : "ZnacznikZaplatyCzesciowej 2"}${on ? `, ${on}` : ""}): a person looks in the ledger and at the bank first, so it is not paid twice` });
   }
   if (partMark.length || parts.length) {
