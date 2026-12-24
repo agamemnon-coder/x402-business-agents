@@ -15,6 +15,8 @@
 // nickname, so a card is a company's only when that company's own signed issue action made it. That is asked again right
 // before every call about a card. No company reads the list of cards; only the demo, which Purser runs and nobody can act
 // in, shows the cards of Purser's own records.
+// Never a second card for a lost answer: an issue action whose answer was lost keeps the agent's place, and the next one
+// signed repeats that same request (its request_id), so Airwallex answers the card it made the first time.
 // Locks, all fail-closed: the admin switch awx_cards (off while missing), kit11's AWX_CARDS_WRITE, no /try test
 // companies, at most CARDS_PER_COMPANY cards a company and WRITES_PER_DAY writes a company a UTC day (WRITES_PER_DAY_ALL
 // across all companies). Sandbox only, test money only.
@@ -44,6 +46,8 @@ export const ACTION_TTL_MS = 5 * 60_000;
 const READ_TTL_MS = 20_000;
 /** How long the Issuing scope check's answer serves everyone. */
 const SCOPE_TTL_MS = 60_000;
+/** An issue action running longer than this is taken as stopped with its Worker: its request may be repeated. */
+const ISSUE_STALE_MS = 5 * 60_000;
 /** A test purchase is this much over the card's limit per purchase: Airwallex should decline it. */
 const TEST_OVER_CENTS = 500;
 export const CARDS_LABEL = "Airwallex sandbox · test money";
@@ -140,6 +144,30 @@ async function cardRow(sql: Sql, tenantId: string, agent: string): Promise<CardR
 }
 /** Whether this card is this company's agent's now. */
 const ownsCard = async (sql: Sql, tenantId: string, agent: string, cardId: string | null | undefined): Promise<boolean> => !!cardId && (await cardRow(sql, tenantId, agent))?.card_id === cardId;
+
+interface IssueRow { id: string; sha256: string; action_json: string; status: string; signed_at: string; result_json: string | null }
+/**
+ * The agent's newest signed issue action, and what it left open: busy (it runs now), or `repeat`, the hash of the
+ * request that may have made a card nobody here knows. `seen` names the state read, so the claim holds only on it.
+ */
+async function openIssue(sql: Sql, tenantId: string, agent: string, now: Date): Promise<{ busy: boolean; repeat: string | null; seen: string }> {
+  const r = await sql.first<IssueRow>(`SELECT id, sha256, action_json, status, signed_at, result_json FROM card_actions WHERE ${NEWEST_ISSUE}`, [tenantId, agent]);
+  if (!r) return { busy: false, repeat: null, seen: "" };
+  const seen = `${r.id}:${r.status}`, running = r.status === "running";
+  if (running && now.getTime() - Date.parse(r.signed_at) < ISSUE_STALE_MS) return { busy: true, repeat: null, seen };
+  const res = JSON.parse(r.result_json ?? "{}") as { status?: string; code?: string; outcome?: string };
+  const lost = running || (res.status === "failed" && (res.outcome === "unknown" || res.code === "no_answer"));
+  return { busy: false, repeat: lost ? (JSON.parse(r.action_json) as { repeats?: string }).repeats ?? r.sha256 : null, seen };
+}
+const NEWEST_ISSUE = "tenant_id = ? AND agent = ? AND kind = 'issue' AND signed_at IS NOT NULL ORDER BY signed_at DESC, rowid DESC LIMIT 1";
+const ISSUE_RUNS = "a card for this agent is being made now; look again in a moment";
+
+/** Whether a create's answer leaves open that Airwallex made the card. A repeat is settled only by Airwallex itself. */
+function createLeftOpen(x: CardsAnswer, repeat: boolean): boolean {
+  if (x.ok) return !("card" in x);
+  if (x.code === "airwallex") return x.status === undefined || x.status >= 500 || x.status === 409 || /duplicat|idempot|request_id|already/i.test(x.awx_code ?? "");
+  return repeat || x.code === "no_answer";
+}
 
 async function writesToday(sql: Sql, tenantId: string | null, now: Date): Promise<number> {
   // Freezing older test cards (tidy) only lowers exposure: it is passkey-signed like every write but not counted.
@@ -268,20 +296,22 @@ export async function cardsScope(sql: Sql, gateway: CardsPort | undefined, now: 
 }
 
 /** The exact action, in a fixed key order: what the passkey signs (through its SHA-256). */
-export function canonicalAction(a: { company: string; agent: string; kind: CardActionKind; card_id: string | null; limits: { per_tx_cents: number; monthly_cents: number } | null; amount_cents: number | null; card_ids?: string[] | null; amounts_cents?: number[] | null; by: string; nonce: string; issued_at: string; expires_at: string }): string {
+export function canonicalAction(a: { company: string; agent: string; kind: CardActionKind; card_id: string | null; limits: { per_tx_cents: number; monthly_cents: number } | null; amount_cents: number | null; card_ids?: string[] | null; amounts_cents?: number[] | null; by: string; nonce: string; issued_at: string; expires_at: string; repeats?: string | null }): string {
   return JSON.stringify({
     v: 1, what: "purser.agent_card_action", sandbox: true, test_money: true,
     company: a.company, agent: a.agent, kind: a.kind, card_id: a.card_id,
     limits: a.limits ? { currency: "EUR", per_tx_cents: a.limits.per_tx_cents, monthly_cents: a.limits.monthly_cents } : null,
     amount_cents: a.amount_cents, card_ids: a.card_ids ?? null, amounts_cents: a.amounts_cents ?? null, by: a.by, nonce: a.nonce, issued_at: a.issued_at, expires_at: a.expires_at,
+    // The earlier issue action whose request this one sends again; absent otherwise.
+    ...(a.repeats ? { repeats: a.repeats } : {}),
   });
 }
 
 /** The action in plain words, for the person who signs it. */
-function linesOf(kind: CardActionKind, name: string, row: CardRow | null, limits: { per_tx_cents: number; monthly_cents: number } | null, amount: number | null, extra: { amounts?: number[] } = {}): string[] {
+function linesOf(kind: CardActionKind, name: string, row: CardRow | null, limits: { per_tx_cents: number; monthly_cents: number } | null, amount: number | null, extra: { amounts?: number[]; repeats?: boolean } = {}): string[] {
   const card = row?.last4 ? `card •••• ${row.last4}` : "the card";
   switch (kind) {
-    case "issue": return [`Issue a virtual Visa card for the ${name}`, `Limits from the CFO policy: ${eur(limits!.per_tx_cents)} a purchase, ${eur(limits!.monthly_cents)} a month`, "Airwallex sandbox, test money"];
+    case "issue": return [`Issue a virtual Visa card for the ${name}`, `Limits from the CFO policy: ${eur(limits!.per_tx_cents)} a purchase, ${eur(limits!.monthly_cents)} a month`, ...(extra.repeats ? ["Your earlier request got no answer: this sends the same request again, so there is never a second card"] : []), "Airwallex sandbox, test money"];
     case "freeze": return [`Freeze the ${name}'s ${card}`, "Airwallex declines every purchase until it is unfrozen"];
     case "unfreeze": return [`Unfreeze the ${name}'s ${card}`, "It can buy again within its limits"];
     case "limits": return [`Set the ${name}'s ${card} to the CFO policy`, `${eur(limits!.per_tx_cents)} a purchase, ${eur(limits!.monthly_cents)} a month`];
@@ -309,11 +339,22 @@ export async function startCardAction(o: { sql: Sql; caller: Caller; gateway?: C
   let limits: { per_tx_cents: number; monthly_cents: number } | null = null;
   let amount: number | null = null;
   let amounts: number[] | null = null;
+  let repeats: string | null = null;
   if (o.kind === "issue") {
     if (row) throw new CardRefused(409, "this agent has a live card already");
     const n = await o.sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM agent_cards WHERE tenant_id = ? AND ${OWNED}`, [c.tenantId]);
     if (Number(n?.n ?? 0) >= CARDS_PER_COMPANY) throw new CardRefused(409, `at most ${CARDS_PER_COMPANY} live cards a company`);
     limits = { per_tx_cents: p.per_tx_cents, monthly_cents: p.monthly_cents };
+    const open = await openIssue(o.sql, c.tenantId, o.agent, o.now);
+    if (open.busy) throw new CardRefused(409, ISSUE_RUNS);
+    repeats = open.repeat;
+    if (repeats) {
+      // The same request means the same terms: the limits signed the first time.
+      const first = await o.sql.first<{ action_json: string }>("SELECT action_json FROM card_actions WHERE tenant_id = ? AND sha256 = ? AND agent = ? AND kind = 'issue'", [c.tenantId, repeats, o.agent]);
+      const l = first ? (JSON.parse(first.action_json) as { limits?: { per_tx_cents: number; monthly_cents: number } | null }).limits : null;
+      if (!l) throw new CardRefused(409, "the earlier request for this card cannot be read; nothing is sent");
+      limits = { per_tx_cents: l.per_tx_cents, monthly_cents: l.monthly_cents };
+    }
   } else {
     if (!row) throw new CardRefused(409, "this agent has no live card yet");
     // The card's state as Airwallex has it now, so the action fits the card.
@@ -335,12 +376,12 @@ export async function startCardAction(o: { sql: Sql; caller: Caller; gateway?: C
     }
   }
   const issued = o.now.toISOString(), expires = new Date(o.now.getTime() + ACTION_TTL_MS).toISOString();
-  const json = canonicalAction({ company: c.tenantId, agent: o.agent, kind: o.kind, card_id: row?.card_id ?? null, limits, amount_cents: amount, card_ids: null, amounts_cents: amounts, by: c.principal, nonce: randomToken(12).replace(/[^A-Za-z0-9]/g, "x"), issued_at: issued, expires_at: expires });
+  const json = canonicalAction({ company: c.tenantId, agent: o.agent, kind: o.kind, card_id: row?.card_id ?? null, limits, amount_cents: amount, card_ids: null, amounts_cents: amounts, by: c.principal, nonce: randomToken(12).replace(/[^A-Za-z0-9]/g, "x"), issued_at: issued, expires_at: expires, repeats });
   const sha = await sha256Hex(json);
   const r: ActionRow = { id: `ca_${sha.slice(0, 16)}`, sha256: sha, kind: o.kind, agent: o.agent, action_json: json, challenge: await approvalChallengeOf(sha), by_user: c.principal, created_at: issued, expires_at: expires, status: "pending", result_json: null };
   await o.sql.run("INSERT INTO card_actions (tenant_id, id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
     [c.tenantId, r.id, r.sha256, r.kind, r.agent, r.action_json, r.challenge, r.by_user, r.created_at, r.expires_at]);
-  return { action: actionOut(r, linesOf(o.kind, p.name, row, limits, amount, amounts ? { amounts } : {})) };
+  return { action: actionOut(r, linesOf(o.kind, p.name, row, limits, amount, { ...(amounts ? { amounts } : {}), repeats: !!repeats })) };
 }
 
 /** Whether this company has a card action with this id (another company's is "no such action"). */
@@ -372,23 +413,29 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
   // The kill switch, again, at the moment of sending.
   const why = await cardsBlocked(o.sql, c.tenantId, o.gateway);
   if (why) throw new CardRefused(409, why);
-  const a = JSON.parse(r.action_json) as { card_id: string | null; limits: { per_tx_cents: number; monthly_cents: number } | null; amount_cents: number | null; card_ids: string[] | null; amounts_cents: number[] | null };
+  const a = JSON.parse(r.action_json) as { card_id: string | null; limits: { per_tx_cents: number; monthly_cents: number } | null; amount_cents: number | null; card_ids: string[] | null; amounts_cents: number[] | null; repeats?: string };
   // An action written down before its card was another's, or an old one over cards nobody here made: not sent.
   if (r.kind === "tidy" || (r.kind !== "issue" && !(await ownsCard(o.sql, c.tenantId, r.agent, a.card_id)))) throw new CardRefused(409, NOT_YOURS);
   const today = day(o.now), iso = o.now.toISOString();
+  const open = r.kind === "issue" ? await openIssue(o.sql, c.tenantId, r.agent, o.now) : null;
+  if (open?.busy) throw new CardRefused(409, ISSUE_RUNS);
+  if (open?.repeat && open.repeat !== a.repeats) throw new CardRefused(409, "an earlier request for this card got no answer; ask again, so that same request is repeated");
   // One claim: pending to running, only under both daily caps (and, for a new card, under the cards cap with none for
-  // this agent). Two signatures at once cannot both pass a cap.
+  // this agent, and no other issue action of the agent signed since openIssue read them). Two signatures at once cannot
+  // both pass a cap, nor both make a card.
   const claim = await o.sql.run(
     `UPDATE card_actions SET status = 'running', day = ?, signed_at = ? WHERE tenant_id = ? AND id = ? AND status = 'pending'
        AND (SELECT COUNT(*) FROM card_actions WHERE day = ? AND tenant_id = ? AND kind <> 'tidy') < ?
        AND (SELECT COUNT(*) FROM card_actions WHERE day = ? AND kind <> 'tidy') < ?
-       ${r.kind === "issue" ? `AND (SELECT COUNT(*) FROM agent_cards WHERE tenant_id = ? AND ${OWNED}) < ? AND NOT EXISTS (SELECT 1 FROM agent_cards WHERE tenant_id = ? AND agent = ? AND ${OWNED})` : ""}`,
-    [today, iso, c.tenantId, r.id, today, c.tenantId, WRITES_PER_DAY, today, WRITES_PER_DAY_ALL, ...(r.kind === "issue" ? [c.tenantId, CARDS_PER_COMPANY, c.tenantId, r.agent] : [])],
+       ${r.kind === "issue" ? `AND (SELECT COUNT(*) FROM agent_cards WHERE tenant_id = ? AND ${OWNED}) < ? AND NOT EXISTS (SELECT 1 FROM agent_cards WHERE tenant_id = ? AND agent = ? AND ${OWNED})
+       AND COALESCE((SELECT id || ':' || status FROM card_actions WHERE ${NEWEST_ISSUE}), '') = ?` : ""}`,
+    [today, iso, c.tenantId, r.id, today, c.tenantId, WRITES_PER_DAY, today, WRITES_PER_DAY_ALL, ...(r.kind === "issue" ? [c.tenantId, CARDS_PER_COMPANY, c.tenantId, r.agent, c.tenantId, r.agent, open!.seen] : [])],
   );
   if (claim.changes !== 1) {
     const again = await o.sql.first<ActionRow>("SELECT status, result_json FROM card_actions WHERE tenant_id = ? AND id = ?", [c.tenantId, r.id]);
     if (again && (again.status === "done" || again.status === "failed")) return { ...(JSON.parse(again.result_json ?? "{}") as object), repeated: true };
     if (again?.status === "running") throw new CardRefused(409, "this action is running");
+    if (open && (await openIssue(o.sql, c.tenantId, r.agent, o.now)).seen !== open.seen) throw new CardRefused(409, ISSUE_RUNS);
     throw new CardRefused(429, r.kind === "issue" ? `a cap is reached: at most ${CARDS_PER_COMPANY} cards a company, one an agent, ${WRITES_PER_DAY} card writes a day` : `the daily cap of card writes is reached (${WRITES_PER_DAY} a company, ${WRITES_PER_DAY_ALL} in all)`);
   }
   const p = POLICY_CARDS[r.agent as CardAgent];
@@ -422,19 +469,27 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
       result = { status: "done", kind: r.kind, agent: r.agent, sha256: r.sha256, tries, label: CARDS_LABEL };
     } else result = { status: "failed", kind: r.kind, agent: r.agent, sha256: r.sha256, tries, reason: failed, label: CARDS_LABEL };
   } else {
+  // A new card's request_id: this action's hash, or that of the lost request it repeats.
+  const request = a.repeats ?? r.sha256;
   let ans = r.kind === "issue"
-    ? await ask({ op: "create", action_sha256: r.sha256, holder: { email: p.email, first_name: p.firstName, last_name: "Agent" }, nickname: `${p.nickname} (Purser Cloud)`, created_by: "Purser Cloud, CFO policy", limits: a.limits!, mccs: MCCS[r.agent as CardAgent], active_days: CARD_ACTIVE_DAYS })
+    ? await ask({ op: "create", action_sha256: request, holder: { email: p.email, first_name: p.firstName, last_name: "Agent" }, nickname: `${p.nickname} (Purser Cloud)`, created_by: "Purser Cloud, CFO policy", limits: a.limits!, mccs: MCCS[r.agent as CardAgent], active_days: CARD_ACTIVE_DAYS })
     : r.kind === "freeze" || r.kind === "unfreeze" ? await ask({ op: "status", action_sha256: r.sha256, card_id: a.card_id!, status: r.kind === "freeze" ? "INACTIVE" : "ACTIVE" })
       : r.kind === "limits" ? await ask({ op: "limits", action_sha256: r.sha256, card_id: a.card_id!, limits: a.limits! })
         : await ask({ op: "simulate", action_sha256: r.sha256, card_id: a.card_id!, amount_cents: a.amount_cents!, merchant: "Purser test merchant", mcc: MCCS[r.agent as CardAgent][0]! });
-  if (r.kind === "issue" && ans.ok && "card" in ans && await o.sql.first("SELECT 1 FROM agent_cards WHERE card_id = ?", [ans.card.card_id])) ans = { ok: false, code: "refused", reason: "Airwallex named a card another company's records hold; it is not written down as yours" };
+  const leftOpen = r.kind === "issue" && createLeftOpen(ans, !!a.repeats);
+  if (r.kind === "issue" && ans.ok && "card" in ans) {
+    const card = ans.card;
+    if (await o.sql.first(`SELECT 1 FROM agent_cards WHERE card_id = ? AND NOT (tenant_id = ? AND agent = ?) AND ${madeHere("agent_cards")}`, [card.card_id, c.tenantId, r.agent])) ans = { ok: false, code: "refused", reason: "Airwallex named a card another company's records hold; it is not written down as yours" };
+    else {
+      // Over a row that gave no card, never over one made here: that card would be left live with nobody to freeze it.
+      const put = await o.sql.run(`INSERT INTO agent_cards (tenant_id, agent, card_id, last4, status, per_tx_cents, monthly_cents, created_at, updated_at, action_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, agent) DO UPDATE SET card_id = excluded.card_id, last4 = excluded.last4, status = excluded.status, per_tx_cents = excluded.per_tx_cents, monthly_cents = excluded.monthly_cents, created_at = excluded.created_at, updated_at = excluded.updated_at, action_sha256 = excluded.action_sha256 WHERE agent_cards.card_id = excluded.card_id OR NOT ${madeHere("agent_cards")}`,
+        [c.tenantId, r.agent, card.card_id, card.last4, card.status, card.limits?.per_tx_cents ?? a.limits!.per_tx_cents, card.limits?.monthly_cents ?? a.limits!.monthly_cents, iso, iso, request]);
+      if (put.changes !== 1) ans = { ok: false, code: "refused", reason: `the agent has a card already; Airwallex made one more (•••• ${card.last4 ?? "?"}), which is not written down as the agent's` };
+    }
+  }
   if (ans.ok && "card" in ans) {
     const card = ans.card;
-    if (r.kind === "issue") {
-      // Over a row that gave no card (an old adoption); the claim above let no issue through while the agent has its own.
-      await o.sql.run("INSERT INTO agent_cards (tenant_id, agent, card_id, last4, status, per_tx_cents, monthly_cents, created_at, updated_at, action_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, agent) DO UPDATE SET card_id = excluded.card_id, last4 = excluded.last4, status = excluded.status, per_tx_cents = excluded.per_tx_cents, monthly_cents = excluded.monthly_cents, created_at = excluded.created_at, updated_at = excluded.updated_at, action_sha256 = excluded.action_sha256",
-        [c.tenantId, r.agent, card.card_id, card.last4, card.status, card.limits?.per_tx_cents ?? a.limits!.per_tx_cents, card.limits?.monthly_cents ?? a.limits!.monthly_cents, iso, iso, r.sha256]);
-    } else {
+    if (r.kind !== "issue") {
       await o.sql.run("UPDATE agent_cards SET status = ?, last4 = COALESCE(?, last4), per_tx_cents = COALESCE(?, per_tx_cents), monthly_cents = COALESCE(?, monthly_cents), updated_at = ? WHERE tenant_id = ? AND agent = ? AND card_id = ?",
         [card.status, card.last4, card.limits?.per_tx_cents ?? null, card.limits?.monthly_cents ?? null, iso, c.tenantId, r.agent, a.card_id]);
     }
@@ -446,6 +501,7 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
   } else {
     result = { status: "failed", kind: r.kind, agent: r.agent, sha256: r.sha256, reason: "an unexpected answer", label: CARDS_LABEL };
   }
+  if (leftOpen && result.status === "failed") result = { ...result, outcome: "unknown", reason: `${String(result.reason)}; ask again: the same request is repeated, so there is never a second card` };
   }
   await o.sql.run("UPDATE card_actions SET status = ?, done_at = ?, result_json = ? WHERE tenant_id = ? AND id = ?", [String(result.status), iso, JSON.stringify(result), c.tenantId, r.id]);
   await o.sql.run("DELETE FROM card_reads WHERE tenant_id = ? AND key = ?", [c.tenantId, readKey(r.agent, a.card_id ?? "")]);
