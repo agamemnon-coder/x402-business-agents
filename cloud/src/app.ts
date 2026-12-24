@@ -2485,9 +2485,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (!under) return err(429, "too many requests from this address; wait a minute");
     }
     if (hit.r.need === "public") {
-      // The consent page, where a person pastes a token, is held to the sign-in limit per address. OAuth's registration and
-      // token requests come from a client's servers (claude.ai's share addresses) and carry nothing guessable.
-      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
+      // The consent page, where a person pastes a token, is held to the sign-in limit per address; so is the token request
+      // (24 Dec 2026), because it can make Purser fetch a document from an address the caller names (./claude/oauth.ts).
+      // Registration comes from a client's servers (claude.ai's share addresses), fetches nothing and carries nothing guessable.
+      if ((hit.r.path.startsWith("/v1/auth/") || hit.r.path.startsWith("/v1/admin/signin") || hit.r.path === "/oauth/authorize" || hit.r.path === "/oauth/token") && !(await withinRate(env.sql, `ip:${edgeKey(ip)}`, now, { windowSec: 60, max: rate.signInPerMinute }))) return err(429, "too many sign-in attempts; wait a minute");
     } else if (hit.r.need === "platform") {
       // Named, scoped, expiring admin keys (./adminKeys.ts), or the legacy token while it is set. No lockout: a flood of
       // wrong tokens from an address must never lock the right one out (test/try-redteam.test.ts; a key is 256 random
