@@ -7,7 +7,6 @@
 // does not exist. A line is never a new invoice: this reads, and writes nothing.
 import { z } from "zod";
 import { supplierBinding } from "../a2aCounterparty.js";
-import { invoiceKey } from "../../../src/lib/invoiceKey.js";
 import type { InvoiceView } from "../engine/api.js";
 import { A2aFault, type Supplier } from "./serve.js";
 import type { PartCtx, TaskRow } from "./tasks.js";
@@ -23,6 +22,11 @@ const WORDS: Record<LineStatus, string> = {
   not_known: "Not known here under this number. If you did not send it yet, send it with invoice_submit.",
 };
 /** Of two documents with one number (a copy, one sent again) the one furthest along answers. */
+/**
+ * An invoice's number as compared here: src/lib/invoiceKey.ts invoiceKey, said again, since that file brings the engine's
+ * policy code into the Worker's start (test/a2a-parts.test.ts holds the two equal).
+ */
+export const numberKey = (no: string): string => no.normalize("NFKC").replace(/\p{Cf}/gu, "").toUpperCase().replace(/\s*[‐-―−﹘﹣－-]\s*/g, "-").replace(/\s+/g, "");
 const RANK: Record<LineStatus, number> = { not_known: 0, received: 1, in_review: 2, paid: 3 };
 
 const Statement = z.object({
@@ -41,7 +45,7 @@ export async function statementOfAccount(c: PartCtx, who: Supplier, args: unknow
   if (!invoices) throw new A2aFault(V1_ERRORS.internal, "unavailable", "the company's record cannot be read right now; ask again later");
 
   const best = new Map<string, LineStatus>();
-  const put = (no: string, s: LineStatus) => { const k = invoiceKey(no), had = best.get(k); if (!had || RANK[s] > RANK[had]) best.set(k, s); };
+  const put = (no: string, s: LineStatus) => { const k = numberKey(no), had = best.get(k); if (!had || RANK[s] > RANK[had]) best.set(k, s); };
   // One its own agent filed is its own whatever name the record has for it now: an invoice held because its supplier is
   // not settled must not answer otherwise than one that is not held.
   const filed = new Map(rows.filter((r) => r.state === "filed" && r.invoice_id).map((r) => [r.invoice_id!, r]));
@@ -54,7 +58,7 @@ export async function statementOfAccount(c: PartCtx, who: Supplier, args: unknow
     if (v.credit_note || !(mine || (v.vendor && (await supplierBinding(v.vendor)) === who.binding))) continue;
     put(mine?.invoice_no ?? v.invoice_no, statusOf((v.status === "rejected" ? byId.get(agreed.get(v.id) ?? "") : null) ?? v));
   }
-  return { lines: p.data.lines.map(({ invoice_no }) => { const status = best.get(invoiceKey(invoice_no)) ?? "not_known"; return { invoice_no, status, words: WORDS[status] }; }) };
+  return { lines: p.data.lines.map(({ invoice_no }) => { const status = best.get(numberKey(invoice_no)) ?? "not_known"; return { invoice_no, status, words: WORDS[status] }; }) };
 }
 /** Rejected is "received": the company has it, and why it goes no further is not told here. */
 const statusOf = (v: InvoiceView): LineStatus => (v.status === "paid" ? "paid" : v.status === "rejected" ? "received" : "in_review");

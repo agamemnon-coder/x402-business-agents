@@ -1,7 +1,10 @@
 // Everything the A2A front offers beside the handler, as one object to hook in (cloud/src/a2a/parts.ts): the cards of both
 // versions name exactly what answers, and nothing on them approves, signs or pays.
+import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { a2aParts } from "../cloud/src/a2a/parts.js";
+import { numberKey } from "../cloud/src/a2a/statement.js";
+import { invoiceKey } from "../src/lib/invoiceKey.js";
 import { a2aNext, type NextCtx } from "./support/a2aNext.js";
 import { rpcOver, STOCKLINE, supplierKey, type RpcAsk } from "./support/a2aSupplier.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
@@ -42,5 +45,12 @@ describe("the parts, together", () => {
   it("offer nothing that approves, signs, pays, raises a limit or changes an account, by name", () => {
     const p = a2aParts<NextCtx>();
     expect(Object.keys({ ...p.methods, ...p.skills }).join(" ")).not.toMatch(/approv|sign|pay_|limit|payee|bank|account_change|accept/i);
+  });
+  it("bring none of the engine into the Worker's start (as test/cloud-engine.test.ts holds the whole Worker to)", async () => {
+    const out = await build({ entryPoints: ["cloud/src/a2a/parts.ts"], bundle: true, write: false, metafile: true, format: "esm", platform: "neutral", packages: "external", logLevel: "silent" });
+    expect(Object.keys(out.metafile.inputs).filter((f) => /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(f))).toEqual([]);
+  });
+  it("compare an invoice's number as the engine's own duplicate check does", () => {
+    for (const no of ["INV-1", "inv 1", "inv – 1", "INV\u200b-1", "ＩＮＶ－1", "a/b_c.d", " x\u00ad1 "]) expect(numberKey(no)).toBe(invoiceKey(no));
   });
 });
