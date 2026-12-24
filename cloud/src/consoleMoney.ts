@@ -126,19 +126,21 @@ async function receivablesView(){const onPage=running();
     return el('div','ml-ag',[el('b','cc',a.currency),segbar(parts,t('cs.ar.aged_cur',{cur:a.currency}))])}):[chartEmpty(t('cs.ar.none_open'))]);
   const drafts=R.dunning.slice().sort((a,b)=>b.due_on.localeCompare(a.due_on)||a.invoice_no.localeCompare(b.invoice_no));
   const dun=el('div','',[el('p','ml-rule',[ic('mail'),el('span','',t('cs.ar.dun_rule'))]),drafts.length?el('ol','ml-dun',drafts.map((r)=>el('li','',[el('span','ml-dn','#'+r.stage),el('span','',[el('b','',r.invoice_no),el('span','sub',t('cs.ar.dun_line',{n:r.stage,day:day(r.due_on)}))]),el('span','pill tmoney',t('cs.ar.draft'))]))):el('p','fine',t('cs.ar.dun_none'))]);
-  const ar=el('div','card ml-list ml-ar',[mlTh([t('cs.ar.c.inv'),t('cs.ar.c.due'),[t('cs.ar.c.amount'),'amt hide-s'],[t('cs.ar.c.open'),'amt'],t('cs.ar.c.state'),t('cs.ar.c.steps')]),
-    ...(open.length?open.map((i)=>mlRow(i.days_overdue||i.status==='PARTIAL'?'e-wait':'e-sky',[el('span','c1',[el('b','',i.invoice_no),el('span','sub',t('cs.ar.issued',{day:day(i.issue_date)})+(i.pay_link?' · '+t('cs.ar.link'):''))]),
-      el('span','',[day(i.due_date),el('span','sub',i.days_overdue?t(i.days_overdue===1?'cs.ar.late_1':'cs.ar.late',{n:i.days_overdue}):t('cs.ar.not_due'))]),el('span','amt hide-s',mc(i.currency,i.amount_cents)),el('span','amt',mc(i.currency,i.amount_cents-i.paid_cents)),el('span','',arState(i)),arDots(i,R)])):[el('div','empty',t('cs.ar.none_open'))])]);
+  // One line per invoice still open, the latest first; its dates, the part paid and the reminders behind it.
+  const arRow=(i)=>el('li','',el('details','',[el('summary','',[el('span','rw',[el('b','',i.invoice_no),el('span','',i.days_overdue?t(i.days_overdue===1?'cs.ar.late_1':'cs.ar.late',{n:i.days_overdue}):t('cs.ar.c.due')+' '+day(i.due_date))]),
+      el('span','re',[el('b','num',mc(i.currency,i.amount_cents-i.paid_cents)),el('span','',arState(i))]),ic('chevron-down')]),
+    el('dl','',[[t('cs.ar.c.amount'),mc(i.currency,i.amount_cents)],[t('cs.ar.c.due'),day(i.due_date)+' · '+t('cs.ar.issued',{day:day(i.issue_date)})],[t('cs.ar.c.steps'),arDots(i,R)],...(i.pay_link?[['',t('cs.ar.link')]]:[])].flatMap(([k,v])=>[el('dt','',k),el('dd','',v)]))]));
+  const ar=open.length?el('ul','rows ml-ar',open.map(arRow)):el('p','',t('cs.ar.none_open'));
   const pays=el('div','card ml-list ml-pay',[mlTh([t('cs.ar.c.pay'),t('cs.ar.c.inv'),[t('cs.ar.c.amount'),'amt'],t('cs.ar.c.result')]),
     ...(R.payments.length?R.payments.map((p)=>mlRow(AR_OUT[p.outcome][1],[el('span','c1',[el('code','idc',p.payment_id),el('span','sub',stamp(p.received_at))]),el('span','',p.invoice_no?el('b','',p.invoice_no):el('span','sub',t('cs.ar.no_inv'))),el('span','amt',mc(p.currency,p.amount_cents)),
       el('span','',[arOutcome(p),el('span','sub',[p.applied_cents?t('cs.ar.applied',{amt:mc(p.currency,p.applied_cents)}):'',p.suspense_cents?(p.applied_cents?' · ':'')+t('cs.ar.held',{amt:mc(p.currency,p.suspense_cents)}):''].join(''))])])):[el('div','empty',t('cs.ar.none_pay'))])]);
   const rev=el('div','card ml-list ml-rev',[mlTh([t('cs.ar.c.pay'),t('cs.ar.c.ref'),[t('cs.ar.c.amount'),'amt'],t('cs.ar.c.why')]),
     ...(R.review.length?R.review.map((r)=>mlRow('e-wait',[el('span','c1',[el('code','idc',r.payment_id),el('span','sub',stamp(r.created_at))]),el('span','ref',r.reference?'\u201c'+r.reference+'\u201d':t('cs.ar.no_ref')),el('span','amt',mc(r.currency,r.amount_cents)),el('span','',[el('span','pill warn',t('cs.ar.waits')),el('span','sub',arWhy(r.reason))])])):[el('div','empty',t('cs.ar.none_review'))])]);
-  const sec=(h,sub,body)=>el('section','section ml-sec',[el('div','ml-sh',[el('h2','',h),sub?el('p','',sub):null]),body]);
-  if(!onPage())return;view().replaceChildren(head(t('cs.ar.title'),t('cs.ar.lede')),mlTags(d,R.as_of,R.generated_at),tiles,
-    el('div','ml-grid g2',[dcard('ml-agec',t('cs.ar.aged'),t('cs.ar.aged_sub'),aged),dcard('ml-dunc',t('cs.ar.dun'),t('cs.ar.dun_sub'),dun)]),
-    sec(t('cs.ar.open_h'),t('cs.ar.open_sub'),ar),sec(t('cs.ar.pay_h'),t('cs.ar.pay_sub'),pays),sec(t('cs.ar.rev_h'),t('cs.ar.rev_sub'),rev),
-    el('p','fine ml-foot',[ic('info'),el('span','',t('cs.ar.foot'))]));
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.ar.title'),t('cs.ar.lede')),tiles,
+    // What needs a person stands above the list.
+    R.review.length?recFold(t('cs.ar.rev_h')+' ('+R.review.length+')',[el('p','',t('cs.ar.rev_sub')),rev]):null,ar,
+    recFold(t('cs.ar.pay_h'),[el('p','',t('cs.ar.pay_sub')),pays]),recFold(t('cs.ar.dun'),[dun]),recFold(t('cs.ar.aged'),[aged]),
+    recFold(inLang(['Where these figures come from','Waar deze cijfers vandaan komen']),[mlTags(d,R.as_of,R.generated_at),el('p','',t('cs.ar.foot'))])].filter(Boolean));
   riseIn();
 }
 `;

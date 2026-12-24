@@ -171,7 +171,7 @@ try {
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
   await go(`invoices/${ready}`, "#held-look");
   // Read the moment the button is there: it sleeps 900 ms, and a busy machine may ask later than that.
-  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const look = () => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) done(b.disabled); else setTimeout(look, 5); }; look(); }));
+  const asleep = page.evaluate<boolean>(`new Promise((done) => { const look = () => { const b = document.querySelector("#held-yes"); if (b) done(b.disabled); else setTimeout(look, 5); }; look(); })`);
   await page.click("#held-look");
   ok(await asleep, "the second button is not awake yet: a double tap pays nothing");
   const again = await seen("10-look-again"), terms = (await c.env.sql.first<{ vendor: string; total: string }>("SELECT vendor, total FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, ready]))!;
@@ -192,8 +192,8 @@ try {
   await go(`invoices/${ready}`, "a.back");
   const now = (await seen("12-paid")).slice(0, 400).replace(/\s+/g, " ");
   ok(nl ? /betaald/i.test(now) : /\bpaid\b/i.test(now.replace(/Nothing real is paid\./, "")), `its page says so: ${now.slice(0, 200)}`);
-  await go("transactions", "main .card:visible"); await seen("13-payments");
-  await go("books", "main .card:visible"); await seen("14-books");
+  await go("transactions", "main .rows.tx"); await seen("13-payments");
+  await go("books", "main .balance .bsc"); await seen("14-books");
   await go("exit", ".xr-meta"); await seen("15-report");
 
   // 7. All her data in one file.
