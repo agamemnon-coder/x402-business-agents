@@ -98,6 +98,18 @@ function pointsIn(b: Uint8Array): number {
   return 0;
 }
 
+/** A stream's own words: from the last object that starts before it, not counting one named inside a string or a remark. Where that can not be told, all of it. */
+function ownDict(s: string): string {
+  let own = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "%") { while (i < s.length && s[i] !== "\n" && s[i] !== "\r") i++; }
+    else if (c === "(") { let depth = 1; for (i++; i < s.length && depth; i++) { if (s[i] === "\\") i++; else if (s[i] === "(") depth++; else if (s[i] === ")") depth--; } if (depth) return s; i--; }
+    else if (c === "o" && s.startsWith("obj", i) && !/[A-Za-z/]/.test(s[i - 1] ?? "") && !/[A-Za-z0-9]/.test(s[i + 3] ?? "")) own = i + 3;
+  }
+  return s.slice(own);
+}
+
 /** Throws TooBig when the streams decode to more than `max` bytes together, hold too many picture points, or use a filter an invoice never needs. */
 export function checkBudget(bytes: Uint8Array, max: number): number {
   const text = latin1(bytes);
@@ -110,11 +122,13 @@ export function checkBudget(bytes: Uint8Array, max: number): number {
     while (s < text.length && s < i + 1024 && text[s] !== "\n" && text[s] !== "\r") s++;
     s += text[s] === "\r" && text[s + 1] === "\n" ? 2 : 1;
     if (++count > MAX_STREAMS) throw new TooBig();
-    const from = Math.max(before, i - MAX_DICT), dict = text.slice(from, i).replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    if (EXPANDING.test(dict) || /\/(?:Filter|F|Width|W|Height|H)\s+\d+\s+\d+\s+R/.test(dict)) throw new TooBig();
+    const from = Math.max(before, i - MAX_DICT), dict = ownDict(text.slice(from, i)).replace(/#([0-9A-Fa-f]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+    // A size that stands elsewhere can not be counted here. "/W" is a size only for a picture: a font writes its letters' widths there.
+    const has = (k: string) => new RegExp(`/(?:${k})(?![A-Za-z0-9])`).test(dict), pictured = /\/Subtype\s*(?:\/Image(?![A-Za-z0-9])|\d+\s+\d+\s+R)/.test(dict) || (has("Width|W") && has("Height|H"));
+    if (EXPANDING.test(dict) || /\/(?:Filter|F)\s+\d+\s+\d+\s+R/.test(dict) || (pictured && /\/(?:Width|W|Height|H)\s+\d+\s+\d+\s+R/.test(dict))) throw new TooBig();
     const side = (names: string) => Number(new RegExp(`/(?:${names})\\s+(\\d+)`).exec(dict)?.[1] ?? 0);
     let data = bytes.subarray(s);
-    points += Math.max(side("Width|W") * side("Height|H"), pointsIn(data));
+    points += Math.max(pictured ? side("Width|W") * side("Height|H") : 0, pointsIn(data));
     if (points > MAX_POINTS) throw new TooBig();
     // Written as text first: at most twice, as far as the word that ends it.
     for (let k = 0; k < 2 && /\/(ASCIIHexDecode|AHx|ASCII85Decode|A85)(?![A-Za-z0-9])/.test(dict) && !zlibHead(data); k++) {
