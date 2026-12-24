@@ -63,7 +63,7 @@ const opt = <T extends z.ZodTypeAny>(t: T) => t.optional().catch(undefined);
 const ApprovalPayload = z.object({
   by: opt(text(200)), as: opt(z.enum(["take_back", "no"])), approver: opt(text(200)), method: opt(text(40)), terms_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)),
   amount: opt(z.string().regex(/^\d{1,13}(\.\d{1,2})?$/)), currency: opt(z.string().regex(/^[A-Z]{3}$/)),
-  policy_version: opt(z.union([z.number().int(), z.string().max(40)])), batch: opt(z.object({ id: text(80) })),
+  policy_version: opt(z.union([z.number().int(), z.string().max(40)])), batch: opt(z.object({ id: text(80) })), bills: opt(z.array(text(80)).max(50)),
 });
 const VendorBody = z.object({ name: opt(text(300)) });
 const AuthorityBody = z.object({ agents: z.array(z.object({ rows: z.array(z.object({ per_payment: text(400), under: text(400) })).max(100) })).max(50) });
@@ -367,7 +367,9 @@ export async function approvalsRegister(db: TenantDb, q: URLSearchParams): Promi
   for (const r of invoices) { const b = parsedBody(r.body_json); if (b?.proposal_id && !byProposal.has(b.proposal_id)) byProposal.set(b.proposal_id, r); }
   const items = rows.slice(0, limit).map((a) => {
     const p = parsed(ApprovalPayload, a.payload_json);
-    const held = a.event === "ap.do_not_pay", inv = held ? invoices.find((r) => r.id === a.subject) : a.subject ? byProposal.get(a.subject) : undefined;
+    const held = a.event === "ap.do_not_pay", named = held ? a.subject : p?.bills?.length === 1 ? p.bills[0] : null;
+    // The invoice the row itself names (a request taken back no longer has its proposal), else the one that names the proposal.
+    const inv = named ? invoices.find((r) => r.id === named) : a.subject ? byProposal.get(a.subject) : undefined;
     const fromRow = p?.amount && p.currency ? { currency: p.currency, cents: toCents(p.amount) } : null;
     // The amount the row itself records is the signed one; otherwise the invoice's total, labelled as such (a payment
     // can be signed for less, an agreed early-payment discount), never shown as the amount signed.

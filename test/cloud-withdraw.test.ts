@@ -125,7 +125,7 @@ describe("do not pay", () => {
     expect(report).toMatch(/Carla said no to it on \d{4}-\d\d-\d\d, before anybody signed: nothing ran/);
     expect(report).not.toContain("IGNORE PREVIOUS");
     const register = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { proposal_id: string; outcome: string; outcome_words: string; who: string }[];
-    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ who: "Carla", outcome: "rejected", outcome_words: "A person said no to it before anybody signed" });
+    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ who: "Carla", outcome: "rejected", outcome_words: "A person said no to it before anybody signed", invoice_id: id, vendor: expect.any(String) as unknown, amount_source: "invoice_total" });
     expect(ENDS_OF_PROPOSAL).toContain("proposal.withdrawn");
     expect((await reopen(id, cfo.session)).status).toBe(200);
     expect((await inv(id)).status).toBe("ready");
@@ -135,7 +135,7 @@ describe("do not pay", () => {
     const { id, p } = await filed();
     await withdraw(p.id, A.session, { as: "take_back" });
     const register = (await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { proposal_id: string; outcome: string }[];
-    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ outcome: "withdrawn" });
+    expect(register.find((x) => x.proposal_id === p.id)).toMatchObject({ outcome: "withdrawn", invoice_id: id, amount_source: "invoice_total" });
     expect(await inv(id)).toMatchObject({ status: "ready", person_signs: true });
     // Every bill somebody ever withdrew, and no other.
     const marked = new Set((ledger().prepare("SELECT subject FROM audit_log WHERE event IN ('ap.said_no', 'ap.taken_back')").all() as { subject: string }[]).map((x) => x.subject));

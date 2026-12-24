@@ -36,7 +36,8 @@ export interface WithdrawnView { as: WithdrawAs; by: string; at: string; proposa
 export function withdrawnView(db: DB, inv: { id: string; status: string }): WithdrawnView | null {
   const m = billMark(db, inv.id);
   if (!m || m.event === REOPENED || inv.status === "waiting_cfo" || inv.status === "paid") return null;
-  if (m.event === SAID_NO && inv.status !== "rejected") return null;
+  // A no is told while it stands; a request taken back is told until somebody rejects the bill for good.
+  if ((m.event === SAID_NO) !== (inv.status === "rejected")) return null;
   return { as: m.event === SAID_NO ? "no" : "take_back", by: m.by, at: m.at, proposal_id: m.proposal_id, closed: m.event === SAID_NO };
 }
 

@@ -276,7 +276,7 @@ export interface EngineApi {
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).
    */
   /** 22 Dec: "Do not pay this", a held invoice ended for good by a person who may handle invoices (src/engine/host.ts doNotPay): refused when it sets another free. */
-  doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }>;
+  doNotPay(a: { person: string; /** Their name, for the records people read. */ name?: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }>;
   /** 22 Dec: "I checked it, carry on": a signed-in owner's passkey ends one invoice's hold for exactly the reasons shown (src/engine/host.ts clearInvoiceHold). */
   clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }>;
   /** 22 Dec: a bill its supplier collects is paid by the company after all: a signed-in owner's passkey, for the notices up to the one shown (src/engine/host.ts releaseDebit). */

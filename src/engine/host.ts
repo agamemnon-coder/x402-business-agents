@@ -3192,7 +3192,7 @@ export class EngineHost {
    * and no signature: it can only stop money. Refused when it would set another invoice free (that is rejectInvoice's, an
    * owner's with their passkey): a rejection that loosens something is never this one.
    */
-  doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }> {
+  doNotPay(a: { person: string; /** Their name, for the records people read. */ name?: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }> {
     return this.act(async () => {
       const db = this.deps.db, inv = apInvoice(db, a.invoice_id);
       if (!a.person.trim()) return { ok: false as const, code: "refused" as const, reason: "only a signed-in person says an invoice is not paid" };
@@ -3202,7 +3202,7 @@ export class EngineHost {
       if (frees.length) return { ok: false as const, code: "frees_others" as const, reason: `${frees.join(", ")} is held as a possible copy of ${inv.id}: saying no to this one sets it free, so an owner decides it with their passkey` };
       try {
         const next = await rejectApInvoice(db, inv.id, a.reason, {}, this.now());
-        audit(db, "human", "ap.do_not_pay", inv.id, { by: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
+        audit(db, "human", "ap.do_not_pay", inv.id, { by: (a.name?.trim() || a.person.trim()).slice(0, 100), by_id: a.person.trim().slice(0, 100), was: inv.status, reason: a.reason.trim().slice(0, 300) }, this.now());
         return { ok: true as const, invoice: this.view(next) };
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: message(e) }; }
     });

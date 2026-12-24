@@ -316,6 +316,12 @@ describe("\"Do not pay this\"", { timeout: 60_000 }, () => {
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(r.json.invoice).toMatchObject({ status: "rejected", payable: false });
     expect(events(inv.id, "ap.do_not_pay")).toMatchObject([{ was: "blocked", reason: "not our order" }]);
+    // The approvals register counts it, and names the person, never their id.
+    await c.req("POST", "/v1/engine/sync", { key: A.session });
+    const reg = ((await c.req("GET", "/v1/approvals/register", { key: A.session })).json.items as { invoice_id: string; outcome: string; who: string }[]).find((x) => x.invoice_id === inv.id)!;
+    expect(reg).toMatchObject({ outcome: "rejected" });
+    expect(reg.who).not.toMatch(/^u_/);
+    expect(events(inv.id, "ap.do_not_pay")[0]).toMatchObject({ by: reg.who, by_id: expect.stringMatching(/^u_/) as unknown });
     expect((await no(inv.id)).json.code).toBe("not_held");
     expect((await ask(inv.id)).json.code).toBe("not_held");
     expect((await pay(inv.id)).status).toBe(409);

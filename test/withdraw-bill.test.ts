@@ -19,7 +19,7 @@ import { confirmFraud } from "../src/fraudintel/ledger.js";
 import { holdWays } from "../src/lib/holdClear.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
-import { everWithdrawn } from "../src/policy/saidNo.js";
+import { everWithdrawn, withdrawnView } from "../src/policy/saidNo.js";
 import { reopenBill, withdrawPending } from "../src/policy/withdraw.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -289,6 +289,14 @@ describe("beside a copy and a corrected invoice", () => {
     expect(withdrawPending(db, p.proposal_id, CFO, now)).toMatchObject({ ok: true, bills: [] });
     const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'proposal.withdrawn'").get() as { payload_json: string };
     expect((JSON.parse(row.payload_json) as { next: string }).next).toMatch(/none was closed/);
+  });
+  it("taken back, then rejected for good: the page says rejected, not that it was taken back", async () => {
+    const a = await add(EN, "a.pdf"), p = (await file(a.id)).proposal;
+    withdrawPending(db, p.proposal_id, FILER, now);
+    await syncPayments(db, { now: () => now });
+    expect(withdrawnView(db, apInvoice(db, a.id)!)).toMatchObject({ as: "take_back", closed: false });
+    setStatus(db, a.id, "rejected", "human", { reason: "not ours" }, now);
+    expect(withdrawnView(db, apInvoice(db, a.id)!)).toBeNull();
   });
   it("where none was closed, code still never pays that bill alone", async () => {
     const small = total(EN, "240.00", "201.68", "38.32"), a = await add(small, "a.pdf"), p = (await file(a.id)).proposal, copy = await add(again(small), "copy.pdf");

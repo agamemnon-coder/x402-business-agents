@@ -649,7 +649,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in person says an invoice is not paid; a key, an agent or a model cannot");
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       const b = await kit.body(c, DoNotPay, 2_000);
-      const out = await e.doNotPay({ person: who.user, invoice_id: c.params[0]!, reason: b.reason });
+      const out = await e.doNotPay({ person: who.user, name: await displayName(c, who.user), invoice_id: c.params[0]!, reason: b.reason });
       if (!out.ok) return json(out.code === "not_found" ? 404 : 409, { error: out.reason, code: out.code });
       await kit.tellOwners?.(c, "invoice.not_paid", { person: who.user, invoice: out.invoice.id });
       return json(200, { invoice: out.invoice });
