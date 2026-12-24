@@ -4,10 +4,10 @@ import { parseApFallback } from "../../src/ap/reading.js";
 import { creditedInvoiceNo, creditNumbers } from "../../src/ap/creditNo.js";
 import { toCents } from "../../src/lib/money.js";
 import { skeleton } from "../../src/policy/fraudCore.js";
-import { amountsOf, readFacts, supplierName } from "../../src/finder/facts.js";
+import { amountsOf, billed, readFacts, supplierName } from "../../src/finder/facts.js";
 import { find, type Doc, type Found } from "../../src/finder/find.js";
 
-export interface LabInvoice { id: string; kind: "invoice" | "credit_note"; received: string; status: string; text: string }
+export interface LabInvoice { id: string; kind: "invoice" | "credit_note" | "other"; received: string; status: string; text: string }
 export interface Truth { kind: string; supplier: string; invoices: string[]; cents: number | null; basis: string | null; note: string }
 export interface Firm { firm: string; about: string; today: string; invoices: LabInvoice[]; truth: Truth[]; traps: { supplier: string; invoices: string[]; looks_like: string; why_not: string }[] }
 
@@ -15,8 +15,8 @@ export function docOf(i: LabInvoice, own: string): Doc {
   const r = parseApFallback(i.text), c = (s: string) => (/^-?\d+\.\d\d$/.test(s) ? Math.abs(toCents(s)) : 0);
   const issue = r.issue_date || i.received, total = c(r.total), subtotal = c(r.subtotal) || total;
   const facts = readFacts(i.text, { kind: i.kind, issue, total, subtotal }), vendor = supplierName(r.vendor, facts.head, own);
-  return { id: i.id, vendor, supplier: skeleton(vendor), no: (i.kind === "credit_note" && creditNumbers(i.text)?.own) || r.invoice_no, kind: i.kind, issue, received: i.received, currency: r.currency || "EUR", ...amountsOf(total, c(r.subtotal), facts.sums),
-    state: i.status === "paid" ? "paid" : ["rejected", "blocked"].includes(i.status) ? "out" : "open", credits: i.kind === "credit_note" ? creditedInvoiceNo(i.text) : "", cleared: [], facts };
+  return { id: i.id, vendor, supplier: skeleton(vendor), no: (i.kind === "credit_note" && creditNumbers(i.text)?.own) || r.invoice_no, kind: i.kind === "credit_note" ? "credit_note" : "invoice", issue, received: i.received, currency: r.currency || "EUR", ...amountsOf(total, c(r.subtotal), facts.sums),
+    state: i.status === "paid" && billed(i.kind, facts) ? "paid" : ["rejected", "blocked"].includes(i.status) || !billed(i.kind, facts) ? "out" : "open", credits: i.kind === "credit_note" ? creditedInvoiceNo(i.text) : "", cleared: [], facts };
 }
 
 export interface Measured { found: { truth: Truth; got: Found }[]; missed: Truth[]; wrong: Found[]; cents: { truth: Truth; got: Found }[] }

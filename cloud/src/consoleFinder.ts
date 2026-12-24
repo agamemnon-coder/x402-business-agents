@@ -1,4 +1,4 @@
-// Purser Cloud's Finder page (#/finder, 24 Dec 2026; GET /v1/finder in ./finder.ts, docs/finder.md) and its one card on
+// Purser Cloud's Finder page (#/finder, 24 Dec 2026; GET /v1/finder in ./finder.ts, docs/finder.md) and its one line on
 // Home: what the company's own invoices say about money that leaks and paper that is missing. Each finding is one
 // sentence with its invoices one click away; a person says "Right" or "Not this one". The sentences are written here from
 // numbers the engine calculated: no model, and no amount from anywhere else. Nothing here approves, pays or holds, and a
@@ -6,19 +6,21 @@
 // Supplier names, invoice lines and quotes are supplier-written text: set as text, never markup (invariant 6).
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts and ./consoleToday.ts, whose
-// shared parts it uses (vxw, vxMoney, vxLink, tdLab, tdRow, tdMark, tdN, stampDay), and the console's helpers.
+// shared parts it uses (vxw, vxMoney, vxLink, tdWave, tdN, stampDay), and the console's helpers.
+
+import { PALETTE } from "./consoleLook.js";
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const FINDER_WORDS = {
   en: {
-    h: "Finder", home_h: "Found in your invoices", new1: "New: {s}", newn: "{n} new. The first: {s}", old: "Nothing new since you looked.", found: "{sum} found, confirmed by you", look: "Look", back: "Home",
+    h: "Finder", home: "Found in your invoices: {s}", home1: "One new find in your invoices", homen: "{n} new finds in your invoices", back: "Home",
     none_h: "Nothing to look at", none: "Purser compared {n} invoices and credit notes and found nothing that costs you money or is missing.", left_h: "You answered everything", left: "Purser compares again with every new invoice.", few: "Purser needs a few months of invoices before it can compare them. There are {n} now.",
     top1: "One thing", topn: "{n} things", worth1: "{n} worth {sum}", worth: "{n} worth {sum}", plain: "{n} to look at", year: "{amt} a year", once: "{amt} once", and: " and ",
-    lede: "Purser compared your own invoices. You say what is right.", lede_unsure1: "One only looks like it, and is not in the amount.", lede_unsuren: "{n} only look like it, and are not in the amount.",
+    lede: "Purser compared your own invoices.", ask: "Is this right?", rest1: "One more", restn: "{n} more", about: "What is in the amount", about_cut: "Not everything is compared", about_p: "An amount counts as found only after you say it is right.", unsure1: "One only looks like it, and is not in the amount.", unsuren: "{n} only look like it, and are not in the amount.",
     reading: "Purser reads your invoices once: {done} of {of}.", unopened: "{n} documents could not be opened and are left out.", older: "Only the newest are compared: {n} older ones are left out.", unread: "Not shown: {n} that may be explained by a paper Purser could not read as an invoice.", cut: "There is too much text to compare every word: something may be missed.", cut_none_h: "Not everything is compared", cut_none: "Your invoices hold too much text to compare. Purser cannot say that there is nothing.",
     g_day: "Has a last day", g_money: "Costs you money", g_paper: "Missing paper",
-    confirmed: "Money found, confirmed by you: {sum}.", confirmed0: "Nothing is counted as found until you say it is right.",
+    confirmed: "Confirmed by you: {sum}.",
     right: "Right", wrong: "Not this one", take: "Take back", said_right: "Right. {what}", said_wrong: "Not this one. {what}", s_right: "Noted as right.", s_wrong: "Noted. It does not come back.", s_open: "Taken back.",
     ev1: "Show the invoice", evn: "Show {n} invoices", mail: "Write a mail", mail_p: "Purser sends nothing. Use the address you know, not one from an invoice.", copy: "Copy", open: "Open in your mail", mail_l: "Mail to {vendor}",
     answered: "Answered", quiet1: "One more is not shown: you turned down two like it from the same supplier.", quietn: "{n} more are not shown: you turned down two like them from the same supplier.", more: "{n} more follow when you answer these.",
@@ -39,13 +41,13 @@ export const FINDER_WORDS = {
     m_missing_s: "Invoice for {month}", m_missing: "We have no invoice from you for {month}. Please send it, or tell us that none is coming.",
   },
   nl: {
-    h: "Vinder", home_h: "Gevonden in je facturen", new1: "Nieuw: {s}", newn: "{n} nieuw. De eerste: {s}", old: "Niets nieuws sinds je keek.", found: "{sum} gevonden, door jou bevestigd", look: "Bekijk", back: "Vandaag",
+    h: "Vinder", home: "Gevonden in je facturen: {s}", home1: "Eén nieuwe vondst in je facturen", homen: "{n} nieuwe vondsten in je facturen", back: "Start",
     none_h: "Niets om naar te kijken", none: "Purser vergeleek {n} facturen en creditnota's en vond niets dat je geld kost of ontbreekt.", left_h: "Je hebt alles beantwoord", left: "Purser vergelijkt opnieuw bij elke nieuwe factuur.", few: "Purser heeft een paar maanden facturen nodig om te vergelijken. Er zijn er nu {n}.",
     top1: "Eén ding", topn: "{n} dingen", worth1: "{n} van {sum}", worth: "{n}, samen {sum}", plain: "{n} om naar te kijken", year: "{amt} per jaar", once: "{amt} eenmalig", and: " en ",
-    lede: "Purser vergeleek je eigen facturen. Jij zegt wat klopt.", lede_unsure1: "Eén lijkt er alleen op en zit niet in het bedrag.", lede_unsuren: "{n} lijken er alleen op en zitten niet in het bedrag.",
+    lede: "Purser vergeleek je eigen facturen.", ask: "Klopt dit?", rest1: "Nog één", restn: "Nog {n}", about: "Wat er in het bedrag zit", about_cut: "Niet alles is vergeleken", about_p: "Een bedrag telt pas als gevonden als jij zegt dat het klopt.", unsure1: "Eén lijkt er alleen op en zit niet in het bedrag.", unsuren: "{n} lijken er alleen op en zitten niet in het bedrag.",
     reading: "Purser leest je facturen één keer: {done} van {of}.", unopened: "{n} documenten gingen niet open en doen niet mee.", older: "Alleen de nieuwste worden vergeleken: {n} oudere doen niet mee.", unread: "Niet getoond: {n} die een papier kan verklaren dat Purser niet als factuur kon lezen.", cut: "Er is te veel tekst om elk woord te vergelijken: er kan iets gemist zijn.", cut_none_h: "Niet alles is vergeleken", cut_none: "In je facturen staat te veel tekst om te vergelijken. Purser kan niet zeggen dat er niets is.",
     g_day: "Heeft een laatste dag", g_money: "Kost je geld", g_paper: "Ontbreekt",
-    confirmed: "Geld gevonden, door jou bevestigd: {sum}.", confirmed0: "Niets telt als gevonden tot jij zegt dat het klopt.",
+    confirmed: "Door jou bevestigd: {sum}.",
     right: "Klopt", wrong: "Deze niet", take: "Terugdraaien", said_right: "Klopt. {what}", said_wrong: "Deze niet. {what}", s_right: "Genoteerd: klopt.", s_wrong: "Genoteerd. Het komt niet terug.", s_open: "Teruggedraaid.",
     ev1: "Toon de factuur", evn: "Toon {n} facturen", mail: "Schrijf een mail", mail_p: "Purser verstuurt niets. Gebruik het adres dat je kent, niet een adres van een factuur.", copy: "Kopieer", open: "Open in je mail", mail_l: "Mail aan {vendor}",
     answered: "Beantwoord", quiet1: "Nog één staat hier niet: je wees er twee van die soort van dezelfde leverancier af.", quietn: "Nog {n} staan hier niet: je wees er twee van die soort van dezelfde leverancier af.", more: "Nog {n} volgen als je deze beantwoordt.",
@@ -98,6 +100,7 @@ function fiMail(f,company){
     :f.kind==='credit'?[d.variant==='promised'?'m_promised':'m_credit',{no:no(a),day:a.date?fiDay(a.date):'',amt:m(f.cents)}]
     :f.kind==='missing'?['m_missing',{month:fiMonth(d.month)}]:null;
   return x?{subject:fiw(x[0]+'_s',x[1]),body:[fiw('m_hello'),'',fiw(x[0],d.variant!=='unused'&&f.kind!=='price_up'&&d.variant!=='promised'||(f.kind==='price_up'?z:a).no?x[1]:{...x[1],no:''}).replace(/  +/g,' '),'',fiw('m_bye'),company].join('\n')}:null}
+const fiQuiet=(label)=>{const b=el('button','fi-no',label);b.type='button';return b};
 const fiFold=(label,kids)=>el('details','fi-more',[el('summary','',label),el('div','fi-in',kids)]);
 const fiEvidence=(f)=>fiFold(f.invoices.length===1?fiw('ev1'):fiw('evn',{n:f.invoices.length}),[el('ul','fi-ev',f.invoices.map((e)=>el('li','',[el('span','',[vxLink(e.id,e.no||e.id),el('span','m',fiDay(e.date)+(e.words?' · '+e.words:''))]),e.cents===null?null:el('span','amt',vxMoney(f.currency,e.cents))])))]);
 function fiMailBox(f,company){const M=fiMail(f,company);if(!M)return null;
@@ -118,70 +121,74 @@ async function finderView(){
   if(!live()||!D)return;
   const page=el('div','fi');view().replaceChildren(back,page);
   const may=who.kind==='session'&&!who.demo&&vxWriter(who),company=who.tenant?who.tenant.name:'';
-  // What was just answered stays where it stood, with a way back, until the page is opened again.
-  const just=new Map();
-  const send=async(f,answer,b,at)=>{b.disabled=true;
-    try{const N=await api('/v1/finder/answers',{method:'POST',body:{id:f.id,answer}});if(!live())return;
-      if(answer==='open')just.delete(f.id);else just.set(f.id,{f,answer,at});draw(N);said.className='vh';said.textContent=fiw('s_'+answer);
-      const row=[...page.querySelectorAll('[data-f]')].find((x)=>x.dataset.f===f.id),g=row&&row.querySelector('button');if(g)g.focus()}
-    catch(e){if(e instanceof Expired)return;b.disabled=false;said.className='fi-said';said.replaceChildren(note(e.message,'bad'));said.scrollIntoView({block:'center'})}};
+  // One finding at a time, on a sheet, with one question; the others wait behind a closed line. What was just answered is
+  // told above the sheet, with a way back.
+  let pick=null,last=null;
+  const DAYS=['early_discount','renewal'],group=(f)=>DAYS.includes(f.kind)?'g_day':f.kind==='missing'?'g_paper':'g_money',order=['g_day','g_money','g_paper'];
   const said=el('div','fi-said');said.setAttribute('role','status');
-  const row=(f,i)=>{const s=fiSay(f),r=el('li','fi-row',[el('div','fi-t',[el('p','fi-s',s.s),s.p.length?el('p','m',s.p.join(' ')):null,el('div','fi-links',[fiEvidence(f),may?fiMailBox(f,company):null])])]);r.dataset.f=f.id;
-    if(may){const y=btn(fiw('right')),n=btn(fiw('wrong'),'fi-no');y.onclick=()=>send(f,'right',y,i);n.onclick=()=>send(f,'wrong',n,i);for(const b of [y,n])b.setAttribute('aria-label',b.textContent+': '+s.s);r.append(el('div','fi-do',[y,n]))}return r};
-  const done=(f,answer)=>{const s=fiSay({...f,unsure:[]}).s,r=el('li','fi-row fi-done',[el('div','fi-t',el('p','',fiw('said_'+answer,{what:s})))]);r.dataset.f=f.id;
-    if(may){const b=btn(fiw('take'),'fi-no');b.onclick=()=>send(f,'open',b,0);b.setAttribute('aria-label',fiw('take')+': '+s);r.append(el('div','fi-do',b))}return r};
-  const groups=[['g_day',['early_discount','renewal']],['g_money',['price_up','twice','credit']],['g_paper',['missing']]];
-  function draw(D){
-    const n=D.reading.of,unsure=D.items.filter((f)=>f.unsure.length).length,out=[];
-    const nothing=!D.items.length&&!just.size&&!D.answered.length;
-    out.push(el('div','head',[el('div','',[el('h1','',D.items.length?fiTop(D):fiw(nothing?(D.reading.cut?'cut_none_h':'none_h'):'left_h')),el('p','lede',D.items.length?[fiw('lede'),unsure?' '+(unsure===1?fiw('lede_unsure1'):fiw('lede_unsuren',{n:tdN(unsure)})):''].join(''):!nothing?fiw('left'):fiw(D.reading.cut?'cut_none':n<12?'few':'none',{n}))])]));
-    const sum=fiSum(D.money.confirmed,vxMoney);if(!nothing)out.push(el('p',sum?'fi-sum':'m fi-none',sum?fiw('confirmed',{sum}):fiw('confirmed0')));
-    out.push(said);
-    for(const [h,kinds] of groups){
-      const rows=D.items.map((f,i)=>({f,i,at:i})).filter((x)=>kinds.includes(x.f.kind)).map((x)=>({at:x.i,r:row(x.f,x.i)}));
-      for(const [,j] of just)if(kinds.includes(j.f.kind))rows.push({at:j.at-.5,r:done(j.f,j.answer)});
-      if(rows.length)out.push(el('section','fi-g',[el('h2','',fiw(h)),el('ul','fi-list',rows.sort((a,b)=>a.at-b.at).map((x)=>x.r))]))}
-    if(D.more)out.push(el('p','m',fiw('more',{n:D.more})));
-    const old=D.answered.filter((f)=>!just.has(f.id));
-    if(old.length)out.push(fiFold(fiw('answered')+' ('+old.length+')',[el('ul','fi-list',old.map((f)=>done(f,f.answer)))]));
-    if(D.quiet)out.push(el('p','m',D.quiet===1?fiw('quiet1'):fiw('quietn',{n:D.quiet})));
-    if(D.reading.unopened)out.push(el('p','m',fiw('unopened',{n:D.reading.unopened})));
-    if(D.reading.older)out.push(el('p','m',fiw('older',{n:D.reading.older})));
-    if(D.reading.unread)out.push(el('p','m',fiw('unread',{n:D.reading.unread})));
-    if(D.reading.cut&&!nothing)out.push(el('p','m',fiw('cut')));
+  const toSheet=()=>{const h=page.querySelector('.fi-s')||page.querySelector('h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({block:'nearest'})}};
+  const send=async(f,answer,b)=>{b.disabled=true;
+    try{const N=await api('/v1/finder/answers',{method:'POST',body:{id:f.id,answer}});if(!live())return;
+      last=answer==='open'?null:{f,answer};pick=answer==='open'?f.id:null;draw(N);
+      const back=last&&fiQuiet(fiw('take'));if(back){back.onclick=()=>send(f,'open',back);back.setAttribute('aria-label',fiw('take')+': '+fiSay({...f,unsure:[]}).s)}
+      said.replaceChildren(el('span','',fiw('s_'+answer)),back||'');toSheet()}
+    catch(e){if(e instanceof Expired)return;b.disabled=false;said.replaceChildren(note(e.message,'bad'));said.scrollIntoView({block:'center'})}};
+  const sheet=(f)=>{const s=fiSay(f),h=el('h2','fi-s',s.s),c=el('section','td-sheet fi-now',[tdWave(),el('p','td-l',fiw(group(f))),h,s.p.length?el('p','td-y',s.p.join(' ')):null]);c.dataset.f=f.id;
+    if(may){const y=el('button','td-go',fiw('right')),n=fiQuiet(fiw('wrong'));y.type='button';y.onclick=()=>send(f,'right',y);n.onclick=()=>send(f,'wrong',n);for(const b of [y,n])b.setAttribute('aria-label',b.textContent+': '+s.s);
+      c.append(el('p','fi-ask',fiw('ask')),el('div','fi-do',[y,n]))}
+    c.append(el('div','fi-links',[fiEvidence(f),may?fiMailBox(f,company):null]));return c};
+  const other=(f)=>{const b=el('button','fi-pick',[fiSay(f).s,ic('chevron-right')]);b.type='button';b.dataset.f=f.id;b.onclick=()=>{pick=f.id;last=null;said.replaceChildren();draw(NOW);toSheet()};return el('li','',b)};
+  const done=(f,answer)=>{const s=fiSay({...f,unsure:[]}).s,r=el('li','fi-done',el('p','',fiw('said_'+answer,{what:s})));r.dataset.f=f.id;
+    if(may){const b=fiQuiet(fiw('take'));b.onclick=()=>send(f,'open',b);b.setAttribute('aria-label',fiw('take')+': '+s);r.append(b)}return r};
+  const line=(id,label,kids)=>{const d=el('details','td-fold',[el('summary','',label),el('div','fi-in',kids)]);d.id=id;return d};
+  let NOW=D;
+  function draw(D){NOW=D;
+    const R=D.reading,items=[...D.items].sort((a,b)=>order.indexOf(group(a))-order.indexOf(group(b))),cur=items.find((f)=>f.id===pick)||items[0],rest=items.filter((f)=>f!==cur),unsure=items.filter((f)=>f.unsure.length).length;
+    const nothing=!cur&&!D.answered.length,sum=fiSum(D.money.confirmed,vxMoney),out=[];
+    out.push(el('div','head',[el('div','',[el('h1','',cur?fiTop(D):fiw(nothing?(R.cut?'cut_none_h':'none_h'):'left_h')),
+      el('p','lede',[cur?fiw('lede'):!nothing?fiw('left'):fiw(R.cut?'cut_none':R.of<12?'few':'none',{n:R.of}),sum?' '+fiw('confirmed',{sum}):''].join(''))])]),said);
+    if(cur)out.push(sheet(cur));
+    const folds=[],left=!!(R.unopened||R.older||R.unread||(R.cut&&!nothing));
+    if(rest.length)folds.push(line('fi-rest',rest.length+(D.more||0)===1?fiw('rest1'):fiw('restn',{n:tdN(rest.length+(D.more||0)).toLowerCase()}).replace(/^./,(x)=>x.toUpperCase()),[el('ul','fi-list',rest.map(other)),D.more?el('p','',fiw('more',{n:D.more})):null]));
+    if(D.answered.length)folds.push(line('fi-answered',fiw('answered')+' ('+D.answered.length+')',el('ul','fi-list',D.answered.map((f)=>done(f,f.answer)))));
+    const about=[cur?fiw('about_p'):null,unsure?unsure===1?fiw('unsure1'):fiw('unsuren',{n:tdN(unsure)}):null,D.quiet?D.quiet===1?fiw('quiet1'):fiw('quietn',{n:D.quiet}):null,
+      R.unopened?fiw('unopened',{n:R.unopened}):null,R.older?fiw('older',{n:R.older}):null,R.unread?fiw('unread',{n:R.unread}):null,R.cut&&!nothing?fiw('cut'):null].filter(Boolean);
+    if(about.length)folds.push(line('fi-about',fiw(left?'about_cut':'about'),about.map((x)=>el('p','',x))));
+    if(folds.length)out.push(el('div','td-folds',folds));
     page.replaceChildren(...out)}
-  if(!D.on){page.replaceChildren(head(fiw('none_h'),fiw('few',{n:0})));return}
+  if(!D.on){page.replaceChildren(el('div','head',el('div','',[el('h1','',fiw('none_h')),el('p','lede',fiw('few',{n:0}))])));return}
   draw(D);fiSaw(D)}
 /** Which findings this browser has shown on the page: what is new is told once, and never again as if it were. */
 const fiKey=()=>'purser.finder.'+((S&&S.slug)||'');
 const fiSeen=()=>{try{return JSON.parse(localStorage.getItem(fiKey())||'[]')}catch(x){return[]}};
 const fiSaw=(D)=>{try{localStorage.setItem(fiKey(),JSON.stringify(D.items.map((f)=>f.id).slice(0,200)))}catch(x){}};
-/** Home's one card: the sum and what is new; nothing new, and it says that. Not there while nothing was ever found. */
-function finderCard(){
-  const box=el('section','');box.id='td-finder';box.hidden=true;const live=running();
-  engineStatus().then(async(on)=>{if(!on||!live())return;const D=await fiLoad(live);if(!D||!D.on||!live())return;const got=fiSum(D.money.confirmed,fiRound);if(!D.items.length&&!got)return;
-    const seen=fiSeen(),fresh=(Array.isArray(seen)?D.items.filter((f)=>!seen.includes(f.id)):D.items),n=fresh.length+(fresh.length?D.more||0:0),first=n?fiSay(fresh[0]).s:'';
-    const a=el('a','btn',fiw('look'));a.href='#/finder';
-    box.append(tdLab(fiw('home_h')),el('div','card rows',tdRow({name:D.items.length?fiTop(D):fiw('found',{sum:got}),href:'#/finder',sub:!n?fiw('old'):n===1?fiw('new1',{s:first}):fiw('newn',{n:tdN(n),s:first}),mark:tdMark('search'),right:a})));box.hidden=false}).catch(()=>{});
-  return box}
+/** Home's one line, and only when there is something this browser has not shown yet. The page is always in the search (Ctrl K). */
+function finderLine(box){const live=running();
+  engineStatus().then(async(on)=>{if(!on||!live())return;const D=await fiLoad(live);if(!D||!D.on||!live())return;
+    const seen=fiSeen(),fresh=D.items.filter((f)=>!(Array.isArray(seen)&&seen.includes(f.id))),n=fresh.length+(fresh.length?D.more||0:0);if(!n)return;
+    const top=fiTop(D),a=el('a','td-fold fi-line',[fresh.length===D.items.length?fiw('home',{s:top.charAt(0).toLowerCase()+top.slice(1)}):n===1?fiw('home1'):fiw('homen',{n:tdN(n)}),ic('chevron-right')]);
+    a.id='td-finder';a.href='#/finder';box.append(a);box.hidden=false}).catch(()=>{})}
 `;
 
 export const FINDER_CSS = `
-#td-finder { margin-top: 34px; } #td-finder .lab { margin-top: 0; }
-.fi { max-width: 860px; }
-.fi p { margin: 0; } .fi .m { color: var(--muted); font-size: 16px; line-height: 1.5; }
-.fi-g { margin-top: 38px; } .fi-g h2 { margin: 0 0 4px; font-size: 18px; }
-.fi-list, .fi-ev { list-style: none; margin: 0; padding: 0; }
-.fi-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 28px; padding: 20px 0; border-top: 1px solid var(--border); }
-.fi-g .fi-row:first-child { border-top: 0; } .fi-g .fi-list { border-bottom: 1px solid var(--border); }
-.fi-t { min-width: 0; overflow-wrap: anywhere; } .fi-s { font-size: 17px; font-weight: 600; line-height: 1.4; } .fi-s + .m { margin-top: 4px; }
-.fi-do { display: flex; align-items: flex-start; gap: 8px; } .fi-do .btn { white-space: nowrap; } .signed-in #view .fi :is(.btn, summary) { min-height: 44px; height: auto; }
-.fi-links { display: flex; flex-wrap: wrap; gap: 0 24px; } .fi-links > [open] { flex: 1 0 100%; }
-.fi-done { align-items: center; color: var(--muted); font-size: 16px; }
-.fi-more { margin-top: 6px; } .fi-more > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-size: 16px; font-weight: 600; list-style: none; } .fi-more > summary::-webkit-details-marker { display: none; }
-.fi-more > summary:hover { text-decoration: underline; text-underline-offset: 3px; } .fi-t .fi-more { margin-top: 0; }
-.fi-ev li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 16px; } .fi-ev li > span:first-child { min-width: 0; } .fi-ev .m { display: block; } .fi-ev .amt { white-space: nowrap; }
-.fi-in textarea { width: 100%; margin: 10px 0; font-size: 16px; line-height: 1.5; } .fi-in .acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.fi .fi-none { margin-top: 10px; } .fi .fi-sum { margin-top: 10px; font-size: 17px; font-weight: 600; } .fi-said:empty { display: none; }
-@media (max-width: 760px) { .fi-row { grid-template-columns: minmax(0, 1fr); } .fi-do .btn { flex: 1; } }
+.fi { max-width: 860px; } .fi p { margin: 0; }
+.signed-in #view .fi-s { font-size: 1.5rem; line-height: 1.3; font-weight: 600; } .fi-s:focus, .fi h1:focus { outline: 0; }
+/* The sheet is white paper by night too (as Home's own), so what lies on it keeps the day's inks. */
+.fi-now { overflow-wrap: anywhere; ${Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ")} --accent-ink: ${PALETTE.light.accent}; color-scheme: light; } .fi-now .fi-s { max-width: 23em; } .fi-now .td-wave { inset: 26px 0 auto auto; width: 50%; height: auto; opacity: .5; } .fi-now .td-l + .fi-s { margin-top: 14px; }
+.fi-ask { font-size: 17px; font-weight: 600; } .fi-now > .fi-ask { margin-top: 26px; }
+.fi-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; width: 100%; margin-top: 12px; } .fi-do .td-go { margin: 0; border: 0; cursor: pointer; font-family: inherit; }
+.fi-no { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; } .fi-no:hover { text-decoration: underline; text-underline-offset: 4px; }
+.fi-links { display: flex; flex-wrap: wrap; gap: 0 24px; width: 100%; margin-top: 16px; } .fi-links > [open] { flex: 1 0 100%; }
+.fi-more > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-size: 16px; font-weight: 600; list-style: none; } .fi-more > summary::-webkit-details-marker { display: none; } .fi-more > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.signed-in #view .fi .fi-more > summary { min-height: 44px; height: auto; }
+.fi-list, .fi-ev { list-style: none; margin: 0; padding: 0; } .fi-list > li + li { border-top: 1px solid var(--border); }
+.fi-pick { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; padding: 12px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; line-height: 1.45; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .fi-pick:hover { text-decoration: underline; text-underline-offset: 4px; }
+.fi-pick svg, .fi-line svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.fi-done { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 8px 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.fi-ev li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 16px; } .fi-ev li > span:first-child { min-width: 0; } .fi-ev .m { display: block; font-size: 16px; } .fi-ev .amt { white-space: nowrap; }
+.fi-in textarea { width: 100%; margin: 10px 0; font-size: 16px; line-height: 1.5; } .fi-in .acts { display: flex; flex-wrap: wrap; gap: 8px; } .signed-in #view .fi .acts .btn { min-height: 44px; }
+.fi .td-fold .fi-in { padding-bottom: 18px; font-size: 16px; line-height: 1.5; } .fi-in > p + p { margin-top: 8px; }
+.fi-said { display: flex; align-items: center; gap: 18px; min-height: 44px; margin-bottom: 8px; font-size: 16px; } .fi-said:empty { display: none; }
+.fi-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 0; color: inherit; font-size: 17px; font-weight: 600; line-height: 1.4; text-decoration: none; } .fi-line:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 640px) { .fi-now .td-wave { display: none; } .fi-do .td-go { flex: 1 0 100%; } }
 `;

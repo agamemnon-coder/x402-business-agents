@@ -1,7 +1,7 @@
 // The Finder's arithmetic over a company's own invoices (src/finder/facts.ts and find.ts, docs/finder.md): what it
 // finds, and as many tests of what it must leave alone, because one wrong finding costs more trust than one missed.
 import { describe, expect, it } from "vitest";
-import { amountsOf, FACTS_VERSION, LINE_CAP, monthsCovered, readFacts, readLine, supplierName, thingOf, withoutAccounts } from "../src/finder/facts.js";
+import { amountsOf, billed, FACTS_VERSION, LINE_CAP, monthsCovered, readFacts, readLine, supplierName, thingOf, withoutAccounts } from "../src/finder/facts.js";
 import { compare, find, newest, type Doc, type Found } from "../src/finder/find.js";
 import { totals } from "../src/finder/totals.js";
 
@@ -336,4 +336,18 @@ describe("text a sender wrote to do harm", () => {
     // One that is small is compared whole, also after one that was not.
     expect(compare([], TODAY)).toEqual({ found: [], cut: false });
   });
+});
+
+describe("which papers are compared at all", () => {
+  const paper = (head: string, kind = "other") => { const f = read([head, "Aan: Northwind B.V.", "Datum: 29-05-2026", "Werkhandschoen maat 9   10 x 4,00   40,00", "Subtotaal 40,00", "BTW 21% 8,40", "Totaal 48,40"].join("\n"), { kind, total: 4840, subtotal: 4000 }); return billed(kind, f); };
+  it("one the inbox could not name, when it names itself an invoice and its amounts prove each other", () => {
+    for (const h of ["Testhuis Beheer\nHUURNOTA H26-0071", "Testfirma\nVerhuurfactuur: VH-3051", "Testfirma\nFactuurnr. 250498", "Testfirma      F A C T U U R\nNummer 26/1405", "Testkantoor\nDECLARATIE 2026100", "Testfirma\nFaktuur B-7703", "Testfirma\nVERZAMELFACTUUR\nPakbon 70549", "Testfirma Factuur 26-1 Pakbon 12"]) expect([h, paper(h)]).toEqual([h, true]);
+    expect(billed("other", read("Testfirma\nHUURNOTA H26-0071\nTe betalen 48,40", { kind: "other", total: 4840, subtotal: 4840 }))).toBe(false);
+  });
+  it("no quote, order, delivery note, proforma, statement, price letter or receipt, whatever it was filed as", () => {
+    for (const h of ["Testfirma\nOFFERTE 2671", "Testfirma      Orderbevestiging 5513", "Testfirma\nPakbon 29114\nFactuur volgt", "Testfirma\nPro forma factuur PF-12", "Testfirma\nRekeningoverzicht mei\nFactuur 26-1", "Testfirma\nPrijswijziging per 1 juli", "Testfirma\nBetaalbewijs\nFactuurnummer 26-1", "Testfirma\nQuotation Q-88", "Testfirma\nLieferschein 12", "Testfirma B.V. Offerte 2671"])
+      for (const kind of ["other", "invoice"]) expect([h, kind, paper(h, kind)]).toEqual([h, kind, false]);
+    expect(paper("Testfirma\nBeste relatie")).toBe(false);
+  });
+  it("the heads of a table are no supplier", () => { expect(read("Factuur 26-1519 Testfirma & Zoon\n16 september 2026 Order 8203").head).toBe("Testfirma & Zoon"); expect(supplierName("Artikel Prijs Stk Totaal", "Testfirma Werkkleding", "")).toBe("Testfirma Werkkleding"); });
 });

@@ -10,6 +10,9 @@ import { AwxPayoutDesk, requestIdOf, type PayoutRail } from "../worker/src/awxPa
 import { rowOf, SAMPLE_SOURCES, samplePdf, samplesFile } from "../src/engine/tryWorld.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay();
 
 interface Invoice { id: string; status: string; payable: boolean; vendor?: string; findings: { code: string; message: string }[] }
 interface Upload { kind: string; sha256: string; invoice: Invoice | null }

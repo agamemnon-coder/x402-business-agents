@@ -4,6 +4,7 @@
 import { Script, createContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
+import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
 import { ORIGIN, RP } from "./support/cloud.js";
 
@@ -40,5 +41,36 @@ describe("the console's day", () => {
     c.leave(); // sign-out, a company switch or a passkey sign-in
     await c.me();
     expect(c.day()).toBe(real);
+  });
+});
+
+// 24 Dec 2026 (the money-path review of the new Home): its one sheet read "Just paid" over a payment the bank had not settled,
+// and "Every check passed" over an invoice a check had noted something about.
+describe("the sheet on Home says what the ledger says", () => {
+  type Node = { tag: string; cls: string; kids: unknown; attrs: Record<string, string> };
+  const all = (n: unknown): string => typeof n === "string" ? n : Array.isArray(n) ? n.map(all).join(" | ") : n && typeof n === "object" ? all((n as Node).kids) : "";
+  const sheet = (k: string, i: unknown) => {
+    const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids, attrs: {} });
+    const btn = { className: "btn", textContent: "Open", setAttribute: () => undefined };
+    const ctx = createContext({ el, ic: (n: string) => `icon:${n}`, tdWave: () => "", ma: (c: string, a: string) => `${c} ${a}`, maI: () => "amount", nb: (x: string) => x, dday: (x: string) => x,
+      td: (key: string) => (TODAY_WORDS.en as unknown as Record<string, string>)[key] ?? key, heldWhy: () => "A check noted this", heldNext: () => "", row: { querySelector: (q: string) => (q === ".td-do .btn" ? btn : null) }, i, k });
+    new Script(`${line("const readyWhy=")}\n${fn("function tdSheet(")}\nglobalThis.out=tdSheet(k,i,row,null);`).runInContext(ctx);
+    return all((ctx as unknown as { out: Node }).out);
+  };
+  const paid = { payee: "Bergtex", by: "signed", at: "2026-12-24", currency: "EUR", amount: "10.00" };
+
+  it("a payment the bank has not settled is never called paid, and has no tick", () => {
+    const sent = sheet("paid", { ...paid, settled: false });
+    expect(sent).toContain(TODAY_WORDS.en.sent);
+    expect(sent).not.toMatch(/\bpaid\b/i);
+    expect(sent).not.toContain("icon:check");
+    expect(sheet("paid", { ...paid, settled: true })).toContain(TODAY_WORDS.en.sh_paid);
+  });
+
+  it("an invoice a check noted something about is never called every check passed", () => {
+    const noted = sheet("ready", { vendor: "Bergtex", id: "AP-1", findings: [{ level: "warn", code: "unusual_amount" }] });
+    expect(noted).toContain("A check noted this");
+    expect(noted).not.toContain(TODAY_WORDS.en.sh_ready);
+    expect(sheet("ready", { vendor: "Bergtex", id: "AP-1", findings: [{ level: "info" }] })).toContain(TODAY_WORDS.en.sh_ready);
   });
 });

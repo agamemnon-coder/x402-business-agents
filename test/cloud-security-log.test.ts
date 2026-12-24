@@ -146,10 +146,12 @@ describe("one request id across the response, the request line and the security 
 
 describe("append-only (V7.3.3-style integrity of the log itself)", () => {
   it("refuses an update, and the deletion of a row younger than a year; the daily prune removes only older rows", async () => {
+    c.clock.now = new Date(); // the trigger reads the database's own clock, so the row must be of today
     await c.req("GET", "/v1/me", { key: "pck_kAAAAAAAAAAAA_" + "A".repeat(43) });
     const [r] = await rows("auth.failure");
     await expect(c.env.sql.run("UPDATE security_log SET kind = 'auth.success' WHERE seq = ?", [r!.seq])).rejects.toThrow(/append-only/);
     await expect(c.env.sql.run("DELETE FROM security_log WHERE seq = ?", [r!.seq])).rejects.toThrow(/kept a year/);
+    await pruneSecurityLog(c.env.sql, new Date()); // the company's own first rows are of the test cloud's day, 8 November 2026: gone first, once that is a year ago
     await c.env.sql.run("INSERT INTO security_log (at, kind, ip, detail_json) VALUES ('2020-01-01T00:00:00.000Z', 'auth.failure', 'unknown', '{}')");
     expect(await pruneSecurityLog(c.env.sql, new Date())).toBe(1);
     expect((await rows("auth.failure")).length).toBe(1);

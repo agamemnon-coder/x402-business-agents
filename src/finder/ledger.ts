@@ -13,7 +13,7 @@ import type { DB } from "../db/open.js";
 import { DocUnopenable, finderAad, openLedgerText, plainWhereSealed, sealLedgerText } from "../db/ledgerSeal.js";
 import { toCents } from "../lib/money.js";
 import { skeleton } from "../policy/fraudCore.js";
-import { addDays, amountsOf, DAYS_CAP, DEDUCTED_CAP, FACTS_VERSION, MONTHS_CAP, readFacts, REF_CAP, supplierName, type Facts } from "./facts.js";
+import { addDays, amountsOf, billed, DAYS_CAP, DEDUCTED_CAP, FACTS_VERSION, MONTHS_CAP, readFacts, REF_CAP, supplierName, type Facts } from "./facts.js";
 import { compare, newest, type Doc, type Found } from "./find.js";
 
 /** Documents read in one call; the page asks again until all are. */
@@ -29,7 +29,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/), n = z.number().int(), s = z
 // What was stored is read like anything else: with its shape checked, and read again from the document when it does not fit.
 const Line = z.object({ words: s, key: s, ref: s.max(REF_CAP), job: s, qty: n.nullable(), unit: n.nullable(), cents: n, months: z.array(s).max(MONTHS_CAP), days: z.array(day).max(DAYS_CAP), fixed: z.boolean() });
 const Stored: z.ZodType<Facts> = z.object({
-  v: z.literal(FACTS_VERSION), euro: z.boolean(), self: z.enum(["credit_note", "invoice", ""]), head: s, sums: z.object({ total: n, subtotal: n }).nullable(), span: s, place: s, contract: s, jobs: z.array(s), lines: z.array(Line), months: z.array(s).max(MONTHS_CAP), discount: z.object({ cents: n, by: day }).nullable(),
+  v: z.literal(FACTS_VERSION), euro: z.boolean(), self: z.enum(["credit_note", "invoice", "other", ""]), bill: z.boolean(), head: s, sums: z.object({ total: n, subtotal: n }).nullable(), span: s, place: s, contract: s, jobs: z.array(s), lines: z.array(Line), months: z.array(s).max(MONTHS_CAP), discount: z.object({ cents: n, by: day }).nullable(),
   renewal: z.object({ on: day.nullable(), notice: day.nullable(), words: s }).nullable(), promised: z.object({ cents: n, words: s }).nullable(), deducted: z.array(z.object({ cents: n, words: s })).max(DEDUCTED_CAP), last: z.boolean(), indexed: z.boolean(),
 });
 
@@ -75,7 +75,7 @@ function stateOf(i: ApInvoiceRow, paid: ReadonlySet<string>, facts: Facts): Doc[
   if (i.status === "rejected" || i.status === "blocked") return "out";
   if (i.status === "paid" || paid.has(i.id)) return "paid";
   // Code found what the check missed: the paper calls itself an invoice, or its amounts prove each other.
-  const settled = (code: string) => HARMLESS.has(code) || (code === "not_an_invoice" && facts.self === "invoice") || (code === "ambiguous_total" && facts.sums !== null);
+  const settled = (code: string) => HARMLESS.has(code) || (code === "not_an_invoice" && (facts.self === "invoice" || facts.bill)) || (code === "ambiguous_total" && facts.sums !== null);
   return i.status === "needs_review" && !i.findings.every((f) => settled(f.code)) ? "out" : "open";
 }
 
@@ -101,15 +101,14 @@ export function finderRun(db: DB, now: Date, ask: FinderAsk = {}): Promise<Finde
 }
 
 async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [], own = "", atOnce = READ_AT_ONCE, mayPay = () => true }: FinderAsk): Promise<FinderResult> {
-  const today = now.toISOString().slice(0, 10), every = apInvoices(db), rows = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note");
-  // Papers not read as an invoice or a credit note, by the name on them and the day they came: one may be the very one that seems not to be there.
-  const plain = (i: ApInvoiceRow) => skeleton(supplierName(i.vendor, "", own)), unread = every.filter((i) => i.doc_kind !== "invoice" && i.doc_kind !== "credit_note" && i.vendor).map((i) => [plain(i), i.received_at.slice(0, 10)] as const);
+  // A paper the inbox filed as "other" is opened too: some invoices name themselves in words its rules do not know.
+  const today = now.toISOString().slice(0, 10), every = apInvoices(db), papers = every.filter((i) => i.doc_kind === "invoice" || i.doc_kind === "credit_note" || i.doc_kind === "other");
   const kept = new Map((db.prepare("SELECT doc_sha256, basis, facts FROM ap_finder_facts").all() as { doc_sha256: string; basis: string; facts: string }[]).map((r) => [r.doc_sha256, r]));
   const facts = new Map<string, Facts>(), me = seenOf(db), start = performance.now();
   const keep = db.prepare("INSERT INTO ap_finder_facts (doc_sha256, basis, facts, read_at) VALUES (?, ?, ?, ?) ON CONFLICT (doc_sha256) DO UPDATE SET basis = excluded.basis, facts = excluded.facts, read_at = excluded.read_at");
   const busy = (sha: string) => { const b = me.later.get(sha); if (b && now.getTime() - b.at > LATER_MS) me.later.delete(sha); return (me.later.get(sha)?.n ?? 0) >= TRIES; };
   let read = 0;
-  for (const i of rows) {
+  for (const i of papers) {
     const row = kept.get(i.doc_sha256), had = stored(db, i, row);
     if (had) { facts.set(i.id, had); continue; }
     if (me.shut.has(i.doc_sha256) || busy(i.doc_sha256)) continue;
@@ -129,8 +128,14 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
       if (passing(e)) me.later.set(i.doc_sha256, { n: (me.later.get(i.doc_sha256)?.n ?? 0) + 1, at: now.getTime() }); else me.shut.add(i.doc_sha256);
     }
   }
-  const unopened = rows.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256))).length, reading = { of: rows.length, done: facts.size, unopened, older: 0, unread: 0, cut: false };
-  if (facts.size + unopened < rows.length) return { reading, found: [] };
+  const shut = papers.filter((i) => !facts.has(i.id) && (me.shut.has(i.doc_sha256) || busy(i.doc_sha256)));
+  if (facts.size + shut.length < papers.length) return { reading: { of: papers.length, done: facts.size, unopened: shut.length, older: 0, unread: 0, cut: false }, found: [] };
+  // It is compared as an invoice only when it calls itself one and its own amounts prove each other. That says nothing to
+  // the inbox: it stays filed as it was, waits for a person as it did, and is never told as one to pay (readyToPay).
+  const counts = (i: ApInvoiceRow) => { const f = facts.get(i.id); return f ? billed(i.doc_kind, f) : i.doc_kind !== "other"; }, rows = papers.filter(counts), taken = new Set(rows.map((i) => i.id));
+  const unopened = shut.filter(counts).length, reading = { of: rows.length, done: rows.length - unopened, unopened, older: 0, unread: 0, cut: false };
+  // The papers left, by the name on them and the day they came: one may be the very one that seems not to be there.
+  const plain = (i: ApInvoiceRow) => skeleton(supplierName(i.vendor, "", own)), unread = every.filter((i) => !taken.has(i.id) && i.vendor).map((i) => [plain(i), i.received_at.slice(0, 10)] as const);
 
   const twins = new Map<string, string[]>();
   for (const t of db.prepare("SELECT invoice_id AS a, twin_id AS b FROM ap_duplicate_clearances").all() as { a: string; b: string }[]) twins.set(t.a, [...(twins.get(t.a) ?? []), t.b]);

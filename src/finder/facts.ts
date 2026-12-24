@@ -34,8 +34,10 @@ export interface LineFact {
 }
 export interface Facts {
   v: number;
-  /** What the document calls itself by its own heading or number: a credit note, an invoice, or neither ("" then). */
-  self: "credit_note" | "invoice" | "";
+  /** What the document calls itself by its own heading or number: a credit note, an invoice, another paper (a quote, a delivery note), or nothing known (""). */
+  self: "credit_note" | "invoice" | "other" | "";
+  /** Its heading has an invoice's name and no other paper's before it: enough for one the inbox could not name. */
+  bill: boolean;
   /** The first name on the paper: its letterhead, for when the reading took the customer for the supplier. */
   head: string;
   /** The total and the amount without VAT, where the printed amounts prove each other; null: they do not. */
@@ -65,7 +67,7 @@ export interface Facts {
 }
 
 /** Raised when what is read changes, so stored facts of before are read again. */
-export const FACTS_VERSION = 1;
+export const FACTS_VERSION = 2;
 
 const DAY = 86_400_000;
 const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -459,20 +461,29 @@ const OTHER_MONEY = /[$£¥]|\b(?:USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|JPY|CNY|CAD|AU
 const INVOICE_SELF = /\b(?:btw-?|tax |verzamel|verkoop|termijn)?(?:factuur|invoice|rechnung)s?(?:[\s-]*(?:nummer|number|nr|no|datum|date))?\b|^\s*(?:nota|rekening)\b.*\d/;
 const CREDIT_SELF = /^\s*(?:credit ?(?:nota|factuur|note|invoice)|gutschrift)\b/;
 /** Papers that speak of an invoice and are none. */
-const OTHER_PAPER = /^\s*(?:pro ?-?forma\w*|offerte|quot(?:e|ation)|angebot|order ?bevestiging|order confirmation|auftragsbestatigung|(?:betalings)?herinnering|aanmaning|reminder|mahnung|rekeningoverzicht|statement)\b/;
+const PAPERS = "pro ?-?forma\\w*|(?:prijs)?offerte|quot(?:e|ation)|angebot|(?:order|opdracht|contract)s? ?bevestiging|order (?:confirmation|acknowledgement)|auftragsbestatigung|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|mahnung|(?:rekening|saldo|debiteuren|contract|abonnements?|jaar|kosten)-?overzicht|(?:overzicht )?openstaande posten|statement(?: of account)?|kontoauszug|pakbon|paklijst|afleverbon|leverbon|vrachtbrief|delivery (?:note|slip)|packing (?:slip|list)|lieferschein|prijslijst|price list|preisliste|prijs(?:wijziging|aanpassing|voorstel)|tarie(?:ven|f)(?:lijst|blad|wijziging|aanpassing)|contractblad|betaal ?bewijs|betalingsbewijs|kwitantie|(?:payment )?receipt|quittung|bestelbon|inkooporder|purchase order";
+const OTHER_PAPER = new RegExp(`^\\s*(?:${PAPERS})\\b`), SPEAKS_OF_ONE = new RegExp(`\\b(?:${PAPERS})\\b`);
+/** "De Firma B.V. Offerte 2671": the columns of a heading run together, the paper's name and its number last; not "volgens offerte 2671". */
+const PAPER_LAST = new RegExp(`^(?!.*(?:fa[ck]tuur|invoice|rechnung|nota|betreft|ref|:)).*(?<!\\b(?:volgens|conform|uw|onze|van|bij|per|op|your|our|per|laut|gemass) )\\b(?:${PAPERS})(?: ?(?:nr|no|nummer|number))?[.:#]*(?: [a-z]{0,6}[-./]?\\d[\\w./-]*)?$`);
+/** How an invoice names itself in its heading, for one the inbox's own words do not know. */
+const NAMED = /(?<!credit ?)fa[ck]tuur(?:[\s-]*(?:nummer|nr|no|datum))?\b(?! (?:aan|adres|naar|volgt|to)\b)|\bf a c t u u r\b|\b(?:invoice|rechnung)(?:s?(?:nummer|nr))?\b|\b(?:huur|energie|kwartaal|(?:twee)?maands?|jaar|voorschot|termijn|premie|lease|verzamel|service|eind|week)nota\b|\bnota ?(?:nummer|nr|datum)\b|^(?:nota|rekening)(?:\b.*\d| (?:voor|aan)\b)|^declaratie\b.*\d/;
 const CUSTOMER = /^\s*(?:klant|t\.?\s?n\.?\s?v\.?|aan|t\.?a\.?v\.?|inlener|afnemer|relatie|debiteur|opdrachtgever|praktijk|gast\S*|bill to|customer|sold to|kunde|an)\b/i;
 /** A supplier's name without the invoice number or the slogan some print behind it. */
 const nameOnly = (name: string) => name.replace(/(?:\s\p{L}){5,}\s*$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?)\s+[-–—|]\s.*$/i, "$1").replace(/\s(?:[-–—|]\s\p{Ll}|[|·•]\s).*$/u, "").replace(/\s(?:\d{5}|\d{4} ?[A-Z]{2})\s\p{Lu}.*$/u, "").replace(/\s+(?:verzamel|verkoop|credit)?(?:factuur|nota|invoice|rechnung)(?:nummer|nr\.?|datum)?(?=[\s:]|$).*$/i, "").trim();
 /** "Factuur van De Firma". */
 const BY = /^(?:factuur|nota|invoice|rechnung)\s+(?:van|from|von)\s+(\p{Lu}.*)$/iu;
+/** "Factuur 26-1519 De Firma": the number first, the name behind it. */
+const NUMBER_FIRST = /^(?:factuur|creditnota|nota|invoice|rechnung)\s+[\w./-]*\d[\w./-]*\s+(?=\p{Lu})(\p{L}{3}.*)$/iu;
 /** A date, a label or a number that a reading may take for the name. */
 const NO_NAME = new RegExp(`^(?:pagina|page|iban|datum|issued|order|ordernr|nummer|date|no|nr|bij|aan|(?:invoice|factuur|notice) ?(?:number|nummer|nr|no)?|factuurdatum)\\b|^${DATE}|\\||^[a-z]{0,5}[-/ ]?\\d[\\d/-]*$`);
+/** The heads of a table's columns, and nothing else. */
+const TABLE_HEAD = /^(?:(?:artikel|omschrijving|product|dienst|aantal|stuks?|stk|prijs|per|tarief|eenheid|bedrag|totaal|som|btw|datum|description|item|qty|quantity|unit|price|amount|total|menge|preis|betrag|summe)\b[\s./|:%-]*){2,}$/;
 const folded = (x: string) => fold(x).replace(/[^a-z0-9]/g, "");
 /** Whose invoice it is: the name as read, or the letterhead where the reading took the customer (`own`) for it. "": not known. */
 export function supplierName(read: string, head: string, own: string): string {
   [read, head] = [read, head].map((x) => withoutAccounts(x.slice(0, 200))) as [string, string];
   const ours = (n: string) => CUSTOMER.test(n) || (folded(own).length >= 4 && folded(n).includes(folded(own)));
-  const [name, top] = [read, head].map(nameOnly) as [string, string], good = (n: string) => /\p{L}{2}/u.test(n) && !ours(n) && !NO_NAME.test(fold(n));
+  const [name, top] = [read, head].map(nameOnly) as [string, string], good = (n: string) => /\p{L}{2}/u.test(n) && !ours(n) && !NO_NAME.test(fold(n)) && !TABLE_HEAD.test(fold(n));
   // The letterhead alone, where the reading ran on into the column beside it.
   if (good(top) && folded(top).length >= 5 && folded(name).startsWith(folded(top))) return top;
   return [name, top].find(good) ?? "";
@@ -484,25 +495,34 @@ export function amountsOf(total: number, subtotal: number, sums: Facts["sums"]):
   return { total, subtotal: subtotal || total };
 }
 
+/**
+ * Whether a document is compared at all. One that names itself another paper is not, whatever it was filed as: a quote
+ * bills nothing. One the inbox filed as "other" is only when it names itself an invoice and its amounts prove each other.
+ */
+export const billed = (kind: string, f: Facts): boolean => f.self !== "other" && (kind !== "other" || (f.bill && f.sums !== null));
+
 /** Everything the comparison needs from one document's text; amounts in cents as the ledger holds them for it. */
 export function readFacts(whole: string, doc: { kind: string; issue: string; total: number; subtotal: number }): Facts {
   // A line longer than a page is wide is left out, never cut: half an amount is another amount.
   const text = (whole ?? "").slice(0, TEXT_CAP).split(/\r?\n/).slice(0, LINES_CAP).map((l) => l.replace(/[\u00a0\u202f]/g, " ").replace(/\t/g, "    ").replace(/ {5,}/g, "    ")).filter((l) => l.length <= LINE_CAP).map(withoutAccounts).join("\n");
   const all = text.split("\n").map((l) => l.replace(/\s+/g, " ").replace(/([.,]\d\d) (?=\d{1,2}(?:[.,]\d)?\s?%|\d{1,3}(?:[.,]\d{3})*[.,]\d\d(?!\d))/g, "$1 | ").trim()).filter(Boolean);
   const sums = provenSums(all), { lines, months, span } = linesOf(all, [doc.subtotal, doc.total, sums?.subtotal ?? 0, sums?.total ?? 0], sums), top = all.slice(0, 10).map(fold);
-  const self = creditNumbers(text) || top.some((l) => CREDIT_SELF.test(l) && !amountsOn(l).length) ? "credit_note" as const : !top.some((l) => OTHER_PAPER.test(l)) && all.some((l) => INVOICE_SELF.test(fold(l))) ? "invoice" as const : "" as const;
+  // The heading, cell by cell: an invoice may name its delivery note further on, so what is named first is what it is.
+  const cells = text.split("\n").filter((l) => l.trim()).slice(0, 12).flatMap((l) => l.split(/ {3,}/)).map((c) => fold(c).replace(/\s+/g, " ").trim()), first = (re: RegExp, bare = false) => { const at = cells.findIndex((c) => re.test(c) && !(bare && amountsOn(c).length)); return at < 0 ? Infinity : at * (LINE_CAP + 1) + cells[at]!.search(re); };
+  const named = first(NAMED), paper = Math.min(first(OTHER_PAPER, true), first(PAPER_LAST, true)), self = creditNumbers(text) || top.some((l) => CREDIT_SELF.test(l) && !amountsOn(l).length) ? "credit_note" as const : paper <= named && paper < Infinity ? "other" as const : all.some((l) => INVOICE_SELF.test(fold(l))) ? "invoice" as const : "" as const;
+  const bill = (self === "invoice" || self === "") && named < first(SPEAKS_OF_ONE);
   // Columns side by side: the name is one of them ("Factuur 26-1519      De Firma").
-  const columns = text.split("\n").filter((l) => l.trim()).slice(0, 6).flatMap((l) => l.split(/ {3,}/)).map((l) => (BY.exec(l)?.[1] ?? l).replace(/\s+/g, " ").trim());
+  const columns = text.split("\n").filter((l) => l.trim()).slice(0, 6).flatMap((l) => l.split(/ {3,}/)).map((l) => (BY.exec(l)?.[1] ?? NUMBER_FIRST.exec(l)?.[1] ?? l).replace(/\s+/g, " ").trim());
   const head = cleanText(columns.find((l) => /\p{L}{3}/u.test(l) && !HEADED.test(l) && !amountsOn(l).length && /\p{L}{3}/u.test(nameOnly(` ${l}`)) && !NO_NAME.test(fold(l))) ?? "", 80);
   // An invoice that only speaks of a credit note is an invoice, whatever it was filed as.
-  const of = amountsOf(doc.total, doc.subtotal, sums), invoice = doc.kind === "invoice" || self === "invoice";
+  const of = amountsOf(doc.total, doc.subtotal, sums), invoice = doc.kind === "invoice" || self === "invoice" || bill;
   const deducted = !invoice ? [] : all.flatMap((l) => {
     const a = amountsOn(l).at(-1);
     return a && SET_OFF.test(fold(l)) && negative(l, a.start, a.end) ? [{ cents: toCents(a.amount), words: kept(l, 160) }] : [];
   }).slice(0, DEDUCTED_CAP);
   const said = (re: RegExp) => { for (const l of all) { if (amountsOn(l).length) continue; const m = re.exec(fold(l)); if (m) return (m[2] ?? m[1]!).replace(/\s+/g, " ").trim().slice(0, 80); } return ""; };
   return {
-    v: FACTS_VERSION, self, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
+    v: FACTS_VERSION, self, bill, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
     discount: invoice ? discountOf(all, doc.issue, of.total, of.subtotal) : null,
     renewal: invoice ? renewalOf(all) : null,
     promised: invoice && !deducted.length && self !== "credit_note" ? withVat(promisedOf(all), of) : null,

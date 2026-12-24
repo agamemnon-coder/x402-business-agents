@@ -1,6 +1,6 @@
-// The Finder's card on Home and its page (#/finder, cloud/src/consoleFinder.ts) in Chromium against the real routes: a
-// made-up firm's invoices go in through the real inbox, the card says the sum in one sentence, each finding shows its
-// invoices one click away, "Right" and "Not this one" are kept and can be taken back, and the mail is a text without an
+// The Finder's line on Home and its page (#/finder, cloud/src/consoleFinder.ts) in Chromium against the real routes: a
+// made-up firm's invoices go in through the real inbox, the line says the sum in one sentence and is gone once the page was seen, one finding at a
+// time shows its invoices one click away, "Right" and "Not this one" are kept and can be taken back, and the mail is a text without an
 // address. Phone and laptop, light and dark, English and Dutch; no page wider than its screen, no control under 44 px.
 // Run: npx tsx test/browser/finder.check.ts <firm.json> [screenshot dir]   (a firm of fixtures/finder-lab/)
 import { mkdirSync, readFileSync } from "node:fs";
@@ -69,45 +69,53 @@ async function walk([w, scheme, lang]: (typeof SIZES)[number], answers: boolean)
   await p.evaluate(([s, l]) => { sessionStorage.setItem("purser.cloud.session", s!); localStorage.setItem("purser.cloud.language", l!); }, [JSON.stringify({ token: key, exp: Date.now() + 9e6, slug: "lab-firm" }), lang]);
   await p.goto(`${ORIGIN}/#/overview`); await p.reload();
   await p.waitForSelector("#td-finder:not([hidden])", { timeout: 30_000 });
-  const card = p.locator("#td-finder"), said = (await card.innerText()).replace(/\s+/g, " ");
-  ok(await card.locator(".row-s").count() === 1, `${at}: Home has one card, one row: ${said}`);
-  await card.scrollIntoViewIfNeeded(); await narrow("Home"); await shot("home");
-  await card.locator("a.btn").click();
-  await p.waitForSelector(".fi-row");
-  await narrow("the page"); await shot("page"); await shot("whole", true);
-  const rows = await p.locator(".fi-row").count(), h1 = await p.locator("h1").first().innerText();
-  ok(rows > 0, `${at}: ${rows} findings under "${h1}"`);
-  ok(/Not shown: \d|Niet getoond: \d/.test(await p.locator(".fi").innerText()) === (heldBack > 0), `${at}: says that ${heldBack} are held back`);
-  ok(!/undefined|NaN|\{\w+\}|null/.test(await p.locator(".fi").innerText()), `${at}: no empty words`);
+  const line = p.locator("#td-finder"), said = (await line.innerText()).replace(/\s+/g, " ");
+  ok(/€/.test(said) && await line.locator(".card, .btn").count() === 0, `${at}: Home has one line: ${said}`);
+  await line.scrollIntoViewIfNeeded(); await narrow("Home"); await shot("home");
+  await line.click();
+  await p.waitForSelector(".fi-now");
+  const text = () => p.locator(".fi").evaluate((e) => e.textContent ?? "");
+  await narrow("the page"); await shot("page");
+  const more = await p.locator("#fi-rest li").count(), h1 = await p.locator("h1").first().innerText();
+  ok(await p.locator(".fi-now").count() === 1 && more > 0 && !(await p.locator("#fi-rest li").first().isVisible()), `${at}: one finding open, ${more} behind a closed line, under "${h1}"`);
+  ok(/Not shown: \d|Niet getoond: \d/.test(await text()) === (heldBack > 0), `${at}: says that ${heldBack} are held back`);
+  ok(!/undefined|NaN|\{\w+\}|null/.test(await text()), `${at}: no empty words`);
+  for (const d of await p.locator(".fi > .td-folds > details > summary").all()) await d.click();
+  await narrow("every line open"); await shot("whole", true);
   const low = await p.evaluate(() => [...document.querySelectorAll(".fi button, .fi summary, .fi a.btn")].filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
   ok(low.length === 0, `${at}: every control is at least 44 px high (${low.slice(0, 3).join(", ")})`);
-  const tiny = await p.evaluate(() => [...document.querySelectorAll(".fi *")].filter((e) => e.childNodes.length && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).length);
-  ok(tiny === 0, `${at}: no words under 14 px`);
-  const first = p.locator(".fi-row").first();
-  await first.locator("summary").first().click();
-  ok(await first.locator(".fi-ev a[href^='#/invoices/']").count() > 0, `${at}: the invoices are one click away`);
-  const mail = p.locator(".fi-row", { has: p.locator("textarea") }).first();
-  await mail.locator("summary").nth(1).click();
-  const href = await mail.locator("a[href^='mailto:']").getAttribute("href");
+  const tiny = await p.evaluate(() => [...document.querySelectorAll(".fi *")].filter((e) => e.childNodes.length && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15.5).length);
+  ok(tiny === 0, `${at}: no words under 16 px`);
+  // Another one from the list, one a mail can be written about.
+  const euro = p.locator("#fi-rest .fi-pick", { hasText: "€" }).first(), its = (await euro.innerText()).trim();
+  await euro.click();
+  const now = p.locator(".fi-now");
+  ok((await now.locator(".fi-s").innerText()).trim() === its && await now.locator(".fi-s").evaluate((e) => e === document.activeElement), `${at}: the one chosen is on the sheet, with the focus`);
+  await now.locator(".fi-links summary").first().click();
+  ok(await now.locator(".fi-ev a[href^='#/invoices/']").count() > 0, `${at}: the invoices are one click away`);
+  await now.locator(".fi-links summary").nth(1).click();
+  const href = await now.locator("a[href^='mailto:']").getAttribute("href");
   ok(href?.startsWith("mailto:?subject=") && !/IBAN|undefined|\?no/.test(decodeURIComponent(href)), `${at}: the mail has no address: ${decodeURIComponent(href ?? "").slice(0, 160).replace(/\n/g, " ")}`);
-  await mail.scrollIntoViewIfNeeded(); await narrow("an open mail"); await shot("open");
+  await narrow("an open mail"); await shot("open", true);
   if (answers) {
-    const id = await first.getAttribute("data-f"), mine = p.locator(`[data-f="${id}"]`), before = await p.locator(".fi-row:not(.fi-done)").count();
-    await mine.locator(".fi-do button").nth(1).click();
-    await p.waitForSelector(`.fi-done[data-f="${id}"]`);
-    ok(await p.locator(".fi-row:not(.fi-done)").count() === before - 1, `${at}: "not this one" takes it off the list`);
-    ok(await mine.locator("button").evaluate((e) => e === document.activeElement), `${at}: focus is on the way back`);
-    await mine.locator("button").click();
-    await p.waitForFunction((n) => document.querySelectorAll(".fi-row:not(.fi-done)").length === n, before);
-    ok(true, `${at}: taken back, it is there again`);
-    const money = p.locator(".fi-row:not(.fi-done)", { has: p.locator(".fi-s", { hasText: "€" }) }).first();
-    await money.locator(".fi-do button").first().click();
-    await p.waitForSelector(".fi-g .fi-done");
-    ok(/confirmed by you|jou bevestigd/.test(await p.locator(".fi-sum").innerText()), `${at}: ${await p.locator(".fi-sum").innerText()}`);
-    await shot("answered", true);
-    await p.reload(); await p.waitForSelector(".fi-more");
-    ok((await p.locator(".fi > .fi-more > summary").innerText()).startsWith(nl ? "Beantwoord" : "Answered"), `${at}: after a reload it is under the answered ones`);
+    const id = await now.getAttribute("data-f"), left = () => p.locator("#fi-rest li").count(), is = (x: string | null) => p.waitForFunction((y) => document.querySelector<HTMLElement>(".fi-now")?.dataset.f === y, x), not = (x: string | null) => p.waitForFunction((y) => document.querySelector<HTMLElement>(".fi-now")?.dataset.f !== y, x);
+    await now.locator(".fi-do button").nth(1).click(); await not(id);
+    ok(await left() === more - 1, `${at}: "not this one" brings the next one`);
+    await p.locator(".fi-said button").click(); await is(id);
+    ok(await left() === more, `${at}: taken back, it is there again`);
+    await now.locator(".fi-do button").first().click(); await not(id);
+    ok(/Confirmed by you: |Door jou bevestigd: /.test(await p.locator(".lede").innerText()), `${at}: ${await p.locator(".lede").innerText()}`);
+    await shot("answered");
+    await p.reload(); await p.waitForSelector("#fi-answered");
+    ok(/^(Beantwoord|Answered) \(1\)/.test(await p.locator("#fi-answered > summary").innerText()), `${at}: after a reload it is under the answered ones`);
+    while (await now.count()) { const x = await now.getAttribute("data-f"); await now.locator(".fi-do button").first().click(); await not(x); }
+    ok(/everything/.test(await p.locator("h1").first().innerText()), `${at}: ${await p.locator("h1").first().innerText()}`); await shot("empty");
   }
+  await p.goto(`${ORIGIN}/#/overview`); await p.waitForSelector(".td-page .td-h, .td-h"); await p.waitForTimeout(1500);
+  ok(await p.locator("#td-finder").count() === 0, `${at}: seen, so Home says nothing of it`);
+  await p.evaluate(() => (document.querySelector("#kbtn") as HTMLElement | null)?.click()); await p.locator("#kdlg input").fill(nl ? "vinder" : "finder");
+  await p.locator("#kdlg [role=option]").first().click(); await p.waitForURL(/#\/finder/);
+  ok(true, `${at}: the search still opens it`);
   ok(errors.length === 0, `${at}: no page or CSP errors ${errors.slice(0, 2).join(" | ")}`);
   await ctx.close();
 }

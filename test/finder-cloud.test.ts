@@ -70,7 +70,7 @@ describe("over one company's ledger", () => {
 
   it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
     const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
-    const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 });
+    const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");
     const { db } = await ledger([...RISE.filter((_, i) => i !== 5), credit, letter]);
     db.prepare("UPDATE ap_invoices SET received_at = '2026-08-21T09:00:00Z', issue_date = '2026-08-20' WHERE invoice_no = 'TL-C1'").run();
     const at = db.prepare("UPDATE ap_invoices SET doc_kind = 'other', vendor = ?, received_at = ? WHERE total = '10.89'");
