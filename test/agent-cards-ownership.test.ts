@@ -80,7 +80,8 @@ describe("company B and company A's card", () => {
       const sha = await sha256Hex(json), challenge = await approvalChallengeOf(sha), id = `ca_${sha.slice(0, 16)}`;
       await c.env.sql.run("INSERT INTO card_actions (tenant_id, id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status) VALUES (?, ?, ?, ?, 'sourcing', ?, ?, ?, ?, '2027-12-31T00:00:00.000Z', 'pending')", [B.id, id, sha, kind, json, challenge, user, at.toISOString()]);
       const r = await sign(B, { id, challenge });
-      expect(r.json.status, `${kind} ${JSON.stringify(r.json)}`).not.toBe("done");
+      // Refused at the signature itself, before the action is claimed (the check before each call is behind it).
+      expect([r.status, r.json.error], kind).toEqual([409, expect.stringContaining("not one your company issued")]);
     }
     expect(touchesA()).toEqual([]);
     expect(s.cards.get(ownedByA)).toMatchObject({ card_status: "ACTIVE" });
@@ -93,7 +94,7 @@ describe("company B and company A's card", () => {
     await c.env.sql.run("UPDATE agent_cards SET card_id = ? WHERE tenant_id = ?", [ownedByA, B.id]);
     asked.length = 0;
     const r = await sign(B, a);
-    expect(r.json.status).not.toBe("done");
+    expect(r.status).toBe(409);
     expect(asked).toEqual([]);
     expect([mine, ownedByA].map((x) => s.cards.get(x)!.card_status)).toEqual(["ACTIVE", "ACTIVE"]);
   });

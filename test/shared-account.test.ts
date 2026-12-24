@@ -170,6 +170,15 @@ describe("the console's route, as the guest and as an ordinary company", () => {
 });
 
 describe("the list of Purser's own records (src/airwallex/ownRecords.ts)", () => {
+  it("holds every payout and conversion the books badge compares: one missing here would read as unmatched", async () => {
+    const { AWX_RUN_RECORDED } = await import("../cloud/src/awxRecorded.js");
+    const { ledgerMovementsFromRunRecord } = await import("../src/finance/awxReconcile.js");
+    const { isOwnRecord } = await import("../src/airwallex/ownRecords.js");
+    const moves = ledgerMovementsFromRunRecord(AWX_RUN_RECORDED as unknown as Parameters<typeof ledgerMovementsFromRunRecord>[0]);
+    expect(moves.map((m) => m.kind)).toEqual(["payout", "payout", "conversion"]);
+    expect(moves.filter((m) => !isOwnRecord(m.sourceId))).toEqual([]);
+  });
+
   it("names only ids that the record beside them holds", async () => {
     const { OWN_RECORDS, OWN_CARD_ENDS } = await import("../src/airwallex/ownRecords.js");
     for (const [file, ids] of OWN_RECORDS) {
