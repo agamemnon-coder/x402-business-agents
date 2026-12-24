@@ -53,10 +53,20 @@ export function plainLabel(written: string): string {
 
 /** The cells of a line: two spaces, or a dash, a dot or a bar between spaces, end one. */
 export const cellsOf = (l: string): string[] => l.trim().split(/ {2,}| [-\u2013\u00b7|] /).map((c) => c.trim());
+/** A table of rates with the totals beside it, on the same height: "21%  400,00  84,00  Btw 21%  84,00", or its headings before "Subtotaal  500,00". The table's part and the total's part, each a row of its own; headings alone are none. */
+function besideTable(l: string): string[] | null {
+  const c = l.trim().split(/ {2,}/), n = c.length;
+  if (n < 4 || !/\p{L}{2}/u.test(c[n - 2]!) || amountsOn(plainLabel(c[n - 1]!)).length !== 1 || !labelled(plainLabel(`${c[n - 2]}  ${c[n - 1]}`).trim())?.kind) return null;
+  const left = c.slice(0, n - 2), row = /^\d{1,2}(?:[.,]\d+)? ?%$/.test(left[0]!) && left.slice(1).every((x) => !/\p{L}{4}/u.test(x) && amountsOn(plainLabel(x)).length === 1);
+  const total = `${c[n - 2]}  ${c[n - 1]}`;
+  return row ? [left.join("  "), total] : left.every((x) => !/\d/.test(x)) ? [total] : null;
+}
 /** The lines with every row of amounts under a row of labels ("Subtotaal  Btw 21%  Totaal", then three amounts) as labelled lines of its own, each with the line it came from. */
 export function amountRows(lines: readonly string[]): { text: string; line: number }[] {
   const out: { text: string; line: number }[] = [];
   for (let i = 0; i < lines.length; i++) {
+    const split = besideTable(lines[i]!);
+    if (split) { for (const text of split) out.push({ text, line: i }); continue; }
     const at = lines[i + 1]?.trim() ? i + 1 : i + 2, after = lines[at + 1]?.trim() ? at + 1 : at + 2; // a gap between the rows is an empty line
     const heads = lines[i]!.trim().split(/ {2,}/), values = (lines[at] ?? "").trim().split(/ {2,}/), known = (h: string) => { const k = labelled(plainLabel(`${h}  1,00`).trim())?.kind; return k ?? null; };
     // A table of rates with one rate in it is the subtotal and the tax; with two it is not.

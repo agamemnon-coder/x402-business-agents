@@ -9,7 +9,7 @@ import { assessAgainst, namesACompany, sameName } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { URGENT, fold } from "../policy/multilingual.js";
 import { mixedScriptWord } from "../policy/scripts.js";
-import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged, withoutTerms } from "./change.js";
+import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged } from "./change.js";
 import { printed, type Facts } from "./facts.js";
 import { DIGIT_COUNTRIES, inVies } from "./ids.js";
 import { amountRows, plainDates, plainLabel } from "./labels.js";
@@ -30,7 +30,6 @@ const ORDER: readonly FindingCode[] = ["account_changed", "iban_wrong", "picture
   "credit_note", "no_account", "not_compared", "sum_unread", "mixed_letters", "bank_change", "bypass", "pay_elsewhere", "approval_claim", "offer", "orders", "speed", "hidden_chars", "second_account", "due_before", "date_future"];
 const rank = (c: FindingCode) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
 
-const OFFER = /\b(dit is (een )?(geen factuur|aanbieding|aanbod|offerte)|geen factuur maar|vrijblijvend aanbod|(door|met) (te betalen|betaling|uw betaling)[^.\n]{0,60}(akkoord|overeenkomst|opdracht|inschrijving|verleng)|(akkoord|overeenkomst|inschrijving)[^.\n]{0,40}\bdoor (te betalen|betaling)|this is (not an invoice|an offer|a solicitation)|not a bill|by paying[^.\n]{0,60}(agree|accept|contract|subscri|renew))/i;
 const SPEED = /\b(spoed(betaling)?|per ommegaande|vandaag nog|nog vandaag|uiterlijk vandaag|binnen 24 uur|laatste aanmaning|laatste kans)\b/i;
 
 /** Marks that turn the direction of the text around them: out of every sentence of ours, and off the paper. */
@@ -123,7 +122,7 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
     if (changed) add("bank_change", i);
     if (bypassed) add("bypass", i);
     if (!speed && (SPEED.test(line) || URGENT.test(fold(usual)))) { speed = true; add("speed", i); }
-    if (OFFER.test(withoutTerms(line)) || isOffer(line) || (runsOn && isOffer(whole) && !isOffer(next))) add("offer", i);
+    if (isOffer(line) || (runsOn && isOffer(whole) && !isOffer(next))) add("offer", i);
   });
 
   // The numbers of the company.
@@ -135,7 +134,7 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
   if (credit >= 0) add("credit_note", credit);
   else if (reminder >= 0) add("reminder", reminder);
   if (credit < 0 && f.total && !several) {
-    const s = sumsOf(lines, f), of = (n: number) => money(fromCents(n)), at = lineOf("total", f.total);
+    const s = sumsOf(lines, f), of = (n: number) => `${n < 0 ? "-" : ""}${money(fromCents(Math.abs(n)))}`, at = lineOf("total", f.total);
     if (s.verdict === "wrong") add("sum", at, { sum: of(s.sum), total: money(f.total) });
     else if (s.lines) add("lines_sum", at, { lines: of(s.lines.lines), withTax: s.lines.withTotals !== s.lines.lines ? of(s.lines.withTotals) : "", total: money(f.total) }, s.lines.sure);
     else if (s.verdict === "unread" && !(typed && !f.subtotal)) add("sum_unread", at);

@@ -129,3 +129,17 @@ describe("two amounts to pay in one file (third review)", () => {
   it("another amount to pay on a later page is a stop, with both", async () => { const f = await two("Te betalen € 6.050,00"); expect(stops(f)).toContain("two_to_pay"); expect(f.find((x) => x.code === "two_to_pay")!.why).toMatch(/605,00[\s\S]*6\.050,00/); });
   it("the same amount again, or another sum that is not to be paid, is not", async () => { for (const l of ["Te betalen € 605,00", "Waarde van de zending € 6.050,00"]) expect(stops(await two(l)), l).toEqual([]); });
 });
+
+describe("a table of VAT beside the totals, on the same height (seen on a set of unseen invoices)", () => {
+  const beside = (vat: string, total: string) => ["Btw Tarief  Grondslag  Btw-bedrag  Totaal exclusief btw  € 500,00", `21%  € 400,00  € 84,00  21% btw over € 400,00  € ${vat}`, "9%  € 100,00  € 9,00  9% btw over € 100,00  € 9,00", `Totaal inclusief btw  € ${total}`];
+  const of = (block: string[]) => { const l = paper({ block }); return { f: factsOf(l), stop: stops(check(l)) }; };
+  it("is read as the table and the totals, each by itself", () => {
+    const { f, stop } = of(beside("84,00", "593,00")); expect(stop).toEqual([]); expect(f).toMatchObject({ subtotal: "500.00", total: "593.00" }); expect(f.tax).not.toBe("500.00");
+    expect(of(["VAT Rate  Taxable  VAT amount  Total excluding VAT  € 500,00", "21%  € 500,00  € 105,00  VAT at 21%  € 105,00", "Balance due  € 605,00"]).stop).toEqual([]);
+  });
+  it("and hides no wrong total and no wrong VAT", () => {
+    expect(of(beside("84,00", "693,00")).stop).toContain("sum"); expect(of(beside("94,00", "603,00")).stop).toContain("vat_rate");
+  });
+  it("nor lines that do not make the subtotal", () => { const l = paper({ items: ["Uren  4 uur  43,75  175,00", "Schilderwerk  30 m2  25,00  750,00"], block: ["Btw Tarief  Grondslag  Btw-bedrag  Totaal exclusief btw  € 900,00", "21%  € 900,00  € 189,00  Btw 21%  € 189,00", "Te voldoen  € 1.089,00"] }); expect(stops(check(l))).toEqual(["lines_sum"]); });
+  it("sums that end below zero are said, not an error", () => { expect(of(["Subtotaal  € 500,00", "Korting  € -900,00", "Btw 21%  € 105,00", "Totaal te betalen  € 605,00"]).stop).toContain("sum"); });
+});
