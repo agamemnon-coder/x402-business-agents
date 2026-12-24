@@ -569,10 +569,10 @@ const view=()=>$('#view');keepFocus(view());
 // Which opening of a page this is (route() counts them). A page that waited for its reads asks live() before it draws:
 // another page may have been opened meanwhile, and a slow one is never drawn over it (22 Dec 2026).
 let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
-const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
+const note=(text,tone)=>el('p','note-'+(tone||'info'),srvMark(text));
 // 11 Dec 2026 (X-591-101, empty and error states): one shape for "nothing here yet" and "this did not load": an icon, a
 // title, one line, and the way on (a button or a link). Kept the class "empty" so the views' own checks still find it.
-const stateBox=(kind,icon,title,sub,actions)=>el('div','empty state '+kind,[el('span','st-i',[ic(icon)]),el('b','',title),el('span','st-s',sub),actions&&actions.length?el('div','st-a',actions):null]);
+const stateBox=(kind,icon,title,sub,actions)=>el('div','empty state '+kind,[el('span','st-i',[ic(icon)]),el('b','',title),el('span','st-s',srvMark(sub)),actions&&actions.length?el('div','st-a',actions):null]);
 const ST_IC={paid:'circle-check',ready:'circle-check',waiting_cfo:'scan-face',needs_vendor:'clock',needs_review:'triangle-alert',blocked:'octagon-x',rejected:'circle-minus',bank_file:'landmark'};
 const chip=(status,words)=>el('span','st '+String(status||'').replace(/[^a-z_]/g,''),[ST_IC[status]?ic(ST_IC[status]):null,statusWords(status,words)]);
 // A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none).
@@ -643,7 +643,7 @@ async function api(path,o){
   // The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
   // gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts).
   if(r.status===503&&j.code==='platform_frozen')frozenNow();
-  if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;x.status=r.status;throw x}
+  if(!r.ok){const x=new Error(srvSaid(j.error||r.statusText));x.code=j.code;x.body=j;x.status=r.status;throw x}
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
 // signs a fresh challenge; the step-up token lasts five minutes and works with this session only.
@@ -1509,7 +1509,7 @@ function payCard(o){
     if(r.cooldown_until){draw([goesNote(eng,r.cooldown_until,goesAt(p,r.cooldown_until,true),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     // The answer is to this person's own passkey: it says so, and the key's id and the engine's own words are in the fold.
     const s=r.settled||{};
-    draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
+    draw([sealOf(p),note(t('cs.eng.you_signed',{when:stamp(new Date().toISOString())}),'ok'),s.error?note(srvSaid(s.error)+' '+t('cs.eng.approval_stays'),'warn'):null,s.transfer_status==='FILED'?fileOf({...p,status:'EXECUTED'}):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p),el('p','fine',r.message)]),said]);
     await o.moved()}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable){
