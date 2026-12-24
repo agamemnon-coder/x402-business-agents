@@ -272,12 +272,13 @@ export const TRIAL_PRIVACY_LINES: readonly string[] = [
  * The Dutch summary (21 Dec 2026, the owner's request: a Dutch section). Plain words, the same facts as the page; the
  * English page and the record (docs/compliance/gdpr.md) are the full text.
  */
+export const CLAUDE_READS_NL = "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.";
 export const DUTCH_SUMMARY: readonly string[] = [
   "Wie: Purser, een eenmanszaak in Nederland (KvK 99470160). De eigenaar is verwerkingsverantwoordelijke. Vragen: privacy@purseragent.com.",
   "Pilotaanvraag: je naam en zakelijke e-mailadres, en wat je zelf toevoegt (telefoon, plaats, opmerking, een voorbeeldfactuur). Alleen om je aanvraag te beantwoorden (AVG art. 6 lid 1 sub b). Bewaard 12 maanden, een voorbeeldfactuur hoogstens 90 dagen. Geen AI leest je aanvraag.",
   "Hebben wij je bedrijf geschreven? Claude kan vooraf een openbare pagina van je website lezen, zonder de e-mailadressen en telefoonnummers. Je antwoord doorzoekt code één keer op een verzoek om te stoppen en op vragen, en we bewaren het niet; bewaren we een bericht wel, dan versleuteld en tot de rest wordt verwijderd: 12 maanden na het laatste contact. Zeg stop en we wissen het; alleen een versleutelde vingerafdruk van het adres en de website blijft over, en een pilotaanvraag die je zelf stuurde.",
   `De proef (/pilot): we bewaren hoogstens ${TRIAL_INVOICES} facturen (pdf), wat Purser erin leest, de bedrijfsnaam, je limiet en je handtekeningen. Weg na ${TRIAL_DAYS} dagen, of zodra je op Nu wissen drukt; back-ups van de database blijven tot 30 dagen langer staan. Staat de nachtelijke kopie op een tweede plek aan, dan blijft die versleuteld bewaard; daarvoor is nog geen einddatum. De database van de proef is aangevraagd in West-Europa, zonder garantie; de eigen engine van de proef, een aparte opslag, staat in de EU.`,
-  "Claude (Anthropic, Verenigde Staten) leest de facturen van een pilot en van de proef, tenzij je dat uitzet; dan gaat er geen factuurtekst naar Anthropic.",
+  CLAUDE_READS_NL,
   "Inloggen met GitHub, Google of Microsoft is optioneel: de dienst stuurt ons alleen je naam en geverifieerde e-mailadres, en inloggen verstuurt je aanvraag meteen. We bewaren geen token.",
   "Geen trackingcookies en geen advertenties. Alleen cookies die nodig zijn voor wat je zelf doet (inloggen, de demo), elk hooguit 12 uur. Bezoekers tellen we, als dat aanstaat, zonder cookies met Cloudflare Web Analytics.",
   "Serverlogs: per verzoek de methode, het pad, de status en de duur; geen IP-adres, geen browser, geen locatie; hooguit 7 dagen. Aanvallen leggen we wel vast met een ingekort IP-adres, een jaar lang (beveiliging).",

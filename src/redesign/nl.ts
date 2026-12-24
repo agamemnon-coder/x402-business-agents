@@ -8,6 +8,7 @@ import { esc, icon, page } from "./ui.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { AWARDS, AWARDS_RECORD, PRESS_PATH } from "./awards.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
+import { CLAUDE_READS_NL } from "./privacy.js";
 import { NL_PATH } from "../lib/seo.js";
 
 /** The page's one <h1>, in Dutch. */
@@ -32,7 +33,10 @@ export const NL_FAQ: readonly (readonly [string, string])[] = [
   ["Kan een AI-agent zelf geld overmaken?", "Alleen binnen de limiet die de CFO instelt. Daarboven wacht de betaling tot de CFO met Face ID tekent voor precies dit bedrag, naar deze rekening. Geen AI-model, agent of koppeling kan dat overnemen. Verandert er na de handtekening één cent, dan weigert Purser de betaling."],
   ["Betaalt Purser ooit twee keer?", "Nee. Purser legt de betaling vast voordat de opdracht naar de bank gaat, met een opdrachtnummer dat vastligt per bedrijf en factuur. Geeft de bank een onduidelijk antwoord, dan telt alleen een betaling bij de bank die precies overeenkomt."],
   ["Via welke banken en betaaldiensten betaalt Purser?", "De Airwallex-sandbox en het Alta-testnet (voorheen Metal), alleen met testgeld. Er gaat geen echt geld om."],
-  ["Waar staan onze gegevens?", "In de EU: Purser Cloud bewaart de administratie en de documenten van een bedrijf in één database onder EU-jurisdictie. Wat nog niet aan een regio vastligt, staat op /trust en /privacy (Engels)."],
+  ["Wat kost Purser?", "De pilot is gratis; de prijs daarna spreken we per bedrijf af."],
+  ["Werkt Purser met mijn boekhoudpakket?", "Voor Exact Online en Xero download je je geboekte facturen als bestand; de directe koppeling is gebouwd, maar nog niet live geprobeerd. Met Moneybird is de koppeling één keer gelukt, in de testomgeving van Moneybird."],
+  ["Kan ik mijn eigen bank houden?", "Ja. Je tekent een betaling, Purser schrijft een SEPA-bestand en jij uploadt het bij je bank. Daarvoor draai je Purser op je eigen computer. Nog geen bank heeft zo'n bestand van Purser ontvangen."],
+  ["Waar staan onze gegevens?", `In de EU: Purser Cloud bewaart de administratie en de documenten van een bedrijf in één database onder EU-jurisdictie. ${CLAUDE_READS_NL} Wat nog niet aan een regio vastligt, staat op /trust en /privacy (Engels).`],
   ["Is Purser post-quantum?", "Deels. Een goedkeuring draagt twee handtekeningen over dezelfde exacte voorwaarden: die van de passkey, nog een klassieke, en een ML-DSA-87-handtekening (FIPS 204) met een sleutel die de passkey ontgrendelt. Purser Cloud eist beide vanaf de eerste sleutel van dat type bij een bedrijf. Een apparaat dat er geen kan maken, tekent met alleen de passkey, en Purser zegt dat erbij. Checkpoints van het auditlog worden ondertekend met Ed25519 en ML-DSA-65."],
 ];
 
@@ -84,7 +88,7 @@ export function nlPage(): string {
 <div class="sk-card nl-card"><p class="nl-p">${esc(`${a.awards.join(", ")}: samen $ ${a.prize_usd.toLocaleString("nl-NL")}, het meeste prijzengeld van de ${a.winning_teams} winnende teams. Bekendgemaakt door Airwallex op ${DATE(a.source.published)}; de jury kwam van ${a.judges_from.join(", ")}.`)}</p>
 <p class="nl-p"><a href="${PRESS_PATH}">${esc("Pers en feiten (Engels)")}</a> · <a href="${esc(a.source.url)}">${esc("De bekendmaking van Airwallex")}</a></p></div></section>
 <section class="nl-sec" aria-labelledby="nl-pilot">${headHtml("Een gratis pilot van 30 dagen", "", "nl-pilot")}
-<div class="sk-card nl-card"><p class="nl-p">${esc(`In de Airwallex-sandbox, met testgeld. Je stuurt je naam en zakelijk e-mailadres; binnen ${PILOT_REPLY_WORKING_DAYS} werkdagen antwoordt een persoon. Daarna stelt de CFO een passkey in. Boven de limiet beslist altijd een mens.`)}</p>
+<div class="sk-card nl-card"><p class="nl-p">${esc(`In de Airwallex-sandbox, met testgeld. Je stuurt je naam en zakelijk e-mailadres; binnen ${PILOT_REPLY_WORKING_DAYS} werkdagen antwoordt een persoon. Het formulier is in het Engels. Daarna stelt de CFO een passkey in. Boven de limiet beslist altijd een mens.`)}</p>
 <p class="nl-p"><a class="btn primary" href="/business#pilot">${icon("rocket", 18)}${esc("Vraag een pilot aan")}</a></p></div></section>
 <section class="nl-sec" aria-labelledby="nl-faq">${headHtml("Veelgestelde vragen", "", "nl-faq")}
 <ul class="nl-faq">${NL_FAQ.map(([q, ans]) => `<li class="sk-card"><h3>${esc(q)}</h3><p>${esc(ans)}</p></li>`).join("")}</ul></section>

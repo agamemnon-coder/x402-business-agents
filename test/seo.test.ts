@@ -14,6 +14,7 @@ import { BRAND_ALIASES, BRAND_DISAMBIGUATION, CATEGORY_PHRASES, CHECK_PATHS, HRE
 import { INDEXNOW_ENDPOINT, INDEXNOW_KEY_DIR, INDEXNOW_KEY_SHAPE, indexNowMeaning, indexNowRequest, readIndexNowKey, submitIndexNow } from "../src/lib/indexNow.js";
 import { withSeo } from "../src/redesign/seoHead.js";
 import { AWARDS, AWARDS_RECORD } from "../src/redesign/awards.js";
+import { CLAUDE_READS_NL, DUTCH_SUMMARY } from "../src/redesign/privacy.js";
 import { NL_FAQ } from "../src/redesign/nl.js";
 import { BUILT_BY } from "../src/redesign/press.js";
 import { pageResponse } from "../worker/src/core.js";
@@ -267,5 +268,17 @@ describe("/try/full on Purser Cloud", () => {
     expect(SEO_PAGES["/try"]).toBeUndefined(); // 21 Dec 2026: /try leads to Home's demo
     expect(t).toContain(`<link rel="canonical" href="${SITE_URL}/try/full">`);
     expect(ldOf(t)).toEqual([]);
+  });
+});
+
+describe("/nl says what the English pages say (24 Dec 2026)", () => {
+  const nl = buildPages().nl!, answer = (q: RegExp) => NL_FAQ.find(([x]) => q.test(x))![1];
+  it("names Claude in the United States beside the EU, in /privacy's own words", () => {
+    expect(DUTCH_SUMMARY).toContain(CLAUDE_READS_NL); expect(answer(/gegevens/)).toMatch(/^In de EU:/); expect(answer(/gegevens/)).toContain(CLAUDE_READS_NL);
+  });
+  it("says the price, the language of the form, the packages and the bank file; no bank or package without a record", () => {
+    expect(answer(/kost/)).toBe("De pilot is gratis; de prijs daarna spreken we per bedrijf af."); expect(nl).toContain("Het formulier is in het Engels.");
+    expect(answer(/boekhoudpakket/)).toMatch(/Exact Online en Xero.*nog niet live geprobeerd.*Moneybird/); expect(answer(/eigen bank/)).toContain("Nog geen bank heeft zo'n bestand van Purser ontvangen.");
+    expect(nl).not.toMatch(/e-Boekhouden|Twinfield|\bING\b|Rabobank|ABN AMRO/);
   });
 });
