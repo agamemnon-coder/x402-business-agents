@@ -34,7 +34,7 @@ export const WELCOME_WORDS = {
     core: "Purser reads your invoices and pays the small ones. The big ones wait for your Face ID. What looks wrong, it stops.", f_n: "We get", f_n2: "invoices", f_h: "They take us", f_h2: "hours",
     s_small_p1: "One invoice of at most {max}. Switch it on once with your passkey. After that nobody has to touch them.", s_sign_p2: "Purser does not pay this one alone. You sign this exact amount to this exact account.", s_saved_h: "That saves you {h} a month", pl_co: "Test money", pl_n: "{a} of {b}", pl_read: "read and checked",
     pl_small: "Small invoices", pl_pays: "Purser pays", pl_stop: "Stopped", pl_sign: "Your Face ID signs", pl_saved: "Saved", pl_month: "a month",
-    pl_paid: "paid", l_pays: "Purser pays", l_pays_p: "Practice invoices up to {max}. Nobody has to touch them.", l_pays_off: "Nothing yet. Switch it on, and Purser pays practice invoices up to {max}.", l_sign: "You sign", l_sign_p: "Everything else. Only your Face ID can approve it.", l_sign_off: "Every payment, for now. Only your Face ID can approve it.", l_stop: "Purser stops",
+    pl_paid: "paid", l_pays: "Purser pays", l_pays_p: "Practice invoices up to {max}. Nobody has to touch them.", l_pays_own: "Invoices up to {max}, your company's own limit. Nobody has to touch them.", s_small_o: "{n} invoices within your company's own limit of {max}. Purser can pay them without a signature.", s_small_o1: "One invoice within your company's own limit of {max}. Purser can pay it without a signature.", s_small_ob: "Pay {n}", s_small_ob1: "Pay it", s_small_no: "Your company decided about its own limit before, so this switch changes nothing. Every payment asks for a signature.", l_pays_off: "Nothing yet. Switch it on, and Purser pays practice invoices up to {max}.", l_sign: "You sign", l_sign_p: "Everything else. Only your Face ID can approve it.", l_sign_off: "Every payment, for now. Only your Face ID can approve it.", l_stop: "Purser stops",
     l_stop_p: "Something is wrong. Look at it first.", l_all: "See all {n}", r_paying: "Paying", r_paid: "Paid", r_sign: "Waits for your Face ID",
     r_way: "On its way", r_signed: "Signed and paid",
   },
@@ -56,7 +56,7 @@ export const WELCOME_WORDS = {
     core: "Purser leest je facturen en betaalt de kleine. De grote wachten op jouw Face ID. Wat niet klopt, houdt het tegen.", f_n: "Wij krijgen", f_n2: "facturen", f_h: "Ze kosten ons", f_h2: "uur",
     s_small_p1: "Eén factuur van hoogstens {max}. Zet het één keer aan met je passkey. Daarna hoeft niemand ze aan te raken.", s_sign_p2: "Deze betaalt Purser niet alleen. Jij tekent voor precies dit bedrag en precies deze rekening.", s_saved_h: "Dat scheelt je {h} per maand", pl_co: "Testgeld", pl_n: "{a} van {b}", pl_read: "gelezen en gecontroleerd",
     pl_small: "Kleine facturen", pl_pays: "Purser betaalt", pl_stop: "Tegengehouden", pl_sign: "Jouw Face ID tekent", pl_saved: "Bespaard", pl_month: "per maand",
-    pl_paid: "betaald", l_pays: "Purser betaalt", l_pays_p: "Oefenfacturen tot {max}. Niemand hoeft ze aan te raken.", l_pays_off: "Nog niets. Zet het aan, dan betaalt Purser oefenfacturen tot {max}.", l_sign: "Jij tekent", l_sign_p: "Al het andere. Alleen jouw Face ID keurt het goed.", l_sign_off: "Voorlopig elke betaling. Alleen jouw Face ID keurt het goed.", l_stop: "Purser stopt",
+    pl_paid: "betaald", l_pays: "Purser betaalt", l_pays_p: "Oefenfacturen tot {max}. Niemand hoeft ze aan te raken.", l_pays_own: "Facturen tot {max}, de eigen limiet van je bedrijf. Niemand hoeft ze aan te raken.", s_small_o: "{n} facturen binnen de eigen limiet van je bedrijf, {max}. Purser kan ze zonder handtekening betalen.", s_small_o1: "Eén factuur binnen de eigen limiet van je bedrijf, {max}. Purser kan hem zonder handtekening betalen.", s_small_ob: "Betaal {n}", s_small_ob1: "Betaal hem", s_small_no: "Je bedrijf heeft eerder zelf over de limiet beslist, dus deze schakelaar verandert niets. Elke betaling vraagt een handtekening.", l_pays_off: "Nog niets. Zet het aan, dan betaalt Purser oefenfacturen tot {max}.", l_sign: "Jij tekent", l_sign_p: "Al het andere. Alleen jouw Face ID keurt het goed.", l_sign_off: "Voorlopig elke betaling. Alleen jouw Face ID keurt het goed.", l_stop: "Purser stopt",
     l_stop_p: "Er klopt iets niet. Kijk er eerst naar.", l_all: "Bekijk alle {n}", r_paying: "Betalen", r_paid: "Betaald", r_sign: "Wacht op jouw Face ID",
     r_way: "Onderweg", r_signed: "Getekend en betaald",
   },
@@ -87,7 +87,8 @@ const wlMark=(k)=>{try{localStorage.setItem(wlKey(),JSON.stringify(Object.assign
 const hm=(min)=>{const m=Math.max(0,Math.round(min)),h=Math.floor(m/60),u=NL?' u':' h';return m%60===0&&h?h+u:h?h+u+' '+(m%60)+' min':m+' min'};
 const wlSoft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
 // Small: one Purser made itself, up to the practice limit, that no check sends to a person. Everything else that can be paid waits for a signature.
-const wlSize=(i)=>!!i.practice&&i.currency==='EUR'&&!isCn(i)&&!checkAsks(i)&&toCents(i.total)<=WL_MAX;
+// A company with a limit of its own: that one counts, as the engine says it for each invoice (alone_limit), never the practice limit.
+const wlSize=(i)=>i.alone_limit?i.alone_limit.within&&!isCn(i)&&!checkAsks(i):!!i.practice&&i.currency==='EUR'&&!isCn(i)&&!checkAsks(i)&&toCents(i.total)<=WL_MAX;
 const wlSmall=(i)=>i.status==='ready'&&wlSize(i);
 const wlBig=(i)=>['ready','waiting_cfo'].includes(i.status)&&!isCn(i)&&!wlSmall(i);
 const wlHeld=(i)=>['needs_review','needs_vendor','blocked'].includes(i.status);
@@ -176,9 +177,9 @@ const wlSum=(xs)=>mc('EUR',xs.reduce((n,i)=>n+toCents(i.total),0));
 function wlLanes(){
   const box=el('div','wl-lanes'),seen=new Set();let first=true;
   const DEF=[['pays','circle-check','l_pays'],['sign','scan-face','l_sign'],['stop','octagon-x','l_stop']];
-  const rule=(w,on)=>wl(w==='l_stop'?'l_stop_p':w+(on?'_p':'_off'),{max:wlMax()});
+  const rule=(w,on,own)=>wl(w==='l_stop'?'l_stop_p':w+(own&&w==='l_pays'?'_own':on||own?'_p':'_off'),{max:wlMax(own)});
   /** on: the practice limit is on, so Purser pays the small ones; off, everything that is paid waits for a signature. */
-  return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]};
+  return {el:box,set(items,H,on,busy){const by=Object.fromEntries(((H&&H.paid)||[]).filter((x)=>x.invoice_id).map((x)=>[x.invoice_id,x.by])),at=(H&&H.stands)||{},L={pays:[],sign:[],stop:[]},own=wlOwn(items);
     for(const i of items){const k=wlLane(i,by);if(k)L[k].push(i)}
     L.stop.sort((a,b)=>(wlFraud(b)?1:0)-(wlFraud(a)?1:0));L.sign.sort((a,b)=>(a.status==='paid'?1:0)-(b.status==='paid'?1:0)||toCents(b.total)-toCents(a.total));
     const says=(k,i)=>k==='stop'?heldWhy(i):i.status==='paid'?wl(k==='sign'?'r_signed':'r_paid'):busy&&busy.has(i.id)?wl('r_paying'):k==='pays'?readyWhy(i):wl(TD_ON.includes(at[i.id])?'r_way':'r_sign');
@@ -186,10 +187,11 @@ function wlLanes(){
         const a=el('a','wl-row'+(fresh?' in':''),[el('span','wl-rm',[el('b','',String(i.vendor||i.id)),el('span','wl-why'+(paid?' ok':''),[busy&&busy.has(i.id)?el('i','wl-dot'):paid?ic('check'):null,says(k,i)])]),el('span','num',maI(i))]);
         a.href='#/invoices/'+encodeURIComponent(i.id);if(k==='stop')a.onclick=()=>wlMark('held');return a});
       if(xs.length>4){const a=el('a','wl-row wl-more',[wl('l_all',{n:xs.length}),ic('arrow-right')]);a.href=k==='stop'?'#/invoices?f=held':'#/invoices';rows.push(a)}
-      const s=el('section','wl-lane l-'+k,[el('div','wl-lh',[ic(icon),el('h2','',wl(w)),el('b','num',xs.length?String(xs.length):'')]),el('p','',rule(w,on)),el('div','wl-rows',rows)]);s.id='wl-lane-'+k;return s}));
+      const s=el('section','wl-lane l-'+k,[el('div','wl-lh',[ic(icon),el('h2','',wl(w)),el('b','num',xs.length?String(xs.length):'')]),el('p','',rule(w,on,own)),el('div','wl-rows',rows)]);s.id='wl-lane-'+k;return s}));
     for(const i of items)seen.add(i.id);first=false}}}
 /** The limit in whole euros, as people say it. */
-const wlMax=()=>mc('EUR',WL_MAX).replace(/[.,]00$/,'');
+const wlOwn=(items)=>{const i=items.find((x)=>x.alone_limit);return i?i.alone_limit:null};
+const wlMax=(o)=>(o?mc(o.currency,toCents(o.amount)):mc('EUR',WL_MAX)).replace(/[.,]00$/,'');
 
 /**
  * The company's seal with what is at hand in its middle, and a ring that closes step by step. It is drawn from the
@@ -244,22 +246,22 @@ async function welcomeView(){
         try{const r=await watching(()=>api('/v1/sandbox/generate',{method:'POST',body:{pack:'mixed',n:10}}),D.items.length,10);if(!r.filed.length&&r.not_filed.length)throw new Error(r.not_filed[0].reason);
           if(!S.via)await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await draw(true)}
         catch(x){b.disabled=false;seal.say('',name(),wl('pl_co'));fail(s,x)}};return [wl('h_n',{name:name()}),p(wl('core')),p(wl(D.claude&&D.claude.on?'s_get_p':'s_get_np')),acts(b),s]},
-    small(){const s=said(),xs=D.items.filter(wlSmall).slice(0,6);if(!xs.length)return null;
-      const all=()=>seal.say(wl('pl_small'),wlSum(xs),wl('pl_pays'),'circle-check');all();const b=btn(xs.length===1?wl('s_small_b1'):wl('s_small_b',{n:xs.length}),'primary','scan-face');b.id='wl-small';
+    small(){const s=said(),xs=D.items.filter(wlSmall).slice(0,6),own=wlOwn(D.items);if(!xs.length)return null;
+      const all=()=>seal.say(wl('pl_small'),wlSum(xs),wl('pl_pays'),'circle-check');all();const b=btn(xs.length===1?wl(own?'s_small_ob1':'s_small_b1'):wl(own?'s_small_ob':'s_small_b',{n:xs.length}),'primary',own?'circle-check':'scan-face');b.id='wl-small';
       b.onclick=async()=>{b.disabled=true;s.replaceChildren();
         // The owner's switch (POST /v1/sandbox/practice-limit) asks for the passkey; each payment is then the engine's to decide.
-        try{await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});D.on=true;seal.busy(true);let paid=0,bad=null;const items=D.items.map((i)=>({...i}));
+        try{if(!own){const sw=await api('/v1/sandbox/practice-limit',{method:'POST',body:{}});if(sw.state==='own_limit')throw new Error(wl('s_small_no'));D.on=true}seal.busy(true);let paid=0,bad=null;const items=D.items.map((i)=>({...i}));
           for(const x of xs){seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,D.on,new Set([x.id]));
             const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(x.id)+'/pay',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e;return {error:e}});if(!live())return;
             if(r.alone){paid++;items.find((i)=>i.id===x.id).status='paid'}else if(r.error)bad=r.error}
           seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H,D.on);
           await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await new Promise((ok)=>setTimeout(ok,WL_CALM()||bad?0:1100));seal.busy(false);await draw(true);if(bad&&live())now.append(note(bad.message,'bad'))}
         catch(x){b.disabled=false;seal.busy(false);all();fail(s,x)}};
-      return [wl('s_small'),p(wl(xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()})),acts(b),s]},
+      return [wl('s_small'),p(wl(own?(xs.length===1?'s_small_o1':'s_small_o'):xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax(own)})),acts(b),s]},
     held(){const xs=D.items.filter(wlHeld),i=xs.find(wlFraud)||xs[0];if(!i)return null;seal.say(String(i.vendor||i.id),maI(i),wl('pl_stop'),'octagon-x','no');
       const a=el('a','btn primary',[wl('s_held_b'),ic('arrow-right')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.id='wl-held';a.onclick=()=>wlMark('held');return [wl('s_held'),p(wl('s_held_p',{why:[heldWhy(i),heldNext(i)].filter(Boolean).join('. ')})),acts(a)]},
-    sign(){const i=D.items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0)||toCents(b.total)-toCents(a.total))[0];if(!i)return null;seal.say(String(i.vendor||i.id),maI(i),wl('pl_sign'),'scan-face');
-      const a=el('a','btn primary',[ic('scan-face'),wl('s_sign_b')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.id='wl-sign';return [wl('s_sign'),p(wl(i.currency==='EUR'&&toCents(i.total)>WL_MAX?'s_sign_p':'s_sign_p2',{max:wlMax()})),acts(a)]},
+    sign(){const i=D.items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0)||toCents(b.total)-toCents(a.total))[0],own=wlOwn(D.items);if(!i)return null;seal.say(String(i.vendor||i.id),maI(i),wl('pl_sign'),'scan-face');
+      const a=el('a','btn primary',[ic('scan-face'),wl('s_sign_b')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.id='wl-sign';return [wl('s_sign'),p(wl((own?i.currency===own.currency&&toCents(i.total)>toCents(own.amount):i.currency==='EUR'&&toCents(i.total)>WL_MAX)?'s_sign_p':'s_sign_p2',{max:wlMax(own)})),acts(a)]},
     saved(){const h=saved(),x=D.H&&(D.H.paid.find((y)=>y.by==='signed'&&y.invoice_id)||D.H.paid.find((y)=>y.invoice_id)),a=x?el('a','btn',wl('s_saved_t')):null;if(a)a.href='#/invoices/'+encodeURIComponent(x.invoice_id);
       if(h)seal.say(wl('pl_saved'),h,wl('pl_month'));else seal.say('',name(),wl('pl_co'));
       const b=wlPdf('primary',()=>{wlMark('saved');draw().catch(()=>{})});b.id='wl-pdf';b.disabled=!(D.time&&D.time.told);return [h?wl('s_saved_h',{h}):wl('s_saved'),p(wl('s_saved_p')),acts(b,a)]}};

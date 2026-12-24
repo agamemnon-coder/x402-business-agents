@@ -2265,7 +2265,7 @@ paths:
       operationId: updateCompany
       tags:
         - Company
-      summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en)."
+      summary: "Change the company's display name (its address, the slug, stays; in the audit log; signed terms, reports and receipts of before keep the old name) or the pages' language for everyone (nl or en)."
       security:
         - bearer:
             - admin

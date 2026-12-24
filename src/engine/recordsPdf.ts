@@ -84,6 +84,7 @@ const EVENT_WORDS: Record<string, string> = {
   "transfer.created": "A transfer was created on the simulated bank",
   "transfer.status": "A transfer's status changed",
   "transfer.fee": "The transfer's fee was recorded",
+  "company.renamed": "The company was given another name",
   "vault.filed": "The documents were filed in the archive",
   "claude.read": "Claude answered",
   "claude.asking": "Claude was asked",

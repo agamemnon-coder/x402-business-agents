@@ -2899,7 +2899,7 @@ export class EngineHost {
     let fed = false;
     await step("following the payments", () => syncPayments(db, { now: () => this.now(), rail: rails.rail }));
     await step("booking", () => syncLedger(db, this.now()));
-    if (vault) await step("the archive", async () => { vaultAdded.push(...(await syncVault(db, vault, { company: company.name, lang: company.lang, now: this.now(), bank: "stand-in" })).added.map((x) => x.path)); });
+    if (vault) await step("the archive", async () => { vaultAdded.push(...(await syncVault(db, vault, { company: company.name, folder: this.archiveFolder(), lang: company.lang, now: this.now(), bank: "stand-in" })).added.map((x) => x.path)); });
     if (feed) await step("the read model", async () => { await feed(db, this.now()); fed = true; });
     const one = (sql: string, ...args: unknown[]) => (db.prepare(sql).get(...args) as { v: string | number | null } | undefined)?.v ?? null;
     return {
@@ -2921,13 +2921,33 @@ export class EngineHost {
     return { items, next: items.length ? items[items.length - 1]!.seq : from };
   }
 
+  /** The archive's folder: the company's name when its first file went in. A new name moves no file. */
+  private archiveFolder(): string {
+    const r = this.deps.db.prepare("SELECT json_extract(payload_json, '$.archive') AS v FROM audit_log WHERE event = 'company.renamed' ORDER BY seq DESC LIMIT 1").get() as { v: string | null } | undefined;
+    return r?.v ?? this.deps.company.name;
+  }
+
+  /**
+   * An owner gives the company another name (POST /v1/company, before the cloud writes it down): in the audit log, with
+   * the folder its archive keeps. Signed terms, reports and receipts of before are not touched; what is made from here on
+   * carries the new name.
+   */
+  renameCompany(a: { by: string; from: string; to: string }): Promise<{ archive: string }> {
+    return this.act(async () => {
+      const archive = (await this.vaultFiles()).length ? this.archiveFolder() : a.to;
+      audit(this.deps.db, "human", "company.renamed", "company", { from: a.from, to: a.to, archive, by: a.by }, this.now());
+      this.deps.company.name = a.to;
+      return { archive };
+    });
+  }
+
   /** Every file the archive's indexes list. */
   async vaultFiles(): Promise<VaultFile[]> {
-    const { vault, company } = this.deps;
+    const { vault } = this.deps, folder = this.archiveFolder();
     if (!vault) return [];
     const out: VaultFile[] = [];
     for (const year of this.vaultYears()) {
-      const text = await vault.readIndex(yearIndexPath(company.name, year));
+      const text = await vault.readIndex(yearIndexPath(folder, year));
       if (!text) continue;
       for (const f of (JSON.parse(text) as YearIndex).files) out.push({ path: f.path, kind: f.kind, bytes: f.bytes, sha256: f.sha256, added_at: f.added_at });
     }

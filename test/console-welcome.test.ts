@@ -45,11 +45,25 @@ describe("the first steps of a sandbox company", () => {
     expect(page).not.toContain("wl-name");
   });
 
+  it("what is small follows the company's own limit when it has one, as the engine says it for each invoice", () => {
+    const src = /const wlSize=.*/.exec(page)![0], own = /const wlOwn=.*/.exec(page)![0];
+    const [small, limit] = runInNewContext(`const WL_MAX=50000,isCn=()=>false,checkAsks=()=>false,toCents=(x)=>Math.round(Number(x)*100);${src}${own}[wlSize,wlOwn]`) as [(i: object) => boolean, (xs: object[]) => { amount: string } | null];
+    const of = (total: string, within?: boolean, practice = true) => ({ total, currency: "EUR", practice, alone_limit: within === undefined ? null : { currency: "EUR", amount: "1250.00", within } });
+    expect([small(of("400.00")), small(of("900.00")), small(of("400.00", undefined, false))]).toEqual([true, false, false]);
+    expect([small(of("900.00", true)), small(of("1300.00", false)), small(of("400.00", false))]).toEqual([true, false, false]);
+    expect([limit([of("1.00")]), limit([of("1.00", true)])?.amount]).toEqual([null, "1250.00"]);
+  });
+
   it("says who pays as it is now: nobody but you before the switch, Purser up to the limit after it", () => {
     for (const w of [WELCOME_WORDS.en, WELCOME_WORDS.nl]) {
-      const rule = runInNewContext(`const wl=(k,v)=>W[k].split('{max}').join(v.max),wlMax=()=>'500';${/const rule=\(w,on\)=>.*/.exec(page)![0]};rule`, { W: w }) as (l: string, on: boolean) => string;
+      const rule = runInNewContext(`const wl=(k,v)=>W[k].split('{max}').join(v.max),wlMax=(o)=>o?o.amount:'500';${/const rule=\(w,on,own\)=>.*/.exec(page)![0]};rule`, { W: w }) as (l: string, on: boolean, own?: { amount: string } | null) => string;
       expect(rule("l_pays", false)).toMatch(/^(Nothing yet|Nog niets)\..*500/);
       expect(rule("l_pays", true)).toMatch(/^(Practice invoices up to|Oefenfacturen tot) 500\./);
+      // A company with a limit of its own: that amount, never the practice limit's.
+      expect(rule("l_pays", false, { amount: "1250" })).toMatch(/(own limit|eigen limiet)/);
+      expect(rule("l_pays", false, { amount: "1250" })).toContain("1250");
+      expect(rule("l_pays", false, { amount: "1250" })).not.toContain("500");
+      expect(rule("l_sign", false, { amount: "1250" })).toMatch(/^(Everything else|Al het andere)/);
       expect(rule("l_sign", false)).toMatch(/Every payment|elke betaling/);
       expect(rule("l_sign", true)).toMatch(/^(Everything else|Al het andere)/);
       expect(rule("l_stop", false)).toBe(rule("l_stop", true));

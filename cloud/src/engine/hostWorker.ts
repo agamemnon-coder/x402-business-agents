@@ -420,6 +420,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     callbackOpen: async (a) => host.callbackOpen(a),
     callbackStatement: async (a) => host.callbackStatement(a),
     callbackRecord: async (a) => host.callbackRecord(a),
+    renameCompany: async (a) => host.renameCompany(a),
     billCalls: async () => host.billCalls(),
     billCall: async (id) => host.billCall(id),
     billCallWithdrawStatement: async (a) => host.billCallWithdrawStatement(a),

@@ -316,6 +316,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       callbackOpen: async (a) => (await host()).callbackOpen(a),
       callbackStatement: async (a) => (await host()).callbackStatement(a),
       callbackRecord: async (a) => (await host()).callbackRecord(a),
+      renameCompany: async (a) => (await host()).renameCompany(a),
       billCalls: async () => (await host()).billCalls(),
       billCall: async (id) => (await host()).billCall(id),
       billCallWithdrawStatement: async (a) => (await host()).billCallWithdrawStatement(a),

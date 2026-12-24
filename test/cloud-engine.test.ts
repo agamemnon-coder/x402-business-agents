@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { BOUND_ACTION_ROUTES, SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { DB } from "../src/db/open.js";
 import { ROUTES } from "../cloud/src/app.js";
 import { SlowDown } from "../cloud/src/engine/api.js";
 import { TRY_ENGINE_ROUTES } from "../cloud/src/try/engineRoutes.js";
@@ -44,9 +45,11 @@ let viewer: string;
 let reader: string;
 let bytes: Buffer;
 const phone = new FakeAuthenticator();
+const ledgers = new Map<string, DB>();
+const ledger = (): DB => ledgers.get(A.id)!;
 
 beforeAll(async () => {
-  c = testCloud({ engine: true });
+  c = testCloud({ engine: true, onLedger: (t, d) => { ledgers.set(t, d); } });
   A = await c.tenant("northwind");
   B = await c.tenant("bravo");
   // The engine speaks the company's language; this company's is English.
@@ -322,6 +325,40 @@ describe("one supplier invoice, from upload to paid, booked and archived, over H
     const index = `${original.path.split("/").slice(0, 2).join("/")}/index.json`;
     for (const path of [index, `${original.path}x`, "../../etc/passwd", ""]) expect((await c.req("GET", `/v1/engine/vault/file?path=${encodeURIComponent(path)}`, { key: reader })).status, path).toBe(404);
     expect((await c.req("GET", "/v1/engine/vault/file", { key: reader })).status).toBe(404);
+  });
+
+  it("a new company name: an owner's only, in the audit log, and nothing signed or filed before changes", async () => {
+    const name = async () => ((await c.req("GET", "/v1/me", { key: A.session })).json.tenant as { name: string }).name, was = await name();
+    const events = async () => ((await c.req("GET", "/v1/engine/events?limit=200", { key: reader })).json.items as { event: string; fields: Record<string, unknown> }[]).filter((e) => e.event === "company.renamed");
+    const before = async () => {
+      const files = (await c.req("GET", "/v1/engine/vault", { key: reader })).json.files as { path: string; sha256: string }[];
+      const bodies = await Promise.all(files.map(async (f) => sha256(Buffer.from(await (await c.req("GET", `/v1/engine/vault/file?path=${encodeURIComponent(f.path)}`, { key: reader })).res.arrayBuffer()))));
+      return { files, bodies, invoices: (await c.req("GET", "/v1/engine/invoices", { key: A.session })).json.items, signed: ledger().prepare("SELECT * FROM proposals ORDER BY proposal_id").all(), payments: (await c.req("GET", "/v1/payments", { key: A.session })).json };
+    };
+    const old = await before();
+    expect([old.files.length, (old.signed as { terms_json: string }[]).length > 0, (old.invoices as unknown[]).length > 0]).toEqual([3, true, true]);
+    const people = await Promise.all((["cfo", "clerk", "accountant"] as const).map(async (role) => {
+      const u = await c.req("POST", "/v1/users", { key: B.session, body: { display_name: `Test ${role}`, role } });
+      expect(u.status, role).toBe(201);
+      return listedSession(c, { tenantId: B.id, userId: u.json.id as string, role });
+    }));
+    for (const key of [viewer, reader, ...people]) expect((await c.req("POST", "/v1/company", { key, body: { name: "Somebody Else B.V." } })).status).toBe(403);
+    expect((await c.req("POST", "/v1/company", { key: A.session, body: { name: "[purged]" } })).status).toBe(400);
+    expect([await name(), await events()]).toEqual([was, []]);
+    expect(((await c.req("GET", "/v1/me", { key: B.session })).json.tenant as { name: string }).name).not.toBe("Somebody Else B.V.");
+
+    expect((await c.req("POST", "/v1/company", { key: A.session, body: { name: "Noordwind Buitensport B.V." } })).json.name).toBe("Noordwind Buitensport B.V.");
+    expect(await name()).toBe("Noordwind Buitensport B.V.");
+    expect((await events()).map((e) => e.fields)).toEqual([{ from: was, to: "Noordwind Buitensport B.V." }]);
+    // The same name again is no change; the archive adds and moves nothing, now or at the next filing.
+    await c.req("POST", "/v1/company", { key: A.session, body: { name: "Noordwind Buitensport B.V." } });
+    expect(await events()).toHaveLength(1);
+    expect((await c.req("POST", "/v1/engine/sync", { key: A.key })).json).toMatchObject({ vault_added: [], error: null });
+    expect(await before()).toEqual(old);
+    // And back: the archive is still the one it was.
+    expect((await c.req("POST", "/v1/company", { key: A.session, body: { name: was } })).status).toBe(200);
+    expect(await before()).toEqual(old);
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).json.chains).toEqual({ audit: true, ledger: true });
   });
 });
 

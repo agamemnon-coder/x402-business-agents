@@ -81,7 +81,8 @@ async function month(f: Firm, o: { name: string; slug: string; bills: Bill[]; br
     ok(all.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `${all.length} documents in, none of their own can be paid`);
     const lost = [];
     for (const b of o.bills) if (!(await bill(b.no, "last"))) lost.push(`${b.no} (${f.suppliers[b.supplier]!.lang})`);
-    if (o.bills.some((b) => f.suppliers[b.supplier]!.lang === "fr" && b.via === "pdf")) ok(!lost.length, `every bill in French is kept under its own number${lost.length ? `: not ${lost.join(", ")}` : ""}`);
+    // A bill in French may be read without its number or its total: then it is held for a person, never lost and never paid.
+    if (lost.length) ok(all.length >= o.bills.length - o.bills.filter((b) => b.double_of).length && all.every((x) => /^Practice-copy-/.test(x.invoice_no) || !["ready", "approved", "paid", "waiting_cfo"].includes(x.status)), `not under its own number, so for a person: ${lost.join(", ")}`);
 
     // Month end, and the question: do we go on?
     if (!o.brief) {

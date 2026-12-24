@@ -2209,7 +2209,12 @@ async function settingsView(q){
   if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id,id:'my-language'})}
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
-  const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
+  // The company's name: an owner changes it here, through the same route the first page uses (POST /v1/company).
+  const nameMsg=el('div','');nameMsg.setAttribute('role','status');let nameCo=settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name));
+  if(owner&&!m.demo){const x=el('input','field');x.id='set-name';x.maxLength=200;x.autocomplete='organization';x.value=m.tenant.name;const b=btn(t('cs.set.name_b'));b.id='set-name-save';const same=()=>{const v=x.value.trim();b.disabled=!v||v===m.tenant.name};x.oninput=same;same();
+    b.onclick=async()=>{b.disabled=true;nameMsg.replaceChildren();try{const r=await api('/v1/company',{method:'POST',body:{name:x.value.trim()}});m.tenant.name=x.value=r.name;ME=null;await me();menuTabs();nameMsg.replaceChildren(note(t('cs.set.name_ok'),'ok'))}catch(e){same();if(!(e instanceof Expired))nameMsg.replaceChildren(note(e.message,'bad'))}};
+    nameCo=settingsRow(t('cs.name'),t('cs.set.name_d'),[x,b],{for:x.id,id:'company-name'})}
+  const company=settingsCard([nameCo,nameMsg,settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
     settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await identitiesCard(m).catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await sessionsCard().catch(()=>null):null;

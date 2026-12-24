@@ -23,7 +23,8 @@ export interface IndexEntry { path: string; sha256: string; bytes: number; kind:
 export interface YearIndex { company: string; year: number; note: string; files: IndexEntry[] }
 
 /** bank: the bank the payments ran on, as the pages name it (default the Airwallex sandbox; the cloud's engine passes "stand-in"). */
-export interface VaultOptions { company?: string; lang?: Lang; dryRun?: boolean; now?: Date; today?: string; bank?: Bank }
+/** folder: the archive's own folder, when the company was renamed since its first file (default: the company's name). */
+export interface VaultOptions { company?: string; folder?: string; lang?: Lang; dryRun?: boolean; now?: Date; today?: string; bank?: Bank }
 export interface VaultAction { path: string; kind: VaultKind; key: string; sha256: string; correction: boolean }
 
 interface Planned { kind: VaultKind; key: string; year: number; base: string; dataSha: string; id?: string; mime?: string; produce: () => Promise<Buffer> }
@@ -33,11 +34,11 @@ const INDEX_NOTE = "Every file in this year of the Purser vault, with its sha256
 /** A receipt the vault does not file: the payment's stored terms are no longer the terms the CFO signed. */
 export interface RefusedReceipt { key: string; proposal_id: string; reason: string }
 
-function plan(db: DB, company: string, lang: Lang, today: string, now: Date, bank: Bank): { items: Planned[]; refused: RefusedReceipt[] } {
+function plan(db: DB, company: string, folder: string, lang: Lang, today: string, now: Date, bank: Bank): { items: Planned[]; refused: RefusedReceipt[] } {
   const out: Planned[] = [];
   const refused: RefusedReceipt[] = [];
   for (const d of invoiceDocs(db)) {
-    out.push({ kind: "invoice", key: d.key, id: d.id, year: Number(d.date.slice(0, 4)), base: invoicePath(company, d, lang), dataSha: d.doc_sha256, produce: () => {
+    out.push({ kind: "invoice", key: d.key, id: d.id, year: Number(d.date.slice(0, 4)), base: invoicePath(folder, d, lang), dataSha: d.doc_sha256, produce: () => {
       const bytes = readDoc(db, d.doc_path);
       if (sha256(bytes) !== d.doc_sha256) throw new Error(`the stored document of ${d.id} does not match the hash on record (${d.doc_sha256.slice(0, 12)}…); it is not filed`);
       return Promise.resolve(bytes);
@@ -49,7 +50,7 @@ function plan(db: DB, company: string, lang: Lang, today: string, now: Date, ban
     const signed = signedTerms(db, r.proposal_id);
     if (!signed.ok) { refused.push({ key: r.key, proposal_id: r.proposal_id, reason: signed.reason }); continue; }
     const day = r.paid_at.slice(0, 10);
-    out.push({ kind: "receipt", key: r.key, id: r.id, year: Number(day.slice(0, 4)), base: paymentPath(company, { vendor: r.vendor, invoice_no: r.invoice_no, date: day }, lang), dataSha: dataSha(r), produce: () => receiptPdf(company, r, lang, bank) });
+    out.push({ kind: "receipt", key: r.key, id: r.id, year: Number(day.slice(0, 4)), base: paymentPath(folder, { vendor: r.vendor, invoice_no: r.invoice_no, date: day }, lang), dataSha: dataSha(r), produce: () => receiptPdf(company, r, lang, bank) });
   }
   const closed = closedPeriods(db);
   for (const m of closed.months) {
@@ -61,33 +62,33 @@ function plan(db: DB, company: string, lang: Lang, today: string, now: Date, ban
       continue;
     }
     const d = monthData(db, m);
-    out.push({ kind: "month", key: d.key, year: Number(m.slice(0, 4)), base: monthReportPath(company, m), dataSha: dataSha(d), produce: () => monthReportPdf(company, d, lang, bank) });
+    out.push({ kind: "month", key: d.key, year: Number(m.slice(0, 4)), base: monthReportPath(folder, m), dataSha: dataSha(d), produce: () => monthReportPdf(company, d, lang, bank) });
     // The month pack and the accountant's export of the month's journal (closing a month). The export's data is the
     // month's entries and the period; the chain check in its JSON changes with every later entry, so it is left out.
     const pack = monthPack(db, m);
-    out.push({ kind: "pack", key: `pack:${m}`, year: Number(m.slice(0, 4)), base: monthPackPath(company, m), dataSha: dataSha(pack), produce: () => monthPackPdf(company, pack, lang) });
+    out.push({ kind: "pack", key: `pack:${m}`, year: Number(m.slice(0, 4)), base: monthPackPath(folder, m), dataSha: dataSha(pack), produce: () => monthPackPdf(company, pack, lang) });
     // A month holding an entry written into it after it closed is not filed (src/ledger/periodLock.ts): listed as refused.
     let x: ReturnType<typeof accountantExport>;
     try { x = accountantExport(db, m); } catch (e) { if (e instanceof PeriodLockBreach) { refused.push({ key: `export:${m}`, proposal_id: "", reason: e.message }); continue; } throw e; }
     const xSha = dataSha({ month: x.month, period: x.period, entries: x.entries });
-    out.push({ kind: "export", key: `export-csv:${m}`, year: Number(m.slice(0, 4)), base: monthExportPath(company, m, "csv"), dataSha: xSha, mime: "text/csv", produce: () => Promise.resolve(Buffer.from(accountantCsv(x))) });
-    out.push({ kind: "export", key: `export-json:${m}`, year: Number(m.slice(0, 4)), base: monthExportPath(company, m, "json"), dataSha: xSha, mime: "application/json", produce: () => Promise.resolve(Buffer.from(accountantJson(x, now))) });
+    out.push({ kind: "export", key: `export-csv:${m}`, year: Number(m.slice(0, 4)), base: monthExportPath(folder, m, "csv"), dataSha: xSha, mime: "text/csv", produce: () => Promise.resolve(Buffer.from(accountantCsv(x))) });
+    out.push({ kind: "export", key: `export-json:${m}`, year: Number(m.slice(0, 4)), base: monthExportPath(folder, m, "json"), dataSha: xSha, mime: "application/json", produce: () => Promise.resolve(Buffer.from(accountantJson(x, now))) });
   }
   for (const q of closed.quarters) {
     const d = vatData(db, q);
-    out.push({ kind: "vat", key: d.key, year: Number(q.slice(0, 4)), base: vatPath(company, q), dataSha: dataSha(d), produce: () => vatPdf(company, d, lang) });
+    out.push({ kind: "vat", key: d.key, year: Number(q.slice(0, 4)), base: vatPath(folder, q), dataSha: dataSha(d), produce: () => vatPdf(company, d, lang) });
   }
   for (const y of closed.years) {
     const d = yearData(db, y);
-    out.push({ kind: "year", key: d.key, year: y, base: yearReportPath(company, y), dataSha: dataSha(d), produce: () => yearReportPdf(company, d, lang, bank) });
+    out.push({ kind: "year", key: d.key, year: y, base: yearReportPath(folder, y), dataSha: dataSha(d), produce: () => yearReportPdf(company, d, lang, bank) });
   }
   const s = suppliersData(db);
-  if (s.rows.length) out.push({ kind: "suppliers", key: s.key, year: Number(today.slice(0, 4)), base: suppliersPath(company, today), dataSha: dataSha(s.rows), produce: () => suppliersPdf(company, s, today, lang) });
+  if (s.rows.length) out.push({ kind: "suppliers", key: s.key, year: Number(today.slice(0, 4)), base: suppliersPath(folder, today), dataSha: dataSha(s.rows), produce: () => suppliersPdf(company, s, today, lang) });
   return { items: out, refused };
 }
 
-async function loadIndex(sink: VaultSink, company: string, year: number): Promise<YearIndex> {
-  const text = await sink.readIndex(yearIndexPath(company, year));
+async function loadIndex(sink: VaultSink, company: string, folder: string, year: number): Promise<YearIndex> {
+  const text = await sink.readIndex(yearIndexPath(folder, year));
   return text ? (JSON.parse(text) as YearIndex) : { company, year, note: INDEX_NOTE, files: [] };
 }
 
@@ -97,11 +98,12 @@ async function loadIndex(sink: VaultSink, company: string, year: number): Promis
  */
 export async function syncVault(db: DB, sink: VaultSink, opts: VaultOptions = {}): Promise<{ added: VaultAction[]; unchanged: number; refused: RefusedReceipt[] }> {
   const company = opts.company ?? process.env.KIT11_COMPANY ?? COMPANY;
+  const folder = opts.folder ?? company;
   const now = opts.now ?? new Date();
   const today = opts.today ?? now.toISOString().slice(0, 10);
-  const { items, refused } = plan(db, company, opts.lang ?? "nl", today, now, opts.bank ?? "sandbox");
+  const { items, refused } = plan(db, company, folder, opts.lang ?? "nl", today, now, opts.bank ?? "sandbox");
   const indexes = new Map<number, YearIndex>();
-  for (const y of new Set(items.map((i) => i.year))) indexes.set(y, await loadIndex(sink, company, y));
+  for (const y of new Set(items.map((i) => i.year))) indexes.set(y, await loadIndex(sink, company, folder, y));
   const changed = new Set<number>();
   const added: VaultAction[] = [];
   let unchanged = 0;
@@ -131,7 +133,7 @@ export async function syncVault(db: DB, sink: VaultSink, opts: VaultOptions = {}
     for (const y of changed) {
       const index = indexes.get(y)!;
       index.files.sort((a, b) => a.path.localeCompare(b.path) || a.added_at.localeCompare(b.added_at));
-      await sink.writeIndex(yearIndexPath(company, y), `${JSON.stringify(index, null, 2)}\n`);
+      await sink.writeIndex(yearIndexPath(folder, y), `${JSON.stringify(index, null, 2)}\n`);
     }
     if (added.length) audit(db, "system", "vault.filed", sink.name, { files: added.length, corrections: added.filter((a) => a.correction).length }, now);
     for (const r of refused) {

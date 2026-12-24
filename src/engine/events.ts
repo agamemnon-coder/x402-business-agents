@@ -285,6 +285,8 @@ const EVENTS: Record<string, Pick> = {
   "platform_fee.void": NONE,
   "batch.partly_paid": copy("paid", "of"),
   "batch.line_removed": NONE,
+  // An owner gave the company another name.
+  "company.renamed": copy("from", "to"),
   // The archive (src/vault).
   "vault.filed": copy("files", "corrections"),
   "vault.failed": NONE,

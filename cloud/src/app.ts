@@ -1648,10 +1648,16 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), non_ap: b.non_ap };
     return json(200, await setConsolePages(c.env.sql, c.caller!.tenantId, b.non_ap, c.caller!.principal, c.now));
   } },
-  { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays; in the audit log; signed terms, reports and receipts of before keep the old name) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ name: z.string().trim().min(1).max(200).optional(), language: z.enum(["nl", "en"]).optional() }).strict().refine((x) => x.name !== undefined || x.language !== undefined, "send a name or a language"));
     if (b.name !== undefined && isTombstoneName(b.name)) return err(400, "that name is the one Purser gives a company whose data is gone: choose another");
-    if (b.name !== undefined) await c.env.sql.run("UPDATE tenants SET name = ? WHERE id = ?", [b.name, c.caller!.tenantId]);
+    const was = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "";
+    if (b.name !== undefined && b.name !== was) {
+      // The books first: the change is in their audit log, and their archive keeps its folder (src/engine/host.ts renameCompany).
+      if (c.env.engine) await c.env.engine(c.caller!.tenantId).renameCompany({ by: c.caller!.principal, from: was, to: b.name });
+      await c.env.sql.run("UPDATE tenants SET name = ? WHERE id = ?", [b.name, c.caller!.tenantId]);
+      c.audit.detail = { ...(c.audit.detail ?? {}), name_from: was, name_to: b.name };
+    }
     if (b.language !== undefined) await c.env.sql.run("UPDATE tenants SET language = ? WHERE id = ?", [b.language, c.caller!.tenantId]);
     const t = await c.env.sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [c.caller!.tenantId]);
     return json(200, { name: t?.name ?? null, language: t?.language ?? "nl" });
