@@ -12,10 +12,11 @@
 // session names its role), and revokes the keys behind them: a key made by an owner keeps an owner's scope.
 // Every query names the company's id (TenantDb, or a bound tenant_id).
 
+import { noFormula } from "../../src/lib/csv.js";
 import type { Sql } from "./store.js";
 import { randomToken } from "./crypto.js";
 import { ensureSessionsTable } from "./sessions.js";
-import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
+import { signedByEnded, TenantDb, WriteConflict, type Stmt } from "./tenant.js";
 
 /** The roles a person may hold (./auth.ts ROLES; repeated as a type to keep this module free of ./auth.ts). */
 type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
@@ -49,7 +50,7 @@ function accessRow(tenantId: string, userId: string, set: { deactivated_at: stri
   };
 }
 
-/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them and open invites. */
+/** Everything a person's access holds besides their passkeys: their sessions, the keys behind them, open invites, auditor's links and signed asks. */
 function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
   return [
     // Incremented in SQL at commit (as a passkey's removal does): a session signed in between a read and this write ends too.
@@ -59,6 +60,7 @@ function endAccess(db: TenantDb, userId: string, iso: string): Stmt[] {
     db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
     db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
     db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+    ...signedByEnded(db, userId, iso),
   ];
 }
 
@@ -191,7 +193,7 @@ export async function accessReview(sql: Sql, tenantId: string): Promise<AccessRo
 /** A CSV cell: quoted, and a leading = + - @ (a spreadsheet formula) made text, so a name never runs as one. */
 const cell = (v: string | number | null): string => {
   const s = v === null ? "" : String(v);
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  const safe = noFormula(s);
   return `"${safe.replace(/"/g, '""')}"`;
 };
 

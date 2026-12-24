@@ -43,8 +43,8 @@ const RGW=` + json(REGISTER_WORDS) + String.raw`;
 const rgw=(k,v)=>vxw(RGW,k,v);
 const RG_COLS=` + json(REGISTER_CSV_COLUMNS) + String.raw`;
 const RG_PAGES=` + String(REGISTER_CSV_PAGES) + String.raw`;
-// One CSV cell: quoted, quotes doubled, and a leading = + - @ tab or CR made inert with an apostrophe.
-const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+// One CSV cell: quoted, quotes doubled, and a = + - @ at its start, or after a separator, made inert with an apostrophe (src/lib/csv.ts noFormula).
+const rgCell=(v)=>{let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;s=s.split(/([;\t\r\n])/).map((p,i)=>i&&i%2===0?p.replace(/^(["\s]*)(?=[=+\-@])/,"$1'"):p).join('');return '"'+s.replace(/"/g,'""')+'"'};
 const rgCsv=(items)=>[RG_COLS.join(','),...items.map((r)=>RG_COLS.map((k)=>rgCell(r[k])).join(','))].join('\r\n')+'\r\n';
 const rgTone={approved:'ok',within_limit:'ok',rejected:'bad',too_late:'warn'};
 const rgKind=(o)=>o==='approved'?'approved':o==='rejected'||o==='too_late'?'rejected':o==='within_limit'?'alone':'other';

@@ -9,6 +9,7 @@
 //   csv        supplier invoices and ledger journals as files Xero, QuickBooks Online and Exact Online import: FORMAT
 //              EXPORTS, built from each product's published import columns (read 13 Nov), not live integrations.
 
+import { noFormula } from "../../src/lib/csv.js";
 import { isClosingKey } from "../../src/ledger/reports.js";
 import type { SyncBatch } from "./sync.js";
 import type { TenantDb } from "./tenant.js";
@@ -81,7 +82,7 @@ export function chatMessage(e: BusinessEvent, to: "slack" | "teams"): Record<str
 // a spreadsheet formula (= + - @ tab) is prefixed with ' (OWASP CSV injection) unless it is a plain number.
 const cell = (v: string | number | null | undefined): string => {
   let s = v === null || v === undefined ? "" : String(v);
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  if (!/^-?\d+(\.\d+)?$/.test(s)) s = noFormula(s);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const csv = (header: string[], rows: (string | number | null | undefined)[][]) => [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";

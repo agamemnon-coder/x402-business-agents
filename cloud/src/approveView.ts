@@ -73,13 +73,17 @@ async function avCheck(v,p){
   return {ok:true,terms,hash,challenge}}
 // Characters that hide or reorder text, spaces that are not a plain space, and controls: shown as ⟨U+XXXX⟩.
 const AV_BIDI=/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
-const AV_HIDDEN=/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200D\u2060-\u2064\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/;
+const AV_HIDDEN=/[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200D\u2060-\u2064\u2800\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/;
 const AV_SPACE=/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
 // (The line and paragraph separators by code: a bundler may write them out as characters, which end a regex literal.)
 const AV_CONTROL=new RegExp('[\\u0000-\\u001F\\u007F-\\u009F'+String.fromCharCode(0x2028,0x2029)+']');
 const AV_MARKED=new RegExp('['+[AV_BIDI,AV_HIDDEN,AV_SPACE,AV_CONTROL].map((r)=>r.source.slice(1,-1)).join('')+']','g');
 const avMark=(ch)=>'\u27E8U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')+'\u27E9';
-function avVisible(s){return String(s).replace(AV_MARKED,avMark)}
+// Tag characters, and variation selectors that choose no form: after a Han character one names a Japanese variant (a name's
+// own spelling), anywhere else it is seen by nobody (24 Dec 2026). No lookbehind: an older Safari would not load the page.
+const AV_ODD=/(\p{Script=Han}?)([\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}])/gu;
+const avOdd=(s)=>s.replace(AV_ODD,(m,han,ch)=>han&&ch.codePointAt(0)>=0xE0100?m:han+avMark(ch));
+function avVisible(s){return avOdd(String(s)).replace(AV_MARKED,avMark)}
 // Letters of Cyrillic, Greek and Armenian that look like Latin ones (Unicode TR #39's confusables, the common ones).
 const AV_LOOKALIKE=/^[\u0430\u0435\u043E\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051B\u051D\u0410\u0412\u0415\u041A\u041C\u041D\u041E\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03BF\u03BD\u03B1\u0391\u0392\u0395\u0396\u0397\u0399\u039A\u039C\u039D\u039F\u03A1\u03A4\u03A5\u03A7\u0585\u0578\u057D]+$/u;
 // The repository's own mixed-script check (src/policy/scripts.ts mixedScriptWord, Unicode TR #39), written out for the
@@ -94,7 +98,7 @@ function avMixedWord(s){for(const w of String(s).normalize('NFKC').split(/[^\p{L
 // What may mislead in one text: bidi, hidden, control, space, mixed_script (a word of two of those alphabets),
 // lookalike (a word wholly of look-alike letters), compat (full-width or stylised forms: NFKC differs), digits (another script's).
 function avFlags(s){s=String(s);const f=[];
-  if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s))f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
+  if(AV_BIDI.test(s))f.push('bidi');if(AV_HIDDEN.test(s)||avOdd(s)!==s)f.push('hidden');if(AV_CONTROL.test(s))f.push('control');if(AV_SPACE.test(s))f.push('space');
   const mixed=avMixedWord(s)!==null;
   // Look-alike: the whole name's letters, not one word's ("ООО Ромашка" is a Cyrillic name; "САР" reads as "CAP").
   const letters=s.replace(/[\s\p{P}\p{S}\d]+/gu,'');

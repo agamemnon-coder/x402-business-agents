@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![423 tables, each once, by protection level](https://img.shields.io/badge/tables-423_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 237 tables](https://img.shields.io/badge/Restricted-237_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 152 tables](https://img.shields.io/badge/Internal-152_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![424 tables, each once, by protection level](https://img.shields.io/badge/tables-424_%C2%B7_each_once%2C_by_level-007f78?style=flat-square&labelColor=0b1c2c)](#inventory)&nbsp;[![Secret: 34 tables](https://img.shields.io/badge/Secret-34_tables-46596a?style=flat-square&labelColor=0b1c2c)](#secret)&nbsp;[![Restricted: 237 tables](https://img.shields.io/badge/Restricted-237_tables-46596a?style=flat-square&labelColor=0b1c2c)](#restricted)&nbsp;[![Internal: 153 tables](https://img.shields.io/badge/Internal-153_tables-007f78?style=flat-square&labelColor=0b1c2c)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 237
-  "Internal" : 152
+  "Internal" : 153
   "Secret" : 34
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 423 tables, each named once; Restricted 237, Internal 152, Secret 34; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 424 tables, each named once; Restricted 237, Internal 153, Secret 34; none Public.</sub>
 
 ### Secret
 
@@ -184,6 +184,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `shadow_marks` | Restricted | `amount_cents` | Since 12 December: what the company did with an invoice in its own process, as a signed-in person marked it (paid, would pay, rejected) or as its payments file shows (invoice number, amount in integer cents, the day paid); who (an id) and when. Shadow mode compares Purser with it; it pays, approves and releases nothing; D1 |
 | `sandbox_generated` | Internal |  | Since 12 December: which invoices the sandbox tools generated (the invoice's id, the generator's scenario, whether it is one of its fraud cases, the document's hash, 16 hex), so a pilot's own invoices and the practice ones are counted apart; made-up suppliers and amounts, no personal data; D1 |
 | `time_told` | Internal |  | Since 23 December: what a pilot company says invoices cost it today (how many, how many hours), who said so (an id) and when; two numbers, no free text; D1 |
+| `engine_feeds` | Internal |  | Since 24 December: that a company's engine writes its books in the cloud, and since when, so no sync key writes them; D1 |
 | `agent_passports` | Restricted | `body_json` | Since 12 December (src/agentpass/, cloud/src/agentPass.ts): an agent's passport, the CFO's spending authority for one agent: its limits in integer cents, the payees' hashes, the CFO's name and passkey id, the company's and the agent's public keys, both signatures (JSON); its SHA-256, who issued it (an id), when, and when it was revoked. No secret: public keys and signatures only; D1 |
 | `a2a_tasks` | Restricted | none | Since 21 December (cloud/src/a2aCounterparty.ts): one task per invoice a supplier's own agent sends over A2A: which supplier, the id of the key it used, the message's id and SHA-256, whether it was filed and as which invoice, that invoice's number, and why one was refused; the invoice itself goes through the normal intake; D1 |
 | `ai_outages`, `ai_bad_requests` | Internal | none | Since 22 December (cloud/src/aiOutage.ts): why an AI service refuses its calls: the service, "key", "bill" or "requests", since when and when it cleared; and how many plain refusals came in a row, with a hash of what the first was about; one row a service, for the whole platform; never a key, a company or an invoice's text; D1 |

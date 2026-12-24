@@ -107,7 +107,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   useDocStore(db, env.docsFor?.(tenantId) ?? memoryDocs());
   const kept = { text: null as string | null };
   const bank = standInBank({ load: () => kept.text, save: (text) => { kept.text = text; } });
-  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()));
+  const target = cloudTarget(tenant, env.blobs, env.now ?? (() => new Date()), env.sql);
   const notes = new Map<string, string>();
   const fx = env.liveFx
     ? withLiveFx(bank, { company: tenantId, source: env.liveFx.source, allowed: env.liveFx.allowed, db, keep: { get: (id) => notes.get(id) ?? null, set: (id, n) => { notes.set(id, n); } } })

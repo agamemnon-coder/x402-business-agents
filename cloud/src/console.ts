@@ -1627,7 +1627,7 @@ async function archiveView(){const onPage=running();
 const CB_WORK=['ap','approve','admin'];
 const cbWhen=(iso)=>iso?String(iso).slice(0,16).replace('T',' ')+' UTC':'';
 const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=el('a','mono',c.value);a.href='tel:'+String(c.value).replace(/[^+0-9]/g,'');return a};
-const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
+const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):c.added_after?note(t('cs.cb.added_after',{id:c.added_after}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){const onPage=running();
   title(t('cs.cb.title'));
   if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';if(!onPage())return;view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}

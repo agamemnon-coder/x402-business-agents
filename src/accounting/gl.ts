@@ -4,6 +4,7 @@
 // The coding comes from src/config/gl.ts; `rule` says which mapping chose each account, so a bookkeeper can check it.
 
 import { AP_CHART, bankAccountFor, CHART, COST_CENTRE_NAMES, COST_CENTRES, MCC_GL, VENDOR_GL } from "../config/gl.js";
+import { noFormula } from "../lib/csv.js";
 import { bookable } from "../ap/books.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
@@ -197,7 +198,7 @@ const COLUMNS: (keyof JournalLine)[] = ["date", "source", "ref", "description", 
 
 /** A text cell that a spreadsheet would read as a formula gets a leading apostrophe; the amount column stays a number. */
 function cell(key: keyof JournalLine, v: string): string {
-  const safe = key !== "amount" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  const safe = key !== "amount" ? noFormula(v) : v;
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

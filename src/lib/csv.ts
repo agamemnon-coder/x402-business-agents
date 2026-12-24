@@ -5,8 +5,18 @@
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
+/**
+ * A text no spreadsheet reads as a formula: a leading = + - @ (or tab, carriage return) gets an apostrophe, and so does
+ * one after a ";", a tab or a line break inside it. A spreadsheet set to split on ";" (Excel in Dutch or German) starts a
+ * new cell there: "Acme;=1+1" became a live formula (24 Dec 2026).
+ */
+export function noFormula(s: string): string {
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return safe.split(/([;\t\r\n])/).map((part, i) => (i > 0 && i % 2 === 0 ? part.replace(/^(["\s]*)(?=[=+\-@])/, "$1'") : part)).join("");
+}
+
 export function csvCell(v: string | number | null | undefined): string {
   const s = v === null || v === undefined ? "" : String(v);
-  const safe = /^[=+\-@\t\r]/.test(s) && !NUMBER.test(s) ? `'${s}` : s;
+  const safe = NUMBER.test(s) ? s : noFormula(s);
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }

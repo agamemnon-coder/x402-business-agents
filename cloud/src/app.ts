@@ -24,14 +24,15 @@ import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, 
 import { registerCsv } from "../../src/money/registerShape.js";
 import { SCHEMA } from "./schema.js";
 import { splitScript, type Blobs, type Sql } from "./store.js";
-import { applySync, invoiceRewritten, newDocument, SyncBatch, SyncRefused, syncState } from "./sync.js";
+import { engineWritesBooks, FED_TABLE } from "./engine/feedMark.js";
+import { applySync, hasBooks, invoiceRewritten, newDocument, SyncBatch, SyncRefused, syncState } from "./sync.js";
 import { readAuthorityMap } from "./authorityMap.js";
 import { readCompliance } from "./compliance.js";
 import { receivablesOf, treasuryOf } from "./moneyLoop.js";
 import { QuotaExceeded, reserveStorage, type StorageQuota } from "./storageQuota.js";
 import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
-import { TenantDb } from "./tenant.js";
+import { signedByEnded, TenantDb } from "./tenant.js";
 import { ChangeRefused, changeChallenge, listChanges, MAX_BODY as MAX_CHANGE_BODY, noteResult, proposeChange, rejectChange, takeChange, viewOf, type ChangeRow } from "./pendingChanges.js";
 import { AllowlistBody, keyAllowlist, NetworkRefused, requireKeyNetwork, setKeyAllowlist } from "./keyNetwork.js";
 import { AaguidBody, AaguidRefused, passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
@@ -1584,7 +1585,8 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/admin/tenants/{id}/pilot/progress", summary: "For the platform operator: one pilot company's onboarding progress, as GET /v1/pilot/progress gives it to the company (kinds and counts, never who).", need: "platform", run: async (c) =>
     json(200, await pilotProgress(c.env.sql, c.params[0]!)) },
   { method: "GET", path: "/v1/feedback", summary: "The notes this company sent (the pilot desk's My reports): newest first, at most 50: id, the text (its kind and page in front) and when. This company's only.", need: "read", run: async (c) =>
-    json(200, { items: await c.env.sql.all<{ id: string; text: string; at: string }>("SELECT id, text, at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [c.caller!.tenantId]) }) },
+    // The demo company's guests are strangers to each other: none reads another's note.
+    json(200, { items: isDemoTenant(c.caller!.tenantId) ? [] : await c.env.sql.all<{ id: string; text: string; at: string }>("SELECT id, text, at FROM pilot_feedback WHERE tenant_id = ? ORDER BY at DESC LIMIT 50", [c.caller!.tenantId]) }) },
   { method: "GET", path: "/v1/admin/feedback", summary: "For the platform operator: the pilot users' feedback, newest first (at most 200): company (its id and name), who sent it (an id), the text and when.", need: "platform", run: async (c) =>
     json(200, { items: await c.env.sql.all<{ tenant_id: string; company: string | null; id: string; by_actor: string; text: string; at: string }>("SELECT f.tenant_id, t.name AS company, f.id, f.by_actor, f.text, f.at FROM pilot_feedback f LEFT JOIN tenants t ON t.id = f.tenant_id ORDER BY f.at DESC LIMIT 200") }) },
   { method: "GET", path: "/v1/sessions", summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token.", need: "read", run: async (c) => {
@@ -1781,11 +1783,16 @@ export const ROUTES: Route[] = [
     return new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": d.mime === "application/pdf" ? "application/pdf" : "application/octet-stream", "content-disposition": `attachment; filename="${d.filename.replace(/[^\w.-]+/g, "_")}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } },
 
-  { method: "POST", path: "/v1/sync", summary: "The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows. Idempotent. Never passkeys.", need: "sync", run: async (c) => {
+  { method: "POST", path: "/v1/sync", summary: "The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows. Idempotent. Never passkeys. 409 `engine_writes_books` for a company whose books its engine here writes.", need: "sync", run: async (c) => {
     const text = await rawJson(c, 50_000_000);
     const refused = await pqSyncGate(c, text);
     if (refused) return refused;
     const b = await body(c, SyncBatch, 50_000_000, text);
+    // 24 Dec 2026: where the company's engine writes the books, no key does. A pushed row changed what the CFO reads above
+    // a payment, and a pushed audit row ended the engine's feed (src/engine/feed.ts refuses a chain it did not write).
+    const engines = async () => hasBooks(b) && await engineWritesBooks(c.env.sql, c.caller!.tenantId) ? json(409, { error: "this company's books are written by its engine in Purser Cloud: a sync key pushes nothing into them", code: "engine_writes_books" }) : null;
+    const no = await engines();
+    if (no) return no;
     // What the push changes is compared before and after it: the company's webhook hears payment.paid, approval.needed
     // and books.closed (cloud/src/connections.ts), once, for a change this push made.
     const before = await statusesBefore(db(c), b);
@@ -1798,9 +1805,13 @@ export const ROUTES: Route[] = [
       }
     }
     const head = (await syncState(db(c))).ledger.entry_id;
+    await c.env.sql.run(FED_TABLE); // read by the push's own transaction (./sync.ts), so it stands before it
     // The new files count toward the company's storage quota (./storageQuota.ts; ASVS V12.1.3).
     const applied = await applySync(db(c), c.env.blobs, b, c.now, { kind: c.caller!.kind, principal: c.caller!.principal },
-      (bytes, files) => reserveStorage(c.env.sql, c.caller!.tenantId, bytes, files, c.now, c.env.storageQuota));
+      (bytes, files) => reserveStorage(c.env.sql, c.caller!.tenantId, bytes, files, c.now, c.env.storageQuota))
+      // The engine may claim the books while this push runs: then nothing of it is written (./sync.ts), and it says why.
+      .catch(async (e: unknown) => { const late = e instanceof SyncRefused ? await engines() : null; if (late) return late; throw e; });
+    if (applied instanceof Response) return applied;
     // approval.needed also tells the people the company chose (Settings, Alerts) that a payment waits for the CFO's Face
     // ID; its webhook delivery is one of those channels (cloud/src/alerts.ts). An alert never approves anything.
     // The alerts go out after the answer where the Worker allows it: each delivery's row makes it idempotent either way.
@@ -1937,7 +1948,7 @@ export const ROUTES: Route[] = [
     const row = await db(c).one<{ confirm_challenge: string | null }>("pending_changes", { id: c.params[0]! });
     if (!row) return notFound("change");
     if (row.confirm_challenge !== b.challenge_id) throw new ChangeRefused(409, "change_challenge_mismatch", "this confirmation was signed for another change, or no challenge was issued for this one (POST /v1/changes/{id}/challenge)");
-    await stepUpAssertion(c.env.sql, { caller: c.caller!, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
+    await stepUpAssertion(c.env.sql, { purpose: "change", caller: c.caller!, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     const change = await takeChange(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now, { macKey: c.env.sessionSecret, challengeId: b.challenge_id });
     return runConfirmedChange(c, change);
   } },
@@ -2134,7 +2145,7 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions and open invites (the ones they started too) end: invite them again after it, not before. Their auditor's links end, and what they signed for an agent's ask goes back to the CFO. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
@@ -2155,6 +2166,12 @@ export const ROUTES: Route[] = [
         // Incremented in SQL at commit, as enrolPasskey's recovery does (code review 13 Nov: a sign-out and sign-in between
         // a read and a set left a session at the new generation, alive after the removal).
         { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [t.tenantId, c.params[0]!] },
+        // Their open invites, and the ones they started for others, end with it (24 Dec 2026): else whoever had the
+        // passkey signs in again with one made before. Invite the person again after the removal, not before.
+        t.update("enrolments", { user_id: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        t.update("enrolments", { created_by_user: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        // What they signed for an agent and the auditor's links they made go too: whoever had the passkey could have made them.
+        ...signedByEnded(t, c.params[0]!, iso),
         ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : []), ...(cfo ? [t.cfoRemainsGuard(iso)] : [])]);
     } catch (e) {
       if (e instanceof WriteConflict && cfo) throw lastCfo();

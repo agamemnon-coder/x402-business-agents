@@ -343,7 +343,7 @@ ${GROWTH_JS}${TODAY_JS}${SUPPORT_JS}${COMPANIES_JS}
     if (!timer) timer = setInterval(function () { if (document.visibilityState === "visible") load(true); }, EVERY_MS);
   };
   var csv = function () {
-    var cell = function (v) { v = String(v == null ? "" : v); if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    var cell = function (v) { v = String(v == null ? "" : v); if (/^[=+\\-@\\t\\r]/.test(v)) v = "'" + v; v = v.split(/([;\\t\\r\\n])/).map(function (p, i) { return i && i % 2 === 0 ? p.replace(/^(["\\s]*)(?=[=+\\-@])/, "$1'") : p; }).join(""); return '"' + v.replace(/"/g, '""') + '"'; };
     var lines = [["reference", "name", "email", "phone", "residence", "comments", "status", "received_at"].join(",")];
     shown().forEach(function (r) { lines.push([r.reference, r.name, r.email, r.phone || "", r.residence || "", r.comments || "", r.status, r.received_at].map(cell).join(",")); });
     var a = el("a"); a.href = URL.createObjectURL(new Blob([lines.join("\\r\\n") + "\\r\\n"], { type: "text/csv" }));

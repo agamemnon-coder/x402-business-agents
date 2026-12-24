@@ -10,7 +10,7 @@
 // alerts (Settings, Alerts; cloud/src/alerts.ts) follow the same rule; this module is for a runner or a single
 // company's deployment that keeps its webhook in its environment (scripts/approval-chat.ts).
 
-import { cleanTarget, noLinks } from "../../cloud/src/alerts.js";
+import { cleanTarget, flattened, noLinks } from "../../cloud/src/alerts.js";
 
 export const CHAT_ENV = { slack: "PURSER_SLACK_WEBHOOK_URL", teams: "PURSER_TEAMS_WEBHOOK_URL" } as const;
 export type ChatChannel = keyof typeof CHAT_ENV;
@@ -49,7 +49,7 @@ export function chatTargetsFromEnv(env: Record<string, string | undefined> = pro
 
 /** Words from an invoice as they go into a chat: no links, one line, no markup a chat app acts on, at most `n` characters. */
 function plain(s: string, n = 80): string {
-  const one = noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]&@!#]/g, "").trim();
+  const one = noLinks(flattened(s, /[<>*_~`|[\]&@!#]/g)).trim();
   return one.length > n ? `${one.slice(0, n - 1)}…` : one;
 }
 

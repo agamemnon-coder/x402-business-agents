@@ -35,6 +35,13 @@ export async function makeAuditLink(sql: Sql, caller: Caller | null, b: z.infer<
   return { id, label: b.label, expires_at: expires, url: `${a.origin}/v1/headless/audit/${token}`, note: "read only; shown once; anyone with the link reads this company's approvals record until it ends or is revoked" };
 }
 
+/** The company's live links, newest first, so any owner or the CFO finds one to end it: never its address or token. */
+export async function listAuditLinks(sql: Sql, caller: Caller | null, now: Date) {
+  if (!caller || caller.kind !== "session" || (caller.role !== "owner" && caller.role !== "cfo")) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, sees the auditor's links");
+  const rows = await new TenantDb(sql, caller.tenantId).select<{ id: string; label: string; created_by: string; created_at: string; expires_at: string }>("headless_auditor_links", { revoked_at: null, expires_at: { op: ">", v: now.toISOString() } }, { order: ["created_at"], desc: true, limit: 200 });
+  return { links: rows.map((r) => ({ id: r.id, label: r.label, created_by: r.created_by, created_at: r.created_at, expires_at: r.expires_at })) };
+}
+
 export async function revokeAuditLink(sql: Sql, caller: Caller | null, id: string, now: Date) {
   if (!caller || caller.kind !== "session" || (caller.role !== "owner" && caller.role !== "cfo")) throw new HeadlessRefused(403, "owner_or_cfo", "an owner or the CFO, signed in, revokes an auditor's link");
   const db = new TenantDb(sql, caller.tenantId);

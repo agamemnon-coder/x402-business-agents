@@ -5,6 +5,7 @@
 
 import { LEDGER_ACCOUNTS as CHART } from "./accounts.js";
 import type { DB } from "../db/open.js";
+import { noFormula } from "../lib/csv.js";
 import { fromCents } from "../lib/money.js";
 import { ledgerRows, verifyLedgerRows } from "./core.js";
 import { assertPeriodLocks, periodLockCheck } from "./periodLock.js";
@@ -13,7 +14,7 @@ const COLUMNS = ["entry", "posting_date", "doc_date", "description", "account", 
 
 /** A text cell a spreadsheet would read as a formula gets a leading apostrophe. */
 function cell(v: string): string {
-  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  const safe = noFormula(v);
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

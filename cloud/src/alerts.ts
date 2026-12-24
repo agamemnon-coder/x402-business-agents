@@ -90,13 +90,20 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 export function noLinks(s: string): string {
   return s.replace(/\b(?:https?|ftp):\/\/\S+/gi, "(link removed)").replace(/\bwww\.\S+/gi, "(link removed)")
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "(link removed)")
-    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b(?:\/\S*)?/gi, "(link removed)");
+    // A name of any script: a chat app links an internationalised domain too.
+    .replace(/(?<![\p{L}\p{M}\p{N}])(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+\p{L}[\p{L}\p{M}]{1,23}(?![\p{L}\p{M}\p{N}])(?:\/\S*)?/gu, "(link removed)");
 }
+/**
+ * Outside words on one line, with no invisible character, none of `markup`, and the full stops of other scripts that a
+ * link may be written with as plain ones. It goes before noLinks, never after (24 Dec 2026): what it takes out may be
+ * all that keeps the pieces of a link apart.
+ */
+export const flattened = (s: string, markup: RegExp): string => s.replace(/[\p{Zl}\p{Zp}\r\n\t]+/gu, " ").replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "").replace(markup, "").replace(/[\u3002\uff0e\uff61\u2024\ufe52]/g, ".");
 /** Words from an invoice as they go into a message: no links, one line, no markup a chat app would act on, at most `n` characters. */
 // P15-011: the payee and the reason pass the alert channel's data-loss rule (../../src/lib/dlp.ts) last, after the
-// markup is stripped: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
+// markup and then the links are taken out: no credential, full account, card number, e-mail address or phone number reaches Slack, Teams,
 // ntfy, WhatsApp or an inbox in them.
-const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(s).replace(/[\r\n\t]+/g, " ").replace(/[<>*_~`|[\]]/g, "").trim()), n);
+const plain = (s: string, n = 80) => clip(dlpText("alert", noLinks(flattened(s, /[<>*_~`|[\]]/g)).trim()), n);
 
 /** The alert as plain text (WhatsApp, the e-mail's text part): five short lines. */
 export function alertText(a: ApprovalAlert): string {
@@ -447,6 +454,12 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   return out;
 }
 
+/** The guard's words with no link, line by line (its text has lines; ./guard.ts writes them, but a name in them may be anyone's). */
+export function guardWords(a: { subject: string; text: string }): { subject: string; text: string } {
+  const line = (s: string) => noLinks(flattened(s, /(?!)/g));
+  return { subject: line(a.subject).slice(0, 300), text: a.text.split("\n").map(line).join("\n").slice(0, 3000) };
+}
+
 /**
  * Sentinel Guard's alert (cloud/src/guard.ts): a plain message (no button, no action, no link) to each of the company's
  * live alert targets, delivered like a confirmation: idempotent per key and target, capped per hour, each delivery a
@@ -454,7 +467,7 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
  */
 export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; finding: string; subject: string; text: string }): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
-  const message = { subject: noLinks(a.subject).slice(0, 300), text: noLinks(a.text).slice(0, 3000) };
+  const message = guardWords(a);
   const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
   const ev = { key: `guard.alert|${a.key}`, invoice_id: a.finding.slice(0, 120), event: "guard.alert" };
   const out: Delivery[] = [];

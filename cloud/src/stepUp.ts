@@ -127,6 +127,11 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   "POST /v1/security/posture-keys",
   // An external auditor key (./auth.ts AUDITOR_KEY_PURPOSE): an owner's, with a fresh assertion.
   "POST /v1/security/auditor-keys",
+  // An auditor's read-only link (./headless/auditor.ts, 24 Dec 2026): it reads as an auditor key does, for up to 30 days.
+  "POST /v1/headless/auditor-links",
+  // Who may talk to the company from Slack, Teams or by ask mail (./headless/routes.ts): an owner's, with a fresh
+  // assertion, as a chat hook is. Unlinking only tightens and takes the session alone.
+  "POST /v1/headless/channels", "POST /v1/headless/email-senders",
   // A supplier's agent key for A2A (./a2aCounterparty.ts): an owner's, with a fresh assertion.
   "POST /v1/a2a/counterparties",
   // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
@@ -157,7 +162,7 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
  * rejection, a copy's release, the payee's bank asked again) are here and on no five-minute step-up list: each takes the
  * person's passkey over that one action's one-time confirmation instead (./holdActions.ts), checked in the route.
  */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/headless/auditor-links", "POST /v1/headless/channels", "POST /v1/headless/email-senders", "POST /v1/security/device-attest-keys", "POST /v1/a2a/counterparties", "POST /v1/security/ip-allowlist", "POST /v1/security/passkey-aaguids", "POST /v1/engine/supplier-contacts", "POST /v1/engine/callbacks/accounts/{id}/phone", "POST /v1/engine/own-account", "POST /v1/sandbox/reset", "POST /v1/ask/settings", "POST /v1/payments/{id}/evidence/reveal", "POST /v1/users/{id}/deactivate", "POST /v1/users/{id}/reactivate", "POST /v1/users/{id}/role", "POST /v1/users/{id}/profile", "GET /v1/access-review.csv", "POST /v1/suppliers/import", "POST /v1/engine/invoices/{id}/rejection", "POST /v1/engine/invoices/{id}/release-copy", "POST /v1/engine/payees/{id}/ask-bank", "POST /v1/engine/hold-actions/challenge", "POST /v1/engine/proposals/{id}/own-bank-check", "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/supplier-contacts/{id}/erase", "GET /v1/access-review", "POST /v1/engine/invoices/{id}/hold-cleared", "POST /v1/engine/invoices/{id}/release-debit"]);
 /**
  * Writes a signed-in person's session makes, with no fresh passkey check (12 Dec): what the company did with an invoice
  * in its own process, its payments file, and what was read wrong on an invoice (22 Dec: a correction only ever holds it, src/ap/correct.ts). They record a statement of a person and never move money, approve,
@@ -297,11 +302,11 @@ export async function requireStepUp(sql: Sql, secret: string, routeKey: string, 
  * The passkey check behind a step-up: the signed-in person's own passkey signs a challenge the company issued (used once,
  * five minutes). A passkey of anyone else in the company is refused.
  */
-export async function stepUpAssertion(sql: Sql, a: { caller: Caller; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<void> {
+export async function stepUpAssertion(sql: Sql, a: { /** What the challenge was issued for: a step-up (absent), or one proposed change (./pendingChanges.ts changeChallenge). */ purpose?: "change"; caller: Caller; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; now: Date }): Promise<void> {
   if (a.caller.kind !== "session") throw new AuthError(403, "a step-up is a signed-in person's passkey check; a key has none");
   const iso = a.now.toISOString();
-  // Only a step-up challenge ("u…", cloud/src/auth.ts newChallenge): a sign-in challenge is never taken here.
-  if (!a.challengeId.startsWith("u")) throw new AuthError(401, "the passkey challenge is unknown, used or expired");
+  // Only a challenge of this purpose ("u…", cloud/src/auth.ts newChallenge; "v…" for a change): a sign-in challenge is never taken here.
+  if (!a.challengeId.startsWith(a.purpose === "change" ? "v" : "u")) throw new AuthError(401, "the passkey challenge is unknown, used or expired");
   const taken = await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, a.challengeId, a.caller.tenantId, iso]);
   if (taken.changes !== 1) throw new AuthError(401, "the passkey challenge is unknown, used or expired");
   const ch = (await sql.first<{ challenge: string }>("SELECT challenge FROM challenges WHERE id = ? AND tenant_id = ?", [a.challengeId, a.caller.tenantId]))!;

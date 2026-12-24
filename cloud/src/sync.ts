@@ -9,6 +9,7 @@ import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import { auditRowHash, continues, GENESIS, ledgerEntryHash, type AuditRowIn, type LedgerEntryIn } from "./chains.js";
 import { fromB64, sha256Hex } from "./crypto.js";
+import { notTheEnginesBooks } from "./engine/feedMark.js";
 import type { Blobs } from "./store.js";
 import { WriteConflict, type Stmt, type Table, type TenantDb } from "./tenant.js";
 import { randomToken } from "./crypto.js";
@@ -207,6 +208,9 @@ function balances(e: LedgerEntryIn): boolean {
   return [...net.values()].every((v) => v === 0n);
 }
 
+/** Whether a push carries rows of the books (and not only the runner's own snapshots). */
+export const hasBooks = (b: SyncBatch): boolean => [b.vendors, b.invoices, b.documents, b.payments, b.transactions, b.ledger_entries, b.audit_rows].some((rows) => rows.length > 0);
+
 /**
  * Applies one push. Concurrent pushes for one company (two Worker isolates, a runner retrying while its first request
  * still runs) are safe without a lock: every row a push writes either continues a chain or replaces a version under a
@@ -218,6 +222,8 @@ export async function applySync(db: TenantDb, blobs: Blobs, batch: SyncBatch, no
   const iso = now.toISOString();
   // The guard goes first: if the key is gone by commit time, nothing after it is written.
   const out: Stmt[] = who.principal ? [db.pushGuard(`p_${iso}_${randomToken(6)}`, who, iso)] : [];
+  // A key's push of books fails whole if the company's engine has claimed them by commit time (the engine names no caller).
+  if (who.principal && hasBooks(batch)) out.push(notTheEnginesBooks(db.tenantId, `n_${iso}_${randomToken(6)}`, iso));
   const res: SyncResult = { documents: tally(), vendors: tally(), invoices: tally(), payments: tally(), transactions: tally(), ledger_entries: tally(), audit_rows: tally() };
   noDuplicates(batch);
 

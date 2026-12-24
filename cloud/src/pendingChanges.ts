@@ -101,8 +101,9 @@ export async function changeChallenge(sql: Sql, a: { tenantId: string; id: strin
   const iso = a.now.toISOString();
   if (r.status !== "pending" || r.expires_at <= iso) throw new ChangeRefused(409, "change_not_pending", `this change is ${viewOf(r, a.now).status}: it can no longer be confirmed`);
   if ((await changeMac(a.macKey, r, a.tenantId)) !== r.body_mac) throw new ChangeRefused(409, "change_tampered", "this change no longer matches what was proposed: it is not run");
-  // A step-up challenge ("u…": ./stepUp.ts stepUpAssertion takes only those), its bytes bound to this change.
-  const challengeId = `u${randomToken(12)}`;
+  // Its own kind of challenge ("v…": ./stepUp.ts stepUpAssertion takes one only for a change), its bytes bound to this
+  // change. As a step-up's own ("u…") the passkey's yes to one change also opened ten minutes of any other act (24 Dec 2026).
+  const challengeId = `v${randomToken(12)}`;
   const challenge = toB64u(new TextEncoder().encode(await sha256Hex(`purser.change-confirm/v1|${randomToken(16)}|${r.id}|${r.body_mac}`)));
   const expires = new Date(a.now.getTime() + 5 * 60_000).toISOString();
   await sql.run("INSERT INTO challenges (id, tenant_id, challenge, expires_at) VALUES (?, ?, ?, ?)", [challengeId, a.tenantId, challenge, expires]);

@@ -20,7 +20,7 @@ import { runtimeSignals } from "../securitySignals.js";
 import { DEMO_END, DEMO_NAME, DEMO_TENANT, ensureDemoCompany } from "../guest/guest.js";
 import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
-import { retrieve } from "./core.js";
+import { asSourceText, retrieve } from "./core.js";
 import { quickActions, type AskContext } from "./context.js";
 import type { ToolDef } from "./model.js";
 
@@ -130,6 +130,7 @@ export const COMPANY_TOOL_NAMES = new Set(COMPANY_TOOLS.map((t) => t.name));
 const SearchArgs = z.object({ query: z.string().max(2_000) }).strict();
 const NoArgs = z.object({}).strict();
 const clip = (s: string, n = TOOL_RESULT_MAX) => (s.length > n ? `${s.slice(0, n - 40).replace(/\s\S*$/, "")}\n… (the rest left out)` : s);
+const inSource = (s: string) => asSourceText(clip(s));
 const textOf = (r: ToolResult) => r.content.filter((x): x is { type: "text"; text: string } => x.type === "text").map((x) => x.text).join("\n");
 const REPO = "https://github.com/agamemnon-coder/x402-business-agents/blob/main/";
 
@@ -178,7 +179,7 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
       if (!q.trim()) return fail("search_docs needs a query of a few keywords.");
       const found = retrieve(q, 4).filter((c) => !seen.has(c.id)).slice(0, 3);
       if (!found.length) return { text: "No passage of Purser's docs fits that search. If the passages you have do not answer, say the docs don't say.", isError: false, step: { tool: name, ...sum(args, { found: [] }), ok: true }, sources: [] };
-      const text = found.map((c, i) => `<source n="${n + i}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${c.text.replace(/<\/?source/gi, "")}\n</source>`).join("\n");
+      const text = found.map((c, i) => `<source n="${n + i}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${asSourceText(c.text)}\n</source>`).join("\n");
       return { text, isError: false, step: { tool: name, ...sum(args, { found }), ok: true }, sources: found.map((c) => ({ title: c.title, url: c.url, kind: "doc" as const, chunk: c })) };
     }
     // A signed-in company: its own books only, read through a TenantDb built from the session's tenant (X-PLAN-109).
@@ -193,7 +194,7 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
     if (name === "agents") {
       const d = (await agentsOf(db)) as Parameters<typeof agentLines>[0] & Record<string, unknown>;
       const title = `${own ? "Your company" : "Demo company"} · agents and limits`;
-      return { text: `${head(title)}${clip(agentLines(d))}\n</source>`, isError: false, step: { tool: name, ...sum(args, d), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }] };
+      return { text: `${head(title)}${inSource(agentLines(d))}\n</source>`, isError: false, step: { tool: name, ...sum(args, d), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }] };
     }
     if (name === "security_posture") {
       // As GET /v1/security/posture: a signed-in owner only (cloud/src/app.ts securityOwner).
@@ -207,11 +208,11 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
         ...p.findings.slice(0, 12).map((f) => `- [${f.severity}] ${f.title}`),
       ];
       const title = "Your company · security posture";
-      return { text: `${head(title)}${clip(lines.join("\n"))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${consoleUrl}#/security`, kind: "data" }] };
+      return { text: `${head(title)}${inSource(lines.join("\n"))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${consoleUrl}#/security`, kind: "data" }] };
     }
     if (name === "run_records" && !own) {
       const title = "Purser's run records";
-      return { text: `<source n="${n}" title="${title}" kind="data">\n${clip(runLines(tokenisation()))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${REPO}docs/runs/2026-11-12-tokenize.md`, kind: "data" }] };
+      return { text: `<source n="${n}" title="${title}" kind="data">\n${inSource(runLines(tokenisation()))}\n</source>`, isError: false, step: { tool: name, ...sum(args, undefined), ok: true }, sources: [{ title, url: `${REPO}docs/runs/2026-11-12-tokenize.md`, kind: "data" }] };
     }
     const tool = BOOK_TOOLS.find((t) => t.name === name) as McpTool;
     const parsed = tool.args.safeParse(args);
@@ -220,7 +221,7 @@ export async function runAskTool(ctx: ToolCtx, name: string, input: unknown, n: 
     const r = await tool.run({ origin: ctx.origin, caller: { tenantId, kind: "session", principal: "ask-purser", scopes: new Set(["read"]), user: null, purpose: "ask-purser" } as never, db, now: own ? ctx.now ?? new Date() : new Date(DEMO_END), company: own ? "your company" : DEMO_NAME, engine: null, demo: !own }, parsed.data);
     const title = `${own ? "Your company" : "Demo company"} · ${tool.title}`;
     if (r.isError) return { text: clip(textOf(r).split("\n")[0] ?? "That read found nothing."), isError: true, step: { tool: name, ...sum(args, undefined), detail: "nothing found", ok: false }, sources: [] };
-    return { text: `${head(title)}${clip(textOf(r))}\n</source>`, isError: false, step: { tool: name, ...sum(parsed.data, r.structuredContent), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }], ...(r.structuredContent ? { data: r.structuredContent } : {}) };
+    return { text: `${head(title)}${inSource(textOf(r))}\n</source>`, isError: false, step: { tool: name, ...sum(parsed.data, r.structuredContent), ok: true }, sources: [{ title, url: consoleUrl, kind: "data" }], ...(r.structuredContent ? { data: r.structuredContent } : {}) };
   } catch {
     return fail(`${name} could not be read right now. Answer with what you have, and say what you could not read.`);
   }

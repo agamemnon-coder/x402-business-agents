@@ -197,7 +197,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = cloudBlobs(env, sql);
-  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
+  const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date(), sql);
   const own = { rpId: env.RP_ID, origin: env.ORIGIN };
   // A test company with the AwxFx binding: its quotes asked of the Airwallex sandbox (./liveFx.ts), under the switch
   // awx_fx; each quote it locks noted (live, or the recorded rate and why) in the object's own table, and logged.

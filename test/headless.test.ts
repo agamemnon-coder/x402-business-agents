@@ -10,7 +10,7 @@ import { passportChallenge, signSpend, type PassportBody } from "../src/agentpas
 import { challengeFor } from "../src/passkey/storedSignature.js";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { delegationChallenge } from "../cloud/src/headless/delegation.js";
-import { addPerson, cloudAssertion, ORIGIN, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 const agent = compositeSigner(new Uint8Array(32).fill(9));
 const agentKey = { scheme: agent.scheme, key_id: agent.key_id, ed25519: agent.ed25519, ml_dsa_65: agent.ml_dsa_65 };
@@ -161,7 +161,7 @@ describe("the console's microphone (13 Dec 2026)", () => {
 
 describe("auditor links: read only, expiring, revocable, one company's", () => {
   it("the CFO makes one; it reads; revoked it does not; a made-up token does not", async () => {
-    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Year-end audit" } });
     expect(l.status, JSON.stringify(l.json)).toBe(201);
     const url = String(l.json.url ?? l.json.link ?? "");
     const token = url.split("/").pop() ?? "";
@@ -279,7 +279,7 @@ describe("more refusals from the money-path review", () => {
   });
 
   it("an auditor token with another company's id is not valid", async () => {
-    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Audit" } });
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Audit" } });
     const token = String(l.json.url).split("/").pop()!;
     const other = await c.tenant("other-co");
     const parts = token.split(".");

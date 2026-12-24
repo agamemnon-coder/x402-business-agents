@@ -3,13 +3,32 @@
 // checks (the schema, both hash chains, the documents' hashes). No caller is named, so there is no key guard: the
 // engine is not a sync key; it runs for the company whose TenantDb it is handed.
 import type { FeedTarget } from "../../../src/engine/feed.js";
-import type { Blobs } from "../store.js";
 import { applySync, SyncBatch, syncState } from "../sync.js";
+import type { Blobs, Sql } from "../store.js";
+import { engineWritesBooks, FED_TABLE } from "./feedMark.js";
 import type { TenantDb } from "../tenant.js";
 
-export function cloudTarget(db: TenantDb, blobs: Blobs, now: () => Date): FeedTarget {
+/** The rows a runner may push before any chain row: an empty chain alone does not say that nobody writes these books. */
+const BOOKS = ["documents", "vendors", "invoices", "payments", "transactions"] as const;
+
+export function cloudTarget(db: TenantDb, blobs: Blobs, now: () => Date, sql: Sql): FeedTarget {
+  let marked = false;
   return {
     state: () => syncState(db),
+    claim: async (at) => {
+      if (marked) return;
+      const id = db.tenantId, head = (table: string, col: string, hash: string) => `COALESCE((SELECT ${hash} FROM ${table} WHERE tenant_id = ? ORDER BY ${col} DESC LIMIT 1), '') = ?`;
+      // In the one statement that writes the mark: both chains still end where the engine read them, and where they are
+      // empty there is nothing of anybody else's either.
+      const empty = at.audit.seq === 0 && at.ledger.entry_id === 0 ? BOOKS : [];
+      await db.apply([{ sql: FED_TABLE, params: [] }]);
+      await db.apply([{
+        sql: `INSERT INTO engine_feeds (tenant_id, first_at) SELECT ?, ? WHERE ${head("audit_rows", "seq", "row_hash")} AND ${head("ledger_entries", "entry_id", "entry_hash")}${empty.map((x) => ` AND NOT EXISTS (SELECT 1 FROM ${x} WHERE tenant_id = ?)`).join("")} ON CONFLICT (tenant_id) DO NOTHING`,
+        params: [id, now().toISOString(), id, at.audit.hash ?? "", id, at.ledger.hash ?? "", ...empty.map(() => id)],
+      }]);
+      if (!(await engineWritesBooks(sql, id))) throw new Error("the company's read model holds rows this engine did not write, or changed while the engine read it: nothing was sent");
+      marked = true;
+    },
     apply: async (batch) => applySync(db, blobs, SyncBatch.parse(batch), now()),
   };
 }

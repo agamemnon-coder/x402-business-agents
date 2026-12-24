@@ -43,6 +43,7 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
+import { nearSuppliers } from "../policy/fraudCore.js";
 import { batchCard, batchFacts, describeTerms, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
 import { checkpointHealth, CheckpointConfigError, type CheckpointHealth } from "../audit/checkpointer.js";
@@ -628,6 +629,10 @@ function supplierFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { fac
   ];
   return { facts: facts.filter(([, x]) => x !== ""), warnings: [w.warn] };
 }
+const NEAR_WARNING = {
+  en: (n: string) => `This name looks like ${n}, a supplier on file. Check that it is another company, with an account of its own`,
+  nl: (n: string) => `Deze naam lijkt op ${n}, een leverancier die al is vastgelegd. Controleer of het een ander bedrijf is, met een eigen rekening`,
+} as const;
 const SUPPLIER_WORDS = {
   en: { supplier: "Supplier", account: "Account", old: "Old account", routing: "Bank code", paid_in: "Paid in", address: "Address", checked: "Confirmed by", warn: "Sign only if this account matches what the supplier told you on a number you already had. Nothing is paid now." },
   nl: { supplier: "Leverancier", account: "Rekening", old: "Oude rekening", routing: "Bankcode", paid_in: "Betaald in", address: "Adres", checked: "Bevestigd door", warn: "Teken alleen als deze rekening klopt met wat de leverancier je zei op een nummer dat je al had. Er wordt nu niets betaald." },
@@ -1359,10 +1364,13 @@ export class EngineHost {
     const strays = (lang: "en" | "nl") => lines.map((l) => unmatchedWarning(l, lang));
     // 22 Dec 2026: the same for a bill the supplier collects itself (src/policy/debitHold.ts).
     const debit = p.status === "PENDING_APPROVAL" || p.status === "APPROVED" ? directDebitWarnings(this.deps.db, p.proposal_id) : [];
+    // 24 Dec 2026: a new supplier whose name repeats the words of one on file (src/policy/fraudCore.ts nearSuppliers): told, never held.
+    const near = p.kind === "payee_add" && p.status === "PENDING_APPROVAL" && typeof shownTerms.vendor === "string"
+      ? nearSuppliers(shownTerms.vendor, (this.deps.db.prepare("SELECT name FROM beneficiaries WHERE status = 'ACTIVE' ORDER BY name").all() as { name: string }[]).map((r) => r.name)).slice(0, 3) : [];
     const saidIn = (lang: "en" | "nl") => {
       const f = termsFacts(shownTerms, lang), card = f.batch_card ? this.batchCardOf(shownTerms, p.terms_sha256, f.batch_card, lang) : null;
       // Each line's own warnings stand at that line; a reader of text only finds them here too, with the line's invoice number.
-      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
+      return { facts: f.facts, warnings: [...(card ? (card.problem ? [card.problem] : []) : f.warnings), ...near.map((n) => NEAR_WARNING[lang](n)), ...held, ...debit, ...strays(lang), ...(card ? card.lines.flatMap((l) => l.warnings.map((w) => `${l.invoice_no || l.id}: ${w}`)) : [])], ...(card ? { batch_card: card } : {}) };
     };
     const said = saidIn(this.deps.company.lang), saidOther = saidIn(other);
     const cosigned = p.status === "PENDING_APPROVAL" ? (this.deps.db.prepare("SELECT credential_id FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY created_at, rowid").all(p.proposal_id, p.terms_sha256) as { credential_id: string }[]).map((r) => this.passkeyBeside(p, r.credential_id)) : [];

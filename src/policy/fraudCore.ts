@@ -493,6 +493,19 @@ function lookalikeOf(vendor: string, all: Beneficiary[]): { b: Beneficiary; how:
   return null;
 }
 
+/**
+ * The suppliers on file whose words (two or more, the legal form left out) all stand in this name, or the other way round,
+ * in any order: "Zeeland Verpakkingen Services" beside "Zeeland Verpakkingen" (24 Dec 2026). They may well be one group or
+ * two firms, so nothing is held on this: whoever signs the new supplier is told.
+ */
+export function nearSuppliers(vendor: string, onFile: readonly string[]): string[] {
+  const words = (n: string) => new Set(legalTokens(n).map(skeleton).filter(Boolean)), mine = words(vendor), me = legalName(vendor);
+  return [...new Set(onFile)].filter((n) => {
+    const theirs = words(n), [small, large] = mine.size <= theirs.size ? [mine, theirs] : [theirs, mine];
+    return small.size >= 2 && legalName(n) !== me && [...small].every((w) => large.has(w));
+  });
+}
+
 /** The invoice's payee against an allowlist: the same signals, in the same order, as assessInvoice. */
 export function assessAgainst(all: Beneficiary[], inv: { vendor: string; iban: string; bic: string }, text: string, invIbanSha: string): FraudFinding {
   const signals: FraudSignal[] = [];

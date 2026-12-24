@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Group, Words } from "./api.js";
 import { contactRefusals, type Contact } from "../growth/rules.js";
 import { PILOT_REPLY_WORKING_DAYS } from "../business/pilotRequest.js";
+import { noFormula } from "../lib/csv.js";
 import { DAY_MS } from "./when.js";
 import { STEPS, type Agreement, type FirmAnswers, type Help, type PilotCounts } from "./pilots.js";
 
@@ -168,7 +169,7 @@ export const askedWords = (q: string): string[] => [...new Set(words(q).map((w) 
  */
 export interface WayOut { file: string; type: string; give: (records: readonly CompanyRecord[], at: string) => string }
 /** A cell as CSV: quoted, and with a quote before what a spreadsheet would run as a formula. */
-const cell = (v: string | null): string => `"${(/^[\s]*[=+\-@\t\r]/.test(v ?? "") ? `'${v}` : v ?? "").replace(/"/g, '""')}"`;
+const cell = (v: string | null): string => `"${noFormula(/^[\s]*[=+\-@\t\r]/.test(v ?? "") ? `'${v}` : v ?? "").replace(/"/g, '""')}"`;
 export const WAYS_OUT: Record<"csv" | "json", WayOut> = {
   csv: {
     file: "purser-companies.csv", type: "text/csv; charset=utf-8",

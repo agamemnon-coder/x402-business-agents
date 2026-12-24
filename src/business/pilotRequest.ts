@@ -222,7 +222,7 @@ export function pilotPing(reference: string, atIso: string): { id: string; key: 
  * may show on a locked screen).
  */
 export function pilotNoticeWords(reference: string, v: PilotRequest, atIso: string): { subject: string; text: string } {
-  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : "", v.signedInWith ? `Signed in with: ${SIGNIN_LABEL[v.signedInWith]}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
+  const more = [v.phone ? `Phone: ${v.phone}` : "", v.residence ? `Based in: ${v.residence}` : "", v.signedInWith ? `Signed in with: ${SIGNIN_LABEL[v.signedInWith]}${v.signedInWith === "microsoft" ? " (the address is as their Microsoft account gives it, not confirmed by Microsoft)" : ""}` : ""].filter(Boolean).map((l) => `\n${l}`).join("");
   const file = v.invoice ? `\nSample invoice: ${v.invoice.name} (${Math.max(1, Math.round(v.invoice.bytes.length / 1024))} KB), attached to the e-mail and in /inbox` : "";
   const said = v.comments ? `\n\nTheir comment (their own words, as written):\n${v.comments}` : "";
   return { subject: `Purser pilot request ${reference}`, text: `New pilot request from /business.\n\nName: ${v.name}\nWork e-mail: ${v.email}${more}\nReceived: ${atIso}\nReference: ${reference}${file}${said}` };

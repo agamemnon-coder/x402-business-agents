@@ -6,6 +6,7 @@
 // outside Purser is not here.
 
 import { bankAccountFor, CHART, COST_CENTRE_NAMES } from "../config/gl.js";
+import { noFormula } from "../lib/csv.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { journal, type JournalLine } from "./gl.js";
@@ -142,7 +143,9 @@ export function books(db: DB): Books {
 }
 
 const COLUMNS = ["entry", "date", "account", "account_name", "debit", "credit", "currency", "cost_centre", "ref", "description", "proof"] as const;
-const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+const quoted = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+const cell = (v: string) => quoted(noFormula(v));
 
 /** The postings as CSV for an ERP or a bookkeeper: amounts with two decimals, empty when zero. */
 export function booksCsv(postings: Posting[]): string {

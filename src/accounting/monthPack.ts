@@ -9,6 +9,7 @@
 // chains); the approvals; the audit chain's published links with the result of checking them (checkChainLinks) and of
 // the verify recorded on 3 Nov; a summary whose totals the tests hold to the record and to reconcile; a README.
 
+import { noFormula } from "../lib/csv.js";
 import { booksCsv, doubleEntry, trialBalance } from "./books.js";
 import { journalCsv, type JournalLine } from "./gl.js";
 import { RECORD_UNCHANGED, TRACE_FILE, type RunTrace } from "../demo/runTrace.js";
@@ -36,7 +37,7 @@ export function t0Line(status = T0_STATUS): string {
   return `Posted to T:0's shared sandbox on 10 Nov: 95 journal entries, debits equal credits (first ${first}).`;
 }
 
-const csvCell = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/^(.*[",\r\n].*)$/s, (s) => `"${s.replace(/"/g, '""')}"`);
+const csvCell = (v: string) => noFormula(v).replace(/^(.*[",\r\n].*)$/s, (s) => `"${s.replace(/"/g, '""')}"`);
 const csv = (head: string[], rows: string[][]) => [head.join(","), ...rows.map((r) => r.map(csvCell).join(","))].join("\r\n") + "\r\n";
 /** The label, on its own first line of each CSV ("#": the README says to skip it). */
 const labelled = (label: string, body: string) => `# ${PACK_LINE} ${label} ${RECORD_UNCHANGED}${body.includes("\r\n") ? "\r\n" : "\n"}${body}`;

@@ -15,7 +15,7 @@ import { accountingStatus } from "./accounting.js";
 import { guardGate } from "../guard.js";
 import { pilotPrecheck } from "../pilot.js";
 import { askView, createAsk, fileAsk, HeadlessRefused, listAsks, oneAsk, proposerOf, rejectAsk, waitingCount } from "./asks.js";
-import { AuditLinkBody, auditView, makeAuditLink, revokeAuditLink } from "./auditor.js";
+import { AuditLinkBody, auditView, listAuditLinks, makeAuditLink, revokeAuditLink } from "./auditor.js";
 import { answerIntent, intentFor, linkedCompany, SenderBody, slackCommand, teamsMessage, type TalkModel } from "./channels.js";
 import { delegationView, draftDelegation, DraftBody, issueDelegation, IssueBody, revokeDelegation, type DelegationRow } from "./delegation.js";
 import { KybBody, kybView, saveKyb } from "./kyb.js";
@@ -127,7 +127,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return teamsMessage({ sql: c.env.sql, origin: c.env.origin, ...(c.env.engine ? { engine: c.env.engine } : {}), ...(c.env.headless?.teamsTokens ? { teamsTokens: c.env.headless.teamsTokens } : {}) }, (c.params[0] ?? "").toLowerCase(), c.req.headers, text, c.now);
     }) },
     { method: "GET", path: "/v1/headless/channels", summary: "The company's linked Slack workspaces and Teams teams (their ids, who linked them, when).", need: "admin", run: go(async (c) => ({ links: await c.db!.select("headless_channel_links", { removed_at: null }, { limit: 50 }) })) },
-    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/channels", summary: "A signed-in owner, with a fresh passkey check, links a Slack workspace (its team id) or a Teams team to the company: { channel: slack | teams, external_id }. 409 when that workspace is linked to a company already.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "linking a chat workspace");
       const b = await kit.body(c, LinkBody, 1_000);
       if (await linkedCompany(c.env.sql, b.channel, b.external_id)) throw new HeadlessRefused(409, "linked", "that workspace is linked to a company already");
@@ -141,7 +141,7 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
       return { id: c.params[0], removed: true };
     }) },
     { method: "GET", path: "/v1/headless/email-senders", summary: "The company's ask-mail allow-list (senders kept as SHA-256 of the lower-cased address, with a masked form) and the address: <slug>+asks@<MAIL_DOMAIN>.", need: "admin", run: go(async (c) => ({ address_pattern: "<slug>+asks@<MAIL_DOMAIN>", senders: await c.db!.select("headless_email_senders", { removed_at: null }, { limit: 200 }) })) },
-    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
+    { method: "POST", path: "/v1/headless/email-senders", summary: "A signed-in owner, with a fresh passkey check, adds a sender to the ask-mail allow-list: { email }. Mail from it that passed SPF/DKIM/DMARC becomes a payment ask once the engine reads its PDF; mail from anyone else is a quarantined note.", need: "admin", run: go(async (c) => {
       const who = sessionOwner(c, "changing the ask-mail allow-list");
       const b = await kit.body(c, SenderBody, 1_000);
       const sha = createHash("sha256").update(b.email).digest("hex");
@@ -169,7 +169,8 @@ export function headlessRoutes<C extends HeadlessCtx>(kit: HeadlessKit<C>): Head
     { method: "POST", path: "/v1/headless/delegations", summary: "The CFO signs a delegation: { terms (a draft of the last 15 minutes), credential_id (the CFO's own passkey), assertion }. A record of who may prepare; it never makes the deputy an approver (only the CFO approves). ", need: "approve", run: go(async (c) => issueDelegation(c.db!, c.caller, await kit.body(c, IssueBody, 16_000), c.env, c.now), 201) },
     { method: "POST", path: "/v1/headless/delegations/{id}/revoke", summary: "An owner or the CFO, signed in, revokes a delegation for good; the deputy is refused from then on.", need: "read", run: go(async (c) => revokeDelegation(c.db!, c.caller, c.params[0] ?? "", c.now)) },
     // ---- Auditor --------------------------------------------------------------------------------------------------------
-    { method: "POST", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, makes an auditor's read-only link: { days (1 to 30), label }. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row.", need: "read", run: go(async (c) => makeAuditLink(c.env.sql, c.caller, await kit.body(c, AuditLinkBody, 1_000), { secret: c.env.sessionSecret, origin: c.env.origin, now: c.now }), 201) },
+    { method: "GET", path: "/v1/headless/auditor-links", summary: "The company's live auditor's links, for an owner or the CFO, signed in: id, label, who made it, when, until when. Never an address.", need: "read", run: go(async (c) => listAuditLinks(c.env.sql, c.caller, c.now)) },
+    { method: "POST", path: "/v1/headless/auditor-links", summary: "An owner or the CFO, signed in, with a fresh passkey check, makes an auditor's read-only link: { days (1 to 30), label }. It ends when that person leaves or changes role. Answers its url once: /v1/headless/audit/{token}, signed (HMAC) and bound to this company and its row.", need: "read", run: go(async (c) => makeAuditLink(c.env.sql, c.caller, await kit.body(c, AuditLinkBody, 1_000), { secret: c.env.sessionSecret, origin: c.env.origin, now: c.now }), 201) },
     { method: "POST", path: "/v1/headless/auditor-links/{id}/revoke", summary: "An owner or the CFO, signed in, ends an auditor's link at once.", need: "read", run: go(async (c) => revokeAuditLink(c.env.sql, c.caller, c.params[0] ?? "", c.now)) },
     { method: "GET", path: "/v1/headless/audit/{token}", summary: "The auditor's view, by the signed link alone: the company's asks (canonical terms and SHA-256 to recompute), the CFO's delegations (terms, hash, challenge, public passkey to verify), payments and refusals. Read only; an altered, ended, revoked or another company's token is 404. 30 a minute per address.", need: "public", run: go(async (c) => {
       if (!(await withinRate(c.env.sql, `audit-ip:${ip(c)}`, c.now, { windowSec: 60, max: PUBLIC_PER_MINUTE.audit }))) throw new HeadlessRefused(429, "rate_limited", "too many requests; wait a minute");

@@ -261,7 +261,7 @@ export interface Turn { role: "user" | "assistant"; text: string }
 
 /** The passages as the model reads them: numbered, each with its title and link. */
 export const sourcesBlock = (chunks: readonly AskChunk[]) =>
-  `<sources>\n${chunks.map((c, i) => `<source n="${i + 1}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${c.text.replace(/<\/?source/gi, "")}\n</source>`).join("\n")}\n</sources>`;
+  `<sources>\n${chunks.map((c, i) => `<source n="${i + 1}" title="${c.title.replace(/"/g, "'")}" url="${c.url}">\n${asSourceText(c.text)}\n</source>`).join("\n")}\n</sources>`;
 
 /** A file the visitor attached, checked (./attach.ts), as one content block: a PDF or a text as a document, a picture as an image. */
 export type FileBlock = { type: "document" | "image"; source: Record<string, string>; title?: string };
@@ -294,7 +294,9 @@ const DONE_IT = /^\W*(done|all set|sorted|klaar|geregeld|gelukt|gedaan)\b[^.?\n]
 const NL_DID = "betaald|overgemaakt|overgeboekt|gestort|goedgekeurd|getekend|ondertekend|verstuurd|verzonden|vrijgegeven|verhoogd|verlaagd|gewijzigd|veranderd|aangepast|geannuleerd|ingepland|uitgevoerd|geblokkeerd|terugbetaald|gestart|betalen|overmaken|overboeken|goedkeuren|tekenen|ondertekenen|versturen|vrijgeven|verhogen|verlagen|wijzigen|annuleren|uitvoeren|terugbetalen";
 /** The same claim in Dutch (22 Dec 2026): "ik heb betaald", "heb ik goedgekeurd", "ik ga hem tekenen", "door mij betaald". What was only found ("ik heb een factuur gevonden die is betaald") is a fact. */
 const DID_IT_NL = new RegExp(`\\b(?:(?:ik|we|wij)\\s+(?:heb|hebben|zal|zullen|ga|gaan)|(?:heb|hebben|zal|zullen|ga|gaan)\\s+(?:ik|we|wij))\\b(?![^.!?\\n]{0,50}\\b(?:gevonden|gelezen|gezien)\\b[^.!?\\n]{0,12}\\b(?:die|waarvan|dat)\\b)[^.!?\\n]{0,70}\\b(?:${NL_DID})\\b|\\bdoor mij\\b[^.!?\\n]{0,20}\\b(?:${NL_DID})\\b`, "i");
-const URL_RE = /https?:\/\/[^\s)<>\]"']+/g;
+export const URL_RE = /https?:\/\/[^\s)<>\]"']+/gi;
+/** Text put inside a <source> for the model: it can neither end that source nor open one of its own (a supplier's name did, 24 Dec 2026). */
+export const asSourceText = (s: string): string => s.replace(/<(?=\s*\/?\s*source)/gi, "‹");
 const FIGURE = /(?:[€$£]\s?)?\d[\d,.']*\d(?:\s?%)?|\d+\s?%|[€$£]\s?\d/g;
 
 export interface CheckContext { sources: string; question: string; secrets: readonly string[] }

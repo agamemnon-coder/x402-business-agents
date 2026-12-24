@@ -14,6 +14,11 @@ import { sha256Hex } from "../lib/terms.js";
 export interface FeedTarget {
   /** Where the read model stands: the heads of both chains and the documents it holds. */
   state(): Promise<CloudState>;
+  /**
+   * The read model is this engine's from here on: no runner's key writes these books any more. Only while it still stands
+   * where `at` found it, else it throws and nothing is claimed: a runner's first push that came between keeps the books.
+   */
+  claim?(at: CloudState): Promise<void>;
   /** Applies one batch as a runner's push is applied; throws when the batch is refused. */
   apply(batch: Record<string, unknown>): Promise<unknown>;
 }
@@ -60,6 +65,9 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
   const ours = (state.audit.seq === 0 || (has(db, "audit_log") && head("SELECT row_hash AS h FROM audit_log WHERE seq = ?", state.audit.seq) === state.audit.hash))
     && (state.ledger.entry_id === 0 || (has(db, "ledger_entries") && head("SELECT entry_hash AS h FROM ledger_entries WHERE entry_id = ?", state.ledger.entry_id) === state.ledger.hash));
   if (!ours) throw new Error("the company's read model was not written by this engine (a runner pushes it): nothing was sent");
+  // Its own rows stand there already (24 Dec 2026): claimed also when there is nothing to send. An empty read model is
+  // claimed with the first batch below, so an engine with nothing to send locks no runner out.
+  if (state.audit.seq > 0 || state.ledger.entry_id > 0) await target.claim?.(state);
   // The feed's own table, made here and not in the engine's schema: a ledger that is never fed has none.
   db.exec("CREATE TABLE IF NOT EXISTS cloud_feed_sent (kind TEXT, id TEXT, sha256 TEXT, PRIMARY KEY (kind, id))");
   const known = new Map<string, string>();
@@ -82,6 +90,7 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
       batch[kind] = changed;
     }
     if (KINDS.every((kind) => rowsOf(batch, kind).length === 0)) continue;
+    if (out.batches === 0) await target.claim?.(state);
     out.applied.push(await target.apply(batch));
     // The target took the batch: only now are its rows remembered as sent.
     db.transaction(() => { for (const [kind, id, hash] of hashes) keep.run(kind, id, hash); })();
