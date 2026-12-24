@@ -136,8 +136,8 @@ function todayTop(m,items,H,o){
   const say=(k,n,mid)=>n?td(k+(n===1?'1':''),{n:mid?tdN(n).toLowerCase():tdN(n)}):null;
   const line=over?td('over_p'):off?td('s_stop'):solo?gvw('home_pay0'):[say('s_alone',wk,1),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)]),solo?gvLook():null])];if(solo)out[0].id='td-incident';else if(B)out.unshift(gvBox(B));
-  // What one person made less strict and still waits (./consoleWait.ts).
-  if(o.waits)out.unshift(o.waits);
+  // What one person made less strict and still waits (./consoleWait.ts): under a data breach, whose hours run.
+  if(o.waits)out.splice(B?1:0,0,o.waits);
   const ro=readOnlyLine();if(ro)out.push(ro);
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   // The field: a question for Ask Purser, or, where it is off, a search of this company.

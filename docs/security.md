@@ -441,7 +441,10 @@ nothing inside the account would tell. So a company can give Purser a place outs
   it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
 - **Other credentials for the same place** (24 December) could stop the copy as surely as removing it, so they first
   have to write: the next object of the chain (`sink.credentials`) is put with them, and only when the bucket took it do
-  they replace the old ones, in one write. Refused, the old ones go on and nothing queued is lost
+  they replace the old ones, in one write. That test object is the only thing written while a new sink still waits its
+  day. Refused, the old ones go on and nothing queued is lost; when Purser wrote its own object at that same moment, the
+  test object stays in the bucket beside the chain (two objects with one `seq`: the chain goes on from the other one),
+  and the answer names it
   (`replaceSinkCredentials`; `test/loosening-waits.test.ts`). It proves that they can write now, not that they keep
   that right: a sink that fails shows in its state and by its missing objects.
 - **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
@@ -537,7 +540,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   the security event, the webhook event `security.<kind>`). A removed target is told on its own channel; a webhook or
   chat hook that is replaced or removed gets one last message (`webhook.replaced`, `webhook.removed`). A new or changed
   target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
-  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot.
+  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot. Since 24 December
+  that second owner, their role, their passkey and their name must be older than a day before the change, and neither may
+  have the name of who made it (`cloud/src/deciders.ts` `noSecond`): one person cannot make their own second owner.
 - **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
   `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
   alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its

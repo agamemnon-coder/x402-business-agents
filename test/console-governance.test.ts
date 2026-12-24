@@ -167,13 +167,16 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
     expect(mine.textContent).toContain(WAIT_WORDS.en.can);
   });
 
-  it("who decides here since less than a day reads why there is no button to start it, and can stop it", async () => {
-    for (const lang of ["en", "nl"] as const) {
-      const c = (await card([{ ...item, can_confirm: false, too_new: true }], [{ id: "u2", name: "Bea Owner" }], lang))!;
+  it("who may not start it sooner reads why in one short line, and can stop it", async () => {
+    for (const lang of ["en", "nl"] as const) for (const why of ["too_new", "asker_renamed", "own_change"] as const) {
+      const c = (await card([{ ...item, asked_by: "u2", can_confirm: false, why_not: why }], [{ id: "u2", name: "Bea Owner" }], lang))!;
       expect(all(c, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS[lang].b_stop]);
-      expect(c.textContent).toContain(WAIT_WORDS[lang].fresh);
+      expect(c.textContent).toContain(WAIT_WORDS[lang][why]);
+      expect(WAIT_WORDS[lang][why].length).toBeLessThan(120);
     }
-    expect((await card([item], [{ id: "u2", name: "Bea Owner" }]))!.textContent).not.toContain(WAIT_WORDS.en.fresh);
+    // Their own change says who can start it, not that an account has their name.
+    expect((await card([{ ...item, asked_by: "u1", mine: true, can_confirm: false, why_not: "own_change" }], [{ id: "u2", name: "Bea Owner" }]))!.textContent).not.toContain(WAIT_WORDS.en.own_change);
+    expect((await card([item], [{ id: "u2", name: "Bea Owner" }]))!.textContent).not.toContain("not start it sooner");
   });
 
   it("one person alone reads that it starts at once; an accountant gets no card", async () => {
@@ -187,6 +190,14 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
     expect(line(OWNER, { items: [], others: [] })).toBeNull();
     expect(line(OWNER, null)!.textContent).toContain(WAIT_WORDS.en.home_unread);
     expect(line({ ...OWNER, role: "viewer" }, null)).toBeNull();
+  });
+
+  it("on Home a data breach stands first, and the change that waits under it", () => {
+    const run = open<(breach: unknown) => FakeElement[]>("((b)=>{const w=el('div','');w.id='td-waiting';return todayTop({role:'owner',scopes:['admin'],tenant:{name:'Northwind'}},[],null,{now:new Date(),breach:b,waits:w})})");
+    const ids = (b: unknown) => run(b).map((x) => x.id).filter((x) => x === "td-incident" || x === "td-waiting");
+    expect(ids({ text: "Data breach: 52 hours left to report it" })).toEqual(["td-incident", "td-waiting"]);
+    expect(ids({ text: "We could not see whether a data breach is open.", unread: true })).toEqual(["td-incident", "td-waiting"]);
+    expect(ids(null)).toEqual(["td-waiting"]);
   });
 
   it("has every word in both languages", () => { expect(Object.keys(WAIT_WORDS.nl).sort()).toEqual(Object.keys(WAIT_WORDS.en).sort()); });

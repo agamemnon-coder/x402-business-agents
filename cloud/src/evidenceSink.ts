@@ -111,7 +111,10 @@ export async function setSink(sql: Sql, tenantId: string, s: NewSink, by: string
 
 /**
  * Other credentials for the place the sink already writes to. They must first put the chain's next object in the bucket
- * (sink.credentials: when, by whom, the key's last four); only then do they take the old ones' place, in one write.
+ * (sink.credentials: when, by whom, the key's last four); only then do they take the old ones' place, in one write. That
+ * test object is the one thing written while a new sink still waits its day: an owner asked for it, to that same place.
+ * If the sink moved on meanwhile, the credentials are not used and the test object stays in the bucket beside the chain
+ * (Purser cannot delete there): the number it has is carried by the chain's own object too, and the answer says so.
  * Refused, everything stays: the old credentials, what is queued, how far the sink came, its wait if it has one. The
  * signing secret stays too, unless it can no longer be opened: then a new one is answered, once.
  */
@@ -130,7 +133,7 @@ export async function replaceSinkCredentials(env: { sql: Sql; out: Outbound | un
     throw new SinkRefused(409, `the bucket did not take a test object with these credentials (${status ? `it answered ${status}` : "no answer"}): nothing changed, and the ones you had go on`);
   }
   const moved = await db.change(db.update("evidence_sinks", { id: "main", seq: r.seq, credential: r.credential }, { region: s.region, access_key_id: s.access_key_id, credential, seq: r.seq + 1, head: o.sha256, last_key: o.key, last_attempt_at: iso, last_status: status, consecutive_failures: 0 }));
-  if (moved !== 1) throw new SinkRefused(409, "Purser wrote to the bucket at the same moment, so nothing changed: try again");
+  if (moved !== 1) throw new SinkRefused(409, `Purser wrote to the bucket at the same moment, so the credentials you had stay in use: try again. One test object of the new ones stays in the bucket, outside the chain (${o.key})`);
   return { endpoint: r.endpoint, bucket: r.bucket, prefix: r.prefix, signing_secret: kept ? null : signing, active_from: await pendingUntil(sql, tenantId, "evidence.main", env.now) };
 }
 

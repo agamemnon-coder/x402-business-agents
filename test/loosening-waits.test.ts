@@ -357,6 +357,32 @@ describe("with a colleague who could look at it", () => {
     expect(put.map((x) => x.seq)).toEqual(put.map((_x, n) => n + 1));
   });
 
+  it("other credentials while a new sink waits write their test object and nothing else; a chain that moved on meanwhile keeps the old ones, and the answer names the object left behind", async () => {
+    const put: { kind: string; seq: number; url: string }[] = [];
+    let race = false;
+    c.env.targetActivationHours = 24; c.env.retryDelayMs = 0;
+    c.env.outbound = async (url, init) => {
+      if (!String(url).startsWith("https://s3.example.com/")) return new Response("{}", { status: 200 });
+      const o = JSON.parse(String(init!.body)) as { kind: string; seq: number };
+      put.push({ kind: o.kind, seq: o.seq, url: String(url) });
+      if (race) await c.env.sql.run("UPDATE evidence_sinks SET seq = seq + 1 WHERE tenant_id = ?", [A.id]);
+      return new Response("", { status: 200 });
+    };
+    const forward = () => forwardEvidence({ sql: c.env.sql, out: c.env.outbound, now: c.clock.now, retryDelayMs: 0 }, A.id);
+    const sink = (id: string) => ({ endpoint: "https://s3.example.com", bucket: "evidence", region: "eu-west-1", prefix: "p", access_key_id: id, secret_access_key: "not-a-secret-test-value-0000000000" });
+    expect((await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", sink("AKIATEST00000000"))).status).toBe(200);
+    const two = await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", sink("AKIATEST11111111"));
+    expect([two.status, typeof two.json.active_from], JSON.stringify(two.json)).toEqual([200, "string"]);
+    expect((await forward()).sink.status).toBe("pending");
+    expect(put.map((x) => [x.kind, x.seq])).toEqual([["sink.credentials", 1]]);
+    race = true;
+    const lost = await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", sink("AKIATEST22222222"));
+    expect(lost.status).toBe(409);
+    expect(lost.json.error).toContain("the credentials you had stay in use");
+    expect(put.at(-1)!.url.endsWith(/\((.+)\)$/.exec(lost.json.error as string)![1]!)).toBe(true);
+    expect((await c.env.sql.first<{ access_key_id: string }>("SELECT access_key_id FROM evidence_sinks WHERE tenant_id = ?", [A.id]))!.access_key_id).toBe("AKIATEST11111111");
+  });
+
   it("a row changed in the database starts nothing, and neither does one whose asker is no owner any more", async () => {
     await ask(A.session, A.ownerPasskey, "POST", "/v1/security/settings", { step_up: false });
     await c.env.sql.run("UPDATE pending_changes SET params_json = ? WHERE tenant_id = ?", [JSON.stringify([c.clock.now.toISOString()]), A.id]);

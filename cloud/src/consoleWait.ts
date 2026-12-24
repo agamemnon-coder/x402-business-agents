@@ -7,7 +7,7 @@ export const WAIT_WORDS = {
   en: {
     h: "Less strict waits a day", others: "Make a rule or a setting less strict, and it waits a day. {who} can stop it. Whoever has decided here for more than a day can also start it sooner. Stricter always starts at once.",
     alone: "You are the only one here who decides. So what you make less strict starts at once. Add a second owner or a CFO, and it waits a day, or for them.", none: "Nothing waits now.",
-    or: "or", starts: "Starts {at}.", you: "You asked for this.", by: "{who} asked for this.", can: "Someone else can stop it. If they have decided here for more than a day, they can also start it sooner.", till: "Until then nothing changes.", fresh: "You could not decide here yet a day before this was asked, or your passkey was not here yet. So you can stop it, but not start it sooner.",
+    or: "or", starts: "Starts {at}.", you: "You asked for this.", by: "{who} asked for this.", can: "Someone else can stop it. If they have decided here for more than a day, they can also start it sooner.", till: "Until then nothing changes.", too_new: "You are new here, or your passkey or your name is. You can stop this, but not start it sooner.", asker_renamed: "The name of who asked for this changed. You can stop it, but not start it sooner.", own_change: "An account with your name asked for this. You can stop it, but not start it sooner.",
     today: "today at {t}", tomorrow: "tomorrow at {t}", b_go: "Start it now", b_stop: "Stop it", went: "Done. It started now.", stopped: "Stopped. Nothing changed.", again: "This changed meanwhile. Look again.",
     step_up: "“Ask again before sensitive changes” goes off", ip_all: "API keys may be used from any network", ip_more: "API keys may be used from: {list}", aa_all: "Any make of passkey may approve", aa_more: "More makes of passkey may approve: {list}",
     sync_pq: "Your runner no longer has to show its second proof", sink: "Your proof is no longer copied to {from}", rule: "{label}: from {from} to {to}", unset: "not set",
@@ -17,7 +17,7 @@ export const WAIT_WORDS = {
   nl: {
     h: "Minder streng wacht een dag", others: "Maak je een regel of instelling minder streng, dan wacht dat een dag. {who} kan het stoppen. Wie hier al langer dan een dag beslist, kan het ook eerder laten ingaan. Strenger gaat altijd meteen in.",
     alone: "Je bent hier de enige die beslist. Daarom gaat het meteen in als je iets minder streng maakt. Voeg een tweede eigenaar of een CFO toe, dan wacht het een dag, of op die persoon.", none: "Er wacht nu niets.",
-    or: "of", starts: "Gaat {at} in.", you: "Jij vroeg dit.", by: "{who} vroeg dit.", can: "Iemand anders kan het stoppen. Beslist die hier al langer dan een dag, dan kan die het ook eerder laten ingaan.", till: "Tot dan verandert er niets.", fresh: "Een dag voordat dit werd gevraagd, besliste je hier nog niet, of was je passkey er nog niet. Daarom kun je het stoppen, maar niet eerder laten ingaan.",
+    or: "of", starts: "Gaat {at} in.", you: "Jij vroeg dit.", by: "{who} vroeg dit.", can: "Iemand anders kan het stoppen. Beslist die hier al langer dan een dag, dan kan die het ook eerder laten ingaan.", till: "Tot dan verandert er niets.", too_new: "Je bent hier nieuw, of je passkey of je naam is dat. Je kunt dit stoppen, maar niet eerder laten ingaan.", asker_renamed: "De naam van wie dit vroeg is veranderd. Je kunt dit stoppen, maar niet eerder laten ingaan.", own_change: "Een account met jouw naam vroeg dit. Je kunt dit stoppen, maar niet eerder laten ingaan.",
     today: "vandaag om {t}", tomorrow: "morgen om {t}", b_go: "Nu laten ingaan", b_stop: "Stoppen", went: "Klaar. Het is nu ingegaan.", stopped: "Gestopt. Er is niets veranderd.", again: "Dit is intussen veranderd. Kijk opnieuw.",
     step_up: "“Opnieuw vragen voor gevoelige wijzigingen” gaat uit", ip_all: "API-sleutels werken vanaf elk netwerk", ip_more: "API-sleutels werken vanaf: {list}", aa_all: "Elk merk passkey mag goedkeuren", aa_more: "Meer merken passkeys mogen goedkeuren: {list}",
     sync_pq: "Je runner hoeft zijn tweede bewijs niet meer te tonen", sink: "Je bewijs wordt niet meer gekopieerd naar {from}", rule: "{label}: van {from} naar {to}", unset: "niet ingesteld",
@@ -52,7 +52,7 @@ function wtRow(x,redraw){
   const at='/v1/waiting/'+encodeURIComponent(x.id);
   if(go)run(go,async()=>api(at+'/confirm',{method:'POST',body:await wtSign(x)}),'went');
   run(stop,()=>api(at+'/stop',{method:'POST'}),'stopped');
-  return el('li','wt-i',[el('div','wt-t',[...x.changes.map((c)=>el('b','',wtSay(x,c))),el('p','',[wtw('starts',{at:wtAt(x.starts_at)}),x.mine?wtw('you')+' '+wtw('can'):wtw('by',{who:x.asked_by_name||'?'}),wtw('till'),...(x.too_new?[wtw('fresh')]:[])].join(' '))]),el('div','acts',[go,stop]),msg])}
+  return el('li','wt-i',[el('div','wt-t',[...x.changes.map((c)=>el('b','',wtSay(x,c))),el('p','',[wtw('starts',{at:wtAt(x.starts_at)}),x.mine?wtw('you')+' '+wtw('can'):wtw('by',{who:x.asked_by_name||'?'}),wtw('till'),...(!x.mine&&x.why_not&&x.asked_by?[wtw(x.why_not)]:[])].join(' '))]),el('div','acts',[go,stop]),msg])}
 /** The card: what waits, or the rule in one line. Null for who does not decide, and where it cannot be read. */
 async function waitCard(m){
   if(!gvMay(m))return null;let r;try{r=await api('/v1/waiting')}catch(e){if(e instanceof Expired)throw e;return null}

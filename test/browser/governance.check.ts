@@ -11,7 +11,7 @@ import { handle } from "../../cloud/src/app.js";
 import { useFieldKey } from "../../cloud/src/sealedFields.js";
 import { EN } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, stepUpHeaders, testCloud } from "../support/cloud.js";
+import { addPerson, cloudAssertion, ORIGIN as TEST_ORIGIN, RP as TEST_RP, signIn, stepUpHeaders, testCloud } from "../support/cloud.js";
 import { accessReviewChallengeOf } from "../../src/lib/challengeDomain.js";
 import { runMonthlyDigests } from "../../cloud/src/monthlyDigest.js";
 import { AI_TOLD } from "../../cloud/src/aiTold.js";
@@ -26,8 +26,12 @@ console.log = (...a: unknown[]) => { if (!String(a[0]).startsWith('{"ts"')) quie
 
 useFieldKey(randomBytes(32).toString("base64"));
 const c = testCloud({ engine: true });
-c.clock.now = new Date();
+// Two owners who have been here for three days: only then is one of them a second person for the other.
+c.clock.now = new Date(Date.now() - 3 * 86_400_000);
 const t = await c.tenant("northwind-gov");
+const bea = await addPerson(c, "northwind-gov", t.session, "owner", "Bea Visser");
+c.clock.now = new Date();
+for (const p of [t, bea]) p.session = await signIn(c, "northwind-gov", "ownerPasskey" in p ? p.ownerPasskey : p.passkey);
 await c.env.sql.run("UPDATE tenants SET name = 'Northwind Outdoor', language = 'en' WHERE id = ?", [t.id]);
 const up = await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") } });
 ok(up.status === 200, "an invoice is read");
@@ -35,9 +39,8 @@ ok((await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: t.session })).
 ok((await c.req("POST", "/v1/engine/sync", { key: t.session })).status === 200, "the read model is fed");
 await addPerson(c, "northwind-gov", t.session, "viewer", "Vera de Vries");
 const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
-await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
+const clara = await addPerson(c, "northwind-gov", t.session, "cfo", "Clara Jansen");
 // A second owner makes two settings less strict: they wait a day, or for this owner's passkey.
-const bea = await addPerson(c, "northwind-gov", t.session, "owner", "Bea Visser");
 const lw = await c.req("POST", "/v1/security/settings", { key: bea.session, headers: await stepUpHeaders(c, bea.session, bea.passkey), body: { step_up: false } });
 ok(lw.status === 202 && !!lw.json.waiting, `the second owner's change waits (${JSON.stringify(lw.json).slice(0, 200)})`);
 await c.req("POST", "/v1/me/ai-told", { key: bea.session, body: { version: AI_TOLD.version } });
@@ -81,7 +84,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 
 /** The pages: where, what to wait for, what must be there, and the part to picture at 1440. */
-const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Promise<[boolean, string][]> }[] = [
+const PAGES: { name: string; hash: string; wait: string; /** Whose page (the owner's), and in which language (English). */ who?: { id: string; session: string; passkey: typeof t.ownerPasskey }; lang?: "nl"; check: (p: Page) => Promise<[boolean, string][]> }[] = [
   { name: "why", hash: "#/invoices/AP-0001", wait: ".why-dossier:not([hidden]) dl", check: async (p) => {
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
     return [[keys.join("|") === "What was read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
@@ -120,7 +123,8 @@ const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Pro
   } },
 ];
 PAGES.push(
-  { name: "home", hash: "#/overview", wait: "#td-incident:not([hidden])", check: async (p) => [[/^Data breach: .+ left to report it/.test((await p.locator("#td-incident").textContent()) ?? ""), `Home shows the time left (${await p.locator("#td-incident").textContent()})`]] },
+  { name: "home", hash: "#/overview", wait: "#td-incident:not([hidden])", check: async (p) => [[/^Data breach: .+ left to report it/.test((await p.locator("#td-incident").textContent()) ?? ""), `Home shows the time left (${await p.locator("#td-incident").textContent()})`],
+    [await p.$$eval("#td-incident, #td-waiting", (xs) => xs.map((x) => x.id).join("|")) === "td-incident|td-waiting", "the data breach stands above the change that waits"]] },
   { name: "incidents", hash: "#/records/incidents", wait: ".gv-i", check: async (p) => [
     [(await p.locator(".gv-i").count()) === 2, "both breaches"], [(await p.locator(".gv-s").allTextContents()).slice(0, 1).some((x) => /left$/.test(x)), `the one whose clock runs stands first, with the time left (${(await p.locator(".gv-s").allTextContents()).join(", ")})`]] },
   { name: "incident-form", hash: "#/records/incidents", wait: "#gv-open", check: async (p) => { await p.click("#gv-open"); return [[(await p.locator(".gv-form textarea").count()) === 3, "the form opens"]]; } },
@@ -134,6 +138,13 @@ PAGES.push(
 PAGES.push(
   { name: "waiting", hash: "#/settings?at=waiting", wait: "#waiting .wt-i", check: async (p) => [[/goes off/.test((await p.locator("#waiting").textContent()) ?? "") && /Bea Visser asked for this/.test((await p.locator("#waiting").textContent()) ?? ""), "what waits, and who asked"],
     [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === "Start it now|Stop it", "the second person starts it or stops it"]] },
+  { name: "waiting-nl", lang: "nl", hash: "#/settings?at=waiting", wait: "#waiting .wt-i", check: async (p) => [
+    [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === "Nu laten ingaan|Stoppen", "the second person starts it or stops it, in Dutch"]] },
+  // The CFO is new today: one short line says why there is no button to start it.
+  { name: "waiting-new", who: clara, hash: "#/settings?at=waiting", wait: "#waiting .wt-i", check: async (p) => [[((await p.locator("#waiting").textContent()) ?? "").includes("You can stop this, but not start it sooner."), "who is new reads why"],
+    [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === "Stop it", "who is new can only stop it"]] },
+  { name: "waiting-new-nl", who: clara, lang: "nl", hash: "#/settings?at=waiting", wait: "#waiting .wt-i", check: async (p) => [[((await p.locator("#waiting").textContent()) ?? "").includes("Je kunt dit stoppen, maar niet eerder laten ingaan."), "who is new reads why, in Dutch"],
+    [(await p.locator("#waiting .wt-i .acts .btn").allTextContents()).join("|") === "Stoppen", "who is new can only stop it"]] },
   { name: "proof", hash: "#/records/monthly", wait: "#rec-proof", check: async (p) => {
     await p.locator(".pf select").first().selectOption(new Date().toISOString().slice(0, 7));
     await p.click("#rec-proof"); await p.waitForSelector(".pf-ready a", { timeout: 60_000 }).catch(() => null);
@@ -170,11 +181,14 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|pdfjs\.mjs/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${ORIGIN}/`);
+  const who = pg.who ?? { id: t.owner, session: t.session, passkey: t.ownerPasskey };
+  await c.env.sql.run("UPDATE users SET language = ? WHERE tenant_id = ? AND id = ?", [pg.lang ?? "en", t.id, who.id]);
   // A fresh passkey check, as the owner just gave one (the access list is shown after it): the step-up token in the session.
   const served = c.env.origin, rp = c.env.rpId; c.env.origin = TEST_ORIGIN; c.env.rpId = TEST_RP;
-  const up = (await stepUpHeaders(c, t.session, t.ownerPasskey))["x-purser-step-up"];
+  const up = (await stepUpHeaders(c, who.session, who.passkey))["x-purser-step-up"];
   c.env.origin = served; c.env.rpId = rp;
-  await page.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: t.session, exp: Date.now() + 9e5, slug: "northwind-gov", up: { token: up, exp: Date.now() + 240_000 } });
+  await page.evaluate((s) => sessionStorage.setItem("purser.cloud.session", JSON.stringify(s)), { token: who.session, exp: Date.now() + 9e5, slug: "northwind-gov", up: { token: up, exp: Date.now() + 240_000 } });
+  await page.evaluate((l) => localStorage.setItem("purser.cloud.language", l), pg.lang ?? "en");
   await page.goto(`${ORIGIN}/${pg.hash}`);
   await page.reload();
   const drawn = await page.waitForSelector(pg.wait, { timeout: 25_000 }).then(() => true, () => false);
@@ -191,7 +205,7 @@ for (const pg of PAGES.filter((x) => !only.length || only.includes(x.name))) for
   }
   ok(!errors.length, `${tag}: no console errors${errors.length ? `: ${errors.slice(0, 3).join(" | ")}` : ""}`);
   if (shots) {
-    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name === "waiting" ? page.locator("#waiting") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
+    const part = pg.name === "why" ? page.locator(".why-dossier") : pg.name === "models" ? page.locator(".rec-models") : pg.name.startsWith("waiting") ? page.locator("#waiting") : pg.name === "role" ? page.locator(".card", { has: page.locator(".may-to") }).last() : pg.name === "people" ? page.locator(".card", { has: page.locator('button[aria-label^="Data of"]') }).last() : null;
     if (part && width === 1440 && await part.count()) { await part.scrollIntoViewIfNeeded(); await page.waitForTimeout(200); }
     await page.screenshot({ path: join(shots, `${tag}.png`), fullPage: !part && pg.name !== "home" });
     if (part && await part.count()) await part.screenshot({ path: join(shots, `${tag}-card.png`) });

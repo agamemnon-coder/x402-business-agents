@@ -123,11 +123,12 @@ The table above argues the money invariants one by one. The other parts of the c
   ([src/policy/loosenWait.ts](../src/policy/loosenWait.ts)) that one person loosens keeps its old value for 24 hours
   when someone else decides there too, and every owner and CFO is told. A second person can start it sooner by signing
   its exact statement under a tag of its own (`purser/second-person/v1`), and only one who already decided there, with
-  that same passkey, a day before it was asked for (`decidedBefore` in
+  that same passkey, a day before it was asked for (`noSecond` in
   [cloud/src/deciders.ts](../cloud/src/deciders.ts)). Refused and tested: the asker, a new account, a new passkey on a
-  colleague's account, a viewer just made owner, another change's signature, a wait nobody could be told of
-  ([loosening-waits.test.ts](../test/loosening-waits.test.ts),
-  [loosening-waits-rules.test.ts](../test/loosening-waits-rules.test.ts)). The limits: one person who decides alone does
+  colleague's account, a viewer just made owner, a second account of the asker's name whichever of the two is renamed,
+  another change's signature, a wait nobody could be told of ([loosening-waits.test.ts](../test/loosening-waits.test.ts),
+  [loosening-waits-rules.test.ts](../test/loosening-waits-rules.test.ts)). The same rule says who confirms a waiting
+  alert target, webhook, chat hook or evidence sink sooner ([cloud-who-hears.test.ts](../test/cloud-who-hears.test.ts)). The limits: one person who decides alone does
   not wait, and whoever holds two people's passkeys for longer than a day counts as two people. No run record: tests only.
 - **What has not been argued or tested:** no outside audit or penetration test; the accepted risks in
   [security.md](security.md#accepted-risks-and-what-is-out-of-scope).
