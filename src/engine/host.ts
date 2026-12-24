@@ -3621,13 +3621,13 @@ export class EngineHost {
   /**
    * Pay all ready invoices with one passkey signature: each is planned as on its own (its own exact terms, FX for its
    * shortfall), then one batch over them is filed; the CFO signs the batch's total and lines. Invoices that cannot be
-   * planned are named with the reason and left out.
+   * planned are named with the reason and left out. The payee's bank is asked for each, as a single Pay asks it (payee.vop).
    */
   proposeBatch(invoiceIds: string[]): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }> {
     return this.act(async () => {
       const { db, rails } = this.deps;
       try {
-        const out = await payApInvoices(db, rails.rail, invoiceIds, this.now());
+        const out = await payApInvoices(db, rails.rail, invoiceIds, this.now(), undefined, this.vopAgent());
         if (!out.batch) return { ok: false, reason: "none of the invoices could be planned", not_planned: out.notPlanned };
         const proposal = this.proposal(out.batch.proposal_id);
         if (!proposal) return { ok: false, reason: `${out.batch.proposal_id} was filed but is not in the ledger` };
