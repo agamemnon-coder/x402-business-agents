@@ -1093,7 +1093,7 @@
    "title": "Environment-specific secrets and development/production isolation",
    "status": "partial",
    "evidence": "cloud/wrangler.jsonc; cloud/wrangler.try.jsonc; test/deployment-share-nothing.test.ts; docs/security/key-management.md#inventory; docs/go-live.md",
-   "gap": "Production (cloud/wrangler.jsonc) and the demo (cloud/wrangler.try.jsonc) share no database, name or key, held by a test; no staging, and nothing compares the settings in Cloudflare with the repository.",
+   "gap": "Production (cloud/wrangler.jsonc) and the demo (cloud/wrangler.try.jsonc) share no database, name or key, held by a test; a staging environment and a check of the deployed settings against the repository are still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "M"
@@ -2823,7 +2823,7 @@
    "title": "WAF managed/custom rules with false-positive testing",
    "status": "partial",
    "evidence": "docs/security/domain.md (Cloudflare settings); docs/go-live.md (WAF and edge rate limits: Partly); docs/cloud.md",
-   "gap": "Since 15 December the domain has one WAF rule (scanners' paths blocked) and one rate limiting rule (the pilot form), docs/security/domain.md; no managed rules, and no false-positive test on record.",
+   "gap": "Since 15 December the domain has one WAF rule (scanners' paths blocked) and one rate limiting rule (the pilot form), docs/security/domain.md; more rules and a false-positive test are still open.",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -2883,7 +2883,7 @@
    "title": "DNSSEC for supported domains and registrar security",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md; docs/security/owner-accounts.md",
-   "gap": "DNSSEC is active on purseragent.com since 15 December (docs/security/domain.md); the registrar lock is the owner's action and is not on record.",
+   "gap": "DNSSEC is active on purseragent.com since 15 December (docs/security/domain.md); the registrar's settings are the owner's action.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -2893,7 +2893,7 @@
    "title": "CAA records, certificate monitoring, domain takeover prevention",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; src/domainCheck/ct.ts; .github/workflows/ct-watch.yml; docs/security/domain.md",
-   "gap": "The domain has CAA records for its two CAs and DNSSEC since 15 December (docs/security/domain.md), and the Certificate Transparency watch is scheduled daily; no check looks for names that point at something no longer in use.",
+   "gap": "The domain has CAA records for its two CAs and DNSSEC since 15 December (docs/security/domain.md), and the Certificate Transparency watch is scheduled daily; the check on takeover of the domain's other names is still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -5193,7 +5193,7 @@
    "title": "Data flow and lawful basis mapping; record of processing activities",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md (RoPA R1..R13); docs/privacy/data-inventory.md (legal bases)",
-   "gap": "Engineering reading only; the controller is named (an eenmanszaak, KvK 99470160), and the legal bases and the controller/processor split are not confirmed by an adviser.",
+   "gap": "Engineering reading only; the controller is named (docs/compliance/gdpr.md), and the legal bases and the controller/processor split are not confirmed by an adviser.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7183,7 +7183,7 @@
    "title": "DNS change monitoring, registrar lock and certificate issuance monitoring",
    "status": "partial",
    "evidence": "src/domainCheck/ct.ts; src/domainCheck/checks.ts; docs/security/domain.md; docs/security/runbooks/cloudflare-takeover.md; .github/workflows/ct-watch.yml",
-   "gap": "The Certificate Transparency watch is scheduled daily (.github/workflows/ct-watch.yml); the DNS checker runs by hand, and the registrar lock is an owner step not on record.",
+   "gap": "The Certificate Transparency watch is scheduled daily (.github/workflows/ct-watch.yml); the DNS checker runs by hand, and the registrar's settings are an owner step.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7953,7 +7953,7 @@
    "title": "GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md; docs/compliance/dpia-purser-cloud.md; docs/compliance/templates/dpa.md; docs/compliance/transfers.md",
-   "gap": "Records, DPIA draft, notice and DPA template exist; the controller is an eenmanszaak (KvK 99470160) without legal personality; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review.",
+   "gap": "Records, DPIA draft, notice and DPA template exist; the company is registered and its papers are in docs/compliance; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8183,7 +8183,7 @@
    "title": "Register legal entity; verify structure, beneficial ownership and tax obligations",
    "status": "open_owner",
    "evidence": "docs/privacy/owner-checklist.md (item 1)",
-   "gap": "Registered as an eenmanszaak (KvK 99470160). Open: whether a BV is needed, and the tax side. Needs the owner and an adviser.",
+   "gap": "The company is registered; its papers are in docs/compliance. Open: whether a BV is needed, and the tax side. Needs the owner and an adviser.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8363,7 +8363,7 @@
    "title": "Production infrastructure, domain, certificates, WAF, monitoring, secrets, env separation",
    "status": "partial",
    "evidence": "docs/go-live.md; ops/go-live/README.md; src/ops/uptime.ts; cloud/wrangler.jsonc; docs/cloud.md",
-   "gap": "app.purseragent.com runs on test money since 16 December with its domain, certificates, database and secrets, probed every five minutes (docs/cloud.md, docs/ops/slo.md); open: managed WAF rules, an outside monitor account, alert channels, staging, and the real-money keys.",
+   "gap": "app.purseragent.com runs on test money since 16 December with its domain, certificates, database and secrets, probed every five minutes (docs/cloud.md, docs/ops/slo.md); open: a staging environment, the real-money keys and the owner's steps in docs/security/owner-actions.md.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -8793,7 +8793,7 @@
    "title": "Production secrets, WAF, monitoring, audit export and recovery verified live without exposing secrets",
    "status": "partial",
    "evidence": "docs/go-live.md; ops/go-live/status.ts; src/ops/uptime.ts; docs/security/key-management.md",
-   "gap": "app.purseragent.com runs with its secrets set in Cloudflare and is probed every five minutes; no managed WAF rules or outside monitor, and no live check of audit export and recovery on record.",
+   "gap": "app.purseragent.com runs with its secrets set in Cloudflare and is probed every five minutes; the live check of the edge rules, the monitoring, the audit export and recovery is still to be made and written up.",
    "owner": "owner",
    "priority": "P1",
    "effort": "L"
@@ -8973,7 +8973,7 @@
    "title": "ASVS V8.1.5 (L3): D1 Time Travel restore rehearsed on the account",
    "status": "open_owner",
    "evidence": "cloud/scripts/d1TimeTravel.ts; docs/ops/backup-and-restore.md",
-   "gap": "Script and runbook exist and purser-cloud's D1 database runs since 16 December (docs/cloud.md); no restore has been rehearsed or recorded on it.",
+   "gap": "Script and runbook exist and purser-cloud's D1 database runs since 16 December (docs/cloud.md); the rehearsal on the account is an owner step (docs/security/owner-actions.md).",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9353,7 +9353,7 @@
    "title": "WAF and bot rules tuned per route",
    "status": "partial",
    "evidence": "docs/security/domain.md (Cloudflare settings); docs/go-live.md (WAF and edge rate limits: Partly)",
-   "gap": "The domain has one WAF rule and one rate limiting rule since 15 December (docs/security/domain.md), and the bot rules are off on purpose; none is tuned to app.purseragent.com's own routes.",
+   "gap": "The domain has one WAF rule and one rate limiting rule since 15 December (docs/security/domain.md), and the bot rules are off on purpose; tuning them per route is still open.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9673,7 +9673,7 @@
    "title": "Legal entity (BV, KvK), bank account, VAT number, insurance",
    "status": "open_owner",
    "evidence": "",
-   "gap": "Registered as an eenmanszaak (KvK 99470160); no BV, and the bank account, VAT number and insurance are not on record here.",
+   "gap": "The company is registered; its papers are in docs/compliance. There is no BV, and the bank account, VAT number and insurance are not on record here.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -9743,7 +9743,7 @@
    "title": "Production secrets set (checkpoint, enrolment seal with re-seal, session, ADMIN_KEYS, KMS, log sink, backups)",
    "status": "partial",
    "evidence": "cloud/src/sealedFields.ts (resealAll); cloud/src/worker.ts; docs/security/key-management.md",
-   "gap": "app.purseragent.com runs with its secrets set in Cloudflare (docs/go-live.md), and the re-seal job exists; the KMS signer, the log sink and the alert channels are not on record as set.",
+   "gap": "app.purseragent.com runs with its secrets set in Cloudflare (docs/go-live.md), and the re-seal job exists; the rest of this list is the owner's (docs/security/key-management.md, docs/security/owner-actions.md).",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"

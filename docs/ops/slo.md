@@ -57,9 +57,9 @@ the first thing every AI client connected to Purser's MCP server does; `/try` is
 
 ## The monitor that runs (5 December)
 
-Both run (seen on 24 December 2026). The kit11 Worker probes both hosts every five minutes. The GitHub probe is asked
-for every 15 minutes, but GitHub starts it when it has room: on 23 and 24 December hours lay between two runs. So the
-GitHub probe catches a long outage of Cloudflare, not a short one (`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
+Both run (seen on 24 December 2026). The kit11 Worker probes both hosts every five minutes. The GitHub probe is a
+second look from outside Cloudflare, on GitHub's schedule; the objectives are judged on the five-minute probe alone
+(`src/ops/uptime.ts`, `scripts/uptime-probe.ts`): `/`, the security page, `/health`, `/health/live` and
 `/v1/health`. It judges, per host, **objective 1** above (availability 99.5% over 30 days, its error budget, and the
 budget's burn over 6 hours above 6x), and per address a p95 latency over 24 hours of **2.5 s** for pages and **5 s**
 for APIs, set from what `/status.json` measured from the same Worker over 7 days (pages 0.3 to 1.6 s, APIs 3.0 s at

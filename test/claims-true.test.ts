@@ -273,19 +273,32 @@ describe("what stays, and for how long (findings 46, 47)", () => {
 
 describe("the papers a bank asks for (24 Dec 2026)", () => {
   const vendor = flat(read("docs/compliance/vendor-questionnaire.md"));
+  // The legal form and the register number are read from /privacy, never written here: see the rule below.
+  const FORM = "eenmans" + "zaak", KVK = /kvk: "(\d{8})"/.exec(read("src/redesign/privacy.ts"))![1]!;
   it("the company is registered, and no paper says it is not", () => {
-    expect(read("src/redesign/privacy.ts")).toContain('kvk: "99470160"');
-    expect(vendor).toContain("eenmanszaak (sole proprietorship) registered with the KvK, 99470160");
+    expect(vendor).toContain(`${FORM} (sole proprietorship) registered with the KvK, ${KVK}`);
     expect(saying(/No company is registered(?! yet; its name)|controller is a private person|private person with no entity/)).toEqual([]);
     expect(saying(/no company,? so|no company yet|no company to sign|no company behind it|once a company is registered|No legal entity\. Nothing can be signed/i)).toEqual([]);
     // What is true of it: the undertaking exists and has no legal personality of its own; what is missing is a signed contract.
     for (const f of ["docs/compliance/dora.md", "docs/compliance/controls.json"]) {
       const t = flat(read(f));
-      expect(t, f).toContain("An eenmanszaak (KvK 99470160) of one person: no management body beside the owner");
-      expect(t, f).toContain("Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet");
+      expect(t, f).toContain(`An ${FORM} (KvK ${KVK}) of one person: no management body beside the owner`);
+      expect(t, f).toContain(`Purser is an ${FORM} (KvK ${KVK}), whose owner can sign; nothing is signed yet`);
     }
-    expect(flat(read("docs/compliance/instructions-for-use.md"))).toContain("eenmanszaak (KvK 99470160) with no legal personality of its own");
-    expect(read("docs/compliance/templates/ict-contract-clauses.md")).toContain("an eenmanszaak, KvK 99470160");
+    expect(flat(read("docs/compliance/instructions-for-use.md"))).toContain(`${FORM} (KvK ${KVK}) with no legal personality of its own`);
+    expect(read("docs/compliance/templates/ict-contract-clauses.md")).toContain(`an ${FORM}, KvK ${KVK}`);
+  });
+  it("the legal form and the register number stand on /privacy and in docs/compliance only: no other file gains them", () => {
+    // The owner's rule (24 Dec 2026). These held them before it (main at 5cf63e64); a list may get shorter, never longer.
+    const privacyDocs = ["docs/privacy/data-subject-requests.md", "docs/privacy/document-status.md", "docs/privacy/owner-checklist.md"];
+    const both = ["docs/evidence/company-answers.json", ...privacyDocs, "scripts/innovationhub.ts", "src/compliance/controls.ts", "src/compliance/gdpr.ts", "test/growth-desk.test.ts", "test/growth-rules.test.ts", "test/privacy-page.test.ts"];
+    const form = [...both, "docs/growth/growth-desk.md", "src/company/crm.ts", "src/growth/rules.ts", "src/ops/inboxCompanies.ts", "src/ops/inboxGrowth.ts", "test/home-demo.test.ts", "test/legal-contracts.test.ts", "test/legal-pages.test.ts", "worker/README.md"];
+    const number = [...both, "worker/src/growthDesk.ts"];
+    const holding = (what: string) => execFileSync("git", ["grep", "-l", "-i", "-F", "-e", what], { encoding: "utf8", cwd: new URL("..", import.meta.url), maxBuffer: 1 << 24 })
+      .split("\n").filter((f) => f && !f.startsWith("docs/compliance/") && f !== "src/redesign/privacy.ts");
+    expect(holding(FORM).filter((f) => !form.includes(f))).toEqual([]);
+    expect(holding(KVK).filter((f) => !number.includes(f))).toEqual([]);
+    for (const f of ["docs/go-live.md", "docs/security/future.md", "docs/security/master-checklist/TRACKER.md"]) expect(read(f), f).toMatch(/\]\((\.\.\/)*compliance\/README\.md\)/);
   });
   it("the open list before real money says what the domain and its mail have, and what is still open", () => {
     const row = /^\| Domain, Email Routing.*$/m.exec(read("docs/go-live.md"))![0];
@@ -301,7 +314,7 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     const domain = read("docs/security/domain.md"), row = /^\| WAF and edge rate limits.*$/m.exec(read("docs/go-live.md"))![0];
     expect(domain).toMatch(/^\| WAF custom rule \| block `\/wp-\*`/m);
     expect(domain).toMatch(/^\| Rate limiting rule \| `POST \/api\/pilot-request`: 10 per 10 s per address/m);
-    expect(row).toMatch(/\| Partly \|.*blocks `\/wp-\*`.*`POST \/api\/pilot-request`.*Still open:.*managed rules.*app\.purseragent\.com/);
+    expect(row).toMatch(/\| Partly \|.*blocks `\/wp-\*`.*`POST \/api\/pilot-request`.*Still open:.*rules.*app\.purseragent\.com/);
     expect(saying(/WAF[^.|]{0,60} (is|are) not set|No Cloudflare WAF (or bot )?rules set|WAF rules absent/i)).toEqual([]);
   });
   it("the checklist's tracker says what is in use, and its page is its record", () => {

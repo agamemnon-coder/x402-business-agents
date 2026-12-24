@@ -296,8 +296,8 @@ What only the owner can do for the programme of 4 December ([disclosure-policy.m
 2. **Game days with people.** Run one scenario a quarter with the people who would respond, following its runbook by
    hand, and add their times to the record (`npm run gameday -- <scenario>`).
 3. **The domain.** DNSSEC, CAA and the mail records are set on purseragent.com since 15 December, and the CT watch is
-   scheduled daily ([domain.md](domain.md)). Left: the registrar lock, HSTS preload and a signed security.txt (an OpenPGP
-   key for `security@<domain>`).
+   scheduled daily ([domain.md](domain.md)). The rest of that page's owner steps, with the
+   registrar's settings, HSTS preload and a signed security.txt (an OpenPGP key for `security@<domain>`), are on its list.
 4. **Disclosure.** Read the safe harbour in [disclosure-policy.md](disclosure-policy.md) and, before real money, have a
    lawyer review it; keep the private vulnerability reporting switch on.
 5. **Scheduled runs (optional).** A monthly workflow that runs `npm run gameday -- all --no-write`: it adds a CI job, so the

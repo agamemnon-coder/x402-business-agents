@@ -193,8 +193,9 @@ major-incident thresholds against Purser's events; what is ready and what needs 
 ## Operations: monitoring, alerting, backups and logs (5 December)
 
 Built and tested. The uptime monitor runs, its results public as data at
-[purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); its alert channels, the
-log sink and the off-site backups each need secrets only the owner sets, none on record as set. Statuses per control:
+[purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); what the owner
+sets for the alert channels, the log sink and the off-site backups is in
+[owner-actions.md](owner-actions.md#monitoring-alerting-backups-and-log-shipping-5-december). Statuses per control:
 [controls.md](../controls.md) L4, L5, B2, B3 and D3.
 
 | What | How | Record |
