@@ -2,7 +2,7 @@
 // third-party register, and for each whether an invoice, its text or its payer and payee can reach it. The agreement gate
 // (cloud/src/pilotAgreement.ts) asks for a recorded agreement with each one that says yes. A list of its own, because the
 // Worker reads no files; test/pilot-gate-records.test.ts holds it to the annex both ways, and holds every "no" to the
-// record of processing (./gdpr.ts): a service that receives data of an invoice, a payment or its approval cannot say no.
+// record of processing (./gdpr.ts) and to the files that reach the service: a new one has to be read first.
 interface Subprocessor { reaches_invoices: boolean; why: string }
 
 export const SUBPROCESSORS = {
@@ -11,7 +11,7 @@ export const SUBPROCESSORS = {
   alta: { reaches_invoices: true, why: "The payer's and payee's addresses and the amount are written to its public testnet." },
   anthropic: { reaches_invoices: true, why: "Claude reads the invoice and its text." },
   cloudflare: { reaches_invoices: true, why: "Purser Cloud runs and stores the invoices there." },
-  github: { reaches_invoices: false, why: "It holds the source code and test records; no data of a company goes to it." },
+  github: { reaches_invoices: true, why: "The nightly backup job (.github/workflows/offsite-backup.yml), once switched on, exports the whole database on its machines before it is sealed." },
   t0: { reaches_invoices: true, why: "Each payment is booked there with its invoice and supplier." },
   moneybird: { reaches_invoices: true, why: "Invoices, suppliers and journal entries are booked there." },
   xero: { reaches_invoices: true, why: "Invoices are read from it, and booked there with their suppliers." },
@@ -20,12 +20,12 @@ export const SUBPROCESSORS = {
   odoo: { reaches_invoices: true, why: "Invoices, suppliers and journal entries are booked there." },
   microsoft: { reaches_invoices: true, why: "Invoices are read from its mailbox or folder and booked in Business Central; Teams carries approval alerts." },
   google: { reaches_invoices: true, why: "Invoices are read from its mailbox or folder." },
-  apple: { reaches_invoices: false, why: "It is used to sign a person in; a push through its servers is encrypted and holds only how many payments wait." },
+  apple: { reaches_invoices: false, why: "It is used to sign a person in; a push through its servers is encrypted and names no payee, amount or invoice." },
   slack: { reaches_invoices: true, why: "An approval alert there names the payee and the amount." },
   ntfy: { reaches_invoices: true, why: "An approval alert there names the payee and the amount." },
-  telegram: { reaches_invoices: false, why: "It carries only Purser's own notice of a pilot request: a reference and a link." },
-  callmebot: { reaches_invoices: false, why: "It carries only Purser's own notice of a pilot request: a reference and a link." },
-  discord: { reaches_invoices: false, why: "It carries only Purser's own notice of a pilot request: a reference and a link." },
+  telegram: { reaches_invoices: false, why: "It carries only notices to Purser's owner: a pilot request's reference, counts and a link." },
+  callmebot: { reaches_invoices: false, why: "It carries only notices to Purser's owner: a pilot request's reference, counts and a link." },
+  discord: { reaches_invoices: false, why: "It carries only notices to Purser's owner: a pilot request's reference, counts and a link." },
   resend: { reaches_invoices: true, why: "An approval alert by e-mail names the payee and the amount." },
   twilio: { reaches_invoices: true, why: "An approval alert by WhatsApp names the payee and the amount." },
 } as const satisfies Record<string, Subprocessor>;

@@ -1,7 +1,7 @@
 // What the agreement gate asks beside the signed agreement (24 Dec 2026; docs/pilot/agreement-gate.md): the refusals
 // first. Each condition closes the way in for a company's own invoices by itself, with its own code and words; practice
 // invoices stay possible; nothing already here is hidden or deleted.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
@@ -290,7 +290,23 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
     const signInOnly = new Set(["R1"]);
     for (const a of PROCESSOR_ACTIVITIES.filter((x) => !signInOnly.has(x.id))) for (const id of a.recipients.filter((x) => x in SUBPROCESSORS)) expect(yes, `${id} receives ${a.id} ${a.name}`).toContain(id);
     expect(PROCESSOR_ACTIVITIES.find((a) => a.id === "R1")!.data).not.toMatch(/invoice|supplier|payee|amount/i);
-    expect(Object.keys(SUBPROCESSORS).filter((id) => !yes.includes(id)).sort()).toEqual(["apple", "callmebot", "discord", "github", "telegram"]);
+    expect(Object.keys(SUBPROCESSORS).filter((id) => !yes.includes(id)).sort()).toEqual(["apple", "callmebot", "discord", "telegram"]);
+  });
+
+  it("a no is held to the code as well: only the files read for it reach that service, and GitHub's machines, which export the database, are a yes", () => {
+    // Each file was read for what it sends. A new one that names the host fails here: read it, then change the answer or the list.
+    const HOSTS: Record<string, { host: RegExp; read: string[] }> = {
+      apple: { host: /push\.apple\.com|appleid\.apple\.com/, read: ["cloud/src/headless/push.ts", "cloud/src/oidc.ts", "worker/src/webPush.ts"] },
+      telegram: { host: /api\.telegram\.org/, read: ["worker/src/pilotDesk.ts"] },
+      callmebot: { host: /api\.callmebot\.com/, read: ["worker/src/pilotDesk.ts"] },
+      discord: { host: /discord(app)?\.com/, read: ["worker/src/pilotDesk.ts"] },
+    };
+    expect(Object.keys(HOSTS).sort()).toEqual(Object.entries(SUBPROCESSORS).filter(([, s]) => !s.reaches_invoices).map(([id]) => id).sort());
+    const files = ["src", "cloud/src", "worker/src"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => `${d}/${f.replaceAll("\\", "/")}`));
+    const text = files.map((f) => [f, readFileSync(f, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")] as const);
+    for (const [id, h] of Object.entries(HOSTS)) expect(text.filter(([f, s]) => h.host.test(s) && f !== "src/compliance/dpaSubprocessors.ts").map(([f]) => f).sort(), id).toEqual(h.read);
+    const exporting = readdirSync(".github/workflows").filter((f) => /\bd1 export\b/.test(readFileSync(`.github/workflows/${f}`, "utf8")));
+    if (exporting.length) expect(SUBPROCESSORS.github.reaches_invoices, exporting.join()).toBe(true);
   });
 
   it("one that an invoice cannot reach is on the list and does not close the gate", async () => {
@@ -299,7 +315,7 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
     expect(await state(T)).toBe("open");
     const l = await list() as { items: { id: string; missing: string | null; needed?: boolean; why?: string }[]; missing: number };
     expect(l.missing).toBe(0);
-    expect(l.items.find((x) => x.id === "github")).toMatchObject({ needed: false, missing: expect.stringMatching(/GitHub/), why: SUBPROCESSORS.github.why });
+    expect(l.items.find((x) => x.id === "discord")).toMatchObject({ needed: false, missing: expect.stringMatching(/Discord/), why: SUBPROCESSORS.discord.why });
     expect(l.items.find((x) => x.id === "airwallex")).toMatchObject({ needed: true });
     await recordTestAgreement(c.env.sql, T.id, c.clock.now);
   });
@@ -324,7 +340,7 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
   it("a service that would touch the invoice and is not in the annex needs one too", async () => {
     expect(DPA_SUBPROCESSORS).not.toContain("aws-bedrock");
     useBedrockSetting(true);
-    try { expect(await state(T)).toBe("subprocessor_agreement_missing"); expect((await list()).items.find((x) => x.id === "aws-bedrock")).toBeTruthy(); } finally { useBedrockSetting(false); }
+    try { expect(await state(T)).toBe("subprocessor_agreement_missing"); expect(await list()).toMatchObject({ missing: 1, items: expect.arrayContaining([expect.objectContaining({ id: "aws-bedrock", needed: true })]) }); } finally { useBedrockSetting(false); }
     expect(await state(T)).toBe("open");
   });
 

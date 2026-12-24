@@ -37,13 +37,13 @@ export async function missingAgreements(sql: Sql, touching: readonly string[] = 
   return [...new Set<string>([...GATE_SUBPROCESSORS, ...touching])].filter((id) => !have.has(id));
 }
 
-/** For the platform admin: every provider with its record, in words what is missing, and whether the gate asks for it and why. `missing` counts the ones it asks for. */
-export async function subprocessorAgreements(sql: Sql): Promise<{ items: { id: string; name: string; in_annex: boolean; needed: boolean; why: string | null; missing: string | null; agreement: SubprocessorAgreement | null }[]; missing: number }> {
+/** For the platform admin: every provider with its record, in words what is missing, and whether the gate asks for it and why. `switchedOn`: services outside the annex that this deployment uses. `missing` counts the ones the gate asks for. */
+export async function subprocessorAgreements(sql: Sql, switchedOn: readonly string[]): Promise<{ items: { id: string; name: string; in_annex: boolean; needed: boolean; why: string | null; missing: string | null; agreement: SubprocessorAgreement | null }[]; missing: number }> {
   const rows = new Map((await sql.all<SubprocessorAgreement & { provider: string }>(`SELECT ${COLUMNS} FROM subprocessor_agreements`)).map(({ provider, ...r }) => [provider, r]));
   const items = RECORDED.map((id) => {
     const agreement = rows.get(id) ?? null, name = providerName(id);
     const missing = !agreement ? `No agreement with ${name} is on record: with whom, which document, its date and who read it.` : agreement.withdrawn_at ? `The agreement with ${name} was withdrawn on ${agreement.withdrawn_at.slice(0, 10)}: record the one that applies now.` : null;
-    return { id, name, in_annex: DPA_SUBPROCESSORS.includes(id), needed: GATE_SUBPROCESSORS.includes(id), why: (SUBPROCESSORS as Record<string, { why: string }>)[id]?.why ?? null, missing, agreement };
+    return { id, name, in_annex: DPA_SUBPROCESSORS.includes(id), needed: GATE_SUBPROCESSORS.includes(id) || switchedOn.includes(id), why: (SUBPROCESSORS as Record<string, { why: string }>)[id]?.why ?? null, missing, agreement };
   });
   return { items, missing: items.filter((x) => x.needed && x.missing).length };
 }

@@ -18,7 +18,7 @@ Each missing part refuses by itself, with its own code and words. Practice invoi
 | `agreement_withdrawn` | The record was withdrawn | Purser and the company |
 | `agreement_draft` | The text that was signed is a draft or has open notes for a lawyer, or its texts are not on record | Purser finishes the text and has it signed |
 | `leak_contact_missing` | Nobody is on record to call at the company when data may have leaked | The company gives a name, an e-mail address and a phone number |
-| `subprocessor_agreement_missing` | Purser's own agreement with one of the services the data processing agreement names is not recorded; the answer names the service | Purser |
+| `subprocessor_agreement_missing` | Purser's own agreement with one of the services an invoice can reach is not recorded; the answer names the service | Purser |
 | `transfer_record_missing` | The transfer to a service that would touch the invoice is not recorded in full | Purser |
 
 ## Recording it
@@ -171,12 +171,13 @@ On the platform page: **Purser's agreements with its services** (`GET /v1/admin/
 /v1/admin/subprocessor-agreements/{id}`), by a person with a fresh passkey check, as for the pilot agreement. One that ends
 is withdrawn there; if an invoice can reach that service, the way in closes for every company until a new one is recorded.
 
-The annex names 22 services; the way in asks for 17. Five are on the list and are not asked for, because no invoice
-reaches them: Apple (it signs a person in), GitHub (source code), and Telegram, CallMeBot and Discord (Purser's own notice
-of a pilot request). [src/compliance/dpaSubprocessors.ts](../../src/compliance/dpaSubprocessors.ts) says yes or no for each
+The annex names 22 services; the way in asks for 18. Four are on the list and are not asked for, because no invoice
+reaches them: Apple (it signs a person in, and carries an encrypted push), and Telegram, CallMeBot and Discord (notices to
+Purser's owner). GitHub is asked for: once the nightly backup is switched on, its machines export the database. [src/compliance/dpaSubprocessors.ts](../../src/compliance/dpaSubprocessors.ts) says yes or no for each
 service, and why. A test refuses a "no" for a service that the [record of processing](../compliance/gdpr.md) lists as
-receiving the data of an invoice, a payment or its approval. The promise in the agreement covers all 22 all the same: the
-other five need their agreement too, only the way in does not wait for them. The record does not say that an agreement is
+receiving the data of an invoice, a payment or its approval, and fails when a new file in the code reaches one of the
+four. The promise in the agreement covers all 22 all the same: the
+other four need their agreement too, only the way in does not wait for them. The record does not say that an agreement is
 sufficient.
 
 ## The services that would touch the invoice

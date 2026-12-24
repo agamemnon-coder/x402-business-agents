@@ -229,6 +229,8 @@ export type TouchingService = "cloudflare" | "anthropic" | "aws-bedrock" | "rese
 /** Whether this deployment has Claude's second route (Amazon Bedrock) switched on: set by the Worker from its own settings. */
 let bedrockOn = false;
 export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
+/** The services outside the annex that this deployment uses for an invoice. */
+export const switchedOnServices = (): TouchingService[] => (bedrockOn ? ["aws-bedrock"] : []);
 
 /**
  * The services that would touch an invoice of this company's: Cloudflare holds it, Anthropic reads it unless the company
@@ -238,7 +240,7 @@ export const useBedrockSetting = (on: boolean): void => { bedrockOn = on; };
  */
 export async function servicesTouching(sql: Sql, tenantId: string): Promise<TouchingService[]> {
   const out: TouchingService[] = ["cloudflare"];
-  if (!(await companyClaudeOff(sql, tenantId))) out.push("anthropic", ...(bedrockOn ? ["aws-bedrock" as const] : []));
+  if (!(await companyClaudeOff(sql, tenantId))) out.push("anthropic", ...switchedOnServices());
   const channels = new Set((await sql.all<{ channel: string }>("SELECT DISTINCT channel FROM alert_targets WHERE tenant_id = ?", [tenantId])).map((r) => r.channel));
   if (channels.has("email")) out.push("resend");
   if (channels.has("whatsapp")) out.push("twilio");
@@ -264,7 +266,8 @@ async function gateState(sql: Sql, tenantId: string, now: Date, rows: TransferRo
   if (agreement.draft !== false) return { state: "agreement_draft", old: [] };
   if (!(await leakContactOf(sql, tenantId))) return { state: "leak_contact_missing", old: [] };
   const touching = await servicesTouching(sql, tenantId);
-  // Every provider the data processing agreement names, whether or not this invoice would reach it: that is its promise.
+  // Every provider of the data processing agreement that an invoice can reach (src/compliance/dpaSubprocessors.ts), whether
+  // or not this very invoice would.
   const [without] = await missingAgreements(sql, touching);
   if (without) return { state: "subprocessor_agreement_missing", provider: without, old: [] };
   const old: GateState["old"] = [];
