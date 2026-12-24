@@ -7,7 +7,7 @@ import { fold } from "../policy/multilingual.js";
 import { toCents } from "../lib/money.js";
 import { byArithmetic } from "./sums.js";
 import { plainDigits } from "../policy/numerals.js";
-import { amountRows, cellsOf, headOf, plainDates, plainLabel } from "./labels.js";
+import { isLabel, amountRows, cellsOf, headOf, plainDates, plainLabel } from "./labels.js";
 import { kvkIn, vatIdsIn, vatShaped, type KvkOn, type VatOn } from "./ids.js";
 
 export interface AccountOn { iban: string; ok: boolean; line: number; g: boolean; old: boolean; /** The reader's own account, which a direct debit is taken from. */ yours?: boolean }
@@ -100,7 +100,7 @@ export function accountsIn(lines: readonly string[]): AccountOn[] {
 }
 
 /** An account written without an IBAN (a British, American or Nordic one): there, but with nothing here to check it by. */
-const DOMESTIC = /\bsort\s?code\b\D{0,90}\d{2}-\d{2}-\d{2}\b|\bsort\s?code\b\D{0,12}\d{2}[ -]?\d{2}[ -]?\d{2}\b|\b(?:bankgiro|plusgiro|bg|pg)\b\D{0,8}\d{2,8}-\d{1,4}\b|\breg(?:\.|istrerings)?\s?-?(?:nr|nummer)?\.?\D{0,4}\d{4}\b\D{0,24}\bkonto\D{0,14}\d{6,10}\b|\b(?:routing|aba)\b\D{0,20}\d{9}\b|\bkontonr\.?\D{0,4}\d{4}[ .]\d{2}[ .]\d{5}\b/i;
+const DOMESTIC = /\breg\.?\s?-?nr\.?\s+konto\D{0,60}\d{4}\s+\d{6,10}\b|\bsort\s?code\b\D{0,90}\d{2}-\d{2}-\d{2}\b|\bsort\s?code\b\D{0,12}\d{2}[ -]?\d{2}[ -]?\d{2}\b|\b(?:bankgiro|plusgiro|bg|pg)\b\D{0,8}\d{2,8}-\d{1,4}\b|\breg(?:\.|istrerings)?\s?-?(?:nr|nummer)?\.?\D{0,4}\d{4}\b\D{0,24}\bkonto\D{0,14}\d{6,10}\b|\b(?:routing|aba)\b\D{0,20}\d{9}\b|\bkontonr\.?\D{0,4}\d{4}[ .]\d{2}[ .]\d{5}\b/i;
 
 /** British accounts, a sort code and eight figures: each once. */
 const britishIn = (text: string): string[] => [...new Set([...text.matchAll(/(?<![\d-])(\d{2}-\d{2}-\d{2})\s{1,4}(\d{8})(?!\d)/g)].map((m) => `${m[1]} ${m[2]}`))];
@@ -124,7 +124,7 @@ const NO_NAME = /^$|^(?:from|afzender|van|absender|exp[ée]diteur|remitente|mitt
 /** Whether a name stands on the paper as a cell of its own, not only behind the words for an account's holder. */
 export const printed = (lines: readonly string[], name: string): boolean => lines.some((l, i) => !HOLDER.test(l) && ![...(lines[i - 1]?.trim() ? lines[i - 1]! : lines[i - 2] ?? "").split(/ {2,}/), ...l.split(/ {2,}/)].some((c) => HOLDER_ALONE.test(c)) && [...cellsOf(l), ...(/ {2,}/.test(l.trim()) || !l.trim() ? [] : [`${l.trim()} ${below1(lines, i).trim().split(/ {2,}/)[0]}`])].some((c) => c.length < 90 && sameName(cleanText(c), name)));
 /** The label of something else in the block with the account. */
-const OTHER_LABEL = /^(?:iban|bic|swift|bank|rekening|konto|bedrag|betrag|amount|kwota|montant|importe?|importo|valor|sort code|account|a\/c|kenmerk|referen|tytu|verwendungszweck|communica|causale|concepto|nr\b|no\b|numer|betaler|payer|zahler|zleceniodawca|bankkonto|rachun|cuenta|compte|conto)[^\d]*$/i;
+const OTHER_LABEL = /^(?:iban|bic|swift|bank|rekening|konto|bedrag|betrag|amount|kwota|montant|importe?|importo|valor|sort code|account|a\/c|kenmerk|referen|tytu|verwendungszweck|communica|causale|concepto|nr\b|no\b|numer|betaler|betalings|payer|zahler|zleceniodawca|bankkonto|rachun|cuenta|compte|conto)[^\d]*$/i;
 /** A sentence of the small print, no name. */
 const SENTENCE = (s: string) => /[.!]$/.test(s) && s.split(" ").length > 2 && !namesACompany(s);
 /** Whether an account stands within a few lines: a "receiver" anywhere else is who the invoice is for. */
@@ -138,7 +138,7 @@ function holderAfter(lines: readonly string[]): string {
 const below1 = (lines: readonly string[], i: number): string => lines[i + 1]?.trim() ? lines[i + 1]! : lines[i + 2] ?? "";
 /** The holder, also where it stands under its label, in a column, or runs on into the next line. */
 function holderOn(lines: readonly string[]): string {
-  const clean = (s: string) => cleanText(s.replace(/[),;]+[.\s]*$/, "").replace(/\.{2,}$/, "."));
+  const clean = (s: string) => cleanText(s.replace(/[),;]+[.\s]*$/, (m) => (m[0] === ")" && s.includes("(") ? ")" : "")).replace(/\.{2,}$/, "."));
   for (let i = 0; i < lines.length; i++) {
     const cells = lines[i]!.trim().split(/ {2,}/), k = cells.findIndex((c) => HOLDER_ALONE.test(c));
     if (k < 0 || !byAccount(lines, i)) continue;
@@ -201,6 +201,8 @@ function numberIn(lines: readonly string[]): string {
   for (const l of lines) { const cells = l.trim().split(/ {2,}/); for (let i = 0; i < cells.length; i++) for (const c of [cells[i]!, `${cells[i]} ${cells[i + 1] ?? ""}`]) { const n = NUMBER_TITLE.exec(c)?.[1]; if (n && !notNumber(n)) return n; } }
   return "";
 }
+/** "Rechnung RE-26-743 vom 3. November 2026, zahlbar bis 18. Dezember 2026": number, date and due date in the title. */
+const TITLE_DATE = /^(?:factuur|rekening|(?:tax |sales )?invoice|rechnung|facture|fattura|factura|fatura|faktura)\s+(?=\S*\d)\S{3,24}\s+(?:van|vom|of|dated|du|del|de|af|av|z dnia|ze dne|d\.d\.)\s+([^,\n]{6,22})(?:,[^\d\n]{3,40}(\d[^,.\n]{5,8}\d{2,4}|\d{1,2}\.? \p{L}{3,10} \d{4}))?/imu;
 /** The date at the head of a letter: "Utrecht, 20 november 2026". */
 const LETTER_DATE = /^\p{Lu}[\p{L} .'-]{1,30}(?:,? [A-Z0-9 ]{4,9})?, (?:den |le |li |de )?((?:\d{1,2}|\p{L}{3,10} \d{1,2},?)[ ./-][^\n]{4,20})$/mu;
 
@@ -221,13 +223,13 @@ export function factsOf(written: readonly string[], also = "", seller = ""): Fac
   const named = sellerByAddress(lines) || seller || sellerOnItsLine(lines, [...vat.filter((v) => !v.customer), ...kvk]) || (ADDRESSED.test(supplier) ? "" : supplier);
   const holder = holderOn(lines);
   // No name: a label, an address on the web, a word for the paper. And when the account's holder stands on the paper as a name of its own, that is who sends it.
-  const nameless = NO_NAME.test(cleanText(named)) || SENTENCE(cleanText(named)), company = holder && printed(lines, holder) && (nameless || !sameName(cleanText(named), holder)) ? holder : nameless ? onlyCompany(lines) : cleanText(named);
-  const dated = DATED.exec(text)?.[1] ?? LETTER_DATE.exec(text)?.[1] ?? "";
+  const nameless = NO_NAME.test(cleanText(named)) || isLabel(cleanText(named)) || SENTENCE(cleanText(named)), company = holder && printed(lines, holder) && (nameless || !sameName(cleanText(named), holder)) ? holder : nameless ? onlyCompany(lines) : cleanText(named);
+  const title = TITLE_DATE.exec(text), dated = DATED.exec(text)?.[1] ?? title?.[1] ?? LETTER_DATE.exec(text)?.[1] ?? "";
   // Two rates: the tax is their sum, when that is what makes the total.
   const cents = (a: string) => { try { return toCents(a); } catch { return NaN; } };
   const sums = byArithmetic(lines), subtotal = pick("subtotal") || sums.subtotal, total = pick("total") || sums.total, taxes = read.map((l) => labelled(l)).filter((x) => x?.kind === "tax").map((x) => cents(x!.amount));
   const both = taxes.reduce((a, b) => a + b, 0), split = taxes.length > 1 && !!subtotal && !!total && Math.abs(cents(subtotal) + both - cents(total)) <= 1;
-  const dueText = DUE_NL.exec(text)?.[1] ?? "";
+  const dueText = title?.[2] ?? DUE_NL.exec(text)?.[1] ?? "";
   return {
     supplier: company, invoiceNo, date: pick("issue_date") || (dated ? readDate(dated) : ""), due: pick("due_date") || (dueText ? readDate(dueText) : ""), currency: pick("currency"),
     subtotal, tax: split ? (both / 100).toFixed(2) : pick("tax"), total,

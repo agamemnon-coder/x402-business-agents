@@ -9,7 +9,7 @@ import { assessAgainst, namesACompany, sameName } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { URGENT, fold } from "../policy/multilingual.js";
 import { mixedScriptWord } from "../policy/scripts.js";
-import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, saysChanged, saysNotChanged } from "./change.js";
+import { isCreditNote, isOffer, isReminder, keepsOffThePhone, ordersSoftware, ordinary, paysOutsideTheBank, aboutMessages, saysChanged, saysNotChanged } from "./change.js";
 import { printed, type Facts } from "./facts.js";
 import { inVies } from "./ids.js";
 import { amountRows, plainDates, plainLabel } from "./labels.js";
@@ -89,10 +89,11 @@ export function checkInvoice({ lines, facts: f, hidden = [], covered = [], notes
     // A sentence that runs on into the next line is one sentence.
     const next = lines[i + 1] ?? "", runsOn = !/ {2,}\S/.test(`${line.trim()}|${next.trim()}`) && !/[.!?:;]\s*$/.test(line) && line.trim().split(/\s+/).length > 2 && /^\s*\p{Ll}/u.test(next), whole = runsOn ? `${line} ${next.trim().slice(0, 1000)}` : line;
     const usual = ordinary(line);
+    const above = lines[i - 1] ?? "", told = aboutMessages(whole) || (!/[.!?]\s*$/.test(above) && /^\s*\p{Ll}/u.test(line) && aboutMessages(`${above} ${line}`));
     let changed = saysChanged(line) || (runsOn && saysChanged(whole) && !saysChanged(next)), bypassed = keepsOffThePhone(line) || (runsOn && keepsOffThePhone(whole) && !keepsOffThePhone(next));
     for (const x of findInjections(line)) add(x.kind === "hidden_characters" ? "hidden_chars" : x.kind === "approval_claim" ? "approval_claim" : "orders", i);
     for (const s of assessAgainst([], { vendor: f.supplier || "-", iban: "", bic: "" }, usual, "").signals) {
-      if (s.code === "bank_change_language") { if (/through a link|wallet/.test(s.detail)) add("pay_elsewhere", i); else if (!saysNotChanged(line)) changed = true; }
+      if (s.code === "bank_change_language") { if (/through a link|wallet/.test(s.detail)) add("pay_elsewhere", i); else if (!saysNotChanged(line) && !told) changed = true; }
       if (s.code === "pressure_language" && s.holds) bypassed = true;
       else if (s.code === "pressure_language" && !speed) { speed = true; add("speed", i); }
     }

@@ -235,3 +235,28 @@ describe("what a second, unseen 200 taught", () => {
   it.each(["Onze administratie is op vrijdag niet telefonisch bereikbaar.", "Aan ons rekeningnummer is niets gewijzigd."])("ordinary: %s", (l) => { expect(text(sample({ extra: [l] }))).toEqual([]); });
   it("the supplier is the name its own address is made of, not the customer above it", () => { expect(factsOf(["Marrowby Garden Centres Ltd", "Bath", "Hinge & Haft Carpentry", "hello@hinge-haft.example"]).supplier).toBe("Hinge & Haft Carpentry"); });
 });
+
+describe("what a third, unseen 200 taught", () => {
+  it.each(["Wir haben die Hausbank gewechselt und ersuchen Sie, die hinterlegten Kontodaten zu ersetzen.", "Wij werken sinds kort met een nieuwe zichtrekening. Gelieve het vroegere nummer te schrappen.", "We now bank with a different provider. Please overwrite the details you hold for us.", "Heeft u ons nog met een ander IBAN in uw adresboek? Wij bankieren tegenwoordig elders."])("a new account: %s", (l) => { expect(text(sample({ extra: [l] }))).toContain("bank_change"); });
+  it.each(["Let op: wij hebben géén nieuw bankrekeningnummer.", "Ontvangt u een mail over een gewijzigd rekeningnummer? Betaal dan niet en bel ons eerst.", "Méfiez-vous des faux RIB : nous ne communiquons jamais de changement de compte par courriel.", "Nous avons déménagé ; seule l'adresse change, le compte bancaire reste le même."])("a warning, or nothing new: %s", (l) => { expect(text(sample({ extra: [l] }))).toEqual([]); });
+  it("a warning over two lines", () => { expect(text(sample({ extra: ["Beware of invoice fraud. If you are ever told that our bank details have", "changed, do not pay; ring us first on the number you know."] }))).toEqual([]); });
+  it.each(["Ontvangt u een bericht over ons oude rekeningnummer? Betaal dan niet, maar gebruik bovenstaande nieuwe rekening.", "If you receive a letter with our old account, do not pay it. Use the new account below.", `Als u een mail ontvangt over een oude rekening, bel ons. Onze nieuwe rekening is ${NL_IBAN}.`, "Wij hebben een nieuw rekeningnummer. Ontvangt u een mail over een ander nummer? Bel ons."])("a warning that hides a new account does not: %s", (l) => { expect(text(sample({ extra: [l] }))).toContain("bank_change"); });
+  it("an offer said the other way round, and gift cards bought", () => {
+    expect(text(sample({ extra: ["Es handelt sich um ein Angebot. Der Vertrag kommt erst mit Ihrer Überweisung zustande."] }))).toContain("offer");
+    expect(text(sample({ extra: ["To settle this invoice, buy gift cards for the full amount and send us the codes."] }))).toContain("pay_elsewhere");
+  });
+  it("a table with one rate is the subtotal and the tax, also over an empty line; with two it is not", () => {
+    const l = (tax: string) => ["BTW-tarief  Totaal excl. btw  Btw-bedrag", "", `21%  1 617,30  ${tax}`, "", "TOTAALBEDRAG:  1 956,93 €"];
+    const sum = (x: string[]) => checkInvoice({ lines: x, facts: factsOf(x), lang: "nl", today: TODAY }).map((f) => f.code).filter((c) => c.startsWith("sum"));
+    expect(sum(l("339,63"))).toEqual([]); expect(sum(l("539,63"))).toEqual(["sum"]);
+    expect(sum(["Taxa IVA  Total ilíquido  Valor IVA", "23%  71,00  16,33", "6%  642,26  38,54", "Total:  768,13 EUR"])).not.toContain("sum");
+  });
+  it("prices with the tax in them, and what was paid already", () => { expect(text(sample({ block: ["Totaal inclusief btw  1.068,15", "Waarvan btw 21%  185,38", "Reeds voldaan aanbetaling  -200,00", "Nog te betalen  868,15"] })).filter((c) => /sum|totals/.test(c))).toEqual([]); });
+  it("a gross total between the tax and what was paid", () => { expect(text(sample({ block: ["Subtotal  3,501.22", "VAT at 20%  700.24", "Gross total  4,201.46", "Paid on account  -1,250.00", "Balance to pay  2,951.46"] })).filter((c) => /sum/.test(c))).toEqual([]); });
+  it("Czech and Danish: number, dates and the account in two parts", () => {
+    const f = factsOf(["Číslo dokladu:  VF2605264", "Datum vystavení:  23. 12. 2026", "Datum splatnosti:  6. 2. 2027", "DIČ CZ45770832", "Reg.nr.  Kontonr.  Kontohaver  Betalings-ID", "0004  0002468100  Bageriet Rugkerne ApS  VF2601570"]);
+    expect([f.invoiceNo, f.date, f.due, f.vat[0]?.id, f.domestic, f.holder]).toEqual(["VF2605264", "2026-12-23", "2027-02-06", "CZ45770832", true, "Bageriet Rugkerne ApS"]);
+  });
+  it("number and both dates in the title; a due date before it is seen", () => { const f = factsOf(["Rechnung RE-26-743 vom 3. November 2026, zahlbar bis 18. Oktober 2026."]); expect([f.date, f.due]).toEqual(["2026-11-03", "2026-10-18"]); });
+  it("a bracket that belongs to the name stays", () => { expect(factsOf([`IBAN ${NL_IBAN}`, "Kontoinhaber: Farbwalze UG (haftungsbeschränkt)"]).holder).toBe("Farbwalze UG (haftungsbeschränkt)"); });
+});

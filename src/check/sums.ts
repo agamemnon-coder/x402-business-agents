@@ -56,7 +56,9 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
   if (total === null) return { verdict: "unread", sum: 0 };
   const rows = amountRows(written).filter((r) => !CARRIED.test(r.text)).map(({ text: w, line }) => { const l = plainLabel(w.replace(/[\u2010-\u2015\u2212]/g, "-")), amounts = amountsOn(l); return { w, l, line, amounts, kind: labelled(l.trim())?.kind ?? null, amount: labelled(l.trim())?.amount ?? amounts.at(-1)?.amount ?? "" }; });
   const priced = rows.filter((r) => r.amounts.length);
-  const end = priced.findLastIndex((r) => r.kind === "total" && r.amount === f.total), begin = priced.slice(0, Math.max(0, end)).findIndex((r) => r.kind === "subtotal" && (!f.subtotal || r.amount === f.subtotal));
+  const end = priced.findLastIndex((r) => r.kind === "total" && r.amount === f.total), head = priced.slice(0, Math.max(0, end)), net = head.findIndex((r) => r.kind === "subtotal" && (!f.subtotal || r.amount === f.subtotal));
+  // Prices with the tax in them have no subtotal: from the first total on, what is taken off it.
+  const begin = net >= 0 || sub !== null ? net : head.findIndex((r) => r.kind === "total" && r.amount !== f.total);
   const rate = rateOf(rows, sub, total);
   let verdict: Sums["verdict"] = "unread", sum = total;
   if (begin >= 0) {
@@ -71,6 +73,7 @@ export function sumsOf(written: readonly string[], f: Pick<Facts, "subtotal" | "
       const step = [...runs].map((x) => x + (off ? -v : v));
       // VAT that is in the price already, a table of rates beside the block ("21%  99,00  20,79"), a sentence with an amount in it.
       const loose = !/\p{L}{2}/u.test(r.w) || INCLUDED.test(r.w) || (r.amounts.length > 1 && r.kind !== "tax") || r.w.trim().split(/\s+/).length > 9;
+      if (!loose && r.kind === null && [...runs].some((x) => near(x, v, 2))) { nextRuns([v, ...step]); continue; }
       nextRuns(loose ? [...step, ...runs, ...(r.amounts.length > 1 ? [...runs].flatMap((x) => r.amounts.map((a) => x + cents(a.amount)!)) : [])] : step);
     }
     if (![...runs].some((x) => near(x, total, 2))) { verdict = "wrong"; sum = [...runs][0]!; }

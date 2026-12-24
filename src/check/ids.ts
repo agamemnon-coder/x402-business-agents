@@ -70,7 +70,7 @@ export function vatId(written: string): VatId {
 /** Whether this, whole, has the form of a VAT number of a country known here. */
 export const vatShaped = (token: string): boolean => { const v = vatId(token); return !!v.country && v.why !== "form"; };
 
-const VAT_LABEL = "(?:nif[\\s.\\-]*iva|umsatzsteuer|btw|b\\.t\\.w\\.|vat|ust|mwst|uid|t\\.?v\\.?a\\.?|(?:partita|p\\.?)\\s?i\\.?v\\.?a\\.?|iva|nif|cif|nip|cvr|moms(?:reg)?|omzetbelasting)[\\s.\\-]*(?:id(?:entificatie)?(?:[\\s.\\-]*(?:nummer|nr|no|number))?|identificatienummer|ue|eu|intracom(?:munautaire)?|intra(?:communautaire|comunitario)?|nummer|nr|no|n[°º]|number|reg(?:istration)?(?:[\\s.\\-]*(?:no|nr|number))?)?[\\s.\\-]*[:#]?\\s*";
+const VAT_LABEL = "(?:nif[\\s.\\-]*iva|umsatzsteuer|btw|b\\.t\\.w\\.|vat|ust|mwst|uid|t\\.?v\\.?a\\.?|(?:partita|p\\.?)\\s?i\\.?v\\.?a\\.?|iva|nif|cif|nip|cvr|di[čc]|moms(?:reg)?|omzetbelasting)[\\s.\\-]*(?:id(?:entificatie)?(?:[\\s.\\-]*(?:nummer|nr|no|number))?|identificatienummer|ue|eu|intracom(?:munautaire)?|intra(?:communautaire|comunitario)?|nummer|nr|no|n[°º]|number|reg(?:istration)?(?:[\\s.\\-]*(?:no|nr|number))?)?[\\s.\\-]*[:#]?\\s*";
 const LABELLED_VAT = new RegExp(`(?<![\\p{L}\\p{N}])${VAT_LABEL}((?:[A-Z]{2,3}[ .\\-]?)?[A-Z0-9](?:[ .\\-]?[A-Z0-9]){6,17})(?![A-Z0-9])`, "giu");
 const VAT_WORD = /(?<!\p{L})(?:btw|vat|ust|mwst|umsatzsteuer|t\.?v\.?a|iva|nif|nip|cvr|moms|mva)(?!\p{L})/iu;
 const BARE_VAT = /\b(NL[ .]?\d{4}[ .]?\d{2}[ .]?\d{3}[ .]?B[ .]?\d{2}|(?:BE[ .]?[01]\d{3}[ .]?\d{3}[ .]?\d{3}|DE[ .]?\d{3}[ .]?\d{3}[ .]?\d{3}|CHE[ -]?\d{3}\.?\d{3}\.?\d{3}|(?:IT|FR|PL|LU|PT|FI|SE|DK|GB)[A-Z0-9]{8,12}|ATU\d{8}|NO ?\d{3} ?\d{3} ?\d{3} ?MVA))\b/gi;
