@@ -76,13 +76,15 @@ describe("which way out the card offers", () => {
 
   it("the exact words are folded where every field is read out of them, and open where they are not", () => {
     const el = (tag: string, cls: string, kids: unknown) => ({ tag, cls, kids, open: false });
-    const { wyReason } = runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};({wyReason})`, { ...base, document: {}, location: { hash: "" }, NL: true, el, t: (k: string) => k, cap: (s: string) => s, finding: () => "in het Nederlands", day: (s: string) => s, amount: (s: string) => s }) as { wyReason(r: object): { tag?: string; open?: boolean; kids?: { kids: string }[] }[] };
+    const { wyReason } = runInNewContext(`${FIX_JS};${HOLDS_JS};${WAYS_JS};({wyReason})`, { ...base, document: {}, location: { hash: "" }, NL: true, el, t: (k: string) => k, cap: (s: string) => s, finding: () => "in het Nederlands", day: (s: string) => s, amount: (s: string) => s }) as { wyReason(r: object, signs?: boolean): { tag?: string; open?: boolean; kids?: { kids: string }[] }[] };
     const whole = "a person changed what was read: due date: read \u201c2026-11-16\u201d, now \u201c2026-12-31\u201d. What was read stays beside it. A person compares it with the document before anything is paid";
-    const fold = (code: string, detail: string) => { const d = wyReason({ code, detail, of: null }).find((x) => x.tag === "details")!; return { open: d.open, words: d.kids!.map((k) => k.kids) }; };
+    const fold = (code: string, detail: string, signs = true) => { const d = wyReason({ code, detail, of: null }, signs).find((x) => x.tag === "details")!; return { open: d.open, words: d.kids!.map((k) => k.kids) }; };
     const label = WAYS_WORDS.nl.recorded;
     expect(fold("corrected", whole)).toEqual({ open: false, words: [label, whole] });
     expect(fold("corrected", `${whole}, and more`)).toEqual({ open: true, words: [label, `${whole}, and more`] });
     expect(fold("read_from_scan", "Read from a picture")).toEqual({ open: true, words: [label, "Read from a picture"] });
+    // Nobody can carry on over it: nothing is confirmed, so it is only what the check wrote down.
+    expect(fold("duplicate", "AP-0006 is the same bill", false)).toEqual({ open: false, words: [WAYS_WORDS.nl.noted, "AP-0006 is the same bill"] });
   });
 
   it("every sentence is there in both languages", () => {

@@ -7,7 +7,7 @@ import { heldReason, HELD_FIRST, TODAY_JS, WHY, type HeldInvoice } from "../clou
 const page = (nl: boolean) => runInNewContext(`const NL=${nl},isCn=(i)=>i.doc_kind==='credit_note';${TODAY_JS};({heldWhy,heldNext,heldKey})`) as { heldWhy(i: HeldInvoice): string; heldNext(i: HeldInvoice): string; heldKey(i: HeldInvoice): string };
 const f = (code: string, level: string, more = {}) => ({ code, level, ...more });
 const NEW = f("new_supplier", "wait"), REAL = f("sandbox_real_iban", "block");
-const inv = (findings: ReturnType<typeof f>[], doc_kind = "invoice"): HeldInvoice => ({ status: "blocked", doc_kind, findings });
+const inv = (findings: HeldInvoice["findings"] & object[], doc_kind = "invoice"): HeldInvoice => ({ status: "blocked", doc_kind, findings });
 
 const CASES: [string, HeldInvoice, string, RegExp][] = [
   ["a changed account, on a supplier not on file yet", inv([NEW, f("bank_details_changed", "review"), f("bank_change_language", "review"), REAL]), "w_bank", /^Rekeningnummer/],

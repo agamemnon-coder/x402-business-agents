@@ -34,7 +34,7 @@ export const WAYS_WORDS = {
     over_cap: "This is more than your company can pay at once here. Nobody can carry on past that limit.", over_cap_go: "See your limits",
     stopped: "All payments are stopped. Start them again first, then you can carry on with this one.", stopped_go: "Start payments again",
     carry_s: "This ends the hold, not more. Say how you checked it; that is kept with the invoice.", carry_f: "How you checked it (10 characters or more)",
-    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm",
+    reasons_1: "You carry on over this reason", reasons_n: "You carry on over these {n} reasons", recorded: "The exact words you confirm", noted: "What the check wrote down",
     carry_done: "Recorded. {id} is no longer held; its payment still needs a signature.", carry_now: "{id} now reads: {status}.",
     stop_s: "This is final: the invoice is never paid here. Say why; that is kept with it. Every owner is told.", stop_f: "Why it is not paid", stop_go: "Yes, do not pay this", stop_done: "{id} is not paid. That is final.",
     e_short: "Say in a few words why.",
@@ -63,7 +63,7 @@ export const WAYS_WORDS = {
     over_cap: "Dit is meer dan je bedrijf hier in een keer kan betalen. Niemand kan over die grens heen doorgaan.", over_cap_go: "Bekijk je limieten",
     stopped: "Alle betalingen zijn gestopt. Start ze eerst weer, dan kun je met deze doorgaan.", stopped_go: "Start betalingen weer",
     carry_s: "Dit heft alleen het aanhouden op. Zeg hoe je het nakeek; dat blijft bij de factuur bewaard.", carry_f: "Hoe je het nakeek (10 tekens of meer)",
-    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt",
+    reasons_1: "Je gaat door over deze reden", reasons_n: "Je gaat door over deze {n} redenen", recorded: "De precieze woorden die je bevestigt (in het Engels)", noted: "Wat de controle opschreef (in het Engels)",
     carry_done: "Vastgelegd. {id} wordt niet meer aangehouden; de betaling vraagt nog een handtekening.", carry_now: "{id} staat nu op: {status}.",
     stop_s: "Dit is definitief: de factuur wordt hier nooit betaald. Zeg waarom; dat blijft erbij bewaard. Elke eigenaar krijgt bericht.", stop_f: "Waarom hij niet betaald wordt", stop_go: "Ja, niet betalen", stop_done: "{id} wordt niet betaald. Dat is definitief.",
     e_short: "Zeg in een paar woorden waarom.",
@@ -128,7 +128,7 @@ function waysCard(v,o){
       catch(e){if(e instanceof Expired)return;go.disabled=i.disabled=false;err.replaceChildren(note(answerLost(e)?how('lost'):e.message,'bad'))}};
     no.replaceChildren(el('h3','',wyw('stop')),el('p','fine',wyw('stop_s')),fld(wyw('stop_f'),i),el('div','acts',[back,go]),err);no.hidden=false;i.focus()}
   box.replaceChildren(...[h.reasons.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
-    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r))))):null,
+    h.reasons.length?el('ul','ways-why',h.reasons.map((r)=>el('li','',el('span','',wyReason(r,h.clear))))):null,
     el('h2','ways-now',wyw('now')),el('p','lead',wyw(w.say,{of:w.of||d&&d.of||''})),
     waysFixed(h)?waysSee():null,
     acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
@@ -138,11 +138,12 @@ function waysSee(){const b=btn(wyw('see'),'','file-text');b.classList.add('ways-
 /**
  * One reason in words, and the engine's own recorded text under it wherever the words are not that text: it is what is
  * signed. What a person changed is a line for each field, read out of that very text and out of nothing else: then the
- * text is folded, one tap away. Where the lines are not the whole of it, it is open.
+ * text is folded, one tap away. Where the lines are not the whole of it, it is open. Where nobody can carry on (signs is
+ * false) nothing of it is signed: then it is only what the check wrote down, folded.
  */
-const wyReason=(r)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
-  return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!x)].filter(Boolean)};
-const wyExact=(text,open)=>{const d=el('details','ways-rec',[el('summary','',wyw('recorded')),el('p','',text)]);d.open=open;return d};
+const wyReason=(r,signs)=>{const x=r.code==='corrected'?fxSigned(r.detail):null,s=x?t(x.typed?'finding.corrected_typed':'finding.corrected_head'):finding(r);
+  return s===r.detail?[cap(s)]:[cap(s)+(x?'.':''),x?fxList(x.fields):null,wyExact(r.detail,!!signs&&!x,signs)].filter(Boolean)};
+const wyExact=(text,open,signs)=>{const d=el('details','ways-rec',[el('summary','',wyw(signs?'recorded':'noted')),el('p','',text)]);d.open=open;return d};
 `;
 
 export const WAYS_CSS = `
