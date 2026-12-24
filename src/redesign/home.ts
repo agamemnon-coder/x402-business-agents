@@ -115,6 +115,7 @@ export const HOME_COPY = {
 
 /** The questions a visitor still has at the end, each answered in two sentences; closed until asked (23 Dec 2026, the owner). */
 export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [string, string] }[] = [
+  { q: "What is Purser?", a: "Software for companies. AI agents read your supplier invoices and prepare the payments. Up to your limit they pay; above it, you sign the exact amount with Face ID. Test money only, for now." },
   { q: "Is this real money?", a: "No. Everything runs on test money for now, and no customer pays real suppliers with Purser yet." },
   { q: "Can the AI pay without me?", a: "Only up to the limit you set. Above it, nothing is paid until you sign the exact amount with Face ID." },
   { q: "What if the amount changes after I sign?", a: "Then nothing is paid. Your signature fits one amount, one account and one date, and nothing else." },
@@ -314,28 +315,20 @@ export function proofTiles(rows: ProofRow[] = proofRows(), mf: MoneyFlowFacts | 
   const by = (p: ProofRow["partner"]) => rows.find((r) => r.partner === p);
   const a = by("Airwallex"), m = by("Alta"), v = by("Visa");
   if (a?.charge) out.push({ cls: "p-awx", key: "Airwallex", icon: "ban", value: `${a.charge.currency} ${a.charge.amount}`, text: `declined: an agent's card charge over its ${a.charge.currency} ${a.charge.limit} limit.`, tag: "sandbox", href: a.href, id: a.id, rec: a.rec });
-  if (m) out.push({ cls: "p-alta", key: "Alta", icon: "link-2", value: "Over cap", text: "refused on chain by Alta, with our own check off for a test.", tag: "testnet", href: m.href, external: true, id: m.id, rec: m.rec });
+  if (m) out.push({ cls: "p-alta", key: "Alta", icon: "link-2", value: "Over cap", text: "refused on chain by Alta, with our own check off for a test.", tag: "testnet", href: "/alta#refused", id: m.id, rec: m.rec });
   if (v) out.push({ cls: "p-visa", key: "Visa", icon: "credit-card", value: "Reused", text: "a credential used twice: refused before any Airwallex call.", tag: "sandbox", href: v.href, id: v.id, rec: v.rec });
   return out;
 }
 /** The code, on GitHub (Home's JSON-LD names it). */
 export const REPO_URL = "https://github.com/agamemnon-coder/x402-business-agents";
-/** Home's structured data: the organisation and the application, each only what is true of it. */
-/** Home's questions and answers for answer engines (FAQPage JSON-LD), each backed by a page or a record. */
-export const HOME_FAQ: readonly (readonly [string, string])[] = [
-  ["What is Purser?", "Agentic banking for a company's money out. AI agents read supplier invoices and propose payments; Purser's code checks every proposal; above the agent's limit the CFO signs the exact terms with Face ID. Test money only: the Airwallex sandbox and the Alta testnet."],
-  ["Can an AI agent move money on its own?", "Only within the limit the CFO sets. Above it, the payment waits for the CFO's passkey signature over the exact terms (terms_sha256); no model, agent, tool or API approves, and one cent changed after the signature is refused."],
-  ["Is Purser post-quantum?", "In part. An approval carries two signatures over the same exact terms: the passkey's, which is still a classical one, and an ML-DSA-87 signature (FIPS 204) by a key the passkey unlocks. Purser Cloud requires both from a company's first such key on. A device that cannot make one signs with its passkey alone, and Purser says so. Audit checkpoints are signed with Ed25519 and ML-DSA-65."],
-  ["Does Purser pay twice after a timeout?", "No. The payout is written as SUBMITTING before the bank is called, its request id comes from the company's key and the bill, and after an ambiguous answer Purser adopts only exactly that payout."],
-  ["Which banks and rails does Purser use?", "The Airwallex sandbox and the Alta (formerly Metal) testnet, with test money only and no real settlement."],
-];
+/** Home's structured data: the organisation, the application, and the questions as the page shows them (24 Dec 2026: before, five questions no visitor could see). */
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
     { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
     { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: IDEA, keywords: "agentic banking, AI agents, accounts payable, passkey approval, post-quantum, ML-DSA-65, Airwallex sandbox" },
     // 11 Dec 2026 (the owner: "make it GEO optimised"): the questions an answer engine is asked about Purser, answered
     // in the words the site and CLAUDE.md already use; nothing here that no page or record backs.
-    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_FAQ.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: HOME_QUESTIONS.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
   ];
 }
 
