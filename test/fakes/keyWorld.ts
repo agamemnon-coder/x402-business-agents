@@ -12,7 +12,7 @@ export const DISK = "/dev/nvme0n1p3";
 export class FakeKey {
   tries = 8; /** Every PIN the key was given, right or wrong. */ asked: string[] = [];
   readonly own = randomBytes(8).toString("hex"); touches = 0; /** How often the owner lets the light go out first. */ late = 0;
-  constructor(public pin: string | null, readonly o: { hmac?: boolean; ed?: boolean; purser?: boolean; dev?: string } = {}) {}
+  constructor(public pin: string | null, readonly o: { hmac?: boolean; ed?: boolean; purser?: boolean; dev?: string; /** A CTAP 2.0 key. */ old?: boolean; /** Makes a credential without asking for the PIN (makeCredUvNotRqd). */ lax?: boolean } = {}) {}
   get dev() { return this.o.dev ?? "/dev/hidraw3"; }
   cred(rp: string) { return Buffer.from(`${this.own}|${rp}|${randomBytes(12).toString("hex")}`).toString("base64"); }
   holds(c: string, rp: string) { return Buffer.from(c, "base64").toString().startsWith(`${this.own}|${rp}|`); }
@@ -31,7 +31,7 @@ export const paperText = (seed: string) => createHash("sha256").update(seed).dig
 
 export class KeyWorld {
   plugged: FakeKey[] = []; slots: Slot[] = [{ slot: 0, type: "password", text: "the long disk password" }]; calls: { argv: string[]; o: RunOpts }[] = [];
-  mappings = ""; aside: string[] = []; record: KeyRecord | null = emptyRecord("owner"); doors: VaultDoors | null | "none" = "none"; signer: string | null = null;
+  mappings = ""; aside: string[] = []; record: KeyRecord | null = emptyRecord("owner"); doors: VaultDoors | null | "none" = "none"; signer: string | null = null; oldSigner: string | null = null;
   /** Things that go wrong, by the name of the command. */ broken = new Set<string>(); disk = true; clock = Date.parse("2026-12-24T09:00:00Z");
   private made = 0;
   readonly run: Runner = async (argv, o = {}) => { this.calls.push({ argv, o }); if (o.signal?.aborted) return { code: null, out: "", err: "", killed: true }; return this.answer(argv, o); };
@@ -44,15 +44,16 @@ export class KeyWorld {
     if (cmd === "fido2-token") {
       const k = this.key(last); if (!k || k.o.purser) return bad("fido2-token: fido_dev_open");
       if (argv[1] === "-S") { if (k.pin !== null) return bad("fido_dev_set_pin: FIDO_ERR_PIN_AUTH_INVALID"); k.pin = typed; return good(); }
-      return good(`proto: 0x02\nversion strings: U2F_V2, FIDO_2_0\nextension strings: credProtect${k.o.hmac === false ? "" : ", hmac-secret"}\nalgorithms: es256 (public-key)${k.o.ed === false ? "" : ", eddsa (public-key)"}\naaguid: 00000000000000000000000000000000\noptions: rk, up, noplat, ${k.pin === null ? "noclientPin" : "clientPin"}\npin retries: ${k.pin === null ? "undefined" : k.tries}\n`);
+      return good(`proto: 0x02\nversion strings: U2F_V2, FIDO_2_0${k.o.old ? "" : ", FIDO_2_1"}\nextension strings: credProtect${k.o.hmac === false ? "" : ", hmac-secret"}\nalgorithms: es256 (public-key)${k.o.ed === false ? "" : ", eddsa (public-key)"}\naaguid: 00000000000000000000000000000000\noptions: rk, up, noplat, ${k.pin === null ? "noclientPin" : "clientPin"}\npin retries: ${k.pin === null ? "undefined" : k.tries}\n`);
     }
+    if (cmd === "stat") { const k = this.key(last); return k ? good(`${parseInt(k.own.slice(0, 8), 16)}\n`) : bad("no such file"); }
     if (cmd === "fido2-cred") {
-      const k = this.key(argv.at(-2)!); if (!k) return bad("fido_dev_open"); const e = (k.pin === null ? null : k.check(typed)) ?? k.touch(); if (e) return bad(`fido2-cred: fido_dev_make_cred: ${e}`);
+      const k = this.key(argv.at(-2)!); if (!k) return bad("fido_dev_open"); const e = (k.pin === null || k.o.lax ? null : k.check(typed)) ?? k.touch(); if (e) return bad(`fido2-cred: fido_dev_make_cred: ${e}`);
       return good(`${input[0]}\n${input[1]}\npacked\nAAAA\n${k.cred(input[1]!)}\n`);
     }
     if (cmd === "fido2-assert") {
-      const k = this.key(last); if (!k) return bad("fido_dev_open"); if (!k.holds(input[2]!, input[1]!)) return bad("fido2-assert: fido_dev_get_assert: FIDO_ERR_NO_CREDENTIALS");
-      const e = (argv.includes("pin=true") ? k.check(typed) : null) ?? (argv.includes("up=true") ? k.touch() : null); if (e) return bad(`fido2-assert: fido_dev_get_assert: ${e}`);
+      const k = this.key(last); if (!k) return bad("fido_dev_open"); // The real key checks the PIN before it looks for the credential.
+      const e = (argv.includes("pin=true") ? k.check(typed) : null) ?? (k.holds(input[2]!, input[1]!) ? null : "FIDO_ERR_NO_CREDENTIALS") ?? (argv.includes("up=true") ? k.touch() : null); if (e) return bad(`fido2-assert: fido_dev_get_assert: ${e}`);
       return good(`${input[0]}\n${input[1]}\nAAAA\nBBBB\n${argv.includes("-h") ? `${createHash("sha256").update(`${k.own}${input[2]}${input[3]}`).digest("base64")}\n` : ""}`);
     }
     if (cmd === "pamu2fcfg") { const k = this.plugged[0]; if (!k) return bad("no device"); const e = k.check(typed) ?? k.touch(); return e ? bad(`error: fido_dev_make_cred (49) ${e}`) : good(`${argv[2]}:${k.cred("pam://purser-workstation")},${Buffer.from("a public key of this key").toString("base64")},es256,+presence\n`); }
@@ -80,7 +81,7 @@ export class KeyWorld {
     user: "owner", now: () => new Date(this.clock += 1000),
     mappings: { read: () => this.mappings, write: (t) => { this.mappings = t; } }, setAside: (l) => { this.aside.push(l); },
     record: { read: () => this.record, write: (r) => { this.record = r; } }, doors: { read: () => this.doors, write: (d) => { this.doors = d; } },
-    signer: { file: "/var/lib/purser-key/sign/owner", there: () => this.signer !== null, pub: () => (this.signer ? "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5" : null), discard: () => { this.signer = null; } },
+    signer: { file: "/var/lib/purser-key/sign/owner", there: () => this.signer !== null, pub: () => (this.signer ? "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5" : null), discard: () => { this.signer = null; }, aside: () => { this.oldSigner = this.signer; this.signer = null; }, back: () => { this.signer = this.oldSigner; } },
   };
 }
 

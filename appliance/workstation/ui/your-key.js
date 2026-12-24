@@ -32,7 +32,7 @@
         ]));
         box.appendChild(part("What your key does", d.steps.map(function (s) {
           var b = s.button && s.id !== d.next ? k.act("call.yourkey.start", start(s.flow), { label: s.button }) : null;
-          return row(s.title, s.id === "disk-off" ? null : s.state, s.say, b);
+          return row(s.title, s.id === "disk-off" || s.id === "drop" ? null : s.state, s.say, b);
         }), "Each step opens the key screen. Esc cancels, and nothing hurries you."));
         if (d.vaultOpen !== null) box.appendChild(part("Passwords now", [row(d.vaultOpen ? "Open" : "Closed", null, d.vaultOpen ? "They close when you lock the screen, take a key out, or leave them ten minutes." : "Your key or your paper key opens them.",
           d.vaultOpen ? k.act("call.yourkey.vault_close", function () { k.call("yourkey.vault_close", null, load); }, { label: "Close them" }) : k.act("call.yourkey.vault_open", function () { k.call("yourkey.vault_open", null, load); }, { label: "Open with my key" }))]));

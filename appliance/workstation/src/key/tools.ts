@@ -2,8 +2,8 @@
 // ssh-keygen, each with a fixed argv (never a shell) and a strict reader of its answer.
 //
 // The key's PIN blocks after 8 wrong tries, so:
-//   - a PIN goes to a command only after the owner typed it, once: the fido2 tools and pamu2fcfg ask once per run, and
-//     nothing here runs one again with a PIN the key refused;
+//   - a PIN goes only to the key it was typed for, still in since then (PluggedKey.plug), and never again after a
+//     refusal. The fido2 tools and pamu2fcfg ask once per run; a step may need a right PIN two or three times;
 //   - systemd-cryptenroll with a stored PIN offers the same PIN again and again, and ssh-keygen asks up to three times.
 //     Both get a PIN only after provePin() saw the same key accept it, and are killed at the first "PIN incorrect";
 //   - the tries left come from the key itself (fido2-token -I), or are not shown.
@@ -32,10 +32,12 @@ export function classify(r: RunResult): Fail {
   return "other";
 }
 
-export interface PluggedKey { dev: string; vid: string; pid: string }
+/** `plug`: the number the kernel gave this device file. It is new each time a key is put in, so the same number is the same
+ *  key, still in; null when it was not read, and then it counts as another key. */
+export interface PluggedKey { dev: string; vid: string; pid: string; plug: string | null }
 export interface KeyFacts { versions: string[]; extensions: string[]; options: Record<string, boolean>; algorithms: { alg: number; name: string; pq: boolean }[]; purserFirmware: boolean; tries: number | null }
 const DEV = /^\/dev\/hidraw\d{1,3}$/;
-export function parseList(out: string): PluggedKey[] {
+export function parseList(out: string): Omit<PluggedKey, "plug">[] {
   return out.split("\n").flatMap((l) => { const m = /^(\/dev\/hidraw\d{1,3}): vendor=0x([0-9a-f]{4}), product=0x([0-9a-f]{4})\b/.exec(l); return m ? [{ dev: m[1]!, vid: m[2]!, pid: m[3]! }] : []; }).slice(0, 8);
 }
 const ALG: Record<string, number> = { es256: -7, eddsa: -8, es384: -35, rs256: -257 };
@@ -107,7 +109,9 @@ export function keyTools(run: Runner) {
   };
   const slots = async (disk: string) => { const r = await run(["systemd-cryptenroll", disk]); return r.code === 0 ? parseSlots(r.out) : null; };
   return {
-    async keys() { const r = await run(["fido2-token", "-L"]); return r.code === 0 ? parseList(r.out) : null; },
+    async keys() { const r = await run(["fido2-token", "-L"]); if (r.code !== 0) return null;
+      return Promise.all(parseList(r.out).map(async (k) => { const s = await run(["stat", "-c", "%i", dev(k.dev)]), n = s.out.trim(); return { ...k, plug: s.code === 0 && /^\d{1,20}$/.test(n) ? n : null }; }));
+    },
     /** Reads the key's own words and its tries left. Never a PIN. */
     async info(d: string) { const r = await run(["fido2-token", "-I", dev(d)], { timeoutMs: 8_000 }); return r.code === 0 ? parseInfo(r.out) : null; },
     async setPin(d: string, pin: string): Promise<Res<null>> { const r = await run(["fido2-token", "-S", dev(d)], { stdin: `${pin}\n${pin}\n`, timeoutMs: 20_000 }); return r.code === 0 ? { ok: true, v: null } : { ok: false, why: classify(r) }; },

@@ -24,7 +24,7 @@ const WS = join(import.meta.dirname, "../appliance/workstation"), R = (f: string
 const tmp = mkdtempSync(join(tmpdir(), "purser-your-key-")); afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0; const dir = () => { const d = join(tmp, String(n++)); mkdirSync(d); return d; };
 const NOW = new Date("2026-12-24T10:00:00Z");
-const info = (o: Partial<KeyInfo> = {}) => ({ aaguid: "00000000-0000-0000-0000-000000000000", versions: ["FIDO_2_0"], extensions: ["hmac-secret"], options: { rk: true, clientPin: true }, algorithms: [{ alg: -7 }, { alg: -8 }], ...o }) as unknown as KeyInfo;
+const info = (o: Partial<KeyInfo> = {}) => ({ aaguid: "00000000-0000-0000-0000-000000000000", versions: ["FIDO_2_0", "FIDO_2_1"], extensions: ["hmac-secret"], options: { rk: true, clientPin: true }, algorithms: [{ alg: -7 }, { alg: -8 }], ...o }) as unknown as KeyInfo;
 const disk = (at = NOW) => JSON.stringify({ v: 1, at: at.toISOString(), devices: [{ dev: "/dev/x", list: "SLOT TYPE\n   0 password\n   1 recovery\n", tokens: [] }] });
 
 describe("the page says only what was read now", () => {
@@ -57,7 +57,7 @@ describe("the passwords' key in the desk's memory", () => {
     const holder = vaultHolder({ dir: d, keyFile, record: () => s.rec, now: () => s.now, awayAt: () => s.away, screenLocked: () => s.locked });
     return { d, keyFile, s, holder, vault: passwordVault({ dir: d, keyFile, key: holder.key, now: () => new Date(s.now) }) };
   };
-  const on = { ...emptyRecord("owner"), vault: { at: NOW.toISOString(), keys: 1 } } as KeyRecord, K = new Uint8Array(32).fill(7);
+  const on = { ...emptyRecord("owner"), vault: { at: NOW.toISOString(), keys: 1, paper: true } } as KeyRecord, K = new Uint8Array(32).fill(7);
   it("locked: nothing is listed, no new key is made, and an unreadable record counts as locked", () => {
     for (const rec of [on, null]) { const w = world(rec); expect(() => w.vault.list()).toThrow(/Open them with your key/); expect(() => w.vault.save({ title: "x" })).toThrow(); expect(existsSync(w.keyFile)).toBe(false); }
   });
@@ -65,7 +65,7 @@ describe("the passwords' key in the desk's memory", () => {
   it("the first opening moves the vault to the key and takes the old key file away; a wrong key moves nothing", () => {
     const w = world(emptyRecord("owner")); w.vault.save({ title: "Bank", password: "p-1" }); const before = readFileSync(join(w.d, "vault.pqenc"));
     w.s.rec = on; expect(w.holder.take(new Uint8Array(5), "pub")).toBe(false); expect(readFileSync(join(w.d, "vault.pqenc"))).toEqual(before);
-    expect(w.holder.take(K, "pub")).toBe(true); expect(existsSync(w.keyFile)).toBe(false); expect(w.vault.list().map((e) => e.title)).toEqual(["Bank"]);
+    const lock = JSON.stringify(make("a paper").doors); expect(w.holder.take(K, "pub", lock)).toBe(true); expect(readFileSync(join(w.d, "vault-lock.json"), "utf8")).toBe(`${lock}\n`); expect(existsSync(w.keyFile)).toBe(false); expect(w.vault.list().map((e) => e.title)).toEqual(["Bank"]);
     expect(world(on).holder.take(K, "pub")).toBe(true); w.holder.forget(); expect(w.holder.take(new Uint8Array(32).fill(8), "pub")).toBe(false); expect(() => w.vault.list()).toThrow();
   });
   it("closes on a taken key, a locked screen, ten idle minutes and a clock put back", () => {
@@ -75,28 +75,41 @@ describe("the passwords' key in the desk's memory", () => {
   });
   it("a most secret entry: its secrets are not in the list, the reveal, the code or the export, and it can not be changed closed", () => {
     const w = world(on); w.holder.take(K, "pub"); const keys = make("paper"), e = w.vault.save({ title: "Bank", password: "p-secret-1", notes: "n-secret-2", totp: "JBSWY3DPEHPK3PXP" });
-    expect(w.vault.deepen({ id: e.id }, (t) => sealDeep(keys.doors.pub, t, NOW))).toMatchObject({ deep: true, has: { password: true } });
+    expect(w.vault.deepen({ id: e.id }, (title, t) => sealDeep(keys.doors.pub, title, t, NOW))).toMatchObject({ deep: true, has: { password: true } });
     expect(() => w.vault.reveal({ id: e.id })).toThrow(/most secret/); expect(w.vault.code({ id: e.id })).toBeNull(); expect(() => w.vault.save({ id: e.id, title: "Bank", password: "x" })).toThrow(/most secret/); expect(() => w.vault.deepen({ id: e.id }, (t) => t)).toThrow();
     expect(JSON.stringify([w.vault.export(), w.vault.list(), w.vault.health()])).not.toMatch(/p-secret-1|n-secret-2/);
-    w.vault.undeepen({ id: e.id }, openDeep(keys.secrets, w.vault.sealedOf({ id: e.id })!.sealed)); expect(w.vault.reveal({ id: e.id })).toMatchObject({ password: "p-secret-1", notes: "n-secret-2" });
+    w.vault.undeepen({ id: e.id }, openDeep(keys.secrets, w.vault.sealedOf({ id: e.id })!.title, w.vault.sealedOf({ id: e.id })!.sealed)!); expect(w.vault.reveal({ id: e.id })).toMatchObject({ password: "p-secret-1", notes: "n-secret-2" });
   });
 });
 
 describe("what the desktop may ask of the key", () => {
-  const deps = (o: { may?: boolean; doors?: unknown } = {}) => { const d = dir(), host = fileHost("owner", d), log: string[] = []; return { log, host, d: { calm: { may: () => o.may ?? true, cancelled: () => { log.push("cancelled"); }, fine: () => { log.push("fine"); } }, host, screen: async () => { log.push("screen"); return { ok: false, why: "cancelled" } as never; } } }; };
+  const deps = (o: { may?: boolean; busy?: boolean } = {}) => { const d = dir(), host = fileHost("owner", d), log: string[] = []; return { log, host, d: { calm: { may: () => o.may ?? true, cancelled: () => { log.push("cancelled"); }, fine: () => { log.push("fine"); } }, turn: () => (o.busy ? null : () => undefined), host, screen: async () => { log.push("screen"); return { ok: false, why: "cancelled" } as never; } } }; };
   it("nothing else parses: no approval, no payment, no other field", () => {
     for (const b of [null, {}, { op: "approve" }, { op: "pay", amount: 1 }, { op: "vault.open", pin: "1" }, { op: "sign", ns: "payment", name: "x", message: "" }, { op: "vault.secret", title: "x", sealed: "<script>" }]) expect(OpenRequest.safeParse(b).success, JSON.stringify(b)).toBe(false);
   });
   it("a locked vault that is not set up, or a pause after a cancel, never reaches the screen; a cancel is counted", async () => {
     const a = deps(); expect(await answer({ op: "vault.open" }, a.d)).toMatchObject({ ok: false, code: "not_set_up" }); const b = deps({ may: false }); expect(await answer({ op: "sign", ns: "file", name: "x", message: "" }, b.d)).toMatchObject({ code: "wait" }); expect([...a.log, ...b.log]).toEqual([]);
-    const c = deps(); expect(await answer({ op: "sign", ns: "file", name: "x", message: "" }, c.d)).toMatchObject({ ok: false, code: "cancelled" }); expect(c.log).toEqual(["screen", "cancelled"]);
+    const s = deps(); expect(await answer({ op: "sign", ns: "file", name: "x", message: "" }, s.d)).toMatchObject({ ok: false, code: "not_set_up" }); expect(s.log).toEqual([]);
+    const c = deps(); writeFileSync(c.host.signer.file, "x"); expect(await answer({ op: "sign", ns: "file", name: "x", message: "" }, c.d)).toMatchObject({ ok: false, code: "cancelled" }); expect(c.log).toEqual(["screen", "cancelled"]);
+  });
+  it("the look is written only by whoever holds the turn, so it can not put an old record back", async () => {
+    const look = { ...emptyRecord("owner").look, dark: true }, a = deps({ busy: true }); expect(await answer({ op: "look", look }, a.d)).toMatchObject({ code: "busy" }); expect(a.host.record.read()!.look.dark).toBe(false);
+    const b = deps(); expect(await answer({ op: "look", look }, b.d)).toEqual({ ok: true }); expect(b.host.record.read()!.look.dark).toBe(true);
+  });
+  it("whatever ended a step, the owner is back where they were and nothing typed stays; a living step is left alone", () => {
+    const d = dir(), bin = dir(), log = join(bin, "log"), run = () => spawnSync(join(WS, "rootfs/usr/libexec/purser/purser-key-tidy"), [d], { env: { PATH: `${bin}:/usr/bin:/bin` } }).status;
+    for (const c of ["chvt", "systemctl"]) writeFileSync(join(bin, c), `#!/bin/sh\necho "${c} $*" >> ${log}\n`, { mode: 0o755 }); writeFileSync(join(bin, "fido2-token"), "#!/bin/sh\n", { mode: 0o755 });
+    const left = () => { mkdirSync(join(d, "in-a"), { recursive: true }); writeFileSync(join(d, "in-a/pin"), "x"); writeFileSync(join(d, "from"), "2"); };
+    left(); writeFileSync(join(d, "busy"), String(process.pid)); writeFileSync(join(d, "pulled"), ""); expect(run()).toBe(0); expect(existsSync(log)).toBe(false); expect(existsSync(join(d, "in-a"))).toBe(true);
+    writeFileSync(join(d, "busy"), "999999999"); expect(run()).toBe(0); expect(readFileSync(log, "utf8").split("\n").slice(0, 3)).toEqual(["chvt 2", "systemctl stop purser-key-screen.service", "systemctl start --no-block purser-key-away.service"]); expect(readdirSync(d)).toEqual([]);
+    for (const u of ["purser-key-setup@.service", "purser-key-open@.service"]) expect(R(`usr/lib/systemd/system/${u}`), u).toMatch(/^ExecStopPost=\/usr\/libexec\/purser\/purser-key-tidy$/m);
   });
   it("the pause grows: 5 seconds, 30, then two minutes", () => {
     expect(mayAsk(null, 0)).toBe(true); for (const [k, s] of [[1, 5], [2, 30], [3, 120], [9, 120]] as const) { expect(mayAsk({ n: k, at: 0 }, s * 1000 - 1), String(k)).toBe(false); expect(mayAsk({ n: k, at: 0 }, s * 1000)).toBe(true); }
   });
   it("one question at a time; a dead one does not block the next; only the owner's own step keeps agents going", () => {
     const d = dir(), a = takeTurn(d, 11, () => true)!; expect(a).not.toBeNull(); expect(takeTurn(d, 12, () => true)).toBeNull();
-    expect(settingUp(d, () => "/usr/bin/node\0/usr/lib/purser/workstation/purser-key-setup.mjs\0login\0")).toBe(true); expect(settingUp(d, () => "/usr/bin/node\0/x/purser-key-open.mjs\x000-1-1000\0")).toBe(false);
+    expect(settingUp(d, () => "/usr/bin/node\0/usr/lib/purser/workstation/purser-key-setup.mjs\0login\0")).toBe(true); expect(settingUp(d, () => "/usr/bin/node\0/usr/lib/purser/workstation/purser-key-setup.mjs\0lost\0")).toBe(false); expect(settingUp(d, () => "/usr/bin/node\0/x/purser-key-open.mjs\x000-1-1000\0")).toBe(false);
     expect(takeTurn(d, 13, () => false)).not.toBeNull(); expect(settingUp(dir(), () => "purser-key-setup.mjs\0")).toBe(false);
   });
   it("the bytes are named for what they are, not for what the caller says", () => {
@@ -200,6 +213,6 @@ describe("wired into the image, in plain words", () => {
     expect(yourKeyView({ now: NOW, keys: [], loginKeys: 0, disk: null, record: null }).never).toMatch(/never approves a payment/);
   });
   it("the screen: named fields, Esc cancels, no countdown, sound only when switched on", () => {
-    const s = R("usr/libexec/purser/purser-key-screen"); expect(s).toMatch(/KEY_Escape/); expect(s).toMatch(/AccessibleProperty\.LABEL/); expect(s).toMatch(/look\.sound === true/); expect(s).not.toMatch(/timeout_add|setInterval|countdown\(/); expect(FlowId.options).toHaveLength(10);
+    const s = R("usr/libexec/purser/purser-key-screen"); expect(s).toMatch(/KEY_Escape/); expect(s).toMatch(/AccessibleProperty\.LABEL/); expect(s).toMatch(/look\.sound === true/); expect(s).not.toMatch(/timeout_add|setInterval|countdown\(/); expect(FlowId.options).toHaveLength(11);
   });
 });

@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { KeyInfo } from "../purserKey.js";
 
 /** The steps the owner can start (purser-key-setup@<flow>.service). A fixed list: the unit's instance is checked against it. */
-export const FLOWS = ["pin", "paper", "login", "keep", "disk", "disk-off", "vault", "sign", "try", "lost"] as const;
+export const FLOWS = ["pin", "paper", "login", "keep", "disk", "disk-off", "vault", "sign", "try", "drop", "lost"] as const;
 export type Flow = (typeof FLOWS)[number];
 export const FlowId = z.enum(FLOWS);
 
@@ -28,9 +28,12 @@ export function canDo(i: Pick<KeyInfo, "purserFirmware" | "versions" | "extensio
   const pinSet = i.options.clientPin === true, secret = i.extensions.includes("hmac-secret"), es256 = !i.algorithms.length || i.algorithms.some((a) => a.alg === -7);
   // CTAP 2.0 keys do not list their algorithms: then ssh-keygen finds out, and says so.
   const ed = !i.algorithms.length || i.algorithms.some((a) => a.alg === -8);
+  // A CTAP 2.0 key gives the same secret with and without its PIN, so a thief with the key could open the disk by a touch
+  // alone. From 2.1 on there are two secrets, and ours is the one behind the PIN.
+  const behindPin = i.versions.some((v) => v === "FIDO_2_1" || v === "FIDO_2_1_PRE" || /^FIDO_2_[2-9]$/.test(v)), opens = es256 && secret && behindPin && pinSet;
   return {
-    standard: true, pinSet, login: es256, disk: es256 && secret && pinSet, vault: es256 && secret && pinSet, sign: ed,
-    why: !pinSet ? "This key has no PIN yet. Set one first." : !secret ? "This key can not keep the secret that opens a disk or a vault (hmac-secret)." : !ed ? "This key can not make the kind of signature used here (Ed25519)." : null,
+    standard: true, pinSet, login: es256, disk: opens, vault: opens, sign: ed,
+    why: !pinSet ? "This key has no PIN yet. Set one first." : !secret ? "This key can not keep the secret that opens a disk or a vault (hmac-secret)." : !behindPin ? "This key is of an older kind (before FIDO 2.1): its secret does not need its PIN. It can sign you in, but it can not open the disk or your passwords." : !ed ? "This key can not make the kind of signature used here (Ed25519)." : null,
   };
 }
 
@@ -47,7 +50,8 @@ export const KeyRecord = z.strictObject({
   /** On trial: a restart takes the login keys off again, until the owner unlocked with them and said to keep them. */
   login: z.strictObject({ at: At, trial: z.boolean() }).nullable(),
   disk: z.strictObject({ at: At }).nullable(),
-  vault: z.strictObject({ at: At, keys: z.number().int().min(1).max(8) }).nullable(),
+  /** `paper`: does the paper key of now open them too? */
+  vault: z.strictObject({ at: At, keys: z.number().int().min(1).max(8), paper: z.boolean() }).nullable(),
   sign: z.strictObject({ at: At, pub: z.string().max(400).regex(/^sk-ssh-ed25519@openssh\.com [A-Za-z0-9+/=]+$/) }).nullable(),
   practised: z.strictObject({ at: At, what: z.enum(["key", "paper", "both"]) }).nullable(),
   lost: z.strictObject({ at: At }).nullable(),
@@ -112,6 +116,8 @@ export type State = "on" | "off" | "wait" | "unknown";
 export interface Step { id: string; flow: Flow | null; title: string; state: State; say: string; button: string | null }
 export interface YourKeyView { plugged: { name: string; say: string; ok: boolean }[] | null; spare: { state: State; say: string }; used: string; steps: Step[]; next: string | null; sound: boolean | null; lost: boolean; never: string; signPub: string | null }
 
+/** Set up before a key was lost, so the lost one may still work there. */
+export const beforeLost = (r: KeyRecord | null, at: string | undefined) => !!r?.lost && !!at && r.lost.at > at;
 const USED = { vault: "to open your passwords", secret: "to show a most secret password", sign: "to sign something", try: "to practise" } as const;
 export function yourKeyView(x: YourKeyInput): YourKeyView {
   const r = x.record, one = x.keys?.length === 1 ? x.keys[0]!.info : null, can = one ? canDo(one) : null;
@@ -126,15 +132,17 @@ export function yourKeyView(x: YourKeyInput): YourKeyView {
     step("login", "login", "Sign in and unlock", n === null ? null : n > 0, { on: n === 1 ? "Needs your password and a touch of your one key. Add a spare." : `Needs your password and a touch of one of your ${n} keys.`, off: "Your password alone opens this laptop." }, { on: "Add a spare key", off: "Use my key" }),
     step("disk", "disk", "Open the disk at start", x.disk ? x.disk.keys > 0 : null,
       { on: "Your key and its PIN can open the disk at start. Your other ways still work.", off: x.disk?.chipPin ? "The disk opens with your start PIN. Your key can be a second way." : "Your key can be one more way to open the disk." }, { on: "Add another key", off: "Add my key" }),
-    step("vault", "vault", "Your passwords", r ? r.vault !== null : null, { on: "They open with your key, and the most secret ones ask for it each time.", off: "They open when you are signed in, without your key." }, { on: "Add another key", off: "Lock them with my key" }),
-    step("sign", "sign", "Your signature", r ? r.sign !== null : null, { on: "You can sign files and code with a touch.", off: "Sign files and code, so others can see it was you." }, { on: null, off: "Set up signing" }),
+    step("vault", "vault", "Your passwords", r ? r.vault !== null && r.vault.paper && !beforeLost(r, r.vault.at) : null, { on: "They open with your key, and the most secret ones ask for it each time.",
+      off: !r?.vault ? "They open when you are signed in, without your key." : beforeLost(r, r.vault.at) ? "The lost key can still open them. Lock them again with the key you have." : "Your new paper key does not open them yet. Keep your old paper until this is done." }, { on: "Add another key", off: !r?.vault ? "Lock them with my key" : beforeLost(r, r.vault.at) ? "Lock them again" : "Use my new paper" }),
+    step("sign", "sign", "Your signature", r ? r.sign !== null && !beforeLost(r, r.sign.at) : null, { on: "You can sign files and code with a touch.", off: r?.sign ? "It may belong to the key you lost. Set it up again with the key you have." : "Sign files and code, so others can see it was you." }, { on: "Use another key", off: r?.sign ? "Set it up again" : "Set up signing" }),
     step("try", "try", "Practise for a bad day", r ? r.practised !== null : null, { on: `Last practised on ${r?.practised?.at.slice(0, 10) ?? ""}.`, off: "Try your spare key and your paper once, while nothing is wrong." }, { on: "Practise again", off: "Practise now" }),
   ];
   if (n !== null && n > 0 && r?.login?.trial) steps.splice(2, 1, { id: "keep", flow: "keep", title: "Sign in and unlock", state: "off", say: "On trial. Lock the screen and unlock it, twice with each key. Then keep it. Can not get in? Restart: your password alone works again.", button: "Keep it" });
   // Taking keys off the disk is asked for, never offered as the next thing to do.
   if (x.disk && x.disk.keys > 0) steps.splice(4, 0, { id: "disk-off", flow: "disk-off", title: "Take keys off the disk", state: "off", say: "For a lost key. Your start PIN and your paper key stay.", button: "Take keys off" });
+  if (n !== null && n > 1) steps.push({ id: "drop", flow: "drop", title: "Is a key lost?", state: "off", say: "Keep the keys you still have, and the lost one no longer signs you in.", button: "A key is lost" });
   const plugged = x.keys === null ? null : x.keys.map((k) => { const c = k.info ? canDo(k.info) : null; return { name: k.name, ok: !!c && c.standard && c.why === null, say: c ? c.why ?? "This key can do everything on this page." : NOT_READ }; });
   const spare = n === null ? { state: "unknown" as const, say: NOT_READ } : n >= 2 ? { state: "on" as const, say: `Yes: ${n} keys can sign you in.` } : n === 1 ? { state: "wait" as const, say: "No. If you lose this key, your paper key is the only way back." } : { state: "off" as const, say: "No key signs you in yet." };
-  const next = steps.find((s) => s.state === "off" && s.id !== "disk-off")?.id ?? null;
+  const next = steps.find((s) => s.state === "off" && s.id !== "disk-off" && s.id !== "drop")?.id ?? null;
   return { plugged, spare, used: r === null ? NOT_READ : r.used ? `${r.used.at.slice(0, 16).replace("T", " ")} UTC, ${USED[r.used.what]}. Signing in is not counted here.` : "Not used here yet. Signing in is not counted.", steps, next, sound: r?.look.sound ?? null, lost: !!r?.lost && n === 0, never: NEVER_PAYS, signPub: r?.sign?.pub ?? null };
 }
