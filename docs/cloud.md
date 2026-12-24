@@ -931,8 +931,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   through the company's own mailbox (it forwards, and SPF shows it) or from a supplier on file at its account on file; 50 of
   strangers' e-mails that waited and whose sender passed the checks; and 30 of those whose sender did not. So at worst 180
   invoices a day are read that count against nothing. One sender has 20 a day in a part: one mailbox at a free mail
-  service, one owner's domain elsewhere. The places are taken before an e-mail is read, as many as it can file, so many at
-  once cannot pass the bound.
+  service, one owner's domain elsewhere. Of e-mail that waited, a sender whose e-mail is the oldest in its part can have
+  that one (20 invoices at most) and 20 more. The places are taken before an e-mail is read, as many as it can file, so
+  many at once cannot pass the bound.
 - **E-mail that waits.** Past the day's places an e-mail is not refused: it waits in the inbox and the daily job files it
   on a later day. In each part the oldest goes first, whatever its size, then the first e-mail of every sender before the
   second of any, small ones (3 invoices or fewer) before large ones, and a sender with few e-mails waiting before one with
