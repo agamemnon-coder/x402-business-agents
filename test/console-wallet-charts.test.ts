@@ -87,7 +87,7 @@ describe("the charts", () => {
   it("say so instead of drawing when nothing has moved", () => {
     expect(CHARTS_JS).toContain("if(!ws.length)return chartEmpty(t('cs.ch.none'));");
     expect(CHARTS_JS).toContain("if(!parts.length)return chartEmpty(t('cs.ch.none'));");
-    expect(CHARTS_JS).toContain("if(!D||!D.cash||!D.cash.length)return el('section','card dcard chempty-card'");
+    expect(CHARTS_JS).toContain("if(!D||!D.cash||!D.cash.length)return el('p','sub chnone'");
   });
   // 21 Nov, the owner: "if I go over something with my cursor I want it to show me the numbers… no dead zones".
   it("answer the pointer, the keyboard and touch on every chart, with no dead zone", () => {
