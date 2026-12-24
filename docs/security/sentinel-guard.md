@@ -20,7 +20,10 @@ Each pass does these five steps.
    the company's id (invariant 4). Each row becomes a typed event and is parsed with zod
    (`src/guard/types.ts` `toGuardEvent`, `src/guard/events.ts`). Only ids, kinds, short codes and a score are kept.
    Free text is dropped before anything reads it: an invoice's words, a memo, a reason sentence, a payload. A payee
-   name becomes a key made of letters, digits and dashes.
+   name becomes a key made of letters, digits and dashes. Since 24 December a filed payment (`proposal.created`) names
+   every supplier it pays, a batch's lines included, and becomes one event per supplier
+   (`src/policy/proposalParties.ts`). Before that it named none, so the guard could not see that a payment followed a
+   supplier's new bank account.
 2. **Detect.** Deterministic detectors run with no model and no clock except the one handed in
    (`src/guard/detectors.ts`). The events are split by company first, so a finding never mixes two companies'
    evidence. Each finding is typed: its kind, company, severity, the event ids behind it and a one-line summary
@@ -44,7 +47,7 @@ Each pass does these five steps.
 | `bank-details-change` | a payee's bank details changed | medium; high with a payment to it within a day; critical if changed more than once |
 | `velocity-spike` | an agent stopped by its velocity limit, or proposing 20 / 50 payments in an hour | high; medium / high |
 | `anomaly-score` | a payment held as an anomaly, or scored 0.7 and above | high; critical at 0.9 |
-| `key-log-event` | the approval key log's alarm, or approval or log keys changed | alarm: critical; one change: medium, more: high |
+| `key-log-event` | the approval key log's alarm, or approval or log keys changed | alarm: critical; one change: medium, more: high (medium when all are first keys of the first week) |
 | `notary-trouble` | notary bad answers, partner bad answers, disagreement, unavailability | 1: medium, 3: high |
 | `device-attestation-failed` | a Purser OS laptop quote that failed its policy (`notary.device_attestation_failed`) | 1: medium, 3: high |
 | `device-boot-changed` | its measured boot is not the one the policy allows: changed or rolled back (`notary.device_boot_changed`) | 1: high |
@@ -56,14 +59,25 @@ Each pass does these five steps.
 | `api-abuse` | rate-limit hits, auth failures and access refusals | 50 / 200 / 1000: medium / high / critical |
 | `webhook-signature-failure` | inbound webhooks whose HMAC did not check | 1 / 10 / 50: low / medium / high |
 | `sentinel-drift` | Sentinel drift alarms, including the guard's own missed canary | the alarm's own (high) |
-| `supply-chain-alert` | supply-chain advisories present in records (`supply_chain.alert`, `advisory.open`) | the record's own, medium if none |
 | `injection-campaign` | documents flagged for prompt injection, suspected invoice fraud, canary trips | 1: medium, 3: high; any canary trip: critical |
-| `account-takeover` | an owner recovery, or an approval key added or removed, then within a day a payee whose bank details changed or a new payee (11 Dec) | alone: low; with the payee change: high; with payments to that payee: critical |
+| `account-takeover` | an owner recovery, or an approval key added or removed, then within a day a payee whose bank details changed or a new payee (11 Dec); the finding names every such payee (24 Dec) | alone: low; with the payee change: high; with payments to that payee: critical |
 | `alert-silencing` | an alert target or chat hook removed, then within a day a payee change (11 Dec) | alone: medium; with the payee change: high; with payments to it: critical |
-| `tamper-alarm` | the audit chain's tamper alarm; the engine's audit checkpoints started afresh (11 Dec) | tamper: critical; checkpoints afresh: high |
+| `tamper-alarm` | the audit chain's tamper alarm; the engine's audit checkpoints started afresh (11 Dec); an integrity alarm about the record itself: an anchor, the key log or a revocation (24 Dec) | tamper: critical; the others: high; a new company's first checkpoints: none |
 | `signed-terms-tamper` | a payment refused because what the CFO signed was changed after the signature: `execution.blocked` for changed terms, no signature or a rewritten ledger, `execution.refused_unsigned`, and the submit seal at the create (`transfer.held_before_create`, code `submit_seal`; 21 Dec). Counted by payment (distinct proposals), never by log row; notaries that did not co-sign (check `notary_unsigned`: an outage looks the same, and so does a co-signature under an earlier verified version of the notary policy or from a since revoked partner) are not counted; a forged or unpinned co-signature or a broken policy chain (`notary_tampered`) is critical at once, and `/health` shows it critical | 1 payment: high, 3 payments: critical |
-| `impossible-travel` | one passkey (credential) used from two countries within an hour: Purser Cloud records the country of each `passkey.success`, never more (21 Dec) | two countries: high; three or more: critical |
+| `impossible-travel` | one passkey (credential) used from two countries within an hour: Purser Cloud records the country of each `passkey.success`, never more (21 Dec) | two countries that touch: medium (24 Dec); two others: high; three or more: critical |
 | `off-hours-control-change` | who can do what changed (passkeys, keys, people, roles, alert targets) outside the company's working hours or on a weekend; runs only where the company's hours are given, never on a guessed time zone: on the runner its setting `sentinel.work_hours` ("60,7,19": offset in minutes, start and end hour); dormant in Purser Cloud, which keeps no company hours yet (21 Dec) | 1: medium, 3: high |
+
+| `control-change` | who controls the money changed (24 Dec): a person's role or access, a safeguard switched off or taken away, or a payment rule. One finding for each of the three. A rule that only got tighter is none | alone: medium; with a new payee, or a payment above the old limit, within a day: high |
+| `bank-outage` | the bank did not answer (24 Dec). Never counted as a refusal | 1: low, 3: medium |
+
+**The first week (24 December).** What starting looks like is medium: told, nothing stopped. That holds for a finding made
+only of first approval keys, first suppliers and the payments to them, in the company's first seven days
+(`FIRST_WEEK_MS`). A changed bank account, a recovery, a replaced or removed key and every other finding alarm as on any
+other day.
+
+**Every kind has a writer.** `test/sentinel-signals.test.ts` looks for the code that writes each event kind the detectors
+name. Ten had none and are gone, and with them the `supply-chain-alert` detector: supply-chain findings live in Purser
+Sentinel's records and in CI, not in a company's events.
 
 The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed pull request.
 
@@ -73,8 +87,8 @@ The thresholds live in `src/guard/detectors.ts` only. They change in a reviewed 
 | --- | --- | --- | --- |
 | `hold_payment` | signature-burst, new-payee, bank-details-change, anomaly-score, injection-campaign, payment-refusals, account-takeover, alert-silencing, signed-terms-tamper | high | a payment the finding names |
 | `pause_agent` | velocity-spike, injection-campaign, anomaly-score | high | the agent the finding names |
-| `freeze_payee` | new-payee, bank-details-change, account-takeover, alert-silencing | high | the payee the finding names |
-| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover, signed-terms-tamper, impossible-travel, off-hours-control-change | high | the company |
+| `freeze_payee` | new-payee, bank-details-change, account-takeover, alert-silencing | high | each payee the finding names |
+| `require_step_up` | signature-burst, api-abuse, key-log-event, account-takeover, signed-terms-tamper, impossible-travel, off-hours-control-change, control-change | high | the company |
 | `alert_owners` | any | medium | the company |
 | `open_incident` | any | medium | the finding |
 
@@ -91,6 +105,8 @@ for it.
   (`POST /v1/engine/emergency-stop`) stays for whoever calls it.
 - **On the runner,** the proposal is an ordinary pending policy change (`freeze` to `on`, created by `purser-guard`).
   Nothing stops until the CFO approves it with the passkey.
+
+An emergency stop the owner said no to is proposed again only for an alarm that is newer than that answer (24 December).
 
 This keeps the guard from being turned against the company. An attacker who can make findings cannot use the guard to
 stop the company's payments.
@@ -134,8 +150,15 @@ at most three hours a day without the owner deciding, with the passkey, to stop 
   alerts, and every capped action is logged. A restriction that still stands is never taken twice.
 - **An undo stands.** What a person undid is not done again on the same evidence (`src/guard/guard.ts afterUndo`). A
   freeze or a hold comes back only when something new happens to that payee or that payment after the undo, or when
-  another finding has evidence the undone action did not answer. An ordinary first day (an approval key added, the
-  first supplier asked for) can freeze that supplier once; the owner's undo then ends it.
+  another finding has evidence the undone action did not answer.
+- **One company's error ends one company's turn (24 December).** It is logged, the others go on, and it comes back at the
+  next pass. With more companies than one pass looks at (`GUARD_TENANTS_MAX`), each pass goes on where the last one
+  stopped (`nextTurn`), also after a pass that was cut off.
+- **A sign of life (24 December).** A pass that finished writes the time. `/v1/health` says `guard_ok: false` when none did
+  for twenty minutes (`cloud/src/monitor.ts cloudHealth`). It does not turn the answer into a 503: payments go on, and
+  whoever reads the health has to look at this field.
+- **An incident lasts as long as it goes on (24 December).** It takes over a higher severity. After a quiet day the same
+  finding opens a new one.
 - **The daily canary.** Once a day the guard injects a synthetic signature burst and a canary trip into a company that
   does not exist (`t_guard_canary`; `src/guard/canary.ts`). The detectors must find both, and the playbook must still
   plan an alert. No action is ever taken on it. A canary that goes unseen, or no canary seen for more than 26 hours, is
@@ -204,9 +227,25 @@ not have is not sent and stays SUBMITTING (`test/guard-freeze-payee.test.ts`, `t
 
 - **Undo:** `POST /v1/security/guard/{id}/undo`. It takes a signed-in owner with a fresh passkey assertion. The sign-in
   alone does not count, and a key cannot call it (`ASSERTION_ROUTES`, `SESSION_ONLY_ROUTES`). Every owner is told.
-- **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: live incidents, the actions
-  taken (with undo), the proposals waiting for the owner, the canary, and whether the log chains. Everything else on it
-  is read-only.
+- **After a takeover, not by the person in it (24 December, `cloud/src/guard.ts mayLift`).** What an `account-takeover` or
+  `alert-silencing` finding stopped is let go by an owner who is not in the finding: named in none of its events, an
+  owner since before it began, and whose own access was not changed since. When the company has no such owner, any of its
+  owners may do it 72 hours after the stop (`LIFT_WAIT_HOURS`), as long as a new approval key waits before it counts. The refusal
+  says which of the two it is, is logged, and leaves everything as it was. If the rule cannot be checked, nothing is let
+  go. Two limits: an approval key added in the company's first week does not count, or its only owner would be locked out
+  on the first day; and the alarm pause keeps its own rule, because it ends by itself within the hour.
+- **What the owners are told (24 December).** One message for each company and pass lists every finding they do not know
+  yet, and a finding that became more severe is told again. Each finding is four lines, in English or Dutch
+  (`cloud/src/guardWords.ts`): what happened, how sure Purser is, what is stopped, and the one thing to do. What was
+  approved or sent since it began is counted from the company's own audit rows. A supplier's name is shown as data.
+  - A medium finding goes to the company's alert targets. A high or critical one, and the alarm pause, also go to every
+    owner's own e-mail address (`tellEveryOwner`).
+  - The record is written after the sending, with how many people or channels took it. When nobody did, it says so, on
+    the Security page too, and the guard tries again at the next pass and then at growing intervals.
+- **See it:** the command centre `#/security` shows a **Sentinel Guard** section first: one card for each finding, in the
+  words of the message, with the buttons to let something go again and a line when its message reached nobody. Below
+  that the proposals waiting for the owner, the canary, and whether the log chains. Everything else on it is read-only.
+  The top of the page counts the findings that have something stopped.
 - **Schedule:** the guard runs on its own cron, `*/5 * * * *` (`cloud/wrangler.jsonc`), and after the daily jobs.
 
 ### The runner
@@ -259,8 +298,8 @@ to a SHA.
   The limits of this:
   - `anomaly.scored` carries the rules' score (0.8 for one rule, 0.9 for two or more, 0.95 for an amount that cannot be
     read). The fraud-defense model, when it is merged, can write its own score into the same event.
-  - **`supply_chain.alert` stays silent:** nothing in the repository produces it at run time. Supply-chain findings live
-    in Purser Sentinel's records and in CI, not in a company's events.
+  - A planted record that was read (`honeytoken.used`) belongs to no company, so a company's guard does not see it. The
+    platform's own alarm does.
   - **The Cloud guard does not see** the deploy's records file, or the CSPRNG and PQ alarms of the Worker's own
     process. Only the runner wires those. A CSPRNG failure in the Worker still refuses every secret it would have drawn.
   - `notary.bad_answer`, `velocity.tripped`, `payment.anomaly_held`, the payee events, `keylog.*`,
@@ -268,6 +307,12 @@ to a SHA.
 - **It is after the fact.** It runs every five minutes, not in the request path. A payment already approved and paid
   inside those minutes is not stopped by it. The money path's own checks are what stop a payment in real time: the
   CFO's signature, the hash re-check, the canary tripwire and the velocity stop.
+- **A normal new supplier can be stopped once.** After the first week, a new supplier that is paid within a day of being
+  added is a high finding: the payment is held and the supplier frozen until an owner lets it go. The guard cannot tell
+  it from a made-up supplier. A company that adds and pays suppliers on the same day will meet this.
+- **A company with one owner who is the victim waits.** Nobody else can say that all is well, so what a takeover stopped
+  stays stopped for 72 hours. An attacker who keeps the account that long can then let it go. The CFO cannot lift it
+  yet: the undo route takes an owner.
 - **Some of the Cloud's enforcement is at the routes only.** A held payment, a frozen payee and the alarm pause are
   enforced inside the engine, also for a payment already approved. The rest is not:
   - A payee whose name has no Latin letter or digit gets no freeze: the guard's key for a payee keeps only those.
