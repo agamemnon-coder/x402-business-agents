@@ -17,6 +17,7 @@ import { I18N_JS, MESSAGES } from "../src/ui/i18n.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { ORIGIN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 
 const en = { L: { lang: "en", m: MESSAGES.en, data: {} }, Intl, Date, setTimeout, el: () => ({}), ic: () => ({}) };
 
@@ -278,8 +279,11 @@ describe("what the pages read", () => {
     expect((await c.req("GET", "/v1/me", { key: s })).json.frozen).toBeNull();
   });
   it("the console's page takes no script or style from elsewhere and carries none of the deployment's secrets", async () => {
-    const html = await (await c.fetch(`${ORIGIN}/`)).text();
-    expect(html).not.toMatch(/<script[^>]*\ssrc=|<link[^>]*rel="?stylesheet|@import|url\(["']?(https?:)?\/\//i);
+    // The document and every file it names (test/support/portalWhole.ts holds each to the document's SHA-384).
+    const { document, whole: html } = await portalWhole((path) => c.fetch(`${ORIGIN}${path}`));
+    expect(document).not.toMatch(/<script[^>]*\ssrc=/i);
+    for (const m of document.matchAll(/<link[^>]*rel="?stylesheet[^>]*>/gi)) expect(m[0]).toMatch(/ href="\/assets\/portal\/[^"/]+" /);
+    expect(html).not.toMatch(/@import|url\(["']?(https?:)?\/\//i);
     const secrets = Object.entries(c.env as unknown as Record<string, unknown>).filter(([k, v]) => typeof v === "string" && v.length >= 12 && !["origin", "rpId", "mailDomain"].includes(k)) as [string, string][];
     expect(secrets.length).toBeGreaterThan(0);
     for (const [k, v] of secrets) expect(html.includes(v), k).toBe(false);

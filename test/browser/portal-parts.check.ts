@@ -1,0 +1,136 @@
+// The portal in parts, in Chromium (cloud/src/parts/, docs/portal-parts.md), on this machine, test data only:
+//   1. every late file kept away, one screen at a time: a plain sentence and "Try again", nothing on it to sign or pay with,
+//      and the screen itself once the file is there; the shell or its rules kept away: the same sentence;
+//   2. with every late file kept away, the sign-in and a screen that asks for the passkey stand whole (that no function of a
+//      signing is in a late file at all: test/portal-parts.test.ts);
+//   3. each screen opened alone: no rule still waiting in a late file matches anything on it, no word shows as its key, and
+//      no element has a class of the list of unused ones (cloud/src/parts/unusedCss.ts);
+//   4. a list of 1,000 invoices: all rows come in, the first at once; the search, the Tab key and the headings reach them.
+//   npx tsx test/browser/portal-parts.check.ts [en|nl] [list]   ("list": the fourth alone)
+import { createRequire } from "node:module";
+import type { Page } from "playwright";
+import { consolePage } from "../../cloud/src/console.js";
+import { portalOf } from "../../cloud/src/parts/page.js";
+import { UNUSED_CLASSES } from "../../cloud/src/parts/unusedCss.js";
+import { portalWorld, type PortalSession } from "./support/portalWorld.js";
+
+const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
+const listOnly = process.argv.includes("list");
+const lang = process.argv[2] === "nl" ? "nl" : "en";
+let failed = 0;
+const ok = (cond: unknown, what: string, more = "") => { if (cond) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}${more ? `: ${more}` : ""}`); } };
+const SAID = { en: "This page did not load", nl: "Deze pagina is niet geladen" }[lang];
+const GUEST = ["overview", "invoices", "transactions", "suppliers", "cash", "receivables", "books", "agents", "passports", "tokenisation", "airwallex", "security", "register", "pq", "records", "connections", "settings", "more", "claude", "whats-new", "shadow", "archive"];
+const OWNER = ["overview", "invoices", "suppliers", "books", "agents", "security", "security-settings", "register", "pq", "records", "connections", "pilot", "sandbox", "onboarding", "callbacks", "exit", "settings", "company", "welcome"];
+
+const w = await portalWorld({ invoices: 1_000 });
+const p = await portalOf((n) => consolePage(n, { origin: w.origin, rpId: "localhost", mailDomain: "", engine: true }));
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const errors: string[] = [];
+async function open(s: PortalSession | null, at: string, watch = true): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: "block", reducedMotion: "reduce" }), page = await ctx.newPage();
+  if (watch) { page.on("pageerror", (e) => errors.push(`${at}: ${e.message}`)); page.on("console", (m) => { if (m.type() === "error") errors.push(`${at}: ${m.text()}`); }); }
+  await ctx.addInitScript({ content: `window.__name=(f)=>f;(()=>{const real=Date,off=${w.cloud.clock.now.getTime()}-real.now();window.Date=class extends real{constructor(...a){if(a.length)super(...a);else super(real.now()+off)}static now(){return real.now()+off}};
+try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}${s ? `if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(s))});` : ""}})()` });
+  await page.goto(`${w.origin}/#/${at}`);
+  return page;
+}
+const stands = (page: Page) => page.waitForFunction(() => { const v = document.getElementById("view"); return !v || (!v.querySelector(".skel") && !!v.querySelector("h1,h2")); }, undefined, { timeout: 20_000 });
+const inPool = async <T>(items: readonly T[], n: number, f: (x: T) => Promise<void>) => { const left = [...items]; await Promise.all(Array.from({ length: n }, async () => { for (let x = left.shift(); x !== undefined; x = left.shift()) await f(x); })); };
+
+// 1. One screen at a time, one of its own files away.
+const own = (at: string) => { const pages: Record<string, string> = Object.fromEntries([...p.split.by.get("route")!.text.matchAll(/'\/([a-z-]+)':([A-Za-z]+View)\b/g)].map((m) => [m[1]!, m[2]!])); return p.views.get(at === "records" ? "recordsView" : pages[at] ?? "") ?? []; };
+const late = GUEST.filter((at) => own(at).length);
+ok(late.length > 15, `${late.length} of the guest's screens come late`);
+const away = new Set<string>();
+w.instead.answer = (path) => (away.has(path) ? { status: 503, body: "away" } : null);
+for (const at of listOnly ? [] : late) {
+  const ids = own(at), id = ids[ids.length - 1]!, file = p.late.get(id)![lang].path;
+  const page = await open(w.guest, "register", false);
+  await stands(page);
+  away.add(file);
+  await page.evaluate((at) => { location.hash = `#/${at}`; }, at === "register" ? "pq" : at);
+  if (at === "register") { away.clear(); await stands(page); await page.context().close(); continue; }
+  await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
+  const seen = await page.evaluate(() => { const v = document.getElementById("view")!; return { text: v.innerText, buttons: [...v.querySelectorAll("button")].map((b) => b.innerText.trim()), links: v.querySelectorAll("a").length }; });
+  ok(seen.text.includes(SAID) && seen.buttons.length === 1 && seen.links === 0, `${at}: without ${id}, the sentence and one button`, JSON.stringify(seen).slice(0, 200));
+  away.clear();
+  await page.click("#part-again");
+  await stands(page).then(() => ok(true, `${at}: "Try again" opens it`), () => ok(false, `${at}: "Try again" opens it`));
+  if (await page.locator("#part-again").count()) ok(false, `${at}: still not loaded`);
+  await page.context().close();
+}
+for (const [what, file] of [["the shell", p.shell[lang].path], ["the stylesheet", p.look.path]] as const) {
+  away.add(file);
+  const page = await open(w.guest, "overview", false);
+  await page.waitForSelector("#part-again", { timeout: 10_000 }).catch(() => undefined);
+  const seen = await page.evaluate(() => ({ text: document.body.innerText, buttons: document.querySelectorAll("button").length }));
+  ok(seen.text.includes(SAID) && seen.buttons === 1, `without ${what}: the sentence and one button`, JSON.stringify(seen).slice(0, 200));
+  away.clear();
+  await page.click("#part-again"); await stands(page);
+  ok(await page.locator("#view h1").count() > 0, `without ${what}: "Try again" opens the portal`);
+  await page.context().close();
+}
+
+// 2. Every late file away: what must never be missing.
+for (const f of p.late.values()) { away.add(f.en.path); away.add(f.nl.path); }
+{
+  const out = await open(null, "sign-in"); await out.waitForSelector("#view button", { timeout: 10_000 });
+  ok(await out.locator("#view button.primary, #view .btn.primary").count() > 0, "with every late file away: the sign-in stands");
+  await out.context().close();
+  const page = await open(w.owner, "passports"); await stands(page);
+  ok(await page.locator("#view h1, #view h2").count() > 0, "with every late file away: a screen that holds a passkey ceremony opens whole");
+  await page.context().close();
+}
+away.clear();
+
+// 3. Each screen alone.
+const rules = Object.fromEntries([...p.rules].map(([id, r]) => [id, r.map((x) => x.text)]));
+const keys = Object.keys((JSON.parse(/^const LS=(\{[\s\S]*\});?$/.exec(p.split.by.get("LS")!.text)![1]!) as { en: { m: Record<string, string> } }).en.m).filter((k) => k.includes("."));
+const first = await (await fetch(`${w.origin}/v1/invoices?limit=1`, { headers: { authorization: `Bearer ${w.guest.token}` } })).json() as { items: { id: string }[] };
+await inPool(listOnly ? [] : [...[...GUEST, `invoices/${first.items[0]!.id}`].map((at) => ["guest", at] as const), ...OWNER.map((at) => ["owner", at] as const)], 3, async ([who, at]) => {
+  const page = await open(who === "guest" ? w.guest : w.owner, at);
+  await stands(page).catch(() => ok(false, `${who} ${at} opens`));
+  for (let i = 0, n = -1; i < 8 && n !== w.asked.length; i++) { n = w.asked.length; await page.waitForTimeout(250); }
+  const r = await page.evaluate(({ rules, keys, unused }) => {
+    const files = new Set([...performance.getEntriesByType("resource")].map((e) => /\/assets\/portal\/([a-z0-9]+)\./.exec(e.name)?.[1]).filter(Boolean));
+    const hit: string[] = [];
+    for (const [id, list] of Object.entries(rules)) {
+      if (files.has(id)) continue;
+      for (const text of list) { if (Object.entries(rules).some(([other, l]) => files.has(other) && l.includes(text))) continue; const sheet = text.replace(/^(?:@[^{]+\{)+/, ""), sel = sheet.slice(0, sheet.indexOf("{")).replace(/::?(?:before|after|hover|focus(?:-visible|-within)?|active|placeholder|marker|backdrop|selection|-webkit-[\w-]+)\b/g, ""); try { if (document.querySelector(sel.replace(/(^|[\s>+~,])(?=[,)]|$)/g, "$1*"))) hit.push(`${id}: ${sel}`); } catch { /* a selector only a stylesheet may hold */ } }
+    }
+    for (const c of unused) if (document.getElementsByClassName(c).length) hit.push(`the class ${c}, on the list of unused ones`);
+    const words = new Set(document.body.innerText.split(/\s+/)), raw = keys.filter((k) => words.has(k));
+    return { hit: hit.slice(0, 5), raw: raw.slice(0, 5) };
+  }, { rules, keys, unused: [...UNUSED_CLASSES] }).catch((e: Error) => ({ hit: [e.message], raw: [] as string[] }));
+  ok(r.hit.length === 0 && r.raw.length === 0, `${who} ${at}: every rule it needs is in, and every word`, JSON.stringify(r));
+  await page.context().close();
+});
+
+// 4. The long list.
+{
+  const page = await open(w.guest, "invoices"); await page.waitForSelector("#view .list a.row"); await page.waitForTimeout(500);
+  const at = async () => page.evaluate(() => ({ rows: document.querySelectorAll("#view .list a.row").length, busy: document.querySelector("#view .list")!.getAttribute("aria-busy"), more: [...document.querySelectorAll<HTMLButtonElement>("#view .ilist > button.btn")].some((b) => !b.hidden) }));
+  for (let i = 0; i < 8 && (await at()).more; i++) { const n = (await at()).rows; await page.evaluate(() => { [...document.querySelectorAll<HTMLButtonElement>("#view .ilist > button.btn")].find((b) => !b.hidden)?.click(); }); await page.waitForFunction((n) => { const l = document.querySelector("#view .list")!; return !l.getAttribute("aria-busy") && l.querySelectorAll("a.row").length > n; }, n, { timeout: 20_000 }); }
+  const all = await at();
+  ok(all.rows === 1_000 && all.busy === null, `all 1,000 rows are in the page (${all.rows})`);
+  const box = page.locator("#view input[type=search]");
+  await box.fill("T-977");
+  await page.waitForFunction(() => document.querySelectorAll("#view .list a.row").length < 20);
+  ok(await page.locator("#view .list a.row").first().innerText().then((t) => t.includes("T-977")), "the list's search finds an invoice far down");
+  await box.fill("");
+  const atOnce = (await at()).rows;
+  await page.waitForFunction(() => !document.querySelector("#view .list")!.getAttribute("aria-busy"), undefined, { timeout: 20_000 });
+  ok(atOnce >= 60 && (await at()).rows === 1_000, "clearing the search draws the first rows at once and all of them soon after");
+  await page.evaluate(() => { document.querySelectorAll<HTMLElement>("#view .list a.row")[700]!.focus(); });
+  await page.keyboard.press("Tab");
+  const focus = await page.evaluate(() => { const rows = [...document.querySelectorAll("#view .list a.row")], a = document.activeElement!, r = a.getBoundingClientRect(); return { n: rows.indexOf(a), seen: r.top >= 0 && r.bottom <= innerHeight, h: Math.round(r.height) }; });
+  ok(focus.n === 701 && focus.seen && focus.h > 30, "the Tab key goes from row to row, and the row comes into sight", JSON.stringify(focus));
+  const found = await page.evaluate(() => (window as unknown as { find(s: string): boolean }).find("T-977"));
+  ok(found, "the browser's own search finds a row out of sight");
+  await page.context().close();
+}
+ok(errors.length === 0, "no error on any page", errors.slice(0, 5).join(" ; "));
+await browser.close(); await w.close();
+console.log(failed ? `${failed} failed` : "all ok");
+process.exit(failed ? 1 : 0);

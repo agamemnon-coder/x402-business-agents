@@ -10,7 +10,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { approveViewCsp, approveViewPage } from "../cloud/src/approveView.js";
-import { consoleCsp, consolePage } from "../cloud/src/console.js";
+import { consoleCsp, consolePage, type ConsoleConfig } from "../cloud/src/console.js";
+import { portalFile, portalPage } from "../cloud/src/parts/page.js";
 import { IDPS } from "../cloud/src/oidc.js";
 import { checkServedPage, inlinePhonePage, KNOWN_IDPS, normaliseConsole, RECORD_PATH, sha256Hex, shownBuild, verifyApprovalPages } from "../src/approve/integrity.js";
 import { approvalPageRecord, recordText } from "../src/approve/pageRecord.js";
@@ -26,9 +27,14 @@ import { pageResponse } from "../worker/src/core.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud } from "./support/cloud.js";
+import { portalWhole } from "./support/portalWhole.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
 
-const record = approvalPageRecord();
+const record = await approvalPageRecord();
+/** The console as the Worker serves it: its document, which names each of its files with the SHA-384 the browser checks. */
+const servedConsole = (n: string, cfg: ConsoleConfig) => portalPage(n, JSON.stringify(cfg), (x) => consolePage(x, cfg));
+const switchedCfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: true, idps: ["google", "github"], guest: false, tells: { email: true, push: false } };
+const switched = await servedConsole("bg==", switchedCfg);
 const pages = buildPages();
 const RELAY = "https://kit11.example.workers.dev";
 const relayFetch = (async (input: string | URL | Request) => pageResponse(new Request(String(input)), pages) ?? new Response("not found", { status: 404 })) as typeof fetch;
@@ -39,10 +45,10 @@ describe("the published record of the approval pages (docs/evidence/approval-pag
     expect(readFileSync(new URL(`../${RECORD_PATH}`, import.meta.url), "utf8"), "run npm run approval-page-record and commit docs/evidence/approval-page.json").toBe(recordText(record));
   });
 
-  it("any change to the script or the stylesheet changes every phone page's hash, CSP and build id", () => {
+  it("any change to the script or the stylesheet changes every phone page's hash, CSP and build id", async () => {
     const script = phoneScript();
-    const changed = approvalPageRecord({ client: `${script}\n;` });
-    const restyled = approvalPageRecord({ css: `${readFileSync(new URL("../src/approve/style.css", import.meta.url), "utf8")}\n` });
+    const changed = await approvalPageRecord({ client: `${script}\n;` });
+    const restyled = await approvalPageRecord({ css: `${readFileSync(new URL("../src/approve/style.css", import.meta.url), "utf8")}\n` });
     for (const other of [changed, restyled]) {
       for (const name of ["approve", "enrol", "policy"]) {
         const [a, b] = [record.pages.find((p) => p.name === name)!, other.pages.find((p) => p.name === name)!];
@@ -123,16 +129,22 @@ describe("npm run verify-approval-page", () => {
     expect((await verifyApprovalPages([`${RELAY}/nowhere`], record, relayFetch)).ok).toBe(false);
   });
 
-  it("checks Purser Cloud's console with its nonces and its own addresses set aside, and refuses one changed or naming another origin", () => {
+  it("checks Purser Cloud's console with its nonces and its own addresses set aside, and refuses one changed or naming another origin", async () => {
     const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: false, idps: [], guest: false, tells: { email: false, push: false } };
     for (const n of ["bm9uY2Ux", "c2Vjb25kbm9uY2U="]) {
-      const c = checkServedPage(record, `${CLOUD_ORIGIN}/`, consolePage(n, cfg), consoleCsp(n));
+      const c = checkServedPage(record, `${CLOUD_ORIGIN}/`, await servedConsole(n, cfg), consoleCsp(n));
       expect(c, c.problems.join("; ")).toMatchObject({ ok: true, page: "cloud-console" });
     }
-    expect(checkServedPage(record, "https://elsewhere.test/", consolePage("bg==", cfg), consoleCsp("bg==")).problems.join(" ")).toMatch(/names https:\/\/cloud.test, not https:\/\/elsewhere.test/);
-    const changed = consolePage("bg==", cfg).replace("navigator.credentials.get", "navigator.credentials.get/*x*/");
-    expect(changed).not.toBe(consolePage("bg==", cfg));
-    expect(checkServedPage(record, `${CLOUD_ORIGIN}/`, changed, consoleCsp("bg==")).ok).toBe(false);
+    expect(checkServedPage(record, "https://elsewhere.test/", await servedConsole("bg==", cfg), consoleCsp("bg==")).problems.join(" ")).toMatch(/names https:\/\/cloud.test, not https:\/\/elsewhere.test/);
+    // A changed script, whether of the document or of a file it loads (its SHA-384 in the document is another one then).
+    const as = await servedConsole("bg==", cfg);
+    const { document } = await portalWhole(async (path) => path === "/" ? new Response(as) : (await portalFile(new URL(path, CLOUD_ORIGIN), (x) => consolePage(x, cfg)))!);
+    expect(document).toBe(as);
+    for (const [from, to] of [["localStorage.getItem", "localStorage.getItem/*x*/"], [/sha384-[^"]{8}/.exec(as)![0], "sha384-AAAAAAAA"]] as const) {
+      const changed = as.replace(from, to);
+      expect(changed).not.toBe(as);
+      expect(checkServedPage(record, `${CLOUD_ORIGIN}/`, changed, consoleCsp("bg==")).ok).toBe(false);
+    }
     expect(() => normaliseConsole("<html></html>", "")).toThrow(/not Purser Cloud's console/);
   });
 
@@ -162,8 +174,7 @@ describe("npm run verify-approval-page", () => {
   // 22 Dec 2026: a deployment's own switches (the trial, the sign-in providers, the demo company, the alerts) stand in the
   // console's config tag. They are not compared and never passed over in silence: printed, each of its one shape.
   describe("the config tag of a page as a deployment serves it", () => {
-    const cfg = { origin: CLOUD_ORIGIN, rpId: CLOUD_RP, mailDomain: "mail.cloud.test", engine: true, trial: true, idps: ["google", "github"], guest: false, tells: { email: true, push: false } };
-    const at = `${CLOUD_ORIGIN}/`, page = consolePage("bg==", cfg as never), csp = consoleCsp("bg=="), raw = /<meta name="purser-cloud" content="([^"]*)">/.exec(page)![1]!;
+    const cfg = switchedCfg, at = `${CLOUD_ORIGIN}/`, page = switched, csp = consoleCsp("bg=="), raw = /<meta name="purser-cloud" content="([^"]*)">/.exec(page)![1]!;
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const own = JSON.parse(raw.replace(/&quot;/g, '"').replace(/&amp;/g, "&")) as Record<string, unknown>;
     const check = (content: string, url = at) => checkServedPage(record, url, page.replace(raw, () => content), csp);
@@ -196,9 +207,9 @@ describe("npm run verify-approval-page", () => {
       expect(check(esc(JSON.stringify(rest))).ok).toBe(false);
     });
 
-    it("a parent domain of the host is an RP id it may have", () => {
+    it("a parent domain of the host is an RP id it may have", async () => {
       const o = { origin: "https://app.cloud.test", rpId: "cloud.test" };
-      expect(checkServedPage(record, `${o.origin}/`, consolePage("bg==", { ...cfg, ...o } as never), csp)).toMatchObject({ ok: true });
+      expect(checkServedPage(record, `${o.origin}/`, await servedConsole("bg==", { ...cfg, ...o }), csp)).toMatchObject({ ok: true });
     });
 
     it.each([["a character written another way (a browser reads &#34; as a quote)", raw.replace("&quot;trial&quot;", "&#34;trial&#34;")], ["a value a browser reads differently", raw.replace("mail.cloud.test", "mail&#46;cloud.test")],

@@ -66,6 +66,8 @@ export async function liveCodeCheck(record: CodeLogRecord, trust: CodeTrust, doF
       const body = t.src.startsWith("/") ? await get(t.src) : null;
       loaded.push(body ? { src: t.src, content: body.bytes } : { src: t.src, sha384: "" });
     }
+    // What the page's own script loads later (Purser Cloud's screens): every file the manifest lists for it, as served now.
+    for (const s of p.scripts) if (s.src !== null && !loaded.some((l) => l.src === s.src)) { const body = await get(s.src); if (body) loaded.push({ src: s.src, content: body.bytes }); }
     const v = await verifyPageAgainstManifest(m.origin, loaded, { record, trust, page: path });
     if (!v.ok) problems.push(...v.details.map((d) => `${path}: ${d}`));
     else lines.push(`ok    ${path}: ${v.scripts_checked} script(s) as listed`);

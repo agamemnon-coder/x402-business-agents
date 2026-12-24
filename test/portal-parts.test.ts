@@ -1,0 +1,229 @@
+// The portal in parts (cloud/src/parts/, docs/portal-parts.md): what the page is cut into, what can never be late, what
+// happens when a part does not come, and that the parts together are the console's one script and stylesheet, no more, no less.
+import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { createContext, Script } from "node:vm";
+import ts from "typescript";
+import { consoleCsp, consolePage, consoleResponse } from "../cloud/src/console.js";
+import { UNUSED_CLASSES } from "../cloud/src/parts/unusedCss.js";
+import { itemsOf, splitCss } from "../cloud/src/parts/css.js";
+import { blocksOf } from "../cloud/src/parts/lex.js";
+import { HINT_JS, LOADER_JS, PART_WORDS } from "../cloud/src/parts/loader.js";
+import { cutPage, documentOf, pieces, portalPage, rulesIn, type Portal, type PortalLang } from "../cloud/src/parts/page.js";
+import { CEREMONY, LATE_WITH_PASSKEY, SHELL_ROOTS, splitScript } from "../cloud/src/parts/split.js";
+import type { CloudEnv } from "../cloud/src/app.js";
+
+const cfg = { origin: "https://portal.test", rpId: "portal.test", mailDomain: "in.test", engine: true };
+const page = (n: string) => consolePage(n, cfg), html = page("PORTAL-NONCE"), one = pieces(html);
+const p: Portal = await cutPage(html), LANGS: PortalLang[] = ["en", "nl"];
+const text = (f: { body: string | Uint8Array }) => String(f.body);
+
+describe("the reader of the console's script", () => {
+  it("finds the statements, names and doings a real parser finds", () => {
+    const ast = ts.createSourceFile("portal.js", one.script, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS), names: string[] = [];
+    const nameOf = (n: ts.BindingName): string[] => ts.isIdentifier(n) ? [n.text] : n.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : nameOf(e.name)));
+    let acting = 0;
+    for (const n of ast.statements) {
+      if (ts.isVariableStatement(n)) names.push(...n.declarationList.declarations.flatMap((d) => nameOf(d.name)));
+      else if (ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) names.push(n.name!.text);
+      else if (!ts.isEmptyStatement(n)) acting++;
+    }
+    expect(blocksOf(one.script).flatMap((b) => b.names).sort()).toEqual(names.sort());
+    expect(acting).toBeGreaterThan(0);
+    expect(blocksOf(one.script).filter((b) => b.acts).length).toBeGreaterThan(0);
+  });
+  it("refuses what it cannot read, instead of guessing", () => {
+    expect(() => blocksOf("const a=`x${1}`;")).toThrow(/template/);
+    expect(() => blocksOf("const a='x\n';")).toThrow(/does not end/);
+    expect(() => splitScript("function route(){}\nconst a=1;\nconst a=2;")).toThrow(/twice/);
+  });
+});
+
+describe("what can be late", () => {
+  const shell = new Set(p.split.shell.flatMap((b) => b.names));
+  it("never a statement that asks for a passkey or a payment confirmation, but the platform admin's own page", () => {
+    const late = p.split.late.flatMap((f) => f.blocks).filter((b) => CEREMONY.test(b.text)).flatMap((b) => b.names);
+    expect(late).toEqual([...LATE_WITH_PASSKEY]);
+    expect(p.split.blocks.filter((b) => CEREMONY.test(b.text)).length).toBeGreaterThan(5);
+    // The admin's page signs no payment: it knows neither the terms' hash nor the approval's challenge.
+    expect(p.split.by.get("platformView")!.text).not.toMatch(/terms_sha256|approve\/v1|awxSign|paySign/);
+  });
+  it("never signing, stop-all or the sign-in, nor anything they use", () => {
+    for (const n of SHELL_ROOTS) expect(shell.has(n), n).toBe(true);
+    // Every word a shell statement says that is a name of the script is in the shell too, or a late view's stand-in.
+    const missing = new Set<string>();
+    for (const b of p.split.shell) for (const w of b.words) if (p.split.by.has(w) && !shell.has(w) && !p.views.has(w)) missing.add(w);
+    expect([...missing]).toEqual([]);
+  });
+  it("and signing never reaches a late view: what a signature needs is there before the page opens", () => {
+    // From each ceremony and each signing root, follow every name; route() and the views' own stand-ins are navigation.
+    const by = p.split.by, seen = new Set<string>(), found: string[] = [];
+    const todo = [...SHELL_ROOTS.slice(0, 6), ...p.split.shell.filter((b) => CEREMONY.test(b.text)).flatMap((b) => b.names)];
+    const stop = new Set(["route", "settingsView"]);
+    for (let n = todo.pop(); n; n = todo.pop()) {
+      if (seen.has(n) || stop.has(n)) continue;
+      seen.add(n);
+      if (p.views.has(n)) { found.push(n); continue; }
+      for (const w of by.get(n)?.words ?? []) if (by.has(w)) todo.push(w);
+    }
+    expect(found).toEqual([]);
+  });
+  it("a file needs only the shell and the files before it, for every view that loads it", () => {
+    const home = new Map(p.split.late.flatMap((f) => f.blocks.flatMap((b) => b.names.map((n) => [n, f.id] as const))));
+    for (const [view, ids] of p.views) for (const [k, id] of ids.entries()) {
+      const have = new Set(ids.slice(0, k + 1));
+      for (const b of p.split.late.find((f) => f.id === id)!.blocks) for (const w of b.words) {
+        const at = home.get(w);
+        if (at && !p.views.has(w)) expect(have.has(at), `${view}: ${b.names[0]} in ${id} needs ${w} of ${at}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("nothing is lost", () => {
+  it("every statement is in the shell or in one late file", () => {
+    const count = new Map<number, number>();
+    for (const b of [...p.split.shell, ...p.split.late.flatMap((f) => f.blocks)]) count.set(b.i, (count.get(b.i) ?? 0) + 1);
+    expect(count.size).toBe(p.split.blocks.length);
+    expect([...count.values()].every((n) => n === 1)).toBe(true);
+  });
+  it("every file runs as a script beside the others, in both languages, and makes no name the browser keeps for itself", () => {
+    for (const lang of LANGS) {
+      new Script([text(p.shell[lang]), ...[...p.late.values()].map((f) => text(f[lang]).replace(/^function (\w+View)\(/m, "function $1("))].join("\n;"));
+      for (const f of [p.shell, ...p.late.values()]) expect(text(f[lang]).startsWith("'use strict';\n")).toBe(true);
+    }
+    const fixed = ["window", "document", "location", "top", "undefined", "NaN", "Infinity"];
+    expect([...p.split.by.keys()].filter((n) => fixed.includes(n))).toEqual([]);
+  });
+  it("every rule of the stylesheet is in the shell's or comes back in its own place", () => {
+    const plain = (css: string, out: string[] = [], at = ""): string[] => { for (const x of itemsOf(css)) { if (x.body !== null && /^@(?:media|supports|container)\b/.test(x.head)) plain(x.body, out, `${at}${x.head.replace(/\s+/g, " ")}|`); else out.push(`${at}${x.head.replace(/\s+/g, " ")}{${(x.body ?? ";").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\s+/g, " ").trim()}`); } return out; };
+    // The shell's stylesheet with each gap filled again reads as the whole one, rule by rule, in order.
+    const late = new Map<number, Map<number, string>>();
+    for (const rules of p.rules.values()) for (const r of rules) (late.get(r.gap) ?? late.set(r.gap, new Map()).get(r.gap)!).set(r.order, r.text);
+    let gap = 0;
+    const whole = text(p.look).replace(/@media all\{\}/g, () => [...late.get(gap++)!].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join(""));
+    expect(gap).toBe(late.size);
+    // But for the selectors of classes nothing carries any more (cloud/src/parts/unusedCss.ts).
+    const has = (sel: string) => (sel.replace(/\([^()]*\)/g, "").match(/\.[A-Za-z_][\w-]*/g) ?? []).some((c) => UNUSED_CLASSES.has(c.slice(1)));
+    const used = (list: string[]) => list.flatMap((r) => { const at = r.lastIndexOf("|", r.indexOf("{")) + 1, to = r.indexOf("{", at), left = r.slice(at, to).split(/,(?![^(]*\))/).filter((x) => !has(x)); return left.length ? [r.slice(0, at) + left.map((x) => x.trim()).join(",") + r.slice(to)] : []; });
+    expect(used(plain(whole))).toEqual(used(plain(one.css)));
+    for (const r of plain(whole)) expect(has(r.slice(0, r.indexOf("{"))), r.slice(0, 80)).toBe(false);
+    for (const c of UNUSED_CLASSES) expect(new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(one.head + one.body + one.script), `${c} is named again: take it off the list`).toBe(false);
+  });
+  it("a rule stays with the shell when any of its selectors may match without a late file", () => {
+    const css = ".late .x{a:b}.shell,.late{c:d}:is(.late){e:f}@media print{.late{g:h}.shell{i:j}}h1{k:l}";
+    const s = splitCss(css, (n) => (n === "late" ? ["one"] : null));
+    expect(s.shell).toBe("@media all{}.shell,.late{c:d}:is(.late){e:f}@media all{}@media print{.shell{i:j}}h1{k:l}");
+    expect(s.late.get("one")).toEqual([{ gap: 0, order: 0, text: ".late .x{a:b}" }, { gap: 1, order: 0, text: "@media print{.late{g:h}}" }]);
+    expect(rulesIn(css)).toBe(6);
+  });
+  it("each language's words are whole: the shell's and the late files' together", () => {
+    const LS = JSON.parse(/^const LS=(\{[\s\S]*\});?$/.exec(p.split.by.get("LS")!.text)![1]!) as Record<PortalLang, { m: Record<string, string> }>;
+    for (const lang of LANGS) {
+      const own = JSON.parse(/const LS=\(\(x\)=>\(\{en:x,nl:x\}\)\)\((\{.*\})\);/.exec(text(p.shell[lang]))![1]!) as { lang: string; m: Record<string, string> };
+      const moved = Object.assign({}, ...[...p.late.values()].map((f) => JSON.parse(/^partWords\((\{.*\})\);$/m.exec(text(f[lang]))?.[1] ?? "{}") as object)) as Record<string, string>;
+      expect(own.lang).toBe(lang);
+      expect({ ...own.m, ...moved }).toEqual(LS[lang].m);
+      expect(Object.keys(moved).length).toBeGreaterThan(500);
+    }
+  });
+});
+
+describe("the document", () => {
+  const doc = documentOf(html, p);
+  it("carries no words, no script of the console and no style, only the list of parts, each with its SHA-384", () => {
+    for (const f of [p.look, p.shell.en, p.shell.nl, ...[...p.late.values()].flatMap((x) => [x.en, x.nl])]) {
+      expect(doc).toContain(f.path);
+      expect(doc).toContain(f.sri);
+      expect(f.sri).toBe(`sha384-${createHash("sha384").update(f.body).digest("base64")}`);
+      expect(f.path).toContain(createHash("sha256").update(f.body).digest("hex").slice(0, 12));
+    }
+    expect(doc).not.toContain("async function route(");
+    expect(doc).not.toMatch(/<style/);
+  });
+  it("lets the policy pass the exact addresses of the parts and what the one page allowed, nothing else", () => {
+    const list = JSON.parse(/return (\[[^\]]*\])\.indexOf\(u\)/.exec(doc)![1]!) as string[];
+    expect(new Set(list)).toEqual(new Set([...one.urls, ...[p.shell, ...p.late.values()].flatMap((f) => [f.en.path, f.nl.path])]));
+    expect(consoleCsp("n")).toContain("require-trusted-types-for 'script'");
+    expect(consoleCsp("n")).toContain("script-src 'nonce-n' 'self'");
+  });
+  it("has every script and the stylesheet under the request's nonce", async () => {
+    const own = await portalPage("abc123", "test", page);
+    expect(own).not.toContain("PORTAL-NONCE");
+    expect(own.match(/<script[^>]*>/g)).toEqual(['<script nonce="abc123">', '<script nonce="abc123">']);
+    expect(own.match(/<link id="look"[^>]*>/)![0]).toMatch(/nonce="abc123".*integrity="sha384-.*crossorigin="anonymous"/);
+  });
+  it("says what happened, in both languages, when a part does not come", () => {
+    expect(PART_WORDS.en.p).toContain("Nothing was signed or paid");
+    expect(PART_WORDS.nl.p).toContain("niets getekend of betaald");
+    for (const s of Object.values(PART_WORDS)) expect(doc).toContain(s.h);
+  });
+});
+
+describe("the loader", () => {
+  /** A page that is only what the loader touches; `come` says which files arrive. */
+  function world(come: (id: string) => boolean) {
+    const drawn: string[] = [], added: { id: string; integrity: string }[] = [];
+    const code = `${HINT_JS.replace("partHint('shell');", "")}${LOADER_JS}
+const btn=()=>({});const stateBox=(k,i,h,p)=>({h,p});const el=()=>({});const t=(k)=>k;const L={m:{}};let RUN=0;const running=()=>{const n=RUN;return()=>n===RUN};
+const box={querySelector:()=>null,replaceChildren:(x)=>drawn.push(x.h||'loading')};const view=()=>box;
+function aView(...a){return partView('aView',a)}
+({aView,leave:()=>{RUN++}})`;
+    const files: Record<string, string> = { s1: "const shared=1;partIn('s1',[]);", a: "function aView(x){drawn.push('a '+x+shared)}partIn('a',[]);" };
+    const g: Record<string, unknown> = { drawn, setTimeout, clearTimeout, console, location: { hash: "", reload() {} }, sessionStorage: { getItem: () => null }, PARTS: { files: { s1: ["/s1", "x"], a: ["/a", "y"] }, views: { aView: ["s1", "a"] }, pages: {}, under: {}, wait: 50, words: PART_WORDS.en } };
+    g.document = { getElementById: () => ({ sheet: { cssRules: [] } }), createElement: () => ({ remove() {} }), head: { append: (x: { src?: string; integrity: string; onload?: () => void; onerror?: () => void }) => {
+      if (!x.src) return;
+      const id = x.src.slice(1); added.push({ id, integrity: x.integrity });
+      setTimeout(() => { if (come(id)) { new Script(files[id]!).runInContext(ctx); x.onload?.(); } else x.onerror?.(); }, 1);
+    } } };
+    const ctx = createContext(g);
+    return { api: new Script(code).runInContext(ctx) as { aView(x: string): Promise<void>; leave(): void }, drawn, added, again: () => (new Script("aView('two ')").runInContext(ctx)) as Promise<void> };
+  }
+  it("runs a view once all its files are in, each asked for once, with its integrity", async () => {
+    const w = world(() => true);
+    await w.api.aView("one ");
+    await w.again();
+    expect(w.drawn).toEqual(["loading", "a one 1", "a two 1"]);
+    expect(w.added).toEqual([{ id: "s1", integrity: "x" }, { id: "a", integrity: "y" }]);
+  });
+  it("shows a sentence and no part of the screen when one file does not come", async () => {
+    for (const lost of ["s1", "a"]) {
+      const w = world((id) => id !== lost);
+      await w.api.aView("one ");
+      expect(w.drawn).toEqual(["loading", PART_WORDS.en.h]);
+    }
+  });
+  it("draws nothing over the page the person opened meanwhile", async () => {
+    for (const come of [true, false]) {
+      const w = world(() => come), going = w.api.aView("one ");
+      w.api.leave();
+      await going;
+      expect(w.drawn).toEqual(["loading"]);
+    }
+  });
+});
+
+describe("served", () => {
+  const env = { origin: cfg.origin, rpId: cfg.rpId, engine: undefined, noSamples: true } as unknown as CloudEnv;
+  const get = (path: string) => { const u = new URL(path, cfg.origin); return consoleResponse(new Request(u), u, env); };
+  it("a part for ever, as itself; an address that is not one of them as not found and never kept", async () => {
+    const r = await get(p.shell.en.path);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(r.headers.get("content-type")).toMatch(/^text\/javascript/);
+    expect(createHash("sha384").update(new Uint8Array(await r.arrayBuffer())).digest("base64")).toBe(p.shell.en.sri.slice(7));
+    for (const path of ["/assets/portal/shell-en.000000000000.js", "/assets/portal/", "/assets/portal/../console"]) {
+      const n = await get(path);
+      expect([200, 302].includes(n.status), path).toBe(false);
+      expect(n.headers.get("cache-control") ?? "no-store").toBe("no-store");
+    }
+  });
+  it("a script it cannot cut is served as the one page it was", async () => {
+    // A settings key of its own, and a page whose document cannot be made.
+    let first = true;
+    const own = await portalPage("n1", "broken", (n) => { if (first) { first = false; return "<p>not a console</p>"; } return page(n); });
+    expect(own).toContain('<script type="module" nonce="n1">');
+    expect(own).toContain("async function route(");
+  });
+});

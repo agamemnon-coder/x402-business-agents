@@ -1,0 +1,54 @@
+// The portal's loader (docs/portal-parts.md), in the shell: it brings a screen's files when the screen is opened, each once,
+// all of them before the screen's view runs. A file that does not come leaves no half screen: a plain sentence and "Try
+// again", which loads the page anew (after a deploy the page's addresses are new ones too), the session and the address kept.
+//
+// Plain JavaScript in one string, as the console's modules are. PARTS (its files, views and words) is made beside it by
+// ./page.ts.
+
+export const PART_WORDS = {
+  en: { h: "This page did not load", p: "Part of Purser did not arrive. Nothing was signed or paid. Check your connection and try again.", b: "Try again" },
+  nl: { h: "Deze pagina is niet geladen", p: "Een deel van Purser is niet aangekomen. Er is niets getekend of betaald. Controleer je verbinding en probeer het opnieuw.", b: "Opnieuw proberen" },
+} as const;
+
+/** How long a file may take before the page says it did not come. */
+export const PART_WAIT_MS = 45_000;
+
+/** In the document itself, before the shell: a file asked for ahead, and the files of the page an address opens. */
+export const HINT_JS = String.raw`const PART_ASKED=new Set();
+const partHint=(id)=>{if(PART_ASKED.has(id))return;PART_ASKED.add(id);const l=document.createElement('link');l.rel='preload';l.as='script';l.href=PARTS.files[id][0];l.integrity=PARTS.files[id][1];l.crossOrigin='anonymous';document.head.append(l)};
+const partFor=(hash)=>{const p=String(hash||'').replace(/^#/,'').split('?')[0].split('/');return PARTS.views[p[2]&&PARTS.under[p[1]]?PARTS.under[p[1]]:PARTS.pages[p[1]||'overview']]||[]};
+partHint('shell');try{if(sessionStorage.getItem('purser.cloud.session'))partFor(location.hash).forEach(partHint)}catch(e){}
+`;
+
+export const LOADER_JS = String.raw`
+const PART_IN=new Set(),PART_ON=new Map();
+// One file: in, once it has run to its last line (partIn).
+const partFile=(id)=>new Promise((ok,no)=>{const s=document.createElement('script');const end=(good)=>{clearTimeout(late);s.onload=s.onerror=null;s.remove();if(good)ok();else no(new Error(PARTS.words.p))};
+  const late=setTimeout(()=>end(false),PARTS.wait);s.onload=()=>end(PART_IN.has(id));s.onerror=()=>end(false);s.integrity=PARTS.files[id][1];s.crossOrigin='anonymous';s.async=false;s.src=PARTS.files[id][0];document.head.append(s)});
+const partOne=(id)=>{if(!PART_ON.has(id))PART_ON.set(id,partFile(id));return PART_ON.get(id)};
+// A view's files in their order: each needs only those before it, and runs once they have.
+async function partsOf(view){const ids=PARTS.views[view]||[];ids.forEach(partHint);for(const id of ids)await partOne(id)}
+// The place of each rule a file brings, in the page's one stylesheet: its gap (an empty @media all{}), and its order there.
+let PART_GAPS=null;const PART_RULES=new Map();
+function partCss(rules){
+  if(!PART_GAPS){const sheet=document.getElementById('look').sheet;PART_GAPS=[...sheet.cssRules].filter((r)=>r.media&&r.media.mediaText==='all'&&!r.cssRules.length)}
+  for(const [gap,order,text] of rules){const had=PART_RULES.get(gap)||[];if(had.includes(order))continue;let at=0;while(at<had.length&&had[at]<order)at++;
+    try{PART_GAPS[gap].insertRule(text,at);had.splice(at,0,order);PART_RULES.set(gap,had)}catch(e){}}}
+// The end of a file: its rules, then it counts as in.
+function partIn(id,rules){partCss(rules);PART_IN.add(id)}
+// The words only late files say: in the page's one catalogue before the file's own code runs.
+const partWords=(m)=>{Object.assign(L.m,m)};
+function partFailed(){const b=btn(PARTS.words.b,'primary r','arrow-right');b.id='part-again';b.onclick=()=>location.reload();view().replaceChildren(stateBox('bad','triangle-alert',PARTS.words.h,PARTS.words.p,[b]))}
+// A late view, until its own function takes this one's place: the files, then the view itself; when the person has opened
+// another page meanwhile, nothing.
+async function partView(name,args){const live=running();
+  if(!view().querySelector('.skel'))view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('i','sk-b')]));
+  try{await partsOf(name)}catch(e){if(live())partFailed();return}
+  if(live())return globalThis[name](...args)}
+`;
+
+/** The shell's last lines: a menu link pointed at, focused or touched asks ahead for its screen's files. */
+export const LOADER_START_JS = String.raw`
+{const near=(e)=>{const a=e.target&&e.target.closest&&e.target.closest('a[href^="#/"]');if(a)partFor(a.getAttribute('href')).forEach(partHint)};
+  for(const k of ['pointerover','focusin','touchstart'])document.addEventListener(k,near,{passive:true})}
+`;
