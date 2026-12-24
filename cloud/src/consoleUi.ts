@@ -276,7 +276,7 @@ function invoiceDoc(i,entries){
   const tot=el('dl','totals',[el('dt','',t('dt.subtotal')),el('dd','num',m1(r.subtotal)),el('dt','',t('dt.vat')),el('dd','num',m1(r.tax)),el('dt','grand',t('dt.total')),el('dd','grand num',m1(r.total||i.total))]);
   const meta=(k,v)=>v?el('div','',[el('span','',k),el('b','',v)]):null;
   return el('section','card paper',[readIsAi(i.read_by)?aiLine(t('cs.inv.ai_read')):null,
-    el('div','pp-top',[el('div','pp-from',[av(r.vendor||i.vendor),el('div','',[el('b','',r.vendor||i.vendor||t('unknown_supplier')),r.vat_id?el('span','sub',t('cs.vat_number')+' '+r.vat_id):null,acct?el('span','sub mono',[acct,r.bic?' · BIC '+r.bic:'',r.bank_country?' · '+r.bank_country:'']):null])]),
+    el('div','pp-top',[el('div','pp-from',[av(r.vendor||i.vendor),el('div','',[el('b','',r.vendor||i.vendor||t('unknown_supplier')),r.vat_id?el('span','sub',t('cs.vat_number')+' '+r.vat_id):null,acct?el('span','sub mono',[...evEnds(acct),r.bic?' · BIC '+r.bic:'',r.bank_country?' · '+r.bank_country:'']):null])]),
       el('div','pp-title',[el('span','',isCn(i)?fxw('credit_h'):t('cs.invoice')),el('b','num',r.invoice_no||i.invoice_no||t('no_number'))])]),
     el('div','pp-meta',[meta(t('dt.invoice_date'),day(r.issue_date||i.issue_date)),meta(t('dt.due_date'),day(r.due_date||i.due_date)),meta(fxw('credits'),i.credits_no),meta(t('dt.reference'),r.reference),meta(t('dt.booked_to'),i.gl_account?(i.gl_account+(i.cost_centre?' · '+i.cost_centre:'')):''),meta(t('cs.inv.our_ref'),i.id)]),
     el('div','scroll',el('table','table lines',[el('thead','',el('tr','',[el('th','',t('cs.inv.line')),el('th','r',t('cs.inv.net')),el('th','r',t('cs.inv.vat_amt'))])),tb])),tot])}
