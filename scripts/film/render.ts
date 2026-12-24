@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
+// @ts-expect-error: ws comes with the installed tools and brings no types of its own.
 import { WebSocketServer } from "ws";
 import { globeJs } from "../../src/ui/engravedGlobe.js";
 import { PLATE_JS } from "../../src/ui/plate.js";
@@ -29,8 +30,8 @@ const globe = `const FilmGlobe = async (W, H, land) => { const D = ${D}, size = 
 const b = document.createElement("canvas"), o = document.createElement("canvas"), f = await make(b, o, D.P, D.T, land, () => 1, async () => true); return { ball: b, dots: o, draw: (t, v) => f(t, { ...v, dark: true }) }; };`;
 const boot = `const film = {}; (async () => {
   const face = new FontFace("Mona", "url(/mona.woff2)", { weight: "200 900", stretch: "75% 125%" }); await face.load(); document.fonts.add(face);
-  const K = Kit(${W}, ${H}, document.getElementById("c")), img = async (n) => { const i = new Image(); i.src = "/shots/" + n + ".png"; await i.decode(); return i; }, json = async (n) => (await fetch("/shots/" + n + ".json")).json(), site = await json("site"), desk = await json("desk");
-  const [limit, note, held, done, home, sign] = await Promise.all(["site-limit", "desk-note", "desk-held", "desk-done", "phone-home", "phone-sign"].map(img));
+  const K = Kit(${W}, ${H}, document.getElementById("c")), img = async (n) => { const i = new Image(); i.src = "/shots/" + n + ".png"; await i.decode(); return i; }, json = async (n) => (await fetch("/shots/" + n + ".json")).json(), site = ${JSON.stringify(lang)} === "nl" ? { rows: [], asked: "7c7ca57df84f4961f9cd2f5560c10417a2fda9a07fb48b3a5bc11415347bef15" } : await json("site"), desk = await json("desk");
+  const [limit, note, held, done, home, sign] = await Promise.all([${JSON.stringify(lang)} === "nl" ? "desk-note" : "site-limit", "desk-note", "desk-held", "desk-done", "phone-home", "phone-sign"].map(img));
   const A = { site, sha: desk.sha, limit: K.texture(limit), note: K.texture(note), held: K.texture(held), done: K.texture(done), img: { home, sign }, globe: await FilmGlobe(${W}, ${H}, await (await fetch("/land.txt")).text()) };
   const F = Film(K, A, ${JSON.stringify(lang)}); let ws = null, busy = null;
   film.total = F.total; film.cuts = F.cuts(); film.frame = (t) => { F.frame(t); };
@@ -47,7 +48,7 @@ const server = createServer((q, r) => {
     else if (/^\/shots\/[a-z.-]+$/.test(p)) r.end(readFileSync(join(shots, p.slice(7)))); else { r.statusCode = 404; r.end(); }
   } catch (e) { r.statusCode = 500; r.end(String(e)); console.log(String(e).slice(0, 200)); }
 }).listen(0, "127.0.0.1");
-new WebSocketServer({ server, maxPayload: 1e9, perMessageDeflate: false }).on("connection", (s, q) => s.on("message", (m) => { void sinks.get(q.url!.slice(1))!(m as Buffer).then(() => s.send("k")); }));
+new WebSocketServer({ server, maxPayload: 1e9, perMessageDeflate: false }).on("connection", (s: { on(e: string, f: (m: Buffer) => void): void; send(m: string): void }, q: { url: string }) => s.on("message", (m) => { void sinks.get(q.url.slice(1))!(m).then(() => s.send("k")); }));
 await new Promise((ok) => server.once("listening", ok)); const port = (server.address() as { port: number }).port;
 const open = async (): Promise<Page> => {
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }), p = await b.newPage(); p.setDefaultTimeout(0); p.on("pageerror", (e) => console.log(String(e))); p.on("console", (m) => { if (m.type() === "error") console.log(m.text().slice(0, 400)); });
