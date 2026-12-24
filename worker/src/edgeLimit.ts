@@ -97,8 +97,8 @@ export function prefix48(ip: string): string | null {
 }
 /** The same key for an IPv6 address's /48, or null for one that has none; it is not the key of any address. */
 export async function networkKey(ip: string | null, secret: string, nowMs: number): Promise<string | null> {
-  const net = prefix48(ip ?? "");
-  return net ? hex(await crypto.subtle.sign("HMAC", await dayKey(secret, new Date(nowMs).toISOString().slice(0, 10)), enc.encode(net))).slice(0, 32) : null;
+  const net = prefix48(ip ?? ""), day = new Date(nowMs).toISOString().slice(0, 10);
+  return net ? hex(await crypto.subtle.sign("HMAC", await dayKey(secret, day), enc.encode(net))).slice(0, 32) : null;
 }
 
 /** The isolate's token buckets: bucket and address key to the tokens left and when they were counted. */
