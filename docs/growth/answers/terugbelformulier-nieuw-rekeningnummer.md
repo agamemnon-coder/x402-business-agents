@@ -45,7 +45,8 @@ misgegaan, lees dan [betaald op een vals rekeningnummer](betaald-op-vals-rekenin
 In Purser Cloud leg je zo'n gesprek vast op het scherm. Er gaat niets naar een nieuw rekeningnummer tot iemand het gesprek met een
 passkey heeft vastgelegd ([de code](../../../src/policy/callbackVerify.ts)). Een nummer van de factuur telt niet, en een "ja"
 per e-mail ook niet ([fraudebescherming, in het Engels](../../security/fraud-defense.md)). Dit staat standaard aan
-([de standaard](../../../src/policy/companyDefaults.ts)). In onze eigen test van 21 december 2026 veranderde een brief over een
+voor een bedrijf; de CFO kan het uitzetten ([de standaard](../../../src/policy/companyDefaults.ts)). In de demo en de proef staat
+het uit. In onze eigen test van 21 december 2026 veranderde een brief over een
 nieuw rekeningnummer niets ([verslag, aanval 40, in het Engels](../../redteam/rerun-2026-12-21.md)).
 
 Alleen testgeld: Purser heeft nog geen klanten ([bedrijfsmodel, in het Engels](../../business/model.md)).

@@ -2,7 +2,7 @@
 slug: ai-agents-pay-supplier-invoices-safely
 lang: en
 published: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-24
 description: Let agents propose, let code check, and let the CFO sign the exact terms above a limit. How that works, with code and test records.
 ---
 
@@ -12,6 +12,8 @@ description: Let agents propose, let code check, and let the CFO sign the exact 
 rules; above the CFO's limit, the CFO signs a hash of the exact payment terms with a passkey (Face ID); the bank call
 runs only if the terms still match that signature. If one cent changes after the signature, nothing is paid. This is
 how Purser works, on test money only.
+
+What the law asks, and which proof to keep, is in [may AI pay your invoices](may-ai-pay-your-invoices.md).
 
 ## The four steps
 

@@ -51,8 +51,9 @@ Vraag het bedrag schriftelijk terug bij de leverancier, of spreek af dat die het
 geldige reden betaalde
 ([artikel 6:203 BW, gelezen op 24 december 2026](https://wetten.overheid.nl/jci1.3:c:BWBR0005289&boek=6&titeldeel=4&afdeling=2&artikel=203&z=2026-12-09&g=2026-12-09)).
 
-- **Een overboeking** draait je bank meestal niet terug. Voor duidelijke fouten, zoals een hele batch die dubbel ging, hebben
-  Nederlandse banken een aparte procedure
+- **Een overboeking** draait je bank meestal niet terug. Vraag het geld dus eerst aan de ontvanger. Reageert de ontvanger niet,
+  dan kan je bank een verzoek tot terugbetaling doorsturen. De ontvanger beslist zelf. Voor een hele batch die dubbel ging,
+  hebben Nederlandse banken een aparte procedure. Die is bedoeld voor grote zakelijke klanten en fouten van een bank
   ([Betaalvereniging Nederland, 8 september 2026](https://www.betaalvereniging.nl/kennisbank/overboeken/procedure-herstelboekingen/)).
 - **Een gewone incasso** kun je bijvoorbeeld bij Rabobank tot 8 weken na de afschrijving zelf terugboeken. Een zakelijke
   incasso (Bedrijven Euro-incasso) niet

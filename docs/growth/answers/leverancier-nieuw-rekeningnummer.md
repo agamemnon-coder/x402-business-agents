@@ -73,7 +73,8 @@ Een factuur met een ander rekeningnummer dan het bekende wordt vastgehouden
 ([fraudebescherming, in het Engels](../../security/fraud-defense.md)). In Purser Cloud gaat er niets naar een nieuw of gewijzigd
 rekeningnummer tot iemand de leverancier heeft gebeld op een nummer dat niet van de factuur of de e-mail komt, en dat gesprek
 met een passkey heeft vastgelegd ([de code](../../../src/policy/callbackVerify.ts)). Een "ja" per e-mail telt niet. Dit staat
-standaard aan voor een bedrijf; de CFO kan het uitzetten ([de standaard](../../../src/policy/companyDefaults.ts)).
+standaard aan voor een bedrijf; de CFO kan het uitzetten ([de standaard](../../../src/policy/companyDefaults.ts)). In de demo en
+de proef staat het uit.
 
 In onze eigen test van 21 december 2026 werd een factuur met alleen een ander rekeningnummer tegengehouden
 ([verslag, aanval 36, in het Engels](../../redteam/rerun-2026-12-21.md)).

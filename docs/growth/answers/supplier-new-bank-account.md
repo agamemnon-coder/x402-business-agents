@@ -67,7 +67,7 @@ An invoice with another account than the one on file is held ([fraud defences](.
 Cloud, nothing is paid to a new or changed account until a person has called the supplier on a number that does not come
 from the invoice or its e-mail, and has recorded the call with a passkey
 ([the code](../../../src/policy/callbackVerify.ts)). A "yes" by e-mail does not count. This is on by default for a company;
-the CFO can switch it off ([the default](../../../src/policy/companyDefaults.ts)).
+the CFO can switch it off ([the default](../../../src/policy/companyDefaults.ts)). In the demo and the trial it is off.
 
 In our own test of 21 December 2026, an invoice with only the account number changed was blocked
 ([record, attack 36](../../redteam/rerun-2026-12-21.md)).

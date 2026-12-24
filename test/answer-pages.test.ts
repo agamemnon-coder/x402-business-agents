@@ -9,6 +9,8 @@ import { pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, SITEMAP_URLS, canonicalUrl, isIndexable, sitemapXml } from "../src/lib/siteIndex.js";
 import { ANSWERS, ANSWERS_DIR, ANSWER_PATHS, answerDoc, answerPage, answerPath, parseAnswer } from "../src/redesign/answers.js";
 import { redTeamRun } from "../src/redesign/redTeamRecord.js";
+import { CALLBACK_KEY, DEMO_CALLBACK_DEFAULT, REAL_COMPANY_CALLBACK_DEFAULT } from "../src/policy/fraudDefenseRule.js";
+import { TRIAL_DEFAULTS } from "../src/policy/companyDefaults.js";
 import { TWIN_DAYS } from "../src/config/checkNumbers.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 
@@ -38,6 +40,7 @@ const OUTSIDE = [
   "https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection",
   "https://www.ncsc.gov.uk/blogs/thinking-carefully-before-adopting-agentic-ai",
   "https://eur-lex.europa.eu/legal-content/NL/TXT/HTML/?uri=CELEX:32015L2366",
+  "https://wetten.overheid.nl/jci1.3:c:BWBR0005290&boek=7&titeldeel=7b&afdeling=2&artikel=522&z=2026-12-09&g=2026-12-09",
   "https://www.stibbe.com/publications-and-insights/what-changes-now-that-the-european-parliament-has-adopted-psd3-and-the",
 ];
 const pages = buildPages() as unknown as Pages;
@@ -108,6 +111,37 @@ describe("the answer pages", () => {
       expect(m, slug).toContain(say);
       expect(m, slug).toContain(source);
     }
+  });
+
+  it("the page on a payment to a false account says what the Hoge Raad says: careful is not enough, and why that buyer did not pay again", () => {
+    const m = md("betaald-op-vals-rekeningnummer").replace(/\s+/g, " ");
+    expect(m).toContain("ook als je het bericht redelijkerwijs mocht geloven"); // r.o. 3.1.2
+    for (const why of ["het juiste e-mailadres van de verkopende groep", "per bestelling een ander rekeningnummer", "pas na enkele weken"]) expect(m, why).toContain(why); // the court of appeal's r.o. 3.7, which stood
+    expect(m).toContain("neemt de rekening niet vanzelf weg");
+    expect(m).not.toMatch(/De vraag is dus wat je deed|welke controle vooraf telt/);
+  });
+
+  it("the pages on 'may AI pay' name strong authentication, the licence and, in Dutch, the article of Dutch law; and that Purser holds no licence", () => {
+    const en = md("may-ai-pay-your-invoices").replace(/\s+/g, " "), nl = md("mag-ai-agent-facturen-betalen").replace(/\s+/g, " ");
+    for (const w of ["Article 97", "may need a licence", "Purser holds no licence"]) expect(en, w).toContain(w);
+    for (const w of ["artikel 97", "een vergunning nodig hebben", "artikel 7:522 BW", "Purser heeft geen vergunning"]) expect(nl, w).toContain(w);
+  });
+
+  it("where a page says the call-back is on by default, it says for whom, that the CFO can switch it off, and that the demo and the trial have it off", () => {
+    expect([REAL_COMPANY_CALLBACK_DEFAULT, DEMO_CALLBACK_DEFAULT, TRIAL_DEFAULTS.values[CALLBACK_KEY]]).toEqual(["on", "off", "off"]);
+    const says = ANSWERS.filter((a) => /standaard aan|on by default/.test(md(a.slug).replace(/\s+/g, " ")));
+    expect(says.map((a) => a.slug).sort()).toEqual(["betaald-op-vals-rekeningnummer", "leverancier-nieuw-rekeningnummer", "supplier-new-bank-account", "terugbelformulier-nieuw-rekeningnummer"]);
+    for (const a of says) {
+      const m = md(a.slug).replace(/\s+/g, " ");
+      expect(m, a.slug).toMatch(a.lang === "nl" ? /standaard aan voor een bedrijf; de CFO kan het uitzetten/ : /on by default for a company; the CFO can switch it off/);
+      expect(m, a.slug).toContain(a.lang === "nl" ? "In de demo en de proef staat het uit" : "In the demo and the trial it is off");
+    }
+  });
+
+  it("the page on a double invoice sends a small company to its own bank, and says for whom the banks' correction is", () => {
+    const m = md("dubbele-factuur-voorkomen").replace(/\s+/g, " ");
+    expect(m).toContain("Reageert de ontvanger niet, dan kan je bank een verzoek tot terugbetaling doorsturen");
+    expect(m).toMatch(/grote zakelijke klanten en fouten van een bank/);
   });
 
   it("what the page on a double invoice says of Purser is what the code and the record hold", () => {

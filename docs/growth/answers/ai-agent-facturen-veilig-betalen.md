@@ -2,7 +2,7 @@
 slug: ai-agent-facturen-veilig-betalen
 lang: nl
 published: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-24
 description: Laat de agent lezen en voorstellen, laat code controleren, en laat de CFO boven de limiet tekenen met een passkey. Met code en testverslagen.
 ---
 
@@ -12,6 +12,9 @@ description: Laat de agent lezen en voorstellen, laat code controleren, en laat 
 regels van de CFO; boven de limiet tekent de CFO met een passkey (Face ID) voor precies die betaling:
 dit bedrag, naar deze rekening, voor deze factuur. De opdracht gaat alleen naar de bank als alles nog precies klopt met
 die handtekening. Verandert er daarna één cent, dan wordt er niets betaald. Zo werkt Purser, alleen met testgeld.
+
+Wat de wet vraagt en wat je je bank vraagt, staat in [mag een AI-agent facturen
+betalen](mag-ai-agent-facturen-betalen.md).
 
 ## De vier stappen
 

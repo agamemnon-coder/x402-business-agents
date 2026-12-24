@@ -48,8 +48,15 @@ In the EU a payment counts as authorised only if the payer consented, in the for
 When your company pays, your company is the payer. The directive does not mention artificial intelligence. Each EU country
 puts it into its own law, so your national law counts.
 
-Ask your bank two things, and get the answers in writing. May software start payments from our account? What counts as our
-consent?
+Two more rules of the same directive limit software that pays alone:
+
+- **Your bank checks who you are.** When you start a payment online, the bank must normally ask for strong authentication, for
+  example an app and a code, tied to that amount and that payee (Article 97).
+- **The provider may need a licence.** This is about a company that starts payments for you from your account at a bank
+  (Article 4, point 15, and Article 11). Ask your provider how it stands.
+
+Ask your bank three things, and get the answers in writing. May software start payments from our account? What counts as our
+consent? When must a person log in or confirm?
 
 This is general information, not legal advice.
 
@@ -83,5 +90,8 @@ A "yes" by e-mail is weak proof: a mailbox can be taken over, and the message ma
 - Below the limit an agent pays by itself, only when every check passes ([the limits](../../../src/policy/companyDefaults.ts)).
 - Each decision stands in a log with a chain of fingerprints, so a changed line shows
   ([what Purser guarantees, with the tests](../../assurance.md)).
+
+Purser holds no licence as a payment service ([how we read the rule](../../compliance/psd2-sca.md)). How the steps work in
+code is in [how AI agents pay supplier invoices safely](ai-agents-pay-supplier-invoices-safely.md).
 
 Test money only: Purser has no customers yet ([business model](../../business/model.md)), and no outside firm has tested it.
