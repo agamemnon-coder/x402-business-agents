@@ -349,5 +349,20 @@ describe("which papers are compared at all", () => {
       for (const kind of ["other", "invoice"]) expect([h, kind, paper(h, kind)]).toEqual([h, kind, false]);
     expect(paper("Testfirma\nBeste relatie")).toBe(false);
   });
+  it("a paper that only confirms an enrolment", () => { expect(paper("Testfirma\nBevestiging van inschrijving", "invoice")).toBe(false); });
+  it("an invoice by the names small suppliers give it", () => { for (const h of ["Testfirma\nWerkplaatsnota W12077", "Testfirma\nVrachtnota 2026-047", "Testfirma\nKwartaalrekening NV-6102", "Testfirma\nHier is je rekening voor mei."]) expect([h, paper(h)]).toEqual([h, true]); expect(paper("Testfirma\nRekeningnummer 12345")).toBe(false); });
+  it("an insurance tax is no thing one buys", () => { expect(read("Testfirma\nNota 9\n20 voertuigen x 338,50   6.770,00\nAssurantiebelasting 21%   1.421,70\nTotaal   8.191,70").lines.map((l) => l.cents)).toEqual([677000]); });
+  it("a promised credit shows no amount that is only a price per day", () => { expect(read("Testfirma\nRekening 9\nVoor de 3 dagen te veel\n(3 x 15,00) sturen wij u een creditnota.")?.promised?.cents ?? 0).not.toBe(1500); });
+  it("a sender's own label and address are no part of its name", () => {
+    expect(supplierName("From: Testfirma Supplies Ltd, Unit 6 Quayside, Waterford, Ireland", "", "")).toBe("Testfirma Supplies Ltd");
+    expect(supplierName("~~ Zwembad Test ~~", "", "")).toBe("Zwembad Test");
+    expect(supplierName("Testfirma Europa * tol voor vrachtverkeer", "", "")).toBe("Testfirma Europa");
+  });
+  it("the same amount for another participant or another policy is no double bill", () => {
+    const bill = (no: string, who: string) => read(`Testfirma\nFactuur ${no}\n${who}\nData 15 en 16 april 2026\nCursusgeld   895,00\nLesmateriaal   45,00\nTotaal   940,00`).who;
+    expect(bill("1", "Deelnemer nr. 5512")).not.toBe(bill("2", "Deelnemer nr. 5513"));
+    expect(bill("1", "Polis IN 204.882")).not.toBe(bill("2", "Polis IN 204.883"));
+    expect(bill("1", "Deelnemer nr. 5512")).toBe(bill("2", "Deelnemer nr. 5512"));
+  });
   it("the heads of a table are no supplier", () => { expect(read("Factuur 26-1519 Testfirma & Zoon\n16 september 2026 Order 8203").head).toBe("Testfirma & Zoon"); expect(supplierName("Artikel Prijs Stk Totaal", "Testfirma Werkkleding", "")).toBe("Testfirma Werkkleding"); });
 });

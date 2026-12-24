@@ -46,7 +46,8 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
   others are still compared, until the budget of the whole run is spent. The page says so. A text, a line and the numbers
   on it have an upper bound too: a sender decides none of the work. A document that breaks the reading three times is left out, and the page says how many are.
 - `cloud/src/finder.ts` has the routes and keeps the answers (`finder_answers`, tenant id on every query).
-- `cloud/src/consoleFinder.ts` is the card on Home and the page (`#/finder`).
+- `cloud/src/consoleFinder.ts` is the line on Home and the page (`#/finder`): one finding at a time, with one question. The
+  others wait behind a closed line.
 
 ## What it says, and how careful it is
 
@@ -61,14 +62,20 @@ Dutch, so there is no amount a model could make up and nothing changes when Clau
 - While a paper that names a supplier, from around that time, could not be read as an invoice, it does not say that this
   supplier's invoice is missing or its credit unused: that paper may be the one. The page says how many it holds back.
 - A copy that Purser's own check already asks about is not asked about twice.
-- The card on Home says what is new since this browser last showed the page, or that nothing is.
+- Home has one line, and only while there is something this browser has not shown yet. The search (Ctrl K) always opens the
+  page.
+- The inbox may file an invoice as "other" when it calls itself a huurnota or a declaratie. The Finder compares it when it
+  names itself an invoice in its heading and its amounts prove each other. That changes nothing in the inbox, and it is
+  never told as one to pay. A quote, an order, a delivery note, a proforma, a statement or a price letter is not compared,
+  whatever it was filed as.
 
 ## What it misses
 
 - A smaller box at the same price, a price of less than a cent a piece, and a standing discount that quietly ends.
 - Two suppliers for the same thing when their invoices use different words or languages.
 - The same house, room or job billed twice when only its number in the text says so.
-- Any paper Purser did not take for an invoice, and any layout its lines cannot be read from: it then stays silent.
+- Any paper that does not name itself an invoice in words it knows, and any layout its lines cannot be read from: it then
+  stays silent.
 
 How it is measured, and the figures: [fixtures/finder-lab](../fixtures/finder-lab/README.md). They come from made-up
 firms and say nothing about a real company's invoices; they are not for the website.

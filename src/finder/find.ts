@@ -252,8 +252,8 @@ function twice(docs: readonly Doc[], credits: readonly Doc[], today: string): Fo
     spend(1);
     if (![...marks.get(a.id)!].some((m) => marks.get(b.id)!.has(m))) continue;
     if (a.asked || b.asked || a.cleared.includes(b.id) || b.cleared.includes(a.id)) continue;
-    // Another place, car or meter is another thing.
-    if (a.facts.place !== b.facts.place) continue;
+    // Another place, car or meter is another thing; so is another participant or policy.
+    if (a.facts.place !== b.facts.place || a.facts.who !== b.facts.who) continue;
     spend(a.facts.jobs.length * b.facts.jobs.length + a.facts.lines.length + b.facts.lines.length);
     const taken = new Set<LineFact>(), slip = a.facts.jobs.some((j) => b.facts.jobs.includes(j));
     /** Of several lines with the same words, the one for the same months or day. */

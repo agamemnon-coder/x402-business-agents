@@ -29,7 +29,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/), n = z.number().int(), s = z
 // What was stored is read like anything else: with its shape checked, and read again from the document when it does not fit.
 const Line = z.object({ words: s, key: s, ref: s.max(REF_CAP), job: s, qty: n.nullable(), unit: n.nullable(), cents: n, months: z.array(s).max(MONTHS_CAP), days: z.array(day).max(DAYS_CAP), fixed: z.boolean() });
 const Stored: z.ZodType<Facts> = z.object({
-  v: z.literal(FACTS_VERSION), euro: z.boolean(), self: z.enum(["credit_note", "invoice", "other", ""]), bill: z.boolean(), head: s, sums: z.object({ total: n, subtotal: n }).nullable(), span: s, place: s, contract: s, jobs: z.array(s), lines: z.array(Line), months: z.array(s).max(MONTHS_CAP), discount: z.object({ cents: n, by: day }).nullable(),
+  v: z.literal(FACTS_VERSION), euro: z.boolean(), self: z.enum(["credit_note", "invoice", "other", ""]), bill: z.boolean(), head: s, sums: z.object({ total: n, subtotal: n }).nullable(), span: s, place: s, who: s, contract: s, jobs: z.array(s), lines: z.array(Line), months: z.array(s).max(MONTHS_CAP), discount: z.object({ cents: n, by: day }).nullable(),
   renewal: z.object({ on: day.nullable(), notice: day.nullable(), words: s }).nullable(), promised: z.object({ cents: n, words: s }).nullable(), deducted: z.array(z.object({ cents: n, words: s })).max(DEDUCTED_CAP), last: z.boolean(), indexed: z.boolean(),
 });
 

@@ -48,6 +48,8 @@ export interface Facts {
   euro: boolean;
   /** The place, car, meter or project the invoice as a whole is for, and its contract, folded; "": not said. */
   place: string;
+  /** The participant, employee or policy it is for, folded: two invoices alike for two of them are no double bill. */
+  who: string;
   contract: string;
   /** The jobs and deliveries it names above its lines (a packing slip), folded. */
   jobs: string[];
@@ -268,11 +270,11 @@ function flat(all: readonly string[]): string[] {
 }
 
 /** A line that sums up: "Bedrag excl. btw 1.670,00", "605,00 totaal exclusief", "Goederenbedrag EUR 892,30". */
-const SUMS = /^(?:€|euro?\b)?[\s\d.,€%-]*(?:euro? )?(?:waarvan |factuur|eind|goederen|netto|sub)?(?:som\b|samen\b|inclusief\b|exclusief\b|tota\w*|netto\w*|btw|vat|mwst|umsatzsteuer|excl\.? btw|incl\.? btw|bedrag (?:excl|incl)\w*|(?:goederen|eind|netto)bedrag|rechnungsbetrag|te betalen|due)\b/;
+const SUMS = /^(?:€|euro?\b)?[\s\d.,€%-]*(?:euro? )?(?:waarvan |factuur|eind|goederen|netto|sub)?(?:assurantiebelasting|insurance (?:premium )?tax|versicherungs?steuer|som\b|samen\b|inclusief\b|exclusief\b|tota\w*|netto\w*|btw|vat|mwst|umsatzsteuer|excl\.? btw|incl\.? btw|bedrag (?:excl|incl)\w*|(?:goederen|eind|netto)bedrag|rechnungsbetrag|te betalen|due)\b/;
 /** The largest total that an amount without VAT and its VAT (one or two rates) add up to, all three printed on lines that sum up. */
 function provenSums(all: readonly string[]): Facts["sums"] {
   // An amount, its VAT at a rate that exists and the two together, all three printed: that is the invoice, whatever the words beside them.
-  const any = [...new Set(all.flatMap((l) => amountsOn(l).map((a) => toCents(a.amount))))].slice(0, 300), printed = new Set(any), vat = (l: string) => /\b(?:btw|vat|mwst|omzetbelasting|umsatzsteuer)\b/.test(fold(l));
+  const any = [...new Set(all.flatMap((l) => amountsOn(l).map((a) => toCents(a.amount))))].slice(0, 300), printed = new Set(any), vat = (l: string) => /\b(?:assurantiebelasting|btw|vat|mwst|omzetbelasting|umsatzsteuer)\b/.test(fold(l));
   const taxed = new Set(all.flatMap((l, i) => (vat(l) || vat(all[i - 1] ?? "") ? amountsOn(l).map((a) => toCents(a.amount)) : [])));
   if (taxed.size) for (const c of any.sort((a, b) => b - a)) for (const r of [21, 9, 19]) {
     const near = Math.round((c * 100) / (100 + r)), a = [near, near - 1, near + 1].find((x) => x > 0 && printed.has(x) && taxed.has(c - x) && c > x && Math.abs(Math.round((x * r) / 100) - (c - x)) <= 1);
@@ -443,6 +445,8 @@ function promisedOf(all: readonly string[]): Facts["promised"] {
     if (!near.some((w) => PROMISE.test(fold(w)))) continue;
     const w = near.find((x) => PROMISE.test(fold(x)) && amountsOn(x).length > 0 && !TOTALS.test(fold(x)));
     const a = w ? amountsOn(w).map((x) => toCents(x.amount)).filter((c) => c > 0) : [];
+    // "3 x 15,00": a price per piece, and whether VAT comes on top is not said. Nothing, rather than another amount.
+    if (w && /\d\s*[x×*]\s*(?:€|eur)?\s*\d/i.test(w)) return null;
     if (w && a.length && !negative(l, amountsOn(l)[0]?.start ?? 0, amountsOn(l)[0]?.end ?? 0)) return { cents: a.at(-1)!, words: kept(w, 200) };
   }
   return null;
@@ -455,21 +459,23 @@ const LAST = /\b(eindafrekening|eindfactuur|eindnota|slotfactuur|slottermijn|laa
 const INDEXED = /\b(index\w*|geindexeerd\w*|nieuwe? (?:tarie\w*|prij\w*)|prijs(?:aanpassing|wijziging|verhoging)|tarief(?:aanpassing|wijziging|verhoging)|price (?:change|increase|adjustment)|new (?:price|rate)s?|preis(?:anpassung|erhohung)|neuer preis)\b/;
 
 const PLACE = /^(vestiging|locatie|filiaal|pand|object|aansluiting|ean|meter(?:nummer)?|kenteken|afleveradres|leveradres|werkadres|uitvoeringsadres|project(?:nummer)?|site|branch|location|standort|kennzeichen|lieferadresse|delivery address)\b\s*(?:nr\.?|no\.?|nummer)?\s*[:#]?\s*(.{2,80})$/;
+/** Whom or what one invoice of several alike is for. */
+const WHO = /^(deelnemer|cursist|medewerker|werknemer|kandidaat|passagier|reiziger|patient|participant|attendee|employee|passenger|teilnehmer|mitarbeiter|polis|police|policy)\b\s*(?:nr\.?|no\.?|nummer|number)?\s*[:#]?\s*(.{2,80})$/;
 const CONTRACT = /\b(?:contract|abonnement|overeenkomst|polis|vertrag|agreement|subscription)(?:s)?\s?-?(?:nummer|nr\.?|no\.?|number|id)?\s*[:#]?\s*([a-z]{0,6}[-./]?\d[\w./-]*)/;
 
 const OTHER_MONEY = /[$£¥]|\b(?:USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|JPY|CNY|CAD|AUD)\b/, EURO_VAT = /\bbtw\b|\bmwst\b|\bust\b|\b(?:NL|BE|DE|FR|LU|IE|AT|ES|IT|PT|FI)[\s.]?\d{7,}/i;
 const INVOICE_SELF = /\b(?:btw-?|tax |verzamel|verkoop|termijn)?(?:factuur|invoice|rechnung)s?(?:[\s-]*(?:nummer|number|nr|no|datum|date))?\b|^\s*(?:nota|rekening)\b.*\d/;
 const CREDIT_SELF = /^\s*(?:credit ?(?:nota|factuur|note|invoice)|gutschrift)\b/;
 /** Papers that speak of an invoice and are none. */
-const PAPERS = "pro ?-?forma\\w*|(?:prijs)?offerte|quot(?:e|ation)|angebot|(?:order|opdracht|contract)s? ?bevestiging|order (?:confirmation|acknowledgement)|auftragsbestatigung|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|mahnung|(?:rekening|saldo|debiteuren|contract|abonnements?|jaar|kosten)-?overzicht|(?:overzicht )?openstaande posten|statement(?: of account)?|kontoauszug|pakbon|paklijst|afleverbon|leverbon|vrachtbrief|delivery (?:note|slip)|packing (?:slip|list)|lieferschein|prijslijst|price list|preisliste|prijs(?:wijziging|aanpassing|voorstel)|tarie(?:ven|f)(?:lijst|blad|wijziging|aanpassing)|contractblad|betaal ?bewijs|betalingsbewijs|kwitantie|(?:payment )?receipt|quittung|bestelbon|inkooporder|purchase order";
+const PAPERS = "bevestiging|prijsopgave|kostenvoranschlag|kassabon|polisoverzicht|(?:enrolment|booking|registration) confirmation|pro ?-?forma\\w*|(?:prijs)?offerte|quot(?:e|ation)|angebot|(?:order|opdracht|contract)s? ?bevestiging|order (?:confirmation|acknowledgement)|auftragsbestatigung|(?:betalings)?herinnering|aanmaning|(?:payment )?reminder|mahnung|(?:rekening|saldo|debiteuren|contract|abonnements?|jaar|kosten)-?overzicht|(?:overzicht )?openstaande posten|statement(?: of account)?|kontoauszug|pakbon|paklijst|afleverbon|leverbon|vrachtbrief|delivery (?:note|slip)|packing (?:slip|list)|lieferschein|prijslijst|price list|preisliste|prijs(?:wijziging|aanpassing|voorstel)|tarie(?:ven|f)(?:lijst|blad|wijziging|aanpassing)|contractblad|betaal ?bewijs|betalingsbewijs|kwitantie|(?:payment )?receipt|quittung|bestelbon|inkooporder|purchase order";
 const OTHER_PAPER = new RegExp(`^\\s*(?:${PAPERS})\\b`), SPEAKS_OF_ONE = new RegExp(`\\b(?:${PAPERS})\\b`);
 /** "De Firma B.V. Offerte 2671": the columns of a heading run together, the paper's name and its number last; not "volgens offerte 2671". */
 const PAPER_LAST = new RegExp(`^(?!.*(?:fa[ck]tuur|invoice|rechnung|nota|betreft|ref|:)).*(?<!\\b(?:volgens|conform|uw|onze|van|bij|per|op|your|our|per|laut|gemass) )\\b(?:${PAPERS})(?: ?(?:nr|no|nummer|number))?[.:#]*(?: [a-z]{0,6}[-./]?\\d[\\w./-]*)?$`);
 /** How an invoice names itself in its heading, for one the inbox's own words do not know. */
-const NAMED = /(?<!credit ?)fa[ck]tuur(?:[\s-]*(?:nummer|nr|no|datum))?\b(?! (?:aan|adres|naar|volgt|to)\b)|\bf a c t u u r\b|\b(?:invoice|rechnung)(?:s?(?:nummer|nr))?\b|\b(?:huur|energie|kwartaal|(?:twee)?maands?|jaar|voorschot|termijn|premie|lease|verzamel|service|eind|week)nota\b|\bnota ?(?:nummer|nr|datum)\b|^(?:nota|rekening)(?:\b.*\d| (?:voor|aan)\b)|^declaratie\b.*\d/;
+const NAMED = /(?<!credit ?)fa[ck]tuur(?:[\s-]*(?:nummer|nr|no|datum))?\b(?! (?:aan|adres|naar|volgt|to)\b)|\bf a c t u u r\b|\b(?:invoice|rechnung)(?:s?(?:nummer|nr))?\b|\b(?:huur|energie|kwartaal|(?:twee)?maands?|jaar|voorschot|termijn|premie|lease|verzamel|service|eind|week|werkplaats|vracht|werk|reparatie|onderhouds|kwartaals?)nota\b|\b(?:maand|kwartaal|jaar|eind|verzamel|termijn)rekening\b.*\d|\brekeningdatum\b|\b(?:je|uw|de) rekening voor\b|\bnota ?(?:nummer|nr|datum)\b|^(?:nota|rekening)(?:\b.*\d| (?:voor|aan)\b)|^declaratie\b.*\d/;
 const CUSTOMER = /^\s*(?:klant|t\.?\s?n\.?\s?v\.?|aan|t\.?a\.?v\.?|inlener|afnemer|relatie|debiteur|opdrachtgever|praktijk|gast\S*|bill to|customer|sold to|kunde|an)\b/i;
 /** A supplier's name without the invoice number or the slogan some print behind it. */
-const nameOnly = (name: string) => name.replace(/(?:\s\p{L}){5,}\s*$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?)\s+[-–—|]\s.*$/i, "$1").replace(/\s(?:[-–—|]\s\p{Ll}|[|·•]\s).*$/u, "").replace(/\s(?:\d{5}|\d{4} ?[A-Z]{2})\s\p{Lu}.*$/u, "").replace(/\s+(?:verzamel|verkoop|credit)?(?:factuur|nota|invoice|rechnung)(?:nummer|nr\.?|datum)?(?=[\s:]|$).*$/i, "").trim();
+const nameOnly = (name: string) => name.replace(/^(\s*)[~*=_#|]+\s*/, "$1").replace(/^(\s*)(?:from|van|von|supplier|leverancier)\s*:\s*/i, "$1").replace(/\s+[~*=_]+(?:\s.*)?$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?),\s.*$/i, "$1").replace(/(?:\s\p{L}){5,}\s*$/u, "").replace(/(\b(?:b\.?v|n\.?v|gmbh|ltd|v\.?o\.?f)\b\.?)\s+[-–—|]\s.*$/i, "$1").replace(/\s(?:[-–—|]\s\p{Ll}|[|·•]\s).*$/u, "").replace(/\s(?:\d{5}|\d{4} ?[A-Z]{2})\s\p{Lu}.*$/u, "").replace(/\s+(?:verzamel|verkoop|credit)?(?:factuur|nota|invoice|rechnung)(?:nummer|nr\.?|datum)?(?=[\s:]|$).*$/i, "").trim();
 /** "Factuur van De Firma". */
 const BY = /^(?:factuur|nota|invoice|rechnung)\s+(?:van|from|von)\s+(\p{Lu}.*)$/iu;
 /** "Factuur 26-1519 De Firma": the number first, the name behind it. */
@@ -522,7 +528,7 @@ export function readFacts(whole: string, doc: { kind: string; issue: string; tot
   }).slice(0, DEDUCTED_CAP);
   const said = (re: RegExp) => { for (const l of all) { if (amountsOn(l).length) continue; const m = re.exec(fold(l)); if (m) return (m[2] ?? m[1]!).replace(/\s+/g, " ").trim().slice(0, 80); } return ""; };
   return {
-    v: FACTS_VERSION, self, bill, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
+    v: FACTS_VERSION, self, bill, head, sums, span, euro: !OTHER_MONEY.test(text) && EURO_VAT.test(text), place: said(PLACE), who: said(WHO), contract: said(CONTRACT), jobs: sorted(all.flatMap((l) => (amountsOn(l).length ? [] : [...fold(l).matchAll(JOB)].map((m) => m[2]!)))).slice(0, 40), lines: lines.slice(0, 200), months, deducted,
     discount: invoice ? discountOf(all, doc.issue, of.total, of.subtotal) : null,
     renewal: invoice ? renewalOf(all) : null,
     promised: invoice && !deducted.length && self !== "credit_note" ? withVat(promisedOf(all), of) : null,
