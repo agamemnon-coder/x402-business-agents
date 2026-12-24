@@ -2346,7 +2346,7 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   // answer (X-Request-Id), in every JSON error body (request_id) and in the request's log lines.
   const requestId = requestIdOf(req);
   // The baseline security headers each answer lacks (./baseHeaders.ts): one place for the API, redirects and files.
-  const res = await withRequestId(withBaseline(await route(req, env, audit, requestId)), requestId, new URL(req.url).pathname);
+  const res = await withRequestId(withBaseline(await route(req, env, audit, requestId), new URL(req.url).hostname), requestId, new URL(req.url).pathname);
   // A key in its last 14 days says so on each answer, with what to do (./keyExpiry.ts; ASVS V2.3.3).
   const renewal = renewalNotice(audit.keyExpiresAt, (env.now ?? (() => new Date()))());
   if (renewal) res.headers.set(KEY_RENEWAL_HEADER, renewal);

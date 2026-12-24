@@ -87,7 +87,9 @@ describe("Ask Purser's extras", () => {
 describe("GEO: what answer engines read on /ask", () => {
   it("/ask: canonical, preview, llms.txt, a WebApplication and its FAQ; the panel is noindex", async () => {
     const { html } = await page();
-    expect(html).toContain('<link rel="canonical" href="https://cloud.test/ask">');
+    // One address for /ask, whichever host answers it (three do): the site's (24 Dec 2026).
+    expect(html).toContain('<link rel="canonical" href="https://purseragent.com/ask">');
+    expect(html).toContain('<meta property="og:url" content="https://purseragent.com/ask">'); expect(html.slice(0, html.indexOf("</head>"))).not.toContain("https://cloud.test/ask");
     expect(html).toContain('<meta property="og:title" content="Ask Purser">');
     const ld = JSON.parse(/<script type="application\/ld\+json" nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)![1]!) as { "@type": string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] }[];
     expect(ld.map((x) => x["@type"])).toEqual(["WebApplication", "FAQPage"]);

@@ -25,13 +25,17 @@ function inert(res: Response): boolean {
   return /^application\/(?:[\w.+-]+\+)?json\b/.test(type) || type.startsWith("text/plain");
 }
 
-/** The answer with the baseline headers it lacks; its status, body and every header it set are kept. */
-export function withBaseline(res: Response): Response {
+/**
+ * The answer with the baseline headers it lacks; its status, body and every header it set are kept. A page asked for on
+ * the provider's own address (`host` ends in .workers.dev) is a second copy of one on the domain: noindex (24 Dec 2026).
+ */
+export function withBaseline(res: Response, host = ""): Response {
   // A WebSocket upgrade keeps its own object (the cloud has none today; this keeps one working if added).
   if (res.status === 101) return res;
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(BASELINE)) if (!headers.has(k)) headers.set(k, v);
   if (!headers.has("content-security-policy") && inert(res)) headers.set("content-security-policy", INERT_CSP);
+  if (host.endsWith(".workers.dev") && !headers.has("x-robots-tag") && (headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) headers.set("x-robots-tag", "noindex");
   // An API answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. A file keeps its own name.
   if (!headers.has("content-disposition") && /^application\/(?:[\w.+-]+\+)?json\b/i.test(headers.get("content-type") ?? "")) headers.set("content-disposition", 'attachment; filename="api.json"');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
