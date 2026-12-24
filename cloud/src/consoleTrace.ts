@@ -135,7 +135,6 @@ async function invoiceThread(id,step){const live=running();TH=null;TH_STEP=step|
   const says=()=>{const d=v.querySelector('.dhead .dst');return d?d.textContent:''};let last=says();
   const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}lift();const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}
 /** On the payments' list: the way back to the invoice this movement paid. */
-const traceBack=(r)=>{if(!(r.invoice&&r.invoice.ap_id))return el('span','');const a=el('a','',ic('chevron-right'));a.href='#/invoices/'+encodeURIComponent(r.invoice.ap_id);a.setAttribute('aria-label',tcw('inv')+': '+(r.counterparty||r.invoice.ap_id));return el('span','tc-go',a)};
 `;
 
 export const TRACE_CSS = THREAD_CSS + `

@@ -270,7 +270,7 @@ await page.waitForSelector(".card.paper") /* 14 Nov: the invoice reads as a docu
 ok((await page.$$("script")).length === 1 && (await text()).includes("<script>alert(1)</script> looks like"), "a finding's text with a script tag shows as text");
 
 await page.goto(`${ORIGIN}/#/transactions`);
-await page.waitForSelector(".trow:not(.th)");
+await page.waitForSelector(".rows.tx details");
 await settle();
 await shot("08-transacties");
 await page.goto(`${ORIGIN}/#/books`);
@@ -411,7 +411,7 @@ await page.evaluate(() => window.scrollTo(0, 0));
 
 // The phone.
 await page.setViewportSize({ width: 390, height: 844 });
-for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".trow:not(.th)"], ["#/books", "13-telefoon-boekhouding", ".balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
+for (const [hash, name, wait] of [["#/overview", "11-telefoon-overzicht", ".td-r"], ["#/invoices", "12-telefoon-facturen", ".row:not(.th)"], [`#/invoices/${encodeURIComponent(paidId)}`, "18-telefoon-factuur-met-pdf", "iframe.pdfframe"], ["#/transactions", "14-telefoon-transacties", ".rows.tx details"], ["#/books", "13-telefoon-boekhouding", ".balance .bsc"], ["#/settings", "15-telefoon-instellingen", "text=API keys"]] as const) {
   await page.goto(`${ORIGIN}/${hash}`);
   await page.waitForSelector(wait);
   if (wait === "iframe.pdfframe") await pdfDrawn(page);
@@ -455,7 +455,8 @@ await shot("19-overzicht-nederlands");
 // key names, a role or status pill on one line, no "nothing this quarter" above input VAT, the nav on a phone in view.
 await page.goto(`${ORIGIN}/#/books`);
 await page.waitForSelector(`text=${tr("nl", "cs.vat_overview")}`, { timeout: 20_000 });
-await page.waitForSelector("text=#1", { timeout: 20_000 });
+await page.waitForSelector("text=#1", { timeout: 20_000, state: "attached" });
+await page.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door, #view details.cx-door")) d.open = true; });
 await settle();
 const booksText = await page.innerText("main");
 ok(!/\(received\)|Transfer fee|balance before the run|sandbox test money|\binvoice\b/.test(booksText), "the Dutch journal has no English entries");
@@ -588,6 +589,9 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   };
   await touch("key");
   await p.goto(`${E.origin}/#/settings?at=security`);
+  // Each seldom-needed setting stands behind its own line: opened by its name, as a person does.
+  await p.click(".set-fold:has(#add-key) > summary");
+  await p.click(".set-fold:has(#second-key-eur) > summary");
   await p.waitForSelector("#add-key");
   ok(await p.isChecked("#step-up"), "second key: Settings, Security shows \"Ask again before sensitive changes\" on by default");
   await p.click("#add-key");
@@ -1298,7 +1302,9 @@ async function guestPass() {
     await phone.close();
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag}: Agents: nothing is wider than the screen`);
     await p.goto(`${ORIGIN}/#/books`);
-    await p.waitForSelector(".bcharts svg.chart", { timeout: 20_000 });
+    // The charts and the ledger check stand behind their own lines; opened here as a reader opens them.
+    await p.waitForSelector(".bcharts svg.chart", { timeout: 20_000, state: "attached" });
+    await p.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door")) d.open = true; });
     ok(await p.locator(".bcharts svg[role=img] > title").count() >= 3 && await p.locator(".bcharts details.ctable").count() >= 4 && await p.locator(".bcharts svg.ring.donut").count() === 1, `${tag}: Books: the charts, each titled, each with its table`);
     // The independent ledger check, in the demo company's books: closed only when T:0 agrees, and whose books it is of said first.
     ok(await p.locator(".t0close:not(.bad) .says").count() === 1 && /T:0/.test((await p.textContent(".t0close")) ?? "") && (await p.textContent(".t0close .t0lead"))?.trim() === tr("en", "cs.books.t0_lead"), `${tag}: Books: the independent ledger check agrees, and says whose books it is of`);
@@ -1351,7 +1357,8 @@ async function moneyLoopPass() {
       if (shots) await p.screenshot({ path: join(shots, `v151-cash-${width}-${scheme}.png`), fullPage: true });
       if (width < 1024) await p.click("#subnav a[href='#/receivables']");
       else await p.click("#tabs a[data-tab=receivables]");
-      await p.waitForSelector(".ml-ar .ml-r:not(.th)", { timeout: 20_000 });
+      await p.waitForSelector(".ml-ar details", { timeout: 20_000 });
+      await p.evaluate(() => { for (const d of document.querySelectorAll<HTMLDetailsElement>("#view details.door")) d.open = true; });
       await settleOn(p);
       const ar = plain(await p.innerText("main"));
       ok(/Receivables/.test(ar) && ar.includes("EUR 7,702.41") && ar.includes("EUR 2,940.01") && ar.includes("NW-2026-137") && /Partly paid/.test(ar), `${tag}: Receivables shows what is open and overdue, by invoice number`);

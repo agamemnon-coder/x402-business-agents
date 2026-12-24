@@ -24,7 +24,7 @@ describe("a payment in plain words", () => {
     expect(e.lines).toEqual([
       "The CFO approved P-0004 on 2 Nov 2026 by signing its exact terms with Face ID (terms b6a6c04e4d8b…).",
       "Booked in ledger entries 7, 8 (accounts 2100, 1200).",
-      "Reconciliation: booked and matched.",
+      "Reconciliation: Booked for the same amount.",
       "Proof at the rail: tr_1.",
     ]);
   });

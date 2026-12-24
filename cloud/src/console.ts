@@ -1559,6 +1559,21 @@ async function drawPdf(src,box,name){
 // --- Transactions --------------------------------------------------------------------------------------------------
 const RAILS=[['',t('cs.every_rail')],...['airwallex_transfer','airwallex_fx','airwallex_card','airwallex_airi','airwallex_receipt','metal','metal_clearing','bank_file'].map(k=>[k,t('tx.rail.'+k)])];
 const RECS=[['',t('tx.every_state')],['matched',t('rec.matched')],['missing_booking',t('rec.missing_booking')],['missing_rail_record',t('cs.no_rail_record')],['amount_mismatch',t('cs.amounts_differ')]];
+// What a payment is now, in one or two words. Money in that belongs to no invoice yet is never called matched: a person has to look.
+const TX_IN={review:['No invoice for this yet','Hoort nog bij geen factuur'],partial:['Part of the invoice','Deel van de factuur'],overpaid:['More than the invoice','Meer dan de factuur']};
+function txState(r){
+  const rec=r.reconciliation;if(r.moved&&rec!=='matched'&&rec!=='not_applicable')return ['look',tk('rec.'+rec,r.reconciliation_words||rec)];
+  const how=r.flow==='in'&&TX_IN[String(r.status||'').toLowerCase()];if(how)return ['look',inLang(how)];
+  if(r.moved&&r.flow==='in')return ['',inLang(['Received','Ontvangen'])];
+  // "declined by Airwallex: LIMIT_EXCEEDED": the word here, the rail's own code inside the row.
+  return [r.moved?'':'bad',cap(String(data('status',r.status_words||r.status)).split(':')[0])]}
+function txRow(r,mark){const [tone,said]=txState(r);
+  const amt=el('b','',[r.flow==='in'?'+':'\u2212',el('span','c',cur(r.currency)),gap(r.currency)+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
+  const words=[[t('status'),data('status',r.status_words||r.status)],[t('rail'),railSaid(r)],[t('tx.proof'),r.proof?el('code','',r.proof):t('tx.no_proof_short')],[t('books'),tk('rec.'+r.reconciliation,r.reconciliation_words||r.reconciliation)]];
+  const inv=r.invoice&&r.invoice.ap_id?el('a','',tcw('inv')):null;if(inv){inv.href='#/invoices/'+encodeURIComponent(r.invoice.ap_id);words.push(['',inv])}
+  const d=el('details','',[el('summary','',[av(r.counterparty||''),el('span','rw',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','',day(r.at)+(r.description?' · '+data('description',r.description):''))]),
+    el('span','re',[amt,el('span',tone,tone==='look'?[ic('triangle-alert'),said]:said)]),ic('chevron-down')]),el('dl','',words.flatMap(([k,v])=>[el('dt','',k),el('dd','',v)]))]);
+  if(mark)d.open=true;return el('li',mark?'tc-on':'',d)}
 async function transactionsView(q0){const onPage=running();
   title(t('cs.nav.payments'));
   // A chart's link opens this list already filtered (a week, a day, a rail): the filters below show what is applied.
@@ -1569,30 +1584,30 @@ async function transactionsView(q0){const onPage=running();
   const from=el('input','field');from.type='date';from.setAttribute('aria-label',t('cs.tx.from_date'));from.onchange=()=>{if(from.value)q.set('from',from.value);else q.delete('from');load()};
   const to=el('input','field');to.type='date';to.setAttribute('aria-label',t('cs.tx.to_date'));to.onchange=()=>{if(to.value)q.set('to',to.value);else q.delete('to');load()};
   const csv=btn('CSV','','download');csv.onclick=()=>download('/v1/transactions/export.csv?'+q.toString(),'transactions.csv').catch(e=>{if(!(e instanceof Expired))list.before(note(e.message,'bad'))});
-  const tiles=el('div','tiles figs'),feeNote=el('p','fine','');const list=el('div','card list');
+  const tiles=el('div','tiles figs'),allSaid=el('p','tx-all',''),feeNote=el('p','fine','');const list=el('ul','rows tx');
   const railSel=sel(RAILS,'rail');railSel.value=q.get('rail')||'';from.value=q.get('from')||'';to.value=q.get('to')||'';
-  const filters=el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)]);
-  if(!onPage())return;view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]),feeNote);
+  // Looking for one payment is the exception: the filters fold out, and stand open when a link already set one.
+  const filters=el('details','tx-filter',[el('summary','',[ic('search'),inLang(['Find a payment','Een betaling zoeken'])]),el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)])]);filters.open=!!q.toString();
+  if(!onPage())return;view().replaceChildren(head(t('cs.nav.payments'),t('cs.tx_lede'),[csv]),tiles,allSaid,filters,list,feeNote);
   async function load(){
     const [s,p]=await Promise.all([api('/v1/transactions/summary?'+q.toString()),api('/v1/transactions?limit=200&'+q.toString())]);
     const tot=s.totals||[];const inn={},out={},fee={};for(const t of tot){inn[t.currency]=Math.round(Number(t.in||0)*100);out[t.currency]=Math.round(Number(t.out||0)*100);if(t.fees)fee[t.currency]=Math.round(Number(t.fees)*100)}
-    tiles.replaceChildren(tile(t('cs.tile.in'),'arrow-down-left',money(inn),others(inn)||null,'k-in'),tile(t('cs.tile.out'),'arrow-up-right',money(out),others(out)||null,'k-out'),tile(t('cs.tile.fees'),'wallet',money(fee),t('cs.x.rails'),'k-fee'),
-      tile(t('tx.tile.unreconciled'),'shield-check',String(s.check.unreconciled),s.check.unreconciled?t('cs.x.look'):t('cs.x.all_match'),s.check.unreconciled?'alert':'calm'),
-      tile(t('tx.tile.no_approval'),'octagon-x',String(s.check.without_approval.length),s.check.without_approval.length?t('cs.x.look'):t('cs.x.all_approved'),s.check.without_approval.length?'alert':'calm'));
-    list.replaceChildren(el('div','trow th',[el('span','',t('date')),el('span','',t('what')),el('span','',t('rail')),el('span','amt',t('amount')),el('span','',t('status')),el('span','',t('books')),el('span','')]));
+    // Two figures; and what is wrong only when something is. All in order is one sentence.
+    const bad=s.check.unreconciled,free=s.check.without_approval.length;
+    tiles.replaceChildren(...[tile(t('cs.tile.in'),'arrow-down-left',money(inn),others(inn)||null,'k-in'),tile(t('cs.tile.out'),'arrow-up-right',money(out),others(out)||null,'k-out'),
+      bad?tile(t('tx.tile.unreconciled'),'shield-check',String(bad),t('cs.x.look'),'alert'):null,free?tile(t('tx.tile.no_approval'),'octagon-x',String(free),t('cs.x.look'),'alert'):null].filter(Boolean));
+    const looks=p.items.filter((r)=>txState(r)[0]==='look').length;
+    allSaid.textContent=!p.items.length||q.toString()?'':looks?(looks===1?inLang(['1 payment needs a look.','1 betaling vraagt een blik.']):inLang([looks+' payments need a look.',looks+' betalingen vragen een blik.'])):!bad&&!free?inLang(['Every payment was allowed and is in your books.','Elke betaling was toegestaan en staat in je boeken.']):'';
+    list.replaceChildren();
     // Nothing paid at all: no figures, no filters and no table's head over nothing, only what comes first.
-    const none=!p.items.length&&!q.toString();tiles.hidden=filters.hidden=csv.hidden=none;list.classList.toggle('bare',none);
-    if(none){const go=el('a','btn primary',t('cs.tx_none_b'));go.href='#/invoices';list.replaceChildren(still('coin',t('cs.tx_none_h'),t('cs.tx_none'),[go]))}
-    else if(!p.items.length)list.append(stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches')));
+    const none=!p.items.length&&!q.toString();tiles.hidden=filters.hidden=csv.hidden=none;
+    if(none){const go=el('a','btn primary',t('cs.tx_none_b'));go.href='#/invoices';list.replaceChildren(el('li','',still('coin',t('cs.tx_none_h'),t('cs.tx_none'),[go])))}
+    else if(!p.items.length)list.append(el('li','',stateBox('none','arrow-left-right',t('cs.no_movements'),t('cs.nothing_matches'))));
     if(ME&&ME.demo&&p.items.length)feeNote.textContent=t('cs.x.rails_demo');
     // From an invoice's own trail (./consoleTrace.ts): the payment it names is the one marked.
     const from1=q0&&q0.get?q0.get('invoice'):null;
-    for(const r of p.items){const b=el('div','trow '+(from1&&r.invoice&&r.invoice.ap_id===from1?'tc-on ':'')+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
-      const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),gap(r.currency)+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
-      b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',railSaid(r)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
-        el('span','stx',[el('span','pill '+(r.moved?'ok':'bad'),data('status',r.status_words||r.status))]),el('span','',[el('span','pill '+(r.reconciliation==='matched'?'ok':r.reconciliation==='not_applicable'?'':'warn'),tk('rec.'+r.reconciliation,r.reconciliation_words||r.reconciliation))]),traceBack(r));
-      list.append(b)}
-    if(p.next_cursor)list.append(note(t('cs.newest_200')));
+    for(const r of p.items)list.append(txRow(r,!!(from1&&r.invoice&&r.invoice.ap_id===from1)));
+    if(p.next_cursor)list.append(el('li','',el('p','sub',t('cs.newest_200'))));
   }
   await load();
 }
@@ -2001,14 +2016,14 @@ async function securityCard(){
   box.onchange=async()=>{const want=box.checked;box.disabled=true;
     try{const o=await api('/v1/security/settings',{method:'POST',body:{step_up:want}});box.checked=!!o.step_up;msg.replaceChildren(note(t(o.step_up?'cs.sec.step_up_on':'cs.sec.step_up_off'),'ok'))}
     catch(e){box.checked=!want;if(!(e instanceof Expired))msg.replaceChildren(note(e.message,'bad'))}finally{box.disabled=false}};
-  const kids=[settingsRow(t('cs.sec.step_up'),t('cs.sec.step_up_sub'),box,{for:'step-up',cls:'set-sw-row'}),msg];
+  const kids=[settingsRow(t('cs.sec.step_up'),inLang(['Your passkey is asked again before a sensitive change.','Je passkey wordt opnieuw gevraagd vóór een gevoelige wijziging.']),box,{for:'step-up',cls:'set-sw-row'}),msg];
   // How the company's files are kept (22 Dec 2026, ./sealedFilesView.ts): the state the server read, never a fixed claim.
-  const fr=r.files;
+  const fr=r.files,know=[el('p','',t('cs.sec.step_up_sub'))];
   if(fr){const line=el('p','',t(fr.state==='partly'&&fr.waiting===null?'cs.fe.partly_uncounted':'cs.fe.'+fr.state,{n:fr.state==='partly'?fr.waiting:fr.unopenable}));line.id='files-at-rest';line.dataset.state=fr.state;
     const lines=[line];if(fr.state==='encrypted'||fr.state==='partly')lines.push(el('p','sub',t('cs.fe.note')));
-    if(fr.state==='unopenable'||fr.state==='key_missing')line.className='note-bad';kids.push(...lines)}
+    if(fr.state==='unopenable'||fr.state==='key_missing'){line.className='note-bad';kids.push(...lines)}else know.push(...lines)}
   // Four eyes on by default (A2, 5 Dec): with one approver, a payment above the threshold waits for a second person.
-  if(CFG.engine)kids.push(el('p','sub',t('cs.sec.four_eyes_default')));
+  if(CFG.engine)know.push(el('p','',t('cs.sec.four_eyes_default')));
   // Changes an API key proposed (A4f, cloud/src/pendingChanges.ts): nothing changed yet; an owner confirms each with the
   // passkey (the route asks a fresh assertion, and api() asks for it) or refuses it.
   const changes=await api('/v1/changes').catch(()=>({items:[]}));
@@ -2049,8 +2064,9 @@ async function securityCard(){
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
         ruleMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
-    kids.push(...(mayApprove?[(()=>{const h=el('h2','sub-h',t('cs.sec.key_h'));h.id='own-security-key';return h})(),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
-      el('h2','sub-h',t('cs.sec.rule_h')),el('p','',t('cs.sec.rule_lede')),el('div','form-row',[fld(t('cs.sec.t_amount'),amount)]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,note(t('cs.sec.tested')));
+    const h2=(k)=>el('h2','',t(k)),keyH=h2('cs.sec.key_h');keyH.id='own-security-key';
+    kids.push(...(mayApprove?[settingsFold(keyH,null,[el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg])]:[]),
+      settingsFold(h2('cs.sec.rule_h'),null,[el('p','',t('cs.sec.rule_lede')),el('div','form-row',[fld(t('cs.sec.t_amount'),amount)]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,el('p','',t('cs.sec.tested'))]));
     // 30 Nov (layer 4): the cancel window (approval.cooldown_minutes, off by default), a policy change signed here too.
     const eng0=await engineStatus().catch(()=>null);const now=eng0&&eng0.cancel_window?eng0.cancel_window.minutes:0;
     const pick=el('select','field');pick.id='cancel-window';
@@ -2065,10 +2081,11 @@ async function securityCard(){
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
         winMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
-    kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[fld(t('cs.sec.window_label'),pick)]),el('div','row2',[winSave]),winMsg);
+    kids.push(settingsFold(h2('cs.sec.window_h'),now?t('cs.sec.window_min',{n:now}):t('cs.sec.window_off'),[el('p','',t('cs.sec.window_lede')),el('div','form-row',[fld(t('cs.sec.window_label'),pick)]),el('div','row2',[winSave]),winMsg]));
   }
   // The company's own key: an owner's setting (the API refuses everyone else too).
-  if((await me()).role==='owner'){const ok=await ownKeyBox().catch((e)=>{if(e instanceof Expired)throw e;return null});if(ok)kids.push(ok)}
+  if((await me()).role==='owner'){const ok=await ownKeyBox().catch((e)=>{if(e instanceof Expired)throw e;return null});if(ok){const h=ok.querySelector('h2');kids.push(settingsFold(h,null,[ok]))}}
+  kids.push(settingsFold(el('h2','',inLang(['Good to know','Goed om te weten'])),null,know));
   card.replaceChildren(...kids);
   return card;
 }
