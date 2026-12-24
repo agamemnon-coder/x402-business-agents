@@ -238,8 +238,9 @@ What this did not close then, a passkey written into the database file, the outs
 - **Finding 1.3, a passkey written into the database.** Before, it was enrolled. Now the enrolment ceremony seals each
   passkey: an HMAC of its id, public key, RP id, origin, person and enrolment time, with a key outside the ledger
   (`PURSER_ENROLMENT_SEAL_KEY`, or `passkey-seal.key` in the keys directory; `src/passkey/seal.ts`). The intake of a
-  signature, the execution guard, a card raise, an endorsement of a new key and `npm run verify` refuse a passkey
-  without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal is sealed with
+  signature, the execution guard, a card raise, an endorsement of a new key, `npm run verify` and `npm run dossier`
+  refuse a passkey without a valid seal; health raises `passkey_unsealed` (critical). A passkey enrolled before the seal
+  is sealed with
   `npm run passkey -- seal <fingerprint>`, on the runner. Proof: `test/passkey-seal.test.ts`.
 - **Finding 1.3, telling every owner.** In Purser Cloud each passkey, approval key or security key added, replaced or
   removed, and each step of an owner recovery, is a security event naming the owners told, an event to the alert

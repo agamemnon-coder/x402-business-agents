@@ -1,7 +1,7 @@
 // The runner's enrolment seal key (src/passkey/seal.ts), kept with its other keys outside the code repo and outside the
 // ledger: PURSER_ENROLMENT_SEAL_KEY when set, else the file passkey-seal.key in KIT11_KEYS_DIR (mode 600, 32 random
 // bytes as hex, made on first use). npm run relay, npm run passkey and npm run verify load it; whoever only writes the
-// ledger file does not have it.
+// ledger file does not have it. npm run dossier loads it too, and never makes one (existingSealKey).
 
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,3 +21,14 @@ export function loadRunnerSealKey(env: NodeJS.ProcessEnv = process.env, path = k
   return path;
 }
 
+/**
+ * Loads the seal key this runner already has, and answers whether there is one; makes no file. For a command that only
+ * judges what a ledger says (npm run dossier), perhaps on another computer: a key made there would match no seal and
+ * would call every passkey the CFO enrolled a planted one. Without a key the process gets a random one it forgets, so
+ * sealing is never off and no passkey counts.
+ */
+export function existingSealKey(env: NodeJS.ProcessEnv = process.env, path = keyPath(SEAL_KEY_FILE)): boolean {
+  if (env[SEAL_KEY_ENV] || existsSync(path)) { loadRunnerSealKey(env, path); return true; }
+  useEnrolmentSealKey(randomBytes(32).toString("hex"));
+  return false;
+}

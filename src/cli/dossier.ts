@@ -7,7 +7,10 @@
 // signed with the audit checkpoint key when one is set. --verify checks a dossier offline, from its own text
 // (src/dossier/verify.ts); the company's key is pinned with --trust or PURSER_CHECKPOINT_TRUST, and without it, or
 // without the company's signature, the answer is never VALID. Test money only.
-// Exit 0 when written or VALID, 1 when not found or NOT VALID, 2 on a usage error, 3 when consistent but not tied to the company.
+// A dossier is made with the runner's enrolment seal key (src/passkey/sealKeyFile.ts), as the execution guard runs with it:
+// a passkey written into the ledger's file signs nothing in it. Without that key, and with a passkey in the ledger, no
+// dossier is made. --verify needs no key.
+// Exit 0 when written or VALID, 1 when not found, not made or NOT VALID, 2 on a usage error, 3 when consistent but not tied to the company.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { CHECKPOINT_ENV } from "../audit/checkpointer.js";
@@ -15,6 +18,7 @@ import { openDb } from "../db/open.js";
 import { paymentDossier } from "../dossier/dossier.js";
 import { dossierPdf } from "../dossier/pdf.js";
 import { closingWords, verifyDossier } from "../dossier/verify.js";
+import { existingSealKey } from "../passkey/sealKeyFile.js";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -38,6 +42,9 @@ if (args.includes("--verify")) {
 const id = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--out");
 if (!id) fail(USAGE, 2);
 const db = openDb();
+if (!existingSealKey() && db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) {
+  fail("no dossier made: this runner's enrolment seal key is not here (PURSER_ENROLMENT_SEAL_KEY, or passkey-seal.key in KIT11_KEYS_DIR), so a passkey the CFO enrolled cannot be told from one written into the ledger. Run this where npm run relay runs, or with its keys", 1);
+}
 const d = paymentDossier(db, id!);
 if (!d) fail(`no payment ${id} in the ledger (${process.env.KIT11_DB ?? "data/kit11.sqlite"}): give a proposal (P-…), an invoice (AP-…) or a transfer id`, 1);
 const stem = opt("--out") ?? `purser-dossier-${d!.payment.proposal_id}`;

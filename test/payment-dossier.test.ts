@@ -7,10 +7,10 @@
 // the dossier verifies offline from its own text; one changed cent, one changed audit row or one changed signature fails.
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign as edSign, type KeyObject } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { type Checkpoint, checkpointId, keyIdOf, rawPublicKey, signatureValid, signCheckpoint, signIntent } from "../src/audit/checkpoint.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
@@ -25,7 +25,15 @@ import { DOSSIER_FORMAT, paymentDossier, readDossier, type PaymentDossier } from
 import { dossierPdf } from "../src/dossier/pdf.js";
 import { signDossier } from "../src/dossier/signature.js";
 import { closingWords, verifyDossier } from "../src/dossier/verify.js";
+import { simulatePqMissing } from "../src/audit/pq.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
+import { SEAL_KEY_ENV, useEnrolmentSealKey } from "../src/passkey/seal.js";
+import { ensurePqLegTables } from "../src/passkey/pqLeg.js";
+import { SEAL_KEY_FILE } from "../src/passkey/sealKeyFile.js";
+import { assertionSha256, challengeFor } from "../src/passkey/webauthn.js";
+import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { setSystemDefaultAloneLimit, TRIAL_DEFAULT_LABEL } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
@@ -34,7 +42,7 @@ import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { canonicalTerms, RECEIPT_FORMAT } from "../src/try/receipt.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
-import { approveSigned, testPasskey } from "./support/signedApproval.js";
+import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 import { withTestDefaults } from "./support/testDefaults.js";
 
 // The executor checks the terms against the real clock, so the world runs on it too.
@@ -153,13 +161,14 @@ describe("checking a dossier offline", () => {
   });
 });
 
-describe("npm run dossier -- --verify", () => {
-  const cli = (args: string[]) => {
-    try {
-      return { code: 0, out: execFileSync(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "../src/cli/dossier.ts"), ...args], { encoding: "utf8", env: { ...process.env, PURSER_CHECKPOINT_TRUST: "" }, stdio: ["ignore", "pipe", "pipe"] }) };
-    } catch (e) { const x = e as { status: number; stdout: string; stderr: string }; return { code: x.status, out: `${x.stdout}${x.stderr}` }; }
-  };
+/** npm run dossier, as a person runs it. */
+const cli = (args: string[], env: NodeJS.ProcessEnv = {}) => {
+  try {
+    return { code: 0, out: execFileSync(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "../src/cli/dossier.ts"), ...args], { encoding: "utf8", env: { ...process.env, PURSER_CHECKPOINT_TRUST: "", ...env }, stdio: ["ignore", "pipe", "pipe"] }) };
+  } catch (e) { const x = e as { status: number; stdout: string; stderr: string }; return { code: x.status, out: `${x.stdout}${x.stderr}` }; }
+};
 
+describe("npm run dossier -- --verify", () => {
   it("says VALID with the company's checkpoint key pinned, and NOT VALID with another key or a changed cent", () => {
     const file = join(fx.dir, "dossier.json");
     writeFileSync(file, JSON.stringify(dossier));
@@ -352,6 +361,26 @@ describe("an invented or altered dossier is never VALID with the company's key p
     expect(closingWords(r, "f.json")).toMatch(/^CONSISTENT, NOT TIED TO THE COMPANY'S AUDIT LOG/);
   });
 
+  it("the post-quantum library missing here: no verdict on the paper, and the closing words say what to install", () => {
+    simulatePqMissing(true);
+    try {
+      const r = verifyDossier(dossier, pin());
+      expect(r).toMatchObject({ ok: false, verdict: "not_tied" });
+      const words = closingWords(r, "f.json");
+      expect(words).toMatch(/^NOT FULLY CHECKED: f\.json.*\n.*ML-DSA.*not checked here.*@noble\/post-quantum/);
+      expect(words).not.toMatch(/Ask the company|(^|\n)VALID/);
+      expect(r.checks.filter((c) => !c.ok).map((c) => c.check)).toEqual(["company signature", "checkpoint"]);
+      // The Ed25519 half is still held: a changed cent, a changed checkpoint and another key are NOT VALID here too.
+      const cent = copy(dossier);
+      cent.payment.amount = "1.00";
+      const head = copy(dossier);
+      head.audit.checkpoint!.head = "c".repeat(64);
+      for (const x of [cent, head]) expect(verifyDossier(x, pin()).verdict).toBe("not_valid");
+      expect(verifyDossier(dossier, { trusted: [rawPublicKey(generateKeyPairSync("ed25519").privateKey)] }).verdict).toBe("not_valid");
+    } finally { simulatePqMissing(false); }
+    expect(verifyDossier(dossier, pin()).verdict).toBe("valid");
+  });
+
   it("rows written after the latest checkpoint: the company's signature vouches for them, and without it nothing does", () => {
     const { signature_valid, matches_ledger, covers_rows: _c, sig: _s, pq_sig: _p, ...cp } = dossier.audit.checkpoint!;
     const s = signerOf(fx.key.key), first = dossier.audit.rows[0]!;
@@ -469,6 +498,180 @@ describe("an approval that does not stand is never VALID, though the company's k
     expect(detailOf(alone, "approval stands")).toMatch(/policy/);
     expect(detailOf(dossier, "approval stands")).toMatch(/passkey/);
     for (const x of [waiting.own, own, db3]) x.close();
+  });
+});
+
+/** A passkey of someone's own written straight into the ledger's file, its genuine signature over the payment, and all the rows an approval has. */
+function forgePasskeyApproval(own: DB, id: string, sha: string): void {
+  const eve = new FakeAuthenticator();
+  own.prepare("INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status) VALUES (?, ?, 0, NULL, ?, ?, 'max', NULL, '{}', ?, 'ACTIVE')")
+    .run(eve.credentialId, cosePublicKeyOf(eve), TEST_RP, TEST_ORIGIN, new Date(now.getTime() - 86_400_000).toISOString());
+  const response = eve.sign({ challenge: challengeFor(sha), origin: TEST_ORIGIN, rpId: TEST_RP, counter: 1 });
+  own.prepare("INSERT INTO passkey_assertions (assertion_sha256, proposal_id, credential_id, terms_sha256, assertion_json, counter, outcome, verified_at) VALUES (?, ?, ?, ?, ?, 1, 'APPROVED', ?)")
+    .run(assertionSha256(response), id, eve.credentialId, sha, JSON.stringify(response), now.toISOString());
+  forgeApproval(own, id, sha, "passkey");
+  own.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
+  forgeRow(own, id, "proposal.approved", { terms_sha256: sha });
+}
+
+describe("a passkey written into the ledger signs nothing in a dossier (the enrolment seal)", () => {
+  const KEY = "test-seal-key-0123456789abcdef-0123456789";
+  afterEach(() => useEnrolmentSealKey(undefined));
+
+  it("its genuine signature, its approval and its audit row are NOT VALID under the company's own signature; the CFO's sealed key is VALID", () => {
+    useEnrolmentSealKey(KEY);
+    const { own, id, sha, read } = pendingLedger();
+    forgePasskeyApproval(own, id, sha);
+    const d = read();
+    expect(d.company_signature).toMatchObject({ signed: true });
+    expect(faults(d)).toEqual(["approval stands"]);
+    expect(detailOf(d, "signature 1")).toMatch(/signed these terms/); // the signature itself is good: only the key is nobody's
+    expect(detailOf(d, "approval stands")).toMatch(/not enrolled through the enrolment ceremony/);
+    const honest = pendingLedger();
+    approveSigned(honest.own, honest.id, now, "max");
+    expect(notOk(honest.read())).toEqual([]);
+    own.close(); honest.own.close();
+  });
+
+  it("npm run dossier loads the runner's seal key itself, and makes no dossier of a ledger with passkeys without it", () => {
+    const keys = join(fx.dir, "keys"), file = join(keys, SEAL_KEY_FILE);
+    mkdirSync(keys);
+    writeFileSync(file, `${KEY}\n`, { mode: 0o600 });
+    useEnrolmentSealKey(KEY);
+    const ledger = (name: string, approve: (l: ReturnType<typeof pendingLedger>) => void) => {
+      const path = join(fx.dir, `${name}.sqlite`);
+      const l = pendingLedger(openDb(path));
+      approve(l);
+      l.own.close();
+      const stem = join(fx.dir, name);
+      return { id: l.id, stem, run: (env: NodeJS.ProcessEnv = {}) => cli([l.id, "--out", stem], { KIT11_DB: path, KIT11_KEYS_DIR: keys, [SEAL_KEY_ENV]: "", ...env }) };
+    };
+    const forged = ledger("forged", (l) => forgePasskeyApproval(l.own, l.id, l.sha));
+    const honest = ledger("honest", (l) => { approveSigned(l.own, l.id, now, "max"); });
+    const made = (stem: string) => JSON.parse(readFileSync(`${stem}.json`, "utf8")) as PaymentDossier;
+    const f = forged.run();
+    expect(f.code, f.out).toBe(0);
+    expect(f.out).toMatch(/signature does not stand: .*enrolment seal/);
+    expect(made(forged.stem).company_signature).toMatchObject({ signed: true });
+    expect(faults(made(forged.stem))).toEqual(["approval stands"]);
+    const h = honest.run();
+    expect(h.code, h.out).toBe(0);
+    expect(notOk(made(honest.stem))).toEqual([]);
+    // Another computer, without the key: it cannot tell a key the CFO enrolled from a planted one, so it says so and writes nothing.
+    const elsewhere = join(fx.dir, "no-keys");
+    mkdirSync(elsewhere);
+    const none = ledger("none", (l) => forgePasskeyApproval(l.own, l.id, l.sha));
+    const n = none.run({ KIT11_KEYS_DIR: elsewhere });
+    expect(n.code, n.out).toBe(1);
+    expect(n.out).toMatch(/enrolment seal key/);
+    expect(existsSync(`${none.stem}.json`)).toBe(false);
+    expect(existsSync(join(elsewhere, SEAL_KEY_FILE))).toBe(false); // and it makes no key of its own
+  }, 240_000);
+});
+
+describe("how many people an approval needed is read from the rules in force when it was approved", () => {
+  const FOUR = "approval.four_eyes_eur";
+  const later = (n: number) => new Date(now.getTime() + n * 1000);
+  const set = (own: DB, key: string, value: string, at: Date) =>
+    own.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, at.toISOString());
+  const status = (own: DB, id: string, s: string) => own.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(s, id);
+  /** Another payment filed, so the policy as it stands gets its own version. */
+  const file = (own: DB, amount: string, at: Date) => {
+    const id = nextProposalId(own);
+    createProposal(own, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: later(3600).toISOString(), amount, currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: `BTX-${id}` } as Terms, createdBy: "treasury" }, at);
+    return id;
+  };
+
+  it("a payment paid on one signature stays VALID when four eyes is set afterwards; the execution guard stays as strict as it is", () => {
+    const { own, id, read } = pendingLedger();
+    approveSigned(own, id, now, "max");
+    set(own, FOUR, "100.00", later(1));
+    file(own, "50.00", later(2));
+    for (const s of ["EXECUTING", "EXECUTED"]) {
+      status(own, id, s);
+      expect(notOk(read())).toEqual([]);
+      expect(approvalSignatureRefusal(own, id)).toMatch(/2 different people, and 1 verifies/);
+    }
+    // Nothing has run yet: today's rule holds, as it will when it is paid.
+    status(own, id, "APPROVED");
+    expect(faults(read())).toEqual(["approval stands"]);
+    own.close();
+  });
+
+  it("a payment that needed two people when it was approved is NOT VALID on one signature, whatever the policy says now", () => {
+    const own = openDb(":memory:");
+    file(own, "50.00", now); // the policy's first version: no four eyes
+    set(own, FOUR, "100.00", now);
+    const { id, sha, read } = pendingLedger(own);
+    expect(approveSigned(own, id, now, "max")).toBe("PENDING_APPROVAL"); // one of two
+    forgeApproval(own, id, sha, "passkey");
+    const version = (own.prepare("SELECT MAX(version) AS v FROM policy_versions").get() as { v: number }).v;
+    const name = (v: number | null) => own.prepare("UPDATE approvals SET policy_version = ? WHERE proposal_id = ?").run(v, id);
+    name(version);
+    status(own, id, "EXECUTED");
+    forgeRow(own, id, "proposal.approved", { terms_sha256: sha, policy_version: version });
+    expect(faults(read())).toEqual(["approval stands"]);
+    set(own, FOUR, "", later(1));
+    expect(faults(read())).toEqual(["approval stands"]);
+    expect(detailOf(read(), "approval stands")).toMatch(/2 different people, and 1 verifies/);
+    // The looser version before it named on the approval, or that version's rules rewritten: the audit log says otherwise,
+    // so the record of then is not used and today's policy decides.
+    set(own, FOUR, "100.00", later(2));
+    name(version - 1);
+    expect(faults(read())).toEqual(["approval stands"]);
+    name(version);
+    const loose = own.prepare("SELECT sha256, values_json FROM policy_versions WHERE version = ?").get(version - 1) as { sha256: string; values_json: string };
+    own.prepare("UPDATE policy_versions SET sha256 = ?, values_json = ? WHERE version = ?").run(loose.sha256, loose.values_json, version);
+    expect(faults(read())).toEqual(["approval stands"]);
+    own.close();
+  });
+
+  it("what the payee is usually paid is read as it was then: small payments paid afterwards change nothing", () => {
+    const { own, id, read } = pendingLedger();
+    approveSigned(own, id, now, "max");
+    status(own, id, "EXECUTED");
+    for (let i = 1; i <= 4; i++) {
+      const small = file(own, "10.00", later(i));
+      approveSigned(own, small, later(i), "max");
+      status(own, small, "EXECUTED");
+      audit(own, "system", "proposal.executed", small, {}, later(i));
+    }
+    expect(approvalSignatureRefusal(own, id)).toMatch(/2 different people/);
+    expect(notOk(read())).toEqual([]);
+    own.close();
+  });
+
+  it("a payment code paid within a limit one person signed stays VALID when loosening the policy needs two people afterwards", () => {
+    const own = openDb(":memory:");
+    testPasskey(own, "max", now);
+    const change = proposePolicyChange(own, { changes: [{ key: "ap.alone_eur", to: "500.00" }], reason: "small bills" }, "human", now).proposal_id;
+    approveSigned(own, change, now, "max");
+    executePolicyChange(own, change, later(1));
+    const { id, read } = pendingLedger(own);
+    expect(approveWithinLimit(own, { proposalId: id, limit: { currency: "EUR", amount: "500.00" }, rule: "within the EUR 500.00 limit", agent: "payer" }, later(2))).toEqual({ ok: true });
+    set(own, "approval.policy_sod_eur", "100.00", later(3));
+    expect(approvalSignatureRefusal(own, id)).toMatch(/limit to pay alone it stood on is not signed/);
+    status(own, id, "EXECUTED");
+    expect(approvalSignatureRefusal(own, id)).toMatch(/limit to pay alone it stood on is not signed/);
+    expect(notOk(read())).toEqual([]);
+    own.close();
+  });
+
+  it("a payment signed before the company's first post-quantum key stays VALID; one signed after it without that key does not", () => {
+    const { own, id, read } = pendingLedger();
+    ensurePqLegTables(own);
+    approveSigned(own, id, now, "max");
+    status(own, id, "EXECUTED");
+    audit(own, "human", "pq_leg.enrolled", "leg-1", { partner: testPasskey(own, "max", now).credentialId, requirement: "on" }, later(1));
+    expect(approvalSignatureRefusal(own, id)).toMatch(/post-quantum/);
+    expect(notOk(read())).toEqual([]);
+    const after = file(own, "20.00", later(2));
+    approveSigned(own, after, later(2), "max");
+    status(own, after, "EXECUTED");
+    const d = JSON.parse(JSON.stringify(paymentDossier(own, after))) as PaymentDossier;
+    expect(faults(d)).toEqual(["approval stands"]);
+    expect(detailOf(d, "approval stands")).toMatch(/post-quantum/);
+    own.close();
   });
 });
 
