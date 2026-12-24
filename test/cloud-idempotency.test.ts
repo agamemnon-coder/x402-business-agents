@@ -98,10 +98,12 @@ describe("Idempotency-Key on the engine's money routes", () => {
   it("a second request with the key while the first runs is a 409", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    stub({ proposeBatch: async () => { await gate; return { ok: true, proposal: { id: "P-0010" }, planned: ["AP-0001"], not_planned: [] }; } });
+    let started!: () => void;
+    const running = new Promise<void>((r) => { started = r; });
+    stub({ proposeBatch: async () => { started(); await gate; return { ok: true, proposal: { id: "P-0010" }, planned: ["AP-0001"], not_planned: [] }; } });
     const body = { invoice_ids: ["AP-0001"] };
     const first = c.req("POST", "/v1/engine/batch", { key: A.key, body, headers: idem("slow") });
-    await new Promise((r) => setTimeout(r, 50));
+    await running;
     const second = await c.req("POST", "/v1/engine/batch", { key: A.key, body, headers: idem("slow") });
     expect(second.status).toBe(409);
     expect(second.json.error).toMatch(/still running/);

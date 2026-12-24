@@ -38,10 +38,12 @@ describe("the pages, played from agent run 1's record", () => {
   });
 
   it("takes who started each noted payment from the run's notes", () => {
+    let matched = 0;
     for (const n of notes.flows) {
       const f = r.snapshot.flows.find((x) => (x as { proof: { full?: string } }).proof.full === n.transfer_id);
-      if (f) { expect(f.decided).toBe(n.decided); expect(f.what.endsWith(`: ${n.decided}`)).toBe(true); }
+      if (f) { matched++; expect(f.decided).toBe(n.decided); expect(f.what.endsWith(`: ${n.decided}`)).toBe(true); }
     }
+    expect(matched).toBeGreaterThan(0);
   });
 
   it("counts its own stops, payments, signatures and decisions", () => {

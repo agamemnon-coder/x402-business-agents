@@ -2,7 +2,7 @@
 // or hash refused, the calldata both ways, and the leaves from the committed run records. No network.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { approvalLeaves, leafHash, merkleCalldata, merkleTree, readMerkleCalldata, verifyInclusion } from "../src/anchor/merkle.js";
 
@@ -52,9 +52,8 @@ describe("the leaves from the 19 November run records", () => {
     expect(leaves).toHaveLength(33);
     expect(leaves.every((l) => l.airwallex_sha256 === l.approval_sha256)).toBe(true);
   });
-  it("match the committed Alta record, when it exists: root, every leaf and every proof", () => {
+  it("match the committed Alta record: root, every leaf and every proof", () => {
     const f = "docs/runs/2026-11-19-alta-merkle.json";
-    if (!existsSync(f)) return;
     const rec = read(f) as { root: string; leaves: number; payments: { index: number; approval_sha256: string; proof: { side: "L" | "R"; hash: string }[] }[]; read_back: { matches: boolean } };
     const leaves = approvalLeaves(soak, bills);
     expect(merkleTree(leaves.map((l) => l.approval_sha256)).root).toBe(rec.root);

@@ -173,7 +173,10 @@ describe("Message-Level Encryption", () => {
     expect(() => decryptResponse("a.b.c", keys.response.privateKey)).toThrow(IccCryptoError);
     const dir = Buffer.from(JSON.stringify({ alg: "dir", enc: "A256GCM" })).toString("base64url");
     expect(() => decryptResponse([dir, ...p.slice(1)].join("."), keys.response.privateKey)).toThrow(/algorithm/);
-    try { decryptResponse(jwe.slice(0, -4), keys.response.privateKey); } catch (e) { expect((e as Error).message).not.toContain("marker"); }
+    let cut: unknown = null;
+    try { decryptResponse(jwe.slice(0, -4), keys.response.privateKey); } catch (e) { cut = e; }
+    expect(cut).toBeInstanceOf(IccCryptoError); // a shortened tag is refused, not only quiet
+    expect((cut as Error).message).not.toContain("marker");
   });
 
   it("a certificate without a SERIALNUMBER in its subject gives the certificate's own serial number, in decimal", () => {
