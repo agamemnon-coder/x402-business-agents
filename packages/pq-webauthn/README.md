@@ -25,8 +25,12 @@ hybrid ES256 + ML-DSA policy that refuses a downgrade.
 
 ## Install
 
+**Not on npm yet.** Until it is, install it only from a clone of this repository: a package that answers to this name on
+npm before we say so here is not ours.
+
 ```sh
-npm install purser-pq-webauthn
+(cd packages/pq-webauthn && npm install && npm pack)                             # in the clone: writes the tarball
+npm install /path/to/clone/packages/pq-webauthn/purser-pq-webauthn-0.1.0.tgz     # in your project
 ```
 
 Node.js `^22.20.0 || >=24.5.0`; ESM only, with TypeScript declarations. Only WebCrypto and one pinned dependency

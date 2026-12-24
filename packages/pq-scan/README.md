@@ -25,8 +25,12 @@ IR 8547 deadlines and a score, and SARIF for GitHub code scanning.
 
 ## Install
 
+**Not on npm yet.** Until it is, install it only from a clone of this repository: a package that answers to this name on
+npm before we say so here is not ours.
+
 ```sh
-npm install --save-dev purser-pq-scan     # or run it once: npx purser-pq-scan .
+(cd packages/pq-scan && npm install && npm pack)                                  # in the clone: writes the tarball
+npm install --save-dev /path/to/clone/packages/pq-scan/purser-pq-scan-0.1.0.tgz   # in your project
 ```
 
 Node.js `^22.20.0 || >=24.5.0`; ESM with TypeScript declarations; **no runtime dependencies**. Offline: it reads files
@@ -35,9 +39,11 @@ and writes its three outputs, nothing else.
 ## Use it
 
 ```sh
-npx purser-pq-scan . --out pq-scan-out            # writes cbom.cdx.json, pq-readiness.json, pq-scan.sarif
-npx purser-pq-scan . --fail-under 50              # exit 1 under a score of 50, for CI
+npx --no purser-pq-scan . --out pq-scan-out       # writes cbom.cdx.json, pq-readiness.json, pq-scan.sarif
+npx --no purser-pq-scan . --fail-under 50         # exit 1 under a score of 50, for CI
 ```
+
+`--no` makes npx run the copy you installed and never download one.
 
 From code (runs as is: save it as `example.mjs` and run `node example.mjs`):
 
