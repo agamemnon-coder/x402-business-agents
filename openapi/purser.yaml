@@ -2057,7 +2057,7 @@ paths:
       operationId: postV1AdminTenantsByIdAgreement
       tags:
         - Platform
-      summary: "For the platform owner in person: records the pilot agreement a company signed (docs/pilot/agreement-gate.md): { version (as printed on the signed text, e.g. 1.0), signed_on (YYYY-MM-DD, not in the future), signatory_name, signatory_role, confirmed: true }. Until it is recorded the company's own invoices, e-mails, files and connected systems are refused (403 agreement_missing); practice invoices work. It takes an admin session (POST /v1/admin/signin) and that admin's fresh passkey check (x-purser-admin-step-up); an admin key or the legacy token alone is refused (403 agreement_person). Recording again replaces the row; the company's owners are told each time. Answers { agreement, replaced (the version before, or null) }."
+      summary: "For the platform owner in person: records the pilot agreement a company signed (docs/pilot/agreement-gate.md): { version (as printed on the signed text, e.g. 0.2; one whose text is not committed is refused, 400 agreement_version), language (en or nl), signed_on (YYYY-MM-DD, not in the future), signatory_name, signatory_role, confirmed: true }. Until it is recorded the company's own invoices, e-mails, files and connected systems are refused (403 agreement_missing); practice invoices work. It takes an admin session (POST /v1/admin/signin) and that admin's fresh passkey check (x-purser-admin-step-up); an admin key or the legacy token alone is refused (403 agreement_person). Recording again replaces the row; the company's owners are told each time. With it goes the SHA-256 of each text accepted with that version, from docs/compliance/binding-texts.json; a hash in the request is refused. Answers { agreement, replaced (the version before, or null) }."
       parameters:
         - name: id
           in: path
@@ -5386,16 +5386,157 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/accountant-keys":
+    get:
+      operationId: listAccountantKeys
+      tags:
+        - Company
+      summary: "The accountants' public keys this company seals files for (docs/security/sealed-export.md): each with its label, fingerprint and whether a person checked it by phone; and sender_code, the code the company reads out to its accountant. A signed-in owner only."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: addAccountantKey
+      tags:
+        - Company
+      summary: "Add an accountant's public key: { label, public_file }. It is pending: nothing is sealed for it until a person has checked it by phone. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/accountant-keys/{id}/check":
+    post:
+      operationId: checkAccountantKey
+      tags:
+        - Company
+      summary: "Check an accountant's key: { heard }, the 32 characters the accountant read out on the phone, compared with the key's own fingerprint. The same: the key can be used, and an earlier key under the same label is removed. Another: 409, and the key stays unusable. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/accountant-keys/{id}":
+    delete:
+      operationId: removeAccountantKey
+      tags:
+        - Company
+      summary: "Remove an accountant's key: nothing is sealed for it again. A file made before still opens with the accountant's own key. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/accountant-keys/{id}/statement":
+    post:
+      operationId: signSealedExport
+      tags:
+        - Company
+      summary: "Sign the statement inside one file sealed for a checked accountant's key: { file_id, pack_sha256 }. It says which company, which file, for which key and the SHA-256 of what is in it, as the browser that made the file sent it; Ed25519 and ML-DSA-65, both. A signed-in owner's, with a fresh passkey assertion; never a key; every owner told."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/export":
     get:
       operationId: exportCompany
       tags:
         - Company
-      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read."
+      summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read; a session's passkey checked again first, as for the staged export."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK

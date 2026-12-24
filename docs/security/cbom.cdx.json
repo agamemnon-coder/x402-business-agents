@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:26002f92-db69-5995-be61-6f39dba83dd2",
+  "serialNumber": "urn:uuid:64331f8b-e942-5090-92fb-e525a2d03bc8",
   "version": 1,
   "metadata": {
     "component": {
@@ -480,6 +480,9 @@
             "location": "src/policy/agentTokens.ts"
           },
           {
+            "location": "src/policy/billCall.ts"
+          },
+          {
             "location": "src/policy/callbackVerify.ts"
           },
           {
@@ -594,6 +597,15 @@
             "location": "src/relay/state.ts"
           },
           {
+            "location": "src/sealedout/aead.ts"
+          },
+          {
+            "location": "src/sealedout/bytes.ts"
+          },
+          {
+            "location": "src/sealedout/passphrase.ts"
+          },
+          {
             "location": "src/seller/humanProof.ts"
           },
           {
@@ -702,6 +714,9 @@
             "location": "src/workplace/googleSignIn.ts"
           },
           {
+            "location": "cloud/src/a2a/push.ts"
+          },
+          {
             "location": "cloud/src/adminKeys.ts"
           },
           {
@@ -765,6 +780,9 @@
             "location": "cloud/src/envelope.ts"
           },
           {
+            "location": "cloud/src/everyone.ts"
+          },
+          {
             "location": "cloud/src/evidenceSink.ts"
           },
           {
@@ -805,6 +823,9 @@
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/sealedExportUi.ts"
           },
           {
             "location": "cloud/src/securityCheckpoints.ts"
@@ -1396,6 +1417,9 @@
             "location": "src/tokenize/record.ts"
           },
           {
+            "location": "cloud/src/a2a/push.ts"
+          },
+          {
             "location": "cloud/src/awxPlatform.ts"
           },
           {
@@ -1525,6 +1549,9 @@
           },
           {
             "location": "src/policy/payeeCooling.ts"
+          },
+          {
+            "location": "src/sealedout/aead.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -1657,6 +1684,9 @@
           },
           {
             "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/sealedout/aead.ts"
           },
           {
             "location": "cloud/src/engine/fileKey.ts"
@@ -1941,6 +1971,9 @@
             "location": "src/proof/verifyIndependent.ts"
           },
           {
+            "location": "src/sealedout/statement.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           },
           {
@@ -2124,6 +2157,9 @@
           },
           {
             "location": "src/proof/verifyIndependent.ts"
+          },
+          {
+            "location": "src/sealedout/statement.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -2425,6 +2461,9 @@
             "location": "src/notary/link.ts"
           },
           {
+            "location": "src/sealedout/kem.ts"
+          },
+          {
             "location": "cloud/src/tenantDek.ts"
           },
           {
@@ -2478,6 +2517,9 @@
         "occurrences": [
           {
             "location": "src/crypto/pqenc/mlkem1024.ts"
+          },
+          {
+            "location": "src/sealedout/kem.ts"
           }
         ]
       },
@@ -4219,6 +4261,21 @@
             "location": "src/redteamApi/net.ts"
           },
           {
+            "location": "src/sealedout/accountantKey.ts"
+          },
+          {
+            "location": "src/sealedout/kem.ts"
+          },
+          {
+            "location": "src/sealedout/passkey.ts"
+          },
+          {
+            "location": "src/sealedout/passphrase.ts"
+          },
+          {
+            "location": "src/sealedout/seal.ts"
+          },
+          {
             "location": "src/servers/approvals.ts"
           },
           {
@@ -4259,6 +4316,12 @@
           },
           {
             "location": "src/witness/ots.ts"
+          },
+          {
+            "location": "cloud/src/a2a/offers.ts"
+          },
+          {
+            "location": "cloud/src/a2a/serve.ts"
           },
           {
             "location": "cloud/src/a2aCounterparty.ts"
