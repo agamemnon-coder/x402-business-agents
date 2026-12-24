@@ -147,9 +147,11 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await narrow("the list"); await shot("list");
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
-  const give = async (body: string) => { await p.setInputFiles("#own-bank-file input[type=file]", { name: "statement.xml", mimeType: "application/xml", buffer: Buffer.from(body) }); await p.waitForSelector("#own-bank-file [role=status] > *"); await p.waitForTimeout(500); };
+  const give = async (body: string, name = "statement.xml", mimeType = "application/xml") => { await p.setInputFiles("#own-bank-file input[type=file]", { name, mimeType, buffer: Buffer.from(body) }); await p.waitForSelector("#own-bank-file [role=status] > *"); await p.waitForTimeout(500); };
   await give("<Document>not a statement</Document>");
   ok(/Nothing was recorded/.test(await text("#own-bank-file [role=status]")) && (await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: a file that is no statement changes nothing (${await text("#own-bank-file [role=status]")})`);
+  await give("a,b\n1,2\n", "export.csv", "text/csv");
+  ok(/Purser does not know this file/.test(await text("#own-bank-file [role=status]")) && (await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: a CSV of no bank Purser knows is refused in plain words (${await text("#own-bank-file [role=status]")})`);
   const taps = small ? await smallTaps(p, ["#own-bank-file"]) : [];
   ok(!taps.length, `${at}: its controls are high enough to tap${taps.length ? ` (${JSON.stringify(taps)})` : ""}`);
   const wrong = { AMOUNT: "1850.01" };
