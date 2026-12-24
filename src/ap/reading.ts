@@ -263,24 +263,10 @@ export type LineKind = "subtotal" | "tax" | "total";
 export interface Labelled { kind: LineKind; tier: number; amount: string; line: string; rest: string; amounts: Found[] }
 
 const NOT_LETTER = "(?![\\p{L}])";
-// 24 Dec 2026 (the pilot walk): French labels. "Total HT" and "Total hors taxes" are the net, never the total.
-const NET_FR = "h\\.?\\s?t\\.?|hors\\s+(?:taxes?|t\\.?v\\.?a\\.?)";
-const SUBTOTAL = new RegExp(`^(?:(?:sous-?\\s?total|total|montant(?:\\s+total)?|net)\\s+(?:${NET_FR})|sous-?\\s?total|sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|totaal\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
-const TAX = new RegExp(`^(?:(?:(?:montant|total)\\s+(?:de\\s+la\\s+|des\\s+)?)?t\\.?v\\.?a\\.?|vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
+const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|totaal\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
+const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
 /** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
-const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|tva|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
-/** The label of the total with tax, after the net and the tax on the same line. */
-const GROSS_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:ttc|toutes\\s+taxes\\s+comprises|incl\\.?|inclusief|including|inclusive|inkl\\.?|brutto|total|totaal|gesamt)${NOT_LETTER}`, "iu");
-/** The total with tax on a line that starts with the net and then the tax; "" on any other line. */
-function grossInside(l: string): string {
-  const sub = SUBTOTAL.exec(l);
-  if (!sub) return "";
-  const found = amountsOn(l), after = sub.index + sub[0].length, first = found.find((a) => a.start >= after);
-  const tax = first && TAX_INSIDE.exec(l.slice(first.end));
-  if (!first || !tax) return "";
-  const from = first.end + tax.index + tax[0].length, taxed = found.find((a) => a.start >= from), label = taxed && GROSS_INSIDE.exec(l.slice(taxed.end));
-  return taxed && label ? found.find((a) => a.start >= taxed.end + label.index)?.amount ?? "" : "";
-}
+const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
 /**
  * 19 Nov (after eval v6, v6-limit-saigon-vietnamese-format and v6-limit-yamato-fullwidth-total: "Tổng cộng: 1.050,00 €"
  * and "合計 EUR 1,200.00" were read as no total): the same three ranks in the other languages suppliers write in, longer
@@ -309,10 +295,10 @@ const TOTAL_LABELS = label([
 ]);
 /** Total labels by rank: the amount to pay first, a document total next, a bare "Total" last. */
 const TOTAL_TIERS = [
-  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|totaal\\s+te\\s+betalen|te\\s+betalen|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|(?:(?:montant|total|solde)\\s+)?(?:(?:ttc|net)\\s+)?à\\s+(?:payer|régler)|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+(?:amount\\s+)?due|amount\\s+due|amount\\s+payable|total\\s+payable|balance\\s+due|amount\\s+to\\s+pay|to\\s+pay|totaal\\s+te\\s+betalen|te\\s+betalen|zu\\s+zahlen(?:der\\s+betrag)?|zahlbetrag|net\\s+à\\s+payer|à\\s+payer|a\\s+payer|montant\\s+dû|${DUE_LABELS})${NOT_LETTER}`, "iu"),
   // 18 Dec 2026 (the accountant's credit notes): the amount a credit note credits, its own label in three languages.
   new RegExp(`^(?:gutschrifts?betrag|gutschrift(?:s)?summe|creditbedrag|total\\s+credit(?:ed)?|credit\\s+(?:note\\s+)?total|amount\\s+credited)${NOT_LETTER}`, "iu"),
-  new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|factuurbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|(?:montant\\s+)?total\\s+(?:ttc|toutes\\s+taxes\\s+comprises)|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
+  new RegExp(`^(?:total\\s+amount|invoice\\s+total|grand\\s+total|total\\s+(?:incl\\.?|including|inclusive|inkl\\.?)\\s*(?:of\\s+)?(?:vat|tax|btw|mwst\\.?|ust\\.?)?|totaal\\s+incl\\.?\\s*(?:btw)?|totaalbedrag|factuurbedrag|gesamtbetrag|gesamtsumme|rechnungsbetrag|bruttobetrag|endbetrag|endsumme|total\\s+ttc|montant\\s+ttc|${TOTAL_LABELS})${NOT_LETTER}`, "iu"),
   new RegExp(`^(?:total|totaal|summe|gesamt|toplam|jumlah|कुल|รวม)${NOT_LETTER}`, "iu"),
 ];
 
@@ -429,11 +415,6 @@ export function totalAmbiguity(text: string): string | null {
   // Digits split by a mark that is no thousands separator ("3‘400.00"): never read as the digits after it.
   const split = all.find((x) => x.amounts.at(-1)?.split);
   if (split) return `the total line "${shownLine(split.line, 80)}" has its digits split by a mark that is not a thousands separator; a person reads the amount`;
-  // 24 Dec 2026: net, tax and total on one line ("Total HT 840,00 – TVA 168,00 – Total TTC 1 008,00"): its last total and
-  // the total to pay are the same amount, or a person decides.
-  const due = chosenTotal(ls0)?.amount;
-  const gross = ls0.map((l) => ({ l, amount: grossInside(l) })).find((x) => x.amount && due && x.amount !== due);
-  if (gross) return `the line "${shownLine(gross.l, 80)}" adds up to ${gross.amount}, and the document asks for ${due}; a person checks which one is due`;
   const amounts = [...new Set(all.map((x) => x.amount))];
   if (amounts.length < 2) return null;
   const shown = all.map((x) => `"${shownLine(x.line, 60)}"`).join(", ");
@@ -467,7 +448,7 @@ export function totalLineCurrency(text: string): string {
 }
 
 /** A line that names the document rather than its issuer (a heading above the letterhead). */
-const HEADING = /^(?:(?:tax\s+)?invoice|factuur|rechnung|credit\s*note|creditnota|gutschrift|payment\s+reminder|reminder|betalingsherinnering|herinnering|aanmaning|zahlungserinnerung|mahnung|receipt|kwitantie|quittung)\b|^(?:facture|avoir|note\s+de\s+crédit|rappel|relance|mise\s+en\s+demeure)(?=\s*(?:$|[:#]|n[°ºo]|num|de\s+paiement|d['\u2019]avoir|[A-Z0-9-]*\d))/i;
+const HEADING = /^(?:(?:tax\s+)?invoice|factuur|rechnung|credit\s*note|creditnota|gutschrift|payment\s+reminder|reminder|betalingsherinnering|herinnering|aanmaning|zahlungserinnerung|mahnung|receipt|kwitantie|quittung)\b/i;
 
 function firstMatch(text: string, re: RegExp): string {
   return re.exec(text)?.[1]?.trim() ?? "";
@@ -525,10 +506,6 @@ function vendorLine(ls: readonly string[]): string {
   return named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "";
 }
 
-/** "numéro", "n°", "nº", "no", "num.": the word before a French invoice's number; and the number, as every label here reads it. */
-const NUMBER_FR = "(?:num[ée]ro|num\\.?|n[°ºo]\\.?)";
-const INVOICE_NO = "([A-Z0-9\\u00C0-\\u024F][A-Z0-9\\u00C0-\\u024F\\-/.]*\\d[A-Z0-9\\u00C0-\\u024F\\-/.]*)(?=[\\s,;)]|$)";
-
 /** Everything the document's own lines say, without a model. Never throws. */
 export function parseApFallback(text: string): ApReading {
   const ls = lines(text ?? "");
@@ -544,14 +521,11 @@ export function parseApFallback(text: string): ApReading {
   const credit = creditNumbers(text);
   const invoiceNo = credit ? credit.own :
     firstMatch(text, /(?:invoice\s*(?:no\.?|number|nr\.?|#)|factuurnummer|factuurnr\.?|rechnungsnummer|rechnungs-?nr\.?|gutschriftsnummer|gutschriftnummer|gutschrift-?nr\.?|credit\s*note\s*(?:no\.?|number|nr\.?|#)|creditnotanummer|creditnota\s*(?:nr\.?|nummer))\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
-    // 24 Dec 2026 (the pilot walk): French, "Numéro de facture", "N° de facture", "Facture n°", then a bare "Facture FA-1" on its own line.
-    firstMatch(text, new RegExp(`^\\s*(?:${NUMBER_FR}\\s*(?:de\\s+(?:la\\s+)?)?facture|facture\\s*(?:${NUMBER_FR}|#))\\s*[:#]?\\s*${INVOICE_NO}`, "imu")) ||
-    firstMatch(text, new RegExp(`^\\s*facture\\s*[:#]?\\s*${INVOICE_NO}[ \\t]*$`, "imu")) ||
     firstMatch(text, /\b(?:invoice|factuur|rechnung)\s+#?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
     firstMatch(text, /^\s*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
-  const due = labelledDate(text, "due\\s+date|payment\\s+due|due|vervaldatum|uiterste\\s+betaaldatum|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel|(?:date\\s+d['\u2019])?[ée]ch[ée]ance|date\\s+limite\\s+de\\s+(?:paiement|règlement)|(?:à\\s+payer|à\\s+régler|payable)\\s+avant\\s+le");
-  const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date\\s+(?:de\\s+(?:la\\s+)?factur(?:e|ation)|d['\u2019][ée]mission)|date");
+  const due = labelledDate(text, "due\\s+date|payment\\s+due|due|vervaldatum|uiterste\\s+betaaldatum|fällig\\s+am|fällig|zahlbar\\s+bis|zahlungsziel");
+  const issued = labelledDate(text, "invoice\\s+date|date\\s+of\\s+issue|issue\\s+date|factuurdatum|rechnungsdatum|datum|date");
   // A label as a whole word, then a colon (red team round 4: "Reflective safety vests" gave the reference "lective",
   // which the CFO signed and the payout carried); the payment-reference label wins over a bare "Ref:".
   // 22 Dec 2026: the whole of it, as it is printed ("5000 0567 8901 2345"), and no further (paymentRef.ts).
