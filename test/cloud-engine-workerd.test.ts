@@ -70,7 +70,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
   let A: Company;
   let B: Company;
   let bytes: Buffer;
-  let proposal: Proposal;
+  let proposal: Proposal, filedFirst: string[] = [];
   const phone = new FakeAuthenticator();
 
   const req = async (method: string, path: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Answer> => {
@@ -177,6 +177,10 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     expect(proposal).toMatchObject({ id: "P-0001", kind: "invoice_payment", status: "PENDING_APPROVAL", terms_sha256: expect.stringMatching(/^[0-9a-f]{64}$/), warnings: [] });
     expect(proposal.challenge).toBe(challengeFor(proposal.terms_sha256));
     expect(proposal.facts).toEqual(expect.arrayContaining([["Amount", "EUR 1,850.00"], ["Payee", "Bergtex Textil GmbH, IBAN …3000"]]));
+    // Since 24 Dec the company hears at once that a signature is asked (cloud/src/engine/events.ts afterProposal), so
+    // filing brings the archive up to date too: the invoice and the suppliers list. No receipt: nothing is paid.
+    filedFirst = ((await req("GET", "/v1/engine/vault", { key: A.session })).json.files as { path: string }[]).map((f) => f.path);
+    expect(filedFirst).toHaveLength(2);
     const twice = await req("POST", "/v1/engine/invoices/AP-0001/pay", { key: A.session });
     expect(twice.status).toBe(409);
     expect(twice.json.error).toMatch(/^AP-0001 is waiting cfo, not ready to pay/);
@@ -219,7 +223,9 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     expect(r.json).toMatchObject({ status: "approved", message: expect.stringContaining("P-0001 approved") });
     const settled = r.json.settled as Settled;
     expect(settled).toMatchObject({ invoice_status: "paid", transfer_status: "PAID", ledger_entries: 7, fed: true, error: null });
-    expect(settled.vault_added).toHaveLength(3);
+    // Only what the payment adds: its receipt. The next but one test holds the archive to three files.
+    expect(settled.vault_added).toHaveLength(1);
+    expect(filedFirst).not.toContain(settled.vault_added[0]);
 
     // The read model (D1 and R2), through the routes every console screen uses.
     const invoices = (await req("GET", "/v1/invoices", { key: A.session })).json.items as { id: string; status: string }[];
