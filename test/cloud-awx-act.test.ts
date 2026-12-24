@@ -10,7 +10,8 @@ import { AWX_GATEWAY_ALLOW, gatewayApi, gatewayCheck, GatewayRefused, type Gatew
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import { ActCapReached, RoutedRail, type ActGuard, type Rails3 } from "../src/airwallex/routedRail.js";
 import { openDb } from "../src/db/open.js";
-import { airwallexActions, ActVerifier, memoryActStore } from "../src/engine/awxActions.js";
+import { registerCsv, transactionRegister } from "../src/money/register.js";
+import { airwallexActions, ActVerifier, memoryActStore, movementBank } from "../src/engine/awxActions.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { canonicalTerms, sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
@@ -307,6 +308,40 @@ describe("the engine's chain on the routed rail", () => {
     expect(v.bank).toBe("simulated");
     expect(v.bank_words).toBe("Simulated bank · test money");
     expect(v.notes.map((n) => n.label).join(" | ")).toMatch(/planned on the simulated bank: Airwallex actions are switched off/);
+  });
+
+  it("names each payment's bank from its own record: Airwallex when it ran there, Purser's test bank when it did not, whichever is on now", async () => {
+    const w = await company();
+    await withSupplier(w);
+    const rows = () => transactionRegister(w.db, movementBank(w.rail)).rows;
+    const planned = await w.acts.propose(w.invoiceId);
+    if (!planned.ok) throw new Error(planned.reason);
+    expect((await w.acts.approve(w.sign(planned.proposal))).status).toBe("approved");
+    w.guard.off = "switched off";
+    const at = rows().filter((r) => r.rail === "airwallex_transfer" && r.moved);
+    expect(at.map((r) => r.rail_label)).toEqual(["Airwallex transfer"]);
+
+    const x = await company();
+    await withSupplier(x);
+    x.guard.off = "Airwallex actions are switched off (awx_act)";
+    const sim = await x.acts.propose(x.invoiceId);
+    if (!sim.ok) throw new Error(sim.reason);
+    expect((await x.acts.approve(x.sign(sim.proposal))).status).toBe("approved");
+    x.guard.off = null;
+    const reg = transactionRegister(x.db, movementBank(x.rail));
+    const mine = reg.rows.filter((r) => /^airwallex_(transfer|fx|receipt)$/.test(r.rail) && r.moved);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const r of mine) expect(r.rail_label, r.id).toBe("Purser's test bank");
+    expect(registerCsv(reg.rows)).not.toContain("Airwallex");
+    // A record that names no bank: none is named. A runner's own ledger, which pays at Airwallex alone, reads as before.
+    expect(transactionRegister(x.db, () => null).rows.filter((r) => r.rail === "airwallex_transfer").map((r) => r.rail_label)).toEqual(mine.filter((r) => r.rail === "airwallex_transfer").map(() => "Bank transfer"));
+    expect(transactionRegister(x.db).rows.find((r) => r.rail === "airwallex_transfer")!.rail_label).toBe("Airwallex transfer");
+  });
+
+  it("reads a conversion's bank from its route or the test bank's own id, and says nothing of one it cannot place", () => {
+    const fx = [{ conversion_id: "conv_7", bank: null }, { conversion_id: "c-awx-1", bank: "airwallex" as const }, { conversion_id: "lost-id", bank: null }];
+    const name = movementBank({ routeOf: (k: string) => { const f = fx.find((y) => k === `conv:${y.conversion_id}`); return f?.bank ? { bank: f.bank, twin: null } : null; } });
+    expect(fx.map((f) => name({ id: `fx:${f.conversion_id}:buy`, rail: "airwallex_fx", proof: f.conversion_id }))).toEqual(["simulated", "airwallex", null]);
   });
 
   it("stops at the cap after the signature: nothing is sent, the payment fails with the reason, and nothing goes elsewhere", async () => {

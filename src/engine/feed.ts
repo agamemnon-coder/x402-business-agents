@@ -9,6 +9,7 @@ import { batchesFor, type CloudState } from "../cloudsync/client.js";
 import type { DB } from "../db/open.js";
 import { syncLedger } from "../ledger/feed.js";
 import { sha256Hex } from "../lib/terms.js";
+import type { BankOfMovement } from "../money/register.js";
 
 /** Where the feed goes: the cloud's read model for one company (cloud/src/engine/target.ts). */
 export interface FeedTarget {
@@ -48,9 +49,10 @@ function contentHash(kind: Versioned, row: Row): string {
  * Brings the target up to the ledger. The ledger is booked first (as pushToCloud does; safe to repeat), then every
  * batch a runner would push is cut down to what the target does not hold yet. A row's hash is kept only after the
  * target took the batch it was in, so a refused or failed feed is sent again in full by the next one.
+ * `bankOf` names the bank each payment ran at (src/money/register.ts).
  * `all: true` sends every versioned row whether it changed or not (the target counts what it holds as unchanged).
  */
-export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date(), opts: { all?: boolean } = {}): Promise<FeedResult> {
+export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date(), opts: { all?: boolean; bankOf?: BankOfMovement } = {}): Promise<FeedResult> {
   if (has(db, "ledger_entries")) syncLedger(db, now);
   const state = await target.state();
   // The read model is this engine's alone: where it stands must be a point of this ledger's own chains. A read model a
@@ -67,7 +69,7 @@ export async function feedCloud(db: DB, target: FeedTarget, now: Date = new Date
   const keep = db.prepare("INSERT INTO cloud_feed_sent (kind, id, sha256) VALUES (?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET sha256 = excluded.sha256");
 
   const out: FeedResult = { batches: 0, sent: { documents: 0, vendors: 0, invoices: 0, payments: 0, transactions: 0, ledger_entries: 0, audit_rows: 0 }, applied: [] };
-  for (const full of batchesFor(db, state, { now })) {
+  for (const full of batchesFor(db, state, { now, bankOf: opts.bankOf })) {
     const batch: Record<string, unknown> = { ...full };
     const hashes: [Versioned, string, string][] = [];
     for (const kind of VERSIONED) {

@@ -18,6 +18,13 @@ export const RAIL_LABELS: Record<Rail, string> = {
   bank_file: "Your own bank (file)",
 };
 
+/**
+ * Where a row on an Airwallex rail really ran, for a company whose engine can pay at two banks: Purser's own test bank,
+ * or not known from the record (then no bank is named). A row at Airwallex keeps its label above.
+ */
+export const TEST_BANK_LABEL = "Purser's test bank";
+export const UNNAMED_BANK_LABELS = { airwallex_transfer: "Bank transfer", airwallex_fx: "Currency exchange", airwallex_receipt: "Money received" } as const;
+
 export const RECONCILIATION_WORDS: Record<Reconciliation, string> = {
   matched: "Booked and matched",
   missing_booking: "Not booked",

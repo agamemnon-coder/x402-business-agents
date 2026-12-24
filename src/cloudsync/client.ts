@@ -16,7 +16,7 @@ import { ingestEmail, type InboxDeps } from "../ap/inbox.js";
 import { mailAuthOptions } from "../lib/mailAuth.js";
 import { ledgerRows } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
-import { transactionRegister } from "../money/register.js";
+import { transactionRegister, type BankOfMovement } from "../money/register.js";
 import { health } from "../ops/health.js";
 import { platformOn } from "../airwallex/platform.js";
 import { storeBinding } from "../airwallex/binding.js";
@@ -97,7 +97,7 @@ export type ComplianceOf = (db: DB, now: Date) => ComplianceSnapshot;
 export type MoneyLoopOf = (db: DB, now: Date) => MoneyLoopSnapshot;
 
 /** Everything the cloud does not hold yet, in batches small enough for one request each. */
-export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDocBytes?: number; authority?: AuthorityOf; compliance?: ComplianceOf; moneyLoop?: MoneyLoopOf } = {}): Record<string, unknown>[] {
+export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDocBytes?: number; authority?: AuthorityOf; compliance?: ComplianceOf; moneyLoop?: MoneyLoopOf; bankOf?: BankOfMovement } = {}): Record<string, unknown>[] {
   const now = (opts.now ?? new Date()).toISOString();
   const held = new Set(state.documents);
   const out: Record<string, unknown>[] = [];
@@ -134,7 +134,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
     .map((p) => ({ id: p.request_id!, invoice_id: invoices.find((i) => p.invoice_no === `${i.invoice_no} · ${i.vendor}`)?.id ?? null, status: p.status!.toLowerCase(), updated_at: p.updated_at!, body: p }));
   const entries = has(db, "ledger_entries") ? ledgerRows(db).filter((e) => e.entry_id > state.ledger.entry_id) : [];
   // The transactions register, derived here from the rail tables; the cloud keeps each row versioned.
-  const transactions = transactionRegister(db).rows.map((r) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved, reconciliation: r.reconciliation, body: r as unknown as Record<string, unknown> }));
+  const transactions = transactionRegister(db, opts.bankOf).rows.map((r) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved, reconciliation: r.reconciliation, body: r as unknown as Record<string, unknown> }));
   const audit = (db.prepare("SELECT seq, ts, actor, event, subject, payload_json, prev_hash, row_hash FROM audit_log WHERE seq > ? ORDER BY seq").all(state.audit.seq) as Record<string, unknown>[]);
 
   // The authority map, as a snapshot the cloud shows on its Agents page. A ledger it cannot be read from (no policy

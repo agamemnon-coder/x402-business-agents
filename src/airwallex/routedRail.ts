@@ -78,7 +78,7 @@ export class ActOff extends Error {
 export const ACT_CURRENCIES: ReadonlySet<string> = new Set(["EUR", "USD", "GBP"]);
 
 /** The simulated bank's own ids (ben_1, tr_2, q_3 …); anything else was made at Airwallex. */
-const SIM_ID = /^[a-z]+_\d+$/;
+export const SIM_ID = /^[a-z]+_\d+$/;
 
 /**
  * Airwallex's answer that this request_id already made something: money may have moved, so it is not a refusal. Seen

@@ -15,7 +15,8 @@
 import type { DB } from "../db/open.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
-import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
+import { failureWords, SIM_ID, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
+import type { BankOfMovement } from "../money/register.js";
 import type { EngineHost, ProposalView, Settled } from "./host.js";
 import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
@@ -260,6 +261,16 @@ export function airwallexActions(d: ActDeps) {
       return { airwallex: { on: !why, why }, caps: d.caps ? await d.caps() : null, invoices: invoiceViews(db, rail, store), deposits: depositViews(db, store), notes: store.notes(30) };
     },
   };
+}
+
+/**
+ * The bank a movement of the register ran at, as the rail recorded it when it was made (src/airwallex/routedRail.ts), or
+ * by an id only the simulated bank gives. Neither: null, and no bank is named; never from which bank is on now.
+ */
+export function movementBank(routes: Pick<RoutedRail, "routeOf">): BankOfMovement {
+  const kind = { airwallex_transfer: "tr", airwallex_fx: "conv", airwallex_receipt: "dep" } as Partial<Record<string, string>>;
+  return (r) => (r.proof ? routes.routeOf(`${kind[r.rail]}:${r.proof}`)?.bank : null) ?? routes.routeOf(`req:${r.id.replace(/^[a-z_]+:/, "")}`)?.bank
+    ?? (r.proof && SIM_ID.test(r.proof) ? "simulated" : null);
 }
 
 /** Each invoice's Airwallex record: the bank, the payee, the bank check, the quote, the conversion and the transfer. */

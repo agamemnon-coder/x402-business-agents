@@ -86,7 +86,14 @@ function chartTable(cols,rows){
   return el('details','ctable',[el('summary','',t('cs.ch.table')),el('div','scroll',tb)])}
 const chartEmpty=(text)=>el('div','chempty',[ic('circle-dot'),el('span','',text)]);
 // The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied.
-const railWords=(r)=>tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
+// The bank as the payment's own record names it (src/money/registerShape.ts): Purser's test bank, or none where the record holds none.
+const BANK_KEYS={"Purser's test bank":'rail.test_bank','Bank transfer':'rail.bank_transfer','Currency exchange':'rail.bank_fx','Money received':'rail.bank_in'};
+const railName=(r)=>{const k=BANK_KEYS[r.rail_label];return k?t(k):tk('rail.'+r.rail,r.rail_label||r.rail)};
+// A conversion's other side is the bank itself.
+const payeeName=(r)=>r.counterparty===r.rail_label?railName(r):data('counterparty',r.counterparty);
+// A sum over payments names no bank in a company whose engine can pay at two.
+const SUM_KEYS={airwallex_transfer:'rail.bank_transfer',airwallex_fx:'rail.bank_fx',airwallex_receipt:'rail.bank_in'};
+const railWords=(r)=>ENG_ON&&SUM_KEYS[r]?t(SUM_KEYS[r]):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
 // The Monday of a day's week (UTC), as the dashboard counts weeks.
 const mondayOf=(day)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)};
 // Money in and out per week, from the dashboard's days (moved rows, the main currency; fees count as out).

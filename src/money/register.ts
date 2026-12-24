@@ -23,7 +23,7 @@ import { FEED_ACTOR } from "../ledger/feed.js";
 import { baseUnitsToCents, fromCents, toCents } from "../lib/money.js";
 import { POLICY_METHOD } from "../policy/signedApproval.js";
 
-import { RAIL_LABELS, RECONCILIATION_WORDS, totalsOf, type Reconciliation, type Register, type TxRow } from "./registerShape.js";
+import { RAIL_LABELS, RECONCILIATION_WORDS, TEST_BANK_LABEL, UNNAMED_BANK_LABELS, totalsOf, type Rail, type Reconciliation, type Register, type TxRow } from "./registerShape.js";
 
 export * from "./registerShape.js";
 
@@ -61,7 +61,11 @@ function feedEntries(db: DB): FeedEntry[] {
 const isBank = (account: string) => /^12\d\d$/.test(account);
 
 /** Every money movement Purser knows, newest first, with totals per currency and the checks a person should see. */
-export function transactionRegister(db: DB): Register {
+/** The bank a movement ran at, from the engine's own record of it (src/engine/awxActions.ts movementBank); null: not on record. */
+export type BankOfMovement = (r: { id: string; rail: Rail; proof: string | null }) => "airwallex" | "simulated" | null;
+
+/** `bankOf`: a company's engine, which can pay at two banks, says which one each row ran at; without it every such row is Airwallex's. */
+export function transactionRegister(db: DB, bankOf?: BankOfMovement): Register {
   const drafts: Draft[] = [];
   const approvalOf = db.prepare("SELECT p.proposal_id, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.approved_sha256 = p.terms_sha256 WHERE p.terms_sha256 = ?");
   const approvalById = db.prepare("SELECT p.proposal_id, p.terms_sha256, a.decision, a.method, a.created_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id WHERE p.proposal_id = ?");
@@ -312,7 +316,11 @@ export function transactionRegister(db: DB): Register {
     }
     const { book: _book, approval: _a, leaves, pending: _p, ...rest } = d;
     const flow: TxRow["flow"] = d.direction === "internal" ? (leaves ? "out" : "in") : d.direction;
-    return { ...rest, flow, rail_label: RAIL_LABELS[d.rail], approval, booking, reconciliation: rec, reconciliation_words: RECONCILIATION_WORDS[rec], flags };
+    const named = bankOf && d.rail in UNNAMED_BANK_LABELS ? bankOf(d) ?? "unknown" : "airwallex";
+    const rail_label = named === "airwallex" ? RAIL_LABELS[d.rail] : named === "simulated" ? TEST_BANK_LABEL : UNNAMED_BANK_LABELS[d.rail as keyof typeof UNNAMED_BANK_LABELS];
+    // A conversion's other side is the bank itself.
+    if (d.rail === "airwallex_fx" && named !== "airwallex") rest.counterparty = rail_label;
+    return { ...rest, flow, rail_label, approval, booking, reconciliation: rec, reconciliation_words: RECONCILIATION_WORDS[rec], flags };
   }).sort((x, y) => {
     // Newest first, by the same key the cloud pages by, compared as the database does (code units, not locale).
     const a = `${x.at}|${x.id}`, b = `${y.at}|${y.id}`;
