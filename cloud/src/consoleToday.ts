@@ -163,6 +163,7 @@ function todayTop(m,items,H,o){
   if(box){const cc=claudeWork();cc.set(box.claude,items.length>0);cc.el.hidden=!box.claude;out.push(el('div','td-fig',[timeCard(box.time),cc.el,...(H&&(H.totals.alone+H.totals.signed||H.held.total)?[paidCard(H),heldCard(H)]:[])]))}
   group('td-held','held_h',Q.held,3,'held',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:i.status==='blocked'?tdMark('octagon-x','bad'):tdMark(ST_IC[i.status]||'triangle-alert'),right:link('why','',i)}));
   group('td-ready','ready_h',Q.ready.filter((i)=>i!==first),3,'ready',(i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:td('passed')+(i.due_date?', '+nb(td('due',{day:dday(i.due_date)})):''),amt:maI(i),mark:tdMark('circle-check'),right:link('send','',i)}));
+  if(items.length&&!over&&!off&&!m.demo)out.push(finderCard());
   const file=fileRows(items,over?{}:(H&&H.stands)||{});
   if(file.length){const c=el('div','card rows',file.slice(0,3).map((i)=>tdRow({name:String(i.vendor||i.id),href:at(i),sub:i.own_bank?obState(i.own_bank):obw('cooling'),amt:maI(i),mark:tdMark(i.own_bank?OB_IC[i.own_bank.state]:'clock'),right:(()=>{const a=el('a','btn',obw('open'));a.href=at(i);a.setAttribute('aria-label',obw('open')+': '+(i.vendor||i.id));return a})()})));c.id='td-file';
     out.push(tdLab(obw('home_h'),file.length>3?td('see_all',{n:file.length}):null,'#/invoices?f=bank_file'),c)}
