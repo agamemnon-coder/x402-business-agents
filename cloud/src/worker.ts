@@ -501,15 +501,16 @@ export default {
       }
     }
     if (frozen) { logEvent("warn", "daily_jobs_frozen", { note: "the platform freeze stands: the purge, the export sweep and the platform jobs wait until it is lifted" }); return; }
-    await purgeExpired(env.sql, env.blobs, new Date(), env.engine);
-    await pilotEnds();
-    // Staged exports past their day lose their parts (a request for the company does the same on its way).
-    await sweepExports(env.sql, env.blobs, new Date());
-    // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep and each on its own: one that fails is
-    // logged and never keeps the others from running.
+    // Each job on its own: one that fails is logged and never keeps the others from running. The purge and the export sweep
+    // too (24 Dec 2026: before, a purge that failed as a whole skipped every retention job after it, that day).
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    await edge("purge_failed", () => purgeExpired(env.sql, env.blobs, new Date(), env.engine));
+    await pilotEnds();
+    // Staged exports past their day lose their parts (a request for the company does the same on its way).
+    await edge("exports_sweep_failed", () => sweepExports(env.sql, env.blobs, new Date()));
+    // Cloudflare's platform (cloud/src/edge/), after the purge and the sweep.
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
     // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key

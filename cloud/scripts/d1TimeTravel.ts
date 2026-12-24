@@ -7,6 +7,8 @@
 //   - the keys to the companies' files (KEY_TABLES, each wrapped: no use without the Worker's secrets) do not go back with a
 //     production database: they are copied to --keys-file before, no restore without that copy, and put back after. A key made
 //     after the restore is never deleted by it: it is kept, and named where a person must look;
+//   - the people erased and the companies closed after the restore point are read first and printed after, by id: the
+//     restore takes the record of them back too;
 //   - `drill` refuses every production database: it rehearses on a scratch one only, the copy and the put-back too.
 // It runs wrangler (no shell; the Cloudflare token is wrangler's own, CLOUDFLARE_API_TOKEN, never passed here).
 //
@@ -80,7 +82,7 @@ export async function info(exec: Exec, db: string, timestamp?: string): Promise<
   return bookmarkOf(await must(exec, ["d1", "time-travel", "info", db, ...(timestamp ? ["--timestamp", timestamp] : []), "--json", ...configOf(db)]));
 }
 
-export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; keys?: { file: string; put_back: boolean; missing: string[]; left: string[] } }
+export interface RestoreRecord { database: string; restored_to: { flag: string; value: string }; undo_bookmark: string; at: string; after: string[]; repeat?: Repeat | null; keys?: { file: string; put_back: boolean; missing: string[]; left: string[] } }
 
 /** The only keys to the companies' files (docs/security/key-management.md): a database put back in time has none for a file stored since. */
 export const KEY_TABLES = ["tenant_deks", "sealed_files", "engine_file_keys"] as const;
@@ -204,6 +206,26 @@ export const AFTER_RESTORE = [
   "Then check GET /v1/health, each company's chains (npm run backup:offsite -- d1 on a fresh export), and only then switch awx_act on again.",
 ];
 
+/** What a restore brings back that was asked to be gone: the people erased and the companies closed after the restore point, by id. */
+export interface Repeat { since: string; erased: { company: string; person: string; at: string }[]; closed: { company: string; at: string }[] }
+
+/**
+ * Read BEFORE the restore, since it takes the record of the erasures back with everything else (24 Dec 2026: until then
+ * the operator was told to look them up in the log sink, which nobody has to have set). Ids and times, no name. A bookmark says no
+ * time: then everything in the window. Null when it cannot be read: said loudly, never a reason to stop a restore.
+ */
+async function toRepeat(exec: Exec, db: string, since: string): Promise<Repeat | null> {
+  try {
+    const erased = rowsOf(z.object({ tenant_id: z.string(), subject: z.string(), done_at: z.string() }), await query(exec, db, `SELECT tenant_id, subject, done_at FROM erasures WHERE done_at >= '${since}' ORDER BY done_at`), "the erasures");
+    const closed = rowsOf(z.object({ id: z.string(), closed_at: z.string() }), await query(exec, db, `SELECT id, closed_at FROM tenants WHERE closed_at >= '${since}' ORDER BY closed_at`), "the closed companies");
+    return { since, erased: erased.map((r) => ({ company: r.tenant_id, person: r.subject, at: r.done_at })), closed: closed.map((r) => ({ company: r.id, at: r.closed_at })) };
+  } catch { return null; }
+}
+const repeatLine = (r: Repeat | null): string => !r
+  ? "ERASURES: those made after the restore point could not be read before the restore. Look them up in the security log at the sink and in the register of requests, and do each again."
+  : !r.erased.length && !r.closed.length ? `Erasures: nobody was erased and no company closed since ${r.since}, as the database had it.`
+    : `ERASURES, do each again now (this restore brought them back): ${[...r.erased.map((e) => `person ${e.person} of company ${e.company} (${e.at})`), ...r.closed.map((x) => `company ${x.company}, closed ${x.at}`)].join("; ")}.`;
+
 /** Reads the undo bookmark, then restores. A production database needs --confirm with its name. */
 export async function restore(exec: Exec, o: { database: string; timestamp?: string; bookmark?: string; confirm?: string; keysFile?: string; windowDays?: number; now?: Date }): Promise<RestoreRecord> {
   const db = checkName(o.database);
@@ -218,6 +240,7 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   }
   const undo = await info(exec, db);
   const copy = keysFile ? await copyKeys(exec, db, keysFile, now) : null;
+  const again = PRODUCTION.has(db) ? await toRepeat(exec, db, point.flag === "--timestamp" ? point.value : new Date(now.getTime() - DEFAULT_WINDOW_DAYS * 86_400_000).toISOString()) : undefined;
   await must(exec, ["d1", "time-travel", "restore", db, point.flag, point.value, "--json", ...configOf(db)]);
   // Re-review, 5 Dec: try_switches lives in the same database, so the restore brought back the switches as they stood
   // at the restore point; one that was on then is on again. Switch both off at once, then read them back.
@@ -227,9 +250,10 @@ export async function restore(exec: Exec, o: { database: string; timestamp?: str
   const back = copy ? await putKeysBack(exec, db, copy) : null;
   if (payouts) {
     throw new PayoutsStillOn([payouts instanceof PayoutsStillOn ? payouts.message : `THE RESTORE IS DONE, BUT THE PAYOUT SWITCHES ARE NOT CONFIRMED OFF (${payouts instanceof Error ? payouts.message : "unknown"}). Switch awx_act and awx_act_try off in the platform's switches NOW`,
-      back?.problem ?? "The keys to the companies' files were put back.", undoCommand(db, undo, true)].join("\n"));
+      back?.problem ?? "The keys to the companies' files were put back.", ...(again === undefined ? [] : [repeatLine(again)]), undoCommand(db, undo, true)].join("\n"));
   }
-  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: back?.problem ? [back.problem, ...AFTER_RESTORE] : AFTER_RESTORE,
+  return { database: db, restored_to: point, undo_bookmark: undo, at: now.toISOString(), after: [...(back?.problem ? [back.problem] : []), ...(again === undefined ? [] : [repeatLine(again)]), ...AFTER_RESTORE],
+    ...(again === undefined ? {} : { repeat: again }),
     ...(copy && back ? { keys: { file: copy.file, put_back: back.put_back, missing: copy.missing, left: back.left } } : {}) };
 }
 

@@ -69,6 +69,15 @@ const OWN_ROWS_NOT_ERASED: Record<string, string> = {
   people_access: "when a person last signed in and whether an owner switched them off, by the id alone, which names no one once the person is erased",
 };
 
+/**
+ * Tables that keep words a person typed, under their id, that eraseUser does not touch, and why (24 Dec 2026: the pilot
+ * feedback was missed, because the two rules above read neither column).
+ */
+const OWN_WORDS_NOT_ERASED: Record<string, string> = {
+  invoice_work: "a note on an invoice is part of how the company handled it: the company's record, kept until the purge; the id beside it names no one once the person is erased",
+};
+const WORDS = /^(text|note|message|body)$/, ACTOR = /^(by_actor|by_user|actor|created_by|requested_by|person)$/;
+
 describe("every Purser Cloud table with a company's data has a decision", () => {
   it("the schema is read: the company tables are found", () => {
     expect(tenantTables.length).toBeGreaterThan(60);
@@ -109,6 +118,10 @@ describe("every Purser Cloud table with a company's data has a decision", () => 
     const own = cloudTables.filter(([, v]) => v.columns.has("user_id")).map(([t]) => t);
     expect(own).toEqual(expect.arrayContaining(["credentials", "headless_push_subs", "sessions"]));
     expect(own.filter((t) => !gone(t) && !Object.hasOwn(OWN_ROWS_NOT_ERASED, t)).map((t) => `${t}: a person's own rows, not in eraseUser, no reason`)).toEqual([]);
+    const words = cloudTables.filter(([, v]) => [...v.columns].some((c) => WORDS.test(c)) && [...v.columns].some((c) => ACTOR.test(c))).map(([t]) => t);
+    expect(words).toEqual(expect.arrayContaining(["pilot_feedback", "invoice_work"]));
+    expect(words.filter((t) => !gone(t) && !Object.hasOwn(OWN_WORDS_NOT_ERASED, t)).map((t) => `${t}: a person's own words, not in eraseUser, no reason`)).toEqual([]);
+    for (const [t, why] of Object.entries(OWN_WORDS_NOT_ERASED)) expect(gone(t) ? "" : why, t).toMatch(/.{40}/);
     for (const [t, why] of Object.entries(OWN_ROWS_NOT_ERASED)) expect(gone(t) ? "" : why, t).toMatch(/.{40}/);
   });
 });

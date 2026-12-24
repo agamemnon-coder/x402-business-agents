@@ -187,6 +187,20 @@ describe("the daily job", () => {
     expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
   });
 
+  it("a purge that fails as a whole is logged, and every retention job after it still runs", async () => {
+    const b = bindings();
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    b.DB.db.prepare("INSERT INTO exports (tenant_id, id, status, created_at, expires_at, created_by, parts_json, bytes) VALUES ('t_acme01', 'x1', 'ready', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'u', '[]', 0)").run();
+    b.DB.db.exec("DROP TABLE rate_hits; CREATE VIEW rate_hits AS SELECT 1 AS nope");
+    await expect(worker.scheduled({}, b)).resolves.toBeUndefined();
+    expect(lines.join("\n")).toMatch(/purge_failed/);
+    expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
+  });
+
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
     const b = bindings();
     const errors: string[] = [];

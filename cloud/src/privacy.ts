@@ -10,6 +10,7 @@
 import { closingKeysMarker } from "./closing.js";
 import type { EngineApi } from "./engine/api.js";
 import { dlpExportRow } from "../../src/lib/dlp.js";
+import { withoutNames } from "../../src/lib/personalData.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
 import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
@@ -90,9 +91,24 @@ async function ownAlertTargets(db: TenantDb, tenantId: string, email: string | n
   return { ids, unchecked };
 }
 
+/**
+ * What else still spells the person (24 Dec 2026: found by following one made-up person through every table,
+ * test/privacy-trace.test.ts): the names of API keys, which a person types ("laptop of ..."), and the body of a change a
+ * key proposed (adding a person: their name and e-mail address), kept as the record of who proposed what. The key's
+ * name loses the person's; a proposal's body goes whole, and one still waiting is refused, since what it asked is gone.
+ */
+async function namedElsewhere(db: TenantDb, userId: string, user: { display_name: string; email: string | null }): Promise<{ keys: { id: string; name: string }[]; changes: { id: string; status: string }[] }> {
+  const names = [user.display_name, user.email ?? ""].filter((n) => n.trim().length > 1);
+  const keys = (await db.select<{ id: string; name: string }>("api_keys")).map((k) => ({ id: k.id, was: k.name, name: withoutNames(k.name, names) })).filter((k) => k.name !== k.was.normalize("NFC"));
+  const says = (v: unknown): boolean => typeof v === "string" ? withoutNames(v, names) !== v.normalize("NFC") : Array.isArray(v) ? v.some(says) : !!v && typeof v === "object" && Object.values(v).some(says);
+  const holds = (r: { body: string; params_json: string }): boolean => { try { return (JSON.parse(r.params_json) as unknown[]).includes(userId) || says(JSON.parse(r.body)); } catch { return says(r.body); } };
+  const rows = await db.select<{ id: string; status: string; body: string; params_json: string }>("pending_changes", { body: { op: "<>", v: "" } });
+  return { keys: keys.map(({ id, name }) => ({ id, name })), changes: rows.filter(holds).map(({ id, status }) => ({ id, status })) };
+}
+
 export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number }> {
   const db = new TenantDb(sql, tenantId);
-  const user = await db.one<{ role: string; erased_at: string | null; email: string | null }>("users", { id: userId });
+  const user = await db.one<{ role: string; erased_at: string | null; email: string | null; display_name: string }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
   // A legal hold keeps every record as it is, a person's data included, until it is released.
   if (await legalHold(sql, tenantId)) throw new PrivacyRefused("the company's records are under a legal hold: no one's data is erased until the platform releases it");
@@ -112,7 +128,9 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]))?.n ?? 0;
   const targets = await ownAlertTargets(db, tenantId, user.email);
   const devices = await db.count("headless_push_subs", { user_id: userId });
-  const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted`,
+  const named = await namedElsewhere(db, userId, user);
+  const notes = await db.count("pilot_feedback", { by_actor: userId });
+  const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted; ${devices} push device(s) deleted; their name taken out of ${named.keys.length} key name(s) and ${named.changes.length} proposed change(s); ${notes} feedback note(s) deleted`,
     ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive"].join("; ");
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
@@ -125,12 +143,16 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
       // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
       db.delete("headless_push_subs", { user_id: userId }),
+      // The notes they sent Purser about the pilot, in their own words, under their id (24 Dec 2026: before, they stayed).
+      db.delete("pilot_feedback", { by_actor: userId }),
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       { sql: "DELETE FROM oauth_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
       db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
       db.update("api_keys", { created_by: userId, revoked_at: null }, { revoked_at: iso }),
+      ...named.keys.map((k) => db.update("api_keys", { id: k.id }, { name: k.name })),
+      ...named.changes.map((x) => db.update("pending_changes", { id: x.id }, { body: "", ...(x.status === "pending" ? { status: "rejected", decided_by: "purser:person_erased", decided_at: iso } : {}) })),
       // Their unused invites, and the ones they started for others, go too (red team round 5).
       db.update("enrolments", { user_id: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
       db.update("enrolments", { created_by_user: userId, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
@@ -155,7 +177,7 @@ export const OWN_EVENTS_MAX = 500;
 /**
  * One person's own data, for that person (21 Dec 2026, GDPR Arts. 15 and 20: GET /v1/me/data): their account, their
  * linked sign-in accounts, their passkeys (ids and dates, never a key), their sessions (when, the network cut short, the
- * browser) and the security events their own actions wrote. Read from this company only (TenantDb carries the tenant id
+ * browser), the alerts that go to their own address, their push devices, the API keys they made, the feedback they sent and the security events their own actions wrote. Read from this company only (TenantDb carries the tenant id
  * on every query): another company's rows, and another person's in this company, are never read. The company's books,
  * which the company controls, are answered by an owner's export (GET /v1/export), not here.
  */
@@ -171,6 +193,13 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
   try { access = await sql.first("SELECT deactivated_at, last_sign_in_at FROM people_access WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]); } catch (e) {
     if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
   }
+  // 24 Dec 2026 (test/privacy-trace.test.ts): what else is theirs and was missing here: where alerts reach them (their own
+  // address), the devices that get "a payment waits", the API keys they made. Never a key, an endpoint or a secret.
+  const mine = new Set((await ownAlertTargets(db, tenantId, user.email)).ids);
+  const alerts = (await db.select<{ id: string; channel: string; created_at: string }>("alert_targets", { channel: "email" })).filter((r) => mine.has(r.id));
+  const devices = await db.select<{ id: string; created_at: string; removed_at: string | null }>("headless_push_subs", { user_id: userId }, { order: ["created_at"] });
+  const keys = await db.select<{ id: string; name: string; scopes: string; created_at: string; revoked_at: string | null; last_used_at: string | null }>("api_keys", { created_by_user: userId }, { order: ["created_at"] });
+  const notes = await db.select<{ id: string; text: string; at: string }>("pilot_feedback", { by_actor: userId }, { order: ["at"] });
   const events = await db.select<{ at: string; kind: string; detail_json: string }>("security_events", { actor: userId }, { order: ["at"], desc: true, limit: OWN_EVENTS_MAX });
   return {
     format: "purser-cloud-person/v1", generated_at: now.toISOString(), controller: "the company you work for (Purser Cloud processes this for it)",
@@ -179,6 +208,10 @@ export async function personalDataOf(sql: Sql, tenantId: string, userId: string,
     identities: identities.map((i) => ({ provider: i.provider, issuer: i.issuer, subject: i.subject, email: i.email, linked_at: i.linked_at })),
     passkeys: passkeys.map((k) => ({ credential_id: k.credential_id, created_at: k.created_at })),
     sessions,
+    alert_addresses: alerts.map((r) => ({ channel: r.channel, address: user.email, created_at: r.created_at })),
+    push_devices: devices.map((r) => ({ id: r.id, created_at: r.created_at, removed_at: r.removed_at })),
+    api_keys_made: keys.map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created_at: k.created_at, revoked_at: k.revoked_at, last_used_at: k.last_used_at })),
+    feedback_sent: notes.map((n) => ({ id: n.id, text: n.text, at: n.at })),
     security_events: events.map((e) => ({ at: e.at, kind: e.kind, detail: e.detail_json })),
     security_events_capped_at: OWN_EVENTS_MAX,
     not_here: "The company's books (invoices, payments, approvals that name you) are the company's records: an owner exports them (GET /v1/export). Ask an owner of your company, or write to the company.",
@@ -201,7 +234,11 @@ export async function rectifyPerson(sql: Sql, tenantId: string, userId: string, 
   if (change.display_name !== undefined && change.display_name !== user.display_name) set.display_name = change.display_name;
   if (change.email !== undefined && change.email !== user.email) set.email = change.email;
   const changed = Object.keys(set);
-  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set)]);
+  // The old name in the label of a key ("laptop of ...") is corrected with it: else an erasure later, which looks for the
+  // name of then, would pass it by (24 Dec 2026, test/privacy-trace.test.ts).
+  const labels = change.display_name !== undefined && changed.includes("display_name") && user.display_name.trim().length > 1
+    ? (await db.select<{ id: string; name: string }>("api_keys")).map((k) => ({ id: k.id, was: k.name, name: withoutNames(k.name, [user.display_name]).replaceAll("[name]", () => change.display_name!) })).filter((k) => k.name !== k.was.normalize("NFC")) : [];
+  if (changed.length) await db.apply([db.update("users", { id: userId, erased_at: null }, set), ...labels.map((k) => db.update("api_keys", { id: k.id }, { name: k.name.slice(0, 80) }))]);
   return { id: userId, display_name: (set.display_name as string | undefined) ?? user.display_name, email: change.email !== undefined ? change.email : user.email, changed };
 }
 
@@ -470,6 +507,9 @@ export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_link
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.
   ...FILE_KEY_TABLES] as const;
 
+/** Days the body of a proposed change is kept (cloud/src/pendingChanges.ts; it can be confirmed for one day). */
+export const CHANGE_BODY_DAYS = 30;
+
 /**
  * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays. A
  * company under a legal hold is passed by until the hold is released (P15-017).
@@ -527,6 +567,9 @@ export async function purgeExpired(sql: Sql, blobs: Blobs, now: Date, engine?: (
   }
   // Housekeeping: spent challenges and old rate windows.
   await sql.run("DELETE FROM challenges WHERE expires_at < ?", [new Date(now.getTime() - 86_400_000).toISOString()]);
+  // The body of a change a key proposed (it may hold a person's name and address): a change waits a day, its body goes
+  // CHANGE_BODY_DAYS after it was proposed; who proposed what route, and who decided, stays. Not under a legal hold.
+  await sql.run("UPDATE pending_changes SET body = '' WHERE body <> '' AND proposed_at < ? AND tenant_id NOT IN (SELECT tenant_id FROM legal_holds)", [new Date(now.getTime() - CHANGE_BODY_DAYS * 86_400_000).toISOString()]);
   await sql.run("DELETE FROM rate_hits WHERE window_start < ?", [Math.floor(now.getTime() / 1000) - 86_400]);
   return purged;
 }

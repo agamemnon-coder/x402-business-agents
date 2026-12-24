@@ -378,16 +378,34 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     expect(r.after.join("\n")).toMatch(/closing, purge and personal erasure[\s\S]*own KMS key/);
   });
 
+  it("names, by id, the people erased and the companies closed since the restore point: read before, for the restore takes that record back too", async () => {
+    const w = wranglerOn(schema());
+    w.snapshot();
+    w.db().exec("INSERT INTO tenants (id, slug, name, created_at, closed_at) VALUES ('t_old', 'old', 'Old', '2026-11-01', '2026-12-01T00:00:00Z'), ('t_shut', 'shut', 'Shut', '2026-11-01', '2026-12-05T08:45:00Z')");
+    w.db().exec("INSERT INTO erasures (id, tenant_id, subject, done_by, done_at, detail) VALUES ('e1', 't_a', 'u_before', 'u_x', '2026-12-04T08:00:00Z', '{}'), ('e2', 't_a', 'u_gone', 'u_x', '2026-12-05T08:50:00Z', '{}')");
+    const r = await restore(w.exec, { ...PROD, keysFile: keysFile() });
+    expect(r.repeat).toEqual({ since: "2026-12-05T08:30:00.000Z", erased: [{ company: "t_a", person: "u_gone", at: "2026-12-05T08:50:00Z" }], closed: [{ company: "t_shut", at: "2026-12-05T08:45:00Z" }] });
+    expect(r.after.join("\n")).toMatch(/do each again now[\s\S]*u_gone[\s\S]*t_shut/);
+    expect(w.db().prepare("SELECT COUNT(*) AS n FROM erasures").get()).toEqual({ n: 0 }); // why it is read before
+    // It cannot be read: the restore goes on, and says so rather than that there is none.
+    const x = wranglerOn(schema());
+    x.snapshot();
+    x.db().exec("DROP TABLE erasures");
+    const blind = await restore(x.exec, { ...PROD, keysFile: keysFile() });
+    expect(blind.repeat).toBeNull();
+    expect(blind.after.join("\n")).toMatch(/could not be read before the restore/);
+  });
+
   it("reads the undo bookmark first, then restores; the drill writes a marker, restores and finds it gone", async () => {
     const log: string[][] = [];
     const r = await restore(fakeExec(log), { database: "purser-try", timestamp: "2026-12-05T08:30:00Z", confirm: "purser-try", keysFile: keysFile(), now: NOW });
     expect(r.undo_bookmark).toBe(BM);
     // Then both payout switches written off and read back (re-review, 5 Dec).
     // The keys to the companies' files copied before, put back after (22 Dec).
-    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
+    expect(log.map((a) => a.slice(0, 3).join(" "))).toEqual(["d1 execute purser-try", "d1 time-travel info", "d1 execute purser-try", "d1 export purser-try", "d1 export purser-try", "d1 export purser-try", "d1 execute purser-try", "d1 time-travel restore", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try", "d1 execute purser-try"]);
     expect(log.at(-2)).toContain("--file");
     expect(r.after.join(" ")).toMatch(/request id[\s\S]*revocation[\s\S]*nonces/);
-    expect(log[6]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
+    expect(log[7]).toEqual(["d1", "time-travel", "restore", "purser-try", "--timestamp", "2026-12-05T08:30:00.000Z", "--json", "-c", "cloud/wrangler.try.jsonc"]);
     const w = wranglerOn(new Database(":memory:"));
     const d = await drill(w.exec, "purser-drill", () => NOW);
     expect(d).toMatchObject({ database: "purser-drill", bookmark_before: BM, marker_seen_after_write: true, marker_gone_after_restore: true, key_row_put_back: true, pass: true });
@@ -461,7 +479,7 @@ describe("re-review, 5 Dec: the splitter cannot be desynchronised, the switches 
     await expect(bad.p).rejects.toThrow(PayoutsStillOn);
     await expect(bad.p).rejects.toThrow(/NOT CONFIRMED OFF/);
     // The order: read the switches, the undo bookmark, the restore, then write off and read back.
-    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : isTables(a) ? "tables" : isGap(a) ? "gap" : "read") : a[2]))).toEqual(["read", "info", "tables", "purser-try", "purser-try", "purser-try", "restore", "write-off", "read", "keys", "gap"]);
+    expect(bad.log.map((a) => (a[1] === "execute" ? (a.find((x) => x.startsWith("INSERT")) ? "write-off" : a.includes("--file") ? "keys" : isTables(a) ? "tables" : isGap(a) ? "gap" : "read") : a[2]))).toEqual(["read", "info", "tables", "purser-try", "purser-try", "purser-try", "read", "read", "restore", "write-off", "read", "keys", "gap"]);
     await expect(bad.p).rejects.toThrow(new RegExp(`keys to the companies' files were put back[\\s\\S]*UNDO[\\s\\S]*${BM}`));
     // Both failing together: the operator hears of both, with the command that puts the keys back and the bookmark that undoes it all.
     const both = await run("on", false).p.then(() => null, (e: unknown) => e as Error);
