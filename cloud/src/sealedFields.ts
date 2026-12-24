@@ -98,13 +98,20 @@ export async function sealField(table: SealedTable, tenantId: string, rowId: str
 }
 
 /**
+ * A field that stands plain at rest, read or just sealed by the daily job: a line in the log, never the value. After the
+ * first daily run none is left, so a line later on means that something other than this code wrote the row.
+ */
+const plainSeen = (table: string, tenantId: string, rowId: string, atRest: "read" | "sealed_now") =>
+  logEvent("warn", "stored_field_plain", { tenant: tenantId, table, row: rowId, at_rest: atRest });
+
+/**
  * The stored value as plain text: a plain (older) row as it is; a sealed one opened (a v3 one with the company's own
  * key), or SealError. Once a company's values are all under its own key, a plain or platform-sealed one is refused.
  */
 export async function openField(table: SealedTable, tenantId: string, rowId: string, stored: string): Promise<string> {
   const aad = fieldAad(table, tenantId, rowId);
   return openForTenant(tenantId, "fields", stored, aad, async () => {
-    if (!isSealed(stored)) return stored;
+    if (!isSealed(stored)) { plainSeen(table, tenantId, rowId, "read"); return stored; }
     let ring: SealKeyring | null;
     try { ring = await fieldKeyring(); } catch { ring = null; }
     if (!ring) throw new SealError("a sealed value cannot be opened: this cloud has no usable sealing key (OAUTH_TOKEN_KEY)");
@@ -238,6 +245,7 @@ export async function resealAll(sql: Sql, now: Date = new Date()): Promise<Resea
     const changed = (await sql.run(`UPDATE ${o.table} SET ${o.column} = ? WHERE tenant_id = ? AND ${o.keyCol} = ? AND ${o.column} = ?`, [sealed, o.tenantId, o.key, o.v])).changes;
     if (changed) named(o.tenantId, sealed);
     else named(o.tenantId, o.v);
+    if (changed && o.purpose === "fields" && !isSealed(o.v)) plainSeen(o.table, o.tenantId, o.key, "sealed_now");
     return changed > 0;
   };
   const current = async (t: string, p: SealPurpose, v: string) => isDekSealed(v) && dekIdOf(v) === (await activeOf(t, p));
