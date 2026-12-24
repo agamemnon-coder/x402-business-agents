@@ -45,6 +45,8 @@ beforeAll(async () => {
   ({ session: cfo, passkey: cfoPasskey } = await addPerson(c, "a2a-race-a", A.session, "cfo"));
 }, 120_000);
 afterAll(() => c.close());
+// The day's cap on offers counts a race's offers by how they fell: each test starts from none.
+beforeEach(async () => { await c.env.sql.run("DELETE FROM rate_hits", []); });
 beforeEach(() => { c.clock.now = new Date(c.clock.now.getTime() + 61_000); });
 
 describe("accepting", { timeout: 60_000 }, () => {
@@ -160,8 +162,17 @@ describe("offers", { timeout: 60_000 }, () => {
     expect(r.json.items.filter((x) => x.state === "open").length).toBe(all.length);
     expect(JSON.stringify(r.json)).not.toMatch(/does not answer/);
   });
+  it("are twenty a day for one supplier's key: the next one is refused and is no card", async () => {
+    const task = await file("RACE-10", "1200.00");
+    expect((await offer(task)).error).toBeUndefined();
+    await c.env.sql.run("UPDATE rate_hits SET count = 19 WHERE bucket LIKE 'a2a-offer:%'", []);
+    expect((await offer(task, "2.10")).error).toBeUndefined();
+    expect((await offer(task, "2.20")).error?.message).toBe("at most 20 offers a day");
+    expect((await cards()).filter((x) => x.invoice_no === "RACE-10")).toMatchObject([{ discount_percent: "2.10" }]);
+  });
   it("made with a key that was revoked since are not taken, and the card says so", async () => {
     const o = await offer(await file("RACE-8", "2300.00"));
+    expect(o.error).toBeUndefined();
     await c.env.sql.run("UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND name LIKE '%Bergtex%'", [c.clock.now.toISOString(), A.id]);
     expect((await cards()).find((x) => x.id === o.offer_id)).toMatchObject({ can_accept: false, not_now: expect.stringMatching(/key/) as string });
     expect((await accept(o, 225_400)).status).toBe(409);
