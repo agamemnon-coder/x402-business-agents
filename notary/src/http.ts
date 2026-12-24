@@ -10,7 +10,7 @@
 //     POST /v1/partner/enrol   a later version of a tenant's partner enrolment, signed by the keys already trusted
 //   both
 //     GET  /v1/keys            the notary's public keys (pin them from the console's output, not from here)
-//     GET  /healthz            up, with the key id and the role
+//     GET  /healthz            up, with the key id and the role; "log":"lost" once a log line could not be written
 // A route of the other role answers 404: a partner notary never takes a payment's terms.
 // With a notary link hub (NOTARY_DIALOUT_LISTEN, notary/src/dialoutHub.ts), also the routes of each linked notary
 // under /peer/<name>/..., relayed over that notary's outbound link: its answers are its own, signed with its own key.
@@ -46,12 +46,14 @@ export interface Limits { perClientPerMinute: number; totalPerMinute: number }
 export const DEFAULT_LIMITS: Limits = { perClientPerMinute: 30, totalPerMinute: 300 };
 
 export interface Answer { status: number; body: Record<string, unknown> }
-export type Log = (line: Record<string, unknown>) => void;
+/** `lost`: whether its output has failed since the start (jsonLog); /healthz then says so. */
+export interface Log { (line: Record<string, unknown>): void; lost?: () => boolean }
 /** One JSON line per event on `out`. A pipe that closed or a full disk reports itself as an event on the stream, which
  *  ends the process when nobody listens: the notary goes on without that log (its decisions are in its own store). */
 export function jsonLog(out: Writable): Log {
-  out.on("error", () => undefined);
-  return (line) => { out.write(`${JSON.stringify(line)}\n`); };
+  let lost = false;
+  out.on("error", () => { lost = true; });
+  return Object.assign((line: Record<string, unknown>) => { out.write(`${JSON.stringify(line)}\n`); }, { lost: () => lost });
 }
 
 /** A fixed one-minute window per client and in total. */
@@ -94,7 +96,7 @@ export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: No
       return done(path, { status: 200, body: JSON.parse(sealLinkResponse(d.keys, r.req, inner.status, JSON.stringify(inner.body), d.now())) as Record<string, unknown> }, { outcome: "link", inner_status: inner.status });
     }
     if (o.link?.required && !viaLink && method === "POST" && LINKED_ROUTES.includes(path)) return done(path, { status: 403, body: { ok: false, code: "link_required", reason: "this notary answers only over the post-quantum link (POST /v1/link)" } });
-    if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role } };
+    if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role, ...(o.log.lost?.() ? { log: "lost" } : {}) } };
     if (method === "GET" && path === "/v1/keys") return done(path, { status: 200, body: { ok: true, ...publicKeys(d.keys) } });
     if (role === "owner" && method === "GET" && path === "/v1/bank-key/key") return o.bankKey ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, kem_kid: o.bankKey.kem.kid, x_wing: Buffer.from(o.bankKey.kem.publicKey).toString("base64url") } }) : done(path, { status: 404, body: { ok: false, code: "no_bank_key" } });
     if (role === "owner" && method === "POST" && path === "/v1/bank-key/release") {

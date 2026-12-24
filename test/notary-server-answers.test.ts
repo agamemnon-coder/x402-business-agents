@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LINK_PATH, LinkError, linkIdentityFromSeed, openResponse, pinOf as linkPin, sealRequest, type LinkPin } from "../src/notary/link.js";
 import { parseCanonical } from "../notary/src/canonical.js";
-import { jsonLog, notaryServer, type Answer, type Relay } from "../notary/src/http.js";
+import { jsonLog, notaryServer, type Answer, type Log, type Relay } from "../notary/src/http.js";
 import { loadOrCreateKeys } from "../notary/src/keys.js";
 import { LINK_V, linkKemFromSeed, openLinkRequest } from "../notary/src/link.js";
 import type { NotaryDeps } from "../notary/src/notarize.js";
@@ -33,7 +33,7 @@ afterEach(async () => {
   for (const l of before) process.on("unhandledRejection", l);
 });
 
-async function world(o: { relay?: Relay; now?: () => Date; log?: (l: Record<string, unknown>) => void } = {}) {
+async function world(o: { relay?: Relay; now?: () => Date; log?: Log } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "purser-notary-answers-"));
   const { keys } = loadOrCreateKeys(dir);
   const deps: NotaryDeps = { keys, store: new NotaryStore(dir), now: o.now ?? (() => new Date()), enrolDelayMs: 0 };
@@ -50,8 +50,9 @@ async function world(o: { relay?: Relay; now?: () => Date; log?: (l: Record<stri
     return { status: r.status, text: await r.text() };
   };
   const alive = async () => (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(3_000) })).status;
+  const health = async () => (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(3_000) })).text();
   const pin: LinkPin = { ...pinOf(keys), kem_public_key: b64u(kem.publicKey) };
-  return { post, alive, purser, pin, kem, pinned, logs };
+  return { post, alive, health, purser, pin, kem, pinned, logs };
 }
 
 /** An envelope to this notary whose encapsulation has the right length and an X25519 part of all zeros. */
@@ -142,6 +143,20 @@ describe("an error while handling a request", () => {
     expect(() => { log({ a: 2 }); log({ a: 3 }); }).not.toThrow();
     await new Promise((r) => setTimeout(r, 20)); // the stream reports its error later, as an event: without a listener it would fail this run
     expect(() => log({ a: 4 })).not.toThrow();
+  });
+
+  it("/healthz says that the log was lost, nothing about why, and nothing of it while the log works", async () => {
+    let gone = false;
+    const w = await world({ log: jsonLog(new Writable({ write(_c, _e, done) { done(gone ? new Error("ENOSPC inner detail 4711") : null); } })) });
+    const health = async () => { await w.post("/v1/keys", "{}"); return w.health(); };
+    const well = JSON.parse(await health()) as Record<string, unknown>;
+    expect(well).toMatchObject({ ok: true });
+    expect(well).not.toHaveProperty("log");
+    gone = true;
+    await health(); // a line that fails
+    const text = await health();
+    expect(JSON.parse(text)).toEqual({ ...well, log: "lost" });
+    expect(text).not.toMatch(/ENOSPC|4711/);
   });
 
   it("terms nested past what the notary can walk are refused in its own words", async () => {
