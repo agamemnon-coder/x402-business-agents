@@ -13,7 +13,7 @@ export const START_HERE: Page = {
 ${f.company}
 ${f.from} to ${f.to}${f.running ? " (this period is still running: what came later is not in here)" : ""}
 
-Made on ${time(f.made_at)} by ${f.by}. Every owner of the company was told.
+Made on ${time(f.made_at)} by ${f.by}. That it was made is in the company's security events, which every owner can read.
 Test money only: no real money moved.
 
 What is in it
@@ -40,7 +40,7 @@ How to check it yourself: HOW-TO-CHECK.txt
 ${f.company}
 ${f.from} tot en met ${f.to}${f.running ? " (deze periode loopt nog: wat later kwam, staat er niet in)" : ""}
 
-Gemaakt op ${time(f.made_at)} door ${f.by}. Elke eigenaar van het bedrijf kreeg bericht.
+Gemaakt op ${time(f.made_at)} door ${f.by}. Dat het is gemaakt, staat bij de beveiligingsmeldingen van het bedrijf. Elke eigenaar kan die lezen.
 Alleen testgeld: er is geen echt geld overgemaakt.
 
 Wat erin zit

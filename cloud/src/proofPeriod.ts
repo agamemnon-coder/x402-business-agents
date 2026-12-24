@@ -5,10 +5,12 @@
 // this cloud has one (./pqSigning.ts), else hashes alone, and the page says which.
 //
 // Built in parts, as the staged export (./exports.ts), whose table, store, day's life and one-use links it uses: the
-// owner's page asks for the next part until it is ready, so a year fits a Worker. Its rows are "xp_…" in `exports`: no
+// owner's page asks for the next part until it is ready. How large a period may be is set below (MAX_PAYMENTS, MAX_ROWS);
+// one near that size has not been tried. A build stands as long as parts keep coming, for a day at most. Its rows are "xp_…" in `exports`: no
 // export of the company's data, so it never lets a company offboard and never holds up the staged export.
 //
-// Who: a signed-in owner with a fresh passkey assertion; only the one who started it goes on with it. Every owner is told.
+// Who: a signed-in owner with a fresh passkey assertion; only the one who started it goes on with it. The file becomes
+// ready in the same write as the security event that every owner reads, so there is no link to a file nobody could know of.
 // No file is made over an audit log that does not verify: the answer names the row. It holds names and bank details, and it
 // is no audit opinion: it says what the records say. Every query carries the tenant id.
 import { z } from "zod";
@@ -17,28 +19,30 @@ import type { ProofOutline } from "../../src/audit/proofPeriod.js";
 import type { PackEvent } from "../../src/audit/pack.js";
 import type { PaymentDossier } from "../../src/dossier/dossier.js";
 import { csvCell } from "../../src/lib/csv.js";
+import { dlpExportRow } from "../../src/lib/dlp.js";
 import { zipEnd, zipPart, type ZipEntry } from "../../src/lib/zip.js";
 import { SIGNED_KIND } from "./accessReviewSign.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import type { EngineApi } from "./engine/api.js";
 import { EXPORT_KEEP_HOURS, signedLink, sweepExports } from "./exports.js";
 import { incidentsOf } from "./incidents.js";
+import { logEvent } from "./log.js";
 import { buildDigest, keptDigest, monthOf } from "./monthlyDigest.js";
-import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { noticeEvent, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { companySigner } from "./pqSigning.js";
 import { START_HERE, HOW_TO_CHECK, type ProofFacts } from "./proofWords.js";
 import type { Blobs, Sql } from "./store.js";
-import { TenantDb } from "./tenant.js";
+import { TenantDb, WriteConflict } from "./tenant.js";
 
 export const PROOF_FORMAT = "purser-proof-of-a-period/v1";
 export const ProofBody = z.object({ period: z.string().max(10), lang: z.enum(["en", "nl"]).optional() }).strict();
 /** One part: this many rows of the log, or this many payments. */
 export const ROWS_A_PART = 2000, PAYMENTS_A_PART = 20;
 /** More than this is asked for by the quarter or the month. */
-export const MAX_PAYMENTS = 4000, MAX_ROWS = 400_000, MAX_EVENTS = 20_000;
+export const MAX_PAYMENTS = 1000, MAX_ROWS = 100_000, MAX_EVENTS = 20_000;
 
 export class ProofRefused extends Error {
-  constructor(readonly status: 400 | 404 | 409 | 413, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: 400 | 404 | 409 | 413 | 503, readonly code: string, message: string) { super(message); }
 }
 
 /** "2026-11", "2026-Q4" or "2026" as its first and last day, and its months; null: no period, or one that has not begun. */
@@ -54,6 +58,8 @@ export function periodOf(text: string, now: Date): { from: string; to: string; m
 
 interface State {
   proof: 1; period: string; from: string; to: string; months: string[]; lang: "en" | "nl"; at: string;
+  /** When the last part was finished (or it was started): ./exports.ts sweeps a build that stands still. */
+  last: string;
   outline: Omit<ProofOutline, "payments">; payments: number;
   /** Where the log and the payments stand, and the zip so far: its parts' names, its size and its number of files. */
   seq: number; head: string; paid: number; parts: string[]; offset: number; files: number;
@@ -80,17 +86,19 @@ export async function startProof(sql: Sql, blobs: Blobs, engine: EngineApi | nul
   const p = periodOf(a.period, a.now);
   if (!p) throw new ProofRefused(400, "no_period", "period is a month (2026-11), a quarter (2026-Q4) or a year (2026) that has begun");
   if (!engine) throw new ProofRefused(404, "no_engine", "this company has no payments in Purser yet");
-  const r = await engine.proofOutline({ from: p.from, to: p.to });
+  const large = () => new ProofRefused(413, "too_large", "this period holds too much for one file: ask for it by the quarter or the month");
+  const r = await engine.proofOutline({ from: p.from, to: p.to }, MAX_ROWS);
+  if (!r.ok && r.rows !== undefined) throw large();
   if (!r.ok) throw new ProofRefused(409, "chain_broken", `no file was made: ${r.reason}`);
   const { payments, ...outline } = r.outline;
-  if (payments.length > MAX_PAYMENTS || outline.rows > MAX_ROWS) throw new ProofRefused(413, "too_large", "this period holds too much for one file: ask for it by the quarter or the month");
+  if (payments.length > MAX_PAYMENTS || outline.rows > MAX_ROWS) throw large();
   await sweepExports(sql, blobs, a.now, a.tenantId);
   const t = new TenantDb(sql, a.tenantId), iso = a.now.toISOString(), id = `xp_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`;
   for (const old of (await t.select<Row>("exports", { status: { in: ["ready", "building"] } })).filter((x) => x.id.startsWith("xp_"))) {
     await t.apply([t.update("exports", { id: old.id }, { status: "expired" })]);
     await drop(blobs, a.tenantId, old.id);
   }
-  const s: State = { proof: 1, period: a.period, from: p.from, to: p.to, months: p.months, lang: a.lang, at: iso, outline, payments: payments.length,
+  const s: State = { proof: 1, period: a.period, from: p.from, to: p.to, months: p.months, lang: a.lang, at: iso, last: iso, outline, payments: payments.length,
     seq: outline.first_seq - 1, head: outline.before_head, paid: 0, parts: [], offset: 0, files: 0 };
   await blobs.put(key(a.tenantId, id, "payments"), enc.encode(JSON.stringify(payments)), { kind: "export" });
   await t.apply([t.insert("exports", { id, status: "building", created_at: iso, expires_at: new Date(a.now.getTime() + EXPORT_KEEP_HOURS * 3_600_000).toISOString(), created_by: a.by, parts_json: JSON.stringify(s), bytes: 0, downloaded_at: null })]);
@@ -115,6 +123,7 @@ export async function nextPart(env: { sql: Sql; blobs: Blobs; origin: string; se
   if (!row || row.created_by !== a.by || !engine) throw new ProofRefused(404, "not_found", "no such file in the making");
   if (row.status !== "building") throw new ProofRefused(409, "ended", "this file is no longer in the making: start again");
   const s = JSON.parse(row.parts_json) as State;
+  s.last = a.now.toISOString();
   const end = async (e: ProofRefused): Promise<never> => { await t.apply([t.update("exports", { id: a.id }, { status: "failed" })]); await drop(blobs, a.tenantId, a.id); throw e; };
   const files: ZipEntry[] = [];
   const left: Left = { sums: [], directory: "", payments: [], rules: [], held: [], counts: { checked: 0 } };
@@ -155,15 +164,30 @@ export async function nextPart(env: { sql: Sql; blobs: Blobs; origin: string; se
   await blobs.put(key(a.tenantId, a.id, name), bytes, { kind: "export" });
   // Two pages asking at once: the second one's part is not kept, and the state is as the first left it.
   const size = closing ? s.offset + bytes.length - part.bytes.length : s.offset;
-  if ((await t.change(t.update("exports", { id: a.id, status: "building", parts_json: row.parts_json }, { status: closing ? "ready" : "building", parts_json: JSON.stringify(s), bytes: size }))) !== 1) {
-    await blobs.delete(key(a.tenantId, a.id, name)); if (!closing) await blobs.delete(key(a.tenantId, a.id, `${name}-left`));
-    throw new ProofRefused(409, "ended", "this file changed meanwhile: go on from where it stands, or start again");
+  const next = t.update("exports", { id: a.id, status: "building", parts_json: row.parts_json }, { status: closing ? "ready" : "building", parts_json: JSON.stringify(s), bytes: size });
+  const undo = async (e: ProofRefused): Promise<never> => { await blobs.delete(key(a.tenantId, a.id, name)); if (!closing) await blobs.delete(key(a.tenantId, a.id, `${name}-left`)); throw e; };
+  const moved = () => new ProofRefused(409, "ended", "this file changed meanwhile: go on from where it stands, or start again");
+  if (!closing) return (await t.change(next)) === 1 ? { status: "building", done: s.parts.length, of: total(s) } : undo(moved());
+  // The event every owner reads and the file being ready are one write: the event's time is empty, which the table
+  // refuses, once the row is not the one this part was made from. No event, no file and no link: it can be asked again.
+  const notice = { kind: "records.proof_made", actor: a.by, detail: { period: s.period, files: String(s.files), payments: String(s.payments) } };
+  let event: Awaited<ReturnType<typeof noticeEvent>>;
+  try {
+    event = await noticeEvent(sql, a.tenantId, notice, a.now);
+    await t.apply([{ sql: `INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, (SELECT ? WHERE EXISTS (SELECT 1 FROM exports WHERE tenant_id = ? AND id = ? AND status = 'building' AND parts_json = ?)), ?, ?, ?)`,
+      params: [a.tenantId, event.id, event.at, a.tenantId, a.id, row.parts_json, event.kind, event.actor, event.detail_json] }, next]);
+  } catch (e) {
+    if (e instanceof WriteConflict) return undo(moved());
+    logEvent("error", "proof_not_told", { tenant: a.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, a.now);
+    return undo(new ProofRefused(503, "not_told", "the other owners could not be told of this file, so there is no link yet: try again in a moment"));
   }
-  if (!closing) return { status: "building", done: s.parts.length, of: total(s) };
-  await tellEveryOwner(env, a.tenantId, { kind: "records.proof_made", actor: a.by, hook: "security.records_proof_made", detail: { period: s.period, files: String(s.files), payments: String(s.payments) } }, a.now);
+  await tellEveryOwner(env, a.tenantId, { ...notice, hook: "security.records_proof_made", event: false, mail: { key: event.id } }, a.now);
   const l = await signedLink(env.origin, env.sessionSecret, a.tenantId, a.id, "zip", a.now);
   return { status: "ready", url: l.url, link_expires_at: l.expires_at, files: s.files, bytes: size, signed: closing.signed };
 }
+
+/** An event's details; what the redaction left as no JSON stays its text. */
+const detailOf = (text: string): object => { try { return JSON.parse(text) as object; } catch { return { details: text }; } };
 
 const leftOf = async (blobs: Blobs, tenantId: string, id: string, part: string): Promise<Left> => JSON.parse(dec.decode((await blobs.get(key(tenantId, id, `${part}-left`)))!)) as Left;
 
@@ -174,9 +198,10 @@ async function lastFiles(env: { sql: Sql; blobs: Blobs }, a: { tenantId: string;
   for (const p of s.parts) lefts.push(await leftOf(blobs, a.tenantId, a.id, p));
   const from = `${s.from}T00:00:00.000Z`, to = `${s.to}T23:59:59.999Z`;
   const names = new Map((await t.select<{ id: string; display_name: string; erased_at: string | null }>("users", {})).map((u) => [u.id, u.erased_at ? "[erased]" : u.display_name]));
-  const events = await sql.all<{ at: string; kind: string; actor: string; detail_json: string }>("SELECT at, kind, actor, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND at <= ? ORDER BY at, id LIMIT ?", [a.tenantId, from, to, MAX_EVENTS + 1]);
+  // As the company's own export has them (../../src/lib/dlp.ts): no credential of a known form and no card number leaves.
+  const events = (await sql.all<{ at: string; kind: string; actor: string; detail_json: string }>("SELECT at, kind, actor, detail_json FROM security_events WHERE tenant_id = ? AND at >= ? AND at <= ? ORDER BY at, id LIMIT ?", [a.tenantId, from, to, MAX_EVENTS + 1])).map((e) => dlpExportRow("security_events", { ...e }) as typeof e);
   const cut = events.length > MAX_EVENTS;
-  const reviews = events.filter((e) => e.kind === SIGNED_KIND).map((e) => ({ at: e.at, by: e.actor, name: names.get(e.actor) ?? null, ...(JSON.parse(e.detail_json) as object) }));
+  const reviews = events.filter((e) => e.kind === SIGNED_KIND).map((e) => ({ at: e.at, by: e.actor, name: names.get(e.actor) ?? null, ...detailOf(e.detail_json) }));
   const incidents = (await incidentsOf(sql, a.tenantId, a.now)).filter((i) => i.lines.some((l) => l.at >= from && l.at <= to));
   for (const month of s.months) {
     const kept = await keptDigest(sql, a.tenantId, month);

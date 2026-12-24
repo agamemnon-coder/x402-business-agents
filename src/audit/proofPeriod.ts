@@ -15,9 +15,13 @@ export interface ProofOutline {
   /** Each payment the period's rows name, oldest first. */
   payments: string[];
 }
-export type OutlineAnswer = { ok: true; outline: ProofOutline } | { ok: false; reason: string };
+/** `rows`: the period holds more rows than asked for, counted before any was read. */
+export type OutlineAnswer = { ok: true; outline: ProofOutline } | { ok: false; reason: string; rows?: number };
 
-export function proofOutline(db: DB, period: ProofPeriod): OutlineAnswer {
+export function proofOutline(db: DB, period: ProofPeriod, maxRows = Number.POSITIVE_INFINITY): OutlineAnswer {
+  // The whole log is read and verified below: a period too large for one file is refused on its count alone.
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE substr(ts, 1, 10) >= ? AND substr(ts, 1, 10) <= ?").get(period.from, period.to) as { n: number };
+  if (n > maxRows) return { ok: false, reason: `this period holds ${n} rows of the audit log`, rows: n };
   let p: ReturnType<typeof periodAuditRows>;
   try { p = periodAuditRows(db, period); } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : String(e) }; }
   const { decisions, approvals } = deriveRules();

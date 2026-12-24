@@ -8,7 +8,7 @@ export const PROOF_WORDS = {
     pick: "Period", months: "Month", quarters: "Quarter", years: "Year", quarter: "Quarter {q}, {y}", b: "Make the file", busy: "Making the file: part {n} of {of}. Keep this page open.",
     ready: "Your file is ready: {n} files, {size}.", signed: "Its list of files is signed by your company's key.", unsigned: "It carries hashes, not a signature.",
     b_get: "Download", once: "The download works once, for 15 minutes. After that, make the file again.", care: "It holds names and bank details. Every owner is told that you made it. It is not an audit opinion.",
-    broken: "No file was made: your audit log does not add up. Do not repair anything yourself. Write to Purser.", large: "This period is too large for one file. Choose a quarter or a month.", none: "There is nothing to prove yet: your company has no payments in Purser.", again: "This file is no longer being made. Start again.",
+    broken: "No file was made: your audit log does not add up. Do not repair anything yourself. Write to Purser.", large: "This period is too large for one file. Choose a quarter or a month.", none: "There is nothing to prove yet: your company has no payments in Purser.", again: "This file is no longer being made. Start again.", untold: "We could not write down for the other owners that you made this file. So you do not get it now. Try again in a moment.",
     link_h: "A link for your auditor", link_p: "Your auditor can read each payment's number, status and hash, and the exact terms of what your agents asked for, without an account. It is data, not pages: useful for someone who checks with software.",
     who: "For whom", who_ph: "Year-end audit", days: "Works for", day_n: "{n} days", link_b: "Make a link", link_once: "Copy this link now. We show it once.", until: "It works until {at}. Anyone who has it can read this, so send it only to your auditor.", copy: "Copy", copied: "Copied", stop: "Stop this link", stopped: "Stopped. The link no longer works.", need: "Write down for whom it is.",
   },
@@ -17,7 +17,7 @@ export const PROOF_WORDS = {
     pick: "Periode", months: "Maand", quarters: "Kwartaal", years: "Jaar", quarter: "Kwartaal {q}, {y}", b: "Maak het bestand", busy: "Het bestand wordt gemaakt: deel {n} van {of}. Laat deze pagina open.",
     ready: "Je bestand is klaar: {n} bestanden, {size}.", signed: "De lijst met bestanden is getekend met de sleutel van je bedrijf.", unsigned: "Er staan hashes in, geen handtekening.",
     b_get: "Downloaden", once: "Downloaden kan één keer, binnen 15 minuten. Maak daarna het bestand opnieuw.", care: "Er staan namen en bankgegevens in. Elke eigenaar krijgt bericht dat jij het maakte. Het is geen oordeel van een accountant.",
-    broken: "Er is geen bestand gemaakt: je logboek klopt niet. Herstel zelf niets. Schrijf Purser.", large: "Deze periode is te groot voor één bestand. Kies een kwartaal of een maand.", none: "Er is nog niets te bewijzen: je bedrijf heeft geen betalingen in Purser.", again: "Dit bestand wordt niet meer gemaakt. Begin opnieuw.",
+    broken: "Er is geen bestand gemaakt: je logboek klopt niet. Herstel zelf niets. Schrijf Purser.", large: "Deze periode is te groot voor één bestand. Kies een kwartaal of een maand.", none: "Er is nog niets te bewijzen: je bedrijf heeft geen betalingen in Purser.", again: "Dit bestand wordt niet meer gemaakt. Begin opnieuw.", untold: "We konden voor de andere eigenaren niet opschrijven dat je dit bestand maakte. Daarom krijg je het nu niet. Probeer het zo opnieuw.",
     link_h: "Een link voor je accountant", link_p: "Je accountant ziet van elke betaling het nummer, de status en de hash, en precies wat je agents vroegen, zonder account. Het zijn gegevens, geen pagina's: handig voor wie met software controleert.",
     who: "Voor wie", who_ph: "Jaarcontrole", days: "Werkt", day_n: "{n} dagen", link_b: "Maak een link", link_once: "Kopieer deze link nu. We tonen hem één keer.", until: "De link werkt tot {at}. Iedereen die hem heeft, kan dit lezen. Stuur hem dus alleen naar je accountant.", copy: "Kopiëren", copied: "Gekopieerd", stop: "Stop deze link", stopped: "Gestopt. De link werkt niet meer.", need: "Schrijf op voor wie de link is.",
   },
@@ -37,7 +37,7 @@ function pfPeriods(now){
 const pfName=(p)=>/Q/.test(p)?pfw('quarter',{q:p.slice(6),y:p.slice(0,4)}):p.length===7?recMonth(p):p;
 const pfSize=(n)=>n<1e6?Math.max(1,Math.round(n/1e3))+' kB':(n/1e6).toLocaleString(NL?'nl-NL':'en-GB',{maximumFractionDigits:1})+' MB';
 /** Why it stopped, in the page's words. */
-const pfWhy=(e)=>({chain_broken:pfw('broken'),too_large:pfw('large'),no_engine:pfw('none'),ended:pfw('again'),not_found:pfw('again')})[e.code]||e.message;
+const pfWhy=(e)=>({chain_broken:pfw('broken'),too_large:pfw('large'),no_engine:pfw('none'),ended:pfw('again'),not_found:pfw('again'),not_told:pfw('untold')})[e.code]||e.message;
 function pfFile(){
   const sel=el('select','field'),P=pfPeriods(new Date());
   for(const k of ['months','quarters','years']){const g=document.createElement('optgroup');g.label=pfw(k);for(const p of P[k]){const o=el('option','',pfName(p));o.value=p;g.append(o)}sel.append(g)}

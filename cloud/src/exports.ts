@@ -28,7 +28,10 @@ import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 export const EXPORT_FORMAT = "purser-cloud-export/v3-staged";
 export const EXPORT_KEEP_HOURS = 24;
 export const LINK_MINUTES = 15;
-/** A build that has not finished after this long is taken as dead (its Worker stopped): it no longer blocks the next. */
+/**
+ * A build that has not finished after this long is taken as dead (its Worker stopped): it no longer blocks the next. A
+ * proof of a period is made part by part, so its time counts from its last part (`last` in its state), and its day ends it.
+ */
 const BUILD_MINUTES = 15;
 export const DEFAULT_PART_ROWS = 2000;
 export const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
@@ -57,14 +60,17 @@ export async function sweepExports(sql: Sql, blobs: Blobs, now: Date, tenantId?:
   await linksTable(sql);
   await sql.run("DELETE FROM export_links_used WHERE expires_at <= ?", [new Date(now.getTime() - 60_000).toISOString()]);
   const stale = new Date(now.getTime() - BUILD_MINUTES * 60_000).toISOString();
-  const rows = await sql.all<{ tenant_id: string; id: string; status: string }>(
-    `SELECT tenant_id, id, status FROM exports WHERE ((status = 'ready' AND expires_at <= ?) OR (status = 'building' AND created_at <= ?))${tenantId ? " AND tenant_id = ?" : ""}`,
+  const rows = await sql.all<{ tenant_id: string; id: string; status: string; expires_at: string; state: string | null }>(
+    `SELECT tenant_id, id, status, expires_at, CASE WHEN status = 'building' THEN parts_json END AS state FROM exports WHERE ((status = 'ready' AND expires_at <= ?) OR (status = 'building' AND created_at <= ?))${tenantId ? " AND tenant_id = ?" : ""}`,
     tenantId ? [iso, stale, tenantId] : [iso, stale]);
+  let swept = 0;
   for (const r of rows) {
+    if (r.status === "building" && isProof(r.id) && r.expires_at > iso && String((JSON.parse(r.state ?? "{}") as { last?: unknown }).last ?? "") > stale) continue;
     await removeParts(blobs, r.tenant_id, r.id);
     await sql.run("UPDATE exports SET status = ? WHERE tenant_id = ? AND id = ? AND status = ?", [r.status === "ready" ? "expired" : "failed", r.tenant_id, r.id, r.status]);
+    swept++;
   }
-  return rows.length;
+  return swept;
 }
 
 function event(t: TenantDb, at: string, kind: string, actor: string, detail: Record<string, unknown>) {

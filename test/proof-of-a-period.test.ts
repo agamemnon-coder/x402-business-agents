@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { jcs } from "@metalntwx/metal-pay/mandates";
 import { useCloudPqSecret } from "../cloud/src/pqSigning.js";
 import { AUDIT_GUARDS } from "../src/audit/intact.js";
+import { proofOutline } from "../src/audit/proofPeriod.js";
 import { verifyManifest } from "../src/crypto/cloudExportManifest.js";
 import type { DB } from "../src/db/open.js";
 import { verifyDossier } from "../src/dossier/verify.js";
@@ -17,7 +18,7 @@ import { unzipStore } from "../src/lib/zip.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant, ledgers: Map<string, DB>, dir: string;
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); });
@@ -133,6 +134,61 @@ describe("the file", () => {
     // The staged export of the whole company is not held up by it, and does not show it.
     expect((await c.req("GET", `/v1/export/staged/${made.id}`, { key: A.key })).status).toBe(404);
     expect((await c.req("POST", "/v1/export/staged", { key: A.session })).status).toBe(201);
+  }, 90_000);
+});
+
+describe("the time it may take, and what must be written first", () => {
+  const next = async (id: string) => c.req("POST", `/v1/records/proof/${id}/next`, { key: A.session });
+  const on = async (min: number) => { c.clock.now = new Date(c.clock.now.getTime() + min * 60_000); A.session = await signIn(c, "northwind", A.ownerPasskey); };
+
+  it("parts that keep coming keep it alive past 15 minutes; one that stands still is given up; a day ends it anyway", async () => {
+    await onePayment();
+    // Three parts: the log, the payment, the last one. Ten minutes between them: 30 in all.
+    const slow = (await start(A)).json.id as string;
+    for (const status of ["building", "building", "ready"]) { await on(10); const r = await next(slow); expect([r.status, r.json.status], JSON.stringify(r.json)).toEqual([200, status]); }
+    const still = (await start(A)).json.id as string;
+    expect((await next(still)).json.status).toBe("building");
+    await on(16);
+    const r = await next(still);
+    expect([r.status, r.json.code]).toEqual([409, "ended"]);
+    expect((await c.env.blobs.list(`exports/${A.id}/${still}/`)).length).toBe(0);
+    const long = (await start(A)).json.id as string;
+    await c.env.sql.run("UPDATE exports SET expires_at = ? WHERE tenant_id = ? AND id = ?", [new Date(c.clock.now.getTime() + 20 * 60_000).toISOString(), A.id, long]);
+    await on(10); expect((await next(long)).status).toBe(200);
+    await on(11); expect((await next(long)).json.code).toBe("ended");
+  }, 90_000);
+
+  it("no link while it cannot be written down that the file was made; asked again, it comes", async () => {
+    await c.env.sql.exec("CREATE TRIGGER no_notice BEFORE INSERT ON security_events WHEN NEW.kind = 'records.proof_made' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    const id = (await start(A)).json.id as string;
+    let r = await next(id);
+    while (r.json.status === "building") r = await next(id);
+    expect([r.status, r.json.code, r.json.url]).toEqual([503, "not_told", undefined]);
+    expect((await c.env.sql.first<{ status: string }>("SELECT status FROM exports WHERE id = ?", [id]))!.status).toBe("building");
+    await c.env.sql.exec("DROP TRIGGER no_notice");
+    const ok = await next(id);
+    expect([ok.status, ok.json.status], JSON.stringify(ok.json)).toEqual([200, "ready"]);
+    const files = unpack(await zipOf(ok.json.url as string));
+    expect(files.get("START-HERE.txt")!.toString("utf8")).toContain("in the company's security events, which every owner can read");
+    expect(await c.env.sql.all("SELECT actor FROM security_events WHERE kind = 'records.proof_made'")).toHaveLength(1);
+  }, 90_000);
+
+  it("a key or a card number typed into a label does not leave in the file", async () => {
+    // Made here and valid nowhere: only the form of a key.
+    const key = ["sk", "ant", "api03", "x".repeat(40)].join("-"), card = "4111 1111 1111 1111";
+    for (const kind of ["key.created", "access_review.signed"]) await c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, ?, ?, ?, ?)", [A.id, `se_${kind}`, c.clock.now.toISOString(), kind, A.owner, JSON.stringify({ label: `bank ${key}`, note: `card ${card}` })]);
+    const files = unpack(await zipOf((await make(A)).url)), all = [...files.values()].map((b) => b.toString("utf8")).join("\n");
+    expect(all).not.toContain(key);
+    expect(all).not.toContain(card);
+    expect(files.get("cloud-events.csv")!.toString("utf8")).toContain("[redacted]");
+    expect(files.get("access-reviews.json")!.toString("utf8")).toContain("[redacted]");
+  }, 90_000);
+
+  it("a period with too many rows is refused on their count", async () => {
+    await onePayment();
+    const db = ledgers.get(A.id)!, period = { from: "2026-11-01", to: "2026-11-30" };
+    expect(proofOutline(db, period, 3)).toMatchObject({ ok: false, rows: expect.any(Number) });
+    expect(proofOutline(db, period, 1000).ok).toBe(true);
   }, 90_000);
 });
 
