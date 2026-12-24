@@ -26,7 +26,7 @@ export const STILL_JS = String.raw`
 const STILLS=` + JSON.stringify(STILLS) + String.raw`;
 function stillArt(kind){const [a,b]=STILLS[kind]||STILLS.coin;return pcEl('svg',{class:'still-a',viewBox:'0 0 240 120','aria-hidden':'true',focusable:'false'},[pcEl('path',{class:'i',d:a}),b?pcEl('path',{class:'t',d:b}):null].filter(Boolean))}
 // One drawing, one sentence, one button. bad: something failed, said by its words and the broken thread, never by colour alone.
-function still(kind,say,more,actions){return el('div','still empty',[stillArt(kind),el('h2','',say),more?el('p','',more):null,actions&&actions.length?el('div','st-a',actions):null])}
+function still(kind,say,more,actions){return el('div','still empty',[stillArt(kind),el('h2','',say),more?el('p','',srvMark(more)):null,actions&&actions.length?el('div','st-a',actions):null])}
 // The seal of the terms that were signed, small: a few lines of its own rings.
 function sealMini(sha){const h=PurserSeal.bytes(sha);if(!h)return el('span','seal-m none');
   const s=pcEl('svg',{class:'seal-m',viewBox:'-1.1 -1.1 2.2 2.2','aria-hidden':'true',focusable:'false'});
