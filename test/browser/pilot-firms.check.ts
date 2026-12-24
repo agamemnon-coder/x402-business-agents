@@ -198,7 +198,7 @@ async function office(f: Firm): Promise<void> {
     await w.go(cfo, `invoices/${c.id}`); await w.shot(cfo, "cfo-cannot", true);
     ok(flat(await w.text(cfo)).includes("an owner sends this one to you first"), "the CFO reads that an owner sends it to them first");
     ok(await w.next(p), "the owner sends it for signing");
-    ok(!(await p.page.locator("#pay .btn.primary:visible").count()), "with a CFO in the company, the owner cannot sign it");
+    ok(!(await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").count()), "with a CFO in the company, the owner cannot sign it");
     await cfo.page.reload(); await w.settle(cfo, 800); await w.shot(cfo, "cfo-signs", true);
     for (let i = 0; i < 6; i++) if (!(await w.next(cfo))) break;
     const said = flat(await cfo.page.locator("#pay").innerText()); ok(/paid at|approved/i.test(said), `the CFO signs it on their phone: ${said.slice(0, 160)}`);
@@ -207,7 +207,7 @@ async function office(f: Firm): Promise<void> {
     await w.day(f.ill.days[0]); await w.back(p);
     const d = await copyOf(own[1]!); await w.next(p); await w.shot(p, "cfo-ill", true);
     const card = flat(await p.page.locator("#pay").innerText());
-    ok((await w.row(d.invoice_no))!.status !== "paid" && !(await p.page.locator("#pay .btn.primary:visible").count()), "the CFO is ill: nobody else signs in their place");
+    ok((await w.row(d.invoice_no))!.status !== "paid" && !(await p.page.locator("#pay :is(.btn.sign, .btn.primary):visible").count()), "the CFO is ill: nobody else signs in their place");
     ok(/second CFO/i.test(card), `the card says what to do when the CFO is away: ${card.slice(-170)}`);
     ok(w.errors.length === 0, `the browser's own log is empty: ${w.errors.slice(0, 2).join(" | ")}`);
   } finally { await w.close(); }

@@ -587,17 +587,17 @@ async function engineSecondKey(E: EnginePass, cdp: CDPSession, internal: string)
   const id = /as (AP-\d+)\./.exec((await p.textContent("#view .note-ok")) ?? "")?.[1] ?? "";
   await p.goto(`${E.origin}/#/invoices/${id}`);
   await p.waitForSelector("#pay .btn");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   await p.waitForSelector("#pay >> text=High-risk: amount at or above EUR 1000.00", { timeout: 20_000 });
   ok((await p.textContent("#pay .btn"))?.trim() === "Approve with passkey", "second key: a high-risk payment says why before anything is signed, and asks for Face ID first");
   const signs = async (authenticatorId: string) => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials.reduce((n, c) => n + c.signCount, 0);
   const usbBefore = await signs(usb);
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   await p.waitForSelector("#pay >> text=Touch your security key", { timeout: 20_000 });
   ok(/Touch your security key\./.test((await p.textContent("#pay")) ?? "") && !/\bPaid on\b/.test((await p.textContent(".dhead .dst")) ?? ""), "second key: on Face ID alone the payment keeps waiting, and the page asks for the security key");
   ok(await signs(usb) === usbBefore, "second key: the security key has not signed yet");
   await touch("key");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   await p.waitForSelector("#pay .note-ok", { timeout: 30_000 });
   ok(/^You signed this payment/.test((await p.textContent("#pay .note-ok")) ?? "") && await signs(usb) > usbBefore, "second key: approved once the security key on the USB authenticator signed the same terms");
   await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: usb });
@@ -851,7 +851,7 @@ async function enginePay(E: EnginePass): Promise<Proposal> {
   // The answer is held back a moment, so the button can be seen working meanwhile.
   await p.route("**/v1/engine/invoices/*/pay", async (r) => { await new Promise((done) => setTimeout(done, 600)); await r.continue(); });
   const answer = p.waitForResponse((r) => /\/v1\/engine\/invoices\/[^/]+\/pay$/.test(r.url()) && r.request().method() === "POST");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   ok(await p.isDisabled("#pay .btn") && (await p.textContent("#pay .btn"))?.trim() === "Working …", "engine pass: while the payment is filed its button is off and says it is working");
   const res = await answer;
   // The route stays until the page's own follow-up (the sync) is answered: removing the last route while that request is
@@ -886,7 +886,7 @@ async function engineSetUp(E: EnginePass) {
   const p = E.page;
   ok((await apiAs(E, "/v1/engine")).passkey === null, "engine pass: the engine has no approval passkey yet");
   ok((await p.textContent("#pay .btn"))?.trim() === "Set up approval on this device", "engine pass: so the card's button reads \"Set up approval on this device\"");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   await p.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const pk = (await apiAs(E, "/v1/engine")).passkey as { credential_id: string; label: string } | null;
   ok(!!pk && /^[A-Za-z0-9_-]{16,}$/.test(pk.credential_id) && pk.label === "The CFO", `engine pass: the passkey made in the page is the engine's approval passkey now (${JSON.stringify(pk)})`);
@@ -926,7 +926,7 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   const count = (r: { url(): string }) => { if (approveUrl.test(r.url())) sent.push(r.url()); };
   p.on("request", count);
   await p.evaluate(() => { const w = window as unknown as { asked: number }, real = navigator.credentials.get.bind(navigator.credentials); w.asked = 0; navigator.credentials.get = (o) => { w.asked++; return real(o); }; });
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   await p.waitForSelector(`#pay .note-warn:has-text("${tr("en", "cs.eng.changed_open")}")`, { timeout: 20_000 });
   ok(sent.length === 0 && await p.evaluate(() => (window as unknown as { asked: number }).asked) === 0 && (await p.textContent("#pay details dd.mono"))?.trim() === proposal.terms_sha256, "engine pass: read again before the prompt, the terms differ: no passkey is asked, nothing is sent, and the page shows the engine's own terms");
   p.off("request", count);
@@ -941,7 +941,7 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   await p.click("#pay details:has(dd.mono) summary");
   ok((await p.textContent("#pay details dd.mono"))?.trim() === other, "engine pass: the page shows the other terms' fingerprint, the one its passkey will sign");
   let answer = p.waitForResponse((r) => approveUrl.test(r.url()) && r.request().method() === "POST");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   let res = await answer;
   ok((JSON.parse(res.request().postData() ?? "{}") as { terms_sha256?: string }).terms_sha256 === other, "engine pass: the approval request carries the other terms_sha256");
   const refused = (await res.json()) as { status: string; message: string; settled: unknown };
@@ -964,7 +964,7 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   ok((await p.textContent("#pay details dd.mono"))?.trim() === proposal.terms_sha256, "engine pass: on the page again, the engine's own terms and fingerprint");
   await p.click("#pay details:has(dd.mono) summary");
   answer = p.waitForResponse((r) => approveUrl.test(r.url()) && r.request().method() === "POST");
-  await p.click("#pay .btn");
+  await p.click("#pay :is(.btn.sign, .btn.primary)");
   res = await answer;
   ok((JSON.parse(res.request().postData() ?? "{}") as { terms_sha256?: string }).terms_sha256 === proposal.terms_sha256, "engine pass: this time the request carries the proposal's own terms_sha256");
   const approved = (await res.json()) as { status: string; message: string; settled: { invoice_status: string; error: string | null } | null };

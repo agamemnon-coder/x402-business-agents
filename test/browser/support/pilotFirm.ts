@@ -198,9 +198,9 @@ export async function openCompany(browser: Browser, o: { slug: string; name: str
     await l.fill(text); p.cost.taps++; p.cost.keys += text.length;
   }
   const text = (p: Person) => p.page.evaluate(() => (document.querySelector("main") ?? document.body).innerText);
-  /** The next button of a payment to sign: let it go, look again, or sign. False when there is none (the button that cancels is never pressed). */
+  /** The next button of a payment to sign: let it go, look again, or sign. False when there is none (the button that cancels is never pressed; the sign button goes before the ones that read the card aloud). */
   async function next(p: Person): Promise<boolean> {
-    for (const at of ["#held-yes", "#held-look", "#pay .btn.primary", "#pay .btn"]) {
+    for (const at of ["#held-yes", "#held-look", "#pay .btn.sign", "#pay .btn.primary", "#pay .btn"]) {
       const b = p.page.locator(`${at}:visible`, { hasNotText: /annuleren|cancel|kanaal|channel/i }).first(); if (!(await b.count())) continue;
       await p.page.waitForFunction((q) => ![...document.querySelectorAll<HTMLButtonElement>(q)].some((x) => x.disabled), at, { timeout: 8_000 }).catch(() => undefined);
       await tap(p, b); await p.page.waitForTimeout(900); return true;

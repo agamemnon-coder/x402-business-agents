@@ -119,9 +119,9 @@ try {
 
   // 4. A practice payment: the page says it goes out at once, and why, before she signs. After her passkey it is paid.
   await page.goto(`${ORIGIN}/${start}`); await page.waitForSelector("#pay .btn", { timeout: 20_000 }); await page.waitForTimeout(700);
-  const put = answer(/\/pay$/); await page.click("#pay .btn"); ok((await put).ok(), "a practice payment is put to her");
+  const put = answer(/\/pay$/); await page.click("#pay :is(.btn.sign, .btn.primary)"); ok((await put).ok(), "a practice payment is put to her");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
-  const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay .btn:visible").first().click(); ok((await first).ok(), "this phone can sign");
+  const first = answer(/\/v1\/engine\/passkey\/finish$/); await page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click(); ok((await first).ok(), "this phone can sign");
   await page.waitForTimeout(1200);
   const promise = MESSAGES[nl ? "nl" : "en"]["cs.eng.practice_now"]!.replace(/\s+/g, " "), before = (await seen("05a-practice-to-sign")).replace(/\s+/g, " ");
   ok(before.includes(promise) && !W.tap.test(await page.locator("#pay").innerText()), `before she signs, the page says it goes out at once: ${promise}`);
@@ -131,7 +131,7 @@ try {
     return { order: [card.querySelector("dl.facts"), said, card.querySelector(".acts .btn"), card.querySelector("#pay-bank"), card.querySelector("#about-sign")].map((e) => (e ? e.getBoundingClientRect().top + scrollY : -1)), text: card.innerText }; })()`) as { order: number[]; text: string };
   ok(inSight.order.every((y, k, all) => y >= 0 && (k === 0 || y > all[k - 1]!)) && !/PRF|SHA|Secure Payment|classical|klassiek/i.test(inSight.text), `the card on the phone, in order, with nothing technical in sight: ${inSight.order.map(Math.round).join(" ")}`);
   await page.click("#about-sign > summary"); await seen("05a2-about-open"); await page.click("#about-sign > summary");
-  const now_ = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
+  const now_ = answer(/\/approve$/); await page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click();
   const at_once = await (await now_).json() as { status: string; settled: { invoice_status: string } | null; cooldown_until?: string };
   ok(at_once.status === "approved" && at_once.settled?.invoice_status === "paid" && !at_once.cooldown_until, "signed, and paid at once");
   await page.waitForFunction((w) => new RegExp(w, "i").test((document.querySelector("main") as HTMLElement | null)?.innerText ?? ""), nl ? "Betaald op \\d" : "Paid on \\d", { timeout: 20_000 });
@@ -145,11 +145,11 @@ try {
   ok(typed.status === 201, `she types an invoice in: ${typed.status}`);
   const ready = (typed.json.invoice as { id: string }).id;
   await go(`invoices/${ready}`, "#pay .btn");
-  const filed = answer(/\/pay$/); await page.click("#pay .btn"); ok((await filed).ok(), "the payment is put to her");
+  const filed = answer(/\/pay$/); await page.click("#pay :is(.btn.sign, .btn.primary)"); ok((await filed).ok(), "the payment is put to her");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 }); await seen("06-to-sign");
   ok(!flat(await page.locator("#pay").innerText()).includes(promise), "of this one the page does not say that it goes out at once");
   await page.waitForTimeout(1200); ok(W.tap.test(await page.locator("#pay").innerText()), "before she signs, the card says it will wait for one more confirmation");
-  const signed = answer(/\/approve$/); await page.locator("#pay .btn:visible").first().click();
+  const signed = answer(/\/approve$/); await page.locator("#pay :is(.btn.sign, .btn.primary):visible").first().click();
   const answered = await signed, id = /proposals\/([^/]+)\/approve/.exec(answered.url())![1]!;
   const a = await answered.json() as { status: string; settled: unknown; cooldown_until?: string };
   ok(a.status === "approved" && !a.settled && !!a.cooldown_until, "signed, and it waits so she can still cancel");

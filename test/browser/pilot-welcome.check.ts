@@ -106,10 +106,10 @@ try {
   await other.goto(`${ORIGIN}/${href.slice(href.indexOf("#"))}`); await other.reload(); await other.waitForSelector("#pay .btn.sign, #pay .btn", { timeout: 20_000 });
   const before = (await other.innerText("#pay")).replace(/\s+/g, " "), pays: string[] = []; other.on("request", (r) => { if (/\/pay$/.test(r.url())) pays.push(r.url()); });
   // Pressed when the status cannot be read: nothing is asked. Pressed after the limit went on elsewhere: nothing is asked, and the page is drawn again.
-  await other.route(/\/v1\/engine$/, (r) => r.abort()); await other.click("#pay .btn"); await other.waitForTimeout(1200);
+  await other.route(/\/v1\/engine$/, (r) => r.abort()); await other.click("#pay :is(.btn.sign, .btn.primary)"); await other.waitForTimeout(1200);
   ok(pays.length === 0 && /did not answer/.test(await other.innerText("main")), "without the engine's answer the button asks for no payment");
   await other.unroute(/\/v1\/engine$/); await other.route(/\/v1\/engine$/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...(await a.json() as object), practice_limit: { currency: "EUR", amount: "500.00" } } }); });
-  await other.click("#pay .btn"); await other.waitForTimeout(2500);
+  await other.click("#pay :is(.btn.sign, .btn.primary)"); await other.waitForTimeout(2500);
   const now = (await other.innerText("#pay")).replace(/\s+/g, " ");
   ok(/needs a signature/i.test(before) && pays.length === 0 && !/needs a signature/i.test(now), `a button that said "sign" pays nothing once the limit is on (${before.slice(0, 90)} -> ${now.slice(0, 160)})`);
   await other.close();
@@ -123,16 +123,17 @@ try {
   await page.click("a.wl-back"); await page.waitForSelector("#wl-sign", { timeout: 20_000 });
   await page.click("#wl-sign"); await page.waitForSelector("#pay .btn", { timeout: 20_000 });
   await look(page, "7-big", true);
-  await page.click("#pay .btn"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
+  await page.click("#pay :is(.btn.sign, .btn.primary)"); await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   await look(page, "7b-terms", true);
-  await page.click("#pay .btn"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
+  await page.click("#pay :is(.btn.sign, .btn.primary)"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
   const res = page.waitForResponse((r) => /\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
-  await page.click("#pay .btn");
+  await page.click("#pay :is(.btn.sign, .btn.primary)");
   ok(["approved", "executed"].includes(((await (await res).json()) as { status: string }).status), "the big one is signed with the passkey");
   await page.waitForTimeout(1500);
   let drawn = false; for (let n = 0; n < 60 && !drawn; n++) { await page.waitForTimeout(250); drawn = await page.evaluate("(() => { const c = document.querySelector('.purser-note canvas'); if (!c || !c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 400) if (d[i]) return true; return false; })()"); }
   ok(drawn, "the signed note is drawn"); if (shots) await page.screenshot({ path: join(shots, "8a-note.png") }); await look(page, "8-signed", true);
-  ok(await page.locator("#trace li").count() === 5 && await page.locator("#trace .wait").count() === 0, `the payment is followed to the books (${(await page.innerText("#trace")).replace(/\\s+/g, " ").slice(0, 400)})`);
+  const steps = (await page.locator("#thread-rows").textContent() ?? "").replace(/\s+/g, " ");
+  ok(await page.locator("#thread-rows button").count() === 6 && /Signed.*Paid.*Booked.*Proof/.test(steps) && !/Not yet|Not done|You sign/.test(steps), `the payment is followed to the books and its proof (${steps.slice(0, 400)})`);
   await page.click("a.wl-back"); await page.waitForSelector("#wl-n", { timeout: 20_000 });
   await look(page, "8b-questions", true);
   await page.click("#wl-skip"); await page.waitForSelector("#wl-ask", { timeout: 20_000 });

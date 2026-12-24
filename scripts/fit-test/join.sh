@@ -6,6 +6,7 @@
 #   scripts/fit-test/join.sh            fetch and join
 #   PINNED=1 scripts/fit-test/join.sh   the same without a fetch: go on with the commits of the last one, so that nothing
 #                                       moves between solving one clash and the next
+# First scripts/fit-test/learn.sh: then every clash already solved on claude/fit-test solves itself.
 # Afterwards: scripts/fit-test/README.md (checks, and what is generated again after a join).
 set -euo pipefail
 
@@ -68,7 +69,7 @@ if [ -n "$(git status --porcelain)" ]; then echo "the tree is not clean: commit 
 for b in "$BASE" "${work[@]}"; do
   if git merge-base --is-ancestor "$(ref "$b")" HEAD; then echo "already in:    claude/$b"; continue; fi
   echo "joining:       claude/$b $(git rev-parse --short=8 "$(ref "$b")")"
-  git merge --no-ff --no-edit -m "Rehearsal join: claude/$b" "$(ref "$b")" || {
+  git -c rerere.autoupdate=true merge --no-ff --no-edit -m "Rehearsal join: claude/$b" "$(ref "$b")" || {
     for f in "${GENERATED[@]}"; do
       if git ls-files -u -- "$f" | grep -q .; then git checkout -q --ours -- "$f"; git add -- "$f"; echo "generated:     $f, to be written again"; fi
     done
