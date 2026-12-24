@@ -93,7 +93,7 @@ function payState(i,p,twin,bank,eng){const s=i.status,sent=p&&['EXECUTED','EXECU
   // What no second try gets past, or nobody knows yet, goes before why it stands still.
   if(ag&&!ag.startsWith('unsent'))return pmw(ag);
   if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
-  if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
+  if(s==='paid'&&i.own_bank)return obState(i.own_bank)+'.';if(s==='paid')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(s==='waiting_cfo'&&p&&p.kind===OB_KIND&&(sent||p.status==='APPROVED'))return sent?obState({state:'filed'})+'.':obw('cooling');
   if(s==='rejected')return pmw('rejected');if(s==='waiting_cfo'&&twin)return pmw('twin');if(s==='waiting_cfo')return pmw(ag||(sent?'sent':p&&p.status==='APPROVED'?'cooling':'waiting_cfo'));
   if(s==='ready')return pmw('ready');if(['needs_review','needs_vendor','blocked'].includes(s))return pmw(s==='blocked'?'blocked':'held',{why:heldWhy(i)});return statusWords(s,i.status_words)}
@@ -121,6 +121,9 @@ function happenedOf(i,evs,x){
     if(e.subject===i.id){
       if(e.event==='ap.do_not_pay')add(at,pmw('no_pay'),'','no');else if(e.event==='ap.hold_cleared')add(at,pmw('cleared'),pmw('cleared_s'));else if(e.event==='ap.hold_clearance_ended')add(at,pmw('held_again'),'',true);else if(e.event==='ap.corrected')add(at,...fixSaid(f));
       if(e.event==='ap.received'){add(at,pmw(f.source==='email'?'got_mail':'got'),read);if(['ready','waiting_cfo','paid'].includes(f.status))passed(at);else add(at,pmw('found'),heldWhy({...i,status:f.status})+'.',f.status==='blocked'?'no':true)}
+      // Paid from the company's own bank: its statement line says the day; here only what Purser's books did with it.
+      else if(e.event==='ap.status'&&p&&p.kind===OB_KIND&&f.status==='paid')add(at,obw('h_in_books'));
+      else if(e.event==='ap.status'&&f.status==='waiting_cfo'&&f.from==='paid')add(at,obw('h_out_books'),'',true);
       else if(e.event==='ap.status'&&f.status!=='waiting_cfo'){
         if(f.status==='paid'){if(!paid)add(at,pmw('p',{where:ppWhere(x&&x.bank)}));paid=true}
         else if(f.status==='needs_review'&&(f.from==='waiting_cfo'||f.from==='paid')){paid=false;add(at,pmw('fail'),'',true)}

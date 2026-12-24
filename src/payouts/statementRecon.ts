@@ -37,15 +37,11 @@ import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { BANK_FILE_METHOD, bankFileDebtor, bankFileIds, type BankFileTerms } from "./bankFile.js";
 import type { Camt053, StatementEntry, StatementTx } from "./camt053.js";
+import { RECON_FLAGS, RECON_OUTCOMES, type ReconOutcome } from "./reconOutcomes.js";
 import { StatementRefused } from "./statementBytes.js";
 import { parseStatementFile } from "./statementFile.js";
 
-export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch"
-  | "return_reversed" | "conflicting_restatement" | "booked_before_file";
-export const RECON_OUTCOMES: readonly ReconOutcome[] = ["booked", "pending", "returned", "amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch",
-  "return_reversed", "conflicting_restatement", "booked_before_file"];
-/** The outcomes a person must read: the statement does not show what was signed, or not plainly. */
-export const RECON_FLAGS: ReadonlySet<ReconOutcome> = new Set(["amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch", "return_reversed", "conflicting_restatement", "booked_before_file"]);
+export { RECON_FLAGS, RECON_OUTCOMES, type ReconOutcome } from "./reconOutcomes.js";
 
 /** Who imports a statement: a signed-in person (their user id), an API key (its id), or the runner's command line. */
 export type ImportBy = { kind: "session"; id: string } | { kind: "key"; id: string } | { kind: "cli"; id: null };

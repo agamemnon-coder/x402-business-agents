@@ -43,7 +43,7 @@ interface Tx { at: string; direction: string; rail: string; rail_label?: string;
 export function outcomeOf(r: Pick<Audit, "event" | "payload_json">): "paid" | "declined" | "asked" | "note" {
   if (r.event === "card.charge_approved") return "paid";
   if (r.event === "card.charge_declined") return "declined";
-  if (r.event === "proposal.created" || (r.event === "card.decline_met" && typeof payload(r as Audit).proposal_id === "string") || (r.event === "ap.status" && payload(r as Audit).to === "waiting_cfo")) return "asked";
+  if (r.event === "proposal.created" || (r.event === "card.decline_met" && typeof payload(r as Audit).proposal_id === "string") || (r.event === "ap.status" && payload(r as Audit).to === "waiting_cfo" && payload(r as Audit).from !== "paid")) return "asked";
   return "note";
 }
 

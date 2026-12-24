@@ -4,8 +4,8 @@
 ticks off the bill whose bank file ([bank-file.md](bank-file.md)) the bank booked. No bank is called and none of this has
 been run on a real bank's file: every file in this repository is made up, with example account numbers and test money.
 
-A statement **only records and flags**. It never pays, approves, resends or changes a payment. The matching rules are
-the same for every format and are in [camt053.md](camt053.md#how-a-line-is-matched).
+A statement never pays, approves, resends or changes a payment. The matching rules are the same for every format and are
+in [camt053.md](camt053.md#how-a-line-is-matched). What the books do with a match is [below](#what-the-books-do).
 
 ## Which file to take
 
@@ -88,6 +88,28 @@ a field that is there twice counts as absent.
   not. A person then checks. It is never the other way round for a file of whole, unfiltered days.
 - Keep to one format per account. The same payment from CAMT.053 and then from a CSV is flagged as booked twice.
 
+## What the books do
+
+Purser's books follow the lines on record (`src/ap/pay.ts` syncPayments, `src/ledger/ownBank.ts`): in Purser Cloud right
+after the import, and otherwise on the next sync, also when an import was cut off halfway.
+
+| The bank's statement says | The books |
+|---|---|
+| booked, an exact match and nothing flagged | One entry on the bank's own day: accounts payable is debited (2100), the company's own bank account credited (1205). The bill counts as paid |
+| the same payment again, in the same or another file | Nothing new. If a line is flagged, see the last row |
+| the money came back later | A reversing entry of its own, on the day the bank says; the first entry stays. The bill is open again for a person. Its file stays closed and no second payment can be made |
+| booked and came back in one file | Nothing: the bill was not paid. It stays open for a person, its file stays closed |
+| pending, flagged, or a booked line that names no day | Nothing. The bill stays open and the page says so |
+| a line is flagged after the payment was booked | The entry is reversed until an owner answers. "The bank paid it" books it again; "it did not" leaves it open |
+
+- What an owner records is not a statement: "the bank paid it" without an exact line on record books nothing.
+- An entry in a month that is closed goes into the first open month, with its own day in the text, as every late entry.
+- The entry is refused while the signed terms do not hash to what was signed.
+- A bank file is in euros only, so no exchange rate is needed.
+- Account 1205 holds only what Purser booked from bank files. It is **not the balance at your bank**, so the cash
+  forecast and the payment schedule leave it out.
+- T:0 and a connected accounting program are not told of these entries.
+
 ## Limits
 
 - **Money that came back.** CAMT.053, ING's and Rabobank's MT940 and Rabobank's CSV mark a return. ASN's CSV marks one but
@@ -96,7 +118,8 @@ a field that is there twice counts as absent.
 - A file with two accounts is refused whole, also when one of them is the company's own.
 - MT940 without a booking day is read by its value day.
 - A bank can change its CSV without notice. Purser then refuses the file and says so.
-- Tests: `test/bank-statement-files.test.ts`, `test/camt053.test.ts`, `test/cloud-bank-statements.test.ts`.
+- Tests: `test/bank-statement-files.test.ts`, `test/camt053.test.ts`, `test/cloud-bank-statements.test.ts`, `test/own-bank-books.test.ts`,
+  `test/cloud-own-bank.test.ts`.
 
 ## Sources
 

@@ -95,7 +95,8 @@ export function insights(db: DB, asOf = new Date()): Insights {
   }
 
   const paid = all.filter((i) => i.status === "paid" && i.paid_at);
-  const hours = paid.map((i) => (Date.parse(i.paid_at!) - Date.parse(i.received_at)) / 3_600_000);
+  // A bill booked by the company's own bank has the bank's day and no moment, so it has no hours to count.
+  const hours = paid.filter((i) => i.paid_at!.length > 10).map((i) => (Date.parse(i.paid_at!) - Date.parse(i.received_at)) / 3_600_000);
 
   // What Airwallex charged for the payables it paid: the SWIFT fee on each transfer, and the FX bought for the shortfall.
   // A payout that came back after PAID keeps its fee too (Airwallex does not refund it; the books keep it: feeKeptSql),

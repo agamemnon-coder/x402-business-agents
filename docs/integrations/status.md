@@ -82,7 +82,7 @@ These packages are being changed by other sessions; the rows are as the code sta
 | Connection | What it does today | Runs | Proof | Still needs | What the pages said | Corrected |
 |---|---|---|---|---|---|---|
 | SEPA payment file ([bank-file.md](bank-file.md)) | Writes a signed payment as one pain.001 file | File, runner; a test file in Cloud | Not uploaded to a bank on record | A person uploads it | Format export | Right |
-| Bank statement, camt.053 ([camt053.md](camt053.md)) | Reads a statement and matches it to the files Purser wrote. It flags, never pays | File, runner and Cloud | Fixtures | A real statement on record | The hub names the command only | Too small; left |
+| Bank statement, camt.053 ([camt053.md](camt053.md)) | Reads a statement and matches it to the files Purser wrote. It flags and never pays; the books follow an exact match | File, runner and Cloud | Fixtures | A real statement on record | The hub names the command only | Too small; left |
 | Peppol invoice file, and KSeF ([peppol.md](peppol.md)) | Reads the XML and checks it like a PDF | File, runner; Cloud accepts the upload, not yet tried with XML | Published examples | One real invoice | Built, not tested live | Right |
 | Peppol network | Nothing | Not built | None | An access point provider | Planned | Right |
 | ISO 20022 pacs.008 | Writes one paid invoice as a bank message. No bank sent it | File, runner | Official schema | Nothing | Format export | Right |

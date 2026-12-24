@@ -330,8 +330,10 @@ async function invoiceView(id){
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
   const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();drawChain().catch(()=>{});drawHap(true).catch(()=>{});
+    // The bank sent the money back: what said it was paid goes from the page.
+    if(j.status!=='paid'){chain.replaceChildren();if(proof){proof.remove();proof=null}}
     if(!eng||j.status!=='paid')return;
-    if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
+    if(pay&&!j.own_bank)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
     proof=proofCard(j);if(pay&&pay.isConnected)pay.after(proof);else stack.prepend(proof)};
   // Once a person signed it, its note goes first (cloud/src/consoleNote.ts).
@@ -366,7 +368,7 @@ async function invoiceView(id){
   // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
-  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
+  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id,i.own_bank):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
   view().replaceChildren(...[back,kept,top,trail,chain,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));

@@ -217,7 +217,8 @@ function write(db: DB, h: { docDay: string; description: string; source_key: str
 }
 
 /** Reverses an entry once: the same lines with debit and credit swapped, naming the entry it reverses. */
-export function reverseEntry(db: DB, entryId: number, reason: string, by: string, now = new Date()): Posted {
+/** `day`: the day the source gives the reversal itself (a bank's day for money it sent back); today without one. */
+export function reverseEntry(db: DB, entryId: number, reason: string, by: string, now = new Date(), day?: string): Posted {
   if (!reason.trim()) throw new LedgerRefused("a reversal needs a reason");
   return db.transaction((): Posted => {
     const key = `reverse:${entryId}`;
@@ -234,7 +235,7 @@ export function reverseEntry(db: DB, entryId: number, reason: string, by: string
       const h = db.prepare("SELECT COALESCE(SUM(qty_delta), 0) AS qty, COALESCE(SUM(value_delta_cents), 0) AS value FROM stock_moves WHERE sku = ?").get(m.sku) as { qty: number; value: number };
       if (h.qty - m.qty_delta < 0 || h.value - m.value_delta_cents < 0) throw new LedgerRefused(`entry ${entryId} moved ${m.qty_delta} x ${m.sku}; only ${h.qty} are on hand to take back`);
     }
-    const posted = write(db, { docDay: now.toISOString().slice(0, 10), description: `Reversal of entry ${entryId}: ${reason}`, source_key: key, doc_ref: orig.doc_ref, doc_sha256: orig.doc_sha256, created_by: by, reverses: entryId, ...linksOf(orig) }, lines, now);
+    const posted = write(db, { docDay: day ? dayOf(day) : now.toISOString().slice(0, 10), description: `Reversal of entry ${entryId}: ${reason}`, source_key: key, doc_ref: orig.doc_ref, doc_sha256: orig.doc_sha256, created_by: by, reverses: entryId, ...linksOf(orig) }, lines, now);
     const move = db.prepare("INSERT INTO stock_moves (sku, qty_delta, value_delta_cents, entry_id, at) VALUES (?, ?, ?, ?, ?)");
     for (const m of moves) move.run(m.sku, -m.qty_delta, -m.value_delta_cents, posted.entry_id, now.toISOString());
     return posted;

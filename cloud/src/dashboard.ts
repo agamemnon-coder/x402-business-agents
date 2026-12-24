@@ -69,6 +69,7 @@ export function feedLine(r: Audit): FeedItem | null {
     case "ap.received": return { ...base, text: `Invoice ${s("invoice_no")} ${p.read_again === true ? "read again" : "received and read"} by ${s("read_by") === "claude" ? "Claude" : "Purser's code"}`, tone: "info" };
     case "ap.status": {
       const to = s("to");
+      if (to === "waiting_cfo" && s("from") === "paid") return { ...base, text: `${r.subject} is open again: the company's own bank no longer shows it as paid`, tone: "bad" };
       if (to === "waiting_cfo") return { ...base, text: `${r.subject} filed for the CFO's Face ID`, tone: "wait" };
       if (to === "paid") return { ...base, text: `${r.subject} paid`, tone: "ok" };
       if (to === "needs_vendor") return { ...base, text: `${r.subject} waits: its supplier is new`, tone: "wait" };
@@ -109,10 +110,11 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
   const main = moved.filter((t) => t.currency === currency).sort((a, b) => a.at.localeCompare(b.at));
 
   // Cash: the net of what moved, day by day, from the first movement to the last, and the cash position on each day
-  // (the books' opening balance plus that net).
+  // (the books' opening balance plus that net). A bill paid from the company's own bank counts as money out, never in the
+  // cash position: that is what Purser's own rails hold, and the balance at that bank is not known here.
   const opening = await openingCash(db, currency);
-  const days: { day: string; in: number; out: number; net: number }[] = [];
-  let run = 0;
+  const days: { day: string; in: number; out: number; net: number; held: number }[] = [];
+  let run = 0, held = 0;
   if (main.length) {
     const first = new Date(`${dayOf(main[0]!.at)}T00:00:00Z`), last = new Date(`${dayOf(main.at(-1)!.at)}T00:00:00Z`);
     for (let d = first; d <= last; d = new Date(d.getTime() + 86_400_000)) {
@@ -121,7 +123,8 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
       const inC = today.filter((t) => t.direction === "in").reduce((n, t) => n + cents(t.amount), 0);
       const outC = today.filter((t) => t.direction === "out").reduce((n, t) => n + cents(t.amount) + (t.fee && t.fee.currency === currency ? cents(t.fee.amount) : 0), 0);
       run += inC - outC;
-      days.push({ day: k, in: inC, out: outC, net: run });
+      held += inC - outC + today.filter((t) => t.direction === "out" && t.rail === "bank_file").reduce((n, t) => n + cents(t.amount), 0);
+      days.push({ day: k, in: inC, out: outC, net: run, held });
     }
   }
   const totalIn = days.reduce((n, d) => n + d.in, 0), totalOut = days.reduce((n, d) => n + d.out, 0);
@@ -180,8 +183,8 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
     currency,
     as_of: o.asOf ?? ([main.at(-1)?.at, audit.at(-1)?.ts].filter((x): x is string => !!x).sort().at(-1) ?? null),
     since: main[0]?.at ?? null,
-    money: { in: money(totalIn), out: money(totalOut), net: money(totalIn - totalOut), opening: money(opening), cash: money(opening + totalIn - totalOut), movements: main.length, other_currencies: [...byCur.keys()].filter((c) => c !== currency) },
-    cash: days.map((d) => ({ day: d.day, in: money(d.in), out: money(d.out), net: money(d.net), balance: money(opening + d.net) })),
+    money: { in: money(totalIn), out: money(totalOut), net: money(totalIn - totalOut), opening: money(opening), cash: money(opening + held), movements: main.length, other_currencies: [...byCur.keys()].filter((c) => c !== currency) },
+    cash: days.map((d) => ({ day: d.day, in: money(d.in), out: money(d.out), net: money(d.net), balance: money(opening + d.held) })),
     spend: [...spend.values()].sort((a, b) => b.cents - a.cents).map((s) => ({ key: s.key, label: s.label, amount: money(s.cents), count: s.count, declined: s.declined,
       ...(s.key === "invoices" ? { parts: { inbox: { count: parts.inbox.count, amount: money(parts.inbox.cents) }, outside: { count: parts.outside.count, amount: money(parts.outside.cents) }, fees: money(parts.fees) } } : {}) })),
     rails: [...rails.values()].sort((a, b) => b.cents - a.cents).map((r) => ({ rail: r.rail, amount: money(r.cents), count: r.count })),

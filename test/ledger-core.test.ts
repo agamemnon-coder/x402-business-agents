@@ -54,6 +54,8 @@ describe("posting", () => {
       "2100": "Accounts payable (supplier invoices)",
       // Multi-currency payouts (PR #112): the Airwallex balances in other currencies, one per currency.
       "1203": "Bank: Airwallex, other currencies (one balance per currency)",
+      // Bank files the company's own bank booked (24 Dec 2026, src/ledger/ownBank.ts).
+      "1205": "Bank: your own account (what its statements show of bank files)",
     });
     expect(CHART["1203"]).toBeUndefined();
     expect(LEDGER_ACCOUNTS["1203"]).toBeTruthy();
