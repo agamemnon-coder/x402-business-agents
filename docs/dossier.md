@@ -108,12 +108,15 @@ required (`approval.pq_required`, in force from the company's first such key) an
 counted (`approval.pq_pin_fallback`). A payment signed with the passkey alone while the CFO had switched the requirement
 off stays `VALID` once it is on again, and one signed that way while it was on is `NOT VALID`, also after it is switched
 off (tested both ways, for both settings). Only a change the CFO signed loosens this, from the row where it ran: a setting
-or a log row written into the file, or an old change written into the log again, does not (tested).
+or a log row written into the file, or an old change written into the log again, does not (tested). The execution guard
+counts a signed change the same way, at its first row only (tested for both settings).
 
 The version is taken from the audit log (`src/policy/ruleAtApproval.ts`): the approval's own row names it, it is the last
-version recorded before that row, and its rules hash to what the log recorded. Where that does not hold, for example an
-approval from before policy versions were kept, today's policy decides, as in the guard. The execution guard itself is
-unchanged: it never reads old rules.
+version recorded before that row, and its rules hash to what the log recorded. Where that does not hold, for example
+because the version was taken off the approval or its rules were rewritten, the rules it was approved under cannot be
+established and the dossier is `NOT VALID`: today's policy, which may be looser, does not decide in their place (tested).
+Only an approval from before policy versions were kept, with no version recorded in the log before it, is judged by
+today's policy, as in the guard. The execution guard always asks today's policy; it never reads old rules.
 
 How many people had to sign therefore rests on the ledger's own policy rows, and someone who can write the ledger's file
 can add to those: the number is what the ledger says, not something the CFO's signature proves.

@@ -777,6 +777,60 @@ describe("whether an approval needed the post-quantum key is read from the rules
     expect(c.judged(await c.paid(null)).failed).toEqual(["approval stands"]);
     c.own.close();
   }, 60_000);
+
+  it("the policy version taken off a paid approval, or its rules rewritten: NOT VALID, whatever today's policy says; put back, it is judged as before", async () => {
+    const c = await company();
+    const alone = await c.paid(null), both = await c.paid(c.leg);
+    const { policy_version: v } = c.own.prepare("SELECT policy_version FROM approvals WHERE proposal_id = ?").get(alone) as { policy_version: number };
+    const { values_json: rules } = c.own.prepare("SELECT values_json FROM policy_versions WHERE version = ?").get(v) as { values_json: string };
+    const name = (n: number | null) => c.own.prepare("UPDATE approvals SET policy_version = ? WHERE proposal_id IN (?, ?)").run(n, alone, both);
+    const rewrite = (json: string) => c.own.prepare("UPDATE policy_versions SET values_json = ? WHERE version = ?").run(json, v);
+    const unknown = { failed: ["approval stands"], why: expect.stringMatching(/rules it was approved under cannot be established/) as string };
+    // The CFO switched the requirement off since, honestly: today's looser rule must not decide about a payment of before.
+    const off = await c.change(PQ_REQUIRED_KEY, "off");
+    expect(c.judged(alone)).toMatchObject({ failed: ["approval stands"], today: null });
+    name(null);
+    expect(c.judged(alone)).toMatchObject({ ...unknown, today: null });
+    expect(c.judged(both)).toMatchObject({ ...unknown, today: null });
+    name(v);
+    rewrite(JSON.stringify({ ...JSON.parse(rules) as Record<string, string>, [PQ_REQUIRED_KEY]: "off" }));
+    expect(c.judged(alone)).toMatchObject(unknown);
+    rewrite(rules);
+    expect(c.judged(alone)).toMatchObject({ failed: ["approval stands"], why: expect.stringMatching(/post-quantum/) as string });
+    expect(c.judged(both).failed).toEqual([]);
+    // Switched on again, and the old change written into the log a second time with the settings row beside it.
+    await c.change(PQ_REQUIRED_KEY, "on");
+    forgeRow(c.own, PQ_REQUIRED_KEY, "policy.changed", { key: PQ_REQUIRED_KEY, to: "off", proposal_id: off });
+    c.own.prepare("UPDATE settings SET value = 'off' WHERE key = ?").run(PQ_REQUIRED_KEY);
+    name(null);
+    expect(c.judged(alone)).toMatchObject({ ...unknown, today: expect.stringMatching(/post-quantum/) as string });
+    c.own.close();
+  }, 60_000);
+
+  it("an approval from before policy versions were kept is judged by today's policy; one that only says so is not", async () => {
+    const { own, id, read } = pendingLedger();
+    approveSigned(own, id, now, "max");
+    own.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
+    expect(notOk(read())).toEqual([]);
+    own.prepare("UPDATE approvals SET policy_version = NULL").run();
+    expect(faults(read())).toEqual(["approval stands"]);
+    // An old ledger, as it was: no version on the approval, none in its audit row, none recorded before it.
+    const old = openDb(":memory:");
+    const terms = { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: "P-0001", expires_at: later(3600).toISOString(), amount: "120.00", currency: "EUR", vendor: "Bergtex Textil GmbH", invoice_no: "BTX-2026-31" } as Terms;
+    createProposal(old, { terms, createdBy: "treasury" }, now);
+    approveSigned(old, "P-0001", now, "max");
+    old.exec("UPDATE proposals SET status = 'EXECUTED', policy_version = NULL; UPDATE approvals SET policy_version = NULL; DELETE FROM policy_versions;");
+    const rows = old.prepare("SELECT actor, event, subject, payload_json FROM audit_log WHERE event <> 'policy.version' ORDER BY seq").all() as { actor: "human" | "system"; event: string; subject: string; payload_json: string }[];
+    old.exec("DROP TRIGGER IF EXISTS audit_log_no_update; DROP TRIGGER IF EXISTS audit_log_no_delete; DELETE FROM audit_log;");
+    for (const r of rows) {
+      const { policy_version: _v, ...payload } = JSON.parse(r.payload_json) as Record<string, string>;
+      audit(old, r.actor, r.event, r.subject, payload, now);
+    }
+    expect(approvalSignatureRefusal(old, "P-0001", { asApproved: true })).toBeNull();
+    old.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.four_eyes_eur', '100.00', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(now.toISOString());
+    expect(approvalSignatureRefusal(old, "P-0001", { asApproved: true })).toMatch(/2 different people, and 1 verifies/);
+    own.close(); old.close();
+  }, 60_000);
 });
 
 describe("a dossier read while the runner writes to the same ledger", () => {

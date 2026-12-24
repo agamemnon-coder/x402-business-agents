@@ -139,7 +139,9 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   }
   const { people, bothKeys } = named(a.approver);
   // Four eyes is read from the signed terms (src/policy/fourEyes.ts), not only from the names on the row.
-  const rule = then ? ruleAtApproval(db, id) : null;
+  // Where the audit log does not say which rules those were, the approval does not stand: today's may be looser.
+  const asked = then ? ruleAtApproval(db, id) : null;
+  const unsure = typeof asked === "string" ? asked : null, rule = typeof asked === "string" ? null : asked;
   let needs = people.length;
   try { if (fourEyes(db, p, rule?.value, rule?.at, rule?.paid)) needs = Math.max(needs, 2); } catch { needs = Math.max(needs, 2); }
   // Only a passkey the enrolment ceremony sealed counts (src/passkey/seal.ts): not a row written into the ledger.
@@ -156,10 +158,11 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
   if (own.labels.size === 0 && own.rows === 0 && depth === 0) {
     // A line of a signed batch has no signature of its own: the CFO signed the batch, whose terms list this line's hash.
     const viaBatch = batchRefusal(db, p, live, then);
-    if (viaBatch === null) return null;
+    if (viaBatch === null) return unsure;
     if (viaBatch !== "not in a batch") return viaBatch;
   }
   if (own.labels.size === 0) return `${id}: approved as a passkey approval, but ${own.rows === 0 ? "no passkey signature is stored for its terms" : `no stored passkey signature verifies over its exact terms (${own.problem})`}`;
+  if (unsure !== null) return unsure;
   // Different people: the same account or the same name is one person; one person's keys count once (./samePeople.ts).
   const distinct = countPeople(own.signers);
   if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
@@ -337,7 +340,8 @@ export function approvalSignatureRefusal(db: DB, proposalId: string, o: { asAppr
     // terms must verify too: the hardware passkey's alone is refused, as the leg's alone is.
     const refusal = passkeyRefusal(db, p, a, !begun, 0, then);
     if (refusal !== null) return refusal;
-    return pqLegRefusal(db, proposalId, p.terms_sha256, !begun, then ? ruleAtApproval(db, proposalId) : null);
+    const rule = then ? ruleAtApproval(db, proposalId) : null;
+    return typeof rule === "string" ? rule : pqLegRefusal(db, proposalId, p.terms_sha256, !begun, rule);
   }
   // A typed hash prefix, or any other method written into the row: decide() makes no such approval, so none runs.
   const typed = typedApprovalRefusal(db);
