@@ -221,7 +221,7 @@ async function batch() {
     ok(await p.evaluate("document.documentElement.scrollWidth - innerWidth") as number <= 0, `a batch at ${width} px: no sideways scroll`);
     if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-${width}.png` });
     await sign.click(); await p.waitForTimeout(700);
-    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing/.test(await text()) && /Careful: this is not the account on file/.test(await text()), `a batch at ${width} px: changed at the press, no passkey is asked`);
+    ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing.*Another account is on file for: /.test(await text()) && /Careful: this is not the account on file/.test(await text()), `a batch at ${width} px: changed at the press, no passkey is asked`);
     await sign.click(); await p.waitForTimeout(700); ok(await p.evaluate("window.__asked") === 1, `a batch at ${width} px: a new press asks for the passkey`);
     ok(!errors.length, `a batch at ${width} px: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
     await close();

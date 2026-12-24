@@ -19,7 +19,7 @@ export const EVERYONE_WORDS = {
     pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.",
     file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_wait: "Checking the account on file.", file_changed: "This press signed nothing. What is on file for this supplier's account has just changed. Read it again, and press again if you agree.", file_lost: "This press signed nothing. The number on file could not be read just now. Press again if you want to sign without it.", file_short: "On file: {account}",
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
-    batch_one: "You sign 1 payment.", batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
+    file_who: "Another account is on file for: {names}.", batch_one: "You sign 1 payment.", batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
     other_way: "No Face ID? Your device then asks for a fingerprint or its PIN. Another phone or a security key works too, once it holds your passkey.",
     easy_sub: "Larger text, more contrast, short sentences and no movement. Kept for you, in this browser.", skip: "Skip to the page", ending: "ending in {last4}", acts: "What you can do",
@@ -28,7 +28,7 @@ export const EVERYONE_WORDS = {
     pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.",
     file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_wait: "De bekende rekening wordt nagekeken.", file_changed: "Met deze druk is niets getekend. Wat er van de rekening van deze leverancier bekend is, is zojuist veranderd. Lees het opnieuw en druk opnieuw als je akkoord bent.", file_lost: "Met deze druk is niets getekend. Het bekende nummer kon nu niet worden gelezen. Druk opnieuw als je zonder dat nummer wilt tekenen.", file_short: "Bekend: {account}",
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
-    batch_one: "Je tekent 1 betaling.", batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
+    file_who: "Er is een andere rekening bekend van: {names}.", batch_one: "Je tekent 1 betaling.", batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
     other_way: "Geen Face ID? Dan vraagt je apparaat om een vingerafdruk of de pincode. Een andere telefoon of een beveiligingssleutel kan ook, als je passkey daarop staat.",
     easy_sub: "Grotere tekst, meer contrast, korte zinnen en geen beweging. Onthouden voor jou, in deze browser.", skip: "Naar de pagina", ending: "eindigt op {last4}", acts: "Wat je kunt doen",
@@ -192,7 +192,10 @@ function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang()
     inTime(terms,8000).then((r)=>fill(r.terms,r.file),()=>{slots.forEach((s)=>fillFile(s));if(slots.length){said.replaceChildren(evEl('p','',evw('file_error')));button.setAttribute('aria-describedby',said.id)}}).finally(()=>{if(why.textContent===wait)why.textContent='';button.disabled=off})}
   else fill(terms,more&&more.file);
   box.again=async()=>{let r=null;try{r=await inTime(more.again(),5000)}catch(e){}const f=(r&&r.file)||null;if(JSON.stringify(f)===JSON.stringify(shown))return null;
-    fill(r?r.terms:last,f);return evw(f?'file_changed':'file_lost')};
+    const tm=r?r.terms:last;fill(tm,f);
+    // In a batch: whose account it is, by name.
+    const ends=signedEnds(tm),who=f&&tm.kind==='payment_batch'?tm.lines.filter((l,i)=>(sayFile(ends[i],f[i],lang)||{}).state==='file_differs').map((l)=>sayPlain(l.terms.beneficiary_name||l.terms.vendor||'?')):[];
+    return evw(f?'file_changed':'file_lost')+(who.length?' '+evw('file_who',{names:[...new Set(who)].join(', ')}):'')};
   return box}
 `;
 

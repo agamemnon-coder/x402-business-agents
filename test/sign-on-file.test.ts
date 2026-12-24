@@ -86,7 +86,7 @@ describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
   });
   it("the press reads it again: changed, no passkey is asked and nothing is sent; the same, the passkey is asked", async () => {
     const r = await run([SAME, [{ state: "differs" }]]);
-    await expect(r.p.awxSign(P)).rejects.toThrow(/^This press signed nothing\./);
+    await expect(r.p.awxSign(P)).rejects.toThrow(/^This press signed nothing\..* Another account is on file for: Bergtex Textil GmbH\.$/);
     expect([r.asked(), r.posted()]).toEqual([0, 0]); expect(r.text()).toContain("Careful");
     await r.p.awxSign(P).catch(() => undefined); expect(r.asked()).toBe(1);
   });
