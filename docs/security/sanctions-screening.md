@@ -32,9 +32,9 @@ of birth, no address, no remark. Its record, [docs/evidence/sanctions/record.jso
 says when it was fetched, from which URL, each file's SHA-256 and size, the dataset's SHA-256 and the counts. The runner
 loads the dataset only when it matches its record.
 
-**Owner action:** run `npm run sanctions:update` before the pilot and at least weekly after (the EU updates its list
-several times a month), and commit the two files. `npm run sanctions:check` says how old the committed list is. For
-Purser Cloud, deploy that commit and upload the list (the steps are [below](#owner-steps-weekly)).
+**Owner action:** for a runner on your own machine, run `npm run sanctions:update` at least weekly (the EU updates its
+list several times a month) and commit the two files; `npm run sanctions:check` says how old the committed list is.
+Purser Cloud and the demo renew their list themselves since 24 December ([below](#it-renews-itself)).
 
 ## How a name is compared
 
@@ -91,6 +91,7 @@ ships beside the Worker as a static file and is kept in the cloud's D1
   `npm run cloud:pdfjs`, not served to anyone) through the same checks as an upload. It never replaces a list that is as
   new or newer. A file that fails a check changes nothing, so with no list payments stay held. Two versions running at once cannot put the older list back: the row
   changes only for a later one, in the same batch. Parts damaged in D1 are not repaired this way: upload the list.
+- **Renewed by itself every day** (24 December 2026), from the EU's own file: [It renews itself](#it-renews-itself).
 - **Upload** (`POST /v1/admin/sanctions`, the platform owner only: an admin key with every scope). The body is
   `docs/evidence/sanctions/sanctions-list.json` exactly as committed. Its SHA-256 must equal the dataset hash in
   `docs/evidence/sanctions/record.json`, which is bundled (a few hundred bytes): a tampered, older or other list is
@@ -107,7 +108,7 @@ ships beside the Worker as a static file and is kept in the cloud's D1
 - **Missing or stale.** No list uploaded, or stored parts that do not match their SHA-256: the list counts as missing.
   A list older than `sanctions.max_age_days` is stale. Either way payments above the limit to pay alone are held, or
   every payment, by the CFO's `sanctions.stale_hold`; `/v1/health` carries `sanctions: { ok, status, version,
-  updated_at, age_days, deployed, words }` (`ok: false` while missing or stale; `deployed: false` when the list in D1 is
+  updated_at, age_days, deployed, words, renewal }` (`ok: false` while missing or stale; `deployed: false` when the list in D1 is
   not the one committed with the deployed code). A warning, not a 503. A test run of the real Worker
   (`ENGINE_TEST_DEFAULTS`, never set by a deployment) only warns.
 - **One list, not one per company.** The list is public, the same for every customer, and holds no company's data.
@@ -124,10 +125,43 @@ changed part refused; the upload's refusals (a byte changed, another list, a com
 scope, the wrong type, too large); one company's screening touching no other company's rows. The real Worker in local
 workerd takes the committed list and refuses a changed one (`test/cloud-engine-workerd.test.ts`, `npm run test:d1`).
 
-### Owner steps, weekly
+### It renews itself
 
-`.github/workflows/sanctions-age.yml` looks at the committed list every morning and turns red from day 5, two days before
-payments above the limit are held.
+Since 24 December 2026 the daily job of Purser Cloud (03:17 UTC) and of the demo fetches the EU's file, checks it and
+stores it. Before that a list nobody updated, merged and deployed for 7 days held every payment above the limit, for
+every company. Code: [cloud/src/sanctionsRenewal.ts](../../cloud/src/sanctionsRenewal.ts) (when, and how it went) and
+[cloud/src/sanctionsFetch.ts](../../cloud/src/sanctionsFetch.ts) (the fetch and the checks).
+
+- **From where.** The EU address in the table above, written in the code, over https. No redirect is followed. At most
+  64,000,000 bytes and two minutes. No name, company or payment is sent.
+- **Read in parts.** The file is 32.5 MB of XML. Read whole it takes 264 MB of memory; a Cloudflare Worker has 128 MB.
+  So it is parsed half a megabyte at a time
+  ([src/compliance/sanctions/euStream.ts](../../src/compliance/sanctions/euStream.ts)), with the same strict parser and
+  the same checks. Measured on 24 December 2026 in Node, not in a Worker: the same dataset byte for byte as
+  `npm run sanctions:update` wrote that day, about 5 s of CPU, and it finishes with 64 MB of heap. Fetching the built file from this repository instead
+  would be lighter, but then a person still has to update and merge it, which is what this ends.
+- **Refused, and nothing changes:** a redirect or another host; a file too large, too small, broken or cut short; one
+  the EU made more than 60 days ago; one older than the list in use; another file under the same date; one with more
+  than 5% fewer entries or names than the list in use, or than the list this deployment carries (a person merged that
+  one, so small falls cannot add up). A list that also holds UN or OFAC names is left to a person.
+- **Its date** is the moment just before the fetch, as with `npm run sanctions:update`. The same file again counts as
+  renewed: the EU still publishes it as its current list. A refused or failed fetch never moves the date.
+- **The hold is as it was.** Without a renewal the list is stale after 7 days and payments above the limit wait.
+- **A new name** counts from the engine's next look at the list, at most 5 minutes after the renewal, also for a payment
+  that was signed before.
+- **Who hears it.** The uptime monitor reads each list's real age from `GET /v1/health`: a message when the list is past
+  day 3 and does not renew, another from day 5 ([runbook](../runbook.md#uptime-and-slo-alerts-added-5-december)).
+- **What it trusts.** The EU's site and its certificate, instead of a person's look at the pull request. Someone who
+  controls that site could take up to 5% of the names off, or put names on (which stops payments, and pays nothing).
+
+Tests: [test/sanctions-renewal.test.ts](../../test/sanctions-renewal.test.ts), with a made-up file and never the network.
+
+### Owner steps, by hand
+
+For a runner, or when the alarm says that the list does not renew itself.
+
+`.github/workflows/sanctions-age.yml` looks at the list committed in this repository every morning and turns red from
+day 5. That list serves a runner and a new deployment; Purser Cloud's own list can be newer.
 
 After `npm run sanctions:update` and committing its two files, deploy that commit: each deployment takes the list by
 itself. Uploading it by hand still works, for a deployment that did not (Purser Cloud, or the hands-on demo's

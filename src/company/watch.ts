@@ -62,8 +62,11 @@ export function alarmItems(alarms: readonly Alarm[]): Item[] {
       act: open, ...(unseen.length ? { also: { do: "seen", ids: unseen, label: { en: "I saw it", nl: "Ik zag het" } } } : {}),
     }];
   });
-  return [...down, ...alarms.filter((a) => siteOf(a) === null).map((a): Item => {
-    const what = a.summary.split(":")[0]!, since = hourWords(a.since);
+  // The sanctions list's alarm carries its Dutch line under the English one (src/ops/uptime.ts), and its second step replaces the first.
+  const passed = (a: Alarm) => a.key.startsWith("list_") && a.key.endsWith(":late") && alarms.some((o) => o.key === a.key.replace(/:late$/, ":old"));
+  return [...down, ...alarms.filter((a) => siteOf(a) === null && !passed(a)).map((a): Item => {
+    const what = a.summary.split(":")[0]!, since = hourWords(a.since), [en, nl] = a.key.startsWith("list_") ? a.summary.split("\n") : [];
+    if (en && nl) return { id: `${ALARM_ITEMS}${id(a)}`, from: "watch", group: "security", due: null, title: { en: what, nl: nl.split(":")[0]! }, why: { en: `${en} Since ${since.en}.`, nl: `${nl} Sinds ${since.nl}.` }, act: open };
     return { id: `${ALARM_ITEMS}${id(a)}`, from: "watch", group: "security", due: null, title: { en: what, nl: what }, why: { en: `${a.summary}. Since ${since.en}.`, nl: `Dit alarm staat sinds ${since.nl}. Op de statuspagina staan de metingen.` }, act: open };
   })];
 }
@@ -117,7 +120,7 @@ export function watch(w: WatchInput): WatchReport {
     // ── The sanctions list (docs/security/sanctions-screening.md) ──
     if (!cloud) continue;
     const list = cloud.sanctions, name: Words = { en: `Sanctions list, ${lower(n.en)}`, nl: `Sanctielijst, ${lower(n.nl)}` };
-    const also: Act = { do: "copy", text: UPDATE_LIST, label: { en: "Copy the command", nl: "Kopieer het commando" } }, health = open(s.url, "See what it says", "Bekijk wat er staat"), steps = open(`${REPO_URL}/blob/main/docs/security/sanctions-screening.md#owner-steps-weekly`, "Open the steps", "Open de stappen");
+    const also: Act = { do: "copy", text: UPDATE_LIST, label: { en: "Copy the command", nl: "Kopieer het commando" } }, health = open(s.url, "See what it says", "Bekijk wat er staat"), steps = open(`${REPO_URL}/blob/main/docs/security/sanctions-screening.md#owner-steps-by-hand`, "Open the steps", "Open de stappen");
     if (!list) check(`sanctions:${s.name}`, name, "unknown", "Its health page does not say.", "De gezondheidspagina zegt er niets over.");
     else if (noList(list)) {
       // It loads by itself at the next daily run. Until that has passed nobody has to do anything, and Today stays quiet.

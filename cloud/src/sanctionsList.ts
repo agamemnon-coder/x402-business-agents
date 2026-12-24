@@ -8,6 +8,8 @@
 //             deployment's own file and stores it through the same checks as an upload (the committed record's SHA-256,
 //             the schema, the cap). It never replaces a list as new or newer, and a file that fails a check changes
 //             nothing: with no list the gates keep holding (fail closed).
+//   renewal   24 Dec 2026: once a day the EU's own file is fetched, checked and stored (./sanctionsRenewal.ts,
+//             ./sanctionsFetch.ts), so the list no longer goes stale when nobody deploys. A refused one changes nothing.
 //   upload    the body is the dataset's exact bytes. Its SHA-256 must equal the dataset hash of the record committed with
 //             this deployment (docs/evidence/sanctions/record.json, bundled: a few hundred bytes), so a tampered, older
 //             or other list is refused and nothing is written; then the schema (zod, ../../src/compliance/sanctions/
@@ -29,6 +31,7 @@ import { SANCTIONS_MAX_AGE_DEFAULT } from "../../src/compliance/sanctions/rule.j
 import { buildIndex, matchName, type NameIndex } from "../../src/compliance/sanctions/match.js";
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
+import { renewalHealth, type RenewalHealth } from "./sanctionsRenewal.js";
 import type { Sql } from "./store.js";
 
 /** The record committed with this deployment: the one list an upload may be. */
@@ -170,6 +173,8 @@ export interface CloudListHealth {
   /** Whether the list here is the one committed with this deployment (a newer one loads by itself after a deploy). */
   deployed: boolean;
   words: string;
+  /** How the list's own daily renewal stands (./sanctionsRenewal.ts); the owner's alarm reads it. */
+  renewal: RenewalHealth;
 }
 
 /** GET /v1/health's sanctions field: the list here, by the default age (sanctions.max_age_days; a company's CFO may set fewer). */
@@ -177,14 +182,15 @@ export async function sanctionsHealth(sql: Sql, now: Date): Promise<CloudListHea
   let m: StoredListMeta | null;
   try { m = await storedListMeta(sql); } catch { m = null; }
   const maxAge = Number(SANCTIONS_MAX_AGE_DEFAULT);
-  if (!m) return { ok: false, status: "missing", version: null, updated_at: null, age_days: null, deployed: false, words: "no sanctions list in Purser Cloud: payments above the limit to pay alone are held until the deployment's own list is loaded (by itself, on the engine's next start and every day) or the platform owner uploads it (POST /v1/admin/sanctions)" };
+  const renewal = await renewalHealth(sql, now);
+  if (!m) return { renewal, ok: false, status: "missing", version: null, updated_at: null, age_days: null, deployed: false, words: "no sanctions list in Purser Cloud: payments above the limit to pay alone are held until the deployment's own list is loaded (by itself, on the engine's next start and every day) or the platform owner uploads it (POST /v1/admin/sanctions)" };
   const age = Math.max(0, (now.getTime() - Date.parse(m.built_at)) / 86_400_000);
   const stale = !(age <= maxAge);
   const deployed = m.sha256 === SANCTIONS_RECORD_DEPLOYED.dataset_sha256;
   return {
-    ok: !stale, status: stale ? "stale" : "fresh", version: m.version, updated_at: m.built_at, age_days: Math.floor(age * 10) / 10, deployed,
-    words: stale ? `the sanctions list was last updated ${m.built_at.slice(0, 10)}, more than ${maxAge} days ago: npm run sanctions:update and deploy; payments above the limit to pay alone are held`
-      : `the sanctions list was updated ${m.built_at.slice(0, 10)} (${m.version})${deployed ? "" : "; this deployment carries another one: it loads by itself when it is newer, or upload it (POST /v1/admin/sanctions)"}`,
+    renewal, ok: !stale, status: stale ? "stale" : "fresh", version: m.version, updated_at: m.built_at, age_days: Math.floor(age * 10) / 10, deployed,
+    words: stale ? `the sanctions list was last updated ${m.built_at.slice(0, 10)}, more than ${maxAge} days ago, and did not renew itself: npm run sanctions:update and deploy; payments above the limit to pay alone are held`
+      : `the sanctions list was updated ${m.built_at.slice(0, 10)} (${m.version})${deployed ? "" : m.uploaded_by.startsWith("platform:webgate.") ? "; renewed by itself from the EU's own file" : "; this deployment carries another one: it loads by itself when it is newer, or upload it (POST /v1/admin/sanctions)"}`,
   };
 }
 
@@ -192,11 +198,12 @@ export async function sanctionsHealth(sql: Sql, now: Date): Promise<CloudListHea
 export interface CloudScreen {
   sha256: string;
   version: string;
+  built_at: string;
   screen(name: string, threshold: number): { result: "clear" | "potential" | "exact"; hits: { kind: "exact" | "potential"; score: number; listed_name: string; list: string; id: string }[] };
 }
 
 /** The index of the stored list, built once per isolate and list (about 0.4 s of CPU for the EU list). */
-let screenCache: { sha256: string; version: string; index: NameIndex; entries: SanctionsDataset["entries"] } | null = null;
+let screenCache: { sha256: string; version: string; built_at: string; index: NameIndex; entries: SanctionsDataset["entries"] } | null = null;
 
 /** The stored list, ready to screen a name; null when none was uploaded. Throws when it does not check out. */
 export async function cloudScreen(sql: Sql): Promise<CloudScreen | null> {
@@ -207,11 +214,11 @@ export async function cloudScreen(sql: Sql): Promise<CloudScreen | null> {
     if (!stored) return null;
     const names: [number, string][] = [];
     stored.dataset.entries.forEach((e, i) => { for (const n of e.names) names.push([i, n]); });
-    screenCache = { sha256: meta.sha256, version: meta.version, index: buildIndex(names), entries: stored.dataset.entries };
+    screenCache = { sha256: meta.sha256, version: meta.version, built_at: stored.dataset.built_at, index: buildIndex(names), entries: stored.dataset.entries };
   }
   const c = screenCache;
   return {
-    sha256: c.sha256, version: c.version,
+    sha256: c.sha256, version: c.version, built_at: c.built_at,
     screen: (name, threshold) => {
       const hits = matchName(c.index, name, threshold).map((m) => {
         const e = c.entries[m.name.entry]!;

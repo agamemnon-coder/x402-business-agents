@@ -2,7 +2,7 @@
 // a session secret, wires alerts and OAuth only when every setting they need is there, counts requests after the
 // answer, keeps e-mail queued when no engine runs, and its daily job never lets one failing step skip the others.
 import Database from "better-sqlite3";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src/worker.js";
 import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
@@ -38,6 +38,8 @@ const bindings = (over: Partial<Bindings> = {}): Bindings & { DB: ReturnType<typ
   ({ DB: d1(), SESSION_SECRET: SECRET, ADMIN_TOKEN_SHA256: "0".repeat(64), RP_ID: "cloud.test", ORIGIN: "https://cloud.test", ...over }) as Bindings & { DB: ReturnType<typeof d1> };
 
 afterEach(() => { vi.restoreAllMocks(); });
+// The daily job renews the sanctions list from the EU's site (cloud/src/sanctionsRenewal.ts): never from a test.
+beforeEach(() => { vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in a test")); });
 
 describe("starting the Worker", () => {
   it("refuses every entry point without a session secret of at least 32 characters", async () => {
