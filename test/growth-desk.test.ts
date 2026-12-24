@@ -2,6 +2,7 @@
 // page reader: no network, made-up companies only. The refusals first: not the owner, on the do-not-contact list, after a
 // stop, a person's address or an eenmanszaak without an invitation, an unsupported claim, an order planted in a page, the
 // agents switched off or out of budget. Then: erase really erases, and no log line ever holds a word of a lead.
+import { waitsFor } from "../src/growth/brief.js";
 import { createHash } from "node:crypto";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -176,6 +177,14 @@ describe("Writer", () => {
     const invited = await s.post({ ...CONTACT, id, ...over, found: "invited", found_where: "asked at the fair, 3 December" });
     expect(invited.j.state.leads[0]!.waits).toBe("write");
     expect((await s.post({ action: "write", id })).status).toBe(200);
+  });
+  it("a draft to an address the rules no longer allow waits for a contact, never to be sent", () => {
+    const l = { state: "open", fit: "fit", contact: CONTACT, contact_refusals: [{ rule: "Do 1", why: "No consent." }], sent: [], next: null, draft: { ready: true } } as unknown as Parameters<typeof waitsFor>[0];
+    expect(waitsFor(l)).toBe("contact");
+    expect(waitsFor({ ...l, contact_refusals: [] })).toBe("draft");
+    const later = { ...l, draft: null, sent: [{}], next: { from: null } } as unknown as Parameters<typeof waitsFor>[0];
+    expect(waitsFor(later)).toBe("contact");
+    expect(waitsFor({ ...later, contact_refusals: [] })).toBe("follow_up");
   });
   it("refuses to write to a company that does not fit", async () => {
     const s = setup({ answers: [{ ...FIT, size: { answer: "no", quote: "We are 85 people." } }] }), id = (await check(s)).j.lead!;

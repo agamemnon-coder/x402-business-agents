@@ -52,13 +52,15 @@ describe("the VAT id (btw-id), optional", () => {
   it("refuses everything that is not NL, nine digits, B and two digits, and says never to use the tax number", () => {
     // The tax number (omzetbelastingnummer) is the same digits without NL.
     for (const bad of ["000000000B01", "NL000000000", "NL00000000B01", "NL0000000000B01", "NL000000000B1", "NL000000000B011", "nl000000000b01", "NL 000000000 B01", "NL000000000B01\n", " NL000000000B01", "BE0000000000", "", null, 1]) {
-      expect(parseLegalEntity(withVat(bad)), String(bad)).toBeNull();
+      // The id alone is refused: a slip in it never switches the agreements off, and with them that a pilot accepts the terms.
+      expect(parseLegalEntity(withVat(bad)), String(bad)).toEqual(ENTITY);
       const why = legalEntityProblem(withVat(bad));
       expect(why, String(bad)).toContain(VAT_ID_REFUSAL);
       // The refusal goes to a log: it never repeats the value, which may hold a citizen service number.
       expect(why).not.toContain("000000000");
     }
     expect(VAT_ID_REFUSAL).toMatch(/never .*tax number/i);
+    expect(parseLegalEntity(JSON.stringify({ ...ENTITY, kvk: "1", vat_id: "x" }))).toBeNull();
   });
   it("says nothing is wrong of a good entity or an unset one, and names no value of a bad one", () => {
     for (const ok of [undefined, null, "", "  ", VAR, withVat(VAT)]) expect(legalEntityProblem(ok), String(ok)).toBeNull();

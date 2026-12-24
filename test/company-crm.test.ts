@@ -502,9 +502,15 @@ describe("one person's rights, and the end of what is held", () => {
     expect((await caller({ address: "+31 20 000 0002", legal_form: "company" })).may_write.ok).toBe(true);
   });
 
+  it("keeps the words that ask for offers with the person: shown to correct a name with, and in their copy", async () => {
+    const s = setup(), c = await add(s), w = { found: "website", found_where: `https://${SITE}/contact`, legal_form: "company", quote: "Suppliers can send their proposal to this address." };
+    const p = (await s.crm({ action: "person", id: c.id, person: null, name: "Inkoop", role: "", channel: "email", address: `inkoop@${SITE}`, ...w })).j.record!.people.at(-1)!;
+    expect(p).toMatchObject({ may_write: { ok: true }, typed: { found: "website", legal_form: "company", quote: w.quote } });
+  });
+
   it("says each refusal to write in Dutch too", () => {
     const base: Contact = { channel: "email", address: "info@a.example", found: "website", found_where: "https://a.example", legal_form: "company", quote: "Stuur uw voorstel naar info@" }, call = { ...base, channel: "phone" as const, address: "+31 20 000 0000" };
-    const all = [null, { ...base, address: "x" }, { ...base, address: "jan@a.example" }, { ...base, legal_form: "unknown" as const }, { ...base, legal_form: "person" as const }, { ...base, channel: "linkedin" as const, legal_form: "person" as const }, { ...base, found: "linkedin" as const }, { ...base, found_where: "" }, { ...base, found: "invited" as const, found_where: "" }, { ...base, quote: "" }, { ...base, quote: "Vraag een offerte aan" }, { ...base, found: "kvk" as const }, { ...call, address: "x" }, { ...call, legal_form: "person" as const }].flatMap((c) => contactRefusals(c, "a.example"));
+    const all = [null, { ...base, address: "x" }, { ...base, address: "jan@a.example" }, { ...base, legal_form: "unknown" as const }, { ...base, legal_form: "person" as const }, { ...base, channel: "linkedin" as const, legal_form: "person" as const }, { ...base, found: "linkedin" as const }, { ...base, found_where: "" }, { ...base, found: "invited" as const, found_where: "" }, { ...base, quote: "" }, { ...base, quote: "Vraag een offerte aan" }, { ...base, found: "kvk" as const }, { ...base, channel: "linkedin" as const }, { ...call, address: "x" }, { ...call, legal_form: "person" as const }].flatMap((c) => contactRefusals(c, "a.example"));
     expect(all.length).toBeGreaterThan(12);
     expect(inDutch(contactRefusals({ ...base, quote: "" }, "a.example")[0]!.why)).toContain("toestemming nodig, ook aan een bv");
     for (const r of all) expect([r.why, inDutch(r.why)]).toEqual([r.why, expect.any(String)]);

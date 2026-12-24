@@ -61,13 +61,22 @@ export function isGeneralMailbox(address: string): boolean {
 }
 const sameSite = (host: string, site: string): boolean => host === site || host.endsWith(`.${site}`);
 
-// Whether quoted words ask others to send an offer. Code reads words, not meaning, so it lets through only a sentence that
-// names an offer and asks for it to be sent, and refuses one that says no or that is a customer's own request for a price.
-const OFFER = /\b(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?|acquisitie)\b/i;
-const SEND_US = /\b(?:send|submit|e-?mail|address|welcome|stuur|sturen|zend|zenden|mail|mailen|richt|welkom|indienen)\b/i;
-const SAYS_NO = /\b(?:no|not|never|without|don['\u2019]?t|geen|niet|nooit|zonder|liever)\b/i;
-const OWN_OFFER = /\b(?:request|get|ask (?:us )?for|vraag|vragen|aanvragen|ontvang)\b|\b(?:for|voor) (?:a|an|een|your|uw|je)\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b/i;
-const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => OFFER.test(s) && SEND_US.test(s)) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
+// Whether quoted words ask others to send an offer. Code reads words, not meaning: it lets through only the few ways a
+// company says so below, and none of them beside words that turn offers away or that sell. The owner reads it as well.
+const OFFER = String.raw`(?:offers?|proposals?|quotations?|quotes?|pitch(?:es)?|tenders?|aanbieding(?:en)?|offertes?|voorstel(?:len)?)\b(?! (?:requests?|numbers?|aanvra\w+|nummers?)\b)`;
+const ASKS: readonly RegExp[] = [
+  // "Send us your proposal", "Stuur uw voorstel naar", "Suppliers can send their proposal to".
+  String.raw`\b(?:send|submit|e-?mail|address|stuur|sturen|zend|zenden|mail|mailen|richt|dien)(?: (?:us|ons|in|please|graag|dan|gerust|here|hier))* (?:your|their|uw|je|jouw|hun) (?:[\w-]+ ){0,2}${OFFER}`,
+  // "Offers from suppliers are welcome", "Aanbiedingen zijn welkom".
+  String.raw`\b${OFFER}[^.!?]{0,40} (?:are|is|zijn) (?:\w+ )?(?:welcome|welkom)\b`,
+  // "We welcome proposals", "Wij ontvangen graag aanbiedingen".
+  String.raw`\b(?:we|wij) (?:\w+ )?(?:welcome|accept|receive|ontvangen|verwelkomen)(?: (?:graag|your|uw|all|alle))* ${OFFER}`,
+  // "Offertes voor uw diensten kunt u mailen naar", "Proposals can be sent to".
+  String.raw`\b${OFFER}[^.!?:]{0,40} (?:(?:kunt|mag) u|(?:kun|mag) je|kunnen|mogen|can be|may be)[^.!?:]{0,30} (?:mailen|sturen|zenden|indienen|richten|gemaild|gestuurd|ingediend|sent|submitted|e-?mailed|addressed)\b`,
+].map((re) => new RegExp(re, "i"));
+const SAYS_NO = /\b(?:no|not|never|without|don['\u2019]?t|geen|niet|nooit|zonder|liever|ongewenst\w*|ongevraagd\w*|unsolicited|unwanted|uninvited|unwelcome|onwelkom|spam|delet\w+|verwijder\w*|remov\w+|discard\w*|ignor\w+|genegeerd|negeren|refus\w+|reject\w*|geweigerd|weigeren|stop|stoppen)\b/i;
+const OWN_OFFER = /\b(?:our|onze|request|get|to receive|ask (?:us )?for|vraag|vragen|aanvragen|ontvang)\b|\b(?:we|wij)\b[^.!?]{0,30}\b(?:send|e-?mail|stuur|sturen|mailen)\b/i;
+const asksForOffers = (quote: string): boolean => sentences(quote).some((s) => ASKS.some((re) => re.test(s))) && !SAYS_NO.test(quote) && !OWN_OFFER.test(quote);
 const PHONE = /^\+?[\d\s().-]{6,30}$/;
 
 /** Why Purser may not e-mail a company first, by the consent it needs (the company's own words); null when it may. */
@@ -83,8 +92,9 @@ export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   if (!c) return [{ rule: "Do 1", why: "Add where to write first: the address, and where you found it." }];
   const out: Refusal[] = [];
   const invited = c.found === "invited";
-  if (invited && c.found_where.trim().length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
+  if (invited && c.found_where.replace(/[^\p{L}\p{N}]/gu, "").length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
   if (c.channel === "email" && !EMAIL.test(c.address.trim().toLowerCase())) return [...out, { rule: "Do 1", why: "That is not an e-mail address." }];
+  if (c.channel === "linkedin" && /\S@\S/.test(c.address)) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
   if (c.channel === "phone" && !PHONE.test(c.address.trim())) return [...out, { rule: "Do 1", why: "That is not a phone number." }];
   if (invited) return out;
   if (c.legal_form === "unknown") out.push({ rule: "Do 2", why: "Look up the legal form in the KvK register first: an eenmanszaak, vof or maatschap counts as a person." });

@@ -48,6 +48,8 @@ export interface PersonView {
   /** Where Purser has them from, in words. */
   found: Words; found_where: string;
   may_write: { ok: boolean; why: Words };
+  /** What the owner typed about the address, to correct it with; only on a person they added. */
+  typed?: Pick<Contact, "found" | "legal_form" | "quote">;
   held: { why: Words; /** ISO; null: as long as the pilot or contract runs, and the written term after it. */ until: string | null };
 }
 export type RowKind = "found" | "draft" | "sent" | "answer" | "call" | "note" | "file" | "request" | "stage" | "pilot_start" | "pilot_end" | "step" | "counts";
@@ -106,6 +108,7 @@ export type CrmAction = z.infer<typeof CrmAction>;
 const REFUSED_NL: readonly (readonly [string, string])[] = [
   ["Add where to write first", "Vul eerst in waar je kunt schrijven: het adres, en waar je het vond."],
   ["Say when and how they invited", "Schrijf op wanneer en hoe ze om contact vroegen: daar kun je naar gevraagd worden."],
+  ["That is an e-mail address", "Dat is een e-mailadres: kies e-mail, dan vraagt Purser om de toestemming die een mail nodig heeft."],
   ["That is not an e-mail address", "Dat is geen e-mailadres."],
   ["Look up the legal form", "Zoek eerst de rechtsvorm op in het Handelsregister: een eenmanszaak, vof of maatschap telt als een persoon."],
   ["The trade register does not say", "Het Handelsregister zegt niet dat ze om aanbiedingen vragen. Geef de pagina op hun eigen site die dat zegt, met de woorden."],

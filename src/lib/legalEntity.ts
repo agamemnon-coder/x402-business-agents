@@ -39,13 +39,20 @@ export const LegalEntitySchema = z.object({
 }).strict();
 export type LegalEntity = z.infer<typeof LegalEntitySchema>;
 
-/** The var as the Worker has it: a JSON string. Anything that is not exactly the shape above is null. */
+/**
+ * The var as the Worker has it: a JSON string. Anything that is not exactly the shape above is null; only a refused vat_id
+ * is left out alone, since without an entity the agreements answer 404 and a pilot starts without accepting the terms.
+ */
 export function parseLegalEntity(raw: unknown): LegalEntity | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   let json: unknown;
   try { json = JSON.parse(raw); } catch { return null; }
   const r = LegalEntitySchema.safeParse(json);
-  return r.success ? r.data : null;
+  if (r.success) return r.data;
+  if (typeof json !== "object" || json === null || !("vat_id" in json)) return null;
+  const { vat_id: _refused, ...rest } = json;
+  const without = LegalEntitySchema.safeParse(rest);
+  return without.success ? without.data : null;
 }
 
 /** Why PURSER_LEGAL_ENTITY is refused, for a log line; null: it is good, or not set. Names fields, never a value of one. */
@@ -56,6 +63,7 @@ export function legalEntityProblem(raw: unknown): string | null {
   const r = LegalEntitySchema.safeParse(json);
   if (r.success) return null;
   const why = r.error.issues.map((i) => i.path[0] === "vat_id" ? VAT_ID_REFUSAL : i.path.length ? `${i.path.join(".")} is missing or malformed` : "it is not exactly the fields of worker/README.md");
+  if (parseLegalEntity(raw)) return `PURSER_LEGAL_ENTITY is used without its VAT id, which is refused: ${VAT_ID_REFUSAL}`;
   return `PURSER_LEGAL_ENTITY is refused, so no page names who runs Purser and the agreements answer 404: ${[...new Set(why)].join("; ")}`;
 }
 

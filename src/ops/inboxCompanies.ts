@@ -130,7 +130,8 @@ export const COMPANIES_JS = `
     r.timeline.forEach(function (x) { card.append(coLine(r, x)); }); return card;
   };
   var coPersonForm = function (r, p) {
-    var n = gwInput(p && p.name, 120), ro = gwInput(p && p.role, 120), ch = gwPick((p && p.channel) || "email", [["email", cw("email")], ["linkedin", "LinkedIn"], ["phone", cw("phone")]]), qu = gwInput("", 500), a = gwInput(p && p.address, 254), fo = gwPick("website", [["website", cw("onSite")], ["kvk", cw("kvk")], ["linkedin", cw("onLinkedIn")], ["invited", cw("invited")]]), w = gwInput(p && p.found_where, 300), lf = gwPick("unknown", [["unknown", cw("unknown")], ["company", cw("company")], ["person", cw("person")]]);
+    var ty = (p && p.typed) || {};
+    var n = gwInput(p && p.name, 120), ro = gwInput(p && p.role, 120), ch = gwPick((p && p.channel) || "email", [["email", cw("email")], ["linkedin", "LinkedIn"], ["phone", cw("phone")]]), qu = gwInput(ty.quote, 500), a = gwInput(p && p.address, 254), fo = gwPick(ty.found || "website", [["website", cw("onSite")], ["kvk", cw("kvk")], ["linkedin", cw("onLinkedIn")], ["invited", cw("invited")]]), w = gwInput(p && p.found_where, 300), lf = gwPick(ty.legal_form || "unknown", [["unknown", cw("unknown")], ["company", cw("company")], ["person", cw("person")]]);
     var f = coForm(function () { coDo({ action: "person", id: r.id, person: p ? p.id : null, name: n.value, role: ro.value, channel: ch.value, address: a.value, found: fo.value, found_where: w.value, legal_form: lf.value, quote: qu.value }, function () { coOpen["p" + (p ? p.id : "")] = false; }); }), g = el("div", "gw-two");
     g.append(gwField(cw("name"), n), gwField(cw("role"), ro), gwField(cw("by"), ch), gwField(cw("where"), a), gwField(cw("found"), fo), gwField(cw("foundWhere"), w), gwField(cw("quote"), qu), gwField(cw("legal"), lf)); f.append(g, gwActs(coGo(cw("keep")))); return f;
   };
