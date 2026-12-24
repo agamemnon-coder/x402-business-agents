@@ -415,7 +415,7 @@ describe("the cloud's own gates", () => {
   // (test/cloud-bank-file.test.ts); every other read answers by itself. The call-back's reads (10 Dec, X-PLAN-062) show
   // the contact to call and the statement to sign: a signed-in owner, CFO or AP clerk only, never a viewer or a key
   // (test/cloud-callback-routes.test.ts holds those refusals).
-  const CALLBACK_READS = ["/v1/engine/bill-calls", "/v1/engine/bill-calls/{id}/statement", "/v1/engine/callbacks", "/v1/engine/callbacks/{id}/statement", "/v1/engine/supplier-contacts/{id}/export"];
+  const CALLBACK_READS = ["/v1/engine/bill-calls", "/v1/engine/bill-calls/{id}", "/v1/engine/bill-calls/{id}/withdrawal", "/v1/engine/bill-calls/{id}/statement", "/v1/engine/callbacks", "/v1/engine/callbacks/{id}/statement", "/v1/engine/supplier-contacts/{id}/export"];
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.need !== "admin" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file" && !CALLBACK_READS.includes(r.path));
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {

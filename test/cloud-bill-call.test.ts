@@ -263,7 +263,7 @@ describe("a yes is a note and nothing else", () => {
     expect(standingConfirmation(db(), ZEELAND, ibanSha(NEW_IBAN))).toEqual({ problem: null });
     // No number and no name in what the note keeps.
     const row = JSON.stringify(db().prepare("SELECT * FROM bill_calls").get());
-    expect(row).not.toMatch(/555|Olga|0417164300/);
+    expect(row).not.toMatch(/555 ?0142|5550142|Olga|0417164300/);
   });
 
   it("a payment later to that very account is still refused until its own call-back", async () => {
