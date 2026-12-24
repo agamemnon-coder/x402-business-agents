@@ -61,6 +61,7 @@ import { companySigner, companyVerifyKeys } from "./pqSigning.js";
 import { d1ChainReserver, d1Reserver } from "./agentPass.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
+import { stopUnknown } from "./runnerStop.js";
 import { dispatchAgentAsk, type AlertProviders } from "./alerts.js";
 import type { Outbound } from "./monitor.js";
 
@@ -332,7 +333,15 @@ export const SPEND_CHECKS_PER_MINUTE = 60;
 const OPEN_ASKS_MAX = 20;
 const euros = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
+/** The answer, and, where the company's own runner has been silent, that a stop pulled there since is not known (./runnerStop.ts). */
 async function spendCheck(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
+  const answer = await spendCheckNow(c, b, stopped);
+  if (!answer.ok && answer.code !== "needs_cfo") return answer;
+  const unknown = await stopUnknown(c.env.sql, (await companyBySlug(c.env.sql, b.company)).id, c.now);
+  return unknown ? { ...answer, stop_unknown: unknown } : answer;
+}
+
+async function spendCheckNow(c: AgentPassCtx, b: z.infer<typeof SpendCheckBody>, stopped: (tenantId: string) => Promise<string | null>) {
   const t = await companyBySlug(c.env.sql, b.company);
   const db = new TenantDb(c.env.sql, t.id);
   const row = await db.one<PassportRow>("agent_passports", { sha256: b.passport_sha256 });

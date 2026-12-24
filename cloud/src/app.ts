@@ -65,6 +65,7 @@ import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
+import { runnerWord, type RunnerWord } from "./runnerStop.js";
 import type { EngineApi } from "./engine/api.js";
 import { probeWorkerTls } from "./tlsProbe.js";
 import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
@@ -779,11 +780,17 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
  * check is public and names the company by its address): why not, or null. Fails closed.
  */
 async function companyStop(c: Ctx, tenantId: string): Promise<string | null> {
+  // The company's own runner first (./runnerStop.ts): with an engine here too, its stop was never read.
+  let own: RunnerWord | null;
+  try { own = await runnerWord(c.env.sql, tenantId, c.now); } catch { return STOP_UNREAD; }
+  if (own?.stop) return own.stop === "emergency_stop" ? STOP_ON : own.stop === "person_stop" ? PERSON_ON : PAUSE_ON;
   if (c.env.engine) {
     const st = await c.env.engine(tenantId).status().catch(() => null);
     if (!st) return STOP_UNREAD;
     // The CFO's stop first, then a person's stop, then the alarm pause a critical alarm armed (src/policy/rules.ts halt, the same order).
-    return st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
+    const why = st.emergency_stop?.on ? STOP_ON : st.person_stop ? PERSON_ON : st.alarm_pause ? PAUSE_ON : null;
+    // No runner of its own: the synced rows below are this engine's, which has just answered.
+    if (why || !own) return why;
   }
   let row: { payload_json: string } | null;
   try {
