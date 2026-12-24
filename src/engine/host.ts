@@ -84,7 +84,7 @@ import { sha256, type VaultSink } from "../vault/sink.js";
 import { actionBudget, type ClaudeAccess } from "./budget.js";
 import { publicEvent, type EngineEvent, type EventRow } from "./events.js";
 import { invoicePdf } from "./invoicePdf.js";
-import { copyInputs, copyRangeRefusal, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
+import { copyInputs, copyRangeRefusal, copyVat, type CopyVat, heldByChecks, PRACTICE } from "../lib/practiceCopy.js";
 import { sandboxEml, sandboxPdf, senderAuthOf } from "./sandboxDocs.js";
 import { fileNameOf, totalOf, type SandboxInvoice } from "../sandbox/generator.js";
 import { practiceLimitInForce, switchPracticeLimitOff, switchPracticeLimitOn } from "../policy/practiceAlone.js";
@@ -441,7 +441,7 @@ export interface InvoiceView {
    * the supplier, or block it, with the finding that decides. It is a reading of the same checks, never an action:
    * the invoice stays blocked and nothing is proposed, signed or paid.
    */
-  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null };
+  would?: { route: "pay_alone" | "ask_cfo" | "hold" | "wait" | "block"; code: string | null; reason: string | null; copy?: "amount" | "currency" | null };
   /**
    * 22 Dec 2026: on an invoice the checks hold, what a person can do (src/lib/holdClear.ts): whether "I checked it, carry
    * on" is theirs to say (clear), the reasons it would be about and their hash, or why not (refusal) and what ends the hold
@@ -1148,7 +1148,7 @@ export class EngineHost {
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
-      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
+      ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: { ...this.wouldOf(inv), copy: copyRangeRefusal({ id: inv.id, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, due_date: inv.due_date }) } } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
@@ -1243,7 +1243,7 @@ export class EngineHost {
       if (!sup) return no("no_supplier", "this company has no practice supplier on file yet: nothing was made");
       let out: UploadResult | ComposeRefusal | null = null;
       for (const input of copyInputs(of, sup, PRACTICE, now)) {
-        out = await this.write(input, true);
+        out = await this.write(input, true, copyVat(row));
         if (!("refused" in out) || out.refused.field !== "invoice_no") break;
       }
       if (!out || "refused" in out || !out.invoice) return no("copy_refused", out && "refused" in out ? out.refused.message : "the practice copy could not be filed");
@@ -3292,10 +3292,10 @@ export class EngineHost {
   }
 
   /** Inside the queue: the fields checked, the enterprise layout (src/engine/invoicePdf.ts) billed to this company, filed through the inbox. */
-  private async write(input: ComposeInput, practice = false): Promise<UploadResult | ComposeRefusal> {
+  private async write(input: ComposeInput, practice = false, vat: CopyVat | null = null): Promise<UploadResult | ComposeRefusal> {
     const fields = checkCompose(input, this.suppliers(), this.now());
     if ("refused" in fields) return fields;
-    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice } : {}) });
+    const bytes = await invoicePdf({ fields, supplierKey: input.supplier_key, billTo: practice ? this.deps.company.name : `${this.deps.company.name} · Purser demo`, ...(practice ? { practice, vat } : {}) });
     return this.ingest({ bytes, filename: `${fields.invoiceNo.replace(/[^A-Za-z0-9-]/g, "-")}.pdf`, mime: "application/pdf" }, { task: "engine.compose", practice });
   }
 

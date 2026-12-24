@@ -297,14 +297,15 @@ function wouldCard(v,may){const w=v&&v.would;if(!w)return null;const c=v.practic
   // A practice copy (POST /v1/sandbox/copies): a new invoice on a test account to try the signing with; this one is not touched.
   let next=null;const said=el('div','');said.setAttribute('role','status');
   if(c&&c.id){const go=el('a','btn primary',t('cs.would.copy_go'));go.href='#/invoices/'+encodeURIComponent(c.id);next=el('div','acts',go)}
+  else if(may&&free&&w.copy)next=el('p','fine',t(w.copy==='amount'?'cs.would.copy_amount':'cs.would.copy_currency'));
   else if(may&&free){const b=btn(t('cs.would.copy'),'primary','copy');b.id='practice-copy';b.onclick=async()=>{b.disabled=true;said.replaceChildren();
     try{const r=await api('/v1/sandbox/copies',{method:'POST',body:{invoice_id:v.id}});engineStale();location.hash='#/invoices/'+encodeURIComponent(r.invoice.id)}
     catch(e){b.disabled=false;if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}};next=el('div','',[el('p','sub',t('cs.would.copy_sub')),el('div','acts',b)])}
   return el('div','card panel would would-'+w.route,[el('div','would-h',[el('span','would-ic',[ic(WOULD_IC[w.route]||'info')]),el('div','',[el('span','would-eye',t('cs.would.h')),el('b','',t('cs.would.'+w.route))])]),
-    w.reason?el('p','would-why',String(w.reason)):null,el('p','fine',t('cs.would.sandbox')),next||(c||free?null:el('p','fine',t('cs.would.copy_held'))),said])}
+    w.reason||w.code?el('p','would-why',cap(finding({code:w.code,detail:w.reason||''}))+'.'):null,el('p','fine',t('cs.would.sandbox')),next||(c||free?null:el('p','fine',t('cs.would.copy_held'))),said])}
 // On the copy itself: what it is, and the way back to the invoice it was made of.
 function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
-  return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a])])}
+  return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a]),v.vendor?el('p','fine',t('cs.copy.who',{who:v.vendor})):null])}
 async function invoiceView(id){
   const live=running();title(t('cs.invoice'));
   // With an engine, its own view of this invoice too: what it can do with it is the engine's to say, not the read model's.
