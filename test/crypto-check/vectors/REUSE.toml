@@ -1,0 +1,8 @@
+# C2SP Wycheproof's test vectors, unchanged (provenance.json says from which commit), under their own licence.
+version = 1
+
+[[annotations]]
+path = ["aes_gcm.json", "ecdsa_secp256r1_sha256.json", "ecdsa_secp256r1_sha256_p1363.json", "ed25519.json", "hkdf_sha256.json", "hmac_sha256.json", "rsa_signature_2048_sha256.json", "x25519.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Wycheproof authors (https://github.com/C2SP/wycheproof)"
+SPDX-License-Identifier = "Apache-2.0"
