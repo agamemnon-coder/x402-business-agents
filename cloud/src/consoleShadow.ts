@@ -194,9 +194,8 @@ export const VALUE_CSS = `
 .vx-s { font-size: 12px; color: var(--faint); }
 .vx-bar { display: block; width: 100%; height: 4px; margin: 16px 0 2px; }
 .vx-bar rect.ok { fill: color-mix(in srgb, var(--ok) 70%, var(--text) 10%); } .vx-bar rect.warn { fill: #d9a24a; } .vx-bar rect.quiet, .vx-bar rect.none { fill: color-mix(in srgb, var(--border) 80%, transparent); }
-.vx-pill { display: inline-block; font-size: 10.5px; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--border) 90%, transparent); color: var(--muted); white-space: nowrap; }
-.vx-pill.ok { border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok); }
-.vx-pill.warn { border-color: rgba(217, 162, 74, .5); color: #b7832f; }
+/* A state is a word, not a pill (24 Dec 2026). */
+.vx-pill { font-size: 15px; color: var(--muted); } .vx-pill.ok { color: var(--ok); } .vx-pill.bad { color: var(--bad); } .vx-pill.warn { color: var(--text); }
 .vx-sub { display: block; font-size: 11.5px; color: var(--faint); margin-top: 2px; }
 .vx-fine { font-size: 12px; color: var(--faint); margin: 6px 0; max-width: 820px; }
 .vx-table td, .vx-table th { font-weight: 400; font-size: 13px; } .vx-table th { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
