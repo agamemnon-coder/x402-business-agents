@@ -65,7 +65,7 @@ import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, rec
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
-import { NewSink, removeSink, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
+import { NewSink, removeSink, replaceSinkCredentials, setSink, SinkRefused, sinkOf, sinkPlace, forwardEvidence } from "./evidenceSink.js";
 import { AI_TOLD, recordTold, toldOf } from "./aiTold.js";
 import { otherDeciders } from "./deciders.js";
 import { nextPart, ProofBody, ProofRefused, startProof } from "./proofPeriod.js";
@@ -888,10 +888,17 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/evidence-sink", summary: "The company's evidence sink (Settings, Security): the S3-compatible bucket outside Purser's account that receives every new audit checkpoint and every security event, one signed JSON object each under a content-addressed key, never overwritten. Where it writes, how many objects, the last status; never a secret. { sink: null } when none is set.", need: "admin", run: async (c) =>
     json(200, { sink: await sinkOf(c.env.sql, c.caller!.tenantId, c.now) }) },
-  { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm). Other credentials for the same bucket and prefix first write one test object: 409 when the bucket refuses it, and the old ones go on; signing_secret is then null (it stays the same). Another bucket while one receives: 409 remove_first in a company where someone else decides too.", need: "admin", run: async (c) => {
     const b = await body(c, NewSink, 4_000);
     // Another place while one receives is that one's removal: it waits its day first (./looseningWait.ts).
-    if (loosensSetting(await settingNow(c.env.sql, c.caller!.tenantId, "evidence_sink"), sinkPlace(b)) && (await otherDeciders(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now)).length) return json(409, { error: "the evidence already goes to another place: remove that one first (it waits a day, or for a second person), then set the new one", code: "remove_first" });
+    const at = await settingNow(c.env.sql, c.caller!.tenantId, "evidence_sink");
+    if (at === sinkPlace(b)) {
+      // Other credentials for the same place could stop the copy at once: they first show that they write.
+      const same = await replaceSinkCredentials({ sql: c.env.sql, out: c.env.outbound, now: c.now }, c.caller!.tenantId, b, c.caller!.principal);
+      await tellWhoHears(c, "evidence_sink.set", { host: new URL(same.endpoint).host, bucket: same.bucket, prefix: same.prefix, active_from: same.active_from, changed: "credentials" }, true);
+      return json(200, { ...same, note: same.signing_secret ? "the signing secret is shown once" : "the new credentials wrote a test object and are in use; the signing secret stays the one you have" });
+    }
+    if (loosensSetting(at, sinkPlace(b)) && (await otherDeciders(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now)).length) return json(409, { error: "the evidence already goes to another place: remove that one first (it waits a day, or for a second person), then set the new one", code: "remove_first" });
     const set = await setSink(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
     await tellWhoHears(c, "evidence_sink.set", { host: new URL(set.endpoint).host, bucket: set.bucket, prefix: set.prefix, active_from: set.active_from }, true);
     return json(200, { ...set, note: "the signing secret is shown once" });
@@ -1962,14 +1969,14 @@ export const ROUTES: Route[] = [
     securityOwner(c);
     return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
-  { method: "GET", path: "/v1/waiting", summary: "What one person made less strict and that waits a day, or for a second person: settings (Ask again before sensitive changes off, the networks for API keys or the passkey models cleared or widened, the runner's post-quantum proof off, the evidence bucket removed) and signed payment rules. { items: [{ id, kind, what, changes: [{ key, label, from, to }], asked_by, asked_by_name, asked_at, starts_at, statement, mine, can_confirm }], others: [{ id, name }] }: others are the owners and CFOs with a passkey besides you, now or within the last day; none, and a change starts at once. A signed-in owner or CFO only; never a key.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/waiting", summary: "What one person made less strict and that waits a day, or for a second person: settings (Ask again before sensitive changes off, the networks for API keys or the passkey models cleared or widened, the runner's post-quantum proof off, the evidence bucket removed) and signed payment rules. { items: [{ id, kind, what, changes: [{ key, label, from, to }], asked_by, asked_by_name, asked_at, starts_at, statement, mine, can_confirm, too_new }], others: [{ id, name }] }: too_new, you can stop it but not start it, because you decide here (or have your passkey) for less than a day before it was asked for; others are the owners and CFOs with a passkey besides you, now or within the last day; none, and a change starts at once. A signed-in owner or CFO only; never a key.", need: "read", run: async (c) =>
     json(200, await waitingList(c.env, c.caller!, c.now)) },
-  { method: "POST", path: "/v1/waiting/{id}/confirm", summary: "Start a waiting change now, as the second person: { credential_id, assertion }, your own passkey's signature over the item's statement (challenge SHA-256 of \"purser/second-person/v1\" and the statement's SHA-256; no sign-in or approval passes as it). An owner or the CFO, never who asked for it (409 own_change) and never a key. The signature is kept with the change; every owner is told.", need: "read", run: async (c) => {
+  { method: "POST", path: "/v1/waiting/{id}/confirm", summary: "Start a waiting change now, as the second person: { credential_id, assertion }, your own passkey's signature over the item's statement (challenge SHA-256 of \"purser/second-person/v1\" and the statement's SHA-256; no sign-in or approval passes as it). An owner or the CFO who already decided here, with that same passkey, a day before the change was asked for (409 too_new), never who asked for it (409 own_change) and never a key. The signature is kept with the change; every owner and CFO is told.", need: "read", run: async (c) => {
     requireDecider(c.caller!);
     const b = await body(c, ConfirmWaitBody, 20_000);
     return json(200, await confirmWaiting(c.env, c.caller!, c.params[0]!, b, { rpId: c.env.rpId, origin: c.env.origin, now: c.now }));
   } },
-  { method: "POST", path: "/v1/waiting/{id}/stop", summary: "Stop a waiting change: it never starts and the stricter setting stays. Any signed-in owner or CFO, also who asked for it; never a key. Every owner is told.", need: "read", run: async (c) => json(200, await stopWaiting(c.env, c.caller!, c.params[0]!, c.now)) },
+  { method: "POST", path: "/v1/waiting/{id}/stop", summary: "Stop a waiting change: it never starts and the stricter setting stays. Any signed-in owner or CFO, also who asked for it; never a key. Every owner and CFO is told.", need: "read", run: async (c) => json(200, await stopWaiting(c.env, c.caller!, c.params[0]!, c.now)) },
   { method: "GET", path: "/v1/changes", summary: "Changes an API key proposed (a key, a person, a passkey enrolment, an erasure): each waits for a signed-in owner's fresh passkey assertion, a day at most. { items: [{ id, route, params, body, proposed_by, proposed_at, expires_at, status, decided_by, decided_at, result_status }] }, newest first.", need: "admin", run: async (c) =>
     json(200, { items: await listChanges(c.env.sql, c.caller!.tenantId, c.now) }) },
   { method: "POST", path: "/v1/changes/{id}/challenge", summary: "The passkey challenge that confirms this change and no other (a signed-in owner; never a key): derived from the change's id and its MAC, one use, five minutes. Answers { challenge_id, challenge, expires_at }; the passkey signs it as a sign-in challenge.", need: "admin", run: async (c) => {
@@ -2126,7 +2133,7 @@ export const ROUTES: Route[] = [
     c.audit.detail = { ...(c.audit.detail ?? {}), period: b.period };
     return proofAnswer(async () => json(201, await startProof(c.env.sql, c.env.blobs, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, period: b.period, lang: b.lang ?? "en", now: c.now })));
   } },
-  { method: "POST", path: "/v1/records/proof/{id}/next", summary: "Make the next part of a proof of a period, for the owner who started it (nobody else: 404): { status: building, done, of } until { status: ready, url, files, bytes, signed }; the url is good once, for 15 minutes. Every owner is told.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/records/proof/{id}/next", summary: "Make the next part of a proof of a period, for the owner who started it (nobody else: 404): { status: building, done, of } until { status: ready, url, files, bytes, signed }; the url is good once, for 15 minutes. That it was made is in the company's security events before the url is given (503 not_told when it could not be written: ask again), and every owner is told.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "takes the proof of a period");
     return proofAnswer(async () => json(200, await nextPart(c.env, c.env.engine?.(c.caller!.tenantId) ?? null, { tenantId: c.caller!.tenantId, by: c.caller!.principal, id: c.params[0]!, now: c.now })));
   } },

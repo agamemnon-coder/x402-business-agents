@@ -3,6 +3,9 @@
 // (`wait`), so the hash covers it: signed, it starts at `not_before` and the old rule holds until then. It starts at once
 // when two people stand behind it: another person than the signer asked for it, two people signed it, or a second person
 // confirmed it afterwards with their own passkey. Any other owner or CFO can stop it while it waits.
+// Someone who decides here for less than a day before the change was asked for is no second person: one owner could have
+// added that account, or that key, a moment ago. The Cloud says it of who asks and who confirms (cloud/src/deciders.ts
+// decidedBefore), and this file of the approval keys that sign.
 //
 // Not for a tightening, and not for lifting a stop (the emergency stop, a person's stop, the alarm pause, an agent's
 // pause or stop, Sentinel Guard's holds): what stands still may start again without a day's delay. Terms without `wait`
@@ -32,12 +35,12 @@ export type LoosenWait = {
   not_before: string;
   /** ISO, whole seconds: signed by then, or asked for again (the terms themselves outlive the wait). */
   sign_by: string;
-  /** The signed-in person who asked, when one did: their name, and the Cloud's id for them. */
+  /** The signed-in person who asked, when one did who may count as the second person: their name, and the Cloud's id for them. */
   asked_by?: string;
   asked_by_id?: string;
 };
 
-/** Who asked for a change in a company where someone else could look at it: a signed-in person, or "nobody" by name. */
+/** Who asked for a change in a company where someone else could look at it: a signed-in person, or "nobody" who may count as the second one (an agent, or someone who decides here for less than a day). */
 export type AskedWait = { by: string; by_id: string } | "nobody";
 
 type Change = { key: string; from: string; to: string };
@@ -88,14 +91,24 @@ export function policyWaitOf(db: DB, proposalId: string): PolicyWait | null {
   if (!wait) return null;
   const signer = p.credential_id ? accountOf(db, p.credential_id) : null;
   return { proposal_id: p.proposal_id, terms_sha256: p.terms_sha256, changes, not_before: String(wait.not_before), expires_at: p.expires_at,
-    signed_by: personName(p.approver), signed_by_id: signer, signed_at: p.signed_at, second: secondPerson(db, p.proposal_id, p.terms_sha256, wait, { name: personName(p.approver), account: signer }) };
+    signed_by: personName(p.approver), signed_by_id: signer, signed_at: p.signed_at, second: secondPerson(db, p.proposal_id, p.terms_sha256, wait, { name: personName(p.approver), account: signer, key: p.credential_id }) };
 }
 
-function secondPerson(db: DB, proposalId: string, sha: string, wait: LoosenWait, signer: Signer): PolicyWait["second"] {
+/** Whether this approval key was here a day before the change was asked for. One the ledger does not date was not. */
+function oldKey(db: DB, credentialId: string | null, wait: LoosenWait): boolean {
+  if (credentialId === null) return false;
+  let at: string | undefined;
+  for (const table of ["passkeys", "security_keys"]) {
+    try { at ??= (db.prepare(`SELECT enrolled_at AS at FROM ${table} WHERE credential_id = ?`).get(credentialId) as { at: string } | undefined)?.at; } catch { /* no such table: no key of that kind was ever registered */ }
+  }
+  return Date.parse(String(at)) <= Date.parse(wait.not_before) - 2 * LOOSEN_WAIT_MS;
+}
+
+function secondPerson(db: DB, proposalId: string, sha: string, wait: LoosenWait, signer: Signer & { key: string | null }): PolicyWait["second"] {
   // Two different people as four eyes counts them (./samePeople.ts): by account and by name. A signer whose account nobody knows is no proof of a second person.
-  if (signer.account !== null && wait.asked_by && wait.asked_by_id && !sameSigner({ name: wait.asked_by, account: wait.asked_by_id }, signer)) return "asked";
+  if (signer.account !== null && oldKey(db, signer.key, wait) && wait.asked_by && wait.asked_by_id && !sameSigner({ name: wait.asked_by, account: wait.asked_by_id }, signer)) return "asked";
   const signed = db.prepare("SELECT credential_id, person FROM cosignatures WHERE proposal_id = ? AND terms_sha256 = ?").all(proposalId, sha) as { credential_id: string; person: string }[];
-  if (countPeople(signed.map((s) => ({ name: s.person, account: accountOf(db, s.credential_id) }))) > 1) return "signed";
+  if (countPeople(signed.filter((s) => oldKey(db, s.credential_id, wait)).map((s) => ({ name: s.person, account: accountOf(db, s.credential_id) }))) > 1) return "signed";
   const said = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ?").all(WAIT_CONFIRMED, proposalId) as { payload_json: string }[];
   return said.some((r) => (JSON.parse(r.payload_json) as { terms_sha256?: unknown }).terms_sha256 === sha) ? "confirmed" : null;
 }

@@ -66,7 +66,7 @@ import { companyStop, wireAirwallex } from "./awxWire.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
-import { otherDeciders } from "../deciders.js";
+import { decidedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { on, readSwitches } from "../try/switches.js";
@@ -255,6 +255,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
+    decidesLong: (person: string) => decidedBefore(sql, tenantId, person, "all", new Date()),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
     rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
@@ -412,7 +413,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     setOwnAccount: async (a) => host.setOwnAccount(a),
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
-    proofOutline: async (period) => host.proofOutline(period),
+    proofOutline: async (period, maxRows) => host.proofOutline(period, maxRows),
     proofRows: async (a) => host.proofRows(a),
     evidence: async (id) => host.evidence(id),
     evidenceReveal: async (id) => host.evidenceReveal(id),

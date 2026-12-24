@@ -164,7 +164,16 @@ describe("what one person made less strict (cloud/src/consoleWait.ts)", () => {
     expect(all(c, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS.en.b_go, WAIT_WORDS.en.b_stop]);
     const mine = (await card([{ ...item, mine: true, can_confirm: false }], [{ id: "u2", name: "Bea Owner" }]))!;
     expect(all(mine, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS.en.b_stop]);
-    expect(mine.textContent).toContain("Someone else can start it sooner or stop it.");
+    expect(mine.textContent).toContain(WAIT_WORDS.en.can);
+  });
+
+  it("who decides here since less than a day reads why there is no button to start it, and can stop it", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const c = (await card([{ ...item, can_confirm: false, too_new: true }], [{ id: "u2", name: "Bea Owner" }], lang))!;
+      expect(all(c, "button").map((b) => b.textContent)).toEqual([WAIT_WORDS[lang].b_stop]);
+      expect(c.textContent).toContain(WAIT_WORDS[lang].fresh);
+    }
+    expect((await card([item], [{ id: "u2", name: "Bea Owner" }]))!.textContent).not.toContain(WAIT_WORDS.en.fresh);
   });
 
   it("one person alone reads that it starts at once; an accountant gets no card", async () => {

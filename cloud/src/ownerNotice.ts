@@ -2,10 +2,11 @@
 // credential additions, revocations and recovery externally observable and alert all owners"). One function, used by
 // every place that adds, removes or replaces a passkey, an approval key or a security key, and by each step of an owner
 // recovery:
-//   - a security event in the company's log (GET /v1/security/events, which every owner reads), naming the owners told;
+//   - a security event in the company's log (GET /v1/security/events, which every owner reads), naming who was told;
 //   - an event to the company's signed alert webhook, when one is set (./monitor.ts notify);
 //   - an e-mail to each owner who has an address, through the alert e-mail provider when one is set (./alerts.ts), each
 //     with its own idempotency key; not only to whoever made the change;
+//   - what waits for a second person goes to the CFOs too, by the same e-mail: they can stop it (DECIDERS_TOLD);
 //   - an e-mail to the person whose own passkey it was (`person`), when they are not an owner (ASVS V2.5.5: the user
 //     is told when their authentication factor changes, not only the owners), through the same provider.
 // It tells; it never approves or undoes anything, and it carries no link, token or code (a notice someone forges could
@@ -110,7 +111,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
-  "security.loosening_waits": "One owner made a setting less strict: it waits a day, or for a second person",
+  "security.loosening_waits": "One person made a setting less strict: it waits a day, or for a second person",
   "security.loosening_confirmed": "A second person confirmed a change that makes a rule less strict: it started",
   "security.loosening_stopped": "A change that makes something less strict was stopped before it started",
   "security.loosening_dropped": "A change that waited no longer held and was not made",
@@ -127,6 +128,25 @@ export const NOTICE_WORDS: Record<string, string> = {
   "ask.switched_off": "Ask Purser was switched off for the company",
 };
 
+/** Notices that wait for a second person: told to everyone who can stop or confirm, the CFO too, not to the owners alone. */
+const DECIDERS_TOLD = /^(security\.loosening_|policy\.waits$)/;
+interface Told { id: string; email: string | null }
+/** Who hears a notice: every owner not erased; `deciders`: every owner and CFO not erased or deactivated. */
+async function whoIsTold(sql: Sql, tenantId: string, deciders: boolean): Promise<Told[]> {
+  if (!deciders) return (await new TenantDb(sql, tenantId).select<Told & { erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
+  return sql.all<Told>(`SELECT u.id AS id, u.email AS email FROM users u LEFT JOIN people_access a ON a.tenant_id = u.tenant_id AND a.user_id = u.id
+    WHERE u.tenant_id = ? AND u.role IN ('owner', 'cfo') AND u.erased_at IS NULL AND a.deactivated_at IS NULL ORDER BY u.id`, [tenantId]);
+}
+
+/**
+ * The security event of a notice, for a caller that writes it in its own transaction with what it is about, so neither
+ * stands without the other: its columns, and its id as `mail.key` for tellEveryOwner afterwards (event: false).
+ */
+export async function noticeEvent(sql: Sql, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null> }, now: Date): Promise<{ id: string; at: string; kind: string; actor: string; detail_json: string }> {
+  const told = await whoIsTold(sql, tenantId, DECIDERS_TOLD.test(n.kind));
+  return { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: n.kind, actor: n.actor, detail_json: JSON.stringify({ ...n.detail, owners_told: told.map((o) => o.id).join(" ") }) };
+}
+
 export interface NoticeResult { event_id: string | null; owners: string[]; /** The security event every owner reads was written (a caller that must not go on untold checks it). */ recorded?: boolean; emails: { owner: string; to: string; status: "sent" | "failed" }[]; person_told?: "sent" | "failed" | "no_address" | "no_provider" | "owner" | "unknown" }
 
 /** Notices about a person's own authentication factor: that person is told too (ASVS V2.5.5). */
@@ -137,12 +157,14 @@ export const PERSON_TOLD = /^(passkey\.|approval_key\.|security_key\.|recovery\.
  * wrote it in its own transaction), the webhook event `hook`, and one e-mail per owner with an address. `mail`: for a
  * caller that tries a failed e-mail again later: its own key (the same each time, so a mail service sends it once), the
  * owners who have it already, and `again` when only the e-mail is left to do (no second event, no second webhook).
+ * `deciders`: the CFOs are told too (always so for DECIDERS_TOLD).
  */
-export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string; mail?: { key: string; have?: readonly string[]; again?: boolean } }, now: Date): Promise<NoticeResult> {
+export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: { kind: string; actor: string; detail: Record<string, string | null>; hook: string; event?: boolean; deciders?: boolean; person?: string | null; /** What the e-mail says instead of the security notice's own words. */ say?: string; mail?: { key: string; have?: readonly string[]; again?: boolean } }, now: Date): Promise<NoticeResult> {
   const out: NoticeResult = { event_id: null, owners: [], emails: [] };
   try {
     const t = new TenantDb(env.sql, tenantId);
-    const owners = (await t.select<{ id: string; email: string | null; erased_at: string | null }>("users", { role: "owner" }, { order: ["id"] })).filter((o) => !o.erased_at);
+    const deciders = n.deciders === true || DECIDERS_TOLD.test(n.kind);
+    const owners = await whoIsTold(env.sql, tenantId, deciders);
     out.owners = owners.map((o) => o.id);
     const iso = now.toISOString();
     if (n.event !== false && !n.mail?.again) {
@@ -156,12 +178,13 @@ export async function tellEveryOwner(env: OwnerNoticeEnv, tenantId: string, n: {
     if (email) {
       const words = NOTICE_WORDS[n.kind] ?? "A security setting changed";
       const facts = Object.entries(n.detail).filter(([, v]) => v).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
-      const text = n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\nEvery owner of the company gets this notice. ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
+      const asked = n.detail.asked_by ?? n.actor;
+      const textFor = (id: string) => n.say ?? `${words} in your company on Purser Cloud, at ${iso.slice(0, 16).replace("T", " ")} UTC, by ${n.actor}.\n${facts}\n\n${deciders ? `${id === asked ? "You asked for this yourself. " : ""}Every owner and CFO of the company gets this notice.` : "Every owner of the company gets this notice."} ${NOTICE_NEXT[n.kind] ?? NEXT}\nThis notice approves nothing and carries no link.`;
       for (const o of owners) {
         if (!o.email || n.mail?.have?.includes(o.id)) continue;
         const key = `${n.mail?.key ?? out.event_id ?? `${n.kind}:${iso}`}:${o.id}`;
         let ok = false;
-        try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text, idempotencyKey: key })).ok; } catch { ok = false; }
+        try { ok = (await email.send({ to: o.email, subject: `[Purser] ${words}`, text: textFor(o.id), idempotencyKey: key })).ok; } catch { ok = false; }
         out.emails.push({ owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" });
         logEvent(ok ? "info" : "warn", "security_notice_email", { kind: n.kind, owner: o.id, to: maskTarget("email", o.email), status: ok ? "sent" : "failed" }, now);
       }

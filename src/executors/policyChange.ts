@@ -103,7 +103,8 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
     throw new Error(`segregation of duties applies (${sod.map((c) => `${c.key}: ${c.why}`).join("; ")}): name who proposes it, who then cannot approve it (--by <person> on the command line; in Purser Cloud, the signed-in person)`);
   }
   const signMs = req.ttlMs ?? PROPOSAL_TTL_MS;
-  const wait = req.wait !== undefined && !sod.length && waitingChanges(changes).length ? newWait(now, signMs, req.wait === "nobody" ? undefined : req.wait) : null;
+  // Segregation of duties makes two people of who asks and who signs, unless who asks may not count as the second one yet.
+  const wait = req.wait !== undefined && (!sod.length || req.wait === "nobody") && waitingChanges(changes).length ? newWait(now, signMs, req.wait === "nobody" ? undefined : req.wait) : null;
   const terms: PolicyChangeTerms = {
     ...termsEnvelopeV3(db), kind: "policy_change", proposal_id: nextProposalId(db),
     expires_at: wait ? waitExpiry(wait) : new Date(now.getTime() + signMs).toISOString().replace(/\.\d{3}Z$/, "Z"),

@@ -20,17 +20,19 @@ const HOUR = 3_600_000;
 const day = (d: Date) => new Date(d.getTime() + 24 * HOUR).toISOString().replace(/\.\d{3}Z$/, "Z");
 const KEY = "approval.four_eyes_eur"; // "" asks nobody for a second approver, so clearing it loosens
 
-async function world(others: string[] | "fails" = ["u_carla", "u_olaf"]) {
+async function world(others: string[] | "fails" = ["u_carla", "u_olaf"], keysFor = 48) {
   const db = openDb(":memory:");
   const kept = new Map<string, Buffer>();
   useDocStore(db, { put: (sha, b) => { kept.set(sha, Buffer.from(b)); return sha; }, get: (p) => kept.get(p)! });
   // The executors read the machine's own clock: the date is held, and moved here.
   const clock = { get now() { return new Date(); }, set now(d: Date) { vi.setSystemTime(d); } };
-  const who = { others };
+  /** `fresh`: who decides here for less than a day, as the Cloud says (cloud/src/deciders.ts decidedBefore). */
+  const who = { others, fresh: [] as string[] };
   let text: string | null = null;
   const bank = standInBank({ load: () => text, save: (t: string) => { text = t; } });
   const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: RP, origin: ORIGIN }, company: { name: "Wait Co", lang: "en" }, vault: null, feed: null, now: () => clock.now,
-    others: async (p) => { if (who.others === "fails") throw new Error("no database"); return who.others.filter((x) => x !== p); } });
+    others: async (p) => { if (who.others === "fails") throw new Error("no database"); return who.others.filter((x) => x !== p); },
+    decidesLong: async (p) => !who.fresh.includes(p) });
   const keys: Record<string, FakeAuthenticator> = {};
   for (const [label, person] of [["Carla CFO", "u_carla"], ["Olaf Owner", "u_olaf"]] as const) {
     keys[label] = new FakeAuthenticator();
@@ -39,7 +41,7 @@ async function world(others: string[] | "fails" = ["u_carla", "u_olaf"]) {
     if (!done.ok) throw new Error(done.reason);
   }
   db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '5000.00', '2026-11-01') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KEY);
-  clock.now = new Date(clock.now.getTime() + 48 * HOUR); // past any wait of the second passkey
+  clock.now = new Date(clock.now.getTime() + keysFor * HOUR); // past any wait of the second passkey
   let n = 0;
   const approve = (label: string, p: { id: string; terms_sha256: string; challenge: string }) => host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: keys[label]!.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++n }) });
   const value = () => (db.prepare("SELECT value FROM settings WHERE key = ?").get(KEY) as { value: string }).value;
@@ -92,6 +94,33 @@ describe("in the engine", () => {
     const w = await world(), p = await w.ask("Olaf Owner");
     const out = await w.approve("Carla CFO", p);
     expect([out.status, out.cooldown_until, w.value()], out.message).toEqual(["approved", undefined, ""]);
+  });
+
+  it("asked by an account of less than a day, or signed with a key of less than a day: one person, so it waits", async () => {
+    const w = await world();
+    w.who.fresh = ["u_olaf"];
+    const p = await w.ask("Olaf Owner"), out = await w.approve("Carla CFO", p);
+    expect([out.status, out.cooldown_until !== undefined, w.value()], out.message).toEqual(["approved", true, "5000.00"]);
+    await expect((async () => executePolicyChange(w.db, p.id, w.clock.now))()).rejects.toThrow(/one person signed it: it starts at/);
+    w.clock.now = new Date(w.clock.now.getTime() + 25 * HOUR);
+    await w.host.retry(p.id);
+    expect(w.value()).toBe("");
+    // The other way round: the asker was here long, the signing key was made an hour ago.
+    const v = await world(undefined, 1), q = await v.ask("Olaf Owner"), said = await v.approve("Carla CFO", q);
+    expect([said.status, said.cooldown_until !== undefined, v.value()], said.message).toEqual(["approved", true, "5000.00"]);
+  });
+
+  it("where segregation of duties asks for two people, a fresh account that asks is not the other one either", async () => {
+    const w = await world();
+    w.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('approval.policy_sod_eur', '0.00', '2026-11-01') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+    const waitOf = (id: string) => (JSON.parse((w.db.prepare("SELECT terms_json AS t FROM proposals WHERE proposal_id = ?").get(id) as { t: string }).t) as { wait?: object }).wait;
+    expect(waitOf((await w.ask("Olaf Owner")).id)).toBeUndefined();
+    w.who.fresh = ["u_olaf"];
+    const p = await w.ask("Olaf Owner", "9000.00");
+    expect(waitOf(p.id)).toMatchObject({ not_before: day(w.clock.now) });
+    expect(waitOf(p.id)).not.toHaveProperty("asked_by");
+    await w.approve("Carla CFO", p);
+    expect(w.value()).toBe("5000.00");
   });
 
   it("confirmed by a second person it starts now; by the signer, by name or by account, or over other terms: refused", async () => {
@@ -164,6 +193,9 @@ describe("through the Cloud", () => {
   let c: TestCloud, A: TestTenant, bea: TestPerson, phone: FakeAuthenticator, n = 0;
   beforeEach(async () => {
     c = testCloud({ engine: true });
+    // The engine reads the machine's clock, the Cloud the test's: one moment here, as in production.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(c.clock.now);
     A = await c.tenant("northwind");
     await c.req("POST", "/v1/company", { key: A.session, body: { language: "en" } });
     phone = new FakeAuthenticator();
@@ -171,8 +203,15 @@ describe("through the Cloud", () => {
     const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
     if (fin.status !== 200) throw new Error(JSON.stringify(fin.json));
     bea = await addPerson(c, "northwind", A.session, "owner", "Bea Owner");
+    await aDay();
   }, 60_000);
-  afterEach(() => c.close());
+  const aDay = async () => {
+    c.clock.now = new Date(c.clock.now.getTime() + 25 * HOUR);
+    vi.setSystemTime(c.clock.now);
+    A.session = await signIn(c, "northwind", A.ownerPasskey);
+    bea.session = await signIn(c, "northwind", bea.passkey);
+  };
+  afterEach(() => { vi.useRealTimers(); c.close(); });
 
   const four = async (key: string) => ((await c.req("GET", "/v1/engine/policy/security", { key })).json.groups as { settings: { key: string; value: string }[] }[]).flatMap((g) => g.settings).find((s) => s.key === KEY)!.value;
   const sign = async (session: string, id: string, p: { terms_sha256: string; challenge: string }) => c.req("POST", `/v1/engine/proposals/${id}/approve`, { key: session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++n }) } });
@@ -184,7 +223,7 @@ describe("through the Cloud", () => {
     expect(s.json, JSON.stringify(s.json)).toMatchObject({ status: "approved" });
     return p.id;
   };
-  interface Item { id: string; kind: string; statement: string; mine: boolean; can_confirm: boolean }
+  interface Item { id: string; kind: string; statement: string; mine: boolean; can_confirm: boolean; too_new: boolean }
   const items = async (key: string) => (await c.req("GET", "/v1/waiting", { key })).json.items as Item[];
 
   it("the old limit still refuses the payment; a colleague's passkey starts the new one; nobody else's does", async () => {
@@ -216,12 +255,42 @@ describe("through the Cloud", () => {
     expect(kinds).not.toContain("policy.signed");
   }, 120_000);
 
+  it("an owner added since starts no rule, and can stop it; the CFO is told by e-mail", async () => {
+    const cfo = await addPerson(c, "northwind", A.session, "cfo", "Cleo CFO");
+    // With a CFO in the company the CFO signs, so she is taken for someone invited who has no passkey yet.
+    await c.env.sql.run("DELETE FROM credentials WHERE tenant_id = ? AND user_id = ?", [A.id, cfo.id]);
+    await c.env.sql.run("UPDATE users SET email = 'cleo@example.test' WHERE tenant_id = ? AND id = ?", [A.id, cfo.id]);
+    const sent: { to: string; text: string }[] = [];
+    c.env.alerts = { email: { send: async (m: { to: string; text: string }) => { sent.push(m); return { ok: true, status: 200 }; } } } as never;
+    const nina = await addPerson(c, "northwind", A.session, "owner", "Nina New"), id = await loosen();
+    expect(sent.filter((m) => m.to === "cleo@example.test" && m.text.includes("makes a payment rule less strict"))).toHaveLength(1);
+    const [i] = await items(nina.session);
+    expect(i).toMatchObject({ id, can_confirm: false, too_new: true });
+    const r = await c.req("POST", `/v1/waiting/${id}/confirm`, { key: nina.session, body: { credential_id: nina.passkey.credential_id, assertion: cloudAssertion(nina.passkey, await secondPersonChallengeOf(i!.statement)) } });
+    expect([r.status, r.json.code]).toEqual([409, "too_new"]);
+    expect(await four(A.session)).toBe("100.00");
+    expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: nina.session })).status).toBe(200);
+  }, 120_000);
+
+  it("signed while nobody can be told: it does not wait untold, it is closed and the old rule stays", async () => {
+    await c.env.sql.exec("CREATE TRIGGER no_notice BEFORE INSERT ON security_events WHEN NEW.kind = 'policy.waits' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    expect((await c.req("POST", "/v1/engine/policy/security", { key: A.session, body: { changes: [{ key: KEY, to: "100.00" }] } })).status).toBe(200);
+    const p = (await c.req("POST", "/v1/engine/policy/security", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { changes: [{ key: KEY, to: "" }] } })).json.proposal as { id: string; terms_sha256: string; challenge: string };
+    const s = await sign(A.session, p.id, p);
+    expect([s.status, s.json.code], JSON.stringify(s.json)).toEqual([503, "not_told"]);
+    expect(await items(bea.session)).toEqual([]);
+    await aDay();
+    await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session });
+    expect(await four(A.session)).toBe("100.00");
+  }, 120_000);
+
   it("removed first, the colleague still counts; stopped, it never starts", async () => {
     expect((await c.req("POST", `/v1/users/${bea.id}/deactivate`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey) })).status).toBe(200);
     const id = await loosen();
     expect(await four(A.session)).toBe("100.00");
     expect((await c.req("POST", `/v1/waiting/${id}/stop`, { key: A.session })).status).toBe(200);
     c.clock.now = new Date(c.clock.now.getTime() + 30 * HOUR);
+    vi.setSystemTime(c.clock.now);
     const s = await signIn(c, "northwind", A.ownerPasskey);
     await startDue(c.env, c.clock.now);
     await c.req("POST", `/v1/engine/proposals/${id}/retry`, { key: s });

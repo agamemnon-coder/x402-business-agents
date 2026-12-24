@@ -28,7 +28,7 @@ import { companyStop, wireAirwallex } from "./awxWire.js";
 import { filedRegister } from "./filedPayouts.js";
 import { closedWords, refuseWhenClosed } from "./closedCompany.js";
 import { pilotOver } from "../pilotWindow.js";
-import { otherDeciders } from "../deciders.js";
+import { decidedBefore, otherDeciders } from "../deciders.js";
 import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { halted } from "../../../src/policy/rules.js";
@@ -129,6 +129,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
+    decidesLong: (person: string) => decidedBefore(env.sql, tenantId, person, "all", env.now ? env.now() : new Date()),
     db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
@@ -309,7 +310,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       setOwnAccount: async (a) => (await host()).setOwnAccount(a),
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
-      proofOutline: async (period) => (await host()).proofOutline(period),
+      proofOutline: async (period, maxRows) => (await host()).proofOutline(period, maxRows),
       proofRows: async (a) => (await host()).proofRows(a),
       evidence: async (id) => (await host()).evidence(id),
       evidenceReveal: async (id) => (await host()).evidenceReveal(id),

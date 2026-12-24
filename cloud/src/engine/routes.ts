@@ -1092,7 +1092,14 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
         // Any other policy the CFO signed is told to every owner, and counts as the pilot's step "policy set"
         // (../pilotProgress.ts); the emergency stop has its own notice above.
         // One that waits a day or for a second person says so, and when (src/policy/loosenWait.ts).
-        else if (out.status === "approved") await kit.tellOwners?.(c, out.cooldown_until ? "policy.waits" : "policy.signed", { person: c.caller!.user, proposal: c.params[0]!, ...(out.cooldown_until ? { starts_at: out.cooldown_until } : {}) });
+        else if (out.status === "approved" && out.cooldown_until) {
+          // Whoever can stop it must hear of it: a wait nobody could be told of ends here, and the old rule stays.
+          const told = kit.toldOwners ? await kit.toldOwners(c, "policy.waits", { person: c.caller!.user, proposal: c.params[0]!, starts_at: out.cooldown_until, asked_by: c.caller!.user }).catch(() => false) : false;
+          if (!told) {
+            const s = await e.policyWaitStop({ proposal_id: c.params[0]!, by: "Purser: nobody could be told", by_id: "purser" });
+            return json(503, { error: s.ok ? "Nobody could be told that this rule gets less strict, so nothing was changed. Ask for it again in a moment." : "Nobody could be told that this rule gets less strict, and it still waits. Stop it in Settings, Security, and ask for it again.", code: "not_told" });
+          }
+        } else if (out.status === "approved") await kit.tellOwners?.(c, "policy.signed", { person: c.caller!.user, proposal: c.params[0]! });
       }
       return json(200, out);
     }) },

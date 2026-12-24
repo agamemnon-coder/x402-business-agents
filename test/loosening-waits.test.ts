@@ -1,16 +1,17 @@
 // What one person loosens waits a day, or for a second person (cloud/src/looseningWait.ts): the five settings of
 // Settings, Security. The refusals first: not before its time, not confirmed by who asked (with whichever passkey), by a
-// key, by a clerk, for another company or over another change; and the honest use: one owner alone, a second person, a
-// day later. The payment rules are in test/loosening-waits-rules.test.ts.
+// key, by a clerk, for another company or over another change, nor by an account, a passkey or a role that was not there a
+// day before the change was asked for; and the honest use: one owner alone, a second person, a day later. The payment rules are in test/loosening-waits-rules.test.ts.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { forwardEvidence, queueEvidence } from "../cloud/src/evidenceSink.js";
 import { startDue } from "../cloud/src/looseningWait.js";
 import { secondPersonChallengeOf } from "../src/lib/challengeDomain.js";
-import { addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 
 let c: TestCloud;
 let A: TestTenant;
 type Pk = TestPerson["passkey"];
-interface Item { id: string; kind: string; what: string; statement: string; starts_at: string; mine: boolean; can_confirm: boolean; asked_by_name: string; changes: { from: unknown; to: unknown }[] }
+interface Item { id: string; kind: string; what: string; statement: string; starts_at: string; mine: boolean; can_confirm: boolean; too_new: boolean; asked_by_name: string; changes: { from: unknown; to: unknown }[] }
 beforeEach(async () => { c = testCloud(); A = await c.tenant("northwind"); });
 afterEach(() => c.close());
 
@@ -24,7 +25,99 @@ const kinds = async (key: string) => ((await c.req("GET", "/v1/security/events?l
 
 describe("with a colleague who could look at it", () => {
   let bea: TestPerson;
-  beforeEach(async () => { bea = await addPerson(c, "northwind", A.session, "owner", "Bea Owner"); });
+  /** Bea has been an owner for more than a day: only then does she count as a second person. */
+  beforeEach(async () => { bea = await addPerson(c, "northwind", A.session, "owner", "Bea Owner"); await aDay(bea); });
+  const aDay = async (...people: TestPerson[]) => { later(25); A.session = await signIn(c, "northwind", A.ownerPasskey); for (const p of people) p.session = await signIn(c, "northwind", p.passkey); };
+  const stepUpOff = async () => { expect((await ask(A.session, A.ownerPasskey, "POST", "/v1/security/settings", { step_up: false })).status).toBe(202); return (await list(A.session)).items[0]!; };
+  /** Tried with this passkey: refused as too new, on the list as such, and the old value holds; stopping stays open. */
+  const tooNew = async (session: string, p: Pk, i: Item) => {
+    const r = await confirm(session, p, i);
+    expect([r.status, r.json.code], JSON.stringify(r.json)).toEqual([409, "too_new"]);
+    expect(await stepUp()).toBe(true);
+  };
+
+  it("an owner account added since, or an hour before, confirms nothing: it may be the asker's own; it can stop it", async () => {
+    const before = await addPerson(c, "northwind", A.session, "owner", "Nina New");
+    later(1);
+    A.session = await signIn(c, "northwind", A.ownerPasskey);
+    before.session = await signIn(c, "northwind", before.passkey);
+    const i = await stepUpOff(), after = await addPerson(c, "northwind", A.session, "cfo", "Finn Fresh");
+    for (const p of [before, after]) {
+      expect((await list(p.session)).items.map((x) => [x.can_confirm, x.too_new, x.mine])).toEqual([[false, true, false]]);
+      await tooNew(p.session, p.passkey, i);
+    }
+    // Waiting longer does not help: what counts is the moment the change was asked for.
+    later(23);
+    before.session = await signIn(c, "northwind", before.passkey);
+    A.session = await signIn(c, "northwind", A.ownerPasskey);
+    await tooNew(before.session, before.passkey, i);
+    expect((await c.req("POST", `/v1/waiting/${i.id}/stop`, { key: before.session })).status).toBe(200);
+  });
+
+  it("a passkey put into an old colleague's account confirms nothing; the colleague's own one does", async () => {
+    const mine = await addPasskey(c, "northwind", A.session, bea.id), i = await stepUpOff();
+    await tooNew(await signIn(c, "northwind", mine), mine, i);
+    bea.session = await signIn(c, "northwind", bea.passkey);
+    expect((await list(bea.session)).items.map((x) => [x.can_confirm, x.too_new])).toEqual([[true, false]]);
+    expect((await confirm(bea.session, bea.passkey, i)).status).toBe(200);
+  });
+
+  it("nor does a viewer just made owner, a colleague just let back in, or an account just renamed", async () => {
+    const vic = await addPerson(c, "northwind", A.session, "viewer", "Vic Viewer"), twin = await addPerson(c, "northwind", A.session, "owner", "NORTHWIND Second");
+    await aDay(bea, vic, twin);
+    const own = async (path: string, body?: unknown) => { const r = await ask(A.session, A.ownerPasskey, "POST", path, body); expect(r.status, `${path} ${JSON.stringify(r.json)}`).toBe(200); };
+    await own(`/v1/users/${vic.id}/role`, { role: "owner" });
+    await own(`/v1/users/${bea.id}/deactivate`);
+    await own(`/v1/users/${bea.id}/reactivate`);
+    await own(`/v1/users/${twin.id}/profile`, { display_name: "Tess Third" });
+    const i = await stepUpOff();
+    for (const p of [vic, bea, twin]) await tooNew(await signIn(c, "northwind", p.passkey), p.passkey, i);
+    // An owner made CFO decides as before: that is no new standing.
+    expect((await c.req("POST", `/v1/waiting/${i.id}/stop`, { key: A.session })).status).toBe(200);
+    await aDay(vic, twin);
+    await own(`/v1/users/${twin.id}/role`, { role: "cfo" });
+    await stepUpOff();
+    expect((await list(await signIn(c, "northwind", twin.passkey))).items).toMatchObject([{ can_confirm: true, too_new: false }]);
+  });
+
+  it("the CFO hears of it by e-mail too, the asker is named as the asker, and who left is told nothing", async () => {
+    const cfo = await addPerson(c, "northwind", A.session, "cfo", "Cleo CFO"), gone = await addPerson(c, "northwind", A.session, "cfo", "Gus Gone");
+    for (const [id, email] of [[A.owner, "ada@example.test"], [cfo.id, "cleo@example.test"], [gone.id, "gus@example.test"], [bea.id, "bea@example.test"]]) await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", [email!, A.id, id!]);
+    expect((await ask(A.session, A.ownerPasskey, "POST", `/v1/users/${gone.id}/deactivate`)).status).toBe(200);
+    const sent: { to: string; subject: string; text: string }[] = [];
+    c.env.alerts = { email: { send: async (m: { to: string; subject: string; text: string }) => { sent.push(m); return { ok: true, status: 200 }; } } } as never;
+    const i = await stepUpOff();
+    const at = (to: string) => sent.filter((m) => m.to === to);
+    expect(at("cleo@example.test")).toHaveLength(1);
+    expect(at("cleo@example.test")[0]!.subject).toContain("made a setting less strict");
+    expect(at("cleo@example.test")[0]!.text).toContain("Every owner and CFO of the company gets this notice.");
+    expect(at("cleo@example.test")[0]!.text).not.toContain("You asked for this yourself.");
+    expect(at("ada@example.test")[0]!.text).toContain("You asked for this yourself.");
+    expect(at("gus@example.test")).toEqual([]);
+    expect(at("bea@example.test")).toHaveLength(1);
+    expect((await c.req("POST", `/v1/waiting/${i.id}/stop`, { key: bea.session })).status).toBe(200);
+    expect(at("cleo@example.test")[1]!.subject).toContain("stopped before it started");
+  });
+
+  it("when it cannot be written down, nothing waits untold: refused, and it never starts", async () => {
+    await c.env.sql.exec("CREATE TRIGGER no_notice BEFORE INSERT ON security_events WHEN NEW.kind = 'security.loosening_waits' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    expect((await ask(A.session, A.ownerPasskey, "POST", "/v1/security/settings", { step_up: false })).status).toBeGreaterThanOrEqual(500);
+    await c.env.sql.exec("DROP TRIGGER no_notice");
+    expect((await list(bea.session)).items).toEqual([]);
+    later(25);
+    expect(await startDue(c.env, c.clock.now)).toEqual({ started: 0, dropped: 0 });
+    expect(await stepUp(await signIn(c, "northwind", A.ownerPasskey))).toBe(true);
+  });
+
+  it("not started within a day of its time, it is closed and told", async () => {
+    await stepUpOff();
+    later(49);
+    expect(await startDue(c.env, c.clock.now)).toEqual({ started: 0, dropped: 1 });
+    const s = await signIn(c, "northwind", A.ownerPasskey);
+    expect(await stepUp(s)).toBe(true);
+    expect(await kinds(s)).toContain("security.loosening_dropped");
+    expect(await startDue(c.env, c.clock.now)).toEqual({ started: 0, dropped: 0 });
+  });
 
   it("each of the five waits: 202, the old value holds, every owner is told, and it is on the list", async () => {
     const set = async (path: string, body: unknown) => { const r = await ask(A.session, A.ownerPasskey, "POST", path, body); expect(r.status, `${path} ${JSON.stringify(r.json)}`).toBe(200); };
@@ -152,12 +245,41 @@ describe("with a colleague who could look at it", () => {
     expect((await list(A.session)).items).toEqual([]);
   });
 
-  it("another evidence bucket is refused while one receives; new credentials for the same one are not", async () => {
+  it("another evidence bucket is refused while one receives; other credentials for the same one replace the old only once they write", async () => {
+    // A bucket that knows two keys. The colleague is there, so nobody could switch the copy off at once.
+    const put: { key: string; kind: string; seq: number; about: string }[] = [], knows = new Set(["AKIATEST00000000", "AKIATEST11111111"]);
+    c.env.targetActivationHours = 0; c.env.retryDelayMs = 0;
+    c.env.outbound = async (url, init) => {
+      if (!String(url).startsWith("https://s3.example.com/")) return new Response("{}", { status: 200 });
+      const id = /Credential=([^/]+)\//.exec((init!.headers as Record<string, string>).authorization!)![1]!;
+      if (!knows.has(id)) return new Response("", { status: 403 });
+      const o = JSON.parse(String(init!.body)) as { kind: string; seq: number; data: { kind?: string } };
+      put.push({ key: id, kind: o.kind, seq: o.seq, about: o.data.kind ?? "" });
+      return new Response("", { status: 200 });
+    };
+    const forward = () => forwardEvidence({ sql: c.env.sql, out: c.env.outbound, now: c.clock.now, retryDelayMs: 0 }, A.id);
     const sink = { endpoint: "https://s3.example.com", bucket: "evidence", region: "eu-west-1", prefix: "p", access_key_id: "AKIATEST00000000", secret_access_key: "not-a-secret-test-value-0000000000" };
     expect((await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", sink)).status).toBe(200);
     const moved = await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", { ...sink, bucket: "mine" });
     expect([moved.status, moved.json.code]).toEqual([409, "remove_first"]);
-    expect((await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", { ...sink, access_key_id: "AKIATEST11111111" })).status).toBe(200);
+    await forward();
+    // An event and a checkpoint that wait to be sent, then a wrong key for the same bucket: refused, and nothing is lost.
+    await c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, 'se_before', ?, 'test.before', 'x', '{}')", [A.id, c.clock.now.toISOString()]);
+    await queueEvidence(c.env.sql, A.id, "audit.checkpoint", "cp1", c.clock.now.toISOString(), { n: "1" });
+    const wrong = await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", { ...sink, access_key_id: "AKIAWRONG0000000" });
+    expect([wrong.status, wrong.json.error], JSON.stringify(wrong.json)).toEqual([409, expect.stringContaining("the ones you had go on")]);
+    expect((await forward()).sink.status).not.toBe("failed");
+    expect(put.every((x) => x.key === "AKIATEST00000000")).toBe(true);
+    expect([put.some((x) => x.about === "test.before"), put.some((x) => x.kind === "audit.checkpoint")]).toEqual([true, true]);
+    // Credentials that write: in use at once, the chain goes on, the signing secret stays, and what was queued arrives.
+    await c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, 'se_between', ?, 'test.between', 'x', '{}')", [A.id, c.clock.now.toISOString()]);
+    const ok = await ask(A.session, A.ownerPasskey, "POST", "/v1/evidence-sink", { ...sink, access_key_id: "AKIATEST11111111" });
+    expect([ok.status, ok.json.signing_secret, ok.json.active_from], JSON.stringify(ok.json)).toEqual([200, null, null]);
+    await forward();
+    expect(put.find((x) => x.about === "test.between")!.key).toMatch(/AKIATEST/);
+    expect(put.find((x) => x.kind === "sink.credentials")!.key).toBe("AKIATEST11111111");
+    expect(put.at(-1)!.key).toBe("AKIATEST11111111");
+    expect(put.map((x) => x.seq)).toEqual(put.map((_x, n) => n + 1));
   });
 
   it("a row changed in the database starts nothing, and neither does one whose asker is no owner any more", async () => {

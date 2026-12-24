@@ -327,7 +327,7 @@ export interface EngineApi {
   /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
   dossierPdf(id: string): Promise<Uint8Array | null>;
   /** "Proof of a period" (../proofPeriod.ts; src/audit/proofPeriod.ts): the period's outline, then the audit log's rows page by page. Reads only. */
-  proofOutline(period: ProofPeriod): Promise<OutlineAnswer>;
+  proofOutline(period: ProofPeriod, maxRows?: number): Promise<OutlineAnswer>;
   proofRows(a: { from: { seq: number; head: string }; to: number; limit: number }): Promise<RowsAnswer>;
   /**
    * A payment's or an agent card purchase's dispute evidence pack (src/evidence/disputePack.ts), signed with the

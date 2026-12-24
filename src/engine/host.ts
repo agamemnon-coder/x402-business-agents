@@ -171,6 +171,8 @@ export interface EngineDeps {
    * deciders.ts otherDeciders). Absent (a runner): nobody knows, so a loosening gets no waiting time.
    */
   others?: (person: string | null) => Promise<string[]>;
+  /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts decidedBefore). Absent: nobody who asks counts as a second person. */
+  decidesLong?: (person: string) => Promise<boolean>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The hands-on demo's sample invoices (cloud/src/engine/samples.gen.ts); absent: none. */
@@ -1455,7 +1457,7 @@ export class EngineHost {
   /** The waiting time a loosening asked for by this person gets: in a company where someone else could look at it (src/policy/loosenWait.ts). */
   private async waitFor(by: string | undefined, byId: string | undefined): Promise<{ wait?: AskedWait }> {
     if (!this.deps.others || !(await this.deps.others(byId ?? null)).length) return {};
-    return { wait: by !== undefined && byId !== undefined ? { by, by_id: byId } : "nobody" };
+    return { wait: by !== undefined && byId !== undefined && (await this.deps.decidesLong?.(byId)) ? { by, by_id: byId } : "nobody" };
   }
 
   /**
@@ -2539,13 +2541,13 @@ export class EngineHost {
     });
   }
 
-  /** A person stops a loosening that waits: it is closed for good, the old rule stays. */
+  /** A person stops a loosening that waits (or Purser, by_id "purser", when nobody could be told of it): it is closed for good, the old rule stays. */
   policyWaitStop(a: { proposal_id: string; by: string; by_id: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
     return this.act(async () => {
       const { db } = this.deps, now = this.now();
       const stopped = db.transaction(() => {
         if (!policyWaitRefusal(db, a.proposal_id, secureTimes(db, now).waiting)) return false;
-        audit(db, "human", WAIT_STOPPED, a.proposal_id, { by: a.by.slice(0, 120), by_id: a.by_id }, now);
+        audit(db, a.by_id === "purser" ? "system" : "human", WAIT_STOPPED, a.proposal_id, { by: a.by.slice(0, 120), by_id: a.by_id }, now);
         return closeAsStale(db, a.proposal_id, { error: `stopped by ${a.by.slice(0, 120)} while it waited: the old rule stays` }, {}, now);
       }).immediate();
       if (stopped) await this.tell();
@@ -3806,7 +3808,7 @@ export class EngineHost {
   }
 
   /** What "Proof of a period" is made from (src/audit/proofPeriod.ts): the period's outline, then its log page by page. Reads only. */
-  proofOutline(period: ProofPeriod): OutlineAnswer { return proofOutline(this.deps.db, period); }
+  proofOutline(period: ProofPeriod, maxRows?: number): OutlineAnswer { return proofOutline(this.deps.db, period, maxRows); }
   proofRows(a: { from: { seq: number; head: string }; to: number; limit: number }): RowsAnswer { return proofRows(this.deps.db, a.from, a.to, a.limit); }
 
   /**

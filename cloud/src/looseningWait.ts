@@ -3,8 +3,10 @@
 //   "Ask again before sensitive changes" off; the list of networks API keys may call from cleared or widened; the list
 //   of passkey models cleared or widened; the runner's post-quantum proof no longer asked for; the evidence bucket removed.
 // They wait 24 hours, or until another owner or CFO confirms them with their own passkey, over exactly this change
-// (src/lib/challengeDomain.ts secondPersonChallengeOf). The old setting holds meanwhile, every owner is told, and any
-// owner or CFO can stop it. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
+// (src/lib/challengeDomain.ts secondPersonChallengeOf). The old setting holds meanwhile, every owner and CFO is told, and
+// any of them can stop it. Only who already decided here a day before the change was asked for, with that same passkey,
+// confirms it (./deciders.ts decidedBefore): an account or a passkey added since could be the asker's own. For them the
+// change simply waits its day. Tightening is never held up. The CFO's payment rules do the same inside the signed terms
 // (src/policy/loosenWait.ts); GET /v1/waiting lists both.
 //
 // Who else there is counts the last 24 hours: an owner who first deactivates, demotes or erases the colleague, or takes
@@ -21,12 +23,12 @@ import { samePerson } from "../../src/lib/personName.js";
 import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/lib/loosenWaitTime.js";
 import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
-import { DECIDES, otherDeciders } from "./deciders.js";
+import { decidedBefore, DECIDES, otherDeciders } from "./deciders.js";
 import type { EngineApi } from "./engine/api.js";
 import { removeSink, sinkPlace } from "./evidenceSink.js";
 import { keyAllowlist, setKeyAllowlist } from "./keyNetwork.js";
 import { logEvent } from "./log.js";
-import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { noticeEvent, tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
 import { passkeyAaguids, setPasskeyAaguids } from "./passkeyAaguid.js";
 import { changeMac, WAIT_PREFIX, type ChangeRow } from "./pendingChanges.js";
 import { setStepUp, stepUpOn } from "./stepUp.js";
@@ -50,6 +52,8 @@ export interface Waiting {
   /** What a second person's passkey signs, one line each; the page derives the challenge from it. */
   statement: string;
   mine: boolean; can_confirm: boolean;
+  /** You did not ask for it, but you decide here (or have your passkey) for less than a day before it was asked: you can stop it, not start it. */
+  too_new: boolean;
 }
 
 const eventId = () => `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
@@ -91,22 +95,25 @@ export interface WaitEnv extends OwnerNoticeEnv { sessionSecret: string; engine?
 
 /**
  * A setting an owner writes: null when it is written now (it tightens, or nobody else decides), with what waited for it
- * closed; otherwise the row that waits, told to every owner. The same change asked twice waits once, from the first time.
+ * closed; otherwise the row that waits, told to every owner and CFO: the row and the security event that tells of it are
+ * written together or not at all, so nothing ever waits untold. The same change asked twice waits once, from the first time.
  */
 export async function waitOrNow(env: WaitEnv, a: { tenantId: string; setting: WaitSetting; to: WaitValue; by: string; now: Date }): Promise<{ id: string; starts_at: string } | null> {
   const db = new TenantDb(env.sql, a.tenantId), iso = a.now.toISOString();
   const from = await settingNow(env.sql, a.tenantId, a.setting);
   const mine = (await open(db)).filter((r) => settingOf(r) === a.setting);
   const waits = loosensSetting(from, a.to) && (await otherDeciders(env.sql, a.tenantId, a.by, a.now)).length > 0;
-  const already = waits ? mine.find((r) => same(valuesOf(r).to, a.to) && same(valuesOf(r).from, from)) : undefined;
+  const already = waits ? mine.find((r) => r.expires_at > iso && same(valuesOf(r).to, a.to) && same(valuesOf(r).from, from)) : undefined;
   if (already) return { id: already.id, starts_at: startOf(already) };
-  for (const r of mine) await db.change(db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: a.by, decided_at: iso }));
-  if (!waits) return null;
+  const closed = mine.map((r) => db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: a.by, decided_at: iso }));
+  if (!waits) { await db.apply(closed); return null; }
   const starts = new Date(a.now.getTime() + LOOSEN_WAIT_MS).toISOString();
   const row = { id: `${WAIT_PREFIX}${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, route: `wait:${a.setting}`, params_json: JSON.stringify([starts]), body: JSON.stringify({ from, to: a.to }), proposed_by: a.by };
-  await db.apply([db.insert("pending_changes", { ...row, body_mac: await changeMac(env.sessionSecret, row, a.tenantId), confirm_challenge: null, proposed_by_user: a.by, proposed_at: iso,
+  const notice = { kind: "security.loosening_waits", actor: a.by, detail: { setting: a.setting, starts_at: starts, change: row.id, asked_by: a.by } };
+  const event = await noticeEvent(env.sql, a.tenantId, notice, a.now);
+  await db.apply([...closed, db.insert("security_events", { ...event }), db.insert("pending_changes", { ...row, body_mac: await changeMac(env.sessionSecret, row, a.tenantId), confirm_challenge: null, proposed_by_user: a.by, proposed_at: iso,
     expires_at: new Date(Date.parse(starts) + LOOSEN_LATE_MS).toISOString(), status: "pending", decided_by: null, decided_at: null, result_status: null })]);
-  await tellEveryOwner(env, a.tenantId, { kind: "security.loosening_waits", actor: a.by, hook: "security.loosening_waits", detail: { setting: a.setting, starts_at: starts, change: row.id } }, a.now);
+  await tellEveryOwner(env, a.tenantId, { ...notice, hook: "security.loosening_waits", event: false, mail: { key: event.id } }, a.now);
   return { id: row.id, starts_at: starts };
 }
 
@@ -115,6 +122,9 @@ export function requireDecider(c: Caller): void {
   if (c.kind !== "session" || !c.user || c.via || !DECIDES.includes(c.role ?? "")) throw new WaitRefused(403, "owner_or_cfo_only", "only an owner or the CFO, signed in with their passkey, sees, confirms or stops what waits");
 }
 
+/** When a waiting change was asked for: a day before it starts, a moment that is in the row's MAC and in the rule's signed terms. */
+const askedAt = (x: { starts_at: string }): Date => new Date(Date.parse(x.starts_at) - LOOSEN_WAIT_MS);
+
 /** Everything that waits in the company, the soonest first, and who else could look at it. */
 export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{ items: Waiting[]; others: { id: string; name: string }[] }> {
   requireDecider(c);
@@ -122,12 +132,13 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
   const names = new Map((await db.select<{ id: string; display_name: string }>("users", {})).map((u) => [u.id, u.display_name]));
   const items: Waiting[] = (await open(db)).filter((r) => r.expires_at > iso).map((r) => ({
     id: r.id, kind: "setting", what: settingOf(r), changes: [{ key: settingOf(r), ...valuesOf(r) }], asked_by: r.proposed_by, asked_by_name: names.get(r.proposed_by) ?? null,
-    asked_at: r.proposed_at, starts_at: startOf(r), statement: statementOf(c.tenantId, r.id, r.body_mac), mine: r.proposed_by === c.user, can_confirm: r.proposed_by !== c.user }));
+    asked_at: r.proposed_at, starts_at: startOf(r), statement: statementOf(c.tenantId, r.id, r.body_mac), mine: r.proposed_by === c.user, can_confirm: r.proposed_by !== c.user, too_new: false }));
   for (const w of env.engine ? await env.engine(c.tenantId).policyWaits() : []) {
     const mine = w.signed_by_id === c.user;
     items.push({ id: w.proposal_id, kind: "rule", what: "rule", changes: w.changes, asked_by: w.signed_by_id, asked_by_name: (w.signed_by_id && names.get(w.signed_by_id)) || w.signed_by,
-      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256), mine, can_confirm: !mine && w.signed_by_id !== null });
+      asked_at: w.signed_at, starts_at: w.not_before, statement: statementOf(c.tenantId, w.proposal_id, w.terms_sha256), mine, can_confirm: !mine && w.signed_by_id !== null, too_new: false });
   }
+  for (const x of items) if (x.can_confirm && !(await decidedBefore(env.sql, c.tenantId, c.user!, "any", askedAt(x)))) { x.can_confirm = false; x.too_new = true; }
   const others = await otherDeciders(env.sql, c.tenantId, c.user, now);
   return { items: items.sort((x, y) => x.starts_at.localeCompare(y.starts_at)), others: others.map((id) => ({ id, name: names.get(id) ?? id })) };
 }
@@ -135,6 +146,7 @@ export async function waitingList(env: WaitEnv, c: Caller, now: Date): Promise<{
 export const ConfirmWaitBody = z.object({ credential_id: z.string().min(1).max(256), assertion: z.object({ authenticatorData: z.string().max(4096), clientDataJSON: z.string().max(4096), signature: z.string().max(4096) }).strict() }).strict();
 
 const gone = () => new WaitRefused(404, "not_found", "nothing of your company waits under this number");
+const tooNew = () => new WaitRefused(409, "too_new", "whoever starts a change sooner decided here, with this same passkey, for a day before it was asked for; you did not yet. You can stop it, or it starts when its waiting time is over");
 const notOwn = () => new WaitRefused(409, "own_change", "you asked for this yourself: another owner or CFO confirms it, or it starts when its waiting time is over");
 
 /** A second person's own passkey over exactly this change: it starts now. */
@@ -144,9 +156,10 @@ export async function confirmWaiting(env: WaitEnv, c: Caller, id: string, b: { c
   const db = new TenantDb(env.sql, c.tenantId), me = c.user!;
   const my = (await db.one<{ display_name: string }>("users", { id: me }))!.display_name;
   // One person under two accounts of one name is one person here too, as four eyes reads it (src/lib/personName.ts).
-  if (!item.can_confirm || samePerson(my, item.asked_by_name ?? my)) throw notOwn();
+  if ((!item.can_confirm && !item.too_new) || samePerson(my, item.asked_by_name ?? my)) throw notOwn();
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: b.credential_id });
   if (!cred || cred.user_id !== me) throw new WaitRefused(403, "not_your_passkey", "confirm it with your own passkey");
+  if (!(await decidedBefore(env.sql, c.tenantId, me, { id: b.credential_id }, askedAt(item)))) throw tooNew();
   const v = await verifyAssertion(b.assertion, { x: cred.x, y: cred.y }, { challenge: await secondPersonChallengeOf(item.statement), origin: o.origin, rpId: o.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new WaitRefused(401, "signature", `the passkey's signature is not over this change (${v.why})`);
   await db.apply([db.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
@@ -194,16 +207,27 @@ async function start(env: WaitEnv, tenantId: string, r: ChangeRow, second: { by:
   }
   if (await end("confirmed", second?.by ?? "purser:wait_over") !== 1) throw new WaitRefused(409, "not_waiting", "this no longer waits: it started, or someone stopped it");
   const kind = await writeSetting(env.sql, tenantId, settingOf(r), to, r.proposed_by, now);
-  await tellEveryOwner(env, tenantId, { kind, actor: r.proposed_by, hook: `security.${kind.replace(/\./g, "_")}`, detail: { change: r.id, asked_at: r.proposed_at, confirmed_by: second?.by ?? null, ...(second?.evidence ?? {}) } }, now);
+  await tellEveryOwner(env, tenantId, { kind, actor: r.proposed_by, hook: `security.${kind.replace(/\./g, "_")}`, detail: { change: r.id, asked_at: r.proposed_at, confirmed_by: second?.by ?? null, ...(second?.evidence ?? {}) }, deciders: true }, now);
 }
 
-/** Every company's waiting settings whose day is over (the five-minute job): started one by one; one that fails keeps no other from its turn. */
+/**
+ * Every company's waiting settings whose day is over (the five-minute job): started one by one; one that fails keeps no
+ * other from its turn. One not started within a day of its time (Purser stood still) is closed, and the same people told.
+ */
 export async function startDue(env: WaitEnv, now: Date): Promise<{ started: number; dropped: number }> {
   const out = { started: 0, dropped: 0 }, iso = now.toISOString();
-  const rows = await env.sql.all<ChangeRow & { tenant_id: string }>("SELECT p.* FROM pending_changes p JOIN tenants t ON t.id = p.tenant_id WHERE p.status = 'pending' AND p.expires_at > ? AND p.route LIKE 'wait:%' AND t.closed_at IS NULL ORDER BY p.proposed_at LIMIT 200", [iso]);
+  const rows = await env.sql.all<ChangeRow & { tenant_id: string }>("SELECT p.* FROM pending_changes p JOIN tenants t ON t.id = p.tenant_id WHERE p.status = 'pending' AND p.route LIKE 'wait:%' AND t.closed_at IS NULL ORDER BY p.proposed_at LIMIT 200");
   for (const r of rows) {
-    if (!r.id.startsWith(WAIT_PREFIX) || !(Date.parse(startOf(r)) <= now.getTime())) continue;
-    try { await start(env, r.tenant_id, r, null, now); out.started++; } catch (e) {
+    if (!r.id.startsWith(WAIT_PREFIX) || !(r.expires_at <= iso || Date.parse(startOf(r)) <= now.getTime())) continue;
+    try {
+      if (r.expires_at <= iso) {
+        const db = new TenantDb(env.sql, r.tenant_id);
+        if (await db.change(db.update("pending_changes", { id: r.id, status: "pending" }, { status: "rejected", decided_by: "purser:too_late", decided_at: iso })) !== 1) continue;
+        out.dropped++;
+        await tellEveryOwner(env, r.tenant_id, { kind: "security.loosening_dropped", actor: "purser", hook: "security.loosening_dropped", detail: { change: r.id, setting: settingOf(r), asked_by: r.proposed_by, why: "too_late" } }, now);
+        continue;
+      }
+      await start(env, r.tenant_id, r, null, now); out.started++; } catch (e) {
       out.dropped++;
       if (!(e instanceof WaitRefused)) logEvent("error", "loosening_start_failed", { tenant: r.tenant_id, change: r.id, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now);
     }

@@ -25,6 +25,9 @@
 // assertion, never a key; every owner is told; a new sink writes nothing before its activation ends (./activation.ts,
 // evidence.main), unless a second owner confirms it. Then it receives everything since it was set.
 //
+// Other credentials for the same place replace the old ones only after they wrote one object of the chain there
+// (replaceSinkCredentials); until then, and when they fail, the old ones go on. Nothing queued is lost.
+//
 // The signed webhook (./monitor.ts) gets the same security events, in batches (security.events), next to the
 // audit.checkpoint events it already gets; its cursor is webhook.events.
 //
@@ -82,7 +85,7 @@ const cleanPrefix = (p: string) => (p === "" || p.endsWith("/") ? p : `${p}/`).r
 /** Where a sink writes, in one line: its host, bucket and prefix (./looseningWait.ts compares it). */
 export const sinkPlace = (s: { endpoint: string; bucket: string; prefix?: string | undefined }): string => `${new URL(sinkEndpoint(s.endpoint)).host}/${s.bucket}/${cleanPrefix(s.prefix ?? "")}`;
 
-/** Sets (or replaces) the company's evidence sink. Its signing secret is answered once; the bucket's secret never. */
+/** Sets the company's evidence sink, or moves it to another place (the same place: replaceSinkCredentials). Its signing secret is answered once; the bucket's secret never. */
 export async function setSink(sql: Sql, tenantId: string, s: NewSink, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<{ endpoint: string; bucket: string; prefix: string; signing_secret: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const endpoint = sinkEndpoint(s.endpoint);
@@ -104,6 +107,31 @@ export async function setSink(sql: Sql, tenantId: string, s: NewSink, by: string
   await db.apply([had ? db.update("evidence_sinks", { id: "main" }, row) : db.insert("evidence_sinks", { id: "main", ...row })]);
   logEvent("info", "evidence_sink.set", { tenant: tenantId, host: new URL(endpoint).host, bucket: s.bucket });
   return { endpoint, bucket: s.bucket, prefix, signing_secret: signing, active_from: activeFrom };
+}
+
+/**
+ * Other credentials for the place the sink already writes to. They must first put the chain's next object in the bucket
+ * (sink.credentials: when, by whom, the key's last four); only then do they take the old ones' place, in one write.
+ * Refused, everything stays: the old credentials, what is queued, how far the sink came, its wait if it has one. The
+ * signing secret stays too, unless it can no longer be opened: then a new one is answered, once.
+ */
+export async function replaceSinkCredentials(env: { sql: Sql; out: Outbound | undefined; now: Date }, tenantId: string, s: NewSink, by: string): Promise<{ endpoint: string; bucket: string; prefix: string; signing_secret: string | null; active_from: string | null }> {
+  const { sql } = env, db = new TenantDb(sql, tenantId), iso = env.now.toISOString();
+  const r = await db.one<SinkRow>("evidence_sinks", { id: "main" });
+  if (!r || sinkPlace(r) !== sinkPlace(s)) throw new SinkRefused(409, "the evidence sink changed meanwhile: look again");
+  const opened = await openFieldOrNull("evidence_sinks", tenantId, "main", r.credential, sql);
+  const kept = opened === null ? null : (JSON.parse(opened) as Credential).signing_secret;
+  const signing = kept ?? `evsec_${randomToken(32).replace(/[^A-Za-z0-9_-]/g, "x")}`;
+  const credential = await sealField("evidence_sinks", tenantId, "main", JSON.stringify({ secret_access_key: s.secret_access_key, signing_secret: signing } satisfies Credential));
+  const o = await evidenceObject({ v: EVIDENCE_SCHEMA, tenant: tenantId, seq: r.seq + 1, prev: r.head, kind: "sink.credentials", at: iso, data: { by, access_key_id: `…${s.access_key_id.slice(-4)}` } }, signing, r.prefix);
+  const status = env.out ? await putObject(env.out, { endpoint: r.endpoint, bucket: r.bucket, region: s.region, accessKeyId: s.access_key_id, secretAccessKey: s.secret_access_key }, o.key, o.text, env.now) : 0;
+  if (!(status >= 200 && status < 300)) {
+    logEvent("warn", "evidence_sink.credentials_refused", { tenant: tenantId, status });
+    throw new SinkRefused(409, `the bucket did not take a test object with these credentials (${status ? `it answered ${status}` : "no answer"}): nothing changed, and the ones you had go on`);
+  }
+  const moved = await db.change(db.update("evidence_sinks", { id: "main", seq: r.seq, credential: r.credential }, { region: s.region, access_key_id: s.access_key_id, credential, seq: r.seq + 1, head: o.sha256, last_key: o.key, last_attempt_at: iso, last_status: status, consecutive_failures: 0 }));
+  if (moved !== 1) throw new SinkRefused(409, "Purser wrote to the bucket at the same moment, so nothing changed: try again");
+  return { endpoint: r.endpoint, bucket: r.bucket, prefix: r.prefix, signing_secret: kept ? null : signing, active_from: await pendingUntil(sql, tenantId, "evidence.main", env.now) };
 }
 
 /** Removes the sink (what it holds stays in the bucket: Purser cannot delete it). */
