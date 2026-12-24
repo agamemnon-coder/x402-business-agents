@@ -1179,9 +1179,9 @@ export class EngineHost {
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
   private strayLines(inv: ApInvoiceRow): UnmatchedLine[] {
-    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
+    const own = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id) : null, at = own?.state;
     if (inv.status === "rejected" || (inv.status === "paid" && !at)) return [];
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined });
+    return unmatchedLines(this.deps.db, { ...inv, iban: inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined, booked_on: own?.on ?? null });
   }
 
   private side(inv: ApInvoiceRow): InvoiceSide {

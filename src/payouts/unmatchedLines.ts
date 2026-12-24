@@ -10,6 +10,10 @@
 //   - a bill the bank already booked under Purser's own reference shows a line only when that line names the invoice's
 //     number: then it is a second payment of it, not next month's.
 //
+// Money in is told the other way round (24 Dec 2026): several banks' files do not mark money that came back. Beside a bill the
+// bank booked from its file, a credit from the supplier's account for exactly its amount, on or after that day and without
+// Purser's reference, is shown as money in that may be this payment coming back (`back`). It changes nothing either.
+//
 // Once the bill's payment file was made (`filed`), the same lines say "this may be this payment, ask your bank", and two
 // kinds are added, since the bank may have dropped Purser's reference: a debit of that amount and currency with no
 // EndToEndId and no creditor account, and one that is still pending. For a bill without a file, a line the bank gave no
@@ -22,33 +26,34 @@ import { plainIban } from "../config/testIbans.js";
 import { UNMATCHED_WORDS } from "../lib/ownBankWords.js";
 import { moneyForPeople } from "../ap/lineFacts.js";
 
-/** What a page shows of such a line: never the account. `on` is the day the bank gave, or null; `file`: the bill's file was made. */
-export interface UnmatchedLine { amount: string; currency: string; on: string | null; file?: true }
+/** What a page shows of such a line: never the account. `on` is the day the bank gave, or null; `file`: the bill's file was made; `back`: money in, after the bank booked the bill. */
+export interface UnmatchedLine { amount: string; currency: string; on: string | null; file?: true; back?: true }
 
 /** At most this many beside one bill. */
 const SHOWN = 5;
 const bare = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 interface Row { amount_cents: number; currency: string; booking_date: string | null; iban_sha256: string | null; end_to_end_id: string | null; remittance: string }
 
-function rows(db: DB, q: { total: string; currency: string; issue_date: string | null; accounts: ReadonlySet<string>; filed: boolean }): Row[] {
+function rows(db: DB, q: { total: string; currency: string; issue_date: string | null; accounts: ReadonlySet<string>; filed: boolean; credit?: boolean }): Row[] {
   let cents: number;
   try { cents = toCents(q.total); } catch { return []; }
   if (!(cents > 0)) return [];
   return (db.prepare(`SELECT amount_cents, currency, booking_date, iban_sha256, end_to_end_id, remittance FROM bank_statement_entries
-      WHERE outcome = 'unknown_end_to_end_id' AND credit_debit = 'DBIT' AND reversal = 0 AND (entry_status = 'BOOK' OR ?) AND amount_cents = ? AND currency = ? ORDER BY rowid`)
-    .all(q.filed ? 1 : 0, cents, q.currency) as Row[])
+      WHERE outcome = 'unknown_end_to_end_id' AND credit_debit = ? AND (reversal = 0 OR credit_debit = 'CRDT') AND (entry_status = 'BOOK' OR ?) AND amount_cents = ? AND currency = ? ORDER BY rowid`)
+    .all(q.credit ? "CRDT" : "DBIT", q.filed ? 1 : 0, cents, q.currency) as Row[])
     .filter((l) => (l.iban_sha256 === null ? q.filed && l.end_to_end_id === null : q.accounts.has(l.iban_sha256)))
     .filter((l) => !l.booking_date || !q.issue_date || l.booking_date >= q.issue_date);
 }
 
-export function unmatchedLines(db: DB, inv: { vendor: string; invoice_no: string; currency: string; total: string; issue_date: string | null; iban: string | null }, o: { settled: boolean; filed?: boolean }): UnmatchedLine[] {
+export function unmatchedLines(db: DB, inv: { vendor: string; invoice_no: string; currency: string; total: string; issue_date: string | null; iban: string | null }, o: { settled: boolean; filed?: boolean; booked_on?: string | null }): UnmatchedLine[] {
   const accounts = new Set((db.prepare("SELECT iban_sha256 FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?)").all(inv.vendor) as { iban_sha256: string }[]).map((b) => b.iban_sha256));
   if (inv.iban?.trim()) accounts.add(ibanSha(plainIban(inv.iban)));
   const no = bare(inv.invoice_no);
-  return rows(db, { ...inv, accounts, filed: !!o.filed && !o.settled })
-    .filter((l) => !o.settled || (no.length >= 4 && bare(l.remittance).includes(no)))
-    .slice(0, SHOWN)
-    .map((l) => ({ amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date, ...(o.filed && !o.settled ? { file: true as const } : {}) }));
+  const back = o.settled && o.filed ? rows(db, { ...inv, issue_date: o.booked_on ?? inv.issue_date, accounts, filed: false, credit: true }) : [];
+  const out = rows(db, { ...inv, accounts, filed: !!o.filed && !o.settled })
+    .filter((l) => !o.settled || (no.length >= 4 && bare(l.remittance).includes(no)));
+  const say = (l: Row) => ({ amount: fromCents(l.amount_cents), currency: l.currency, on: l.booking_date });
+  return [...back.map((l) => ({ ...say(l), back: true as const })), ...out.map((l) => ({ ...say(l), ...(o.filed && !o.settled ? { file: true as const } : {}) }))].slice(0, SHOWN);
 }
 
 /** Whether such a line may be the payment of a file that was made, by its signed terms: said when it is handed out (./ownBank.ts fileWarning). */
@@ -58,5 +63,5 @@ export const maybeThisFile = (db: DB, t: { total: string; currency: string; iban
 /** The same, as one sentence where a payment is signed. */
 export const unmatchedWarning = (l: UnmatchedLine, lang: "en" | "nl"): string => {
   const w = UNMATCHED_WORDS[lang], amount = moneyForPeople(l.currency, l.amount);
-  return `${l.on ? w.line_on.replace("{day}", l.on).replace("{amount}", amount) : w.line.replace("{amount}", amount)}. ${l.file ? w.why_file : w.why}`;
+  return `${(l.back ? (l.on ? w.back_on : w.back) : l.on ? w.line_on : w.line).replace("{day}", l.on ?? "").replace("{amount}", amount)}. ${l.back ? w.why_back : l.file ? w.why_file : w.why}`;
 };

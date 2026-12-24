@@ -76,7 +76,7 @@ describe("where a bank file stands, in one sentence", () => {
     const said = EN.obSays({ state: "check", flag: "duplicate_booking", lines: [line("amount_mismatch", "1.00"), line("duplicate_booking", "2.00")] });
     expect(said.map((x) => x[1])).toEqual([true, true, undefined]);
     expect(said[0]![0]).toMatch(/1\.00 on .*2026: The amount on the statement is not the amount that was signed\.$/);
-    expect(said[1]![0]).toMatch(/2\.00 on .*2026: The statement shows this payment more than once\.$/);
+    expect(said[1]![0]).toMatch(/2\.00 on .*2026: This payment is in your statements more than once\..*same line read twice.*The bank paid it/);
   });
   it("a line from before the file never says it is another payment", () => {
     for (const w of [OWN_BANK_PAGE_WORDS.en.f_booked_before_file, OWN_BANK_PAGE_WORDS.nl.f_booked_before_file]) expect(w).toMatch(/may already have been made|misschien al gedaan/);

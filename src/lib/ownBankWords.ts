@@ -31,14 +31,18 @@ export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "book
 };
 
 /** A payment on the bank's statement without Purser's reference, beside a bill it could be of (src/payouts/unmatchedLines.ts). */
-export const UNMATCHED_WORDS: Record<"en" | "nl", Record<"line" | "line_on" | "why" | "why_file", string>> = {
+export const UNMATCHED_WORDS: Record<"en" | "nl", Record<"line" | "line_on" | "back" | "back_on" | "why" | "why_file" | "why_back", string>> = {
   en: {
     line: "A line we could not match: {amount}", line_on: "A line we could not match: {amount} on {day}",
+    back: "Money in we could not match: {amount}", back_on: "Money in we could not match: {amount} on {day}",
+    why_back: "Your bank statement shows money in of this amount from this supplier's account, without Purser's reference. This payment may have come back, or it may be for something else. Ask your bank or the supplier. Purser changed nothing.",
     why: "Your bank statement shows a payment of this amount to this supplier's account, without Purser's reference. It may be this bill, paid outside Purser. Check that before the bill is paid. Purser changed nothing.",
     why_file: "Your bank statement shows a payment of this amount without Purser's reference. This may be this payment: ask your bank before you upload the file. Purser changed nothing.",
   },
   nl: {
     line: "Een regel die we niet konden koppelen: {amount}", line_on: "Een regel die we niet konden koppelen: {amount} op {day}",
+    back: "Geld dat binnenkwam en we niet konden koppelen: {amount}", back_on: "Geld dat binnenkwam en we niet konden koppelen: {amount} op {day}",
+    why_back: "Je bankafschrift toont dat dit bedrag binnenkwam van de rekening van deze leverancier, zonder het kenmerk van Purser. Deze betaling kan teruggekomen zijn, of het is voor iets anders. Vraag het je bank of de leverancier. Purser heeft niets veranderd.",
     why: "Je bankafschrift toont een betaling van dit bedrag naar de rekening van deze leverancier, zonder het kenmerk van Purser. Het kan deze rekening zijn, buiten Purser betaald. Controleer dat voordat de rekening wordt betaald. Purser heeft niets veranderd.",
     why_file: "Je bankafschrift toont een betaling van dit bedrag zonder het kenmerk van Purser. Dit kan deze betaling zijn: vraag het je bank voordat je het bestand uploadt. Purser heeft niets veranderd.",
   },
