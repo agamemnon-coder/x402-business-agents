@@ -178,3 +178,18 @@ describe("VAT where part of it carries none (fourth review)", () => {
   });
   it("the tax before what it is of", () => { expect(vat({ block: ["Subtotaal  € 500,00", "Btw 21%  € 105,00 over € 500,00", "Totaal te betalen  € 605,00"] })).toEqual([]); expect(vat({ block: ["Subtotaal  € 500,00", "Btw 21%  € 115,00 over € 500,00", "Totaal te betalen  € 615,00"] })).toContain("vat_rate"); });
 });
+
+describe("a VAT line without its rate is held against the table (fourth review)", () => {
+  const of = (block: string[]) => { const l = paper({ block }); return { stop: stops(check(l)), counted: countedOf({ lines: l, facts: factsOf(l) }), why: check(l).find((x) => x.code === "vat_rate")?.why }; };
+  const one = (vat: string, total: string) => [["Tarief  Grondslag  Btw  Subtotaal  € 500,00", `21%  € 500,00  € 105,00  Btw  € ${vat}`, `Totaal te betalen  € ${total}`], ["Subtotaal  € 500,00", `Btw  € ${vat}`, "21%  € 500,00  € 105,00", `Totaal te betalen  € ${total}`]];
+  const two = (vat: string, total: string) => ["Tarief  Grondslag  Btw  Subtotaal  € 500,00", `21%  € 400,00  € 84,00  Btw  € ${vat}`, "9%  € 100,00  € 9,00", `Totaal te betalen  € ${total}`];
+  it("too much is a stop, and is not named as counted", () => {
+    for (const b of [...one("305,00", "805,00"), ...one("125,00", "625,00"), two("103,00", "603,00")]) { const r = of(b); expect(r.stop, b.join("|")).toContain("vat_rate"); expect(r.counted).not.toContain("rate"); }
+    expect(of(two("103,00", "603,00")).why).toBe("Bij de tarieven op de factuur hoort € 93,00 btw. Er staat € 103,00.");
+  });
+  it("right is right, also with the total of the VAT beside its parts, or an extra cost with VAT of its own", () => {
+    for (const b of [...one("105,00", "605,00"), two("93,00", "593,00")]) { const r = of(b); expect(r.stop, b.join("|")).toEqual([]); expect(r.counted).toContain("rate"); }
+    expect(of(["Subtotaal  € 500,00", "Btw 21%  € 84,00", "Btw 9%  € 9,00", "Totaal btw  € 93,00", "Totaal te betalen  € 593,00", "21%  € 400,00  € 84,00", "9%  € 100,00  € 9,00"]).stop).not.toContain("vat_rate");
+    const ship = of(["Subtotaal  € 500,00", "Verzendkosten  € 10,00", "Btw  € 107,10", "Totaal te betalen  € 617,10", "21%  € 500,00  € 105,00"]); expect(ship.stop).not.toContain("vat_rate"); expect(ship.counted).not.toContain("rate");
+  });
+});
