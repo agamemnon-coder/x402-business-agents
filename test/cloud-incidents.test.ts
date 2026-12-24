@@ -144,7 +144,7 @@ describe("the refusals", () => {
 
 describe("Purser tells a company whose data a breach at Purser touched", () => {
   const notice = (over: Record<string, unknown> = {}) => ({ confirm_name: "alpha test company", reference: "INC-2026-001", aware_at: at(-5), what: "A backup file could be read by a wrong key.", data: ["invoice", "bank"], effects: "Bank account numbers of suppliers could be seen.", done: "The key was replaced.", propose: "Look out for false invoices.", unknown: "How long it was open.", ...over });
-  const send = (id: string, b = notice(), key: string = ADMIN_TOKEN) => c.req("POST", `/v1/admin/tenants/${id}/breach-notice`, { key, body: b });
+  const send = (id: string, b: ReturnType<typeof notice> & { incident?: string } = notice(), key: string = ADMIN_TOKEN) => c.req("POST", `/v1/admin/tenants/${id}/breach-notice`, { key, body: b });
 
   it("opens an entry there, its clock from this notice, and tells every owner in the template's words", async () => {
     const mails: { to: string; subject: string; text: string }[] = [];
