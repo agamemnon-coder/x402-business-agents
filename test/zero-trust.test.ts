@@ -1520,7 +1520,7 @@ SCENARIOS["cross-tenant-read"] = async () => {
     await c.env.sql.run("UPDATE invoices SET id = 'AP-BRAVO-1' WHERE tenant_id = ?", [b.id]);
     const answers: string[] = [];
     for (const path of ["/v1/invoices", "/v1/vendors", "/v1/payments", "/v1/ledger/entries", "/v1/keys", "/v1/users", "/v1/export"]) {
-      const r = await c.req("GET", path, { key: a.key });
+      const r = await c.req("GET", path, { key: path === "/v1/export" ? a.session : a.key });
       expect(r.status, path).toBe(200);
       const text = JSON.stringify(r.json);
       for (const theirs of [b.id, "Zeeland", "ZV-4471", "AP-BRAVO-1"]) expect(text, `${path} shows ${theirs}`).not.toContain(theirs);
