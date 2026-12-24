@@ -2,6 +2,8 @@
 // "Deploy"). Run by the owner on their own computer with their wrangler login; it holds no secret and prints none.
 //
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
+//    And, for purser-try and purser-cloud, a commit that does not hold the one that is live (olderThanLive): they never go
+//    back. A live version that cannot be read is refused too, until a person names it: --live-commit <commit>.
 // 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
 //    secret, as npm run relay:deploy does); purser-cloud (cloud/wrangler.jsonc) only when it is named (--only purser-cloud).
 //    purser-try and purser-cloud get their D1's pending migrations first, after its bookmark is printed. Each with the commit's short sha and the build time stamped in as Worker
@@ -70,6 +72,45 @@ export const TARGETS: Target[] = [
  * before cannot read them. Once every version a rollback could reach encrypts files, `forwardOnly` can go.
  */
 export const FORWARD_ONLY = "a version from before file encryption hands out an encrypted invoice as if it were the file, stores new files in plain form, and does not know a stop a person set. Go forward: repair it on main and deploy again (docs/security/owner-actions.md, \"Deploying the version that encrypts files\"; docs/runbook.md, Deploy)";
+
+/** A commit as a health answer or a person names it: hexadecimal only, so nothing else ever reaches git. */
+const COMMIT = /^[0-9a-f]{7,40}$/;
+
+/** --live-commit <commit>: what a person says is live, for a live version this script cannot read. */
+export function liveCommitFlag(argv: readonly string[]): string | undefined {
+  const i = argv.findIndex((a) => a === "--live-commit" || a.startsWith("--live-commit="));
+  if (i < 0) return undefined;
+  const v = argv[i]!.startsWith("--live-commit=") ? argv[i]!.slice("--live-commit=".length) : argv[i + 1];
+  if (!v || !COMMIT.test(v)) throw new Error("--live-commit takes the commit that is live (7 to 40 hexadecimal characters)");
+  return v;
+}
+
+/** What olderThanLive asks of git: a commit's full name, or null when this clone has none like it; and whether `b` holds `a`. */
+export interface CommitGit { full(name: string): string | null; holds(b: string, a: string): boolean }
+export const commitIn = (cwd?: string): CommitGit => ({
+  full: (name) => {
+    if (!COMMIT.test(name)) return null;
+    const r = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`], { cwd, encoding: "utf8" });
+    return r.status === 0 && /^[0-9a-f]{40}$/.test(r.stdout.trim()) ? r.stdout.trim() : null;
+  },
+  holds: (b, a) => a === b || spawnSync("git", ["merge-base", "--is-ancestor", a, b], { cwd, encoding: "utf8" }).status === 0,
+});
+
+/**
+ * Why this commit may not replace what is live, or null (24 Dec 2026). A target that only goes forward takes the commit that
+ * is live, or one that holds it; an older one is a rollback by another name. `live`: the commit its health names. What was
+ * read stands whatever a person says; `named` counts only when nothing usable was read, and is held to the same rule.
+ */
+export function olderThanLive(o: { target: Target; sha: string; live: string | null; named?: string; git: CommitGit }): string | null {
+  if (!o.target.forwardOnly) return null;
+  const { name } = o.target, read = o.live ? o.git.full(o.live) : null;
+  if (!read && !o.named) {
+    return `${name}: ${o.live ? `its health names ${JSON.stringify(o.live.slice(0, 40))}, which is no commit of this clone` : "which commit is live could not be read"}, so this may be an older version. Look up what is live (docs/runbook.md, "Deploy") and name it: --live-commit <commit>`;
+  }
+  const at = read ?? o.git.full(o.named!);
+  if (!at) return `${name}: --live-commit ${o.named} is not a commit of this clone`;
+  return o.git.holds(o.sha, at) ? null : `${name} serves ${at.slice(0, 12)}, and ${o.sha.slice(0, 12)} does not hold it: ${FORWARD_ONLY}`;
+}
 /** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
 export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
 
@@ -598,8 +639,9 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
   const without = leftOut(argv);
   if (without) console.log(without);
-  let canary: number | null = null;
+  let canary: number | null = null, named: string | undefined;
   try {
+    named = liveCommitFlag(argv);
     canary = canaryPercent(argv);
     const no = canary === null ? [] : chosen.map(canaryRefusal).filter((x): x is string => !!x);
     if (no.length) throw new Error(no.join("; "));
@@ -624,6 +666,18 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
       onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0,
     });
     if (treeRefusal) { console.error(`deploy refused: ${treeRefusal}`); process.exit(2); }
+    // Never an older version of a target that only goes forward: asked now, and again right before anything of it goes live,
+    // since the build takes minutes and somebody else may deploy meanwhile. A few tries: one lost answer is not a refusal.
+    const stopIfOlder = async () => {
+      if (buildOnly) return;
+      for (const t of chosen.filter((x) => x.forwardOnly)) {
+        let live: string | null = null;
+        for (let i = 0; i < 3 && !live; i++) live = (await healthNow(t).catch(() => null))?.sha ?? null;
+        const older = olderThanLive({ target: t, sha, live, named, git: commitIn() });
+        if (older) { console.error(`deploy refused: ${older}`); process.exit(2); }
+      }
+    };
+    await stopIfOlder();
     // Build twice and compare (unless the bundles were built, attested and verified before), then deploy exactly that.
     const dir = resolve(prebuilt ?? buildOnly ?? mkdtempSync(join(tmpdir(), "purser-bundle-")));
     let report: BuildReport;
@@ -678,6 +732,7 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
     else console.log(`gate: ${short(sha)} signed (${facts.signature.how}), built twice identically, manifests signed and in the log`);
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
+    await stopIfOlder();
     if (canary !== null) {
       // As the plain deploy below: a step that throws (staging the served files, wrangler) refuses, said, exit 2.
       let ok = true;

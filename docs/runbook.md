@@ -107,6 +107,30 @@ always a proposal.
 Status: tested against stand-ins (`test/freeze.test.ts`, Lab scenario "Emergency stop"); `CARD_INACTIVE` checked live
 on a single card. The full stop has not been pulled live end to end.
 
+### Everything at once: the platform freeze (last resort)
+
+**When:** the platform itself is in danger (somebody else is in it, or it pays what nobody signed), and stopping one
+company is not enough. It stops every write of Purser Cloud and every bank call through kit11's gateways; reading and logging
+in with a passkey go on (`cloud/src/platformFreeze.ts`). It does not stop a runner on a company's own computer: use the
+emergency stop above for that.
+
+**How:** with the wrangler login of the Cloudflare account, from the repository root, after `npm --prefix worker ci`. No admin session is needed. Run both:
+
+```sh
+node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'owner, by hand', 'last resort', strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET on_since = excluded.on_since, by = excluded.by, reason = excluded.reason, updated_at = excluded.updated_at"
+node worker/node_modules/wrangler/bin/wrangler.js secret put PLATFORM_FREEZE -c worker/wrangler.jsonc
+```
+
+The second one asks for a value: type `on`. For the demo, run the first one with `purser-try` and `cloud/wrangler.try.jsonc`.
+
+**Check:** `node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "SELECT on_since, by, reason FROM platform_freeze"`
+shows a time under `on_since`. A database restore puts the old state back: freeze again after one.
+
+**Lifting it:** only when the cause is gone. First kit11 (the second command, type `off`), then the Cloud:
+`node worker/node_modules/wrangler/bin/wrangler.js d1 execute purser-cloud --remote -c cloud/wrangler.jsonc --command "UPDATE platform_freeze SET on_since = NULL, reason = 'lifted by hand' WHERE id = 'freeze'"`.
+
+Status: the two statements are run by `test/deploy-older.test.ts` on a test database. Not yet used on the account.
+
 ## Incidents
 
 ### A suspected fake invoice (business email compromise)
@@ -684,7 +708,10 @@ One command, run by the owner on their own computer with their wrangler login (n
 its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 1. It refuses a tree with uncommitted changes, or a commit that is not on `origin/main` (it fetches `origin` first):
-   only merged code goes live.
+   only merged code goes live. For purser-try and purser-cloud it also refuses a commit that does not hold the one that is
+   live: an older version, whatever way it was asked for (`test/deploy-older.test.ts`). When the live health names no commit
+   it refuses too. Look up what is live yourself (the newest deployment of that name on the repository's GitHub page) and
+   name it, from your own computer: `npm run deploy -- --only purser-cloud --live-commit <commit>`.
 2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
    `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
    exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
@@ -721,7 +748,8 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
    **What a rollback does not bring back (P17-034; the drill: `test/rollback-drill.test.ts`).** A rollback puts older
    code on the same data; a restore (D1 Time Travel, a backup, an older ledger file) puts older data under the same
-   code. Neither revives a revoked credential or pays a bill again:
+   code. Neither pays a bill again. A rollback revives no revoked credential; **a restore does**, for all that was revoked
+   after the restore point:
    - an admin key removed from `ADMIN_KEYS` (by a value with a raised `serial:<n>`) is recorded as removed in D1
      (`admin_keys_seen`, on the first admin request after the change and on the daily job) and refused whatever
      `ADMIN_KEYS` lists later, so a version from before the
@@ -729,7 +757,8 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
      removed by mistake is not re-added: make a new one;
    - a company API key, a session and a passkey are revoked in D1 rows, which a code rollback leaves as they are; a
      Worker started fresh on the same database refuses them (the drill runs the schema again, as a version's first
-     request does);
+     request does). **After a restore of the database they work again** when they were revoked after the restore point:
+     revoke each one again, from the security log at the sink (`key.revoked`, `passkey.removed`, `access.change`);
    - a payout row is written `SUBMITTING` before the bank is called and its request id is derived from the company's
      key and the bill (`src/payouts/requestId.ts`): older code on the same ledger does not send a paid bill again, and
      a ledger restored from before the payout plans it under the same request id, which Airwallex refuses as a
@@ -925,8 +954,8 @@ GitHub, the open issue labelled `uptime-down`.
 
 | Alert | Means | First steps |
 |---|---|---|
-| **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (roll it back, "Deploy"), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
-| **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes and rollbacks only until it recovers; write the cause up as an incident |
+| **DOWN: `<address>`** | Two probes in a row failed (non-2xx where 2xx is expected, the wrong shape, no answer in 10 s) | Open the address yourself. Both hosts down at once, or seen from GitHub only: a Cloudflare incident (cloudflarestatus.com) or our account; one host: its last deploy (kit11 may go back; the portal and the demo never do, repair them on `main` and deploy again: "Deploy", step 3), its `/health` or `/v1/health` (D1 or R2 down: "D1 or R2 down"). Payments are not affected by a page being down: the runner and the money path do not depend on these pages |
+| **SLO missed (availability): `<host>`** | Over 30 days, more than 0.5% of probes failed: the error budget is spent | The [error budget policy](ops/slo.md#error-budget-policy): fixes only until it recovers (a rollback only of kit11); write the cause up as an incident |
 | **Claude refuses every request** (since 22 December) | Three plain 400s in a row about at least two different invoices or requests, with none that worked between them. The reason is not known: the provider gave no code | Owner: check the account's credit, its spend limit and the settings at Anthropic. Invoices are held for a person until then. It clears by itself at the first call that works |
 | **Claude refuses: the bill** or **Claude refuses: the key** (since 22 December) | The AI service answered 402 or a typed spend limit (the bill), or 401 or a typed permission error (the key); read from `ai.refuses` in `GET /v1/health` | Owner: the bill: add credit or raise the limit in the AI provider's console. The key: make a new one there and set the Worker's secret again (`wrangler secret put`, typed at the prompt). Until then invoices are read by code and held for a person. It clears by itself at the next call that works |
 | **SLO at risk (error budget burning)** | Over 6 hours failures ran above 6 times the budget's rate (it would be gone in 5 days) | As for DOWN; look at the hours in `/status/uptime.json` (`slo.conditions`) for a pattern (one address, one time of day) |
@@ -968,7 +997,8 @@ For any incident the alarms above, the security log or a report raise (a key lea
 records, a breach of a host):
 
 1. **Contain** (minutes). Money first: pull the emergency stop ("The emergency stop") when payments could be affected;
-   in Purser Cloud switch the agents' payouts off (`awx_act` off) and, for one company, "A company compromised".
+   in Purser Cloud switch the agents' payouts off (`awx_act` off) and, for one company, "A company compromised". The
+   platform itself: "Everything at once: the platform freeze".
    Revoke what leaked ("A leaked key: the first hour"; "A leaked key, session or admin token").
 2. **Keep the evidence** before changing anything: the shipped security log at the sink (it outlives the Workers'
    stores), `GET /v1/admin/security-log` (platform admin) and the relay's `/api/security`, Workers Logs, the audit chain's head
