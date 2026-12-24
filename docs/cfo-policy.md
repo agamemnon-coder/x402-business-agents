@@ -135,7 +135,8 @@ it is set, these proposals need the Face ID of **two different people**, each wi
   that two people signed do not count again. An invoice in another currency without a euro value counts by its own
   number (USD 20.00 as 20.00), as one alone does; any other payment without a euro value counts as above. A payment whose
   time ran out still counts while its transfer may be at the bank. A bill counts once: cancelled, expired or refused by
-  the bank and then filed again, it is still one bill (`test/four-eyes-one-bill-once.test.ts`). The rule began on
+  the bank and then filed again, it is still one bill (`test/four-eyes-one-bill-once.test.ts`). In a batch it counts at
+  its larger filing while that one can still be tried again. The rule began on
   24 December 2026: an approval from before it stands on what it needed then, and once a payment ran, or may have left,
   other payments to its supplier no longer change what it needed (`test/four-eyes-split-before.test.ts`);
 - an outside agent's card with a monthly limit above it;

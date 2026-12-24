@@ -147,10 +147,12 @@ function oncePerPayout<T extends Counted & { payout: string | null }>(xs: T[]): 
   for (const x of xs) {
     const i = x.payout === null ? undefined : at.get(x.payout);
     if (i === undefined) { if (x.payout !== null) at.set(x.payout, out.length); out.push(x); }
-    else if (out[i]!.cents !== null && (x.cents === null || x.cents > out[i]!.cents!)) out[i] = x;
+    else if (larger(x, out[i]!)) out[i] = x;
   }
   return out;
 }
+/** No euro value counts as over, so it is the larger. */
+const larger = (a: Counted, b: Counted): boolean => b.cents !== null && (a.cents === null || a.cents > b.cents);
 
 /**
  * What one payment counts for: its euros; for an invoice payment whose terms state none, its own number, as one alone is
@@ -192,7 +194,8 @@ function payeeSignals(db: DB, t: Record<string, unknown>, names: Map<string, str
  * For each payee a payment or a batch pays: its own euros, and the earlier payments to that payee within the split window
  * that were approved without what a rule asks (`signedAsAsked`: two people, two keys, a second confirmation). The same
  * payee is the same beneficiary OR the same account OR the same name, on any rail: too much is asked, never too little.
- * One bill counts once: an earlier filing of it that names the same payout as this one is not an earlier payment.
+ * One bill counts once: an earlier filing of it that names the same payout as this one is not an earlier payment. In a
+ * batch it takes its line's place where it is the larger: it can still be tried again, beside the batch's other lines.
  * Nothing for a kind that pays no supplier, nor for a payment approved before 24 Dec 2026 (approvedBeforeParts).
  */
 export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now: Date, signedAsAsked: (part: Part) => boolean, seen: EarlierRead = earlierRead()): PayeeTotal[] {
@@ -201,11 +204,11 @@ export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now
     const t = PAYMENT_KINDS.has(kind) ? paymentOf(kind, terms) : null;
     return t ? { t, who: payeeSignals(db, t, seen.names), ref: String(t.invoice_no ?? id).replace(/\s+/g, " ").slice(0, 40), count: counted(kind, t) } : null;
   };
-  const mine = lines.flatMap((l) => read(l.kind, l.terms) ?? []);
+  const mine = lines.flatMap((l) => { const x = read(l.kind, l.terms); return x ? [{ ...x, payout: payoutId(l.kind, JSON.stringify(l.terms)) }] : []; });
   if (!mine.length) return [];
   const { rows, days, before } = approvedParts(db, p.terms_json, now, [...PAYMENT_KINDS], seen.rows);
   if (before) return [];
-  const mineNow = new Set(lines.map((l) => payoutId(l.kind, JSON.stringify(l.terms))));
+  const mineNow = new Set(p.kind === "payment_batch" ? [] : mine.map((m) => m.payout));
   const parts = rows.filter((r) => (r.payout == null || !mineNow.has(r.payout)) && !signedAsAsked(r)).flatMap((r) => {
     let x = seen.payments.get(r.proposal_id);
     if (x === undefined) {
@@ -216,7 +219,10 @@ export function payeeTotals(db: DB, p: { kind: string; terms_json: string }, now
   });
   const same = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false; };
   return mine.map((m) => {
-    const own = mine.filter((x) => x === m || same(x.who, m.who)).map((x) => x.count), earlier = oncePerPayout(parts.filter((x) => same(x.who, m.who)).map(({ ref, count, payout }) => ({ ref, ...count, payout }))).map(({ payout: _, ...e }) => e);
+    const theirs = mine.filter((x) => x === m || same(x.who, m.who));
+    const filed = oncePerPayout(parts.filter((x) => same(x.who, m.who)).map(({ ref, count, payout }) => ({ ref, ...count, payout })))
+      .filter((e) => !theirs.some((x) => x.payout !== null && x.payout === e.payout && !larger(e, x.count)));
+    const own = theirs.filter((x) => x.payout === null || !filed.some((e) => e.payout === x.payout)).map((x) => x.count), earlier = filed.map(({ payout: _, ...e }) => e);
     return {
       // A firewall's call by the payee it names: its vendor starts with the server's own id (./paymentOf.ts).
       payee: String((m.t.kind === "mcp_firewall_call" ? m.t.payee : m.t.beneficiary_name || m.t.vendor) || "").slice(0, 80), own: own.some((c) => c.cents === null) ? null : own.reduce((s, c) => s + c.cents!, 0),

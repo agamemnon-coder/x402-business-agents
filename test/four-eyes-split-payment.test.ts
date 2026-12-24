@@ -19,7 +19,7 @@ import { approveSigned, testPasskey } from "./support/signedApproval.js";
 const NOW = new Date("2026-12-24T10:00:00Z");
 const DAY = 86_400_000;
 const set = (db: DB, key: string, value: string) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, NOW.toISOString());
-interface To { vendor?: string; ben?: string; last4?: string; kind?: string; currency?: string; at?: Date; action?: boolean }
+interface To { vendor?: string; ben?: string; last4?: string; kind?: string; currency?: string; at?: Date; action?: boolean; payout?: string }
 
 function world(settings: Record<string, string> = { "approval.four_eyes_eur": "10000.00" }) {
   const db = openDb(":memory:");
@@ -29,7 +29,7 @@ function world(settings: Record<string, string> = { "approval.four_eyes_eur": "1
   const terms = (amount: string, o: To = {}) => {
     const at = o.at ?? NOW, vendor = o.vendor ?? "Kiel GmbH", id = nextProposalId(db);
     return { schema: TERMS_SCHEMA, kind: o.kind ?? "invoice_payment", proposal_id: id, expires_at: new Date(at.getTime() + 7_200_000).toISOString().replace(/\.\d{3}Z$/, "Z"), amount, currency: o.currency ?? "EUR",
-      ...(o.action ? {} : { vendor, beneficiary_name: vendor, beneficiary_id: o.ben ?? "ben_kiel", iban_last4: o.last4 ?? "3000", bic: "COBADEFFXXX" }), invoice_no: `INV-${id}`, transfer_request_id: `rq-${id}`, ...(o.action ? { action: "money_out", payee: vendor, upstream_sha256: "a".repeat(64) } : {}) } as unknown as Terms;
+      ...(o.action ? {} : { vendor, beneficiary_name: vendor, beneficiary_id: o.ben ?? "ben_kiel", iban_last4: o.last4 ?? "3000", bic: "COBADEFFXXX" }), invoice_no: `INV-${id}`, transfer_request_id: o.payout ?? `rq-${id}`, ...(o.action ? { action: "money_out", payee: vendor, upstream_sha256: "a".repeat(64) } : {}) } as unknown as Terms;
   };
   const pay = (amount: string, o: To = {}) => createProposal(db, { terms: terms(amount, o), createdBy: "treasury" }, o.at ?? NOW).proposal_id;
   const batch = (ids: string[]) => {
@@ -84,6 +84,35 @@ describe("four eyes and one bill cut into parts", () => {
     const x = world();
     expect(x.sign(x.pay("6000.00"))).toBe("APPROVED");
     expect(x.sign(x.batch([x.pay("5000.00"), x.pay("10.00", { vendor: "Other BV", ben: "ben_other", last4: "4444" })]))).toBe("PENDING_APPROVAL");
+  });
+
+  it("a batch's line filed again for less counts at the larger first filing, which can still be tried again", () => {
+    const bank = { vendor: "Other BV", ben: "ben_other", last4: "4444" };
+    const first = (amount: string, o: To = {}) => {
+      const w = world(), id = w.pay(amount, o);
+      expect(w.sign(id)).toBe("APPROVED");
+      beginExecution(w.db, id, () => {}, NOW);
+      finishExecution(w.db, id, "FAILED", { error: "the balance could not be read" }, NOW);
+      return { ...w, again: (a: string, x: To = o) => w.pay(a, { ...x, payout: `rq-${id}` }) };
+    };
+    // EUR 9,000.00, then the same payout for EUR 1,000.00 beside another bill of EUR 5,000.00: up to EUR 14,000.00 can go out.
+    const w = first("9000.00"), over = w.batch([w.again("1000.00"), w.pay("5000.00")]);
+    expect(splitWarning(w.db, row(w.db, over), "en", NOW)).toMatch(/^With 1 earlier payment to Kiel GmbH in the last 27 days \(INV-P-0001 EUR 9,000\.00\) it comes to EUR 14,000\.00, above/);
+    expect(w.sign(over)).toBe("PENDING_APPROVAL");
+    expect(w.sign(over, "tom")).toBe("APPROVED");
+    // The same when the line now names another payee: the first filing would still pay the first one.
+    const x = first("9000.00");
+    expect(x.sign(x.batch([x.again("1000.00", bank), x.pay("5000.00")]))).toBe("PENDING_APPROVAL");
+    // And for the second key and the second channel, which count the same way.
+    const y = first("9000.00"), z = y.batch([y.again("1000.00"), y.pay("5000.00")]);
+    ensureSecondChannelTables(y.db);
+    set(y.db, "approval.second_channel_eur", "10000.00");
+    expect(secondChannelNeeded(y.db, row(y.db, z), NOW)).toBe(true);
+    // Honest: filed again for the same or more, a bill is one bill; and a smaller first filing adds nothing.
+    for (const [one, two, other] of [["6000.00", "6000.00", "4000.00"], ["3000.00", "6000.00", "4000.00"], ["6000.00", "1000.00", "4000.00"]] as const) {
+      const h = first(one);
+      expect(h.sign(h.batch([h.again(two), h.pay(other)]))).toBe("APPROVED");
+    }
   });
 
   it("the batch's own lines are never counted twice once it is signed", () => {
