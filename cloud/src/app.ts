@@ -671,6 +671,24 @@ async function tellOldAddress(c: Ctx, old: string, person: string): Promise<void
   logEvent(ok ? "info" : "warn", "person.old_address_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" });
 }
 
+/**
+ * A person was erased: they are told at the address they had, read before the erasure took it (24 Dec 2026). An only
+ * owner could otherwise erase the CFO and put their own person in that place without the CFO hearing of it. One notice,
+ * for whoever is erased, with no link; the address goes in no event, and in the log only masked. Never fails the request.
+ */
+async function tellErased(c: Ctx, old: string, person: string): Promise<void> {
+  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]).catch(() => null))?.name ?? "a company";
+  const at = c.now.toISOString();
+  const email = c.env.alerts?.email;
+  let ok: boolean;
+  try {
+    ok = !!email && (await email.send({ to: old, idempotencyKey: `erased:${c.caller!.tenantId}:${person}:${at}`,
+      subject: `[Purser] Your access to ${company} was stopped`,
+      text: `Your access to ${company} on Purser Cloud was stopped at ${at.slice(0, 16).replace("T", " ")} UTC, by ${c.caller!.principal}: your account there was erased, and your sessions, passkeys and approval keys no longer work. This is the last message to this address about it.\n\nIf you did not expect it, tell another owner of the company, or Purser, at once.\nThis message approves nothing and carries no link.` })).ok;
+  } catch { ok = false; }
+  logEvent(ok ? "info" : "warn", "person.erased_told", { tenant: c.caller!.tenantId, person, to: maskTarget("email", old), status: ok ? "sent" : email ? "failed" : "no_provider" }, c.now);
+}
+
 /** A person change (./people.ts): its security event was written with the change; every owner is told the rest, and a deactivated person of their own deactivation. */
 async function tellPersonChange(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event: false, ...(kind === "person.deactivated" ? { person: detail.person ?? null } : {}) }, c.now);
@@ -2211,12 +2229,14 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/users/{id}/erase", summary: "Erase a person's personal data (the books stay while the company uses Purser, then 30 days after it leaves, or seven years only if it asks for an archive).", need: "admin", run: async (c) => {
     const id = c.params[0]!;
     // A repeat erase finishes what an earlier one could not (the engine's part); the cloud's part is done only once.
-    const already = (await db(c).one<{ erased_at: string | null }>("users", { id }))?.erased_at;
+    const before = await db(c).one<{ erased_at: string | null; email: string | null }>("users", { id });
+    const already = before?.erased_at;
     const out = already ? null : await eraseUser(c.env.sql, c.caller!.tenantId, id, c.caller!.principal, c.now);
     // The company's engine knows the passkey a person enrolled by their id (cloud/src/engine/routes.ts): it goes too.
     let engineFailed = false;
     // Its sign-in passkeys and API keys went with the erasure: every owner is told (./ownerNotice.ts).
     if (out && (out.credentials_removed || out.keys_revoked)) await tellOwners(c, "passkey.removed", { person: id, reason: "erased", passkeys: String(out.credentials_removed), keys: String(out.keys_revoked) });
+    if (out && before?.email) await tellErased(c, before.email, id);
     if (c.env.engine) {
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
