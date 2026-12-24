@@ -29,6 +29,7 @@
 // Claude: off unless GROWTH_AGENTS is "on" and the Worker has its key; GROWTH_DAILY_USD a UTC day, kept aside before each
 // call, one page at a time. Without it every step still works: the owner answers the profile's questions and code writes.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { GROWTH_PATH, GrowthAction, KEEP_CONTACTED_DAYS, KEEP_UNTOUCHED_DAYS, type DraftView, type GrowthState, type LeadState, type LeadView, type WeekView, type Brief } from "../../src/growth/api.js";
 import { askFit, askOpening, askWeek, decideFit, knownWords, openFacts, pageForAgent, type Fact, type Fit, type GrowthAsk, type WeekWords } from "../../src/growth/agents.js";
 import { mondayBrief, nextKind, waitsFor } from "../../src/growth/brief.js";
@@ -206,8 +207,8 @@ export class GrowthDesk {
     const origin = req.headers.get("origin");
     if (origin !== null && origin !== new URL(req.url).origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const raw = await req.text();
-    if (raw.length > MAX_BODY) return json(413, { error: "that is too much text: paste less of the page" });
+    const raw = await cappedText(req, 4 * MAX_BODY);
+    if (raw === null || raw.length > MAX_BODY) return json(413, { error: "that is too much text: paste less of the page" });
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return json(400, { error: "not JSON" }); }
     const a = GrowthAction.safeParse(body);

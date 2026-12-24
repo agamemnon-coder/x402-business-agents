@@ -26,6 +26,7 @@
 // Retention: 12 months (PILOT_RETENTION_DAYS), enforced by deletion on every request here and by the hourly job
 // (worker/src/index.ts scheduled → prune). The idempotency keys and the rate window go after their ten minutes.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { pilotMail, type MailFile, type PilotConfirmSend } from "./pilotMail.js";
 import { PILOT_CHALLENGE_PATH, PILOT_FUNNEL_DAYS, PILOT_FUNNEL_PATH, PILOT_INVOICE_KEEP_DAYS, PILOT_INVOICE_PATH, PilotFunnelBody, invoiceName } from "../../src/business/pilotRequest.js";
 import { POW_TTL_MS, checkPow, makeChallenge, powBits, powKey } from "./pilotPow.js";
@@ -543,9 +544,8 @@ export class PilotDesk {
     // Only this site's own pages may send it: a browser always says where a POST comes from.
     if (req.headers.get("origin") !== url.origin) return refuse(403, "requests must come from this site's own pages");
     if (!form && !isJsonType(type)) return json(415, { error: "send the request as JSON (application/json) or as a form" });
-    if (Number(req.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return refuse(413, "the request is too large");
-    const raw = await req.text();
-    if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return refuse(413, "the request is too large");
+    const raw = await cappedText(req, MAX_BODY_BYTES);
+    if (raw === null) return refuse(413, "the request is too large");
     let body: Record<string, unknown>;
     if (form) body = Object.fromEntries(new URLSearchParams(raw));
     else {
@@ -633,8 +633,8 @@ export class PilotDesk {
   private async funnel(req: Request, url: URL): Promise<Response> {
     if (req.headers.get("origin") !== url.origin) return json(403, { error: "requests must come from this site's own pages" });
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send JSON" });
-    const raw = await req.text();
-    if (raw.length > 200) return json(413, { error: "the request is too large" });
+    const raw = await cappedText(req, 800);
+    if (raw === null || raw.length > 200) return json(413, { error: "the request is too large" });
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return json(400, { error: "the body is not JSON" }); }
     const parsed = PilotFunnelBody.safeParse(body);
@@ -790,8 +790,8 @@ export class PilotDesk {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const text = await req.text();
-    if (text.length > 1024) return json(413, { error: "too large" });
+    const text = await cappedText(req, 4_096);
+    if (text === null || text.length > 1024) return json(413, { error: "too large" });
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotStatusBody.safeParse(raw);
@@ -820,8 +820,8 @@ export class PilotDesk {
     const refused = await this.refuseUnlessOwner(req);
     if (refused) return refused;
     if (!isJsonType(req.headers.get("content-type"))) return json(415, { error: "send application/json" });
-    const text = await req.text();
-    if (text.length > 1024) return json(413, { error: "too large" });
+    const text = await cappedText(req, 4_096);
+    if (text === null || text.length > 1024) return json(413, { error: "too large" });
     let raw: unknown;
     try { raw = JSON.parse(text); } catch { return json(400, { error: "not JSON" }); }
     const parsed = PilotSubjectBody.safeParse(raw);

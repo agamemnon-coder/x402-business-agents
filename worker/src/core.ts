@@ -3,6 +3,7 @@
 // phone submits, and shows the runner's verdict. It holds no key and approves nothing: the runner verifies every
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import type { MergedWork } from "../../src/growth/content.js";
 import type { Deadline } from "../../src/company/api.js";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
@@ -573,21 +574,15 @@ function ticketId(): string {
   return secureRandomB64u(16);
 }
 
-/** Reads a body up to a limit. Null means too large; undefined means not JSON. */
-/** The body as text, or null when it is over the limit (a declared size over it is refused before a byte is read). */
-async function readText(req: Request, limit: number): Promise<string | null> {
-  if (Number(req.headers.get("content-length") ?? "0") > limit) return null;
-  const text = await req.text();
-  return new TextEncoder().encode(text).length > limit ? null : text;
-}
 
 /** application/json, with any parameters (a charset), in any case: the only type a JSON body is taken with (ASVS V13.1.5). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
 /** Every JSON post (the runner's sync and the phone's posts) without that type: 415, after the token or origin check and before a byte is read. The webhook is Airwallex's own, checked by its signature. */
 const UNSUPPORTED = "send the body as JSON with Content-Type: application/json";
 
+/** Reads a body up to a limit. Null means too large; undefined means not JSON. */
 async function readJson(req: Request, limit: number): Promise<{ text: string; value: unknown } | null | undefined> {
-  const text = await readText(req, limit);
+  const text = await cappedText(req, limit);
   if (text === null) return null;
   try {
     return { text, value: JSON.parse(text) as unknown };
@@ -1103,7 +1098,7 @@ export class Relay {
   private async hook(req: Request): Promise<Response> {
     const secret = this.opts.webhookSecret;
     if (!secret) return error(503, "webhooks are not set up on this relay");
-    const text = await readText(req, MAX_HOOK_BYTES);
+    const text = await cappedText(req, MAX_HOOK_BYTES);
     if (text === null) return error(413, "event too large");
     const ts = req.headers.get("x-timestamp") ?? "";
     const signature = (req.headers.get("x-signature") ?? "").toLowerCase();

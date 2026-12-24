@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 
 describe("the buckets", () => {
-  it("counts only the four kinds of route", () => {
+  it("counts only its own kinds of route", () => {
     const b = (path: string, init: RequestInit = {}) => bucketOf(new Request(`${SITE}${path}`, init));
     expect([PILOT_REQUEST_PATH, PILOT_FUNNEL_PATH, PILOT_CHALLENGE_PATH].map((p) => b(p))).toEqual(["pilot", "pilot", "pilot"]);
     expect(["/api/pilot-signin", "/auth/pilot/github/start", "/auth/pilot/google/callback"].map((p) => b(p))).toEqual(["signin", "signin", "signin"]);

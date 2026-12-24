@@ -10,6 +10,7 @@
 //   GET  /v1/engine/export          the company in the product's sync format, as a file (pretty JSON, a readme first)
 //   GET  /v1/engine/export.pdf      the same records as an A4 PDF a person reads (14 Nov, owner)
 // Only the engine's interface is imported (types): nothing of the engine reaches the Worker's bundle through this file.
+import { cappedText } from "../../../src/lib/cappedBody.js";
 import { z } from "zod";
 import { AuthError, bump, ownAccountGate } from "../auth.js";
 import { randomToken } from "../crypto.js";
@@ -114,8 +115,8 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: Omit<EngineKit<C>, 
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
       // Optional: { credential }, the demo passkey over the challenge a first press answered with (code passkey_needed),
       // when another supplier's invoice names this one as a possible copy (round 7).
-      const raw = (await c.req.text()).slice(0, 16_001);
-      if (raw.length > 16_000) return err(413, "the body is too large");
+      const raw = await cappedText(c.req, 16_000);
+      if (raw === null) return err(413, "the body is too large");
       let credential: unknown;
       try { credential = raw.trim() ? (JSON.parse(raw) as { credential?: unknown }).credential : undefined; } catch { return err(400, "the body is not JSON"); }
       const out = await e.rejectHold(c.params[0]!, credential);

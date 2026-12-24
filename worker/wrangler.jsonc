@@ -21,14 +21,17 @@
   "services": [{ "binding": "TRY_ENGINE", "service": "purser-try" }],
   // The Airwallex gateway's own cap (worker/src/awxGateway.ts, 20 Nov): 120 calls a minute to the sandbox for Purser
   // Cloud's actions and the read-only Code Mode MCP together, on top of Purser Cloud's caps per token.
-  // The rate limits per network address in front of the pilot form, the sign-in, x402 and the Markdown twin
+  // The rate limits per network address in front of the pilot form, the sign-in, x402, the Markdown twin,
+  // Try Purser and the bank's webhook
   // (worker/src/edgeLimit.ts, 21 Dec 2026): each key an HMAC of the address under a daily key, never the address; the
-  // isolate's own token buckets hold the same numbers when a binding is missing. Namespaces of their own (4406 to 4409).
+  // isolate's own token buckets hold the same numbers when a binding is missing. Namespaces of their own (4406 to 4411).
   "ratelimits": [{ "name": "AWX_GATEWAY_LIMIT", "namespace_id": "4402", "simple": { "limit": 120, "period": 60 } },
     { "name": "EDGE_LIMIT_PILOT", "namespace_id": "4406", "simple": { "limit": 20, "period": 60 } },
     { "name": "EDGE_LIMIT_SIGNIN", "namespace_id": "4407", "simple": { "limit": 30, "period": 60 } },
     { "name": "EDGE_LIMIT_X402", "namespace_id": "4408", "simple": { "limit": 60, "period": 60 } },
-    { "name": "EDGE_LIMIT_MARKDOWN", "namespace_id": "4409", "simple": { "limit": 120, "period": 60 } }],
+    { "name": "EDGE_LIMIT_MARKDOWN", "namespace_id": "4409", "simple": { "limit": 120, "period": 60 } },
+    { "name": "EDGE_LIMIT_TRY", "namespace_id": "4410", "simple": { "limit": 30, "period": 60 } },
+    { "name": "EDGE_LIMIT_WEBHOOK", "namespace_id": "4411", "simple": { "limit": 600, "period": 60 } }],
   // Each stored pilot request by e-mail to the owner (15 Dec 2026; worker/src/pilotMail.ts): Cloudflare's Email Sending,
   // no other provider. By name only: the owner's address is the secret PILOT_EMAIL_TO, a verified destination address.
   "send_email": [{ "name": "PILOT_EMAIL" }],

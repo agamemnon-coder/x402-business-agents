@@ -2,6 +2,7 @@
 // the OpenAPI document (/v1/openapi.json), so the two cannot disagree. Every tenant route works through the caller's
 // TenantDb; a route never names a tenant itself.
 
+import { cappedText } from "../../src/lib/cappedBody.js";
 import { edgeKey } from "./netKey.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
@@ -352,21 +353,9 @@ const adminRefusal = (e: unknown): Response => { if (e instanceof AdminPasskeyRe
  * content-length the whole body was read before its size was checked; 200 MB on a public route).
  */
 async function readCapped(req: Request, maxBytes: number): Promise<string> {
-  if (!req.body) return "";
-  const reader = req.body.getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > maxBytes) { await reader.cancel().catch(() => {}); throw new BadRequest(`the body is larger than ${maxBytes} bytes`); }
-    parts.push(value);
-  }
-  const all = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { all.set(p, o); o += p.byteLength; }
-  return new TextDecoder().decode(all);
+  const text = await cappedText(req, maxBytes);
+  if (text === null) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  return text;
 }
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */

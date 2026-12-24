@@ -187,6 +187,8 @@ export interface Env extends GatewayEnv {
   EDGE_LIMIT_SIGNIN?: RateLimitBinding;
   EDGE_LIMIT_X402?: RateLimitBinding;
   EDGE_LIMIT_MARKDOWN?: RateLimitBinding;
+  EDGE_LIMIT_TRY?: RateLimitBinding;
+  EDGE_LIMIT_WEBHOOK?: RateLimitBinding;
   /** The commit (short sha) and build time scripts/deploy.ts stamps in as vars: never secrets. */
   GIT_SHA?: string;
   BUILT_AT?: string;
@@ -535,8 +537,8 @@ async function siteFetch(req: Request, env: Env): Promise<Response> {
   // to purseragent.com and the pilot form's steps 421; machine endpoints and the passkey pages stay (./canonicalHost.ts).
   const offZone = canonicalHostResponse(req);
   if (offZone) return offZone;
-  // Rate limits per network address, before the route runs (./edgeLimit.ts): the pilot form, the sign-in, x402 and the
-  // Markdown twin; the counters' keys are an HMAC of the address under a daily key, never the address.
+  // Rate limits per network address, before the route runs (./edgeLimit.ts): the pilot form, the sign-in, x402, the
+  // Markdown twin, Try Purser and the webhook; the counters' keys are an HMAC of the address under a daily key, never the address.
   const limit = await edgeLimit(req, { secret: env.RELAY_TOKEN, env: env as unknown as Record<string, unknown> });
   if (limit.refused) return limit.refused;
   // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
