@@ -176,6 +176,9 @@ export function assessStaged(booted: { version: string | null; built: string | n
  * After staging: an image assessStaged refuses is taken away before any restart can start it, and bootc is asked again
  * whether it is gone. Not ok (the unit fails, and the journal says why): bootc's answer cannot be read, or the image is
  * still there. Nothing staged, or an image at or above the floor: nothing is touched.
+ * The floor is the booted image's own security version. No program passes tpmFloor yet: the workstation image does not
+ * ship purser-svn, so nothing on it counts a version in the TPM, and a machine rolled back to an older image takes that
+ * older image's version as its floor.
  */
 export function dropBelowFloor(d: { status: () => string | null; readText: (path: string) => string | null; drop: () => void; tpmFloor?: number | null }): { ok: boolean; dropped: boolean; why: string } {
   const svnOf = (e: BootEntry | null | undefined) => { const root = deploymentRoot(e); return root ? securityVersion(d.readText(`${root}/usr/lib/os-release`)) : null; };
