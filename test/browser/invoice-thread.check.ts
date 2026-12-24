@@ -65,7 +65,7 @@ await Promise.all([1440, 390, 360].map(async (w) => {
   const chosen = () => p.evaluate((wide) => { const e = document.querySelector<HTMLElement>(wide ? '#thread [role="tab"][aria-selected="true"]' : '#thread-rows button[aria-expanded="true"]'); return e?.dataset.step ?? e?.textContent ?? ""; }, w > 700);
   const base = `#/invoices/${waits.id}`;
   await go(base);
-  ok(await p.locator("#thread").count() === 1 && !(await p.locator(".trailc").isVisible()), `${at}: one thread on the page, and the old row of steps is not shown`);
+  ok(await p.locator("#thread").count() === 1 && await p.locator("ol.trail").count() === 0, `${at}: one thread on the page, and no second row of steps`);
   ok(/50px/.test(await p.$eval("#pay", (e) => getComputedStyle(e).boxShadow)) && await p.locator(".lift").count() === 1, `${at}: the payment that waits is the one lifted sheet`);
   if (w > 700) {
     ok((await chosen()) === "signed", `${at}: it opens at the step that needs this person`);
@@ -83,6 +83,9 @@ await Promise.all([1440, 390, 360].map(async (w) => {
     await go(`${base}/invoice`);
     ok(await p.locator("#thread-rows").isVisible() && /Invoice/.test(await chosen()), `${at}: a step's address opens it`);
   }
+  const fold = p.locator("details.inv-rest"); ok(!(await fold.evaluate((d) => (d as HTMLDetailsElement).open)), `${at}: everything on record is one closed line`);
+  await p.focus("details.inv-rest > summary"); await p.keyboard.press("Enter");
+  ok(await p.locator("#happened li").first().isVisible(), `${at}: Enter opens it, with what happened first`);
   await go(`${base}/nonsense`);
   ok(await p.locator("#pay .acts .btn.sign").isEnabled(), `${at}: an address with no such step opens the invoice`);
   ok((await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: no passkey was asked`);
@@ -91,6 +94,32 @@ await Promise.all([1440, 390, 360].map(async (w) => {
   if (shots) await p.screenshot({ path: join(shots, `thread-${w}.png`) });
   await close();
 }));
+// Suppliers with the keyboard alone: the tabs, the search, a seal that opens its payment; and in Dutch on 360 px a count
+// line that breaks only between two counts.
+await Promise.all([1440, 390].map(async (w) => {
+  const { p, errors, close } = await open(w, "light"), at = `suppliers, ${w}`, rows = () => p.locator(".fr-table tbody tr").count();
+  await p.goto(`${ORIGIN}/#/suppliers`); await p.reload(); await p.waitForSelector(".fr-table .fr-seal");
+  const all = await rows(), tab = async () => p.evaluate(() => document.querySelector('.fr-tabs [aria-pressed="true"]')?.textContent ?? "");
+  await p.focus(".fr-find input"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.keyboard.press("Enter");
+  ok(/^Held/.test(await tab()) && (await tab()).endsWith(String(await rows())) && (await rows()) > 0, `${at}: Tab and Enter choose Held (${await rows()} of ${all})`);
+  ok(await p.evaluate(() => { const e = document.activeElement as HTMLElement, o = getComputedStyle(e); return e.matches(".fr-tabs button") && (o.outlineStyle !== "none" || o.boxShadow !== "none"); }), `${at}: the focus stays there, and is seen`);
+  for (let n = 0; n < 10 && !(await p.evaluate(() => document.activeElement?.matches(".fr-seal"))); n++) await p.keyboard.press("Tab");
+  const seal = await p.evaluate(() => { const e = document.activeElement as HTMLAnchorElement; return [e.className, e.getAttribute("aria-label") ?? "", e.hash]; });
+  ok(seal[0] === "fr-seal" && /^\S+, .*\d: .*(Invoice|Checked)/.test(seal[1]!), `${at}: a seal says its payment and its state in words (${seal[1]})`);
+  await p.keyboard.press("Enter"); await p.waitForSelector("#thread");
+  ok(new URL(p.url()).hash === seal[2], `${at}: Enter on it opens that payment`);
+  ok(errors.length === 0, `${at}: no console errors ${errors.join(" | ").slice(0, 300)}`);
+  await close();
+}));
+{
+  await c.req("POST", "/v1/company", { key, body: { language: "nl" } });
+  const { p, close } = await open(360, "light"); await p.evaluate(() => localStorage.setItem("purser.cloud.language", "nl"));
+  await p.goto(`${ORIGIN}/#/suppliers`); await p.reload(); await p.waitForSelector(".fr-table .fr-seal");
+  // The longest line a supplier can have here, in the page's own words.
+  const cut = await p.evaluate(() => { const e = document.querySelector<HTMLElement>(".fr-who div > span")!; e.textContent = e.textContent!.replace(/\d+/g, "128"); const r = document.createRange(), t = e.firstChild!; let bad = "", from = 0; for (const part of t.textContent!.split(", ")) { r.setStart(t, from); r.setEnd(t, from + part.length); if (r.getClientRects().length > 1) bad = part; from += part.length + 2; } return [bad, t.textContent!, document.documentElement.scrollWidth - innerWidth] as const; });
+  ok(/tegengehouden/.test(cut[1]) && cut[0] === "" && cut[2] <= 0, `suppliers, 360 in Dutch: no count is cut in two (${cut[1]})`);
+  await close();
+}
 await browser.close(); server.close(); c.close();
 console.log(failed ? `\ninvoice thread check: ${failed} problem(s)` : "\ninvoice thread check passes");
 process.exit(failed ? 1 : 0);

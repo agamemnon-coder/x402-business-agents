@@ -67,7 +67,8 @@ await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
 
 /** The pages: where, what to wait for, what must be there, and the part to picture at 1440. */
 const PAGES: { name: string; hash: string; wait: string; check: (p: Page) => Promise<[boolean, string][]> }[] = [
-  { name: "why", hash: "#/invoices/AP-0001", wait: ".why-dossier:not([hidden]) dl", check: async (p) => {
+  { name: "why", hash: "#/invoices/AP-0001", wait: ".inv-rest", check: async (p) => {
+    await p.click("details.inv-rest > summary"); await p.waitForSelector(".why-dossier:not([hidden]) dl");
     const keys = await p.$$eval(".why-dossier dt", (xs) => xs.map((x) => x.textContent));
     return [[keys.join("|") === "What was read|What the checks found|Which rule applied|Who signed|What happened", `five lines (${keys.join(", ")})`],
       [(await p.locator(".why-dossier button").allTextContents()).join("|").includes("The full file (PDF)"), "the full file behind one button"]];

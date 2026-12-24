@@ -120,7 +120,8 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
   ok(/^File ready, not paid yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
-  await p.waitForSelector("#happened li");
+  await p.waitForSelector("#happened li", { state: "attached" });
+  await p.click("details.inv-rest > summary"); // everything on record: closed until asked for
   ok(/The test file was made, not paid yet/.test(await text("#happened")), `${at}: what happened names the file`);
   ok(!(await p.evaluate((x) => document.documentElement.outerHTML.includes(x), OWN)), `${at}: the page does not carry the full account number`);
   await shot("filed"); if (shots) await shot("file-card", "#own-bank-file");

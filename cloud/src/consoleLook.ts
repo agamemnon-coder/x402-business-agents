@@ -267,7 +267,7 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 @media print { .signbar { display: none !important; } }
 .signed-in #view .st-n { background: var(--wash); color: var(--text); } .signed-in #view .startc { margin-top: 16px; }
  .frzbar span { flex: 1; min-width: 0; } 
-.split.inv + .hap { margin-top: 34px; } .inv-rest .split2 { align-items: start; } .signed-in #view .split.inv :is(.stack, .docs) > .card { margin: 0; } .signed-in #view .pp-title { text-align: left; } .signed-in #view .proof .pill.warn { color: var(--muted) !important; } .proof .pill.warn .ic, .proof .pill.warn svg { display: none; } .td-c { display: flex; flex-direction: column; } .td-c > :last-child { margin-bottom: 0; }
+.inv-rest .split2 { align-items: start; } .signed-in #view .split.inv :is(.stack, .docs) > .card { margin: 0; } .signed-in #view .pp-title { text-align: left; } .signed-in #view .proof .pill.warn { color: var(--muted) !important; } .proof .pill.warn .ic, .proof .pill.warn svg { display: none; } .td-c { display: flex; flex-direction: column; } .td-c > :last-child { margin-bottom: 0; }
 .snote { padding: 20px 22px; } .snote p { margin: 0; overflow-wrap: anywhere; } .sn-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; } .sn-no { font-weight: 600; white-space: nowrap; } .snote .sn-amt { font-size: 28px; font-weight: 700; margin: 16px 0 4px; } .snote .sn-to { font-weight: 600; } .snote .sn-by { font-weight: 600; margin-top: 16px; } .snote .sn-sb { margin-top: 16px; }
 .sn-fp { overflow-wrap: anywhere; white-space: normal !important; font-size: 14px; }
 @media print { body.print-note * { visibility: hidden; } body.print-note .snote, body.print-note .snote * { visibility: visible; } body.print-note .snote { position: absolute; inset: 0 0 auto 0; } }
@@ -418,6 +418,6 @@ ul.kr { list-style: none; margin: 0; padding: 6px; max-height: min(56vh, 480px);
 }
 /* --- Red ------------------------------------------------------------------------------------------------------------- */
 :root:root body :is(${REFUSED.join(", ")}) { color: var(--refused) !important; }
-:root:root:root:root body .btn.danger.solid { color: var(--surface) !important; } :root:root body ol.trail li.stop .tdot { background: var(--refused); border-color: var(--refused); color: var(--surface); }
+:root:root:root:root body .btn.danger.solid { color: var(--surface) !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 `;
