@@ -8,7 +8,7 @@
 
 import type { Finding } from "../ap/checkerCore.js";
 import { keepCheckAgain } from "../ap/notRead.js";
-import { apInvoice, setStatus, type ApInvoiceRow } from "../ap/store.js";
+import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { cleanText } from "../ap/reading.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -34,9 +34,10 @@ export type Withdrawn =
   | { ok: false; code: WithdrawRefused; reason: string };
 
 const REASON_MAX = 300;
+const HELD: ReadonlySet<string> = new Set(["needs_review", "blocked", "needs_vendor"]);
 /** Holds a bill that was opened again until a check over its own document has finished; that check does not find it again. */
 const REOPENED_FINDING = "reopened";
-const uncheckedSince = (inv: ApInvoiceRow): boolean => inv.status === "needs_review" && inv.findings.some((f) => f.code === REOPENED_FINDING);
+const uncheckedSince = (inv: ApInvoiceRow): boolean => HELD.has(inv.status) && inv.findings.some((f) => f.code === REOPENED_FINDING);
 /** The payments a person withdraws: an invoice's on any rail, a file for the own bank, and a batch of them. */
 const KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
 
@@ -123,16 +124,19 @@ function wholeRefusal(db: DB, p: ProposalRow, now: Date): { ok: false; code: Wit
 
 /**
  * The inbox's bill a payment was filed for. The link is written a moment after the proposal (src/ap/pay.ts), so when the
- * process stopped in between, the bill is found by the supplier and number in the proposal's terms: the one ready to be
- * paid, else those held. One that waits on another payment, or is paid or closed, is never it.
+ * process stopped in between, the bill is the one with the supplier, number, total and currency in the proposal's terms.
+ * Never one held as a copy of another invoice: nobody filed that one, and closed it would stand in the genuine bill's
+ * way. More than one left: none, and the record says so. A batch has no bill of its own, only its lines have.
  */
-function billsOf(db: DB, proposalId: string): string[] {
-  const linked = db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? AND status = 'waiting_cfo' ORDER BY id").all(proposalId) as { id: string }[];
-  if (linked.length) return linked.map((x) => x.id);
-  const paid = paidInvoices(db, proposalId);
-  const named = (db.prepare("SELECT id, invoice_no, vendor, status FROM ap_invoices WHERE status IN ('ready', 'needs_review', 'blocked', 'needs_vendor') ORDER BY id").all() as { id: string; invoice_no: string | null; vendor: string | null; status: string }[]).filter((x) => paid.names(x.invoice_no, x.vendor));
-  const ready = named.filter((x) => x.status === "ready");
-  return (ready.length ? ready : named).map((x) => x.id);
+function billsOf(db: DB, p: ProposalRow): { bills: string[]; unsure: boolean } {
+  if (p.kind === BATCH_KIND) return { bills: [], unsure: false };
+  const linked = db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ? AND status = 'waiting_cfo' ORDER BY id").all(p.proposal_id) as { id: string }[];
+  if (linked.length) return { bills: linked.map((x) => x.id), unsure: false };
+  const paid = paidInvoices(db, p.proposal_id), terms = JSON.parse(p.terms_json) as { amount?: unknown; currency?: unknown };
+  const named = (["ready", "needs_review", "blocked", "needs_vendor"] as const).flatMap((status) => apInvoices(db, { status }))
+    .filter((x) => x.total === terms.amount && x.currency === terms.currency && paid.names(x.invoice_no, x.vendor))
+    .filter((x) => !x.findings.some((f) => (f.code === "duplicate" || f.code === "possible_duplicate") && !!f.of));
+  return named.length === 1 ? { bills: [named[0]!.id], unsure: false } : { bills: [], unsure: named.length > 1 };
 }
 
 /**
@@ -155,9 +159,9 @@ export function withdrawPending(db: DB, proposalId: string, who: Withdrawer, now
     const by = cleanText(who.by, 120), reason = cleanText(who.reason ?? "", REASON_MAX) || null, bills: string[] = [];
     for (const id of ids) {
       transition(db, id, "PENDING_APPROVAL", who.as === "no" ? "REJECTED" : "NEEDS_REAPPROVAL");
-      const mine = billsOf(db, id);
+      const { bills: mine, unsure } = billsOf(db, row(db, id)!);
       audit(db, "human", WITHDRAWN, id, { terms_sha256: row(db, id)!.terms_sha256, as: who.as, by, by_id: who.by_id, how: "signed in with their own passkey; nobody had signed the payment", reason, bills: mine, ...(id !== proposalId ? { batch: { id: proposalId } } : {}),
-        next: !mine.length ? "nothing is paid; no invoice in the inbox belongs to it" : who.as === "no" ? "nothing is paid; the bill stays closed until a person opens it again" : "nothing is paid on these terms; filed again, it is a new proposal with a new signature" }, now);
+        next: id === proposalId && p.kind === BATCH_KIND ? "nothing is paid; each line has its own row" : unsure ? "nothing is paid; more than one invoice in the inbox could be its own, so none was closed: a person looks" : !mine.length ? "nothing is paid; no invoice in the inbox belongs to it" : who.as === "no" ? "nothing is paid; the bill stays closed until a person opens it again" : "nothing is paid on these terms; filed again, it is a new proposal with a new signature" }, now);
       for (const bill of mine) {
         // The reason here is code's own: a check quotes it (src/ap/checkerCore.ts rejected_before), and a model reads that.
         if (who.as === "no") setStatus(db, bill, "rejected", "human", { proposal_id: id, reason: `a person said not to pay it, before ${id} was signed` }, now);

@@ -18,6 +18,7 @@ import { withFiler } from "../src/engine/filedBy.js";
 import { confirmFraud } from "../src/fraudintel/ledger.js";
 import { holdWays } from "../src/lib/holdClear.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
+import { createBatch } from "../src/policy/batch.js";
 import { everWithdrawn } from "../src/policy/saidNo.js";
 import { reopenBill, withdrawPending } from "../src/policy/withdraw.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
@@ -247,5 +248,64 @@ describe("opened again, and not checked", () => {
     expect(marks()).toBe(1);
     await recheck(db, deps, [inv.id]);
     expect(status(inv.id)).toBe("ready");
+  });
+});
+
+describe("beside a copy and a corrected invoice", () => {
+  const X = total(EN, "990.00", "831.93", "158.07").replaceAll("BTX-2026-21", "BTX-2026-55");
+  const beside = async () => {
+    const copy = await add(again(EN), "copy.pdf"), corrected = await add(total(again(EN), "1,750.00", "1,470.59", "279.41"), "corrected.pdf");
+    expect([copy.status, corrected.status]).toEqual(["blocked", "blocked"]);
+    return { copy, corrected };
+  };
+  for (const who of [CFO, FILER]) it(`a batch's ${who.as} reaches its lines' own bills only`, async () => {
+    const a = await add(EN, "a.pdf"), x = await add(X, "x.pdf"), ids = [(await file(a.id)).proposal.proposal_id, (await file(x.id)).proposal.proposal_id];
+    const batch = withFiler("u-filer", () => createBatch(db, ids, "treasury", now)).proposal_id, { copy, corrected } = await beside();
+    const out = withdrawPending(db, batch, who, now);
+    expect(out).toMatchObject({ ok: true });
+    expect(out.ok && [...out.bills].sort()).toEqual([a.id, x.id].sort());
+    expect([status(copy.id), status(corrected.id)]).toEqual(["blocked", "blocked"]);
+    expect([copy.id, corrected.id].some((id) => everWithdrawn(db, id))).toBe(false);
+    if (who.as === "take_back") return;
+    expect(reopenBill(db, a.id, { by: "The CFO", by_id: "u-cfo" }, now)).toMatchObject({ ok: true });
+    await recheck(db, deps, [a.id]);
+    expect(status(a.id)).toBe("ready");
+  });
+  it("an unlinked bill checked again since is closed, its copy is not, and it opens to ready", async () => {
+    const a = await add(EN, "a.pdf"), p = (await file(a.id)).proposal;
+    db.prepare("UPDATE ap_invoices SET status = 'ready', proposal_id = NULL WHERE id = ?").run(a.id);
+    const { copy, corrected } = await beside();
+    await recheck(db, deps, [a.id]);
+    expect(status(a.id)).not.toBe("ready");
+    expect(withdrawPending(db, p.proposal_id, CFO, now)).toMatchObject({ ok: true, bills: [a.id] });
+    expect([status(copy.id), status(corrected.id)]).toEqual(["blocked", "blocked"]);
+    reopenBill(db, a.id, { by: "The CFO", by_id: "u-cfo" }, now);
+    await recheck(db, deps, [a.id]);
+    expect(status(a.id)).toBe("ready");
+  });
+  it("where two could be its own it closes none, and the record says so", async () => {
+    const a = await add(EN, "a.pdf"), p = (await file(a.id)).proposal, { copy } = await beside();
+    db.prepare("UPDATE ap_invoices SET status = 'needs_review', proposal_id = NULL, findings_json = '[]' WHERE id IN (?, ?)").run(a.id, copy.id);
+    expect(withdrawPending(db, p.proposal_id, CFO, now)).toMatchObject({ ok: true, bills: [] });
+    const row = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'proposal.withdrawn'").get() as { payload_json: string };
+    expect((JSON.parse(row.payload_json) as { next: string }).next).toMatch(/none was closed/);
+  });
+  it("a reopened bill that is blocked before its check finished can be asked again", async () => {
+    const a = await add(EN, "a.pdf"), who = { by: "The CFO", by_id: "u-cfo" };
+    withdrawPending(db, (await file(a.id)).proposal.proposal_id, CFO, now);
+    reopenBill(db, a.id, who, now);
+    db.prepare("UPDATE ap_invoices SET status = 'blocked' WHERE id = ?").run(a.id);
+    expect(reopenBill(db, a.id, who, now)).toEqual({ ok: true, again: true });
+  });
+  it("no finding says a bill somebody said no to still waits for the CFO", async () => {
+    const early = await add(total(EN, "241.00", "202.52", "38.48").replaceAll("BTX-2026-21", "BTX-2026-77"), "early.pdf");
+    const later = await add(total(EN, "240.00", "201.68", "38.32"), "later.pdf");
+    db.prepare("UPDATE ap_invoices SET status = 'ready', findings_json = '[]', received_at = ? WHERE id = ?").run(new Date(now.getTime() + 60_000).toISOString(), later.id);
+    withdrawPending(db, (await file(later.id)).proposal.proposal_id, CFO, now);
+    expect(status(later.id)).toBe("rejected");
+    await recheck(db, deps, [early.id]);
+    const f = apInvoice(db, early.id)!.findings.find((x) => x.twin_of === later.id);
+    expect(f?.detail).toMatch(/came in later and a person said not to pay it/);
+    expect(f?.detail).not.toMatch(/waiting/);
   });
 });

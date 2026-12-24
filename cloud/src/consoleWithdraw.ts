@@ -63,7 +63,7 @@ function wdBox(moved){
 /** In the card's parts: right under the signing button, or last. */
 const wdPlace=(kids,box)=>{const at=kids.findIndex((k)=>k&&k.classList&&k.classList.contains('acts'));kids.splice(at<0?kids.length:at+1,0,box);return kids};
 /** Opened again, and no check of it finished since (src/policy/withdraw.ts reopenBill). Pure. */
-const wdWaits=(i)=>!!i&&i.status==='needs_review'&&(i.findings||[]).some((f)=>f.code==='reopened');
+const wdWaits=(i)=>!!i&&['needs_review','blocked','needs_vendor'].includes(i.status)&&(i.findings||[]).some((f)=>f.code==='reopened');
 /** The card of an invoice a person said no to, or one opened again and not checked yet. o: payCard's own. */
 function wdClosed(o){
   const w=o.inv.withdrawn,waits=wdWaits(o.inv),box=el('section','card panel pay');box.id='pay';const said=el('div','');said.setAttribute('role','status');

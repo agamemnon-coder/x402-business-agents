@@ -67,7 +67,8 @@ The engine does one action at a time, and each decision is one immediate transac
 - first signature of two, then withdraw: refused;
 - two withdraws: the second is told it was done already;
 - filing and withdrawing: filing holds the queue until the bill is linked to its proposal. When the process stopped in
-  between, a withdraw finds the bill by the supplier and number in the terms; where there is none, the record says so.
+  between, a withdraw finds the bill by the supplier, number, total and currency in the terms, never one held as a copy; where
+  there is none, or more than one, it closes none and the record says so.
 
 ## What the record sees
 

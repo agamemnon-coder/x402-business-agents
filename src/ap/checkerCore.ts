@@ -91,6 +91,9 @@ export interface SupplierOnFile {
   aba?: string;
 }
 
+/** Where another invoice stands, in words: one a person said not to pay is compared as open, and never said to wait. */
+const stateSaid = (x: Pick<HistoryInvoice, "state" | "saidNo">): string => (x.saidNo ? "a person said not to pay it" : x.state.replace(/_/g, " "));
+
 /** An invoice the inbox already holds. */
 export interface HistoryInvoice {
   id: string;
@@ -568,7 +571,7 @@ function examine(c: InvoiceCase): Examined {
     // 22 Dec 2026: an invoice a person corrected is compared as it was first read too: another copy of that same document
     // reads as the first one did. A person looks, as the first reading may have been the wrong one.
     const asRead = same || loose ? undefined : every.find((x) => x.asRead && x.state !== "rejected" && !x.blockedAsDuplicate && sameParty(x) && sameInvoiceNo(x.invoiceNo, r.invoice_no));
-    if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${same.saidNo ? "a person said not to pay it" : same.state.replace(/_/g, " ")}); a second copy is never paid` });
+    if (same) f.push({ code: "duplicate", level: "block", of: same.id, detail: `${same.id} is the same invoice ${same.invoiceNo} from ${same.vendor} (${stateSaid(same)}); a second copy is never paid` });
     else if (loose) f.push({ code: "possible_duplicate", level: "review", of: loose.id, detail: `${loose.id} is invoice ${loose.invoiceNo} from the same supplier, written differently; a person checks it is not the same invoice` });
     else if (c.alreadyInLedger) f.push({ code: "duplicate", level: "block", detail: `${c.alreadyInLedger}; a second copy is never paid` });
     else if (asRead) f.push({ code: "possible_duplicate", level: "review", of: asRead.id, detail: `${asRead.id} was first read as this invoice, ${asRead.invoiceNo} from ${asRead.vendor}, before a person corrected it: a person checks it is not the same document again` });
@@ -612,7 +615,7 @@ function examine(c: InvoiceCase): Examined {
         .filter((x) => x.state !== "rejected" && x.state !== "blocked" && !!x.negotiatedFrom)
         .filter(sameParty)
         .find((x) => sameInvoiceNo(x.negotiatedFrom!, r.invoice_no));
-      if (agreed) f.push({ code: "negotiated_before", level: "review", of: agreed.id, detail: `${agreed.id}, invoice ${agreed.invoiceNo} from ${agreed.vendor}, is this bill as agreed by negotiation (${agreed.state.replace(/_/g, " ")}); one bill is paid once, so a person decides about this copy as issued` });
+      if (agreed) f.push({ code: "negotiated_before", level: "review", of: agreed.id, detail: `${agreed.id}, invoice ${agreed.invoiceNo} from ${agreed.vendor}, is this bill as agreed by negotiation (${stateSaid(agreed)}); one bill is paid once, so a person decides about this copy as issued` });
     }
     // The same supplier, the same total, dated within TWIN_DAYS: possibly the same invoice under another number (red team
     // C; round 2 widened a week to 45 days, past a month). A monthly invoice for the same amount (rent, a subscription)
@@ -631,7 +634,7 @@ function examine(c: InvoiceCase): Examined {
       const when = (x: HistoryInvoice) => (unread(x) ? `(${unread(x)}, so any day counts)` : within(theirs(x).days, issued.days, win.twinDays)
         ? `within ${win.twinDays} days` : `within ${win.twinDays} days of the delivery it bills (${delivered.join(", ")})`);
       // What one that came later has become, said with it: why this one waits although it was here first.
-      const past = (x: HistoryInvoice) => (later.includes(x) ? `, came in later and is ${x.state === "paid" ? "already paid" : x.state === "waiting_cfo" ? "waiting for the CFO" : "ready to pay"}` : "");
+      const past = (x: HistoryInvoice) => (later.includes(x) ? `, came in later and ${x.saidNo ? "a person said not to pay it" : `is ${x.state === "paid" ? "already paid" : x.state === "waiting_cfo" ? "waiting for the CFO" : "ready to pay"}`}` : "");
       // Every one with the same total, not only the first (22 Dec 2026): an undated monthly invoice meets each earlier month,
       // and a person answers for the pairs shown in one step (clearPossibleDuplicate).
       const twins = candidates.filter((x) => x.total === r.total && near(x, win.twinDays));
@@ -1285,7 +1288,7 @@ function historyAnswer(x: Examined): string {
   if (rows.length === 0) said.push("No earlier invoice from this supplier is in the inbox.");
   else {
     const shown = rows.slice(-HISTORY_SHOWN);
-    const list = shown.map((h) => `${h.id}: invoice ${h.invoiceNo || "(no number)"}, ${money(h.currency, h.total) || "no total"}, ${h.issueDate || h.receivedAt.slice(0, 10)}, ${h.state.replace(/_/g, " ")}`);
+    const list = shown.map((h) => `${h.id}: invoice ${h.invoiceNo || "(no number)"}, ${money(h.currency, h.total) || "no total"}, ${h.issueDate || h.receivedAt.slice(0, 10)}, ${stateSaid(h)}`);
     said.push(`${rows.length > shown.length ? "The latest of this supplier's other invoices" : "This supplier's other invoices"} in the inbox: ${list.join("; ")}.`);
   }
   const found = detailsOf(x.findings, "duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "unusual_amount", "possible_split");
