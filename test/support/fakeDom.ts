@@ -66,6 +66,7 @@ export class FakeElement {
 
   setAttribute(k: string, v: string): void { this.attributes.set(k, String(v)); }
   getAttribute(k: string): string | null { return this.attributes.get(k) ?? null; }
+  removeAttribute(k: string): void { this.attributes.delete(k); }
   hasAttribute(k: string): boolean { return this.attributes.has(k); }
 
   private adopt(n: FakeNode | string): FakeNode {

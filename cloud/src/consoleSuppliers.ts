@@ -8,7 +8,7 @@
 // changes a supplier on file or a bank account: those changes are checked and called back on their own pages.
 //
 // The script goes into the console at __UI__ (cloud/src/console.ts) after ./consoleShadow.ts, whose shared parts it
-// uses (vxw, vxFig, vxPill, vxMoney, vxLink, vxCsv, vxWriter), and the console's helpers: el, head, title, view, api, fld, note,
+// uses (vxw, vxMoney, vxLink, vxCsv, vxWriter), and the console's helpers: el, head, title, view, api, fld, note,
 // stateBox, day, riseIn, Expired, NL.
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -16,8 +16,8 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 export const SUPPLIERS_WORDS = {
   en: {
     h: "Suppliers", lede: "Who sends you invoices: how many, how much per currency, the last one, and whether the supplier is on file.",
-    search: "Search suppliers", ph: "A supplier's name", count: "Suppliers", on_file: "On file", listed: "On your list", with_held: "With held invoices", invoices: "Invoices",
-    supplier: "Supplier", status: "Status", totals: "Totals", last: "Last invoice", held: "{n} held", paid: "{n} paid", not_on_file: "not on file", on_your_list: "on your list · not on file yet",
+    search: "Search suppliers", ph: "Search suppliers", t_all: "All", on_file: "On file", on_file_l4: "On file, ••{l4}", t_held: "Held", one: "1 invoice", many: "{n} invoices", account: "Account", payments: "Payments", plus: "+{n}", none_t: "None right now.", not_all: "Not every invoice could be read here. The Invoices page has them all.",
+    supplier: "Supplier", totals: "Total", held: "{n} held", paid: "{n} paid", not_on_file: "Not on file", on_your_list: "On your list, not on file yet",
     unreadable: "{n} without a readable total", none_h: "No suppliers yet", none: "Suppliers appear here as their invoices arrive, are put on file, or you bring your list.",
     none_q: "No supplier matches “{q}”.", more: "The 200 most recent are listed; search to find others.",
     acct_matches: "account ••{l4} as on your list (listed by {by}, {at})", acct_differs: "account differs from your list (••{l4}, listed by {by}, {at})",
@@ -28,8 +28,8 @@ export const SUPPLIERS_WORDS = {
   },
   nl: {
     h: "Leveranciers", lede: "Wie je facturen stuurt: hoeveel, hoeveel per valuta, de laatste, en of de leverancier bekend is.",
-    search: "Zoek leveranciers", ph: "Naam van een leverancier", count: "Leveranciers", on_file: "Bekend", listed: "Op je lijst", with_held: "Met tegengehouden facturen", invoices: "Facturen",
-    supplier: "Leverancier", status: "Status", totals: "Totalen", last: "Laatste factuur", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "niet bekend", on_your_list: "op je lijst · nog niet bekend",
+    search: "Zoek leveranciers", ph: "Zoek leveranciers", t_all: "Alle", on_file: "Bekend", on_file_l4: "Bekend, ••{l4}", t_held: "Tegengehouden", one: "1 factuur", many: "{n} facturen", account: "Rekening", payments: "Betalingen", plus: "+{n}", none_t: "Nu geen.", not_all: "Niet elke factuur kon hier gelezen worden. Op de pagina Facturen staan ze allemaal.",
+    supplier: "Leverancier", totals: "Totaal", held: "{n} tegengehouden", paid: "{n} betaald", not_on_file: "Niet bekend", on_your_list: "Op je lijst, nog niet bekend",
     unreadable: "{n} zonder leesbaar totaal", none_h: "Nog geen leveranciers", none: "Leveranciers verschijnen hier zodra hun facturen binnenkomen, ze worden vastgelegd, of je je lijst aanlevert.",
     none_q: "Geen leverancier past bij “{q}”.", more: "De 200 meest recente staan hier; zoek om andere te vinden.",
     acct_matches: "rekening ••{l4} zoals op je lijst (vastgelegd door {by}, {at})", acct_differs: "rekening wijkt af van je lijst (••{l4}, vastgelegd door {by}, {at})",
@@ -44,7 +44,13 @@ export const SUPPLIERS_JS = String.raw`
 // --- Suppliers (12 Dec 2026) -----------------------------------------------------------------------------------------
 const SUW=` + json(SUPPLIERS_WORDS) + String.raw`;
 const suw=(k,v)=>vxw(SUW,k,v);
-const supplierName=(s,p)=>{if(!p)return s.name;const a=el('a','',s.name);a.href='#/suppliers/'+encodeURIComponent(p.beneficiary_id);return a};
+/** Suppliers are one by name in their records, so an invoice is found by that name, whatever its case. Newest first. */
+const suKey=(n)=>String(n||'').trim().toLowerCase();
+const payOf=(R,n)=>R.items.filter((i)=>suKey(i.vendor)===suKey(n)).sort((a,b)=>String(b.received_at||'').localeCompare(String(a.received_at||'')));
+const suSquare=(n)=>{const s=el('span','fr-sq',initials(n));s.setAttribute('aria-hidden','true');return s};
+/** How many: a line that breaks, breaks between two counts. */
+const suCount=(s)=>[suw(s.invoices===1?'one':'many',{n:s.invoices}),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).map((w)=>w.replace(/ /g,'\u00a0')).join(', ');
+const supplierName=(s,p)=>{if(!p)return el('b','',s.name);const a=el('a','',s.name);a.href='#/suppliers/'+encodeURIComponent(p.beneficiary_id);return a};
 /** One payee on file (#/suppliers/BEN-…): what its bank said about the account, the question again, and its invoices. */
 async function payeeView(id){
   const live=running();title(suw('h'));
@@ -55,49 +61,50 @@ async function payeeView(id){
   title(p.name);{const b=$('#crumbs b');if(b)b.textContent=p.name}
   const D=await api('/v1/suppliers/summary?q='+encodeURIComponent(p.name.slice(0,80))),s=(D.items||[]).find((x)=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
   if(!live())return;
-  const inv=s&&s.invoices?dl([[suw('invoices'),[String(s.invoices),s.held?suw('held',{n:s.held}):'',s.paid?suw('paid',{n:s.paid}):''].filter(Boolean).join(' · ')],[suw('totals'),s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' · ')||'–'],
-    ...(s.last_invoice?[[suw('last'),el('span','',[vxLink(s.last_invoice.invoice_id,s.last_invoice.invoice_no||s.last_invoice.invoice_id),', '+day(s.last_invoice.received_at)])]]:[])]):el('p','sub',suw('p_none'));
-  view().replaceChildren(back,holdSaid(),el('div','dhead',[el('h1','',p.name),el('p','lede',suw('p_acct',{l4:p.iban_last4}))]),
-    payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),el('section','card panel',[el('h2','',suw('p_inv')),inv]))}
+  const R=await threadData().catch((e)=>{if(e instanceof Expired)throw e;return null});if(!live())return;
+  const mine=R?payOf(R,p.name):[],last=s&&s.last_invoice,tot=s&&s.totals.map((x)=>vxMoney(x.currency,x.cents)).join(' + ');
+  const rows=el('div','fr-rows',mine.map((i)=>threadRowLink(i,R.of(i))));
+  const inv=mine.length?[s?el('p','lede',[suCount(s),tot?': '+tot:'']):null,rows,R.whole?null:el('p','sub',suw('not_all'))]:s&&s.invoices?[el('p','lede',suCount(s)),last?el('p','',vxLink(last.invoice_id,last.invoice_no||last.invoice_id)):null]:[el('p','sub',suw('p_none'))];
+  view().replaceChildren(...[back,holdSaid(),el('div','dhead',[el('div','fr-who',[suSquare(p.name),el('h1','',p.name)]),el('p','lede',suw('p_acct',{l4:p.iban_last4}))]),
+    payeeBankCard(p,{on:P.on,owner:who.kind==='session'&&who.role==='owner'&&!who.demo,moved:()=>route()}),el('h2','fr-h',suw('p_inv')),...inv].filter(Boolean))}
 async function suppliersView(){
   const live=running();title(suw('h'));
   // With an engine: which of them are payees on file, each with its own page (payeeView), and what its bank last said.
-  const [first,pays]=await Promise.all([api('/v1/suppliers/summary'),await engineStatus()?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null]);
+  const [first,pays,R]=await Promise.all([api('/v1/suppliers/summary'),await engineStatus()?api('/v1/engine/payees').catch((e)=>{if(e instanceof Expired)throw e;return null}):null,threadData().catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const payee=new Map(((pays&&pays.items)||[]).map((p)=>[p.name.trim().toLowerCase(),p]));const who=await me().catch(()=>null);if(!live())return;
   // The pilot's first step: the company's own list, imported by a signed-in person (owner or AP clerk).
-  const imp=vxWriter(who)?el('section','vx-card rise su-imp',[el('h2','',suw('imp_h')),el('p','vx-fine',suw('imp_lede')),el('p','vx-fine',suw('imp_rule')),
+  const imp=vxWriter(who)?el('details','fr-more su-imp',[el('summary','',[ic('chevron-right'),suw('imp_h')]),el('p','',suw('imp_lede')),el('p','',suw('imp_rule')),
     vxCsv(suw('imp_file'),suw('imp_go'),'/v1/suppliers/import',(r)=>suw('imp_done',r),suppliersView)]):null;
+  if(imp&&!first.items.length)imp.open=true;
   if(!first.items.length){view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),stateBox('info','users',suw('none_h'),suw('none'),[]),imp]));return}
   const q=el('input','field');q.type='search';q.placeholder=suw('ph');q.autocomplete='off';q.maxLength=80;
   const said=el('div','');said.setAttribute('role','status');
-  const figs=el('div','vx-figs'),body=el('tbody',''),more=el('p','vx-fine');
-  const draw=(D,term)=>{
-    figs.replaceChildren(vxFig(suw('count'),D.total),vxFig(suw('on_file'),D.items.filter((s)=>s.on_file).length),vxFig(suw('listed'),D.listed||0),vxFig(suw('with_held'),D.items.filter((s)=>s.held>0).length),vxFig(suw('invoices'),D.items.reduce((n,s)=>n+s.invoices,0)));
-    more.textContent=D.more?suw('more'):'';
-    if(!D.items.length){const td=el('td','vx-empty',suw('none_q',{q:term}));td.colSpan=5;body.replaceChildren(el('tr','',[td]));return}
-    // The status once, as a pill: on file (its status there), on your list, or not on file; a listed one's account below it.
-    const pill=(s)=>s.on_file?vxPill(s.status.replace(/_/g,' '),''):s.status==='on_your_list'?vxPill(suw('on_your_list'),''):vxPill(suw('not_on_file'),'warn');
-    const acct=(s)=>!s.listed||s.listed.account==='not_compared'?null:el('span','vx-sub'+(s.listed.account==='differs'?' su-warn':''),suw(s.listed.account==='matches'?'acct_matches':'acct_differs',{l4:s.listed.iban_last4,by:s.listed.listed_by,at:day(s.listed.listed_at)}));
-    body.replaceChildren(...D.items.map((s)=>el('tr','',[
-      el('td','',supplierName(s,payee.get(s.name.trim().toLowerCase()))),
-      el('td','',[pill(s),acct(s),(payee.get(s.name.trim().toLowerCase())||{}).no_match?el('span','vx-sub su-warn',suw('bank_no')):null]),
-      el('td','num',[String(s.invoices),el('span','vx-sub',[s.held?suw('held',{n:s.held}):'',s.held&&s.paid?' · ':'',s.paid?suw('paid',{n:s.paid}):''].join(''))]),
-      el('td','r num',[...s.totals.map((t)=>el('span','su-tot',vxMoney(t.currency,t.cents))),s.unreadable_totals?el('span','vx-sub',suw('unreadable',{n:s.unreadable_totals})):null,s.totals.length||s.unreadable_totals?null:'–']),
-      el('td','',s.last_invoice?[vxLink(s.last_invoice.invoice_id,s.last_invoice.invoice_no||s.last_invoice.invoice_id),el('span','vx-sub',day(s.last_invoice.received_at))]:'–')])))};
+  const tabs=el('div','fr-tabs'),body=el('tbody',''),more=el('p','sub');let kind='all',D=first,term='';
+  const KINDS=[['all','t_all',()=>true],['file','on_file',(s)=>s.on_file],['held','t_held',(s)=>s.held>0]],tab=[];
+  // The account in words: what is on file, and in ink what a person has to look at.
+  const acct=(s)=>{const p=payee.get(suKey(s.name)),l=s.listed,bad=p&&p.no_match?suw('bank_no'):l&&l.account==='differs'?suw('acct_differs',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)}):'';
+    const state=s.on_file?(p?suw('on_file_l4',{l4:p.iban_last4}):suw('on_file')):suw(s.status==='on_your_list'?'on_your_list':'not_on_file');
+    const td=el('td','fr-acd'+(s.on_file&&!bad&&s.status!=='blocked'?' ok':''),el('div','fr-ac',[s.on_file?el('span','',state):el('b','',state),bad?el('b','',bad):l&&l.account==='matches'?el('span','',suw('acct_matches',{l4:l.iban_last4,by:l.listed_by,at:day(l.listed_at)})):null]));return td};
+  const seals=(s)=>{const l=s.last_invoice,all=R&&R.whole?payOf(R,s.name):[],td=el('td','',el('div','fr-seals',all.length?[...all.slice(0,4).map((i)=>sealLink(i,R.of(i))),all.length>4?el('span','',suw('plus',{n:all.length-4})):null]:l?vxLink(l.invoice_id,l.invoice_no||l.invoice_id):null));td.dataset.sort=l?String(Date.parse(l.received_at)||''):'';return td};
+  const draw=()=>{
+    for(const x of tab){x.b.setAttribute('aria-pressed',String(x.k===kind));x.n.textContent=String(D.items.filter(x.f).length)}
+    const list=D.items.filter(KINDS.find((k)=>k[0]===kind)[2]);more.textContent=D.more?suw('more'):'';
+    if(!list.length){const td=el('td','vx-empty',term?suw('none_q',{q:term}):suw('none_t'));td.colSpan=4;body.replaceChildren(el('tr','',[td]));return}
+    body.replaceChildren(...list.map((s)=>{const name=el('td','',el('div','fr-who',[suSquare(s.name),el('div','',[supplierName(s,payee.get(suKey(s.name))),el('span','',suCount(s))])]));name.dataset.sort=suKey(s.name);
+      const tot=el('td','r num',[...s.totals.map((t)=>el('span','fr-tot',vxMoney(t.currency,t.cents))),s.unreadable_totals?el('span','sub',suw('unreadable',{n:s.unreadable_totals})):null,s.totals.length||s.unreadable_totals?null:'–']);if(s.totals.length)tot.dataset.sort=String(s.totals[0].cents);
+      return el('tr','',[name,acct(s),seals(s),tot])}))};
+  for(const [k,w,f] of KINDS){const n=el('span','',''),b=el('button','',[suw(w),n]);b.type='button';b.onclick=()=>{kind=k;draw()};tabs.append(b);tab.push({k,f,b,n})}
   // The search asks the route (it reads every supplier, not only the 200 listed), a quarter second after the last key.
   let timer=0,asked=0;
-  q.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const term=q.value.trim().slice(0,80),n=++asked;
-    try{const D=term?await api('/v1/suppliers/summary?q='+encodeURIComponent(term)):first;if(n===asked){said.replaceChildren();draw(D,term)}}
+  q.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const t=q.value.trim().slice(0,80),n=++asked;
+    try{const got=t?await api('/v1/suppliers/summary?q='+encodeURIComponent(t)):first;if(n===asked){said.replaceChildren();D=got;term=t;draw()}}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}},250)};
-  const table=el('div','scroll',el('table','table vx-table',[el('thead','',el('tr','',[el('th','',suw('supplier')),el('th','',suw('status')),el('th','',suw('invoices')),el('th','r',suw('totals')),el('th','',suw('last'))])),body]));
-  draw(first,'');
-  view().replaceChildren(el('div','vx',[head(suw('h'),suw('lede')),el('section','vx-card rise',[figs]),first.listed?null:imp,
-    el('section','vx-card rise',[el('div','vx-tools',[fld(suw('search'),q)]),said,table,more]),first.listed?imp:null]));
+  const table=el('table','table fr-table',[el('thead','',el('tr','',[el('th','',suw('supplier')),el('th','',suw('account')),el('th','',suw('payments')),el('th','r',suw('totals'))])),body]);
+  draw();q.setAttribute('aria-label',suw('search'));
+  view().replaceChildren(...[el('div','fr-top',[el('h1','',suw('h')),el('div','fr-find',q)]),tabs,said,table,more,imp].filter(Boolean));
   riseIn();
 }
 `;
 
-export const SUPPLIERS_CSS = `
-.su-tot { display: block; white-space: nowrap; }
-.su-warn { color: #b7832f; }
-`;
+/** Their rows are drawn by the shared ones of ./consoleTrace.ts (.fr-), after the portal's own look. */
+export const SUPPLIERS_CSS = "";

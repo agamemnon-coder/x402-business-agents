@@ -1010,7 +1010,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 async function engineWhy(E: EnginePass) {
   const p = E.page;
   await p.goto(`${E.origin}/#/invoices/${E.invoiceId}`);
-  await p.waitForSelector(".card.why", { timeout: 20_000 });
+  await p.waitForSelector(".inv-rest .card.why", { state: "attached", timeout: 20_000 });
   const why = (await p.textContent(".card.why")) ?? "";
   ok(/^Why it was paid this way/.test(why) && /The EUR balance/.test(why) && /approved the exact terms with a passkey \(Face ID\)/.test(why) && !/[0-9a-f]{16}/.test(why), `why it was paid: the paid invoice's page shows the payment's rationale record in sentences, with no hash in them (${why.slice(0, 160)})`);
 }

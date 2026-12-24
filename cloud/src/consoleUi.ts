@@ -235,31 +235,9 @@ async function booksView(){const onPage=running();
 }
 
 // --- An invoice, as a document ------------------------------------------------------------------------------------
-// The trail from read to booked: done, now, still to come, or stopped (blocked or rejected), from the read model and
-// the ledger entries that book it (n, once they are read; null while they load).
 const readIsAi=(r)=>/^claude(?:-scan)?(?::|$)/.test(String(r||''));
 // EU AI Act Art. 50 and the pilot agreement: what a model wrote or read says so, for people and (data-ai-generated) for machines.
 const aiLine=(words)=>{const p=el('p','ai-line',[ic('sparkles'),el('span','',words)]);p.setAttribute('data-ai-generated','true');return p};
-// p, eng: the engine's payment request and its status, when there are any: signed is signed, whatever still holds it.
-function trailOf(i,entries,p,eng){
-  const s=i.status,fs=i.findings||[];
-  // A rejection after the checks passed (it had a payment for the CFO) is the CFO's; otherwise the checks stopped it.
-  const byCfo=s==='rejected'&&!!i.proposal_id,stop=s==='blocked'||(s==='rejected'&&!byCfo);
-  // Booked: the payment's own entry, once paid, ticks it. Before that the bill may already be in the books: since when.
-  const accrued=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||'')),settled=(entries||[]).find((e)=>!/^ap-accrual\|/.test(e.source_key||''));
-  const booked=s==='rejected'?null:i.paid_at&&settled||accrued,since=booked&&booked.posting_date;
-  const st=(done,now)=>done?'done':now?'now':'todo';
-  const gone=s==='waiting_cfo'&&!!p&&['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(p.status),way=gone?wayOf(p,eng):null;
-  const goes=!gone?'':p.status==='FAILED'?td('ls_unfinished'):p.status!=='APPROVED'?td('tr_sent'):td(way==='held'?'tr_held':way==='blocked'?'tr_blocked':p.kind===OB_KIND?'tr_file':'tr_wait');
-  return [
-    ['file-text',t('cs.inv.step.read'),'done',i.read_by==='person'?fxw('by_person'):readIsAi(i.read_by)?t('cs.inv.by_claude'):t('cs.inv.by_code')],
-    ['shield-check',t('cs.inv.step.checked'),stop?'stop':s==='needs_review'||s==='needs_vendor'?'now':'done',stop?statusWords(s,i.status_words):fs.length?t('cs.inv.findings',{n:fs.length}):t('cs.all_passed')],
-    ['scan-face',t('cs.inv.step.faceid'),byCfo?'stop':stop?'todo':st(s==='paid'||!!i.own_bank||gone,s==='waiting_cfo'||s==='ready'),byCfo?t('cs.inv.rejected_cfo'):gone?(p.signed_note?t('cs.inv.signed'):''):s==='waiting_cfo'?t('cs.inv.waits_since',{day:day(i.updated_at)}):s==='ready'?t('cs.inv.to_file'):s==='paid'||i.own_bank?(i.proposal_id||t('cs.inv.signed')):''],
-    ['wallet',t('cs.inv.step.paid'),st(!!i.paid_at,!!i.own_bank||gone),i.paid_at?day(i.paid_at):i.own_bank?obState(i.own_bank):goes],
-    ['receipt',t('cs.inv.step.booked'),st(!!i.paid_at&&!!settled,false),since?t('cs.inv.booked_since',{day:day(since)}):'']]}
-function trailBar(i,entries,p,eng){
-  const ol=el('ol','trail',trailOf(i,entries,p,eng).map(([icon,label,state,sub])=>{const li=el('li',state,[el('span','tdot',ic(state==='done'?'check':state==='stop'?'octagon-x':icon)),el('b','',label),sub?el('span','sub',sub):null]);if(state==='now')li.setAttribute('aria-current','step');return li}));
-  ol.setAttribute('aria-label',t('cs.inv.trail'));return el('section','card trailc',[ol])}
 // The invoice as a document: the supplier, its numbers and dates, the lines as the ledger booked them (net, VAT code,
 // VAT), and the totals as read. Without a booking yet, one line: the invoice's own subtotal and VAT.
 function invoiceDoc(i,entries){
@@ -315,28 +293,26 @@ async function invoiceView(id){
   const back=wlOn()?wlBack():el('a','back',[ic('arrow-left'),' '+pmw('all')]);if(!wlOn())back.href='#/invoices';
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
-  // Not for a payment that is signed and did not go through (./consolePilotOps.ts): it no longer waits for a signature.
-  // What still has to happen stands on top while it does; once it is paid or rejected, only what happened.
-  const steps=()=>{const b=trailBar(cur0,entries,req,engNow);b.classList.toggle('waits',cur0.status==='waiting_cfo');b.hidden=held()||!!(mine&&mine.hold&&mine.hold.reasons.length)||!!(req&&req.again)||['paid','rejected'].includes(cur0.status);return b};
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&cur0.status==='waiting_cfo');
-  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),trail=steps(),paper=invoiceDoc(i,null);
-  // Once it is paid: the invoice, the check, who allowed it, the bank's own id and the bookings, as one chain (./consoleTrace.ts).
-  const chain=el('div','');const drawChain=async()=>{if(cur0.status!=='paid')return;const c=await traceCard(cur0);if(c&&live())chain.replaceChildren(c)};
-  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!hap.isConnected&&evs===undefined)return;hap.replaceChildren(happenedCard(happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank})))};
+  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
+  // What happened goes into the thread, each fact in its own step (./consoleTrace.ts), and in full behind the last line.
+  const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!live())return;const rows=happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank});hap.replaceChildren(happenedCard(rows));threadSay(id,{rows})};
+  const tellWhy=()=>{const w=whyHas(cur0),y=w&&cur0.status==='paid'?whyOf(w):null,acc=(entries||[]).find((e)=>/^ap-accrual\|/.test(e.source_key||''));
+    threadSay(id,{signed:y?[y[2]]:[],paid:y?[y[0],y[1]]:[],booked:acc&&cur0.status!=='rejected'&&acc.posting_date?[[t('cs.invoice'),t('cs.inv.booked_since',{day:day(acc.posting_date)})]]:[]})};
   // With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first.
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),nr=steps(),np=invoiceDoc(cur0,entries);top.replaceWith(nt);trail.replaceWith(nr);paper.replaceWith(np);top=nt;trail=nr;paper=np};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),np=invoiceDoc(cur0,entries);top.replaceWith(nt);paper.replaceWith(np);top=nt;paper=np;tellWhy()};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   // The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow.
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();drawChain().catch(()=>{});drawHap(true).catch(()=>{});
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;await readBank();await drawNote();if(eng)engNow=await engineStatus();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}
     proof=proofCard(j);if(pay&&pay.isConnected)pay.after(proof);else stack.prepend(proof)};
   // Once a person signed it, its note goes first (cloud/src/consoleNote.ts); while it still waits for that person, under the payment.
   const noteAt=el('div','note-at');noteAt.hidden=true;
-  const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p)return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;(cur0.status==='waiting_cfo'?split:chain).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
+  const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   // o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO).
   const who=await me();if(!live())return;
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again}):null;
@@ -361,16 +337,17 @@ async function invoiceView(id){
   const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),pages]);doc.id='as-received';
   // The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
   // panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
-  // 21 Dec 2026: the note and what happened go before the documents; the journal, the bank's ids and the engine's steps are
-  // one fold at the end.
+  // 24 Dec 2026: the page says a thing once. What happened stands in the thread's steps; the same in full, why it was paid,
+  // the journal, the bank's ids and the engine's steps are one closed line at the end. Why it was not paid stays in sight.
   // What was read wrong (./consoleFix.ts): a card here while it is held, one quiet line under the invoice otherwise.
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   // What a person changed is compared with the document: the card that asks for it stands beside the page as it came in.
-  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks,pay||proof?null:note(t('cs.approved_on_phone'))]);
-  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
-  const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
-  view().replaceChildren(...[back,kept,top,trail,chain,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
-  readJournal();drawChain().catch(()=>{});drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
+  const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held();
+  stack=el('div','stack'+(pay||proof||besides?'':' later'),[besides?ways:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),fixCard(i,mine,fix),copyCard(mine),stuck,pay,proof,whyBad?whyEl:null,clean?null:checks,pay||proof||['paid','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
+  const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
+  const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
+  view().replaceChildren(...[back,kept,top,noteAt,besides?null:ways,twin,split,rest].filter(Boolean));
+  readJournal();tellWhy();drawNote().then(()=>{if(live())redraw()}).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));
 }
@@ -545,20 +522,6 @@ details.adet .agrid { margin-top: 10px; }
 .bsh { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .bsh .ast { white-space: nowrap; }
 .bsr.tot { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; } .bsr.tot span { color: var(--text); font-weight: 600; }
 .bsr { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; } .bsr span { color: var(--muted); } .bsr b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.card.trailc { padding: 16px 20px; margin: 16px 0; }
-ol.trail { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-ol.trail li { position: relative; display: grid; justify-items: center; text-align: center; gap: 4px; padding: 0 6px; font-size: 14px; }
-ol.trail li::before { content: ""; position: absolute; top: 15px; left: calc(-50% + 18px); right: calc(50% + 18px); height: 2px; background: var(--border); }
-ol.trail li:first-child::before { display: none; }
-ol.trail .tdot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border); color: var(--faint); }
-ol.trail .tdot svg { width: 15px; height: 15px; }
-ol.trail li.done .tdot { background: var(--ok); border-color: var(--ok); color: var(--bg); }
-ol.trail li.now .tdot { border-color: var(--text); color: var(--text); }
-ol.trail li.stop .tdot { border-color: var(--bad); background: var(--bad); color: var(--bg); }
-ol.trail li.todo b { color: var(--muted); font-weight: 600; }
-ol.trail .sub { font-size: 12.5px; }
-@media (max-width: 640px) { ol.trail { grid-template-columns: minmax(0, 1fr); gap: 10px; } ol.trail li { grid-template-columns: 32px auto minmax(0, 1fr); justify-items: start; text-align: left; align-items: center; gap: 10px; padding: 0; }
-  ol.trail li::before { top: -10px; left: 15px; right: auto; width: 2px; height: 10px; } ol.trail .sub { justify-self: end; text-align: right; } }
 .card.paper { padding: 28px 30px; display: grid; gap: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 12px 32px -18px rgba(16,24,40,.22); }
 .paper .pp-top { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .paper .pp-from { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; }
@@ -581,8 +544,6 @@ ol.trail .sub { font-size: 12.5px; }
 .rules li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 14px; line-height: 1.45; }
 .rules li .ic { margin-top: 2px; } .rules .can .ic { color: var(--ok); } .rules .cannot .ic { color: var(--bad); }
 .rules li svg { width: 16px; height: 16px; }
-ol.trail li::before { background: var(--border) !important; }
-ol.trail li.done + li.done::before, ol.trail li.done + li.now::before, ol.trail li.done + li.stop::before { background: var(--ok) !important; }
 .paper table.lines th:first-child { width: 60%; }
 .split2 table.jt td:first-child { white-space: nowrap; }
 @media (max-width: 640px) {
@@ -674,7 +635,6 @@ details.tokdet { margin: 12px 0 4px; } details.tokdet summary { cursor: pointer;
   .lbar span { animation: grow .7s cubic-bezier(.2, .7, .2, 1) .1s both; transform-origin: left; }
   .tline li { animation: rise-in .35s ease both; }
   .tline li:nth-child(2) { animation-delay: .04s; } .tline li:nth-child(3) { animation-delay: .08s; } .tline li:nth-child(4) { animation-delay: .12s; } .tline li:nth-child(5) { animation-delay: .16s; } .tline li:nth-child(6) { animation-delay: .2s; }
-  ol.trail li .tdot { animation: rise-in .35s ease both; }
 }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes settle { from { opacity: .2; transform: translateY(4px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }

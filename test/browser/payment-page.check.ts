@@ -88,7 +88,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(order && (await p.isVisible("#pay details:has(dl.facts) > summary")), `${at}: the other terms come before the button, in one press`);
   if (w === 1440) {
     const seen = await p.evaluate(() => [...document.querySelectorAll("#pay > dl.facts dd, #pay .acts .btn.sign")].map((e) => e.getBoundingClientRect().bottom));
-    ok(seen.length > 2 && Math.max(...seen) <= 880, `${at}: the amount, the payee and the button are in view without scrolling (the lowest ends at ${Math.round(Math.max(...seen))} of 900)`);
+    ok(seen.length > 2 && Math.max(...seen) <= 760, `${at}: the amount, the payee and the button are in view without scrolling with room for what a join adds above the button (the lowest ends at ${Math.round(Math.max(...seen))} of 900)`);
     ok(!(await p.locator(".signbar").isVisible()), `${at}: no second button on a laptop`);
   } else {
     const bar = p.locator(".signbar"), box = (await bar.boundingBox())!, tabs = (await p.locator(".btabs").boundingBox())!;
@@ -102,7 +102,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     ok(card.y < 300 && (await p.evaluate(() => (window as unknown as { asked: number }).asked)) === 0, `${at}: a tap on it brings the terms into view (${Math.round(card.y)} px) and asks for no passkey`);
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(200);
   }
-  const red = await p.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--refused)"; const warn = getComputedStyle(probe).color; probe.remove(); const dot = document.querySelector("ol.trail li.now .tdot")!; return [getComputedStyle(dot).borderTopColor, getComputedStyle(dot).color].includes(warn); });
+  const red = await p.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.color = "var(--refused)"; const warn = getComputedStyle(probe).color; probe.remove(); const dot = document.querySelector('#thread [role="tab"][aria-selected="true"], #thread-rows button[aria-expanded="true"]')!; return [dot, ...dot.querySelectorAll("*")].some((e) => getComputedStyle(e).color === warn); });
   ok(!red, `${at}: the step that waits is not red`);
   await narrow("the payment page");
   await shot("waiting");

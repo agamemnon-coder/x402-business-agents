@@ -25,7 +25,7 @@
  *   PurserSeal.kit                    the drawing's own parts, so that a moving drawing has no copy of them
  *   signatures: "passkey", "passkey,pq", or "pq-passkey" (one signature, by a passkey that is itself post-quantum)
  *
- * It follows the page: light, or dark by the system setting or data-theme. What is shared or printed is on white paper.
+ * It follows the ground it stands on: the nearest data-theme, then the page's, then the system setting. What is shared or printed is on white paper.
  *
  * A payment nobody signed has no pattern yet: the waiting state is plain rings, one for every four lines of the seal that
  * would come (fewer on a small one). An engraved seal always means a signature that was verified. While it waits for the
@@ -98,9 +98,9 @@ export const SEAL_RINGS_JS = String.raw`  /** A SHA-256 in hex as 32 numbers; an
 export const SEAL_JS = String.raw`
 const PurserSeal = (() => {
   const TAU = Math.PI * 2, MAX = ${SEAL_MAX_PX}, STEPS = 720, FONT = '"Mona Sans", Inter, system-ui, sans-serif';
-  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", serial: "#c42f08", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42, blank: "#7b909d", blankA: .5 };
+  const LIGHT = { a: ["#1f3fd6", "#7429cf", "#cc1f73"], b: ["#007f78", "#0e8fb3", "#1f3fd6"], badA: ["#d1320a", "#e8590c", "#b0184a"], badB: ["#e8590c", "#d1320a", "#f08c00"], ink: "#0b1c2c", bad: "#d1320a", soft: "#46596a", paper: "251,253,252", weave: ["#007f78", "#1f3fd6", "#7429cf", "#cc1f73"], quill: ["#1f3fd6", "#0b1c2c", "#7429cf"], faint: .42, blank: "#7b909d", blankA: .5 };
   // In the dark the inks glow, and so does the note, like a banknote under ultraviolet light.
-  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", serial: "#ff7a52", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
+  const DARK = { a: ["#7d95ff", "#b184ff", "#ff6fb0"], b: ["#2fd0c0", "#4cc4ee", "#7d95ff"], badA: ["#ff6a3d", "#ff9152", "#ff5c86"], badB: ["#ff9152", "#ff6a3d", "#ffb45c"], ink: "#eef4f6", bad: "#ff7a52", soft: "#a5b8c5", paper: "10,23,36", weave: ["#2fd0c0", "#7d95ff", "#b184ff", "#ff6fb0"], quill: ["#7d95ff", "#ffffff", "#b184ff"], faint: .34, blank: "#6d879c", blankA: .55 };
   const NIGHT = ["#ffffff", "#9fd8ff", "#c9b6ff"];
   const SIGNED = ${JSON.stringify(NOTE_SIGNED)}, SANDBOX = ${JSON.stringify(NOTE_SANDBOX)}, CHECK = ${JSON.stringify(NOTE_CHECK)};
 
@@ -161,7 +161,7 @@ ${SEAL_RINGS_JS}
     const line = "Invoice " + f.invoice + (f.due ? ", due " + f.due : "") + (/^[0-9A-Z]{4}$/.test(f.account || "") ? ", account ending " + f.account : "");
     const h = bytes(f.sha) ? f.sha.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1 ") : "";
     return [
-      { t: "Purser", x: 58, y: 72, s: 25, w: 740, c: "ink" }, { t: h, x: 602, y: 72, s: 19, w: 720, c: "serial", end: true, sp: 1.8 },
+      { t: "Purser", x: 58, y: 72, s: 25, w: 740, c: "ink" }, { t: h, x: 602, y: 72, s: 19, w: 720, c: "ink", end: true, sp: 1.8 },
       { t: f.amount, x: 52, y: 206, s: fits(f.amount, 112, 600), w: 760, c: "ink", sp: -3.8 }, { t: "to " + f.payee, x: 58, y: 264, s: fits("to " + f.payee, 29, 540), w: 660, c: "ink" },
       { t: line, x: 58, y: 300, s: fits(line, 18, 560), w: 500, c: "soft" }, { t: SIGNED[f.signatures] || SIGNED.passkey, x: 58, y: 400, s: 20, w: 680, c: "ink" }, { t: f.at, x: 58, y: 428, s: 18, w: 500, c: "soft" },
       { t: SANDBOX, x: 58, y: 470, s: 16, w: 620, c: "ink" }, { t: f.check || CHECK, x: 58, y: 494, s: 16, w: 500, c: "soft" },
@@ -205,7 +205,7 @@ ${SEAL_RINGS_JS}
   /** What stands in an element: its seal or its note. */
   const mounted = new WeakMap();
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const inks = () => { const t = document.documentElement.dataset.theme; return (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) ? DARK : LIGHT; };
+  const inks = (el) => { const t = ((el && el.closest && el.closest("[data-theme]")) || document.documentElement).dataset.theme; return (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) ? DARK : LIGHT; };
   const scale = (w, h) => Math.min(2, devicePixelRatio || 1, MAX / Math.max(w, h));
   // A sheet that is only drawn on, then copied or handed to a drawing, is inked by the processor (willReadFrequently): thousands of long fine lines hold the graphics card up for longer than a frame, and every other movement on the page with it.
   const sheet = (w, h, d, cv) => { const c = cv || document.createElement("canvas"); c.width = Math.round(w * d); c.height = Math.round(h * d); const g = c.getContext("2d", { willReadFrequently: !cv }); g.setTransform(d, 0, 0, d, 0, 0); return [c, g]; };
@@ -291,7 +291,7 @@ ${SEAL_RINGS_JS}
     const drawing = function* (print) {
       if (stopRun) stopRun(); stopRun = null; untie(); if (living) { living(o, false); return; }
       const w = el.clientWidth, h = el.clientHeight, sha = bytes(o.sha), no = o.state === "refused" ? bytes(o.asked) : null; if (!w || !h || !sha) return;
-      const d = scale(w, h), cx = w / 2, cy = h / 2, R = Math.min(w, h) * .436, I = inks(), which = families(o.signatures === "pq-passkey" ? "passkey" : o.signatures), big = R > 130, width = big ? .8 : .7, rest = o.state === "waiting";
+      const d = scale(w, h), cx = w / 2, cy = h / 2, R = Math.min(w, h) * .436, I = inks(el), which = families(o.signatures === "pq-passkey" ? "passkey" : o.signatures), big = R > 130, width = big ? .8 : .7, rest = o.state === "waiting";
       const [, g] = sheet(w, h, d, base);
       const half = (q, right, fn) => { q.save(); q.beginPath(); q.rect(right ? cx + 1 : 0, 0, cx - 1, h); q.clip(); fn(); q.restore(); };
       /** One family's lines, stroked once: the two printings are the same lines in other inks. */
@@ -364,7 +364,7 @@ ${SEAL_RINGS_JS}
   const note = (el, first) => {
     let f = first, living = null, turn = 0, loose = null; const untie = () => { if (loose) loose(); loose = null; }; const sheets = [layer(el), layer(el, true)]; sheets[1].style.opacity = "0"; el.setAttribute("role", "img");
     if (!still()) el.style.transition = EASE;
-    const drawing = function* (w, h) { const d = scale(w, h), I = inks(); for (const i of [0, 1]) { const [c, g] = sheet(w, h, d); yield* noteSteps(g, f, w, h, d, .9 + i * 1.7, I); const [, q] = sheet(w, h, d, sheets[i]); q.drawImage(c, 0, 0, w, h); yield; } untie(); if (ties()) { const tilt = (a) => "perspective(1600px) rotateX(" + a + "deg)"; loose = tie(el, [[sheets[1], [{ opacity: 0 }, { opacity: .4 }, { opacity: 0 }]], [el, [{ transform: tilt(3) }, { transform: tilt(-3) }]]]); } };
+    const drawing = function* (w, h) { const d = scale(w, h), I = inks(el); for (const i of [0, 1]) { const [c, g] = sheet(w, h, d); yield* noteSteps(g, f, w, h, d, .9 + i * 1.7, I); const [, q] = sheet(w, h, d, sheets[i]); q.drawImage(c, 0, 0, w, h); yield; } untie(); if (ties()) { const tilt = (a) => "perspective(1600px) rotateX(" + a + "deg)"; loose = tie(el, [[sheets[1], [{ opacity: 0 }, { opacity: .4 }, { opacity: 0 }]], [el, [{ transform: tilt(3) }, { transform: tilt(-3) }]]]); } };
     const draw = (now) => { const w = el.clientWidth, h = w * NH / NW, mine = ++turn; if (!w || !f) return; el.setAttribute("aria-label", noteLabel(f)); if (living) { living(f); return; } if (now === true) drain(drawing(w, h)); else slowly(drawing(w, h), () => mine !== turn); };
     const unlight = light(el, (s, x, y) => { if (living) return; sheets[1].style.opacity = s.toFixed(3); el.style.transform = "perspective(1600px) rotateX(" + (-y * 3).toFixed(2) + "deg) rotateY(" + (x * 4).toFixed(2) + "deg)"; });
     const unwatch = watch(el, draw); draw();

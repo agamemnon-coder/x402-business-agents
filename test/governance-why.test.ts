@@ -62,10 +62,10 @@ describe("the refusals: who may not read it gets nothing, and nothing here appro
     expect(card.hidden).toBe(false);
     expect(find(card, (n) => n.tag === "button").map(text)).toEqual(["The full file (PDF)"]);
     expect(DOSSIER_JS).not.toMatch(/method:\s*'(POST|PUT|DELETE|PATCH)'|\/approve|\/pay\b|\/reject/);
-    // The console draws it on the payment page, from the engine, beside the reasons it already gives.
+    // The console draws it on the payment page, from the engine, in the whole record at its end.
     const page = consolePage("n0nce", { origin: ORIGIN, rpId: "cloud.test", mailDomain: "" });
     // Asked only once a payment was made for the invoice: before it the engine has no dossier, and every page would log its 404.
-    expect(page).toContain("whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,checks");
+    expect(page).toContain("whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,");
     expect(page).toContain("function dossierCard(id)");
   });
 });

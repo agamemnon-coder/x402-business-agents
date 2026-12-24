@@ -41,8 +41,8 @@ describe("the first steps of a sandbox company", () => {
     expect(page).toContain("'/welcome'");
   });
 
-  it("follows a payment only from the company's own register, by the invoice's own id", () => {
-    expect(page).toMatch(/traceRow=\(id,rows\)=>\(rows\|\|\[\]\)\.find\(\(x\)=>x\.moved&&x\.direction==='out'&&x\.invoice&&x\.invoice\.ap_id===id\)/);
+  it("follows a payment only from the company's own register, by the request it stands on", () => {
+    expect(page).toMatch(/function threadRow\(i,rows,cur\)\{const id=cur\|\|i\.proposal_id\|\|null,out=.*x\.direction==='out'&&x\.invoice\);[^}]*x\.approval\.proposal_id===id/);
   });
 
   // The page's own functions, by their text in it.
