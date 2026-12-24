@@ -1413,7 +1413,7 @@ function payCard(o){
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   // A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it.
   o.strays=obStrays().fill(i.unmatched_lines);
-  let head=t('cs.eng.pay_h');const draw=(kids)=>box.replaceChildren(el('h2','',head),o.strays,...kids.filter(Boolean));
+  let head=t('cs.eng.pay_h');const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
   // A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first.
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
@@ -1458,9 +1458,12 @@ function payCard(o){
     const twin=!!(p.copy_held||(i.same_invoice&&i.same_invoice.held)),held=twin||!!p.supplier_collects;if(held)b.disabled=true;
     // This person signed already and a second one signs next (four eyes): nothing more to press here.
     if(sealStateOf(p,myIds())==='cosigned'){draw([sealOf(p),...terms(p),said,bankLine(p),print(p)]);return}
+    // The supplier's account on file beside the payee, each payment of a batch its own; what a voice says of it all is in signSay (./everyone.ts).
+    const shown=terms(p),at=shown.filter(Boolean).flatMap((n)=>[...n.querySelectorAll('.bt-line')]),payee=shown.filter((n)=>n&&n.matches('dl.facts')).map((n)=>n.querySelectorAll('dd')[1])[0];
+    const say=mine?signSay(signTerms(p),b,{due:i.due_date,known:(i.checks_passed||[]).includes('bank_on_file'),apart:true,slots:fileSlots(at.length?at:payee&&/\u2026[0-9A-Z]{4}/.test(payee.textContent)?[payee]:[])}):null;
     const needs=el('div','');
-    draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...terms(p),noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
-      mine?signSay(signTerms(p),b,{due:i.due_date,known:(i.checks_passed||[]).includes('bank_on_file')}):null,el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)])}
+    draw([sealOf(p),twin?note(pmw('twin_btn'),'warn'):null,p.supplier_collects?note(pmw('debit'),'warn'):null,mine&&mine.cooling_until?note(t('cs.eng.cooling',{when:stamp(mine.cooling_until)}),'warn'):null,...shown,noChannel(p),needs,p.spc&&mine&&!keyNext?el('p','sub',t('cs.spc.check')):null,
+      say,el('div','acts',[b]),mine?otherWay():null,said,bankLine(p),signFold({p,key:mine,owner:o.ownerApproves,link:mine&&!held?trustedLink(p):null,spc:mine&&!keyNext?spcLine(p,myAllow(eng,mine),needs):null}),held?null:signBar(p,b,!!mine)],say&&say.tools)}
   // The dedicated approval screen (cloud/src/approveView.ts): the same approval on a page with nothing else on it, which
   // hashes the exact terms itself and shows the amount, the payee and every signed field first.
   function trustedLink(p){const a=el('a','btn',[ic('shield-check'),t('cs.eng.trusted_open')]);a.href='/approve/'+encodeURIComponent(p.id);a.id='open-approve-view';return a}

@@ -24,7 +24,8 @@ describe("why Face ID", () => {
   it("is on the console's approval card and on the dedicated approval screen, closed by default", () => {
     const console = consolePage("n", { ...cfg, mailDomain: "", engine: true });
     // In the one fold under the button, with the rest of what only explains (22 Dec 2026).
-    expect(console).toMatch(/noChannel\(p\),needs,p\.spc&&mine&&!keyNext\?el\('p','sub',t\('cs\.spc\.check'\)\):null,\s*mine\?signSay\(signTerms\(p\),b,\{[^}]*\}\):null,el\('div','acts',\[b\]\),mine\?otherWay\(\):null,said,bankLine\(p\),signFold\(/);
+    expect(console).toMatch(/const say=mine\?signSay\(signTerms\(p\),b,\{/);
+    expect(console).toMatch(/noChannel\(p\),needs,p\.spc&&mine&&!keyNext\?el\('p','sub',t\('cs\.spc\.check'\)\):null,\s*say,el\('div','acts',\[b\]\),mine\?otherWay\(\):null,said,bankLine\(p\),signFold\(/);
     expect(SIGN_CARD_JS).toContain("t('cs.eng.why_h')");
     expect(SIGN_CARD_JS, "closed").not.toMatch(/\.open\s*=|'open'/);
     const view = approveViewPage("n", cfg);
