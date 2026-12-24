@@ -112,7 +112,7 @@ describe("9 to 13", () => {
     const b = await pdfWith((d) => { (d.page as unknown as { dictionary: { data: Record<string, unknown> } }).dictionary.data.Rotate = turn; if (turn === 90) d.transform(0, -1, 1, 0, 0, h); else if (turn === 270) d.transform(0, 1, -1, 0, w, 0); else d.transform(-1, 0, 0, -1, w, h); drawInvoice(d); }, { size: [w, h] });
     const p = await read(b); expect(p.lines).toEqual(straight.lines); expect(codes(look(p))).toEqual([]);
   });
-  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual(["several_accounts"]); });
+  it.each(["Wij incasseren op 28 december van", "We will collect this on 28 December from", "Wij schrijven het bedrag rond 28 december af van"])("taken from the reader's own account: %s", (l) => { expect(text(sample({ extra: [`${l} ${NL_IBAN_2}.`] }))).toEqual([]); });
   it.each([`Wij incasseren niet meer; betaal vanaf nu op ${LT_IBAN}.`, `Wij incasseren op 28 december niet van uw rekening. Betaal op ${LT_IBAN}.`])("but not: %s", (l) => { expect(text(sample({ extra: [l] }))).toContain("several_accounts"); });
   it("the only account on the paper is the one to pay, also when it is called old", () => { const l = [`Oude rekening ${LT_IBAN}`]; expect(text(sample({ pay: l }))).toContain("iban_country"); });
   it("a direction mark in hidden text does not reach our sentence", () => {

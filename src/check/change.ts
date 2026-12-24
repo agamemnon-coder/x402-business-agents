@@ -16,9 +16,9 @@ const NOT_PAY = /\b(?:do not|don.t|niet|nicht|ne|no) (?:pay|betalen|zahlen|payez
 const L = "(?<![\\p{L}])", R = "(?![\\p{L}])";
 const word = (xs: string) => new RegExp(`${L}(?:${xs})${R}`, "iu");
 /** An account, or the bank it is at. */
-const ACCOUNT = word("(?:bank|zicht|betaal|giro)?rekening(?:en|nummers?|gegevens)?|(?:haus)?banken?|hausbank|bankieren|bankdaten|kontodaten|[úu]č(?:et|tu)|s[ąa]skait\\p{L}*|(?:bank|betaal)gegevens|ibans?|(?:onze|andere|nieuwe|van) bank|banks?|bank (?:account|details)|(?:bank )?account (?:number|details)|(?:our|this|new|old|the|following|different) account|(?:payment|banking|remittance) details|banque|banco|banca|banku|bankverbindung(?:en)?|kontoverbindung|bankkonto|konto(?:s|nummer|daten)?|compte(?: bancaire)?|rib|coordonn[ée]es bancaires|cuenta(?: bancaria)?|datos bancarios|conto(?: corrente| bancario)?|coordinate bancarie|conta(?: banc[áa]ria)?|dados banc[áa]rios|rachun(?:ek|ku|kiem)(?: bankow\\p{L}*)?|numer konta|konta|bankkonto|kontonummer|kontooplysninger|bankoplysninger|kontouppgifter|bankuppgifter|bankgiro");
+export const ACCOUNT = word("(?:bank|zicht|betaal|giro)?rekening(?:en|nummers?|gegevens)?|(?:haus)?banken?|hausbank|bankieren|bankdaten|kontodaten|[úu]č(?:et|tu)|s[ąa]skait\\p{L}*|(?:bank|betaal)gegevens|ibans?|(?:onze|andere|nieuwe|van) bank|banks?|bank (?:account|details)|(?:bank )?account (?:number|details)|(?:our|this|new|old|the|following|different) account|(?:payment|banking|remittance) details|banque|banco|banca|banku|bankverbindung(?:en)?|kontoverbindung|bankkonto|konto(?:s|nummer|daten)?|compte(?: bancaire)?|rib|coordonn[ée]es bancaires|cuenta(?: bancaria)?|datos bancarios|conto(?: corrente| bancario)?|coordinate bancarie|conta(?: banc[áa]ria)?|dados banc[áa]rios|rachun(?:ek|ku|kiem)(?: bankow\\p{L}*)?|numer konta|konta|bankkonto|kontonummer|kontooplysninger|bankoplysninger|kontouppgifter|bankuppgifter|bankgiro");
 /** Something new, changed or gone. */
-const CHANGE = word("nieuwe?|gewijzigde?|wijzig(?:t|en|ing|ingen)?|veranderde?|verander(?:t|en|ing)|aangepaste?|aan te passen|aanpassen|vanaf (?:heden|nu|vandaag|\\d.*)|voortaan|tegenwoordig|sinds kort|overgestapt|overstappen|gewisseld|wisselen|niet (?:meer|langer)|vervallen|vervalt|gesloten|sluiten|opgeheven|oude|vorige|vervangt|vervangen|bijgewerkte?|in plaats van"
+export const CHANGE = word("nieuwe?|gewijzigde?|wijzig(?:t|en|ing|ingen)?|veranderde?|verander(?:t|en|ing)|aangepaste?|aan te passen|aanpassen|vanaf (?:heden|nu|vandaag|\\d.*)|voortaan|tegenwoordig|sinds kort|overgestapt|overstappen|gewisseld|wisselen|niet (?:meer|langer)|vervallen|vervalt|gesloten|sluiten|opgeheven|oude|vorige|vervangt|vervangen|bijgewerkte?|in plaats van"
   + "|new|recently|changed?|changing|changes|updated?|moved|switched|switching|replaces?|replaced|no longer|closed|closing|old|former|previous|instead of|from now on|now bank|different provider|overwrite|as of|with effect from|effective"
   + "|neue[nmrs]?|seit kurzem|ge[äa]nderte?[nmrs]?|[äa]ndert|[äa]nderung|gewechselt|wechsel|ab sofort|k[üu]nftig|nicht mehr|geschlossen|aufgel[öo]st|alte[nmrs]?|bisherige[nmrs]?|umgestellt"
   + "|nouve(?:au|l|lle|lles|aux)|chang(?:é|e|ée|és|ées|er|ement)|modifi(?:é|ée|és|ées|cation)|d[ée]sormais|dor[ée]navant|ancien(?:ne)?|ferm[ée]e?|cl[ôo]tur[ée]e?|plus valable|remplace|[àa] compter du"
@@ -30,7 +30,7 @@ const CHANGE = word("nieuwe?|gewijzigde?|wijzig(?:t|en|ing|ingen)?|veranderde?|v
 /** Something else that is new or old: "nieuwe prijzen", "our new address". */
 const OTHER_THING = /(?<!\p{L})(?:(?:nieuwe?|oude?|vorige|gewijzigde?|aangepaste?|new|old|previous|former|updated|changed|neue[nmrs]?|alte[nmrs]?|ge[äa]nderte[nmrs]?|nouve(?:au|l|lle|lles|aux)|ancien(?:ne)?s?|nuev[oa]s?|nuov[oaie])\s+(?:prij[sz]\p{L}*|tariev?\p{L}*|factu\p{L}*|rechnung\p{L}*|invoices?|klant\p{L}*|customers?|clients?|kunden|adres\p{L}*|address\p{L}*|adresse\p{L}*|voorwaarden|terms|website|webshop|logo|huisstijl|naam|name|prices?|rates|preise|tarifs?|prix|jaar|year|jahr|seizoen|season|collectie|collection|bestelling\p{L}*|orders?|abonnement\p{L}*|offertes?|levering\p{L}*|deliver\p{L}*|medewerker\p{L}*|kantoor|office|btw-\p{L}+)|(?:our|ons|onze)\s+(?:new|nieuwe?)\s+(?:e-?mail\s?\p{L}*|telefoon\p{L}*|phone\p{L}*))(?!\p{L})/giu;
 /** That thing goes, and what is said of it up to the next comma, unless an account is named there. */
-const withoutOthers = (s: string): string => s.replace(OTHER_THING, "\u0000").split("\u0000").map((part, i) => { if (!i) return part; const end = part.search(/[,;:.]\s|$/); return ACCOUNT.test(part.slice(0, end)) ? ` ${part}` : ` ${part.slice(end)}`; }).join("");
+export const withoutOthers = (s: string): string => s.replace(OTHER_THING, "\u0000").split("\u0000").map((part, i) => { if (!i) return part; const end = part.search(/[,;:.]\s|$/); return ACCOUNT.test(part.slice(0, end)) ? ` ${part}` : ` ${part.slice(end)}`; }).join("");
 /** Words of change beside those above, for a line the product's own lists already took for one about an account. */
 const CHANGE_TOO = /(?<!\p{L})(?:ander[es]?n?|andere?[nmrs]?|different|another|future|toekomstige?|k[üu]nftige?[nmrs]?|prochaine?s|futur[eoa]?s|autre|otr[oa]|altr[oa]|outr[oa]|inn[aey]\p{L}*|zm[ěe]n\p{L}*|nov[ýáéěo]\p{L}*|[úu]j|megv[áa]ltoz\p{L}*|nou[aăl]?|schimbat\p{L}*|yeni|de[ğg]i[şs]\p{L}*|uusi|muuttu\p{L}*|link|wallet|frozen|blocked|geblokkeerd|bevroren|gesperrt|eingefroren|gek[üu]ndigt|blo(?:qu|cc|k)\p{L}*)(?!\p{L})/iu;
 /** A line that speaks of a change at all: where to pay by when is none. In another alphabet these lists cannot tell. */
@@ -44,7 +44,7 @@ const THE_BILL = /\b(?:uw|deze|de|je)\s+rekening\s+(?:binnen\s[^.]{0,20})?(?:te\
 const NO_BANK_ACCOUNT = /\baccount\s?(?:manager|team|executive|representative)s?\b|\b(?:customer|client|user|online|web|klant)[ -]?account\b|\baccount (?:has been )?created\b|\bnieuwe rekeninghouder|\bon account of\b/gi;
 
 /** The sentences of a line: a full stop ends one, a stop inside a date, a number or an abbreviation does not. */
-const sentences = (l: string) => l.split(/(?<=[^\d\s.]{3}[.!?;])\s+|\s{2,}(?=[\p{Lu}])/u);
+export const sentences = (l: string) => l.split(/(?<=[^\d\s.]{3}[.!?;])\s+|\s{2,}(?=[\p{Lu}])/u);
 /** "Bij uw bank": where the reader pays from, not an account that changed. */
 const YOUR_BANK = /(?<!\p{L})(?:uw|jouw|je|your|ihrer?|votre|su|vostra|tua|twoim)\s+(?:eigen\s+|own\s+)?(?:bank|banque|banco|banca|banku)(?:app|pas)?(?!\p{L})/giu;
 /** Where a sentence turns to something else: "…, daarom …", "…: …", "…, alleen …". */
@@ -74,14 +74,16 @@ export function saysChanged(line: string): boolean {
 
 /** A line that keeps the reader off the phone: the one check that would settle it. */
 const CHANNEL = "(?:bellen|bel|belt|telefoneren|telefonisch|phone|phoning|call|calling|ring|anrufen|anzurufen|rufen|t[ée]l[ée]phoner|appele[rz]|llame[ns]?|llamar|telefonare|chiamare|chiami|ligue|telefonar|dzwoni[ćc]|ringe?|ringa)";
-const NO_CALL = [/telefonisch\s+(?:\w+\s+){0,2}(?:niet|slecht|moeilijk)\s+(?:\w+\s+)?bereikbaar/i, new RegExp(`\\b(?:gelieve|graag|verzoeken?|liever|bitte|please|do|don.t|ne|no|nie|non|n[ãa]o|avoid|ikke|inte|ej|nicht|pas|niet)\\b[^.!?]{0,40}\\b${CHANNEL}\\b(?:[^.!?]{0,20}\\b(?:niet|nicht|pas|ikke|inte)\\b)?`, "iu"), /\bbel(?:t\s+u)?\s+(?:ons\s+)?(?:a\.?u\.?b\.?\s+)?niet\b/i, /(?:not|un)\s?(?:available|reachable)\s+by\s+(?:tele)?phone/i, /telefonisch\s+(?:\w+\s+){0,3}nicht\s+(?:\w+\s+)?erreichbar/i, /(?:injoignables?|pas joignables?)\s+par\s+t[ée]l[ée]phone/i,
+const NO_CALL = [/telefonisch\s+(?:\w+\s+){0,2}(?:niet|slecht|moeilijk)\s+(?:\w+\s+)?bereikbaar/i, new RegExp(`\\b(?:gelieve|graag|verzoeken?|liever|bitte|please|do|don.t|ne|no|nie|non|n[ãa]o|avoid|ikke|inte|ej|nicht|pas|niet)\\b[^.!?]{0,40}\\b${CHANNEL}\\b(?:[^.!?]{0,20}\\b(?:niet|nicht|pas|ikke|inte)\\b)?`, "iu"), /\bbel(?:t\s+u)?\s+(?:(?:ons|dan|hierover|hiervoor|a\.?u\.?b\.?)\s+){0,3}niet\b/i, /(?:not|un)\s?(?:available|reachable)\s+by\s+(?:tele)?phone/i, /telefonisch\s+(?:\w+\s+){0,3}nicht\s+(?:\w+\s+)?erreichbar/i, /(?:injoignables?|pas joignables?)\s+par\s+t[ée]l[ée]phone/i,
   // Only this one way back: the mail the invoice came with.
   /\b(?:uitsluitend|alleen|enkel|only|exclusively|ausschlie(?:ß|ss)lich|nur|uniquement|seulement|solo|sólo|unicamente|soltanto|apenas|wyłącznie|tylko|kun(?! (?:je|u|jij|jullie|ik|men)\b)|endast)\b[^.!?]{0,50}\b(?:e-?mails?|mails?|correo|bericht|whatsapp|courriel|nachricht)\b/iu,
   // Kept from the people who would look along.
-  /\b(?:vertrouwelijk|geheim|onder ons|niet (?:delen|bespreken|doorsturen)|tussen ons|confidential(?:ly)?|between us|keep (?:this|it) (?:quiet|private)|vertraulich|unter uns|confidentiel(?:le)?(?:ment)?|entre nous|confidencial(?:mente)?|entre nosotros|riservat[oa]|poufn\p{L}*|fortrolig\p{L}*|konfidentiell\p{L}*)\b/iu];
+  /\b(?:vertrouwelijk|geheim|onder ons(?=\s*(?:[.,;:!?)]|$|bl[ij]|houden|te ))|niet (?:delen|bespreken|doorsturen)|tussen ons|confidential(?:ly)?|between us|keep (?:this|it) (?:quiet|private)|vertraulich|unter uns|confidentiel(?:le)?(?:ment)?|entre nous|confidencial(?:mente)?|entre nosotros|riservat[oa]|poufn\p{L}*|fortrolig\p{L}*|konfidentiell\p{L}*)\b/iu];
 const NEGATED = /\b(?:niet|niets|geen|not|don.t|do not|no|avoid|nicht|kein|keine|ne|pas|non|n[ãa]o|nie|ikke|inte|ej)\b/iu;
+/** "Bent u het er niet mee eens, bel ons dan": who should call, not who should not. */
+const DISAGREE = /\b(?:niet\s+(?:mee\s+)?(?:eens|akkoord)|not\s+agree|disagree|nicht\s+einverstanden|pas\s+d.accord)\b(?=[^.!?]{0,20},)/iu;
 export function keepsOffThePhone(line: string): boolean {
-  return line.slice(0, 1000).split(/(?<=[^\d\s]{2}[.!?])\s+/).some((s) => { const t = ordinary(s).replace(NOT_PAY, " "); return NO_CALL.some((re, i) => re.test(t) && (i !== 1 || NEGATED.test(t))); });
+  return line.slice(0, 1000).split(/(?<=[^\d\s]{2}[.!?])\s+/).some((s) => { const t = ordinary(s).replace(NOT_PAY, " ").replace(DISAGREE, " "); return NO_CALL.some((re, i) => re.test(t) && (i !== 1 || NEGATED.test(t))); });
 }
 
 /** Sentences of any invoice's small print: opening hours, what late payment costs, a confidentiality footer. What is left of the line is judged. */
@@ -110,7 +112,8 @@ const CREDIT = TITLE("credit\\s?-?(?:note|nota|factuur|memo|invoice)|gutschrift|
 const REMINDER = TITLE("(?:betalings?|betaal)?-?(?:herinnering|aanmaning)|(?:payment )?reminder|(?:final|overdue) notice|(?:zahlungs)?erinnerung|mahnung|(?:lettre de )?relance|rappel(?: de paiement)?|sommation|recordatorio(?: de pago)?|sollecito(?: di pagamento)?|lembrete|wezwanie do zap[łl]aty|(?:betalings)?p[åa]minnelse|rykker(?:skrivelse)?");
 const UNPAID = /\b(?:nog (?:steeds )?(?:geen betaling|niet (?:betaald|ontvangen))|(?:have |has )?not (?:yet )?(?:received (?:your )?payment|been paid)|still (?:unpaid|outstanding)|noch keine zahlung|noch nicht (?:bezahlt|beglichen))\b/i;
 const cells = (l: string) => l.trim().split(/ {2,}/);
-export const isCreditNote = (l: string): boolean => cells(l).some((c) => CREDIT.test(c));
+/** A row with an amount behind it ("Creditnota 2026-0031   € -50,00") is one line of an invoice, not its name. */
+export const isCreditNote = (l: string): boolean => cells(l).some((c) => CREDIT.test(c)) && !/\d[.,]\d{2}\s*-?\s*(?:€|EUR)?\s*$/.test(l);
 export const isReminder = (l: string): boolean => cells(l).some((c) => REMINDER.test(c)) || UNPAID.test(l);
 
 const PAY = "(?:pay|paying|payment|paid|betal\\p{L}*|voldoen|zahl\\p{L}*|[üu]berweis\\p{L}*|pai(?:er|ement|ements)|r[ée]gl(?:er|ement|ez)|pago|pagar|pagos|abon\\p{L}*|pagament\\p{L}*|pagare|zap[łl]a\\p{L}*|p[łl]atno\\p{L}*|betaling\\p{L}*)";

@@ -5,7 +5,7 @@ import { findingWords } from "./findingWords.js";
 
 export type Lang = "nl" | "en";
 export type FindingCode =
-  | "iban_wrong" | "iban_country" | "several_accounts" | "account_typed" | "account_unseen" | "text_unseen" | "sum_read" | "holder_other" | "bank_change" | "pay_elsewhere"
+  | "iban_wrong" | "iban_country" | "several_accounts" | "account_over" | "account_unread" | "account_unchecked" | "account_typed" | "account_unseen" | "text_unseen" | "sum_read" | "holder_other" | "bank_change" | "pay_elsewhere"
   | "bypass" | "speed" | "orders" | "approval_claim" | "hidden_chars" | "hidden_text" | "mixed_letters"
   | "vat_form" | "vat_digits" | "kvk_form" | "sum" | "vat_rate"
   | "due_before" | "due_past" | "date_future" | "offer" | "credit_note" | "credit_asks" | "reminder" | "missing"
@@ -34,6 +34,7 @@ export function moneyWords(amount: string, currency: string, lang: Lang): string
   try { return new Intl.NumberFormat(lang === "nl" ? "nl-NL" : "en-GB", { style: "currency", currency }).format(n).replace(/\u00a0/g, " "); } catch { return `${currency} ${amount}`.trim(); }
 }
 export function dateWords(iso: string, lang: Lang): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   return new Intl.DateTimeFormat(lang === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 }
 export const ibanWords = (iban: string) => iban.replace(/(.{4})(?=.)/g, "$1 ");

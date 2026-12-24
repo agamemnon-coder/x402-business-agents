@@ -8,9 +8,12 @@ export interface Count { subtotal: number; tax: number; other: number; total: nu
 
 /** An amount as people type it, with its sign, in cents; null when it is none. */
 export function centsIn(written: string): number | null {
-  const t = written.replace(/[\u2010-\u2015\u2212]/g, "-").trim(), off = /^[^\d]*-|-\s*$/.test(t);
-  const a = readAmount(t.replace(/[^\d.,' ]/g, "").trim());
-  return a === null ? null : (off ? -1 : 1) * toCents(a);
+  // "€ 500,-" is five hundred, "(250,00)" is taken off. Anything else beside the figures, a letter among them too, is no amount.
+  const t = written.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/(\d)[.,]\s*-{1,2}\s*$/, "$1").replace(/[€$£]|\b(?:EUR|USD|GBP|euro)\b/giu, " ").trim();
+  const m = /^(\(|-)?\s*(\d[\d.,' \u00a0\u202f]*?)\s*(\)|-)?$/.exec(t);
+  if (!m || (m[1] === "(") !== (m[3] === ")")) return null;
+  const a = readAmount(m[2]!.trim());
+  return a === null ? null : (m[1] || m[3] ? -1 : 1) * toCents(a);
 }
 const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
 

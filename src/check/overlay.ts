@@ -7,7 +7,7 @@
 type M = [number, number, number, number, number, number];
 interface Glyph { unicode?: string; width?: number }
 interface Image { width?: number; height?: number; data?: ArrayLike<number> | null; kind?: number }
-interface Note { subtype?: string; contentsObj?: { str?: string }; textContent?: string[]; fieldValue?: unknown; fieldType?: string; annotationFlags?: number }
+interface Note { id?: string; subtype?: string; contentsObj?: { str?: string }; textContent?: string[]; fieldValue?: unknown; fieldType?: string; annotationFlags?: number }
 interface Store { has(id: string): boolean; get(id: string): unknown }
 export interface OverlayPage { getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>; getAnnotations?(): Promise<Note[]>; objs?: Store; commonObjs?: Store; /** The page's edges. */ view?: number[] }
 
@@ -69,7 +69,8 @@ function strokedOver(s: Shape, width: number, p: Point): boolean {
   return s.rings.some((r) => { for (let i = 2; i < r.length; i += 2) { const ax = r[i - 2]!, ay = r[i - 1]!, dx = r[i]! - ax, dy = r[i + 1]! - ay, n = dx * dx + dy * dy, t = n ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / n)) : 0; if (Math.hypot(p.x - ax - t * dx, p.y - ay - t * dy) <= width / 2) return true; } return false; });
 }
 
-export interface Over { /** The runs of text of which something drawn later covers a figure, or three letters or more, as they are written. */ covered: string[]; /** The page holds a picture or a drawing, and hardly a word. */ wordless: boolean; /** Too much is drawn on it to follow. */ lost: boolean; /** Every letter drawn, and whether a person can see it. */ letters: Letter[] }
+export interface Over { /** The runs of text of which something drawn later covers a figure, or three letters or more, as they are written. */ covered: string[]; /** The page holds a picture or a drawing, and hardly a word. */ wordless: boolean; /** Too much is drawn on it to follow. */ lost: boolean; /** Every letter drawn, and whether a person can see it. */ letters: Letter[]; /** What each note, link or field draws itself. */ drawn: Drawn[] }
+export interface Drawn { id: string; text: string; /** It paints something nothing shows through. */ fills: boolean }
 /** Why a letter is not seen: beside the page or cut away, drawn without ink, on a layer that is off, under something, or as good as its background. */
 export type Gone = "beside" | "cut" | "no_ink" | "off" | "under" | "faint";
 export interface Letter { s: string; /** Along its line and across it, turned upright. */ u: number; v: number; w: number; h: number; turn: number; gone?: Gone | undefined }
@@ -104,13 +105,23 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
   };
   const set = (...names: string[]) => new Set(names.map((n) => OPS[n]));
   const FILLS = set("fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"), EVEN = set("eoFill", "eoFillStroke", "closeEOFillStroke"), STROKES = set("stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke");
+  const PICTURES = set("paintImageXObject", "paintInlineImageXObject", "paintSolidColorImageMask", "paintImageMaskXObject"), byNumber = new Map(Object.entries(OPS).map(([k, v]) => [v, k])), drawn: Drawn[] = [];
+  let through = false, thin = false;
   const next = (x: number, y: number) => { line = mul([1, 0, 0, 1, x, y], line); tm = line; };
   ops.fnArray.forEach((fn, i) => {
     const a = ops.argsArray[i] ?? [];
     // What a note draws is the note's (notesOn), not the page's.
-    if (fn === OPS.beginAnnotation) { note++; return; }
+    if (fn === OPS.beginAnnotation) { note++; drawn.push({ id: String(a[0] ?? ""), text: "", fills: false }); return; }
     if (fn === OPS.endAnnotation) { note--; return; }
-    if (note > 0) return;
+    if (note > 0) {
+      const d = drawn.at(-1)!;
+      if (fn === OPS.showText) d.text = `${d.text}${((a[0] as (Glyph | number | null)[]) ?? []).map((g) => (g && typeof g === "object" ? g.unicode ?? "" : typeof g === "number" && g < -200 ? " " : "")).join("")}`.slice(0, 2000);
+      else if (/^(?:nextLine|moveText|setTextMatrix|beginText)$/.test(byNumber.get(fn) ?? "") && d.text && !d.text.endsWith(" ")) d.text += " ";
+      else if (fn === OPS.setGState) { for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) if (k === "BM") through = !!THROUGH[String(v)]; else if (k === "ca" && typeof v === "number") thin = v < 0.95; }
+      else if (PICTURES.has(fn) || (fn === OPS.constructPath && FILLS.has(a[0] as number))) d.fills ||= !through && !thin;
+      return;
+    }
+    through = thin = false;
     if (fn === OPS.beginMarkedContent) marked.push(false);
     else if (fn === OPS.beginMarkedContentProps) { const hides = a[0] === "OC" && !isOn(a[1]); marked.push(hides); if (hides) off++; }
     else if (fn === OPS.endMarkedContent) { if (marked.pop()) off--; }
@@ -199,7 +210,9 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
     spare -= before - left; left = before;
     left -= (r.clip?.size ?? 0) * r.points.length;
     if (left < 0) { lost = true; break; }
-    const hit = r.points.filter((p) => over.some((c) => on(c, p))), hits = new Set(hit);
+    const lies = (p: Point, up = 0) => { const q = up ? { ...p, x: p.x - Math.sin(p.turn) * up * p.h, y: p.y + Math.cos(p.turn) * up * p.h } : p; return over.some((c) => on(c, q)); };
+    // A hairline through a letter hides nothing: what covers it lies above or below its middle too.
+    const hit = r.points.filter((p) => lies(p) && (lies(p, 0.2) || lies(p, -0.2))), hits = new Set(hit);
     if (hit.length >= Math.min(3, r.points.length) || hit.some((p) => /\d/.test(p.s))) covered.push(r.text.replace(/\s+/g, " ").trim());
     for (const p of r.points) {
       const back = under.find((c) => on(c, p)), cos = Math.cos(p.turn), sin = Math.sin(p.turn);
@@ -208,19 +221,24 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
       letters.push({ s: p.s, u: p.x * cos + p.y * sin - p.w / 2, v: p.y * cos - p.x * sin, w: p.w, h: p.h, turn: p.turn, gone });
     }
   }
-  return { covered, lost, letters, wordless: size(true) < 20 && (pictures > 0 || paths > 40) };
+  return { covered, lost, letters, drawn, wordless: size(true) < 20 && (pictures > 0 || paths > 40) };
 }
 
 /** Marks that lie on the page as a drawing, whatever they say. */
 const DRAWN = /^(?:Stamp|Square|Circle|Polygon|PolyLine|Line|Ink|Redact|StrikeOut)$/;
-/** What a note, a stamp or a filled field says on the page. One without words of its own gives "". Hidden ones, links and signatures are left out. */
-export async function notesOn(page: OverlayPage, /** Gets the words of the hidden ones. */ quiet: string[] = []): Promise<string[]> {
+/** What a note, a stamp or a filled field says on the page. One without words of its own gives "". Hidden ones are left out, and a link or a button that draws nothing. */
+export async function notesOn(page: OverlayPage, /** Gets the words of the hidden ones. */ quiet: string[] = [], drawn: readonly Drawn[] = []): Promise<string[]> {
   const out: string[] = [];
   for (const n of (await page.getAnnotations?.()) ?? []) {
     if ((n.annotationFlags ?? 0) & 0b100010) { quiet.push(...[n.contentsObj?.str, ...[n.fieldValue].flat()].filter((x): x is string => typeof x === "string" && x.length < 2000)); continue; }
     const said = (n.contentsObj?.str || n.textContent?.join(" ") || "").trim();
+    const own = drawn.find((d) => d.id === n.id), shows = own?.text.replace(/\s+/g, " ").trim() ?? "", has = out.length;
     if (n.subtype === "Widget") { if (n.fieldType === "Tx" || n.fieldType === "Ch") { const v = [n.fieldValue].flat().filter((x): x is string => typeof x === "string").join(" ").trim(); if (v) out.push(v); } }
     else if (n.subtype !== "Link" && n.subtype !== "Popup" && (said || DRAWN.test(n.subtype ?? ""))) out.push(said);
+    // What it draws, when that is not what it says: a person sees the drawing. A signature's date and name are no payment.
+    const bare = (t: string) => t.replace(/\s+/g, "");
+    if (shows && !out.slice(has).some((t) => bare(t).includes(bare(shows)))) { if (n.fieldType !== "Sig" || /[A-Z]{2}\d{2} ?[A-Z0-9]{4}|[€$£]\s?\d/.test(shows)) out.push(shows); }
+    else if (!shows && own?.fills && out.length === has && n.subtype !== "Popup" && n.subtype !== "Widget") out.push("");
   }
   return out.map((t) => t.slice(0, 2000));
 }

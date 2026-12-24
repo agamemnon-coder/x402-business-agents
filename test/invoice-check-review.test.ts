@@ -170,7 +170,7 @@ describe("what a second, unseen 200 taught", () => {
   it("a holder printed nowhere else counts when the supplier's name was not read", () => {
     const l = ["Factuur", "Nummer  2026-1", "Totaal te betalen  605,00", `IBAN ${NL_IBAN}`, "Rekeninghouder  Ostrea Holding B.V."];
     const f = checkInvoice({ lines: l, facts: { ...factsOf(l), supplier: "" }, lang: "en", today: TODAY }).find((x) => x.code === "holder_other");
-    expect(f?.why).toBe("We read “Ostrea Holding B.V.”");
+    expect(f?.title).toBe("The account is in the name of “Ostrea Holding B.V.”");
   });
   it("a thank-you under the bank details, or who the invoice is for, is no holder", () => {
     expect(factsOf([`IBAN  ${NL_IBAN}`, "Kontoinhaber  Farbwalze GmbH", "Vielen Dank für Ihren Auftrag."]).holder).toBe("Farbwalze GmbH");

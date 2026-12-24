@@ -175,7 +175,7 @@ describe("invoices laid out in other ways", () => {
     ["moneybird", { supplier: "Studio Noord", tax: "134.40", total: "774.40", due: "2026-12-31" }, []],
     ["footer", { supplier: "Kantoorhandel Van Dam B.V.", subtotal: "192.00", tax: "29.16", total: "221.16" }, []],
     ["grekening", { supplier: "Bouwbedrijf Voorbeeld B.V.", total: "10000.00" }, ["several_accounts"]],
-    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, ["several_accounts"]],
+    ["incasso", { supplier: "Stroom Voorbeeld N.V.", tax: "25.20", total: "145.20" }, []],
     ["english", { supplier: "Example Software Ltd", due: "2026-12-31", total: "49.00" }, ["no_account", "pay_elsewhere"]],
     ["korting", { supplier: "Groothandel Test B.V.", invoiceNo: "5512", date: "2026-12-10", total: "281.33" }, []],
   ] as [string, object, string[]][])("%s: the seller, the amounts, and no false alarm", async (name, facts, found) => {

@@ -37,7 +37,7 @@ main.ic p { margin: 0; }
 .ic-side .lead { font-size: 19px; color: var(--text); max-width: 30em; }
 .ic-acts { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
 .ic-link { appearance: none; border: 0; background: none; padding: 0; min-height: 44px; font: inherit; font-weight: 560; color: var(--text); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; cursor: pointer; text-align: left; }
-html:not(.js) :is(.ic-acts, #ic-ready) { display: none; }
+html:not(.js) .ic-acts { display: none; }
 .ic-say { max-width: 34em; }
 .ic-say.on { padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-weight: 560; }
 /* The paper. */
@@ -56,7 +56,7 @@ html:not(.js) :is(.ic-acts, #ic-ready) { display: none; }
 .ic-n > a { position: relative; } .ic-n > a::after { content: ""; position: absolute; inset: -9px -8px; }
 .ic-gap { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .ic-ex { margin: 20px 0 0; padding: 0 0 0 22px; font-size: 16px; } .ic-ex li::marker { color: var(--ok); font-weight: 640; } .ic-ex li { padding: 2px 0; }
-.ic-cap { margin-top: 14px !important; font-size: 15px; }
+main.ic .ic-cap { margin-bottom: 14px; font-size: 16px; }
 .over .ic-sheet { outline: 3px solid var(--accent); outline-offset: 6px; }
 /* What to look at. */
 .ic-out { display: grid; gap: 16px; } #ic-head { display: grid; gap: 12px; } .ic-out:empty, #ic-head:empty { display: none; } .ic-rest { display: grid; gap: 28px; min-width: 0; align-content: start; } .ic-top:not(.done) .ic-rest { display: none; }
@@ -65,11 +65,11 @@ main.ic .ic-h { font-size: 28px; outline: none; } main.ic .ic-none { font-size: 
 .ic-list { list-style: none; margin: 0; padding: 0; }
 .ic-f { position: relative; padding: 18px 0 20px 40px; border-top: 1px solid var(--line); display: grid; gap: 8px; scroll-margin-top: 16px; counter-reset: n; }
 .ic-f::before { content: attr(value); position: absolute; left: 0; top: 18px; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; border: 1.5px solid var(--teal); color: var(--ok); font-size: 14px; line-height: 1; font-weight: 640; }
-.ic-full { display: grid; gap: 8px; } .ic-open { display: none; }
+.ic-full, .ic-do { display: grid; gap: 8px; } .ic-do .ic-link { justify-self: start; } .ic-open { display: none; }
 @media screen and (max-width: 599px) {
   .ic-f { display: block; padding: 14px 0 14px 40px; } .ic-f::before { top: 14px; } main.ic .ic-f h3 { display: inline; margin-right: 10px; } .ic-open::after { content: ""; position: absolute; inset: -11px -10px; }
   .ic-open { display: inline-block; position: relative; margin: 0; padding: 0; border: 0; background: none; color: var(--ok); font: inherit; font-weight: 560; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-  .ic-open:focus-visible { outline-offset: 0; } .ic-full { padding-top: 10px; } .ic-f:not(.open) > .ic-full { display: none; }
+  .ic-open:focus-visible { outline-offset: 0; } .ic-full, .ic-do { padding-top: 10px; } .ic-f:not(.open) > .ic-full { display: none; }
 }
 .ic-f h3 a { text-decoration: none; } .ic-f h3 a:hover { text-decoration: underline; }
 .ic-f:target h3, .ic-row:target .ic-t { text-decoration: underline; text-decoration-color: var(--teal); text-decoration-thickness: 3px; text-underline-offset: 5px; }
@@ -106,7 +106,7 @@ main.ic .ic-strip { justify-self: start; max-width: 100%; background: var(--card
 @media print { .ic-onpaper { display: block; }
   @page { margin: 16mm; }
   :root { color-scheme: light; --bg: #fff; --card: #fff; --text: #000; --muted: #333; --line: #999; --teal: #000; --ok: #000; }
-  header.top, footer.foot, .ic-acts, .ic-link, .ic-say, #ic-ready, .ic-form, .ic-sec, .noprint { display: none !important; }
+  header.top, footer.foot, .ic-acts, .ic-link, .ic-say, .ic-form, .ic-sec, .noprint { display: none !important; }
   main.ic { font-size: 11pt; } main.ic .ic-h { font-size: 18pt; } .ic-top { display: block; padding: 0; } .ic-sheet, .ic-call { box-shadow: none; border: 1px solid #999; } .ic-paper { position: static !important; max-height: none !important; overflow: visible !important; margin: 6mm 0 !important; padding: 0 !important; }
   #ic-fold { display: block !important; }
   .ic-f, .ic-row { break-inside: avoid; } main.ic .ic-row { padding: 4px 0; font-size: 10pt; } main.ic .ic-sheet { padding-top: 20px; padding-bottom: 20px; } .ic-side, .ic-rest { display: block; } .ic-more { display: block; margin-top: 8mm; }
@@ -119,9 +119,9 @@ export function invoiceCheckPage(lang: Lang): string {
   const t = CHECK_TEXT[lang], url = `${SITE_URL}${CHECK_PATHS[lang]}`;
   const list = (items: readonly string[]) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
   const field = (k: (typeof TYPED)[number]) => (k === "words"
-    ? `<label class="w">${esc(t.form.labels[k])}<textarea name="${k}" maxlength="4000"></textarea></label>`
+    ? `<label class="w">${esc(t.form.labels[k])}<textarea name="${k}" maxlength="4000" autocomplete="off" spellcheck="false"></textarea></label>`
     : `<label${k === "supplier" || k === "iban" ? ' class="w"' : ""}>${esc(t.form.labels[k])}<input name="${k}" maxlength="200" autocomplete="off" spellcheck="false"${t.form.hints[k] ? ` placeholder="${esc(t.form.hints[k]!)}"` : ""}></label>`);
-  const put = (k: "supplier" | "iban" | "another" | "total" | "subtotal" | "tax" | "rate" | "other") => `<label class="ic-put">${esc(t.ask[k])}<input name="${k}" maxlength="200" autocomplete="off" spellcheck="false"></label>`;
+  const put = (k: "supplier" | "iban" | "another" | "total" | "subtotal" | "tax" | "rate" | "other") => `<label class="ic-put"><span id="ic-q-${k}">${esc(t.ask[k])}</span><input name="${k}" maxlength="200" autocomplete="off" spellcheck="false"></label>`;
   const { call } = t;
   const body = `<main class="ic"><div class="wrap">
 <section class="ic-top" id="ic">
@@ -130,7 +130,7 @@ export function invoiceCheckPage(lang: Lang): string {
 <div id="ic-start"><p class="lead">${esc(t.lead)}</p>
 <div class="ic-acts"><button class="btn primary" type="button" id="ic-pick">${esc(t.pick)}</button><button class="ic-link" type="button" id="ic-type" aria-expanded="false" aria-controls="ic-form">${esc(t.type)}</button></div>
 <p>${esc(t.photos)}</p>
-<p>${esc(t.privacy)} <span id="ic-ready" role="status"></span></p>
+<p>${esc(t.privacy)}</p>
 <noscript><p>${esc(t.noScript)}</p></noscript></div>
 <input type="file" id="ic-file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden aria-label="${esc(t.pick)}">
 <input type="file" id="ic-older" accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden aria-label="${esc(t.compare)}">
@@ -154,12 +154,12 @@ ${put("total")}
 </div>
 <div class="ic-rest"><div class="ic-out" id="ic-out"></div>
 <div class="ic-more" id="ic-more" hidden>
-<div class="noprint"><h2>${esc(t.compare)}</h2><p>${esc(t.compareWhy)}</p><button class="ic-link" type="button" id="ic-beside">${esc(t.pick)}</button></div>
+<div class="noprint" id="ic-cmp"><h2>${esc(t.compare)}</h2><p>${esc(t.compareWhy)}</p><button class="ic-link" type="button" id="ic-beside">${esc(t.compareWith)}</button></div>
 <p id="ic-date"></p>
-<div class="ic-acts"><button class="btn primary" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-back">${esc(t.back)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
+<div class="ic-acts"><button class="ic-link" type="button" id="ic-back">${esc(t.back)}</button><button class="ic-link" type="button" id="ic-print">${esc(t.print)}</button><button class="ic-link" type="button" id="ic-again">${esc(t.again)}</button></div>
 </div>
 </div>
-<div class="ic-paper"><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div><p class="ic-cap" id="ic-cap">${esc(t.example)}</p></div>
+<div class="ic-paper"><p class="ic-cap" id="ic-cap">${esc(t.example)}</p><div class="ic-sheet ex" id="ic-sheet">${exampleHtml(lang)}</div></div>
 </section>
 <section class="ic-sec ic-back" id="${lang === "nl" ? "terugbellen" : "call-back"}"><h2>${esc(call.h)}</h2><p>${esc(call.p)}</p>
 <div class="ic-call"><dl>${(["supplier", "no", "total", "iban"] as const).map((k) => `<div><dt>${esc(call.prefilled[k])}</dt><dd id="ic-c-${k}"></dd></div>`).join("")}${call.rows.map((r) => `<div><dt>${esc(r)}</dt><dd></dd></div>`).join("")}</dl><p>${esc(call.rule)}</p></div>
@@ -174,7 +174,7 @@ ${put("total")}
   const source = lang === "nl" ? "Het voorbeeld op deze pagina is verzonnen en nagekeken met dezelfde regels." : "The example on this page is made up and checked with the same rules.";
   const html = page({
     title: t.title, description: t.description, path: CHECK_PATHS[lang], lang, tab: null, css: CSS, body, stage: false, source, js: INVOICE_CHECK_JS, workers: [CHECK_WORKER_PATH],
-    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, ready: t.ready, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, unseen: t.unseen, confirmed: t.confirmed, unconfirmed: t.unconfirmed, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, was: t.ask.was, wasWhich: t.ask.wasWhich, wasChoose: t.ask.wasChoose, chosen: t.chosen, counts: t.counts, more1: t.more1, moreN: t.moreN, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
+    data: { lang, worker: CHECK_WORKER_PATH, little: t.little, littleTyped: t.littleTyped, littleToo: t.littleToo, older: t.older, busy: t.busy, first1: t.first(1), firstN: t.first(1234).replace("1234", "#"), why: t.why, also: t.also, nothing: t.nothing, ahead: t.ahead, phone: t.phone, counted: t.counted, unseen: t.unseen, seen: t.seen, unread: t.ask.unread, iban: t.ask.iban, compare: t.compare, unsummed: t.unsummed, unrated: t.unrated, sumOpen: t.ask.open, another: t.ask.another, choose: t.ask.choose, was: t.ask.was, wasWhich: t.ask.wasWhich, wasChoose: t.ask.wasChoose, chosen: t.chosen, counts: t.counts, rest: t.rest, layered: t.layered, lineOf: t.lineOf, skipped: t.skipped, checkedOn: t.checkedOn, wrong: t.form.wrong, refusals: t.refusals },
     jsonLd: [
       { "@context": "https://schema.org", "@type": "WebApplication", "@id": `${url}#app`, name: t.title, url, description: t.description, inLanguage: lang, applicationCategory: "BusinessApplication", operatingSystem: "Web", browserRequirements: "JavaScript", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
       { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: t.faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },

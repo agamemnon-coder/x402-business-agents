@@ -33,7 +33,8 @@ function isPdf(b: Uint8Array): boolean {
 const isPhoto = (b: Uint8Array) => starts(b, 0xff, 0xd8, 0xff) || starts(b, 0x89, 0x50, 0x4e, 0x47) || starts(b, 0x47, 0x49, 0x46) || (starts(b, 0x52, 0x49, 0x46, 0x46) && starts(b.subarray(8), 0x57, 0x45, 0x42, 0x50)) || (starts(b.subarray(4), 0x66, 0x74, 0x79, 0x70) && /hei|avif|mif/.test(String.fromCharCode(...b.subarray(8, 12))));
 
 /** The product's own reader of e-invoices (src/check/xml.ts), a file of its own: most visitors bring a PDF. */
-export interface XmlReader { receiveStructured(bytes: Uint8Array): PeppolResult; PeppolRefused: abstract new (...a: never[]) => Error }
+export interface XmlReader { receiveStructured(bytes: Uint8Array): PeppolResult & { format?: string }; parseXmlStrict(bytes: Uint8Array): Element; PeppolRefused: abstract new (...a: never[]) => Error }
+interface Element { local: string; text: string; children: Element[] }
 /** Whether it opens as XML does: "<?" or "<" and a letter, after a mark and blanks. */
 const isXml = (b: Uint8Array) => { let k = starts(b, 0xef, 0xbb, 0xbf) ? 3 : 0; while (k < 64 && [0x20, 0x09, 0x0a, 0x0d].includes(b[k] ?? 0)) k++; return b[k] === 0x3c && (b[k + 1] === 0x3f || (b[k + 1]! >= 0x41 && b[k + 1]! <= 0x7a)); };
 
@@ -54,8 +55,11 @@ export async function readFile(bytes: Uint8Array, pdfjs: () => Promise<PdfJs>, x
   try { return await withinMemory(() => readPdf(bytes, lib)); } catch (e) { throw e instanceof TooBig ? new Refused("too_big_inside") : e; }
 }
 
+const LONG = 240, PIECE = /\S[^]{0,398}(?:\S(?=\s|$)|[^])/gu;
 const tidy = (lines: string[]) => {
-  const out = lines.map((l) => l.replace(/[\p{Cc}]/gu, " ").replace(/ {3,}/g, "  ").trimEnd()).filter((l, i, a) => l.trim() || (i > 0 && a[i - 1]!.trim()));
+  // A line far longer than a page is wide holds many sentences: each is judged, and quoted, on its own.
+  const short = (l: string): string[] => (l.length <= LONG ? [l] : l.split(/(?<=[^\d\s.]{3}[.!?;])\s+/u).flatMap((s) => s.match(PIECE) ?? []));
+  const out = lines.flatMap((l) => short(l.replace(/[\p{Cc}]/gu, " ").replace(/ {3,}/g, "  ").trimEnd())).filter((l, i, a) => l.trim() || (i > 0 && a[i - 1]!.trim()));
   while (out.length && !out.at(-1)!.trim()) out.pop();
   if (out.length > LIMITS.lines || out.reduce((s, l) => s + l.length, 0) > LIMITS.chars) throw new Refused("too_much_text");
   return out;
@@ -75,7 +79,7 @@ async function readPdf(bytes: Uint8Array, lib: PdfJs): Promise<Paper> {
     try {
       scan = await scanPdfText({ getResolvedPDFJS: async () => lib, extractText: plainText } as unknown as PdfLib, doc);
       const over: Over[] = [], layers = await doc.getOptionalContentConfig?.().catch(() => undefined), isOn = (g: unknown) => { try { return !g || !layers || layers.isVisible(g); } catch { return true; } };
-      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), o = await whatLiesOver(page, lib.OPS, isOn); over.push(o); if (o.wordless || o.lost || !scan.scanned) unread.push(p); onTop.push(...await notesOn(page, quiet)); }
+      for (let p = 1; p <= doc.numPages; p++) { const page = await doc.getPage(p), o = await whatLiesOver(page, lib.OPS, isOn); over.push(o); if (o.wordless || o.lost || !scan.scanned) unread.push(p); onTop.push(...await notesOn(page, quiet, o.drawn)); }
       // "Covered" there goes by a shape's outer box and "no contrast" by the last solid one; here by what lies there: a frame around the page covers nothing, and white on a see-through dark band is read.
       const parts = scan.hidden.filter((h) => { const o = over[h.page - 1]!, t = squeeze(h.text); return o.lost || (h.why === "covered" ? o.covered.some((c) => squeeze(c).startsWith(t)) : h.why !== "no_contrast" || goneLines(o.letters).some((l) => squeeze(l).includes(t)) || (t.length < 3 && o.letters.some((l) => l.gone && l.s === t[0]))); });
       // A page often draws one letter at a time: the hidden ones are named by the line they make.
@@ -218,21 +222,37 @@ function sellerInColumn(cells: readonly Cell[]): string {
   return top !== from && /\p{L}{3}/u.test(top.s) && !REGISTRATION.test(top.s) && !/^(aan|bill to|to|factuur|invoice)\b/i.test(top.s) && !/\d{4}|:$/.test(top.s) ? top.s.trim() : "";
 }
 
-function readXml(bytes: Uint8Array, { receiveStructured, PeppolRefused }: XmlReader): Paper {
-  let r: PeppolResult;
+/** Every other sentence of the file, and every other account: a payment's instruction, a line's note, a footer. The two parties' own fields and a file inside it are no sentences. */
+function alsoSaid(root: Element, written: string): string[] {
+  const bare = (s: string) => s.replace(/\s+/g, "").toLowerCase(), had = bare(written), out = new Set<string>();
+  const walk = (e: Element) => {
+    if (/Party$|^Podmiot|BinaryObject$|^Nagl/.test(e.local)) return;
+    const t = e.text.trim();
+    if (t && !e.children.length && !had.includes(bare(t)) && (t.split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length >= 3 || accountsIn([`IBAN ${t}`]).length > 0)) for (const l of t.split(/[\r\n]+/)) if (l.trim()) out.add(l.trim());
+    e.children.forEach(walk);
+  };
+  root.children.forEach(walk);
+  return [...out];
+}
+
+function readXml(bytes: Uint8Array, { receiveStructured, parseXmlStrict, PeppolRefused }: XmlReader): Paper {
+  let r: ReturnType<XmlReader["receiveStructured"]>;
   try { r = receiveStructured(bytes); } catch (e) { throw new Refused(e instanceof PeppolRefused ? "xml_refused" : "broken"); }
   const inv = r.invoice;
   // What was paid before, on its own line above the total: without it the paper would not add up.
   const paidBefore = /^-?\d/.test(inv.totals.prepaid) && Number(inv.totals.prepaid) ? `Paid before ${inv.currency} ${Number(inv.totals.prepaid).toFixed(2)}` : "";
-  const lines = tidy(r.text.split("\n").flatMap((l) => (paidBefore && l.startsWith("Total due ") ? [paidBefore, l] : [l]))), f = factsOf(lines);
+  const also = alsoSaid(parseXmlStrict(bytes), r.text), lines = tidy([...r.text.split("\n").flatMap((l) => (paidBefore && l.startsWith("Total due ") ? [paidBefore, l] : [l])), ...(also.length ? ["", ...also] : [])]), f = factsOf(lines);
+  // A date may carry its time zone ("2026-12-01Z"): the day is what counts.
+  const day = (d: string) => /^\d{4}-\d{2}-\d{2}(?=$|Z|[+-]\d{2}:|T)/.exec(d)?.[0] ?? "";
   const at = (needle: string) => lines.findIndex((l) => l.replace(/\s/g, "").includes(needle.replace(/\s/g, "")));
   // What stands in the payment field is the account to pay to, whatever it looks like; one without an IBAN's form is a country's own number.
-  const paid = [...new Set(inv.payments.map((p) => p.account.toUpperCase()).filter(Boolean))], ibans = paid.filter((a) => /^[A-Z]{2}\d{2}/.test(a));
+  const paid = [...new Set(inv.payments.map((p) => p.account.toUpperCase().replace(/^\s*IBAN[\s:]*/, "").replace(/^(?=[A-Z]{2}[\s.-]?\d{2})[A-Z0-9\s.-]+$/, (a) => a.replace(/[\s.-]/g, ""))).filter(Boolean))], ibans = paid.filter((a) => /^[A-Z]{2}\d{2}/.test(a));
   const accounts: AccountOn[] = ibans.map((iban) => ({ iban: iban.slice(0, 40), ok: ibanValid(iban), line: at(iban) }));
   // The file's own fields are exact: they win over what the words read as.
   return { kind: "xml", lines, hidden: [], pages: 1, layered: false, facts: {
-    ...f, second: undefined, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: inv.issueDate, due: inv.dueDate, currency: inv.currency,
-    subtotal: r.reading.subtotal, tax: r.reading.tax, total: r.reading.total, holder: inv.payments.find((p) => p.accountName)?.accountName ?? "",
+    ...f, second: undefined, supplier: inv.seller.name || inv.seller.tradingName || f.supplier, invoiceNo: inv.id, date: day(inv.issueDate), due: day(inv.dueDate), ...(inv.kind === "credit_note" ? { credit: true } : {}), currency: inv.currency,
+    subtotal: r.reading.subtotal, tax: r.reading.tax, total: r.reading.total, // The Polish form has the bank's name there, not the holder's.
+    holder: r.format === "ksef-fa2" ? "" : inv.payments.find((p) => p.accountName)?.accountName || inv.payee?.name || "",
     accounts: [...accounts, ...f.accounts.filter((a) => !ibans.includes(a.iban))], domestic: f.domestic || paid.length > ibans.length,
     vat: inv.seller.vatId ? [{ ...vatId(inv.seller.vatId), line: at(inv.seller.vatId), customer: false }] : f.vat,
   } };
