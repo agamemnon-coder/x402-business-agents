@@ -66,6 +66,7 @@ import { BATCH_CARD_CSS } from "./batchCard.js";
 import { HOLDS_CSS, HOLDS_JS } from "./consoleHolds.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
+import { BILL_CALL_CSS, BILL_CALL_JS } from "./consoleBillCall.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { WALLET_CSS, WALLET_JS } from "./agentWallet.js";
 import { REGISTRY_CSS, REGISTRY_JS } from "./consoleRegistry.js";
@@ -1630,10 +1631,11 @@ const cbTel=(c)=>{if(c.kind!=='phone')return el('span','mono',c.value);const a=e
 const cbContact=(c)=>c?el('p','',[el('b','',t('cs.cb.call')+': '),cbTel(c),' ',el('span','sub',t('cs.cb.contact_from',{source:tk('cs.cb.src.'+c.source,c.source),at:cbWhen(c.added_at)})),c.printed_on?note(t('cs.cb.printed_on',{id:c.printed_on}),'warn'):null,c.other_person?note(t('cs.cb.other_person'),'warn'):null]):null;
 async function callbacksView(_q,flash){const onPage=running();
   title(t('cs.cb.title'));
-  if(!(await engineStatus())){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';if(!onPage())return;view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
+  const eng=await engineStatus();
+  if(!eng){const back=el('a','btn',t('cs.eng.archive_back'));back.href='#/overview';if(!onPage())return;view().replaceChildren(head(t('cs.cb.title')),el('div','card panel',[note(t('cs.eng.archive_off')),back]));return}
   const m=await me();const scopes=(m&&m.scopes)||[];
   if(!scopes.some((s)=>CB_WORK.includes(s))){if(!onPage())return;view().replaceChildren(head(t('cs.cb.title'),t('cs.cb.lede')),el('div','card panel',[note(t('cs.cb.not_yours'))]));return}
-  const q=await engineCall('/v1/engine/callbacks');
+  const [q,held]=await Promise.all([engineCall('/v1/engine/callbacks'),engineCall('/v1/engine/bill-calls')]);
   const msg=el('div','');msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
   const say=(text,tone)=>{msg.replaceChildren(note(text,tone))};if(flash)say(flash[0],flash[1]);
   const fail=(e)=>{if(!(e instanceof Expired))say(e&&e.name==='NotAllowedError'?t('cs.cb.cancelled'):e.message,'bad')};
@@ -1696,7 +1698,7 @@ async function callbacksView(_q,flash){const onPage=running();
         return callbacksView(null,[t('cs.cb.added',{id:r.contact.contact_id}),'ok'])}
       catch(e){add.disabled=false;fail(e)}};
     contacts.append(el('h3','',t('cs.cb.add_h')),el('div','form2',[fld(t('cs.cb.vendor'),vendor),fld(t('cs.cb.kind'),kind),fld(t('cs.cb.value'),value),fld(t('cs.cb.source'),source),fld(t('cs.cb.source_ref'),ref)]),el('div','row2',[add]))}
-  if(!onPage())return;view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,tasks,waiting,done,contacts].filter(Boolean));
+  if(!onPage())return;view().replaceChildren(...[head(t('cs.cb.title'),t('cs.cb.lede')),q.on?null:note(t('cs.cb.off'),'warn'),msg,...(held.bills.length?[billCallList(held,{owner,key:!!eng.my_passkey,may:owner||scopes.includes('approve')})]:[]),...(held.bills.length&&!q.tasks.length&&!q.waiting.length?[]:[tasks,waiting]),done,contacts].filter(Boolean));
 }
 
 // --- Books ---------------------------------------------------------------------------------------------------------
@@ -2933,11 +2935,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + TRACE_CSS + SEAL_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + OPS_CSS + PILOT_KEYS_CSS + HOLDS_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + SETTINGS_CSS) + CONSOLE_LOOK + RECORDS_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + TRACE_CSS + SEAL_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -2953,7 +2955,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + OPS_JS + PILOT_KEYS_JS + START_JS + WELCOME_JS + TRACE_JS + HOLDS_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + DOSSIER_JS + RECORDS_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + SETTINGS_JS + GUARD_VIEW_JS + VOICE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

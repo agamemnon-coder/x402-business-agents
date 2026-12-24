@@ -130,8 +130,9 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask } from "../policy/callbackVerify.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
-import { accountById, assertionTaken, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
-export type { CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
+import { accountDenied, billCallsNaming, billCallToSign, recordBillCall } from "../policy/billCall.js";
+import { accountById, assertionTaken, billCalls, billCallView, callbackQueue, callbackTaskView, changeOfAccount, contactView, signedSha256, takeAssertion, type BillCalls, type BillCallView, type CallbackQueue, type CallbackTaskView, type ContactView } from "./callbacks.js";
+export type { BillCalls, BillCallView, CallbackQueue, CallbackTaskView, ContactView } from "./callbacks.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
 import { useNotaryLinkFromEnv } from "../notary/client.js";
@@ -403,6 +404,8 @@ export interface InvoiceView {
   /** When it came in (14 Nov: /try's finish says how long from upload to paid, from these two). */
   received_at?: string;
   findings: FindingView[];
+  /** Somebody called about this very account before and was told it is not theirs (src/policy/billCall.ts): who said it, when, and on which bill. It only warns. */
+  account_denied?: { vendor: string; at: string; invoice_id: string };
   /**
    * 14 Nov (jury): the checks code ran on this invoice that left no finding, so a page lists what was checked, never a
    * fixed list. not_paid_before: a supplier and a number were read and no copy was found; bank_on_file and
@@ -1153,6 +1156,7 @@ export class EngineHost {
       ...(this.deps.sandbox && this.deps.db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ? LIMIT 1").get(PRACTICE_MADE, inv.id) ? { practice: true as const } : {}),
       ...(this.deps.sandbox && inv.reading.iban && inv.reading.iban.replace(/\s+/g, "").length >= 8 ? { account_ending: inv.reading.iban.replace(/\s+/g, "").slice(-4) } : {}),
       ...(inv.doc_kind === "credit_note" ? { credit_note: { of: inv.credits_no ?? "" } } : {}),
+      ...((d) => (d ? { account_denied: d } : {}))(accountDenied(this.deps.db, inv)),
       ...this.fixOf(inv),
     };
   }
@@ -1750,8 +1754,9 @@ export class EngineHost {
   }
 
   /** A supplier's contact person's own data: their rows on file and the call-backs naming them (reads only). */
-  callbackContactExport(contactId: string): ContactPerson | null {
-    return contactPerson(this.deps.db, contactId);
+  callbackContactExport(contactId: string): (ContactPerson & { bill_calls: ReturnType<typeof billCallsNaming> }) | null {
+    const p = contactPerson(this.deps.db, contactId);
+    return p ? { ...p, bill_calls: billCallsNaming(this.deps.db, p.contacts.map((c) => c.contact_id)) } : null;
   }
 
   /** Erases a supplier's contact person (`by`: the owner's id); refused while a signed call-back names them. */
@@ -1831,6 +1836,47 @@ export class EngineHost {
       } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
       takeAssertion(db, signed, a.task_id, a.outcome, now);
       return { ok: true as const, task: callbackTaskView(db, out.task_id)!, lifted: out.status === "CONFIRMED" };
+    });
+  }
+
+  // --- A note of a call about a held bill (src/policy/billCall.ts): it pays nothing, ends no hold and is no call-back ----
+
+  /** The bills held for their account, with the numbers a person may call and what was noted. */
+  billCalls(): BillCalls { return billCalls(this.deps.db); }
+
+  /** The statement a person's passkey signs for a note on this bill now, its challenge (SHA-256("purser/bill-call/v1" || statement_sha256)) and their own keys. */
+  billCallStatement(a: { person: string; invoice_id: string; contact_id: string; outcome: string }): Promise<{ ok: true; outcome: string; recorded_at: string; statement: Record<string, string>; statement_sha256: string; challenge: string; rp_id: string; allow: string[] } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const allow = this.keysOf(a.person).map((k) => k.credential_id).filter((id) => !this.coolingOf(id, now));
+      if (!allow.length) return { ok: false as const, code: "refused" as const, reason: "you hold no approval passkey past its cooling-off in this company: a call is noted with your own passkey" };
+      try {
+        const s = billCallToSign(db, { invoiceId: a.invoice_id, contactId: a.contact_id, outcome: a.outcome }, now);
+        return { ok: true as const, outcome: a.outcome, recorded_at: s.statement.recorded_at!, statement: s.statement, statement_sha256: s.statement_sha256, challenge: s.challenge, rp_id: this.deps.rp.rpId, allow };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
+    });
+  }
+
+  /** A person notes what the supplier said, with their own passkey, past its cooling-off. Nothing else changes: the bill is held as it was. */
+  billCallRecord(a: { person: string; invoice_id: string; contact_id: string; outcome: string; recorded_at: string; credential: unknown }): Promise<{ ok: true; note_id: string; bill: BillCallView } | { ok: false; code: "not_found" | "refused"; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps, now = this.now();
+      if (!apInvoice(db, a.invoice_id)) return { ok: false as const, code: "not_found" as const, reason: "no invoice with this id" };
+      const refuse = (reason: string) => {
+        audit(db, "system", "bill_call.refused", a.invoice_id, { why: reason.slice(0, 300), by: a.person.slice(0, 120) }, now);
+        return { ok: false as const, code: "refused" as const, reason };
+      };
+      const keyId = credentialIdOf(a.credential);
+      if (!keyId || !this.keysOf(a.person).some((k) => k.credential_id === keyId)) return refuse("the note was not signed with an approval passkey of yours in this company");
+      const cooling = this.coolingOf(keyId, now);
+      if (cooling) return refuse(`this approval key is in its cooling-off until ${cooling.until}: it notes no call before then`);
+      const signed = signedSha256(a.credential);
+      if (!signed) return refuse("the assertion is incomplete");
+      try {
+        const id = recordBillCall(db, { invoiceId: a.invoice_id, contactId: a.contact_id, outcome: a.outcome, recordedAt: a.recorded_at, response: a.credential }, signed, "human", now);
+        return { ok: true as const, note_id: id, bill: billCallView(db, apInvoice(db, a.invoice_id)!) };
+      } catch (e) { return { ok: false as const, code: "refused" as const, reason: callbackWords(e) }; }
     });
   }
 
