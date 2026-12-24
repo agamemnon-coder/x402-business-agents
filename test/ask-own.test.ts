@@ -162,6 +162,7 @@ describe("what the reviewer found (22 Dec 2026)", () => {
 
   it("2. a payment that came back is not paid: held, still open and overdue, in both languages", async () => {
     await state({ status: "needs_review", paid_at: "2026-11-02T10:00:00Z", due: "2026-11-01" });
+    await audit("proposal.created", "P-ASK-1", { terms_sha256: "ab".repeat(32) }); // the request it was paid on, as the record holds it
     for (const [q, yes] of [[`Is ${aId} paid?`, /held/], [`Is ${aId} betaald?`, /vastgehouden|tegengehouden/]] as const) {
       const r = await own(q);
       expect(r.text, q).not.toMatch(/It is paid|Hij is betaald/);

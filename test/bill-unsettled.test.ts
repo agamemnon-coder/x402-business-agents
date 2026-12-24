@@ -1,8 +1,12 @@
 // Which payment requests of an invoice may have paid it already, from every request and not only the newest
 // (cloud/src/billState.ts). The head line, the thread, the invoices' list and Home say "not paid" or "waits for a signature"
 // only when this answer is empty. Every state an older request can be in, beside a new one that waits.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as here from "../cloud/src/billState.js";
+import { ownAnswer } from "../cloud/src/ask/own.js";
+import type { Caller } from "../cloud/src/auth.js";
+import { pendingApprovals, withStands } from "../cloud/src/claude/insight.js";
+import { mcpAnswer } from "../cloud/src/claude/mcp.js";
 import * as engine from "../src/policy/blocked.js";
 import { homeFigures } from "../cloud/src/portalHome.js";
 import { TenantDb, type Table } from "../cloud/src/tenant.js";
@@ -17,7 +21,7 @@ const AT = "2026-12-24T10:00:00.000Z", SHA = "ab".repeat(32);
 async function bill(now: { status: string; proposal: string | null }, evs: Ev[], pays: { id: string; status: string; proposal: string }[] = []) {
   const id = `AP-${++n}`, db = new TenantDb(c.env.sql, A.id), put = (t: Table, r: Parameters<TenantDb["insert"]>[1]) => c.env.sql.batch([db.insert(t, r)]), of = (s: string) => (s === "AP" ? id : `${s}-${n}`), body = (o: object) => ({ version: 1, body_json: JSON.stringify(o), body_sha256: SHA });
   const pid = now.proposal && of(now.proposal);
-  await put("invoices", { id, vendor: "V", invoice_no: id, due_date: "2026-12-30", currency: "EUR", total: "10.00", status: now.status, doc_sha256: SHA, received_at: AT, updated_at: AT, ...body({ status: now.status, proposal_id: pid }) });
+  await put("invoices", { id, vendor: "V", invoice_no: id, due_date: "2026-12-30", currency: "EUR", total: "10.00", status: now.status, doc_sha256: SHA, received_at: AT, updated_at: AT, ...body({ status: now.status, proposal_id: pid, due_date: "2026-12-30" }) });
   for (const [event, s, p] of evs) { const o = { ...p } as Record<string, unknown>; if (typeof o.proposal_id === "string") o.proposal_id = of(o.proposal_id);
     await put("audit_rows", { seq: ++seq, ts: AT, actor: "system", event, subject: of(s), payload_json: JSON.stringify(o), prev_hash: "0", row_hash: `h${seq}` }); }
   for (const p of pays) {
@@ -89,5 +93,49 @@ describe("every request of an invoice, an older one beside a new one that waits"
   it("an expired request after a lost answer keeps its signature and is not over", async () => {
     const r = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]]);
     expect(r.home.stands[r.id]).toBe("unfinished");
+  });
+});
+
+describe("what Purser says in words, here and to another AI, over a payment that may be out", () => {
+  beforeEach(() => c.env.sql.run("DELETE FROM invoices WHERE tenant_id = ?", [A.id]));
+  const db = () => new TenantDb(c.env.sql, A.id), now = new Date("2027-01-15T10:00:00.000Z"), MAYBE = /may have been paid already|kan al betaald zijn/;
+  const ask = async (q: string, l: "en" | "nl" = "en") => (await ownAnswer({ sql: c.env.sql, tenantId: A.id, owner: true, now, origin: "https://app.example" }, q, l, null))!.text;
+  const route = async (id: string) => { const r = await mcpAnswer({ origin: "https://app.example", company: "N", demo: false, engine: {} as never, now, db: db(), caller: { tenantId: A.id, kind: "key", principal: "k", scopes: new Set(["read"]) as Caller["scopes"], user: null, purpose: "claude-propose" } },
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "route_money_out", arguments: { invoice_id: id } } }), new Headers({ "mcp-protocol-version": "2025-11-25" }));
+    return (r.body as { result: { content: { text: string }[]; structuredContent: { route: string; next_tool: string | null } } }).result; };
+  const lineOf = (text: string, id: string) => text.split("\n").find((x) => x.includes(`[${id}]`)) ?? "";
+  for (const status of ["ready", "needs_review", "rejected", "waiting_cfo"]) it(`${status}: never ready to pay, never "nothing waits", and no second one is filed`, async () => {
+    const r = await bill({ status, proposal: status === "waiting_cfo" ? "Q" : null }, [...filed("P"), ["proposal.approved", "P"], block("paid_before_restore"), ["proposal.cancelled", "P"], back, ...(status === "waiting_cfo" ? filed("Q") : [])]);
+    expect(r.why).toEqual(["P another"]);
+    for (const l of ["en", "nl"] as const) {
+      expect(await ask(l === "en" ? `Is ${r.id} paid?` : `Is ${r.id} betaald?`, l)).toMatch(MAYBE);
+      expect(lineOf(await ask(l === "en" ? "What waits for me?" : "Wat wacht op mij?", l), r.id)).toMatch(MAYBE);
+    }
+    if (status !== "rejected") expect(lineOf(await ask("Which invoices are overdue?"), r.id)).toMatch(MAYBE);
+    const [i] = await withStands(db(), [{ id: r.id, status, proposal_id: status === "waiting_cfo" ? `Q-${n}` : null }]);
+    expect(i).toMatchObject({ payment: "unfinished" }); expect(i!.status_words).toMatch(MAYBE);
+    const p = await pendingApprovals(db(), "https://app.example") as { invoices: { id: string }[]; held: { id: string; state: string }[] };
+    expect(p.invoices.some((x) => x.id === r.id)).toBe(false); expect(p.held.find((x) => x.id === r.id)).toMatchObject({ state: "unfinished" });
+    const m = await route(r.id); expect(m.structuredContent).toMatchObject({ route: "held", next_tool: "get_invoice" }); expect(m.content[0]!.text).toMatch(MAYBE); expect(m.content[0]!.text).not.toMatch(/can be filed|waits for the CFO/);
+  });
+  it("a supplier's open invoices: one that may be out is named as that, not left out and not called open", async () => {
+    const r = await bill({ status: "ready", proposal: null }, [...filed("P"), block("already_paid"), back]);
+    await c.env.sql.run("UPDATE invoices SET vendor = 'Bergtex', body_json = ? WHERE tenant_id = ? AND id = ?", [JSON.stringify({ vendor: "Bergtex", invoice_no: "BTX-9", currency: "EUR", total: "10.00", status: "ready" }), A.id, r.id]);
+    const en = await ask("What did I pay Bergtex?"), nl = await ask("Wat heb ik aan Bergtex betaald?", "nl");
+    expect(en).toMatch(/BTX-9.*may have been paid already/); expect(nl).toMatch(/BTX-9.*kan al betaald zijn/); expect(en + nl).not.toMatch(/Still open|Nog open/);
+  });
+  it("an ordinary invoice keeps its own words", async () => {
+    const r = await bill({ status: "ready", proposal: null }, []);
+    expect(await ask(`Is ${r.id} paid?`)).toMatch(/Every check passed/); expect((await route(r.id)).structuredContent).toMatchObject({ route: "propose", next_tool: "propose_invoice_payment" });
+    const f = await bill({ status: "bank_file", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }]);
+    expect((await route(f.id)).structuredContent.route).toBe("bank_file"); expect(await ask(`Is ${f.id} paid?`)).toMatch(/only your bank's statement/);
+  });
+  it("a hold of the guard does not hide an answer that was lost", async () => {
+    const lost: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], out = [{ id: "r1", status: "submitting", proposal: "P" }];
+    for (const more of [["guard.hold_set", "P"], ["payment.held_unconfirmed", "P"], block("eur_floor")] as Ev[]) {
+      const r = await bill({ status: "waiting_cfo", proposal: "P" }, [...lost, more], out);
+      expect([r.home.stands[r.id], r.home.terms[r.id], r.home.stopped_by[r.id]], more[0]).toEqual(["unfinished", undefined, undefined]);
+    }
+    const g = await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["guard.hold_set", "P"]]); expect(g.home.stands[g.id]).toBe("guard");
   });
 });

@@ -8,7 +8,7 @@ import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } f
 import { STOPPED_BY, TODAY_WORDS, WHY } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
-import { ON_ITS_WAY, paymentStands, type Stand } from "../portalHome.js";
+import { ON_ITS_WAY, standsOf, type Stand } from "../portalHome.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
 import type { Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
@@ -21,7 +21,7 @@ const LABELS_NL: Record<string, string> = { "Read one invoice": "Eén factuur ge
 
 export interface OwnAnswer { text: string; source: { title: string; url: string }; tool: string; label: string }
 
-interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: string; total?: string; due_date?: string; status?: string; paid_at?: string | null; findings?: { code?: string; level?: string; signals?: { code: string }[] }[] }
+interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: string; total?: string; due_date?: string; status?: string; proposal_id?: string | null; paid_at?: string | null; findings?: { code?: string; level?: string; signals?: { code: string }[] }[] }
 
 const HELD = new Set(["needs_review", "needs_vendor", "blocked"]);
 const TO_SIGN = "waiting_cfo";
@@ -33,10 +33,10 @@ const unpaid = (i: Inv) => !DONE.has(i.status ?? "");
 type Way = Stand | "filed" | "sent" | "alone_filed" | "alone_sent" | "running_filed" | "running_sent";
 /** Where it is and, for one a check stopped, why in one line. */
 interface At { way: Way; stopped: string }
-/** The invoices whose payment is decided and not finished yet, each with where it is. */
-async function onTheWay(db: TenantDb, lang: AskLang, waiting: readonly { id: string; body_json: string }[]): Promise<Map<string, At>> {
+/** The invoices whose payment is decided and not finished yet, or may be out, each with where it is. */
+async function onTheWay(db: TenantDb, lang: AskLang, items: readonly Inv[]): Promise<Map<string, At>> {
   const words = (check?: string) => (TODAY_WORDS[lang] as unknown as Record<string, string>)[(check && STOPPED_BY[check]) || "b_other"]!;
-  const out = new Map<string, At>([...await paymentStands(db, waiting)].map(([id, s]) => [id, { way: s.stand, stopped: words(s.check) }])), moving = [...out].filter(([, w]) => ON_ITS_WAY.has(w.way as Stand)).map(([id]) => id);
+  const out = new Map<string, At>([...await standsOf(db, items)].map(([id, s]) => [id, { way: s.stand, stopped: words(s.check) }])), moving = [...out].filter(([, w]) => ON_ITS_WAY.has(w.way as Stand)).map(([id]) => id);
   for (let i = 0; i < moving.length; i += 60) for (const p of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: moving.slice(i, i + 60) } }, { order: ["updated_at"] })) {
     const was = out.get(p.invoice_id)!, who = was.way.split("_")[0] as "signed" | "alone" | "running" | "filed" | "sent", first = who === "alone" || who === "running" ? who : "signed";
     const at = p.status === "filed" || p.status === "sent" ? p.status : null;
@@ -45,7 +45,7 @@ async function onTheWay(db: TenantDb, lang: AskLang, waiting: readonly { id: str
   return out;
 }
 /** What an overdue invoice's row adds when its payment is already on its way. */
-const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])) };
+const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])), unfinished: { en: ", it may have been paid already, look at the bank first", nl: ", hij kan al betaald zijn, kijk eerst bij de bank" } };
 /** Held, or not certain: it waits for a person, whoever decided on it first. */
 const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "unfinished"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
@@ -168,8 +168,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const i = await oneInvoice(db, idIn) as Inv | null;
     if (!i) return from("get_invoice", "Read one invoice", invs, nl ? `Er is geen factuur ${idIn} in je bedrijf [1].` : `There is no invoice ${idIn} in your company [1].`);
     const at = src(`Invoice ${i.id}`, `Factuur ${i.id}`, `invoices/${encodeURIComponent(i.id)}`);
-    const raw = i.status === TO_SIGN ? await db.select<{ id: string; body_json: string }>("invoices", { id: i.id }, { limit: 1 }) : [];
-    const way = (await onTheWay(db, lang, raw)).get(i.id);
+    const way = (await onTheWay(db, lang, [i])).get(i.id);
     // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
     const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
     const said = back + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
@@ -234,15 +233,17 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
         const list = all.filter((o) => o.paid);
         return from("spend_breakdown", "Read spend by supplier", at, `${text}${waiting}${list.length ? "\n" : ""}${list.slice(0, 5).map((o) => `- ${name(o.vendor)}: ${amount(o.currency, o.paid, lang)}`).join("\n")}${rest(list, nl)}`);
       }
-      const going = await onTheWay(db, lang, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
+      const going = await onTheWay(db, lang, items);
       const parts = who.slice(0, 3).map((v) => {
         const got = all.filter((o) => o.vendor.toLowerCase() === v.toLowerCase()), done = sum(got, "paid"), sent = sum(got, "sent");
         const open = items.filter((i) => i.vendor === v && unpaid(i) && !going.has(i.id));
         const names = open.slice(0, 3).map((i) => `${name(i.invoice_no)} (${amount(i.currency ?? "EUR", i.total ?? "0", lang)})`).join(", ");
         const o = open.length ? (nl ? ` Nog open: ${names}.` : ` Still open: ${names}.`) : "";
+        const maybe = items.filter((i) => i.vendor === v && going.get(i.id)?.way === "unfinished"), un = maybe.slice(0, 3).map((i) => name(i.invoice_no)).join(", ") + (maybe.length > 3 ? (nl ? ` en nog ${maybe.length - 3}` : ` and ${maybe.length - 3} more`) : "");
+        const look = maybe.length ? (nl ? ` Onzeker: ${un} kan al betaald zijn, kijk eerst bij de bank.` : ` Not certain: ${un} may have been paid already, look at the bank first.`) : "";
         const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
-        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${when}, met testgeld [1].` : `${done} was paid to ${name(v)}${when}, with test money [1].`) + w + o;
-        return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + o;
+        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${when}, met testgeld [1].` : `${done} was paid to ${name(v)}${when}, with test money [1].`) + w + look + o;
+        return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + look + o;
       });
       return from("spend_breakdown", "Read spend by supplier", at, parts.join("\n"));
     }
@@ -250,15 +251,15 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
 
   const today = ctx.now.toISOString().slice(0, 10);
   if (Q.late.test(question)) {
-    const going = await onTheWay(db, lang, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
+    const going = await onTheWay(db, lang, items);
     const late = items.filter((i) => unpaid(i) && (i.due_date ?? "9999") < today);
     if (!late.length) return from("list_invoices", "Read your invoices", invs, (nl ? "Er is geen factuur te laat [1]." : "No invoice is overdue [1].") + bound);
     return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => row(i, lang, `, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${GONE[going.get(i.id)?.way ?? ""]?.[lang] ?? ""}`)).join("\n")}${rest(late, nl)}${bound}`);
   }
   if (Q.why.test(question) || Q.waits.test(question)) {
     // One already signed waits for its time or the bank, not for a person (../portalHome.ts).
-    const way = await onTheWay(db, lang, await db.select<{ id: string; body_json: string }>("invoices", { status: TO_SIGN }, { order: ["due_date"], limit: 200 }));
-    const sign = items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again = items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), held = items.filter((i) => HELD.has(i.status ?? ""));
+    const way = await onTheWay(db, lang, items);
+    const sign = items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again = items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), held = items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id));
     const out: string[] = [];
     if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => row(i, lang)).join("\n")}${rest(sign, nl)}`);
     if (again.length) out.push(`${nl ? `${again.length === 1 ? "Eén betaling wordt" : `${again.length} betalingen worden`} vastgehouden [1]:` : `${again.length === 1 ? "One payment is" : `${again.length} payments are`} held [1]:`}\n${again.slice(0, 5).map((i) => row(i, lang, STUCK_ROW[way.get(i.id)!.way]![lang].replace("{why}", way.get(i.id)!.stopped).replace(/\.$/, ""))).join("\n")}${rest(again, nl)}`);

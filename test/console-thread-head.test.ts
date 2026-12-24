@@ -69,6 +69,14 @@ describe("the head line, the thread and the lists", () => {
     }
     expect(seen).toBeGreaterThan(5000); expect([bad.length, ...bad.slice(0, 8)]).toEqual([0]);
   });
+  it("at the bank: head, thread and both lists say it is on its way; only sent, with no word from the bank, stays unknown", () => {
+    const go = { en: ["Sent, waiting for the bank.", "At the bank", "On its way"], nl: ["Verzonden, wacht op de bank.", "Bij de bank", "Onderweg"] };
+    for (const l of ["en", "nl"] as const) for (const x of ["SENT", "IN_APPROVAL", "PROCESSING"]) for (const stand of ["signed", "alone", "running"]) {
+      const at = (why: string, q = "P-1", s = stand) => say(l, inv("waiting_cfo", { unsettled: [{ proposal_id: q, why }] }), [row(x)], { pr: pr("EXECUTED", true) }, { stands: { "AP-1": s } });
+      const a = at("out"); expect([a.head, a.word], `${x} ${stand}`).toEqual(go[l].slice(0, 2)); expect(a.steps[3]).toBe("bank"); expect(a.chip).not.toMatch(/unknown|onbekend/i); expect(a.chip.toLowerCase()).toContain(go[l][2]!.toLowerCase());
+      for (const b of [at("out", "P-0"), at("another"), at("sent"), at("out", "P-1", "unfinished")]) expect(b.chip).toMatch(/unknown|onbekend|may have been paid|kan al betaald/i);
+    }
+  });
   it("a file for the company's own bank keeps its own exact state; another request beside it does not", () => {
     const at = (q: string) => say("en", inv("waiting_cfo", { own_bank: { state: "filed" }, unsettled: [{ proposal_id: q, why: "sent" }] }), [], { pr: pr("EXECUTED", true, { kind: "bank_file_payment" }) });
     expect(at("P-1").head).toMatch(/file/i); expect(at("P-1").word).toMatch(/file/i); expect([at("P-0").head, at("P-0").word, at("P-0").steps[3]]).toEqual([UE, "Unknown", "unknown"]);

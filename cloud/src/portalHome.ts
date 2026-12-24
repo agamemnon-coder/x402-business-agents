@@ -89,14 +89,26 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
   const open = await unsettledOf(db, [...pids].map(([p, id]) => ({ id, status: "waiting_cfo", proposal_id: p })));
   for (const [p, id] of pids) {
     const u = open.get(id)!, s = of.get(p), decided = !!s && (s.signed || s.alone || s.run);
-    // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began.
-    if (u.some((x) => x.why === "another" || (x.why === "sent" || x.why === "out") && (x.proposal_id !== p || !decided))) { out.set(id, { stand: "unfinished" }); continue; }
+    // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began. One
+    // that began and failed with no proof that nothing is out is not certain, whatever holds it since.
+    if (u.some((x) => x.why === "another" || (x.why === "sent" || x.why === "out") && (x.proposal_id !== p || !decided || s.failed))) { out.set(id, { stand: "unfinished" }); continue; }
     if (!s) continue;
     if (!s.signed && !s.alone && !s.run) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
     const stand: Stand = left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
       : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? "unfinished" : s.signed ? "signed" : "alone";
     out.set(pids.get(p)!, { stand, ...(stand === "blocked" ? { check: check! } : {}) });
+  }
+  return out;
+}
+
+/** The same for invoices of any status, as every answer in words needs it: one that is not paid, and does not wait for a
+ *  signature, is `unfinished` when a payment of it may be out. A file for the company's own bank says its own state. */
+export async function standsOf(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null }[]): Promise<Map<string, Standing>> {
+  const out = await paymentStands(db, items.filter((i) => i.status === "waiting_cfo").map((i) => ({ id: i.id, body_json: JSON.stringify({ proposal_id: i.proposal_id ?? null }) })));
+  const rest = items.filter((i) => i.status !== "waiting_cfo" && i.status !== "paid"), at = new Map(rest.map((i) => [i.id, i]));
+  for (const [id, u] of await unsettledOf(db, rest.map((i) => ({ id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null })))) {
+    const i = at.get(id)!; if (u.some((x) => !(i.status === "bank_file" && x.proposal_id === i.proposal_id))) out.set(id, { stand: "unfinished" });
   }
   return out;
 }

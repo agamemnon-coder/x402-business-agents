@@ -16,6 +16,9 @@ import type { Sql } from "../cloud/src/store.js";
 import { FakePayeeNames } from "../src/airwallex/payeeName.js";
 import type { Rails3 } from "../src/airwallex/routedRail.js";
 import type { DocStore } from "../src/ap/docStore.js";
+import { ownAnswer } from "../cloud/src/ask/own.js";
+import { withStands } from "../cloud/src/claude/insight.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { beginExecution } from "../src/policy/approvals.js";
@@ -145,6 +148,14 @@ describe("paid through Airwallex, then the ledger restored", () => {
     const said = (await w.c.req("GET", `/v1/invoices/${id}`, { key: w.t.session })).json, list = (await w.c.req("GET", "/v1/invoices?limit=200", { key: w.t.session })).json.items as { id: string; unsettled: object[] }[];
     expect(said.unsettled).toEqual([{ proposal_id: p.id, why: "another" }]); expect(list.find((i) => i.id === id)!.unsettled).toEqual(said.unsettled);
     expect(((await w.c.req("GET", "/v1/home", { key: w.t.session })).json.stands as Record<string, string>)[id]).toBe("unfinished");
+    // Cancelled, the invoice is ready again: Purser still never says it is ready to pay.
+    expect((await w.c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: w.t.session })).status).toBe(200);
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    const db = new TenantDb(w.c.env.sql, w.t.id), now = (await w.c.req("GET", `/v1/invoices/${id}`, { key: w.t.session })).json as { id: string; status: string; proposal_id: string | null };
+    expect(now).toMatchObject({ status: "ready", unsettled: [{ proposal_id: p.id, why: "another" }] });
+    expect((await withStands(db, [now]))[0]).toMatchObject({ payment: "unfinished" });
+    const ask = async (q: string) => (await ownAnswer({ sql: w.c.env.sql, tenantId: w.t.id, owner: true, now: w.c.clock.now, origin: "https://app.example" }, q, "en", null))!.text;
+    for (const q of [`Is ${id} paid?`, "What waits for me?"]) expect(await ask(q)).toMatch(/may have been paid already/);
   }, 60_000);
 
   it("the answer was lost and then its time was over: no list asks for a signature over a payment the bank may hold", async () => {

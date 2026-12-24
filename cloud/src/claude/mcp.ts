@@ -21,7 +21,8 @@ import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
 import { BadRequest, insights, listInvoices, listTransactions, oneInvoice, report } from "../read.js";
-import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingApprovals, quarterOf, spendBy, withStands } from "./insight.js";
+import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, pendingApprovals, quarterOf, spendBy, standWords, withStands } from "./insight.js";
+import { standsOf } from "../portalHome.js";
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
 import { listResources, NoResource, readResource, RESOURCE_TEMPLATES } from "./resources.js";
@@ -491,11 +492,13 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
   const filtered = a.invoice_id !== undefined || a.payee !== undefined || amount !== undefined;
   const rows = await c.db.select<{ id: string; body_json: string; status: string }>("invoices", a.invoice_id ? { id: a.invoice_id } : filtered ? {} : { status: "ready" }, { order: ["due_date", "id"], limit: 1000 });
   const payee = a.payee ? nameKey(a.payee) : "";
-  const matches = rows.map((r) => ({ ...(JSON.parse(r.body_json) as Inv), id: r.id, status: r.status })).filter((i) =>
+  const fits = rows.map((r) => ({ ...(JSON.parse(r.body_json) as Inv), id: r.id, status: r.status })).filter((i) =>
     (!payee || (payee.length >= 2 && (nameKey(i.vendor).includes(payee) || payee.includes(nameKey(i.vendor)))))
     && (amount === undefined || centsOf(i.total) === centsOf(amount))
-    && (a.currency === undefined || i.currency === a.currency)).slice(0, 10).map((i) => {
-    const route = ROUTE_OF[i.status] ?? "held";
+    && (a.currency === undefined || i.currency === a.currency)).slice(0, 10);
+  // One a payment of which may be out is never sent to the tool that files a payment (../billState.ts).
+  const stands = await standsOf(c.db, fits), matches = fits.map((i) => {
+    const route = stands.get(i.id)?.stand === "unfinished" ? "held" : ROUTE_OF[i.status] ?? "held";
     const next = route === "propose" ? (canPropose ? "propose_invoice_payment" : null)
       : route === "waiting_cfo" ? (canPropose && i.proposal_id ? "payment_proposal" : "pending_approvals")
       : route === "paid" ? "explain_payment" : route === "new_supplier" ? null : "get_invoice";
@@ -508,12 +511,13 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
   const what = (m: (typeof matches)[number]) => `${m.invoice_id} (${m.vendor}, ${eur(m.total, m.currency)}, due ${dayWords(m.due_date)})`;
   const asked = [a.payee, a.amount !== undefined ? (a.currency ? eur(a.amount, a.currency) : a.amount) : a.currency, a.invoice_id].filter(Boolean).join(", ");
   const fx = kind === "fx_conversion" ? " Purser buys currency only for a supplier payment it files: a quote for the shortfall, inside the terms the CFO signs." : "";
+  const at = one ? stands.get(one.invoice_id) : undefined;
   const sentence = ({
     propose: one && (canPropose ? `${what(one)} can be filed: call propose_invoice_payment with ${one.invoice_id}. Nothing is paid until the CFO approves the exact terms with Face ID in Purser Cloud.${fx}`
       : `${what(one)} is ready to pay, but nothing can be filed from here: ${whyNot}. Tell your user it needs the CFO's Face ID in Purser Cloud.${fx}`),
-    waiting_cfo: one && `${what(one)} is already filed and waits for the CFO's Face ID in Purser Cloud; do not file it again.`,
+    waiting_cfo: one && at ? `${what(one)} is already filed; do not file it again. ${standWords(at)}.` : one && `${what(one)} is already filed and waits for the CFO's Face ID in Purser Cloud; do not file it again.`,
     new_supplier: one && `${what(one)} is from a new supplier: Purser checks the payee's bank details and the CFO approves the supplier with Face ID in Purser Cloud before it can be paid. Nothing can be filed yet.`,
-    held: one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
+    held: one && at?.stand === "unfinished" ? `${what(one)} cannot be filed. ${standWords(at)}.` : one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
     bank_file: one && `${what(one)} is signed and its file for the company's own bank is made: do not file it again. A file is not a payment: only the bank's statement says it was booked.`,
     paid: one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
     rejected: one && `${what(one)} was rejected; nothing will be paid for it.`,
