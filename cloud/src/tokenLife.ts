@@ -145,25 +145,26 @@ function tlHero(V){
   if(RM()||!('IntersectionObserver' in window))go();else{const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){go();io.disconnect()}},{threshold:.35});io.observe(sec)}
   return sec}
 function tlMisuse(V){
-  const tile=(title,amt,code,by)=>el('li','tl-mis',[el('span','tl-x',ic('ban')),el('div','',[el('b','',title),el('span','tl-amt num',amt)]),el('code','',code.replace(/^PURSER_/,'')),el('span','tl-calls',by)]);
+  // A row on the ground: what was tried, for how much, and that it was refused; the record's own code folds out.
+  const tile=(title,amt,code,by)=>el('li','tl-mis',el('details','',[el('summary','',[el('span','tl-x',ic('ban')),el('span','rw',[el('b','',title),el('span','tl-calls',by)]),el('span','re',[el('b','num',amt),el('span','bad',tw('refused'))]),ic('chevron-down')]),el('dl','',[el('dt','',tw('record')),el('dd','',el('code','',code.replace(/^PURSER_/,'')))])]));
   const order=['F1','F2','C','D'];
   const items=order.map((k)=>V.misuse.find((m)=>m.key===k)).filter(Boolean).map((m)=>tile(tw('mis.'+m.key),tlMoney(m.currency,m.amount),m.code,m.calls===0?tw('calls0'):''));
-  return el('section','card panel tl-sec',[el('h2','',tw('mis_h')),el('p','sub',tw('mis_sub')),el('ul','tl-misl',items)])}
+  return el('section','flat tl-sec',[el('h2','',tw('mis_h')),el('p','sub',tw('mis_sub')),el('ul','rows tl-misl',items)])}
 function tlCompare(){
   const cols=TL_W[NL?'nl':'en'].cmp,keys=TL_W[NL?'nl':'en'].cmp_k,vals=TL_W[NL?'nl':'en'].cmp_v;
   const head=el('div','tl-cr tl-ch',[el('span',''),...cols.map((c,i)=>el('b','c'+i,c))]);
   const rows=keys.map((k,r)=>el('div','tl-cr',[el('span','tl-ck',k),...vals[r].map((v,i)=>el('span','c'+i,[i===2?ic('circle-check'):i===0?ic('triangle-alert'):ic('circle-dot'),v]))]));
-  return el('section','card panel tl-sec',[el('h2','',tw('cmp_h')),el('div','tl-cmp',[head,...rows])])}
+  return el('section','flat tl-sec',[el('h2','',tw('cmp_h')),el('div','tl-cmp',[head,...rows])])}
 function tlTokens(V,A){
   const vic=el('li','tl-tk vic',[el('span','tl-tkk',tw('t_vic')),el('code','','token_type '+(V.token.type||'DPAN')+(V.card.last4?' · '+tw('test_card',{l:V.card.last4}):'')),
     el('span','tl-tkd',tlMoney(V.purchase.currency,V.purchase.amount)+' · '+V.purchase.merchant),el('span','obadge ok',[ic('circle-check'),tw('used_once')])]);
   const ag=A.tokens.map((x)=>{const on=x.status==='active';return el('li','tl-tk',[el('span','tl-tkk',tw('t_agent')+' · '+(NL&&(ROSTER.find((r)=>r.id===x.agent)||{}).name||x.agent.charAt(0).toUpperCase()+x.agent.slice(1))),el('code','',x.id+' ··'+x.last4+' · '+tw('card',{l:x.card_last4})),
     el('span','tl-tkd',[x.per_purchase?tw('per',{amt:tlMoney(x.currency,x.per_purchase)}):null,x.per_month?' · '+tw('month',{amt:tlMoney(x.currency,x.per_month)}):null,x.mccs.length?' · '+tw('mcc',{m:x.mccs.join(', ')}):null,x.expires_at?' · '+tw('until',{d:day(x.expires_at)}):null]),
     el('span','tl-tkb',[el('span','obadge '+(on?'ok':'bad'),[ic(on?'circle-check':'ban'),tw(on?'active':'revoked')]),x.used?el('span','sub',tw('used_n',{n:x.used})):null,x.refused.length?el('span','sub',tw('refused_n',{n:x.refused.length})+': '+x.refused.join(', ')):null])])});
-  return el('section','card panel tl-sec',[el('h2','',tw('tok_h')),el('p','sub',tw('tok_sub')),el('ul','tl-tks',[vic,...ag]),el('p','fine',[A.label+' · ',A.record?ext(A.record,tw('record')):null])])}
+  return el('section','flat tl-sec',[el('h2','',tw('tok_h')),el('p','sub',tw('tok_sub')),el('ul','tl-tks',[vic,...ag]),el('p','fine',[A.label+' · ',A.record?ext(A.record,tw('record')):null])])}
 function tlNow(V){
   const col=(h,cls,icon,items)=>el('div','tl-nc '+cls,[el('h3','',[ic(icon),' '+h]),el('ul','',items.map((x)=>el('li','',x)))]);
-  return el('section','card panel tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
+  return el('section','flat tl-sec',[el('h2','',tw('now_h')),el('div','tl-now',[col(tw('proven'),'ok','circle-check',[tw('p1'),tw('p2'),tw('p3')]),col(tw('notyet'),'wait','clock',[tw('n1'),tw('n2',{cli:'airi-cli '+V.cli}),tw('n3')])])])}
 function tokenLifeSections(L){
   if(!L||!L.vic)return [];
   return [tlHero(L.vic),el('div','tl-grid',[tlMisuse(L.vic),tlCompare()]),tlTokens(L.vic,L.agent_tokens),tlNow(L.vic),el('h2','section-h tl-inv',tw('inv_h'))]}
@@ -196,11 +197,7 @@ export const TOKEN_LIFE_CSS = `
 .tl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
 .tl-sec { display: grid; gap: 10px; align-content: start; } .tl-sec h2 { margin: 0; } .tl-sec > p { margin: 0; }
 #view > .tl-sec { margin-top: 16px; }
-.tl-misl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.tl-mis { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 3px 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--border); border-radius: 12px; }
-.tl-mis > div { display: grid; min-width: 0; } .tl-mis b { font-size: 13.5px; } .tl-amt { font-size: 12.5px; color: var(--muted); }
-.tl-x { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--bad-soft, #fef3f2); color: var(--bad, #b42318); grid-row: span 3; align-self: start; }
-.tl-mis code { grid-column: 2; font-size: 11px; color: var(--bad, #b42318); overflow-wrap: anywhere; } .tl-calls { grid-column: 2; font-size: 11.5px; color: var(--muted); }
+.tl-x { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--bad-soft, #fef3f2); color: var(--bad, #b42318); }
 .tl-cmp { display: grid; gap: 0; font-size: 13px; }
 .tl-cr { display: grid; grid-template-columns: 74px repeat(3, minmax(0, 1fr)); gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border); align-items: start; }
 .tl-cr:last-child { border-bottom: 0; } .tl-ch b { font-size: 12.5px; } .tl-ck { color: var(--muted); font-size: 12px; font-weight: 650; }
