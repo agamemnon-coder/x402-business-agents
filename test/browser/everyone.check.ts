@@ -179,12 +179,12 @@ async function onFile() {
   }
 }
 
-/** On a laptop of 1440 by 900 the button that signs is in sight, with 77 px to spare for the thread above it (claude/thread-look). */
+/** On a laptop of 1440 by 900 the button that signs is in sight, and its card stays short whatever stands above it (513 px down to the button before 24 Dec 2026). */
 async function laptop() {
   for (const lang of ["en", "nl"] as const) {
     const { p, close } = await w.open(browser, { lang }); await open(p, `#/invoices/${w.waiting[3]!.id}`, "#pay .acts .btn.sign");
-    const y = await p.evaluate(`(() => { const r = document.querySelector("#pay .acts .btn.sign").getBoundingClientRect(), h = document.querySelector("#pay h2").getBoundingClientRect(), t = document.querySelector("#pay .ev-read").getBoundingClientRect(); return { end: Math.round(r.bottom), line: Math.abs(h.y + h.height / 2 - t.y - t.height / 2) }; })()`) as { end: number; line: number };
-    ok(y.end <= 857 - 60, `${lang}: the sign button ends at ${y.end} px of 900 (857 before; at least 60 less)`);
+    const y = await p.evaluate(`(() => { const r = document.querySelector("#pay .acts .btn.sign").getBoundingClientRect(), h = document.querySelector("#pay h2").getBoundingClientRect(), t = document.querySelector("#pay .ev-read").getBoundingClientRect(); return { end: Math.round(r.bottom), card: Math.round(r.bottom - document.querySelector("#pay").getBoundingClientRect().top), line: Math.abs(h.y + h.height / 2 - t.y - t.height / 2) }; })()`) as { end: number; card: number; line: number };
+    ok(y.end <= 900 && y.card <= 513 - 60, `${lang}: the sign button ends at ${y.end} px of 900, ${y.card} px into its card (513 before; at least 60 less)`);
     ok(y.line < 4, `${lang}: "Read it to me" and "Easy reading" stand on the card's title line`);
     await close();
   }
