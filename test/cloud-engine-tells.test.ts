@@ -250,7 +250,8 @@ async function moved(id: string, status: string, minute: number, o: { proposal?:
   await applyAndTell(o.tell ?? env(), tdb, batch, when, { firstFill: false, apply: async () => {
     const r = (await tdb.one<{ body_json: string; status: string; version: number }>("invoices", { id }))!;
     const body = { ...(JSON.parse(r.body_json) as object), status, updated_at: iso, paid_at: status === "paid" ? "2026-11-10" : null, ...(o.proposal ? { proposal_id: o.proposal } : {}) };
-    if (r.status !== status) await tdb.apply([
+    const held = (JSON.parse(r.body_json) as { proposal_id?: string }).proposal_id;
+    if (r.status !== status || (o.proposal && o.proposal !== held)) await tdb.apply([
       tdb.insert("object_history", { kind: "invoice", id, version: r.version, body_json: JSON.stringify({ ...(JSON.parse(r.body_json) as object), status: r.status }), body_sha256: "h", replaced_at: iso }),
       tdb.update("invoices", { id }, { status, updated_at: iso, version: r.version + 1, body_json: JSON.stringify(body) })]);
   } });
@@ -416,6 +417,26 @@ describe("a crash and the freeze", () => {
       tdb.update("invoices", { id: invoice }, { updated_at: at4, version: row.version + 1, body_json: JSON.stringify(newer) })]));
     await tellOpenNotes(env(), later(20));
     expect(four()).toEqual([1, 1, 1, 1]);
+  });
+
+  it("taken back and asked again between two pushes: the new wait is told, once; the same wait again is not", async () => {
+    await chosen(t.id);
+    const { invoice } = await (await engine(t.id, { tell: () => env({ outbound: async () => new Response("{}") }) })).propose();
+    await moved(invoice, "ready", 1);
+    sent.length = 0;
+    await moved(invoice, "waiting_cfo", 2, { proposal: "P-0077" });
+    expect(four()).toEqual([1, 1, 1, 1]);
+    await moved(invoice, "waiting_cfo", 3, { proposal: "P-0077" });
+    expect(four()).toEqual([1, 1, 1, 1]);
+    // The cloud sees a payment that waits both times; the proposal says it is another one.
+    await moved(invoice, "waiting_cfo", 4, { proposal: "P-0078" });
+    expect(four()).toEqual([2, 2, 2, 2]);
+    // And when the push dies before it tells, the five-minute job does, once.
+    await moved(invoice, "waiting_cfo", 5, { proposal: "P-0079", tell: crashed() });
+    expect(four()).toEqual([2, 2, 2, 2]);
+    await tellOpenNotes(env(), later(12));
+    await tellOpenNotes(env(), later(18));
+    expect(four()).toEqual([3, 3, 3, 3]);
   });
 
   it("the notes of a batch are one transaction, however many: all or none, and a refused batch closes every one", async () => {

@@ -27,7 +27,7 @@ import { isClosingKey } from "../../src/ledger/reports.js";
 import { DEMO_CONNECTOR_TENANT, withinRate } from "./auth.js";
 import { dispatchApprovalAlert, providersOf, type AlertProviders, type DispatchEnv, type ProviderBindings } from "./alerts.js";
 import { postEvent, type ChatEnv } from "./chatHooks.js";
-import { eventsOf, statusesBefore, type BusinessEvent } from "./connections.js";
+import { eventsOf, proposalOf, sameState, statusesBefore, type BusinessEvent } from "./connections.js";
 import { sha256Hex } from "./crypto.js";
 import type { EngineApi } from "./engine/api.js";
 import { refuseWhenClosed } from "./engine/closedCompany.js";
@@ -255,7 +255,6 @@ async function tellNoteOnce(env: TellEnv, db: TenantDb, n: Note, now: Date): Pro
   const status = !events.length ? "failed" : whole ? "sent" : n.attempts + 1 >= NOTE_TRIES ? "failed" : "sending";
   await db.apply([db.update("alert_deliveries", { id: n.id }, { status, attempts: n.attempts + 1, updated_at: now.toISOString() })]);
 }
-const proposalOf = (body: unknown): string => { const p = (body as { proposal_id?: unknown } | null)?.proposal_id; return typeof p === "string" ? p : ""; };
 
 /** The five-minute job: open notes of companies whose engine has nothing new to feed. Nothing while the platform is frozen. */
 export async function tellOpenNotes(from: TellEnv, now: Date): Promise<{ notes: number }> {
@@ -282,7 +281,7 @@ async function takeNotes(db: TenantDb, batch: SyncBatch, b: Before, firstFill: b
   const found: Found[] = [];
   for (const i of batch.invoices) {
     const was = b.statuses.get(i.id);
-    if (i.status === was || (firstFill && !recent(i.updated_at, now))) continue;
+    if (sameState(was, i.status, proposalOf(i.body)) || (firstFill && !recent(i.updated_at, now))) continue;
     const type = was === "paid" ? "payment.reopened" : i.status === "waiting_cfo" ? "approval.needed" : i.status === "paid" && was ? "payment.paid" : null;
     if (type) found.push({ type, about: i.id, which: proposalOf(i.body), moment: i.updated_at });
   }

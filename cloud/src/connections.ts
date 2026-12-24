@@ -21,10 +21,20 @@ export type BusinessEvent = { type: (typeof BUSINESS_EVENTS)[number]; data: Reco
 export async function statusesBefore(db: TenantDb, batch: SyncBatch): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   for (const i of batch.invoices) {
-    const r = await db.one<{ status: string }>("invoices", { id: i.id });
-    if (r) out.set(i.id, r.status);
+    const r = await db.one<{ status: string; body_json: string }>("invoices", { id: i.id });
+    if (r) out.set(i.id, stateOf(r.status, proposalOf(JSON.parse(r.body_json))));
   }
   return out;
+}
+
+export const proposalOf = (body: unknown): string => { const p = (body as { proposal_id?: unknown } | null)?.proposal_id; return typeof p === "string" ? p : ""; };
+/** An invoice's status before a push; one that waits says for which proposal: taken back and asked again is a new wait. */
+const stateOf = (status: string, proposal: string): string => (status === "waiting_cfo" && proposal ? `${status} ${proposal}` : status);
+/** Whether an invoice stands as it stood. A wait whose proposal one side does not name is the same wait. */
+export function sameState(was: string | undefined, status: string, proposal: string): boolean {
+  if (was === undefined) return false;
+  const [before, of] = was.split(" ");
+  return before === status && (status !== "waiting_cfo" || !of || !proposal || of === proposal);
 }
 
 /**
@@ -48,8 +58,9 @@ export async function eventsOf(db: TenantDb, batch: SyncBatch, before: Map<strin
   const events: BusinessEvent[] = [];
   for (const i of batch.invoices) {
     const now = await db.one<{ status: string; currency: string; total: string; due_date: string; body_json: string }>("invoices", { id: i.id });
-    if (!now || now.status === before.get(i.id)) continue;
+    if (!now) continue;
     const body = JSON.parse(now.body_json) as { proposal_id?: string | null; paid_at?: string | null };
+    if (sameState(before.get(i.id), now.status, proposalOf(body))) continue;
     // A backlog's first push (an invoice the cloud never held, already paid) is history, not news.
     const left = before.get(i.id) === "paid", paid = now.status === "paid" && before.has(i.id);
     const times = left || paid ? await timesPaid(db, i.id, now) : null;
