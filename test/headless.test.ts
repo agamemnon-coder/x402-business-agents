@@ -178,7 +178,7 @@ describe("auditor links: read only, expiring, revocable, one company's", () => {
   // 24 Dec 2026: the view told the auditor to check the CFO's signature, which was never kept.
   it("an auditor checks a delegation's signature from the view alone, and one changed amount, or another key, is refused", async () => {
     expect((await delegate()).status).toBe(201);
-    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 7, label: "Year-end audit" } });
+    const l = await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey), body: { days: 7, label: "Year-end audit" } });
     const path = `/v1/headless/audit/${String(l.json.url).split("/").pop()!}`;
     const read = async () => (await c.req("GET", path)).json as { how_to_verify: Record<string, string>; delegations: Record<string, unknown>[] };
     // The CFO's fingerprint as the CFO gives it, not as this database does.
