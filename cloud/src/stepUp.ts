@@ -164,6 +164,8 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alert
  * release or change a supplier; a key is refused whatever its scopes, as on SESSION_ONLY_ROUTES.
  */
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
+  // 24 Dec 2026: a payment nobody signed yet, taken back or refused, and a refused bill opened again: neither pays, signs or files anything.
+  "POST /v1/engine/proposals/{id}/withdraw", "POST /v1/engine/invoices/{id}/reopen",
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
   "POST /v1/engine/payment-stop"]);
 /**

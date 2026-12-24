@@ -112,7 +112,7 @@ function fixed(c: AskCtx, mode: Mode, text: string, sources: readonly Src[], liv
  * itself is read with the question before it. Each read is a row in the company's events before it is shown; a read or a
  * row that fails shows nothing it read.
  */
-async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; lastUser: string; lang: AskLang; context: AskContext | null; owner: boolean }): Promise<Response> {
+async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; lastUser: string; lang: AskLang; context: AskContext | null; owner: boolean; user: string | null }): Promise<Response> {
   const copy = OWN_COPY[o.lang];
   const plain = plainAnswer(o.question, o.lang);
   if (plain) {
@@ -120,7 +120,7 @@ async function ownByCode(c: AskCtx, who: AskAuditWho, o: { question: string; las
     await auditAskAnswer(who, { mode: "docs", tools: 0 });
     return fixed(c, "docs", `${plain.text} [1]`, [{ n: 1, title: plain.title, url: plain.url, kind: "doc" }], false);
   }
-  const ctx = { sql: c.env.sql, tenantId: who.tenantId, owner: o.owner, now: c.now, origin: c.env.origin ?? "" };
+  const ctx = { sql: c.env.sql, tenantId: who.tenantId, user: o.user, owner: o.owner, now: c.now, origin: c.env.origin ?? "" };
   try {
     const got = (await ownAnswer(ctx, o.question, o.lang, o.context)) ?? (o.lastUser ? await ownAnswer(ctx, `${tidy(o.context?.kind === "invoice" ? o.lastUser.replace(/\bAP-[A-Z0-9-]{1,40}/gi, " ") : o.lastUser).slice(0, 300)} ${o.question}`, o.lang, o.context) : null);
     if (!got) {
@@ -446,7 +446,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       const isOwner = caller.kind === "session" && caller.role === "owner" && !caller.via;
       const got = model && (await askDayOpen(sql, s, c.now)) ? await reserveAnswer(sql, s, ip, c.now, questionWorstMicros(0)) : null;
       if (!model || !got || !got.ok) {
-        return ownByCode(c, who, { question: screen.question, lastUser, lang, context, owner: isOwner });
+        return ownByCode(c, who, { question: screen.question, lastUser, lang, context, owner: isOwner, user: caller.kind === "session" ? caller.user ?? null : null });
       }
       const provenance = await askProvenance("company");
       // owner: as GET /v1/security/posture, a signed-in owner (not through an identity provider) reads the posture tool.

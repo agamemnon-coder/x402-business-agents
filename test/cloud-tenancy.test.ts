@@ -143,6 +143,8 @@ describe("two companies", () => {
       // 30 Nov (layer 4): cancelling an approved payment in the CFO's cancel window.
       "POST /v1/engine/proposals/{id}/cancel",
       // 30 Nov (security review item 2): releasing a payment held because its confirmation reached no one.
+      // 24 Dec 2026: before anybody signed; another company's answers 404 (test/cloud-withdraw.test.ts).
+      "GET /v1/engine/proposals/{id}/withdraw", "POST /v1/engine/proposals/{id}/withdraw", "POST /v1/engine/invoices/{id}/reopen",
       "POST /v1/engine/proposals/{id}/release", "POST /v1/engine/proposals/{id}/retry",
       // 14 Nov: a new supplier from an invoice (Purser Cloud's Airwallex actions).
       "POST /v1/engine/invoices/{id}/supplier",

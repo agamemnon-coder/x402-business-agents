@@ -27,7 +27,7 @@ import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult } from "../ap/inbox.js";
+import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult, recheck } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { checkWaits, findingsTold, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "../ap/notRead.js";
@@ -72,6 +72,9 @@ import { accountOf, sameHolder, signerOf } from "../policy/samePeople.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptionRefused } from "../payouts/adoptable.js";
 import { secureTimes } from "../time/secureClock.js";
+import { withFiler } from "./filedBy.js";
+import { billMark, outOfTheWay, TAKEN_BACK, withdrawnView, type WithdrawnView } from "../policy/saidNo.js";
+import { reopenBill, withdrawOptions, withdrawPending, type Withdrawer, type Withdrawn, type WithdrawOptions } from "../policy/withdraw.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
 import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
@@ -400,6 +403,8 @@ export interface InvoiceView {
   id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
   /** The invoice's own date and, once paid, when (14 Nov: /try's held answer shows when the earlier copy was paid). */
   issue_date?: string; paid_at?: string | null;
+  /** What a person last said of its payment before it was signed (src/policy/saidNo.ts): while it stands. */
+  withdrawn?: WithdrawnView;
   /** When it came in (14 Nov: /try's finish says how long from upload to paid, from these two). */
   received_at?: string;
   findings: FindingView[];
@@ -562,6 +567,11 @@ export type PasskeyFinished =
 /** The invoices a rejection of `invoiceId` would set free: held as its possible copies, or named by their clone finding; sorted. */
 function freedBy(db: DB, invoiceId: string): string[] {
   return [...new Set([...holdsNaming(db, invoiceId).map((h) => h.invoice_id), ...namingInvoices(db, invoiceId)])].sort();
+}
+
+/** Why a key, an agent or a model does not file this bill: a person took its payment back, so a person files it again. */
+function notTheirsToFile(db: DB, invoiceId: string): string | null {
+  return billMark(db, invoiceId)?.event === TAKEN_BACK ? `a person took the payment of ${invoiceId} back: a person files it again, signed in to Purser. Nothing was filed` : null;
 }
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -1147,6 +1157,7 @@ export class EngineHost {
       ...(HELD.has(inv.status) ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
       ...(own ? { own_bank: own } : {}),
+      ...((w) => (w ? { withdrawn: w } : {}))(withdrawnView(this.deps.db, inv)),
       ...((l) => (l.length ? { unmatched_lines: l } : {}))(this.strayLines(inv)),
       ...(inv.findings.some((f) => f.code === "sandbox_real_iban") && inv.status === "blocked" ? { would: this.wouldOf(inv) } : {}),
       ...(this.deps.sandbox ? ((c) => (c ? { practice_copy: c } : {}))(this.copyLinkOf(inv.id)) : {}),
@@ -1191,7 +1202,7 @@ export class EngineHost {
     const db = this.deps.db, holds = openCloneHolds(db, inv.id);
     const ids = new Set([...inv.findings.filter((f) => f.other_supplier && f.of).map((f) => f.of!), ...holds.map((h) => h.other_invoice_id), ...freedBy(db, inv.id)]);
     ids.delete(inv.id);
-    const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && x.status !== "rejected");
+    const others = [...ids].map((id) => apInvoice(db, id)).filter((x): x is ApInvoiceRow => !!x && !outOfTheWay(db, x));
     // A hold left on an invoice that was paid after all (its payout was at the bank already) stops nothing any more.
     return others.length ? { held: holds.length > 0 && inv.status !== "paid", mine: this.side(inv), others: others.map((x) => this.side(x)) } : null;
   }
@@ -1265,14 +1276,17 @@ export class EngineHost {
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
+   * `filer`: the signed-in person whose session files it, by their id (./filedBy.ts): who can take it back.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", filer?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
-    return this.act(async () => {
+    return this.act(async () => withFiler(filer, async () => {
       const { db, rails } = this.deps;
       try {
+        const theirs = filer ? null : notTheirsToFile(db, invoiceId);
+        if (theirs) return { ok: false, reason: theirs };
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
         // The Payer's early answer, when it is finished, is used if Pay's plan is the same case (src/ap/payerAgent.ts payerGate).
@@ -1294,7 +1308,7 @@ export class EngineHost {
         // Planning a payment locks a quote at the bank: the stand-in must still know it when the approval comes.
         this.deps.afterMoney?.();
       }
-    });
+    }));
   }
 
   /** Where a pilot's first signature is best spent: the first practice invoice that can be paid at once and that nothing holds. */
@@ -1699,6 +1713,35 @@ export class EngineHost {
       // Its invoice is ready again at once (syncPayments), not at the next payment or the hourly sync; and the read model is told.
       if (out.ok) await this.settle(null);
       return out;
+    });
+  }
+
+  /**
+   * A payment nobody signed yet, closed by a person (docs/withdraw.md; src/policy/withdraw.ts): the one who filed it takes
+   * it back, or the CFO or an owner says no to it. The route has proven the session, the id and the role. In the queue,
+   * so it never crosses a signature, a filing or a batch being made.
+   */
+  withdrawRequest(proposalId: string, who: Withdrawer): Promise<Withdrawn> {
+    return this.urgent(true, async () => {
+      const out = withdrawPending(this.deps.db, proposalId, who, this.now());
+      if (out.ok && !out.again) await this.settle(null);
+      return out;
+    });
+  }
+
+  /** What this person could do with it now (src/policy/withdraw.ts withdrawOptions); null for no such proposal. */
+  async mayWithdraw(proposalId: string, who: { by_id: string; may_refuse: boolean }): Promise<WithdrawOptions | null> {
+    return withdrawOptions(this.deps.db, proposalId, who, this.now());
+  }
+
+  /** The CFO or an owner opens a bill again that a person said no to: checked from the start, filed by nobody. */
+  reopen(invoiceId: string, who: { by: string; by_id: string }): Promise<{ ok: true; again: boolean; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_said_no"; reason: string }> {
+    return this.act(async () => {
+      const db = this.deps.db, out = reopenBill(db, invoiceId, who, this.now());
+      if (!out.ok) return out;
+      await this.withClaude(`engine.reopen:${invoiceId}`, (reader) => recheck(db, { now: () => this.now(), reader }, [invoiceId]));
+      await this.tell();
+      return { ok: true as const, again: out.again, invoice: this.view(apInvoice(db, invoiceId)!) };
     });
   }
 
@@ -3623,10 +3666,12 @@ export class EngineHost {
    * shortfall), then one batch over them is filed; the CFO signs the batch's total and lines. Invoices that cannot be
    * planned are named with the reason and left out.
    */
-  proposeBatch(invoiceIds: string[]): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }> {
-    return this.act(async () => {
+  proposeBatch(invoiceIds: string[], filer?: string): Promise<{ ok: true; proposal: ProposalView; planned: { id: string; proposal_id: string }[]; not_planned: { id: string; reason: string }[] } | { ok: false; reason: string; not_planned?: { id: string; reason: string }[] }> {
+    return this.act(async () => withFiler(filer, async () => {
       const { db, rails } = this.deps;
       try {
+        const theirs = filer ? null : invoiceIds.map((id) => notTheirsToFile(db, id)).find((x) => x !== null);
+        if (theirs) return { ok: false, reason: theirs };
         const out = await payApInvoices(db, rails.rail, invoiceIds, this.now());
         if (!out.batch) return { ok: false, reason: "none of the invoices could be planned", not_planned: out.notPlanned };
         const proposal = this.proposal(out.batch.proposal_id);
@@ -3637,7 +3682,7 @@ export class EngineHost {
       } finally {
         this.deps.afterMoney?.();
       }
-    });
+    }));
   }
 
   /**

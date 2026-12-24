@@ -5,6 +5,7 @@
 // with Face ID before an executor pays. Nothing here moves money or approves anything. syncPayments follows each
 // proposal: paid once the ledger's transfer is PAID.
 
+import { everWithdrawn, outOfTheWay, WITHDRAWN_BEFORE } from "../policy/saidNo.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { apAgentsOn } from "../config/agents.js";
 import { followPayouts, liveRequestId, type FollowOptions } from "../payouts/follow.js";
@@ -235,6 +236,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // proposal is filed and waits; the executor would refuse it anyway, this way nothing is approved in the first place.
   const h = halt(db, now);
   if (h) return { by: "code", why: h.by === "freeze" ? "the CFO's emergency stop is on, so nothing is paid until the CFO lifts it with the passkey" : h.words };
+  // 24 Dec 2026: a person took this bill's payment back, or said not to pay it, before (src/policy/saidNo.ts).
+  if (everWithdrawn(db, inv.id)) return { by: "code", why: WITHDRAWN_BEFORE };
   // Text in the document that tries to steer its reader is only a warning to code's checks (src/ap/checkerCore.ts), but an
   // invoice that carries it is never paid without a person: the CFO signs it, whatever the agents said.
   if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code", why: "the document carries text that tries to steer its reader, so a person signs it" };
@@ -577,7 +580,7 @@ const REJECTABLE = new Set(["blocked", "needs_review", "needs_vendor", "ready"])
  */
 /** The invoices whose clone finding names this one (another supplier's invoice with the same number and total). */
 export function namingInvoices(db: DB, id: string): string[] {
-  return apInvoices(db, {}).filter((x) => x.id !== id && x.status !== "rejected" && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
+  return apInvoices(db, {}).filter((x) => x.id !== id && !outOfTheWay(db, x) && x.findings.some((f) => f.other_supplier && f.of === id)).map((x) => x.id);
 }
 
 export async function rejectApInvoice(db: DB, id: string, reason: string, deps: Pick<InboxDeps, "sink">, now = new Date(), by?: { person: string; stepUp: () => void }): Promise<ApInvoiceRow> {

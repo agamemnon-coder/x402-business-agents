@@ -26,7 +26,7 @@ export interface KeyProgress {
 
 /** What the operator is told of a record, and nothing else of it. */
 export const AUDIT_STEPS: Readonly<Record<string, string>> = {
-  "proposal.created": "asked", "proposal.approved": "signed", "proposal.within_limit": "code_paid", "proposal.executed": "paid", "proposal.rejected": "refused",
+  "proposal.created": "asked", "proposal.approved": "signed", "proposal.within_limit": "code_paid", "proposal.executed": "paid", "proposal.rejected": "refused", "ap.said_no": "refused",
 };
 export const SECURITY_STEPS: Readonly<Record<string, string>> = {
   "starter_key.opened": "key_used", "passkey.enrolled": "passkey", "sandbox.reset": "reset", "approval_key.enrolled": "sign_key", "key.created": "api_key",

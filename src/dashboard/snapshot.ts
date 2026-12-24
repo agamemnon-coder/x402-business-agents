@@ -876,6 +876,8 @@ function describeRow(r: AuditRow, saleOf: (id: string) => { seq: number; price: 
     }
     case "proposal.cosigned": return out(`${approverName(str(p.approver), str(p.method))} approved ${s}: 1 of 2 (four eyes); it waits for a second approval`, "approval");
     case "proposal.rejected": return out(`${approverName(str(p.approver), str(p.method)) || "A person"} rejected ${s}`, "refusal");
+    case "proposal.withdrawn": return out(`${str(p.by) || "A person"} ${p.as === "no" ? "said no to" : "took back"} ${s} before anybody signed it; nothing ran`, "approval");
+    case "ap.reopened": return out(`${str(p.by) || "A person"} opened ${s} again`, "approval");
     case "proposal.executing": return out(`Running ${s}, after checking its terms are exactly what was approved`);
     case "proposal.executed": return out(`${s} executed`, "ok");
     case "proposal.failed": return out(`${s} failed: ${str(p.error) || "see the ledger"}`, "refusal");
