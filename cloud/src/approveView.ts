@@ -29,6 +29,7 @@ import { PALETTE } from "./consoleLook.js";
 import { SPC_JS } from "./consoleSpc.js";
 import { BATCH_CARD_CSS } from "./batchCard.js";
 import { KEY_STEP_JS } from "./keyStep.js";
+import { WORST_JS } from "./worstCaseView.js";
 import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
 
 /** The proposal id in an approval screen's path, or null for any other path. */
@@ -274,6 +275,10 @@ async function start(){
   for(const w of warningsOf(p,LANG))kids.push(note(w,'warn'));
   const ids=((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);if(p.second_key)kids.push(note(keyWords(p,ids),'warn'));
   kids.push(every||inWords);
+  // A policy change that lets agents pay more alone: the worst case, above the signature that is asked either way (./worstCaseView.ts).
+  const wq=check.terms.kind==='policy_change'&&Array.isArray(check.terms.changes)?worstQuery(check.terms.changes.map((c)=>({key:String(c&&c.key),to:String(c&&c.to)}))):'';
+  if(wq){const w=await api('/v1/engine/policy/worst-case?'+wq).catch(()=>null);
+    const box=el('section','head',w?worstLines(w.worst,LANG==='nl',w.practice).map((x,i)=>el('p',i?'':'worst-say',x)):[note(t('av.worst_unread'),'warn')]);box.id='av-worst';kids.push(box)}
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
@@ -350,6 +355,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px 40px}
 .exact{margin:4px 0 14px;color:var(--sub);font-size:14px}
 .who{margin:2px 0 0;font-size:18px;line-height:1.25;font-weight:600;overflow-wrap:anywhere}
 .acct{margin:4px 0 0;color:var(--sub)}
+.worst-say{font-size:18px}#av-worst p{margin:0 0 8px;overflow-wrap:anywhere}
 .fact{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.fact p{margin:0}
 .badge{display:inline-block;margin:0 0 10px;color:var(--sub);font-size:14px}
 code{font-family:var(--mono);font-size:.92em;overflow-wrap:anywhere}
@@ -388,7 +394,7 @@ const WORDS = (lang: "en" | "nl") =>
 export function approveViewPage(n: string, cfg: { origin: string; rpId: string }): string {
   const words = JSON.stringify({ en: WORDS("en"), nl: WORDS("nl") }).replace(/</g, "\\u003c");
   const meta = JSON.stringify({ origin: cfg.origin, rpId: cfg.rpId, worker: PQ_WORKER_PATH }).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS);
+  const script = APPROVE_VIEW_JS.replace("__SPC__", () => SPC_JS).replace("__PQ__", () => PQ_HYBRID_JS).replace("__TERMS__", () => APPROVE_TERMS_JS + KEY_STEP_JS + HELD_KEY_JS + "\n" + TIMING_JS + WORST_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer">

@@ -251,7 +251,7 @@ async function welcomeView(){
           seal.say('',wl('pl_n',{a:paid,b:xs.length}),wl('pl_paid'),'circle-check');lanes.set(items,D.H);
           await engineCall('/v1/engine/sync',{method:'POST'}).catch(()=>null);await new Promise((ok)=>setTimeout(ok,WL_CALM()||bad?0:1100));seal.busy(false);await draw(true);if(bad&&live())now.append(note(bad.message,'bad'))}
         catch(x){b.disabled=false;seal.busy(false);all();fail(s,x)}};
-      return [wl('s_small'),p(wl(xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()})),acts(b),s]},
+      return [wl('s_small'),p(wl(xs.length===1?'s_small_p1':'s_small_p',{n:xs.length,max:wlMax()})),p(worstPractice(!!NL)),acts(b),s]},
     held(){const xs=D.items.filter(wlHeld),i=xs.find(wlFraud)||xs[0];if(!i)return null;seal.say(String(i.vendor||i.id),maI(i),wl('pl_stop'),'octagon-x','no');
       const a=el('a','btn primary',[wl('s_held_b'),ic('arrow-right')]);a.href='#/invoices/'+encodeURIComponent(i.id);a.id='wl-held';a.onclick=()=>wlMark('held');return [wl('s_held'),p(wl('s_held_p',{why:[heldWhy(i),heldNext(i)].filter(Boolean).join('. ')})),acts(a)]},
     sign(){const i=D.items.filter(wlBig).sort((a,b)=>(b.practice?1:0)-(a.practice?1:0)||toCents(b.total)-toCents(a.total))[0];if(!i)return null;seal.say(String(i.vendor||i.id),maI(i),wl('pl_sign'),'scan-face');

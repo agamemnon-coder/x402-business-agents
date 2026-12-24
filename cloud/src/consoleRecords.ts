@@ -69,7 +69,7 @@ function recDigest(d){
   const reads=d.reads===null?null:d.reads.map((r)=>recRow(r.route||r.what,r.by?t('cs.rec.mo.by',{who:r.by}):'',recDay(r.at)));
   const cut=d.capped&&(d.capped.invoices||d.capped.audit||d.capped.exports);
   const total=Object.entries(d.paid_total||{}).map(([c,v])=>mon(c,v)).join(', ');
-  return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),cut?el('p','fine',t('cs.rec.mo.capped')):null,
+  return [el('p','rec-state',t('cs.rec.mo.sum',{paid:String(d.paid.length),total:total||'—',held:String(d.held.length),limits:String(d.limits.length),suppliers:String(d.suppliers.length),reads:d.reads===null?t('cs.rec.mo.unknown'):String(d.reads.length)})),casesMonth(d.cases),cut?el('p','fine',t('cs.rec.mo.capped')):null,
     recList(t('cs.rec.mo.paid'),paid,t('cs.rec.mo.none')),recList(t('cs.rec.mo.held'),held,t('cs.rec.mo.none')),
     recList(t('cs.rec.mo.limits'),d.limits.map(chg),t('cs.rec.mo.none')),recList(t('cs.rec.mo.suppliers'),d.suppliers.map(chg),t('cs.rec.mo.none')),reads===null?el('section','rec-sec',[el('h2','rec-h',t('cs.rec.mo.reads')),el('p','sub',t('cs.rec.mo.reads_unknown'))]):recList(t('cs.rec.mo.reads'),reads,t('cs.rec.mo.none'))];
 }

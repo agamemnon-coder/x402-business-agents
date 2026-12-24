@@ -134,7 +134,7 @@ function todayTop(m,items,H,o){
   const say=(k,n,mid)=>n?td(k+(n===1?'1':''),{n:mid?tdN(n).toLowerCase():tdN(n)}):null;
   const line=over?td('over_p'):off?td('s_stop'):[say('s_alone',wk,1),Q.k==='sign'?say('s_held',Q.held.length):null,Q.k==='sign'||Q.k==='held'?say('s_ready',Q.ready.length):null].filter(Boolean).join(' ')||td('sub',{company:m.tenant.name||'',day:stampDay(now)});
   const out=[el('div','head td-h',[el('div','',[el('h1','',h),el('p','lede',line)])])];
-  const ro=readOnlyLine();if(ro)out.push(ro);
+  const ro=readOnlyLine();if(ro)out.push(ro);if(owner)out.push(repeatLine(m));
   if(idNote&&!String(location.hash).startsWith('#/settings')){out.push(el('div','td-note',note(idNote[0],idNote[1])));idNote=null}
   // The field: a question for Ask Purser, or, where it is off, a search of this company.
   const asks=!!$('#pask-fab');const inp=el('input','');inp.type='text';inp.placeholder=td(asks?'ask_ph':'find_ph');inp.setAttribute('aria-label',inp.placeholder);inp.maxLength=300;inp.autocomplete='off';inp.enterKeyHint=asks?'send':'search';

@@ -104,6 +104,8 @@ import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
 import { dossierPdf } from "../dossier/pdf.js";
+import { decisionFile, type DecisionFile } from "../decision/record.js";
+import { practiceCase, worstCase, type WorstCase } from "../policy/worstCase.js";
 import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
@@ -1654,7 +1656,7 @@ export class EngineHost {
    * to it begins, whatever route or agent asks (beginExecution, src/policy/guardHold.ts frozenPayee). Off only by an
    * owner's undo. A payment it refused stays approved: a person tries it again, with every check asked again.
    */
-  guardFreeze(a: { payee: string; on: boolean; by: string }): Promise<{ ok: true } | { ok: false; reason: string }> {
+  guardFreeze(a: { payee: string; on: boolean; by: string; person?: boolean }): Promise<{ ok: true } | { ok: false; reason: string }> {
     return this.urgent(a.on, async () => {
       if (payeeKey(a.payee) !== a.payee) return { ok: false as const, reason: "not a payee's key" };
       if (setPayeeFreeze(this.deps.db, a, this.now())) await this.tell();
@@ -3715,6 +3717,16 @@ export class EngineHost {
   /** Sets it. Who may ask is the route's: a signed-in owner after a fresh passkey assertion. Audited with the last four digits. */
   setOwnAccount(a: { name: string; iban: string; bic: string; by: string }): Promise<{ ok: true; account: OwnAccountView } | { ok: false; reason: string }> {
     return this.act(async () => setOwnAccount(this.deps.db, a, this.now()));
+  }
+
+  /** The most that code can decide without a person under the limit to pay alone, as it stands or with these changes (src/policy/worstCase.ts). Reads only. */
+  worstCase(changes: Record<string, string>): { ok: true; worst: WorstCase | null; practice: ReturnType<typeof practiceCase> } | { ok: false; reason: string } {
+    try { return { ok: true, worst: worstCase(this.deps.db, changes), practice: practiceCase(this.deps.db) }; } catch (e) { return { ok: false, reason: (e as Error).message }; }
+  }
+
+  /** Who decided one payment (src/decision/record.ts): its dossier with the limit's rows and the plain record. Reads only. */
+  decision(id: string): DecisionFile | null {
+    return decisionFile(this.deps.db, id, this.now());
   }
 
   /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */

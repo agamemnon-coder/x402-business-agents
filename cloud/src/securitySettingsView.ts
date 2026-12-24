@@ -40,7 +40,12 @@ async function securitySettingsView(){const onPage=running();
       const changes=rows.map((r)=>r.querySelector('[data-key]')).filter((i)=>i.value!==i.dataset.was).map((i)=>({key:i.dataset.key,to:i.value.trim()}));
       if(!changes.length){msg.replaceChildren(note(t('cs.ss.nothing'),'info'));return}
       save.disabled=true;msg.replaceChildren();
-      try{const r=await api('/v1/engine/policy/security',{method:'POST',body:{changes}});msg.replaceChildren(...ssResult(r));
+      try{
+        // A limit agents pay alone goes up: the worst case first (./worstCaseView.ts). The same question and signature follow.
+        const ask=worstQuery(changes);
+        if(ask){const [now,then]=await Promise.all([api('/v1/engine/policy/worst-case'),api('/v1/engine/policy/worst-case?'+ask)]),was=now.worst,next=then.worst;
+          if(worstMore(was,next)&&!(await worstAsk(msg,was,next,!!NL,now.practice)))return}
+        const r=await api('/v1/engine/policy/security',{method:'POST',body:{changes}});msg.replaceChildren(...ssResult(r));
         for(const c of r.applied||[]){const i=rows.map((x)=>x.querySelector('[data-key]')).find((x)=>x.dataset.key===c.key);if(i)i.dataset.was=c.to}}
       catch(e){if(e instanceof Expired)throw e;msg.replaceChildren(note(e.message||String(e),'bad'))}
       finally{save.disabled=false}};
