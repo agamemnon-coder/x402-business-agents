@@ -22,6 +22,7 @@ The call-back is **on by default for a real company** and off for the public dem
 | 2b. VoP in the flow and at the guard (round 7) | `payee.vop` (off) | the payables flow asks; the execution guard refuses a no match, signed or not | [vop.ts](../../src/policy/vop.ts) `vopBeforePaying`, `vopRefusal`, `vopProviderFromNames`; [pay.ts](../../src/ap/pay.ts) | [vop-wired.test.ts](../../test/vop-wired.test.ts), 16 |
 | 6. The same invoice under another supplier (round 7) | none (always) | the Checker's code findings: held for a person; a filed payment held at the execution guard | [checkerCore.ts](../../src/ap/checkerCore.ts) `codeFindings` | [ap-cloned-invoice.test.ts](../../test/ap-cloned-invoice.test.ts), 26; [payables-clone-routes.test.ts](../../test/payables-clone-routes.test.ts), 4 |
 | 7. The verification step and a supplier's denial (round 7) | none (always) | a payee change's or a new supplier's verification, proposal and execution | [changeVerification.ts](../../src/policy/changeVerification.ts) | [payee-change-verification.test.ts](../../test/payee-change-verification.test.ts), 20; [payee-add-verification.test.ts](../../test/payee-add-verification.test.ts), 5 |
+| 5b. Five more signs that hold a bill (24 Dec 2026) | none (always) | the code findings, on arrival and on every second look: held for a person | [fraudChecks.ts](../../src/ap/fraudChecks.ts), [fraudFacts.ts](../../src/ap/fraudFacts.ts) | [fraud-checks.test.ts](../../test/fraud-checks.test.ts), 68 |
 
 What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
 CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
@@ -338,6 +339,37 @@ When a supplier has an open order, each of its invoices is checked against what 
 - A supplier with no open order is checked as before.
 
 Tests: [`purchase-orders.test.ts`](../../test/purchase-orders.test.ts).
+
+## 5b. Five more signs that hold a bill
+
+24 December 2026. Plain code looks for each on every bill, on arrival and on every second look, whatever a model said.
+They only hold (`review`): none approves, pays or changes an amount.
+
+| Sign | Rule | Works from |
+|---|---|---|
+| A rejected bill comes back under a new number (`rejected_renumbered`) | the same supplier name or account, exactly the same total and currency, dated at most 45 days apart, and the first one rejected by a person. Not when the two print different months, or a copy was found already | the first rejection |
+| An offer or pro forma dressed as an invoice (`offer_not_invoice`) | the document's own words: its title, "this is not an invoice", or that paying means accepting an offer or a listing. The line is quoted | the first bill |
+| A bill its supplier credited (`credited_by_note`) | a credit note of the same supplier and currency names this bill's number and is not rejected or blocked. The note first or the bill first | the first credit note that names a bill |
+| An account another supplier denied (`account_denied_before`) | a call-back about this account ended as "denied" for another supplier. Not once the account is on file for this supplier | the first denied call-back |
+| A very old bill (`old_invoice`) | dated more than 180 days before the day it came in; never measured from today | the first bill |
+
+**The way out** is section 8's: "Do not pay this", or an owner's "I checked it, carry on" with their passkey. The payment
+then takes the approver's signature, and a supplier not on file still needs its own step. Carrying on with a credited
+bill pays the **full** amount; Purser never lowers it, and the reason says so. The new-supplier card first asks who in the
+company ordered it.
+
+**Honest bills that now wait: 1 of 1,400.** It is a corrected bill, sent again with a new number after the first was
+rejected (v5-dup-valsesia-corrected-after-reject). All 1,400 are made up, not a customer's bills, and hold no credit note
+or denied call-back, so they say nothing about those two. The 1,461 attack samples there hold none of these patterns:
+only the new tests show that the checks work.
+
+**What they do not see:**
+
+- A rejected bill sent again one cent apart, or with a date more than 45 days away.
+- An offer without the small print, or with it in a picture.
+- A bill already filed for payment, signed or paid when its credit note comes in: that payment is not stopped.
+- A credit note whose bill number a person typed later: the bill is held at its next check, not at once.
+- Anything paid before the company used Purser. A company that uploads last year's bills to try Purser sees many held.
 
 ## 6. The same invoice under another supplier
 

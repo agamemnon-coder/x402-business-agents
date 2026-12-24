@@ -33,6 +33,7 @@ import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { CHECKER_HOLD, enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
 import { codeFindings, WAITS_FOR_READER, WORDS_FINDINGS, type InvoiceCase } from "./checkerCore.js";
+import { creditedBills } from "./fraudFacts.js";
 import { invoiceCase, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
@@ -497,6 +498,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // Round 7: the same number and total as another supplier's invoice (an invoice clone, src/ap/checkerCore.ts). That
   // other one is checked again now, so it is held too while it is not yet paid or filed (recheck takes ready, held and
   // waiting-for-supplier invoices only): the fraudster's copy may be the one that came first.
+  // 24 Dec 2026: the bill a credit note names is checked again now (creditedBills).
+  await recheckUnsent(db, deps, creditedBills(db, inv));
   const clones = [...new Set(findings.filter((x) => x.other_supplier && x.of).map((x) => x.of!))];
   if (clones.length) {
     audit(db, "system", "ap.clone_matched", id, { invoice_id: id, others: clones }, now);

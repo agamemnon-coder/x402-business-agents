@@ -36,6 +36,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // 22 Dec 2026: a payment reference that fails its own check, and what may be a BIC beside the IBAN on file. The BIC of
   // plainly another bank is possible_fraud, a block.
   "bic_unclear", "reference_wrong",
+  // 24 Dec 2026: five more signs of fraud (src/ap/fraudChecks.ts). A look answers each; the payment then takes a signature.
+  "rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice",
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
