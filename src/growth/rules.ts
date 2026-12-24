@@ -53,6 +53,8 @@ const GENERAL_MAILBOXES = new Set(["info", "contact", "sales", "hello", "hallo",
 export const FREE_MAIL = /^(?:gmail\.com|googlemail\.com|outlook\.[a-z.]+|hotmail\.[a-z.]+|live\.[a-z.]+|msn\.com|yahoo\.[a-z.]+|icloud\.com|me\.com|mac\.com|proton(?:mail)?\.(?:com|me)|pm\.me|gmx\.[a-z]+|web\.de|t-online\.de|ziggo\.nl|kpnmail\.nl|planet\.nl|hetnet\.nl|home\.nl|xs4all\.nl|telenet\.be|skynet\.be|orange\.fr|free\.fr)$/;
 const EMAIL = /^[^\s@<>()[\]\\,;:"]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
+/** An e-mail address however a page writes it: info@firm.example, info(a)firm.example, "info at firm dot example", "info apenstaartje firm punt example". */
+const WRITTEN_ADDRESS = /\S\s*(?:@|[([{<]\s*(?:a|at|apenstaart(?:je)?)\s*[)\]}>]|\s(?:at|apenstaart(?:je)?)\s)\s*[^\s@]+?\s*(?:\.|[([{<]\s*(?:\.|dot|punt)\s*[)\]}>]|\s(?:dot|punt)\s)\s*[a-z]{2,}/i;
 export const mailDomain = (address: string): string => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
 /** Whether an e-mail address is one a company publishes for contact, by its form alone. */
 export function isGeneralMailbox(address: string): boolean {
@@ -102,7 +104,7 @@ export function contactRefusals(c: Contact | null, site: string): Refusal[] {
   const invited = c.found === "invited";
   if (invited && c.found_where.replace(/[^\p{L}\p{N}]/gu, "").length < 5) out.push({ rule: "Do 2", why: "Say when and how they invited contact: that is the proof you may be asked for." });
   if (c.channel === "email" && !EMAIL.test(c.address.trim().toLowerCase())) return [...out, { rule: "Do 1", why: "That is not an e-mail address." }];
-  if (c.channel === "linkedin" && /\S\s*(?:@|[([]\s*at\s*[)\]]|\sat\s)\s*[^\s@]+\.[a-z]{2,}/i.test(c.address)) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
+  if (c.channel === "linkedin" && WRITTEN_ADDRESS.test(c.address.normalize("NFKC"))) return [...out, { rule: "Do 1", why: "That is an e-mail address: choose e-mail, which asks for the consent an e-mail needs." }];
   if (c.channel === "phone" && !PHONE.test(c.address.trim())) return [...out, { rule: "Do 1", why: "That is not a phone number." }];
   if (invited) return out;
   if (c.legal_form === "unknown") out.push({ rule: "Do 2", why: "Look up the legal form in the KvK register first: an eenmanszaak, vof or maatschap counts as a person." });
