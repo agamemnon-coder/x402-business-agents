@@ -1,5 +1,6 @@
 // One person's data, whole, also for someone who left (24 Dec 2026, GDPR Arts. 15 and 20; cloud/src/personData.ts): the
 // person's own copy, the copy an owner makes for them, and the search over the invoices by a name, an e-mail or an IBAN.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PERSON_ELSEWHERE, PERSON_OWN, PERSON_ROWS } from "../cloud/src/personData.js";
 import { sealField } from "../cloud/src/sealedFields.js";
@@ -60,6 +61,33 @@ describe("a person's file is whole", () => {
     expect(full.about_you.length).toBe(200);
     expect(full.about_you_total).toBeGreaterThanOrEqual(207);
   }, 60_000);
+
+  it("a colleague's whole name, address or id in the person's own words is taken out, in every text shown", async () => {
+    const piet = await addPerson(c, "person-a", A.session, "clerk", "Piet Bakker"), ann = await addPerson(c, "person-a", A.session, "viewer", "Ann");
+    await c.env.sql.run("UPDATE users SET email = 'piet@a.example' WHERE id = ?", [piet.id]);
+    const run = (q: string, ...p: string[]) => c.env.sql.run(q, [A.id, ...p]);
+    await run("INSERT INTO invoice_work (tenant_id, id, invoice_id, kind, text, by_user, at) VALUES (?, 'iw_1', 'AP-1', 'note', 'PIET BAKKER is ill, mail Piet@a.example. Annual fee. Ask Ann, or Vera de Vries.', ?, ?)", vera.id, stamp);
+    await run("INSERT INTO pilot_feedback (tenant_id, id, by_actor, text, at) VALUES (?, 'fb_2', ?, 'Piet Bakker cannot sign in', ?)", vera.id, stamp);
+    await run("INSERT INTO headless_auditor_links (tenant_id, id, label, created_by, created_at, expires_at) VALUES (?, 'al_1', 'For Piet Bakker', ?, ?, ?)", vera.id, stamp, stamp);
+    await run("INSERT INTO api_keys (tenant_id, id, name, purpose, scopes, secret_sha256, created_by, created_by_user, created_at) VALUES (?, 'kVERAKEY00002', 'Piet Bakker laptop', ?, 'read', 'H2', ?, ?, ?)", `for ${piet.id}`, vera.id, vera.id, stamp);
+    for (const d of [(await forOwner(vera.id)).json, (await c.req("GET", "/v1/me/data", { key: vera.session })).json] as unknown as File[]) {
+      const text = JSON.stringify(d);
+      for (const s of [/piet bakker/i, /piet@a\.example/i, new RegExp(piet.id)]) expect(text, String(s)).not.toMatch(s);
+      const note = (d.done.invoice_work!.rows[0] as { text: string }).text, other = "someone else at your company";
+      expect(note).toBe(`${other} is ill, mail ${other}. Annual fee. Ask ${other}, or Vera de Vries.`);
+      expect(d.messages.map((m) => m.text)).toContain(`${other} cannot sign in`);
+      expect(d.done.headless_auditor_links!.rows).toMatchObject([{ label: `For ${other}` }]);
+      expect(d.keys_made.map((k) => k.name)).toContain(`${other} laptop`);
+      // What it cannot find is said in the file: a first name alone, a short name, someone outside the company.
+      expect((d as unknown as { own_words: string }).own_words).toMatch(/first name.*Read them before you pass this file on/);
+    }
+    expect(ann.id).toBeTruthy();
+    expect(((await c.req("GET", "/v1/me/data?lang=nl", { key: vera.session })).json as unknown as { own_words: string }).own_words).toMatch(/voornaam/);
+  }, 60_000);
+
+  it("no page, summary or header says that a colleague is never named in it", () => {
+    for (const f of ["cloud/src/app.ts", "cloud/src/personData.ts", "docs/cloud.md", "docs/privacy/data-subject-requests.md"]) expect(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), f).not.toMatch(/never named in it|never in it {3}another person's name|without the others' names|or another person's name\./);
+  });
 
   it("answers the questions of Art. 15(1), in English and Dutch", async () => {
     const me = await c.req("GET", "/v1/me/data", { key: vera.session });

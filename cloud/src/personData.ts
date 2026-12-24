@@ -4,8 +4,11 @@
 // their rights. The same file for the person (GET /v1/me/data) and for an owner who answers their question, also when
 // they left (GET /v1/users/{id}/data).
 //
-//   never in it   another person's name, id or address (an owner reads "someone else at your company"); a secret, a key's
-//                 or token's hash, an address in the clear that is not the person's own; another company's row
+//   never in it   a secret, a key's or token's hash; another company's row
+//   taken out     a colleague's whole name, address or id, in every text the file shows ("someone else at your company").
+//                 What a person typed is free text: a first name alone, a name of one or two letters, another spelling,
+//                 someone whose account was erased or who is not of the company is not found, and the file says so
+//                 (OWN_WORDS), so that it is read before it is passed on (Art. 15(4))
 //   not in it     the company's books that name a person: they are the company's records (`not_here` says so)
 //
 // Every table with a column that names a person is in one of the three lists below, or test/cloud-person-data.test.ts
@@ -24,7 +27,7 @@ export const PERSON_OWN: Readonly<Record<string, string>> = {
 
 /** One table whose rows a person made: the column with their id, the row's time, and what may be shown of it. */
 interface Rows { table: string; person: string; at: string; show: readonly string[]; what: string }
-/** Never a sealed or hashed column in `show`, never a free text someone else may have written. */
+/** Never a sealed or hashed column in `show`, never a free text someone else may have written. What the person wrote may name a colleague: personFile takes the names it knows out of every value. */
 export const PERSON_ROWS: readonly Rows[] = [
   { table: "invoice_work", person: "by_user", at: "at", show: ["invoice_id", "kind", "text"], what: "What you noted at an invoice" },
   { table: "shadow_marks", person: "by_user", at: "at", show: ["invoice_id", "did"], what: "What you said your company did with an invoice" },
@@ -98,6 +101,12 @@ async function rowsOf<T extends object>(sql: Sql, q: string, params: SqlValue[])
 export const ROWS_MAX = 200;
 export const SOMEONE_ELSE = { en: "someone else at your company", nl: "iemand anders bij je bedrijf" } as const;
 
+/** What the file says of the person's own words: what was taken out, and what may still stand there. */
+export const OWN_WORDS = {
+  en: `Notes, messages and other words you typed are in this file. Where Purser found a colleague's whole name, address or id, it says "${SOMEONE_ELSE.en}". It does not find a first name alone, a very short name, another spelling, someone whose account was erased, or someone outside your company. Read them before you pass this file on.`,
+  nl: `Notities, berichten en andere woorden die je typte staan in dit bestand. Vond Purser de hele naam, het adres of het id van een collega, dan staat er "${SOMEONE_ELSE.nl}". Alleen een voornaam, een heel korte naam, een andere spelling, iemand van wie het account is gewist of iemand van buiten je bedrijf vindt Purser niet. Lees ze voordat je dit bestand doorgeeft.`,
+} as const;
+
 /** Art. 15(1): why, and the person's rights, in plain words. No lawyer has read them. */
 export const PERSON_RIGHTS = {
   en: {
@@ -116,14 +125,26 @@ export const PERSON_RIGHTS = {
   },
 } as const;
 
+interface Named { id: string; display_name: string; email: string | null }
 /**
  * Takes every other person of the company out of a text: their id, name and address become "someone else at your
- * company". The longest first, so a name inside a longer one leaves nothing behind; a name of one or two letters is left
- * alone (it would cut words in half).
+ * company", as whole words ("Ann" stands in "Ann called", not in "Annual"). The longest first, so a name inside a longer
+ * one leaves nothing behind, and the person's own name and address stay. A full name and an address are found whatever
+ * their case; a name of one word only as it is written ("Will" is not "will"), and one of one or two letters not at all.
  */
-function hider(others: { id: string; display_name: string; email: string | null }[], word: string): (s: string) => string {
-  const marks = others.flatMap((o) => [o.id, o.email ?? "", o.display_name === "[erased]" ? "" : o.display_name]).filter((x) => x.trim().length > 2).sort((a, b) => b.length - a.length);
-  return (s) => marks.reduce((t, m) => t.split(m).join(word), s);
+function hider(others: Named[], own: Named, word: string): (s: string) => string {
+  const marks = new Map<string, { exact: string | null; own: boolean }>(), key = (x: string) => x.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  const add = (o: Named, mine: boolean) => {
+    for (const [x, exact] of [[o.id, true], [o.email ?? "", false], [o.display_name === "[erased]" ? "" : o.display_name, !/\S\s+\S/.test(o.display_name)]] as const) {
+      if (x.trim().length > 2 && !marks.has(key(x))) marks.set(key(x), { exact: exact ? x.normalize("NFC").trim() : null, own: mine });
+    }
+  };
+  add(own, true);
+  for (const o of others) add(o, false);
+  const each = [...marks.keys()].sort((a, b) => b.length - a.length).map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"));
+  // A detail is JSON: the letter before a name may be the n of a line's end written as \n.
+  const find = new RegExp(`(?:(?<![\\p{L}\\p{N}])|(?<=\\\\[bfnrt]))(?:${each.join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  return (s) => s.normalize("NFC").replace(find, (hit) => { const m = marks.get(key(hit)); return !m || m.own || (m.exact !== null && m.exact !== hit) ? hit : word; });
 }
 
 /** An event's detail without the list of owners it was told to: ids of other people, and nothing about this one. */
@@ -137,11 +158,13 @@ const untold = (detail: string): string => {
 
 /** The person's whole file; the same company check as personalDataOf (another company's person is refused as unknown). */
 export async function personFile(sql: Sql, tenantId: string, userId: string, now: Date, o: { nl?: boolean; deployment?: Deployment } = {}): Promise<Record<string, unknown>> {
-  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: { email: string | null }; security_events: { at: string; kind: string; detail: string }[] };
+  const lang = o.nl ? "nl" : "en", base = await personalDataOf(sql, tenantId, userId, now) as Record<string, unknown> & { person: Named; security_events: { at: string; kind: string; detail: string }[] };
   const mine = [tenantId, userId];
   const others = await sql.all<{ id: string; display_name: string; email: string | null }>("SELECT id, display_name, email FROM users WHERE tenant_id = ? AND id <> ?", mine);
   const keys = await sql.all<{ id: string }>("SELECT id FROM api_keys WHERE tenant_id = ? AND COALESCE(created_by_user, '') <> ? AND COALESCE(created_by, '') <> ?", [tenantId, userId, userId]);
-  const hide = hider([...others, ...keys.map((k) => ({ id: k.id, display_name: "", email: null }))], SOMEONE_ELSE[lang]);
+  const hide = hider([...others, ...keys.map((k) => ({ id: k.id, display_name: "", email: null }))], base.person, SOMEONE_ELSE[lang]);
+  /** A row with every text in it as it may be shown. */
+  const shown = <T extends object>(row: T): T => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" ? hide(v) : v])) as T;
 
   const devices = await rowsOf<{ service: string; created_at: string; removed_at: string | null }>(sql, "SELECT endpoint AS service, created_at, removed_at FROM headless_push_subs WHERE tenant_id = ? AND user_id = ? ORDER BY created_at", mine);
   // An alert address is the person's own when it is the address of their account; the others the company set are not theirs.
@@ -151,10 +174,10 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     if (open !== null && open.trim().toLowerCase() === want) alert_addresses.push({ channel: "email", address: open, created_at: r.created_at });
   }
   const invites = await rowsOf(sql, "SELECT created_at, expires_at, used_at, cancelled_at FROM enrolments WHERE tenant_id = ? AND user_id = ? ORDER BY created_at", mine);
-  const keys_made = await rowsOf(sql, "SELECT name, purpose, scopes AS may, created_at, expires_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = ? AND (created_by_user = ? OR created_by = ?) ORDER BY created_at", [tenantId, userId, userId]);
+  const keys_made = (await rowsOf(sql, "SELECT name, purpose, scopes AS may, created_at, expires_at, last_used_at, revoked_at FROM api_keys WHERE tenant_id = ? AND (created_by_user = ? OR created_by = ?) ORDER BY created_at", [tenantId, userId, userId])).map(shown);
   const stand_ins = (await rowsOf<{ deputy_user: string; max_cents: number; currency: string; starts_at: string; ends_at: string; signed_at: string; revoked_at: string | null }>(sql, "SELECT deputy_user, max_cents, currency, starts_at, ends_at, signed_at, revoked_at FROM headless_delegations WHERE tenant_id = ? AND (deputy_user = ? OR cfo_user = ?) ORDER BY signed_at", [tenantId, userId, userId]))
     .map(({ deputy_user, ...r }) => ({ as: deputy_user === userId ? "stand_in" : "the_one_who_gave_it", ...r }));
-  const messages = await rowsOf(sql, "SELECT at, text FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? ORDER BY at", mine);
+  const messages = (await rowsOf(sql, "SELECT at, text FROM pilot_feedback WHERE tenant_id = ? AND by_actor = ? ORDER BY at", mine)).map(shown);
 
   // What someone else did to this person's account: the event stays, the other person's name does not.
   // Not the list of owners a notice went to (`owners_told`): being told of something is not something done to you, and an
@@ -171,7 +194,7 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     const rows = await rowsOf(sql, `SELECT ${[`${r.at} AS at`, ...r.show].join(", ")} FROM ${r.table} WHERE tenant_id = ? AND ${r.person} = ? ORDER BY ${r.at} DESC LIMIT ${ROWS_MAX}`, mine);
     if (!rows.length) continue;
     const n = await sql.first<{ n: number }>(`SELECT COUNT(*) AS n FROM ${r.table} WHERE tenant_id = ? AND ${r.person} = ?`, mine);
-    done[r.table] = { what: r.what, total: n?.n ?? rows.length, rows };
+    done[r.table] = { what: r.what, total: n?.n ?? rows.length, rows: rows.map(shown) };
   }
   const { not_here, ...rest } = base;
   return {
@@ -179,6 +202,6 @@ export async function personFile(sql: Sql, tenantId: string, userId: string, now
     devices, alert_addresses, invites, keys_made, stand_ins, messages, about_you, about_you_total: about_all + erased.length, done, rows_capped_at: ROWS_MAX,
     received_by: (await whoGets(sql, tenantId, o.deployment)).filter((p) => p.group !== "off").map((p) => p.name),
     how_long: (await retentionHere(sql, o.nl)).map((k) => ({ what: k.kind, how_long: k.how_long, then: k.then })),
-    rights: PERSON_RIGHTS[lang], not_here,
+    own_words: OWN_WORDS[lang], rights: PERSON_RIGHTS[lang], not_here,
   };
 }

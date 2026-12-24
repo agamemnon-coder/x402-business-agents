@@ -1678,7 +1678,7 @@ export const ROUTES: Route[] = [
   } },
   // 21 Dec 2026 (GDPR Arts. 15, 16 and 20; docs/privacy/data-subject-requests.md): a person's own copy of what the cloud
   // holds about them, and the correction of their own name, without asking an owner. This company's rows only.
-  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/me/data", summary: "The signed-in person's own data (GDPR Arts. 15 and 20), as JSON: their account (name, e-mail, role, language), access (deactivated, last sign-in), linked sign-in accounts, passkeys (ids and dates, never a key), sessions (when, the network cut short, the browser) and the security events their own actions wrote (the newest 500). A colleague's whole name, address or id is taken out of every text in it; own_words says what may still stand there. The company's books are the company's: an owner exports them (GET /v1/export). Sessions only; this company's rows only.", need: "read", run: async (c) => {
     if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person reads their own data");
     const res = json(200, await personFile(c.env.sql, c.caller!.tenantId, c.caller!.user, c.now, await personOptions(c)));
     res.headers.set("content-disposition", 'attachment; filename="purser-my-data.json"');
@@ -2198,7 +2198,7 @@ export const ROUTES: Route[] = [
     if (out.changed.length) await tellOwners(c, "person.contact_corrected", { person: c.params[0]!, fields: out.changed.join(",") });
     return json(200, out);
   } },
-  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. Another person of the company is never named in it. Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/users/{id}/data", summary: "One person's data for an owner who answers their question (GDPR Arts. 15 and 20), as JSON: the same file as GET /v1/me/data, also of someone who left or was erased (what is left of them). A signed-in owner with a fresh passkey assertion, never a key. A colleague's whole name, address or id is taken out of every text in it; words the person typed may still name someone in another way (a first name, another spelling, a person outside the company), so it is read before it is passed on (own_words says so). Every owner is told a copy was made, by whom and of whom. 404 for a person of another company.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "takes a copy of a person's data");
     const id = c.params[0]!;
     if (!(await db(c).one<{ id: string }>("users", { id }))) return notFound("person");
