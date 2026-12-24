@@ -170,8 +170,11 @@ describe("mail and the quota", () => {
       const P = await c.tenant("mail-pilot", { pilot: true });
       const [inv] = generateBatch({ seed: "mail", pack: "mixed", n: 1, today: "2026-11-08" });
       const pdf = await sandboxPdf(inv!, "Pilot Co");
+      // 24 Dec 2026: only mail shown to be the company's own counts (test/mail-new-senders.test.ts); here a member forwards it.
+      const from = inv!.email!.from;
+      await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ?", [from, P.id]);
       const mail = async (id: string, to: string) => {
-        const bytes = sandboxEml(inv!, pdf, to, "a.pdf");
+        const bytes = Buffer.concat([Buffer.from(`Authentication-Results: mx.cloudflare.net; dmarc=pass header.from=${from.split("@")[1]}\r\n`), sandboxEml(inv!, pdf, to, "a.pdf")]);
         await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, bytes);
         await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, bytes.length, c.clock.now.toISOString()]);
         return fileMail({ sql: c.env.sql, blobs: c.env.blobs, engine: c.env.engine! }, { tenant_id: P.id, mail_id: id }, 1);

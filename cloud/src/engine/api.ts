@@ -263,8 +263,11 @@ export interface EngineApi {
   sandboxDocument(doc: SandboxInvoice, earlierSha?: string): Promise<{ sha256: string; filed: boolean; earlier_filed: boolean; invoice: InvoiceView | null }>;
   /** A document filed already, by its SHA-256: its invoice, read now when it was filed and never read (files nothing new; A2A, 22 Dec 2026). */
   readFiled(sha256: string): Promise<{ filed: boolean; kind: string; invoice: InvoiceView | null }>;
-  /** Whether an e-mail that passed its sender checks from this address brought an invoice the company has paid (../edge/newSenders.ts, 24 Dec 2026). Reads only. */
-  knownMailSender(address: string): Promise<boolean>;
+  /**
+   * What the company knows of an address whose e-mail passed its sender checks (../edge/newSenders.ts, 24 Dec 2026): it
+   * brought an invoice the company has paid, it is a supplier's on file at its account on file, or null. Reads only.
+   */
+  knownMailSender(address: string): Promise<"paid" | "on_file" | null>;
   /**
    * The pilot sandbox's reset (src/engine/host.ts sandboxReset): never a wipe. Refused while any payment is not settled
    * or a payout at Airwallex is not reconciled; otherwise the invoices not yet paid are archived (rejected, audited).

@@ -171,7 +171,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/sandbox/time` | read | A sandbox company only: the hours Purser saved on the invoices it finished, in proportion to that answer (`cloud/src/savings.ts`). |
 | `GET /v1/sandbox/time.pdf` | read | The same as a statement (PDF, `?lang=` en or nl): the sentence, its working and every finished invoice. 409 until the two questions are answered. |
 | `GET /v1/sandbox/claude` | read | A sandbox company only: what Claude did for it, counted from its own audit log: calls and tokens, reading and deciding, and the cost at list price. Never what was read. |
-| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
+| `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent), and `mail_waiting_new_senders`: e-mails that wait for a place of the day for senders the company does not know yet. |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). There is one platform admin today, so no recovery can be completed yet. |
 | `POST /v1/admin/tenants/{id}/recovery/{request}/approve` | platform admin | The second platform admin: a named admin key other than the one that asked approves the open request, and only then is the one-time recovery key issued for that owner: a day long, good only for that owner's passkey enrolment. Redeemed, it removes the owner's old passkeys, ends their sessions and is spent, in the same write as the new passkey. A new approval key the owner then enrols cools off 72 hours. One open recovery per company. The security event `recovery.issued` names both admins. |
 | `GET /v1/recovery` | read | The company's owner recoveries that can still be stopped: waiting for their second platform admin, or issued with the recovery key not redeemed yet. An owner, or an approver whose own approval key is past its cooling-off; never a key. |
@@ -926,8 +926,15 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   `invoice_quota`, and nothing is filed (an e-mail past the quota is marked refused with the reason).
   Mail counts only when it is shown to be the company's own (since 24 December 2026, `cloud/src/edge/newSenders.ts`): it
   passed the sender checks and comes from a member's address, from the company's own domain, or from one whose earlier e-mail brought an invoice the
-  company has paid. Any other sender's invoice, a new supplier's first one too, is filed and shown and not counted; a UTC
-  day takes 50 of those, 10 from one sender, and past that the e-mail is refused with the reason, never the company's own.
+  company has paid. Any other sender's invoice, a new supplier's first one too, is filed and shown and not counted. A UTC
+  day has 50 places for those, 20 from one sender's domain, in each of three parts: strangers; mail that came through the
+  company's own mailbox (it forwards, and SPF shows it) or from a supplier on file at its account on file; and e-mails that
+  waited. So at worst 150 invoices a day are read that count against nothing. The places are taken before an e-mail is
+  read, as many as it can file, so many at once cannot pass the bound. Past it an e-mail is never refused: it waits in the
+  inbox and the daily job files it on a later day, one of every sender before a second of any and the oldest always. The
+  pilot pages and Settings say how many wait (`mail_waiting_new_senders` in `GET /v1/usage`) and what to do for one that
+  cannot wait: upload it, or forward the e-mail from one's own address. A supplier's first e-mail counts as a stranger's
+  until an invoice of it, or one the company uploaded that prints that address, is on file.
   `GET /v1/usage` gives the numbers for the meter: used, quota, remaining, percent, per way in, and which of the 25, 50,
   75 and 100 percent milestones are reached. An ordinary company has no quota and is not counted.
 - **Generated invoices.** `POST /v1/sandbox/generate` files a scenario pack (`mixed`, `fraud_week`, `month_end`) into

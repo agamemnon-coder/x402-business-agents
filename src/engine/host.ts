@@ -3376,13 +3376,25 @@ export class EngineHost {
   }
 
   /**
-   * 24 Dec 2026 (cloud/src/edge/newSenders.ts): whether an e-mail from this very address, its sender checks passed,
-   * brought an invoice this company has paid. A name on an invoice is anyone's to print; a payment was the company's own.
+   * What this company knows of an e-mail address (24 Dec 2026, cloud/src/edge/newSenders.ts). "paid": an e-mail from this
+   * very address, its sender checks passed, brought an invoice the company has paid; a name on an invoice is anyone's to
+   * print, a payment was the company's own. "on_file": such an e-mail, or an invoice the company took in itself that prints
+   * the address, is from a supplier on file at its account on file. That is less: whoever knows a supplier's account can
+   * print it, so it only decides which of the day's places a mail takes. It lowers no check of an invoice.
    */
-  knownMailSender(address: string): boolean {
-    const rows = this.deps.db.prepare(`SELECT DISTINCT json_extract(d.meta_json, '$.from') AS sender FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
-      WHERE i.status = 'paid' AND json_extract(d.meta_json, '$.sender_auth') LIKE 'pass%' AND instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0`).all(address.toLowerCase()) as { sender: string }[];
-    return rows.some((r) => addressOf(r.sender) === address.toLowerCase());
+  knownMailSender(address: string): "paid" | "on_file" | null {
+    const a = address.toLowerCase(), { db } = this.deps;
+    if (!a.includes("@")) return null;
+    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from') AS sender, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
+      FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
+      WHERE i.status <> 'rejected' AND (instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0 OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a) as { id: string; status: string; source: string; sender: string | null; auth: string | null; printed: string | null }[];
+    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && addressOf(r.sender ?? "") === a);
+    if (wrote.some((r) => r.status === "paid")) return "paid";
+    const onFile = db.prepare("SELECT 1 FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?");
+    return [...wrote, ...rows.filter((r) => r.source !== "email" && r.printed?.split(" ").includes(a))].some((r) => {
+      const inv = apInvoice(db, r.id), account = inv ? payableAccount(inv.reading) : null;
+      return account !== null && checksPassed(inv!).includes("bank_on_file") && !!onFile.get(ibanSha(account));
+    }) ? "on_file" : null;
   }
 
   /** A filed document as it came in: its bytes, checked against its SHA-256, where from, and its e-mail's sender verdict, with the task it was read under; null when none is filed. */

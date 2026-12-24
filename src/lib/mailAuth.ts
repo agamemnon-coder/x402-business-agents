@@ -195,6 +195,21 @@ export function senderAuthOf(raw: Uint8Array, trusted: string | readonly string[
   return r?.trusted ? r.auth : none;
 }
 
+/**
+ * The address on the envelope (the server that passed the mail on names itself there), when a trusted server says that this
+ * server may send for it (SPF); "@domain" where only the domain is said. Null otherwise. It shows who handed the mail on,
+ * a mailbox that forwards for one, and never who wrote it.
+ */
+export function envelopeShown(raw: Uint8Array, trusted: string = TRUSTED_AUTHSERV): string | null {
+  const r = topResults(headersOf(raw));
+  if (!r || r.broken || r.top.by !== trusted) return null;
+  const spf = [r.top, ...(r.other?.by === trusted ? [r.other] : [])].map((f) => (f.methods ?? []).filter((m) => m.name === "spf"));
+  const said = spf.flat().map((m) => (m.result === "pass" && propDomain(m, "smtp.mailfrom") ? /\ssmtp\.mailfrom\s*=\s*(\S*)/i.exec(m.text)![1]!.replace(/^<|>$/g, "").toLowerCase() : null));
+  const at = said[0];
+  if (!at || !spf[0]!.length || said.some((x) => x !== at)) return null;
+  return at.split("@").length > 2 ? null : at.includes("@") ? at : `@${at}`;
+}
+
 /** The verdict in a few words, as the invoice's document keeps it and its finding says: "fail (spf=fail, dkim=none, dmarc=fail)". */
 export function senderAuthWords(a: SenderAuth): string {
   if (a.verdict === "none") return "none (no SPF, DKIM or DMARC result from Cloudflare Email Routing)";

@@ -165,6 +165,8 @@ export function practiceUsedWords(quota: number, now: Date): string {
 }
 /** How the inbox marks an e-mail it refused at the quota (./edge/inbox.ts), so the month's count of them can be read. */
 export const QUOTA_MAIL_NOTE = "invoice_quota: ";
+/** How it marks one that waits because the day's places for senders the company does not know are used (./edge/newSenders.ts); after it, the most invoices it holds and its sender's domain. */
+export const NEW_SENDER_MAIL_NOTE = "new_sender:";
 
 /**
  * One invoice taken in through `channel`, counted before it is filed: the answer gives it back (a refusal by the inbox,
@@ -213,6 +215,8 @@ export interface IntakeUsage {
   resets_on: string;
   /** E-mails the inbox refused this month because the quota was used: nothing of them was filed. */
   mail_refused_at_quota: number;
+  /** E-mails that wait now because the day's places for senders the company does not know yet were used: filed on a later day by themselves. */
+  mail_waiting_new_senders: number;
 }
 
 /** This month's count for the meter (part 2 draws it and its pop-ups): read only. */
@@ -225,17 +229,19 @@ export async function intakeUsage(sql: Sql, tenantId: string, now: Date): Promis
   const used = OWN_CHANNELS.reduce((s, c) => s + by[c], 0);
   const quota = mode?.invoice_quota ?? null;
   const percent = quota ? Math.min(100, Math.floor((used * 100) / quota)) : null;
-  let mailRefused = 0;
+  let mailRefused = 0, mailWaiting = 0;
   if (quota !== null) {
     try {
       mailRefused = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'refused' AND substr(note, 1, ?) = ? AND substr(received_at, 1, 7) = ?",
         [tenantId, QUOTA_MAIL_NOTE.length, QUOTA_MAIL_NOTE, month]))?.n ?? 0;
+      mailWaiting = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM inbound_mail WHERE tenant_id = ? AND status = 'queued' AND substr(note, 1, ?) = ?",
+        [tenantId, NEW_SENDER_MAIL_NOTE.length, NEW_SENDER_MAIL_NOTE]))?.n ?? 0;
     } catch (e) {
       if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
     }
   }
   return { month, used, quota, remaining: quota === null ? null : Math.max(0, quota - used), percent, by_channel: by, practice: { used: by.generated, quota: Math.max(PRACTICE_QUOTA, quota ?? 0) }, milestones_reached: percent === null ? [] : MILESTONES.filter((m) => percent >= m),
-    resets_on: nextMonthStart(now), mail_refused_at_quota: Number(mailRefused) };
+    resets_on: nextMonthStart(now), mail_refused_at_quota: Number(mailRefused), mail_waiting_new_senders: Number(mailWaiting) };
 }
 
 // ---- The pilot's test money at the shared Airwallex sandbox ---------------------------------------------------------
