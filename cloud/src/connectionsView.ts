@@ -26,7 +26,7 @@ export const CONNECTIONS_VIEW_JS = String.raw`
 // --- Connections ----------------------------------------------------------------------------------------------------
 // The groups a company reads by what it wants to connect, in this order; "more" is folded. A connection whose id is not
 // listed goes under developers.
-const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
+const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','quickbooks-runner','eboekhouden','snelstart','twinfield','yuki','afas','visma','bc-odoo','t0','peppol-ubl','peppol-network']],
   ['bank',['airwallex','iso20022']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
 const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
@@ -38,11 +38,12 @@ const CX_RANK={works:0,test:1,file:2,built:3,planned:4};
 // logos), else letters; an icon for Purser's own ways in and out.
 const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp'],chatgpt:['chatgpt'],cursor:['cursor'],vscode:['vscode'],
   gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],
-  'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'exact-csv':['exact'],exact:['exact'],
+  'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'quickbooks-runner':['quickbooks'],'exact-csv':['exact'],exact:['exact'],
   moneybird:['moneybird'],'bc-odoo':['microsoft','odoo'],'slack-teams':['slack','teams'],inbox:['gmail','microsoft'],'sign-in':['google','microsoft','apple'],
   alerts:['slack','teams'],workplace:['google','microsoft']};
 // Visa in text only (review, 21 Nov): no Visa mark on Purser's pages outside /visa's attribution.
-const CX_MARK={'visa-airi':'Visa',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
+// The Dutch bookkeeping packages by their letters: no logo of theirs is on record.
+const CX_MARK={'visa-airi':'Visa',eboekhouden:'eB',snelstart:'SS',twinfield:'TF',yuki:'Yu',afas:'AF',visma:'Vi',t0:'T:0','peppol-ubl':'P','peppol-network':'P',iso20022:'ISO'};
 const CX_ICON={'agent-api':'credit-card',rest:'link-2',webhook:'zap',a2a:'sparkles',export:'download'};
 // "Connected" (22 Dec 2026, review): only what this company really switched on or used, read from its own data
 // (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the

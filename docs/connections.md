@@ -163,6 +163,9 @@ settings (tax codes, journals, supplier codes are set per company and are left f
 | QuickBooks Online | bills | `Bill No, Supplier, Bill Date, Due Date, Account, Line Description, Line Amount, Line Tax Code, Line Tax Amount, Currency` ("Import bills"; QuickBooks maps the columns in its import screen). Dates DD/MM/YYYY. No journals yet: QuickBooks imports journals by account name, not by the account numbers Purser books to. |
 | Exact Online | bills | The *Inkoopboekingen* template's 31 columns, verbatim (`Dagboek: Code` … `Kostendrager: Omschrijving`). Dates year-month-day (Exact's D2), decimal dot (N1). `Dagboek: Code` and the supplier `Code` are left for your administration. |
 | Exact Online | journals | The *Memoriaalboekingen* template's 23 columns, verbatim. One `Bedrag` per line, debit positive, credit negative; `Boekstuknummer` is Purser's entry number, so an entry's lines stay together. |
+| SnelStart | journals | The sample file's columns, `fldDagboek` to `fldOmschrijving`, and `fldBoekstuk`. Semicolons, decimal comma, dates dd-mm-yyyy. `daybook` is required; euro entries only ([snelstart.md](integrations/snelstart.md)). |
+| Twinfield | journals | The *Journaalposten (memoriaal)* template's 13 columns. `daybook` is `MEMO` unless given; one currency an entry ([twinfield.md](integrations/twinfield.md)). |
+| Yuki | journals | The *Financieel importbestand*'s 10 columns. Decimal comma, dates dd/mm/yyyy, credit negative; euro entries only ([yuki.md](integrations/yuki.md)). |
 
 **Moneybird** has no CSV import for purchase invoices or journal entries (its help centre: they arrive as documents, by
 UBL or Peppol, or through the API), so there is no Moneybird file; the runner's Moneybird connector posts them through

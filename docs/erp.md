@@ -14,11 +14,13 @@
 
 Purser keeps its own books and can also send them to a company's ERP: suppliers, purchase invoices (with the PDF),
 payments and journal entries. It can read back the chart of accounts, the suppliers and whether an invoice is paid.
-No CSV is needed. Design: [docs/archive/superpowers/specs/2026-11-08-erp-connectors-design.md](archive/superpowers/specs/2026-11-08-erp-connectors-design.md).
+No CSV is needed. e-Boekhouden.nl, Visma eAccounting, QuickBooks Online and AFAS Profit have a page each, and one table
+says what every package does today: [integrations/books.md](integrations/books.md). Design: [docs/archive/superpowers/specs/2026-11-08-erp-connectors-design.md](archive/superpowers/specs/2026-11-08-erp-connectors-design.md).
 
 **Status: built and tested against the vendors' documented request and answer shapes. Moneybird ran live once, in a
 sandbox administration with test data, on 12 November 2026: sent, corrected, read back and reconciled to the cent
-(docs/moneybird.md). Exact Online, Business Central and Odoo have not been tested against a live system yet.** Each
+(docs/moneybird.md). Exact Online, Business Central and Odoo have not been tested against a live system yet, and neither
+have e-Boekhouden.nl, Visma eAccounting, QuickBooks Online and AFAS Profit.** Each
 connector needs a test administration and its credentials first (below).
 
 Moneybird, for small companies, has its own page: [docs/moneybird.md](moneybird.md).
@@ -57,7 +59,8 @@ flowchart LR
 
 A mode per company (30 November; `src/erp/master.ts`, `test/erp-master.test.ts`). By default Purser keeps its own bills
 and sends them to the ERP (above). A company whose bookkeeper already enters and approves bills in the ERP can turn it
-round: the ERP holds the bills, Purser pays them.
+round: the ERP holds the bills, Purser pays them. **No command starts this yet**: the switch below stores the setting, and
+`pullErpBills` and `payErpBills` run only in the tests.
 
 | | |
 |---|---|
@@ -197,4 +200,5 @@ invoices through the same model, with Dutch 21% or 9% VAT when the invoice shows
 
 ## Next
 
-AFAS Profit and Twinfield connectors (Moneybird is in: docs/moneybird.md); webhooks from the ERP; customer (sales) invoices.
+A first run of each connector in a sandbox or trial; a command that starts the mode in which the ERP is the master; a
+Yuki connector; webhooks from the ERP; customer (sales) invoices.

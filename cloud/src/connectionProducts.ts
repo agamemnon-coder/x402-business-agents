@@ -6,6 +6,6 @@ export interface ConnectionProduct { id: string; name: string; /** Ids of the ca
 export const CONNECTION_PRODUCTS: readonly ConnectionProduct[] = [
   { id: "exact", name: "Exact Online", ids: ["exact-csv", "exact"] },
   { id: "xero", name: "Xero", ids: ["xero-csv", "xero", "xero-runner"] },
-  { id: "quickbooks", name: "QuickBooks Online", ids: ["quickbooks-csv", "quickbooks"] },
+  { id: "quickbooks", name: "QuickBooks Online", ids: ["quickbooks-csv", "quickbooks", "quickbooks-runner"] },
   { id: "peppol", name: "Peppol invoices", ids: ["peppol-ubl", "peppol-network"] },
 ];
