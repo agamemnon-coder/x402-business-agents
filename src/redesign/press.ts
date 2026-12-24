@@ -43,7 +43,7 @@ main.sk.pr-press { padding-bottom: 72px; }
 .pp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .pp-list li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; }
 .pp-list .i { color: var(--muted); flex: none; }
-.pp-honest { margin-top: 28px; color: var(--muted); font-size: 14px; }
+.pp-honest { margin-top: 28px; max-width: 62ch; color: var(--ink); font-size: 18px; line-height: 1.5; }
 `;
 
 export function pressPage(): string {
@@ -72,7 +72,7 @@ export function pressPage(): string {
 ${quotes.map((q) => `<blockquote class="pp-quote sk-card" cite="${esc(a.source.url)}"><p>${esc(q)}</p><footer>${esc(a.source.author)}</footer></blockquote>`).join("\n")}</section>
 <section class="pp-sec" aria-labelledby="pp-links">${headHtml("Links and files", "", "pp-links")}
 <ul class="pp-list">${links.map(([i, href, label]) => `<li class="sk-card">${icon(i, 18)}<a href="${esc(href)}">${esc(label)}</a></li>`).join("")}</ul>
-<p class="pp-honest">${esc("Test money only: Purser runs in sandboxes and on a testnet, and has no customers yet. The first 30-day pilots with companies are open now.")} <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
+<p class="pp-honest">${esc("Test money only: Purser runs in sandboxes and on a testnet, and has no customers yet. No company has done a pilot yet. You can ask for the first one.")} <a href="/business#pilot">${esc("Request a pilot")}</a></p></section>
 </div></main>`;
   return page({
     title: "Press", path: PRESS_PATH, tab: null, css: CSS, body,  jsonLd: [{ "@context": "https://schema.org", "@type": "WebPage" }, ...pressJsonLd()],
