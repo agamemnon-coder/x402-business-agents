@@ -40,7 +40,8 @@ CFO; it is revocable at once (`test/headless.test.ts`).
 An owner or the CFO makes a read-only link for an auditor (1 to 30 days): the asks with their canonical terms and
 SHA-256, the delegations with their terms, challenge and the CFO's public passkey, payments and refusals. The token is
 `<company>.<link>.<HMAC>`; an altered, ended, revoked or another company's token is 404. Revoked at once by an owner or
-the CFO.
+the CFO, whoever made it; `GET /v1/headless/auditor-links` lists them all. Since 24 December 2026 making one asks for the
+passkey, every owner is told, and the link ends when its maker is deactivated, erased or given another role.
 
 ## The CFO's phone
 

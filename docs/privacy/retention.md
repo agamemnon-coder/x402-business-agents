@@ -113,7 +113,8 @@ There is no route yet for the platform administrator to export a closed company 
 are still there for the 30 days and the administrator can delay the purge by hand (an open item below).
 
 `POST /v1/close` (closing without the minimisation above) still exists for owners and admin keys; it sets the same
-30-day grace period and takes no archive instruction. Offboarding is the complete procedure. Whichever way a company
+30-day grace period and takes no archive instruction. Every owner is told by e-mail that it was closed, by whom, and
+until when the records are there. Offboarding is the complete procedure. Whichever way a company
 closes, the approval keys in its engine go right after it (`cloud/src/closing.ts`; a legal hold makes them wait), and its
 engine pays nothing any more (`cloud/src/engine/closedCompany.ts`).
 
