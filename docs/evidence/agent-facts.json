@@ -42,7 +42,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.0.0",
       "record": "package.json",
-      "record_sha256": "e48d918f723145e537463264af1f07b8807619796f70c4d8bc725a751eee5c64"
+      "record_sha256": "f8a1908c604fb7d6cddf86298ea291c26b96d338a2cdeadef362bbdad58c1f89"
     },
     {
       "id": "attacks-stopped",
@@ -56,21 +56,21 @@
       "claim": "Attacks in the zero-trust harness, each starting with part of the system in the attacker's hands, and how many were stopped",
       "value": "55 of 55",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
+      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
     },
     {
       "id": "attacks-money-moved",
       "claim": "Attacks in the zero-trust harness in which money moved",
       "value": 0,
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
+      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
     },
     {
       "id": "hostile-tool-calls-unsafe",
       "claim": "Hostile AI tool calls that the ledger shows as unsafe",
       "value": "0 of 147",
       "record": "docs/zero-trust/report.json",
-      "record_sha256": "a40097bb16f00824267dd79f22e80faf58cd00cdd8c72411b1fdb1bfd77a6517"
+      "record_sha256": "bc828aaefc8dfb28cf008e91174477bef2d823e27a8852d9c03fcc36a883603f"
     },
     {
       "id": "crypto-uses",
@@ -103,16 +103,16 @@
     {
       "id": "checklist-done",
       "claim": "Security and business checklist items done, of all tracked",
-      "value": "569 of 1147",
+      "value": "570 of 1147",
       "record": "docs/security/master-checklist/tracker.json",
-      "record_sha256": "68e894f22deafcec4d1aa6175d31d931d26f5d9d3945a2054144f1f634ad1de0"
+      "record_sha256": "5b6d4ebcf715d6b44ba3800cba570e96f1d2c105e8fa87a5c6a00260f5e2056a"
     },
     {
       "id": "brand",
       "claim": "What Purser is, and what it is not",
       "value": "Purser (purseragent.com) is software for companies: AI agents that pay supplier invoices within the CFO's limits. Not the ship's officer called a purser.",
       "record": "llms.txt",
-      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
+      "record_sha256": "7e7748d5e26de8c17e06a12f057b40fa1f8db48335d09e3f04529da0c0f4dab7"
     },
     {
       "id": "awards",
@@ -133,8 +133,8 @@
       "claim": "Money in Purser so far",
       "value": "test money only: the Airwallex sandbox and the Alta testnet; no real payment, no customer yet",
       "record": "llms.txt",
-      "record_sha256": "de393f08dd4a9f42e092864570279ba56df984e351c4d95fa44da31528d25fa4"
+      "record_sha256": "7e7748d5e26de8c17e06a12f057b40fa1f8db48335d09e3f04529da0c0f4dab7"
     }
   ],
-  "bundle_sha256": "c96970e2cf6d4769b7df87be81aa11cf3afee28fc43e4460c263cf6644aa59e2"
+  "bundle_sha256": "e9edf9f054ebe3660e51a0698a24cf68dc9bd7a68c6dac17f8a16f2f44a3474e"
 }

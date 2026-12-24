@@ -165,7 +165,7 @@ export const SIMULATED = [
 ];
 export const NOT_IN_THIS_DRILL = [
   "D1 Time Travel (point-in-time restore in place) needs the Cloudflare account: npm run cloud:time-travel -- drill --database purser-drill rehearses it on a scratch database; not run here.",
-  "A backup of the production D1 (purser-cloud has no production deployment) or of purser-try's D1: the nightly offsite-backup workflow does it once the owner sets its secrets; no run is recorded yet.",
+  "A backup of the production D1 (purser-cloud, app.purseragent.com) or of purser-try's D1: the nightly offsite-backup workflow does it once the owner sets its secrets; no run is recorded yet.",
 ];
 
 export function drillRecord(res: DrillResult, meta: { date: string; commit: string | null; node: string; platform: string }): DrillRecord {

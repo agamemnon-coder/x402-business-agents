@@ -6,13 +6,13 @@
 
 **Every item the reviews named before real customers and real money, with where it stands and who does it.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 10 partly, 3 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_10_partly%2C_3_open-007f78?style=flat-square&labelColor=0b1c2c)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-46596a?style=flat-square&labelColor=0b1c2c)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
+[![CI](https://img.shields.io/github/actions/workflow/status/agamemnon-coder/x402-business-agents/ci.yml?branch=main&style=flat-square&labelColor=0b1c2c&color=007f78&label=CI)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 11 partly, 2 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_11_partly%2C_2_open-007f78?style=flat-square&labelColor=0b1c2c)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-46596a?style=flat-square&labelColor=0b1c2c)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-007f78?style=flat-square&labelColor=0b1c2c)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-46596a?style=flat-square&labelColor=0b1c2c)](../README.md#built-with)
 
 [How to read it](#how-to-read-it) · [The items](#the-items) · [Runbook](runbook.md) · [Purser Cloud](cloud.md) · [Security](security.md) · [Controls](controls.md)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 6 done, 10 partly, 3 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 6 done, 11 partly, 2 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
 
 ## How to read it
 
@@ -26,7 +26,7 @@ No real money yet: Purser Cloud runs at app.purseragent.com for pilots, on test 
 demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet.
 
 The rows are as written on 9 November. Brought up to date on 24 December: the cloud database, monitoring, the legal
-papers, the domain and its mail, and the secrets. "Live sandbox confirmation of fees and field limits" and "Airwallex
+papers, the domain with its mail and its edge rules, and the secrets. "Live sandbox confirmation of fees and field limits" and "Airwallex
 accounts through Purser (platform)" carry the sandbox runs of 10 November
 ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md),
 [three test companies end to end](runs/2026-11-10-platform-e2e.md)). The deployment at app.purseragent.com (since
@@ -38,13 +38,13 @@ accounts through Purser (platform)" carry the sandbox runs of 10 November
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#10b981", "pie3": "#f43f5e", "pie4": "#14b8a6"}}}%%
 pie showData
   title Before real money: the items by status
-  "Partly" : 10
+  "Partly" : 11
   "Done" : 5
-  "Open" : 3
+  "Open" : 2
   "Done, not exercised" : 1
 ```
 
-<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 5, Done (not exercised) 1, Partly 10, Open 3.</sub>
+<sub>Record: [the table below](go-live.md#the-items), counted by `test/docs-charts.test.ts`: 19 items; Done 5, Done (not exercised) 1, Partly 11, Open 2.</sub>
 
 | Item | Status | Evidence / what is missing | Who |
 |---|---|---|---|
@@ -53,7 +53,7 @@ pie showData
 | Reconcile path for stuck money | Done | `npm run reconcile -- --holds` lists stuck holds and releases one only when the money is accounted for or a strict Airwallex lookup finds nothing (`40cd9ee`); hourly reconciliation and its alerts in `src/ops/health.ts`. | Code |
 | Live sandbox confirmation of fees and field limits | Partly | Both payout reasons (`goods_purchased`, `professional_business_services`) and a 140-character reference were accepted by Airwallex's sandbox `transfers/validate` on 9 November (3 calls); the cap is enforced (`61784f7`). On 10 November the sandbox charged EUR 13.41 on a EUR 5.00 SWIFT payout and EUR 2.69 on a EUR 4.84 SEPA payout ([connected accounts](runs/2026-11-10-connected-accounts-sandbox.md), [end to end](runs/2026-11-10-platform-e2e.md)). Beneficiary name length is not confirmed. | Code (one more sandbox call, with Max's ok) |
 | Cloud database: safe concurrent writes | Partly | Guard rows and compare-and-swap instead of locks (`c6cd861`), proven on local D1 under workerd (`634b75a`, `npm run test:d1`). app.purseragent.com runs on a Cloudflare D1 database since 16 December; this test of concurrent writes has not been run against one. | Code |
-| WAF and edge rate limits | Open | The Worker limits requests per key, per session and per address on sign-in, and counts failed sign-ins (`cloud/src/app.ts`); a Cloudflare WAF / rate-limiting rule in front of it is not set. | Max (Cloudflare dashboard) |
+| WAF and edge rate limits | Partly | The Worker limits requests per key, per session and per address on sign-in, and counts failed sign-ins (`cloud/src/app.ts`). On the domain since 15 December ([the settings](security/domain.md#purseragentcom-cloudflare-settings-15-december-2026)): a WAF rule that blocks `/wp-*`, `/.env`, `/.git/` and other paths Purser does not have, and a rate limiting rule on `POST /api/pilot-request` (10 per 10 seconds per address). Still open: Cloudflare's managed rules, and rules tuned to app.purseragent.com's own routes. | Max (Cloudflare dashboard) |
 | Monitoring and alerts | Partly | `GET /v1/health` for an uptime monitor, `GET /v1/status` for owners, structured logs without secrets or account numbers, signed alert webhooks with retries and a cap (`test/cloud-golive.test.ts`). A probe asks `/v1/health` and the public pages every five minutes since December, with its results at [/status/uptime.json](https://purseragent.com/status/uptime.json) (`src/ops/uptime.ts`). Still open: a monitor of an outside company, a receiver for the companies' alert webhooks, and a first full month written up ([ops/slo.md](ops/slo.md)). | Max (monitor, receiver) |
 | Quotas | Done | Mail per company per day in messages and bytes, counted before storing (`6e42f01`); requests per minute; webhook events per hour; sign-in challenges per company. | Code |
 | Export staging for large companies | Done | `POST /v1/export/staged` builds the export into the document store (D1 today) in parts (one table's rows per part, each with its SHA-256 in a manifest) behind HMAC-signed 15-minute links that need no key; one at a time per company (checked at commit), a size limit (413, nothing kept), kept a day then swept; every export and manifest download in the security events; `joinStagedExport` feeds a restore (`5cec515`, `test/cloud-export-staging.test.ts`). The build still runs inside the request, one table in memory at a time; a queue is a later step. | Code |

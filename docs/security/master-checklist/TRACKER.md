@@ -14,19 +14,19 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 
 | Status | Items |
 |---|---|
-| done | 569 |
-| partial | 394 |
-| open_code | 44 |
-| open_owner | 75 |
+| done | 570 |
+| partial | 400 |
+| open_code | 43 |
+| open_owner | 69 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
 | **total** | **1147** |
 
 Who does the open and partial ones: code (a pull request here) 184, of which P1 9,
-P2 108, P3 67; the owner 258, of which P1
+P2 108, P3 67; the owner 257, of which P1
 88; outside parties 15;
-later (not before a pilot) 66.
+later (not before a pilot) 65.
 
 ## P1 for code: built first, PR by PR
 
@@ -34,9 +34,9 @@ later (not before a pilot) 66.
 |---|---|---|---|---|
 | P02-024 | Rotation, expiry, revocation, compromise recovery and crypto migration | partial | M | The page lists what it does not do yet; rotation is not wired for every key and none has run in production. |
 | P04-017 | Secret vault, dynamic credentials and short-lived access tokens | partial | L | Secrets live in Worker secrets and env vars; RELAY_TOKEN and the sync key are long-lived; no vault or dynamic credentials. |
-| P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image and Cloudflare's log store are not.
-| P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | Version floor lives on disk (software check); old signed UKIs still unseal; no TPM NV counter. |
-| P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Lost report revokes keys and wipes; re-enrolment needs dual authorisation and the Cloud/phone page and N3 endpoint are open. |
+| P04-018 | Secret scanning in repo, CI, artifacts, logs, images, mobile apps and backups | partial | M | Repo, history, bundles, the release archive and the published run logs and records are scanned; the 8 GB workstation image is not (too large for the scanner) and no scan reads Cloudflare's log store. |
+| P07-008 | Security-version monotonicity and anti-rollback state outside mutable disk | partial | M | The security version is kept in a TPM NV counter and checked before a boot is blessed; an old UKI that was blessed before carries the old check and still unseals (no TPM2_PolicyNV in the seal policy); not run on hardware yet. |
+| P07-020 | Lost/stolen device lockdown and re-enrollment with dual authorization | partial | M | Dual authorisation, the Cloud/phone page and EK binding (a new AK on the same TPM) are open. |
 | P07-023 | Rollback of application data without rollback of payment idempotency/revocation state | partial | M | Request ids from key and bill make a replay safe at the bank; revocation state after a restore and an old-plan backup are open risks. A Cloud restore brings back passkeys, so one removed after the backup signs in again; not restoring them would leave the company without a CFO who can sign in, and its owner approving alone (auth.ts companyHasCfo), so it needs a design first. |
 | P10-007 | No shared privileged long-lived platform tokens in tenant runners | partial | L | In this build the tenant's runner holds Purser's platform key; needs a Purser-held service that signs bindings. |
 | P10-008 | Dedicated payment execution service and restricted rail credentials | partial | L | Execution guard and role-scoped keys exist but run inside the runner; no isolated execution service in Cloud holding the rail credentials. |
@@ -68,10 +68,10 @@ later (not before a pilot) 66.
 | P07-003 | Signed OS images, signed manifests and boot-chain verification | partial | M | Signing and verify code tested with test keys; no release signed with the real appliance keys. |
 | P07-007 | A/B atomic partitions with boot health checks and controlled rollback | partial | M | Slot, health-check and rollback scripts exist; never exercised on a real disk or boot. |
 | P08-016 | Trusted display of exact signed transaction independent of untrusted webpage | partial | XL | SPC works only where browsers support it; the hardware key with its own display (hardware/purser-key) is unfinished. |
-| P08-039 | Privileged access management, just-in-time and just-enough admin permissions | partial | S | Named scoped expiring admin keys built; owner must set ADMIN_KEYS and delete shared ADMIN_TOKEN_SHA256; platform admin has no passkey (ASVS V2.5.4, V4.3.1 fail) |
+| P08-039 | Privileged access management, just-in-time and just-enough admin permissions | partial | S | Named scoped expiring admin keys built; owner must set ADMIN_KEYS and delete shared ADMIN_TOKEN_SHA256; platform admin has no passkey (ASVS V2.5.4, V4.3.1 fail). |
 | P08-045 | Passkey browser/device matrix, virtual-authenticator tests and real hardware tests | partial | M | Virtual authenticators in browser checks; no recorded matrix on real phones, YubiKeys and Windows Hello across browsers. |
-| P09-002 | TLS 1.3, legacy TLS policy, cipher suite review, certificate validation | partial | S | workers.dev accepts TLS 1.0/1.1 and CBC suites (ASVS V9.1.2/3 fail); needs a custom domain with minimum TLS 1.2 and AEAD-only. |
-| P09-009 | WAF managed/custom rules with false-positive testing | open_owner | S | No Cloudflare WAF rules set in front of the Worker (needs a custom domain and dashboard action); only in-Worker limits and the rate-limit binding. |
+| P09-002 | TLS 1.3, legacy TLS policy, cipher suite review, certificate validation | partial | S | purseragent.com takes TLS 1.2 or later since 15 December (docs/security/domain.md); its cipher suites are not scanned yet, and the demo's workers.dev address still accepts TLS 1.0/1.1 and CBC suites (ASVS V9.1.2/3 fail). |
+| P09-009 | WAF managed/custom rules with false-positive testing | partial | S | Since 15 December the domain has one WAF rule (scanners' paths blocked) and one rate limiting rule (the pilot form), docs/security/domain.md; no managed rules, and no false-positive test on record. |
 | P10-001 | Cloud account root protection with separate hardware-backed admin identities | open_owner | S | Checklist and API checks exist; the owner must set security keys, enforce 2FA and separate admin identities on Cloudflare and GitHub. |
 | P10-014 | Durable state, rollback resistance and independent checkpoint storage | partial | S | Signed checkpoints and external sink built; no sink configured (owner sets URL) so rollback resistance is not yet independent. |
 | P10-015 | Cloudflare Workers/D1/R2/Durable Objects limits and production concurrency validation | partial | M | Proven on local D1 under workerd; never run against a real Cloudflare D1 database or at production limits. |
@@ -93,20 +93,20 @@ later (not before a pilot) 66.
 | P18-008 | Manual white-box review of payment, authorization, crypto and OS trust boundaries | partial | L | Reviews done by AI and the maintainer; no independent human white-box review. |
 | P18-033 | Independent penetration test with written scope and authorized environments | open_owner | XL | No outside penetration test; needs a contract, scope and budget. |
 | P18-034 | Independent crypto protocol review, firmware review and hardware assessment | open_owner | XL | Only own formal models; no outside cryptographer, firmware or hardware review. |
-| P21-001 | Business-owned domain and registrar with hardware MFA and recovery controls | partial | S | Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and no record shows the domain (bought 6 Dec per PLAN.md) held in t |
+| P21-001 | Business-owned domain and registrar with hardware MFA and recovery controls | partial | S | Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and no record shows the domain (bought 6 Dec per PLAN.md) held in the business's name. |
 | P21-009 | Validate sender identity using cryptographic and business verification signals | partial | S | SPF/DKIM/DMARC/ARC verdict holds an invoice for a person, tested on recorded headers; file itself says not verified against live mail. |
 | P22-005 | Independent human approvals for privileged changes and sensitive financial actions | partial | L | Four eyes is enforced in code for money and policy; repository changes and platform admin actions still rest on one maintainer with no required second reviewer. |
 | P22-015 | Business continuity for founder absence, key-person risk and succession | partial | M | The plan (sealed note, emergency access) is written; the owner has not set it up and no second maintainer or deputy exists. |
 | P22-016 | Emergency access custody outside single-person control | partial | M | Shamir shares and a break-glass section exist; nobody but the maintainer holds access and no trusted second person is named (owner-checklist item 15). |
-| P24-024 | GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers | partial | M | Records, DPIA draft, notice and DPA template exist; the controller is an eenmanszaak (KvK 99470160) without legal personality; no DPA signed, the transfer mecha |
-| P24-030 | Determine whether Purser is technical service provider, agent, initiator or regulated service | partial | M | Documents state Purser is not a PSP and holds no client money; no legal opinion confirms its role, especially with platform on-behalf-of payouts and a platform  |
+| P24-024 | GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers | partial | M | Records, DPIA draft, notice and DPA template exist; the controller is an eenmanszaak (KvK 99470160) without legal personality; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review. |
+| P24-030 | Determine whether Purser is technical service provider, agent, initiator or regulated service | partial | M | Documents state Purser is not a PSP and holds no client money; no legal opinion confirms its role, especially with platform on-behalf-of payouts and a platform fee. |
 | P24-031 | Assess if activities trigger custody, money transmission, payment institution or e-money licensing | open_owner | M | No licensing analysis exists; the connected-accounts platform model and application fee are exactly what a counsel must assess before any real customer. |
 | P24-033 | KYC/AML/sanctions responsibilities allocation with licensed partners | partial | S | Airwallex's hosted onboarding does KYC in sandbox; no written allocation of KYC/AML/sanctions duties between Purser, Airwallex and customers. |
 | P24-042 | Independent penetration testing and remediation/retest documentation | open_owner | L | Only own tooling, ZAP baseline and AI reviews exist; no independent pentest is engaged (roadmap pencils Feb to May 2027) and it needs budget. |
 | P25-001 | Register legal entity; verify structure, beneficial ownership and tax obligations | open_owner | M | Registered as an eenmanszaak (KvK 99470160). Open: whether a BV is needed, and the tax side. Needs the owner and an adviser. |
 | P25-007 | Validate demand via interviews, design partners and signed pilot agreements | open_owner | L | Two finance conversations, no pilots, no letters of intent, no revenue (as the model page itself says). |
 | P25-013 | Legal counsel review of terms, DPA, privacy notice, pilot agreement and liability | open_owner | M | All drafts are unreviewed by a lawyer and signed with nobody. |
-| P25-019 | Production infrastructure, domain, certificates, WAF, monitoring, secrets, env separation | open_owner | L | No production deployment; WAF rules, external monitor account, own domain and production secrets are open owner steps. |
+| P25-019 | Production infrastructure, domain, certificates, WAF, monitoring, secrets, env separation | partial | L | app.purseragent.com runs on test money since 16 December with its domain, certificates, database and secrets, probed every five minutes (docs/cloud.md, docs/ops/slo.md); open: managed WAF rules, an outside monitor account, alert channels, staging, and the real-money keys. |
 | P25-021 | Real two-person approval, operational key custody and recovery arrangements | partial | M | Four eyes and key recovery are built and tested with test keys; no second real approver or custody holder exists. |
 | P25-027 | Daily financial reconciliation with accountable reviewer and exception SLA | partial | S | Hourly automated reconciliation with alerts exists; no named accountable reviewer or exception-resolution SLA. |
 | P25-034 | Pilot scope: flows, transaction limits, named approvers, duration, exit, success metrics | partial | S | Template has Annex A as a blank; no scope, limits, approvers or metrics defined for any actual pilot. |
@@ -114,25 +114,25 @@ later (not before a pilot) 66.
 | P26-008 | Hybrid authorization tested end to end including loss, recovery, downgrade, real device | partial | M | Loss, recovery and downgrade tested in software with virtual authenticators; no real device interaction (Secure Enclave app, Purser Key) yet. |
 | P26-011 | Cross-tenant authorization tests pass on real deployment configuration | partial | S | Tenant scoping is tested on local D1 under workerd; never run against a real Cloudflare deployment's configuration. |
 | P26-012 | Two genuine human approvers tested when dual control is promised | partial | S | Four-eyes tested with test keys; no two real humans have approved on real devices. |
-| P26-014 | Production secrets, WAF, monitoring, audit export and recovery verified live without exposing secrets | open_owner | L | No production exists; WAF, external monitor and production secrets are open, and nothing can be verified live yet. |
+| P26-014 | Production secrets, WAF, monitoring, audit export and recovery verified live without exposing secrets | partial | L | app.purseragent.com runs with its secrets set in Cloudflare and is probed every five minutes; no managed WAF rules or outside monitor, and no live check of audit export and recovery on record. |
 | P26-017 | Legal counsel resolves applicable licensing, privacy, contractual and regulatory obligations | open_owner | L | No counsel engaged; overlaps P24-030, P24-031 and P25-013, and gates any real customer. |
 | P26-018 | Signed customer pilot agreement and defined permitted money flows and limits | open_owner | M | Only a template; no customer, signature, money flows or limits defined. |
 | P26-019 | Production support, incident response, daily reconciliation and emergency stop available | partial | M | Emergency stop, incident plan and hourly reconciliation exist in code and docs; no staffed support, on-call or accountable reconciler for production. |
-| P26-021 | Controlled pilot acceptance criteria satisfied before broad production rollout | open_owner | L | No pilot exists and no acceptance criteria are defined (see P25-034 and P25-035). |
-| X-591-045 | Solo 2 as FIDO2 key for login, unlock, sudo and approvals; spare key; TPM plus PIN disk | partial | L | Enrolment scripts for FIDO2 and TPM+PIN exist; not tested on a real Solo 2 (arrives 17 Dec); ML-DSA waits on firmware. |
-| X-591-071 | Pilot: separate tenant isolated from the demo; pilot CFO enrols a passkey | partial | M | Tenant isolation exists; no pilot tenant created because Cloud is not deployed. |
+| P26-021 | Controlled pilot acceptance criteria satisfied before broad production rollout | open_owner | L | The agreement reviewed by a lawyer and signed with a company, and the company's own run of A1-A7 on its sandbox: the owner's. |
 | X-PLAN-049 | Log shipping to a sink (#590) | partial | S | Shipping code is built and tested; LOG_SINK_URL and token are not set and no sink account exists. |
-| X-PLAN-079 | Legal entity (BV, KvK), bank account, VAT number, insurance | open_owner | M | No record in the repository; the owner is described as registered as a company but bank, VAT and insurance are not shown. |
+| X-PLAN-079 | Legal entity (BV, KvK), bank account, VAT number, insurance | open_owner | M | Registered as an eenmanszaak (KvK 99470160); no BV, and the bank account, VAT number and insurance are not on record here. |
 | X-PLAN-080 | Legal counsel on whether payment instruction needs a licence (PSD2 / DNB) | open_owner | M | Only Purser's own reading that it is not a PSP; no legal opinion obtained. |
 | X-PLAN-081 | Terms of service, privacy notice, DPA and sub-processor list, lawyer-reviewed and signed | partial | M | Drafted only; not reviewed by a lawyer or signed. |
-| X-PLAN-083 | A test company registered end to end in production Purser Cloud, one small real payment | partial | L | Sandbox end-to-end runs exist; nothing in production: no KYB, no second approver, no real payment, Cloud not deployed. |
-| X-PLAN-084 | Signed pilot agreement naming flows and limits, plus acceptance criteria | partial | M | Template only; not reviewed or signed; acceptance criteria not written. |
-| X-PLAN-085 | purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com) | partial | M | Runs at app.purseragent.com for pilots on test money, with its D1 database, migrations and queues (docs/cloud.md); R2 is not enabled, so documents are kept in D |
-| X-PLAN-086 | Production secrets set (checkpoint, enrolment seal with re-seal, session, ADMIN_KEYS, KMS, log sink, backups) | partial | S | Re-seal job exists; no production secret is set because nothing is deployed; KMS signer, log sink and alert channels unset. |
+| X-PLAN-083 | A test company registered end to end in production Purser Cloud, one small real payment | partial | L | Sandbox end-to-end runs exist and Purser Cloud runs at app.purseragent.com on test money; no test company registered end to end there is on record: no KYB, no second approver, no real payment. |
+| X-PLAN-084 | Signed pilot agreement naming flows and limits, plus acceptance criteria | partial | M | The agreement reviewed by a lawyer and signed with a company, and the company's own run of A1-A7 on its sandbox: the owner's. |
+| X-PLAN-085 | purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com) | partial | M | Runs at app.purseragent.com for pilots on test money, with its D1 database, migrations and queues (docs/cloud.md); R2 is not enabled, so documents are kept in D1. |
+| X-PLAN-086 | Production secrets set (checkpoint, enrolment seal with re-seal, session, ADMIN_KEYS, KMS, log sink, backups) | partial | S | app.purseragent.com runs with its secrets set in Cloudflare (docs/go-live.md), and the re-seal job exists; the KMS signer, the log sink and the alert channels are not on record as set. |
 | X-PLAN-088 | Production Airwallex account, keys only in a KMS, written production permission | open_owner | M | Sandbox only; no production account, permission letter or KMS-held key. |
 | X-PLAN-090 | Day-one operations: status page, on-call, daily reconciliation, emergency stop drill, off-site backups, restore | partial | M | Probe, SLO, reconciliation and backup workflow exist; no status page, on-call rota, emergency-stop drill or restore rehearsal on production. |
 | X-PLAN-091 | Airwallex production connection (payouts, FX, accounts through the platform) | open_owner | L | Sandbox only; production access needs the owner and Airwallex. |
-| X-PLAN-106 | External penetration test of the production configuration, with retest (P26-015) | open_owner | L | Needs a contracted tester and a deployed production configuration. |
+| X-PLAN-106 | External penetration test of the production configuration, with retest (P26-015) | open_owner | L | Needs a contracted tester; what runs at app.purseragent.com is on test money. |
 | X-PLAN-107 | Real run: two approvers, cross-tenant tests, restore and retry without double payment (P26-011/012/013) | open_owner | L | Tests exist on local D1 and fakes; none on a real deployment with two real people. |
+| X-591-045 | Solo 2 as FIDO2 key for login, unlock, sudo and approvals; spare key; TPM plus PIN disk | partial | L | Enrolment scripts for FIDO2 and TPM+PIN exist; not tested on a real Solo 2 (arrives 17 Dec); ML-DSA waits on firmware. |
+| X-591-071 | Pilot: separate tenant isolated from the demo; pilot CFO enrols a passkey | partial | M | Tenant isolation exists and app.purseragent.com runs apart from the demo since 16 December; no pilot company's CFO has enrolled a passkey there on record. |
 
 Everything else, by section and priority, is in [tracker.json](tracker.json).

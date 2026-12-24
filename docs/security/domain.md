@@ -129,7 +129,8 @@ The record (`--out <dir>` writes `ct-<domain>-<date>.json`), `purser.ct-watch/v1
 | `seen` | every certificate id, for the next run's `--previous` |
 | `verdict` | `ok` or `alert` |
 
-Run it daily once the domain exists (a scheduled workflow is a follow-up for that day: it needs the domain name).
+A workflow runs the watch daily for purseragent.com
+([ct-watch.yml](../../.github/workflows/ct-watch.yml), [src/ops/ctWatch.ts](../../src/ops/ctWatch.ts)).
 crt.sh is a free public service with rate limits; a second source (another CT search, or a CA's own notifications) is
 worth adding before relying on it.
 

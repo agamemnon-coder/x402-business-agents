@@ -18,7 +18,8 @@ What is built and what is not (20 Nov 2026):
   them, or carries none, waits for a person (`sender_unverified`); a pass lowers no other check. Forwarding breaks SPF
   (the message then comes from Google's or Microsoft's servers); DKIM usually survives, and Gmail and Microsoft 365 add
   ARC seals. Rules and limits: [payables.md](../payables.md).
-- **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
+- **Not tested live:** the mail domain is routed since 18 December (`in.purseragent.com`, [cloud.md](../cloud.md)), and no
+  invoice forwarded from Gmail or Outlook is on record yet.
 
 ## Gmail (a personal Google account)
 

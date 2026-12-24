@@ -277,6 +277,15 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     expect(read("src/redesign/privacy.ts")).toContain('kvk: "99470160"');
     expect(vendor).toContain("eenmanszaak (sole proprietorship) registered with the KvK, 99470160");
     expect(saying(/No company is registered(?! yet; its name)|controller is a private person|private person with no entity/)).toEqual([]);
+    expect(saying(/no company,? so|no company yet|no company to sign|no company behind it|once a company is registered|No legal entity\. Nothing can be signed/i)).toEqual([]);
+    // What is true of it: the undertaking exists and has no legal personality of its own; what is missing is a signed contract.
+    for (const f of ["docs/compliance/dora.md", "docs/compliance/controls.json"]) {
+      const t = flat(read(f));
+      expect(t, f).toContain("An eenmanszaak (KvK 99470160) of one person: no management body beside the owner");
+      expect(t, f).toContain("Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet");
+    }
+    expect(flat(read("docs/compliance/instructions-for-use.md"))).toContain("eenmanszaak (KvK 99470160) with no legal personality of its own");
+    expect(read("docs/compliance/templates/ict-contract-clauses.md")).toContain("an eenmanszaak, KvK 99470160");
   });
   it("the open list before real money says what the domain and its mail have, and what is still open", () => {
     const row = /^\| Domain, Email Routing.*$/m.exec(read("docs/go-live.md"))![0];
@@ -286,6 +295,29 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
     expect(read("docs/security/domain.md")).toMatch(/`_dmarc` \| TXT \| `v=DMARC1; p=reject/);
     expect(row).toMatch(/\| Partly \| In place: purseragent\.com, with Cloudflare Email Routing, SPF, DKIM, DMARC `p=reject`.*in\.purseragent\.com.*Still open: SPF ends in `~all`.*header fixtures only/);
     expect(saying(/no domain, so no (Email Routing|MTA-STS)|DNS is still set to no mail|Placeholder D1 id; never deployed|No production deployment exists yet/)).toEqual([]);
+    expect(saying(/no (mail )?domain (is )?(yet )?(routed|set\b)|no domain yet|no own(ed)? domain|no domain of Purser's own|for the day Purser has a domain|(once|if) (a|the) (mail )?domain (exists|routes)|once the mail domain is set up|when Purser has a domain/i)).toEqual([]);
+  });
+  it("the edge rules: the two the domain has are named wherever the open ones are listed", () => {
+    const domain = read("docs/security/domain.md"), row = /^\| WAF and edge rate limits.*$/m.exec(read("docs/go-live.md"))![0];
+    expect(domain).toMatch(/^\| WAF custom rule \| block `\/wp-\*`/m);
+    expect(domain).toMatch(/^\| Rate limiting rule \| `POST \/api\/pilot-request`: 10 per 10 s per address/m);
+    expect(row).toMatch(/\| Partly \|.*blocks `\/wp-\*`.*`POST \/api\/pilot-request`.*Still open:.*managed rules.*app\.purseragent\.com/);
+    expect(saying(/WAF[^.|]{0,60} (is|are) not set|No Cloudflare WAF (or bot )?rules set|WAF rules absent/i)).toEqual([]);
+  });
+  it("the checklist's tracker says what is in use, and its page is its record", () => {
+    const { items } = JSON.parse(read("docs/security/master-checklist/tracker.json")) as { items: { id: string; title: string; status: string; owner: string; priority: string; effort: string; gap?: string }[] };
+    const page = read("docs/security/master-checklist/TRACKER.md"), gap = (id: string) => items.find((i) => i.id === id)!.gap ?? "";
+    // cloud/wrangler.jsonc names the address and the database Purser Cloud runs with; no row may say there is neither.
+    expect(read("cloud/wrangler.jsonc")).toContain('"pattern": "app.purseragent.com", "custom_domain": true');
+    const old = /no own(ed)? domain|own domain and production secrets|nothing (is|can be verified) (published|deployed|live)|never created or deployed|Cloud (is )?not deployed|No production (deployment|environment|exists)|no production deployment|production (deployment )?configuration, which does not exist|No CAA record|custom domain is not wired|no purseragent\.com route|no legal entity is named|no scheduled watch|runs only by hand/i;
+    expect(items.filter((i) => old.test(i.gap ?? "")).map((i) => i.id)).toEqual([]);
+    for (const id of ["P25-019", "P26-014", "X-PLAN-083", "X-PLAN-086", "X-591-071"]) expect(gap(id), id).toContain("app.purseragent.com");
+    // The page's counts and its P1 rows are the record's, word for word.
+    const open = items.filter((i) => ["partial", "open_code", "open_owner", "open_partner"].includes(i.status)), n = (o: string, p?: string) => open.filter((i) => i.owner === o && (!p || i.priority === p)).length;
+    for (const s of new Set(items.map((i) => i.status))) expect(page, s).toContain(`| ${s} | ${items.filter((i) => i.status === s).length} |`);
+    expect(flat(page)).toContain(`code (a pull request here) ${n("code")}, of which P1 ${n("code", "P1")}, P2 ${n("code", "P2")}, P3 ${n("code", "P3")}; the owner ${n("owner")}, of which P1 ${n("owner", "P1")}; outside parties ${n("partner")}; later (not before a pilot) ${n("later")}.`);
+    const rows = (o: string) => open.filter((i) => i.priority === "P1" && i.owner === o).map((i) => `| ${i.id} | ${i.title} | ${i.status} | ${i.effort} | ${i.gap} |`);
+    expect(page.split("\n").filter((l) => /^\| [PX]\S*-\d+ \|/.test(l))).toEqual([...rows("code"), ...rows("owner")]);
   });
   it("a company's own key: built, not switched on, never tried with a real key", () => {
     expect(read("docs/security/byok.md")).toMatch(/fakes in the tests \(no\s+network, no real key, no real credential\)/);
@@ -305,6 +337,8 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
       expect(t, f).toMatch(/no full month has been written up|No full month has been written up/);
     }
     expect(saying(/no monitor set up yet|No monitor runs|configuration only, no account made|Built and tested, not deployed yet\. The kit11 Worker/)).toEqual([]);
+    expect(saying(/monitor[^.|]{0,90}not (yet )?deployed|monitoring, alerting, backups and logs[^|]{0,60}Built and tested, not deployed/i)).toEqual([]);
+    for (const f of ["docs/controls.md", "docs/security/README.md"]) expect(flat(read(f)), f).toContain(`purseragent.com${UPTIME}`);
     for (const f of ["docs/compliance/dora.md", "docs/compliance/controls.json"]) expect(flat(read(f)), f).toContain(`A probe runs every five minutes, its results public as data at purseragent.com${UPTIME}`);
     expect(saying(/(results( are)? public|public at)[^.|]{0,40}purseragent\.com\/status(?!\/uptime)/)).toEqual([]);
   });

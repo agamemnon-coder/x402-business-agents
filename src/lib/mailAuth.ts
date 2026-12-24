@@ -13,7 +13,7 @@
 // The verdict is a signal for the payables checker (src/ap/inbox.ts, finding sender_unverified), never a decision: a
 // message that fails holds its invoice for a person, who checks with the supplier on a number on file; one that passes is
 // checked as every invoice is (a pass lowers no other check). The cloud's Worker reads the same functions
-// (cloud/src/mailAuth.ts). Not verified against live mail yet (no mail domain is routed): the header names and the
+// (cloud/src/mailAuth.ts). Not verified against live mail yet (no live invoice mail is on record): the header names and the
 // authserv-id are from Cloudflare's documentation and RFC 8601 / RFC 8617. Test money only.
 
 /** Cloudflare Email Routing's authserv-id in the results it writes. */

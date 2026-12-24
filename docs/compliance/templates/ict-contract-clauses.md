@@ -35,7 +35,7 @@ when it runs the runner with its own accounts.
 
 ```mermaid
 flowchart LR
-  FE["Financial entity<br/>deploys Purser"] -->|"contract 1:<br/>Art. 30(2), and (3) if it<br/>supports a critical function"| OP["Purser Cloud's operator<br/>no company yet"]
+  FE["Financial entity<br/>deploys Purser"] -->|"contract 1:<br/>Art. 30(2), and (3) if it<br/>supports a critical function"| OP["Purser Cloud's operator<br/>an eenmanszaak, KvK 99470160<br/>nothing signed yet"]
   OP -->|"contract 2:<br/>subcontracting, Art. 30(2)(a)"| CL["Cloudflare<br/>relay, Purser Cloud"]
   OP -->|"contract 2"| AN["Anthropic<br/>Claude models"]
   FE -->|"own account:<br/>the business's rails"| AW["Airwallex<br/>payouts, cards"]

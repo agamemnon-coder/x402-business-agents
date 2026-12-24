@@ -72,8 +72,8 @@
         "evidence": ["GOVERNANCE.md#the-model-a-single-maintainer", "docs/security/roles.md", "docs/who-does-what.md", "docs/compliance/incident-response.md :: One person holds every role today"],
         "tests": ["test/cloud-roles.test.ts", "test/compliance-docs.test.ts"], "records": [],
         "status": "partial",
-        "gap": "No company, so no management body: the maintainer writes and approves alone, and no approval is recorded as the management body's. No ICT budget is recorded. No one else holds the role of Art. 5(3).",
-        "owner_action": "Incorporate the operator of Purser Cloud; name its management body; approve this pack's documents in a dated, signed record; name who monitors ICT third-party arrangements.",
+        "gap": "An eenmanszaak (KvK 99470160) of one person: no management body beside the owner, who writes and approves alone, and no approval is recorded as the management body's. No ICT budget is recorded. No one else holds the role of Art. 5(3).",
+        "owner_action": "Convert the eenmanszaak to a BV and name its management body; approve this pack's documents in a dated, signed record; name who monitors ICT third-party arrangements.",
         "controls": ["PC-24"], "map": []
       },
       {
@@ -410,11 +410,11 @@
         "requires": "Rights and obligations in one written document (Art. 30(1)); for every ICT service the elements of Art. 30(2); for critical or important functions those of Art. 30(3).",
         "rts": ["Delegated Regulation (EU) 2024/1773 Art. 8", "Delegated Regulation (EU) 2025/532 Arts. 3 to 6"],
         "has": "A clause checklist per provider, a pilot agreement, terms of service and a DPA, all templates; the clauses a bank will put to Purser are answered one by one in Purser as a provider, below.",
-        "evidence": ["docs/compliance/templates/ict-contract-clauses.md :: no company yet", "docs/compliance/templates/pilot-agreement.md", "docs/compliance/templates/terms-of-service.md", "docs/compliance/templates/dpa.md"],
+        "evidence": ["docs/compliance/templates/ict-contract-clauses.md :: an eenmanszaak, KvK 99470160", "docs/compliance/templates/pilot-agreement.md", "docs/compliance/templates/terms-of-service.md", "docs/compliance/templates/dpa.md"],
         "tests": ["test/compliance-templates.test.ts"], "records": [],
         "status": "planned",
-        "gap": "No contract exists, upstream or downstream; there is no company to sign one.",
-        "owner_action": "Incorporate; take the checklist to the providers when moving to production; prepare a DORA addendum for financial-entity customers from the clauses below.",
+        "gap": "No contract exists, upstream or downstream. Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet.",
+        "owner_action": "Convert to a BV before signing with a financial entity; take the checklist to the providers when moving to production; prepare a DORA addendum for financial-entity customers from the clauses below.",
         "controls": ["PC-38", "PC-30", "PC-24"], "map": ["Art. 30(1)"]
       },
       {
@@ -438,9 +438,9 @@
     "provider": [
       {
         "clause": "Art. 30(1)", "asks": "One written contract, service levels included, in a durable, downloadable format.",
-        "answer": "No company yet, so nothing can be signed. Templates exist: a pilot agreement, terms of service and a DPA.",
-        "evidence": ["docs/compliance/templates/ict-contract-clauses.md :: no company yet", "docs/compliance/templates/pilot-agreement.md", "docs/compliance/templates/terms-of-service.md"],
-        "status": "planned", "owner_action": "Incorporate; turn the templates into a contract with a DORA addendum built from this table."
+        "answer": "Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet. Templates exist: a pilot agreement, terms of service and a DPA.",
+        "evidence": ["docs/compliance/templates/ict-contract-clauses.md :: an eenmanszaak, KvK 99470160", "docs/compliance/templates/pilot-agreement.md", "docs/compliance/templates/terms-of-service.md"],
+        "status": "planned", "owner_action": "Turn the templates into a contract with a DORA addendum built from this table; convert to a BV before signing it with a financial entity."
       },
       {
         "clause": "Art. 30(2)(a)", "asks": "A complete description of the functions and ICT services, and whether and on what conditions Purser may subcontract.",
@@ -575,7 +575,7 @@
       { "id": "A.5.11", "title": "Return of assets", "applicable": true, "reason": "Someone who leaves must hand back keys, devices and access.", "evidence": ["GOVERNANCE.md#how-a-second-maintainer-joins", "docs/security/roles.md#the-approval-keys-life"], "tests": ["test/passkey-ledger.test.ts"], "records": [], "status": "planned", "gap": "No one has joined or left; there is no leaver's procedure for the organisation.", "owner_action": "Write the leaver's list (keys revoked, accounts removed, devices wiped) before a second person joins.", "controls": ["PC-25"] },
       { "id": "A.5.12", "title": "Classification of information", "applicable": true, "reason": "Payment data, keys and personal data need different protection.", "evidence": ["docs/security/data-classification.md"], "tests": ["test/data-classification.test.ts"], "records": [], "status": "implemented", "gap": "", "owner_action": "", "controls": ["PC-18"] },
       { "id": "A.5.13", "title": "Labelling of information", "applicable": true, "reason": "The level must be visible where the data is handled.", "evidence": ["docs/security/data-classification.md", "src/lib/aiMark.ts"], "tests": ["test/data-classification.test.ts", "test/ai-marking-pages.test.ts"], "records": [], "status": "partial", "gap": "Tables carry their level and AI-written text is marked for machines; exported documents and files carry no level label.", "owner_action": "Label exports and the audit pack with their level.", "controls": ["PC-18", "PC-36"] },
-      { "id": "A.5.14", "title": "Information transfer", "applicable": true, "reason": "Payment terms, webhooks and exports travel between parties.", "evidence": ["docs/security/post-quantum.md#tls-key-exchange", "src/policy/airwallexEvents.ts :: export function checkEvent", "docs/security/domain.md"], "tests": ["test/airwallex-events.test.ts", "test/property-webhooks.test.ts", "test/pq-tls-check.test.ts", "test/security-program-domain.test.ts"], "records": ["docs/evidence/pq-tls-2026-12-04.jsonl"], "status": "partial", "gap": "TLS and webhook signatures are enforced; mail sent in Purser's name is not authenticated (no domain yet).", "owner_action": "When Purser has a domain, run the domain kit (SPF, DKIM, DMARC, MTA-STS) and commit its record.", "controls": ["PC-14"] },
+      { "id": "A.5.14", "title": "Information transfer", "applicable": true, "reason": "Payment terms, webhooks and exports travel between parties.", "evidence": ["docs/security/post-quantum.md#tls-key-exchange", "src/policy/airwallexEvents.ts :: export function checkEvent", "docs/security/domain.md"], "tests": ["test/airwallex-events.test.ts", "test/property-webhooks.test.ts", "test/pq-tls-check.test.ts", "test/security-program-domain.test.ts"], "records": ["docs/evidence/pq-tls-2026-12-04.jsonl"], "status": "partial", "gap": "TLS and webhook signatures are enforced; mail sent as purseragent.com carries SPF and DKIM under DMARC p=reject since 15 December 2026; SPF still ends in ~all, and no domain check of it is committed as a record.", "owner_action": "Run the domain check on purseragent.com (SPF, DKIM, DMARC, MTA-STS) and commit its record; end SPF in -all once the DMARC reports are clean.", "controls": ["PC-14"] },
       { "id": "A.5.15", "title": "Access control", "applicable": true, "reason": "Access to money and data must follow need.", "evidence": ["src/policy/principals.ts", "src/policy/taskMandates.ts", "docs/security/agent-permissions.md", "docs/security/roles.md#the-matrix"], "tests": ["test/principals.test.ts", "test/agent-tokens.test.ts", "test/task-mandates.test.ts", "test/cloud-roles.test.ts"], "records": [], "status": "implemented", "gap": "", "owner_action": "", "controls": ["PC-07", "PC-05", "PC-09"] },
       { "id": "A.5.16", "title": "Identity management", "applicable": true, "reason": "People and agents each need an identity.", "evidence": ["src/policy/agentIdentity.ts", "docs/security/agent-identity.md", "src/passkey/ledger.ts"], "tests": ["test/agent-identity.test.ts", "test/passkey-ledger.test.ts"], "records": [], "status": "implemented", "gap": "", "owner_action": "", "controls": ["PC-08", "PC-25"] },
       { "id": "A.5.17", "title": "Authentication information", "applicable": true, "reason": "Passkeys, API keys and tokens must be issued and managed.", "evidence": ["src/passkey/ledger.ts", "src/passkey/process.ts", "docs/security/key-management.md"], "tests": ["test/passkey-ledger.test.ts", "test/passkey-reverify-and-key-refusals.test.ts", "test/device-bound-keys.test.ts", "test/cloud-key-life.test.ts"], "records": ["docs/evidence/gameday-lost-passkey-2026-12-04.json"], "status": "implemented", "gap": "", "owner_action": "", "controls": ["PC-25", "PC-17"] },

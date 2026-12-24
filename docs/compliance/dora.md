@@ -120,8 +120,8 @@ Official Journal; consolidated versions and later amendments were not checked. T
 - **What DORA requires:** A management body that defines, approves, oversees and answers for the ICT risk management framework: policies for availability, authenticity, integrity and confidentiality of data, clear ICT roles, the digital operational resilience strategy, the business continuity policy, ICT audit plans, a budget, and the policy on ICT third-party services (Art. 5(2)); a role that monitors ICT third-party arrangements (Art. 5(3)); trained members (Art. 5(4)). Further specified in: Delegated Regulation (EU) 2024/1774 Arts. 2 and 3 (policies approved by the management body).
 - **What Purser has:** A written governance model for a single maintainer, a roles matrix for Purser Cloud (owner, approver, viewer and the agents' principals), and who-does-what between Purser, a deploying company and its providers. Every security and compliance document names its owner, version and review date. (PC-24)
   Evidence: [GOVERNANCE.md#the-model-a-single-maintainer](../../GOVERNANCE.md#the-model-a-single-maintainer), [roles.md](../../docs/security/roles.md), [who-does-what.md](../../docs/who-does-what.md), [incident-response.md](incident-response.md). Tests: [cloud-roles.test.ts](../../test/cloud-roles.test.ts), [compliance-docs.test.ts](../../test/compliance-docs.test.ts). Records: none.
-- **The gap:** No company, so no management body: the maintainer writes and approves alone, and no approval is recorded as the management body's. No ICT budget is recorded. No one else holds the role of Art. 5(3).
-- **Owner action:** Incorporate the operator of Purser Cloud; name its management body; approve this pack's documents in a dated, signed record; name who monitors ICT third-party arrangements.
+- **The gap:** An eenmanszaak (KvK 99470160) of one person: no management body beside the owner, who writes and approves alone, and no approval is recorded as the management body's. No ICT budget is recorded. No one else holds the role of Art. 5(3).
+- **Owner action:** Convert the eenmanszaak to a BV and name its management body; approve this pack's documents in a dated, signed record; name who monitors ICT third-party arrangements.
 
 #### Art. 6 ICT risk management framework
 
@@ -410,8 +410,8 @@ Official Journal; consolidated versions and later amendments were not checked. T
 - **What DORA requires:** Rights and obligations in one written document (Art. 30(1)); for every ICT service the elements of Art. 30(2); for critical or important functions those of Art. 30(3). Further specified in: Delegated Regulation (EU) 2024/1773 Art. 8; Delegated Regulation (EU) 2025/532 Arts. 3 to 6.
 - **What Purser has:** A clause checklist per provider, a pilot agreement, terms of service and a DPA, all templates; the clauses a bank will put to Purser are answered one by one in Purser as a provider, below. (PC-38, PC-30, PC-24)
   Evidence: [ict-contract-clauses.md](templates/ict-contract-clauses.md), [pilot-agreement.md](templates/pilot-agreement.md), [terms-of-service.md](templates/terms-of-service.md), [dpa.md](templates/dpa.md). Tests: [compliance-templates.test.ts](../../test/compliance-templates.test.ts). Records: none.
-- **The gap:** No contract exists, upstream or downstream; there is no company to sign one.
-- **Owner action:** Incorporate; take the checklist to the providers when moving to production; prepare a DORA addendum for financial-entity customers from the clauses below.
+- **The gap:** No contract exists, upstream or downstream. Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet.
+- **Owner action:** Convert to a BV before signing with a financial entity; take the checklist to the providers when moving to production; prepare a DORA addendum for financial-entity customers from the clauses below.
 - **Rows it answers in the control map:** DORA Art. 30(1).
 
 #### Arts. 31 to 44 Oversight Framework of critical ICT third-party service providers
@@ -449,7 +449,7 @@ register fields a bank will ask for are in [dora-register-of-information.md](dor
 
 | Clause | What the bank will ask of Purser | What Purser can answer today | Evidence | Status | Owner action |
 |---|---|---|---|---|---|
-| Art. 30(1) | One written contract, service levels included, in a durable, downloadable format. | No company yet, so nothing can be signed. Templates exist: a pilot agreement, terms of service and a DPA. | [ict-contract-clauses.md](templates/ict-contract-clauses.md), [pilot-agreement.md](templates/pilot-agreement.md), [terms-of-service.md](templates/terms-of-service.md) | **planned** | Incorporate; turn the templates into a contract with a DORA addendum built from this table. |
+| Art. 30(1) | One written contract, service levels included, in a durable, downloadable format. | Purser is an eenmanszaak (KvK 99470160), whose owner can sign; nothing is signed yet. Templates exist: a pilot agreement, terms of service and a DPA. | [ict-contract-clauses.md](templates/ict-contract-clauses.md), [pilot-agreement.md](templates/pilot-agreement.md), [terms-of-service.md](templates/terms-of-service.md) | **planned** | Turn the templates into a contract with a DORA addendum built from this table; convert to a BV before signing it with a financial entity. |
 | Art. 30(2)(a) | A complete description of the functions and ICT services, and whether and on what conditions Purser may subcontract. | What Purser does and does not do is written for deployers; Purser's own providers and subprocessors are listed, with the function each supports. | [instructions-for-use.md#2-what-purser-is-for](instructions-for-use.md#2-what-purser-is-for), [instructions-for-use.md#3-what-purser-does-not-do](instructions-for-use.md#3-what-purser-does-not-do), [dpa.md#annex-iii-subprocessors](templates/dpa.md#annex-iii-subprocessors), [third-parties.json](third-parties.json) | **partial** | Add the subcontracting conditions (which services may be subcontracted, with notice) to the contract template. |
 | Art. 30(2)(b) | Where the services are provided and data is processed and stored, and advance notice before a location changes. | Purser Cloud's D1 database is created in the EU jurisdiction and holds the documents too, while there is no R2 bucket; older companies' Durable Objects and the logs are not pinned; Anthropic processes in the United States. Self-run, the runner's ledger stays where the customer runs it. | [third-parties.json](third-parties.json), [data-inventory.md](../../docs/privacy/data-inventory.md), [transfers.md](transfers.md) | **partial** | Pin or document the Durable Objects' and logs' location; commit to advance notice of a change; confirm the recorded transfer mechanism for Anthropic and have a lawyer read the draft assessment. |
 | Art. 30(2)(c) | Provisions on the availability, authenticity, integrity and confidentiality of data, personal data included. | Enforced in code and tested: every Purser Cloud query is bound to the caller's company; a hash-chained audit log with signed checkpoints; the passkey over the exact terms; secrets never sent to a model; data handled by classification level. | [tenant.ts](../../cloud/src/tenant.ts), [cloud-tenant-db.test.ts](../../test/cloud-tenant-db.test.ts), [log.ts](../../src/audit/log.ts), [audit-checkpoints.test.ts](../../test/audit-checkpoints.test.ts), [adversarial.test.ts](../../test/adversarial.test.ts), [data-classification.md](../../docs/security/data-classification.md) | implemented |  |
@@ -484,14 +484,15 @@ What Purser can already show a bank, without a visit:
 - **The code itself**: public, with signed releases a bank can rebuild and verify
   ([release-verification.md](../security/release-verification.md)).
 
-What it cannot show yet: a company to contract with, a contract, a measured service level, a notification time for ICT
+What it cannot show yet: a BV or an LEI, a signed contract, a measured service level, a notification time for ICT
 incidents, an independent audit report, or a test by an independent party.
 
 ## The gaps that matter most
 
 In the order an owner should close them, because each later one depends on the ones before:
 
-1. **No legal entity.** Nothing can be signed, registered (no LEI) or audited without one (Arts. 28(3), 30(1)).
+1. **No BV and no LEI.** Purser is an eenmanszaak (KvK 99470160) with no legal personality of its own: its owner can sign,
+   and is personally liable for what is signed. No contract is signed, and a bank has no LEI to register (Arts. 28(3), 30(1)).
 2. **No notification time for ICT incidents.** A customer's initial notification is due within 24 hours of awareness;
    Purser's only committed period is 48 hours, for personal data breaches (Art. 19; [dora-incident-classification.md](dora-incident-classification.md#what-purser-hands-the-entity)).
 3. **One person holds every role**, with no deputy: governance, incident lead, media, privileged accounts (Arts. 5,

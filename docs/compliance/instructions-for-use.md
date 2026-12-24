@@ -28,7 +28,8 @@
 
 Purser, the open-source project `agamemnon-coder/x402-business-agents` (MIT licence), maintained by **@agamemnon-coder**.
 Contact: a private report through [SECURITY.md](../../SECURITY.md) for anything about security; an issue on the
-repository for everything else. There is no company behind it yet and no support contract.
+repository for everything else. Behind it is an eenmanszaak (KvK 99470160) with no legal personality of its own: one
+person, no BV yet, and no support contract.
 
 ## 2. What Purser is for
 
