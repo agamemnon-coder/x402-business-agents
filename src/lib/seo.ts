@@ -1,13 +1,14 @@
 // Search and answer engines (21 Dec 2026, the owner: purseragent.com should come up first when people or AI assistants
 // search for Purser, its founder or its category, in English and Dutch). One table of the public pages' search titles,
 // their short names for breadcrumbs, and the renderer files each is built from (for the sitemap's lastmod, written by
-// `npm run seo:lastmod`). No imports but the site's origin: the site's Worker reads it through src/lib/siteIndex.ts.
+// `npm run seo:lastmod`). No imports but the site's origin and the list of legal pages, both without I/O: the site's Worker reads it through src/lib/siteIndex.ts.
 //
 // "Purser" alone is a common English word (a ship's officer), so the brand is said as "Purser AI" where a title needs
 // it, and every title leads with the category a person searches for and ends with the brand. Nothing in this file is a
 // figure: the pages' own descriptions, read from their records, stay as they are (src/redesign/seoHead.ts).
 
 import { SITE_URL } from "../ui/siteUrl.js";
+import { LEGAL_ROUTES } from "./legalEntity.js";
 
 export interface SeoPage {
   /** The <title>: the category first, the brand last ("· Purser" or "· Purser AI"). */
@@ -41,8 +42,17 @@ export const HOME_PATH = "/home";
 export const HREFLANG_PAGES: readonly { lang: "en" | "nl" | "x-default"; path: string }[] = [
   { lang: "en", path: HOME_PATH }, { lang: "nl", path: NL_PATH }, { lang: "x-default", path: HOME_PATH },
 ];
+/** The policies that exist in both languages (src/lib/legalEntity.ts `pair`); an agreement only the live entity serves is not among them. */
+const LEGAL_PAIRS = LEGAL_ROUTES.filter((r) => r.pair && !r.gated);
 /** The pages that carry the hreflang alternates (both ends of every pair). */
-export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH]);
+export const HREFLANG_PATHS: ReadonlySet<string> = new Set(["/", HOME_PATH, NL_PATH, ...LEGAL_PAIRS.map((r) => r.path)]);
+/** A page's alternates: its own pair, English as the default; Home and /nl for the pages of that pair. */
+export function hreflangPages(path: string): typeof HREFLANG_PAGES {
+  const r = LEGAL_PAIRS.find((x) => x.path === path);
+  if (!r) return HREFLANG_PAGES;
+  const [en, nl] = r.lang === "en" ? [r.path, r.pair!] : [r.pair!, r.path];
+  return [{ lang: "en", path: en }, { lang: "nl", path: nl }, { lang: "x-default", path: en }];
+}
 
 const R = "src/redesign/";
 /** Every public page by its path (src/lib/siteIndex.ts INDEXABLE_PATHS holds the same paths; test/seo.test.ts both). */
@@ -111,7 +121,7 @@ export const SEO_PAGES: Readonly<Record<string, SeoPage>> = {
 /** A public page's search entry; undefined for a path that is not a public page. */
 export const seoPage = (path: string): SeoPage | undefined => (Object.hasOwn(SEO_PAGES, path) ? SEO_PAGES[path] : undefined);
 
-/** The <link rel="alternate" hreflang> tags for Home and /nl (each names both, and x-default). */
-export function hreflangLinks(site = SITE_URL): string {
-  return HREFLANG_PAGES.map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
+/** The <link rel="alternate" hreflang> tags of a page in two languages (each names both, and x-default). */
+export function hreflangLinks(path: string, site = SITE_URL): string {
+  return hreflangPages(path).map((h) => `<link rel="alternate" hreflang="${h.lang}" href="${site}${h.path}">`).join("\n");
 }

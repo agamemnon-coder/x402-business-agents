@@ -144,6 +144,11 @@ describe("Home and /nl: language alternates", () => {
     }
     expect(alts.get(`${SITE_URL}/home`)!.get("nl")).toBe(`${SITE_URL}${NL_PATH}`);
     expect(alts.get(`${SITE_URL}${NL_PATH}`)!.get("en")).toBe(`${SITE_URL}/home`);
+    // The three policies in two languages: the Dutch page is the English one's alternate, not Home's (24 Dec 2026).
+    for (const [en, nl] of [["/cookies", "/nl/cookies"], ["/acceptable-use", "/nl/aanvaardbaar-gebruik"], ["/responsible-disclosure", "/nl/kwetsbaarheid-melden"]]) {
+      expect(alts.get(`${SITE_URL}${en}`)!.get("nl")).toBe(`${SITE_URL}${nl}`);
+      expect(alts.get(`${SITE_URL}${nl}`)!.get("x-default")).toBe(`${SITE_URL}${en}`);
+    }
     // No other page carries hreflang (a one-sided alternate is an error to a search engine).
     for (const path of INDEXABLE_PATHS.filter((p) => !HREFLANG_PATHS.has(p))) expect({ path, hreflang: /hreflang=/.test(headOf(await html(path))) }).toEqual({ path, hreflang: false });
   });
@@ -180,7 +185,7 @@ describe("/sitemap.xml and /robots.txt", () => {
       const entry = new RegExp(`<url><loc>${u}</loc>[\\s\\S]*?</url>`).exec(SITEMAP_XML)![0];
       for (const [lang, to] of [["en", "/home"], ["nl", NL_PATH], ["x-default", "/home"]]) expect(entry).toContain(`<xhtml:link rel="alternate" hreflang="${lang}" href="${SITE_URL}${to}"/>`);
     }
-    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(6);
+    expect((SITEMAP_XML.match(/<xhtml:link/g) ?? []).length).toBe(6 + 6 * 3);
   });
 
   it("keeps the AI crawlers welcome, and /nl and the IndexNow key file are not disallowed", () => {

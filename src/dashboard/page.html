@@ -13,8 +13,8 @@
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   /* One accent; green, amber and red only for status. */
   --bg: #f6f7f9; --surface: #ffffff; --sunken: #f1f3f6; --text: #0b1220; --muted: #4b5563; --faint: #6b7280;
-  --border: #e5e8ec; --accent: #4382e8; --accent-ink: #ffffff; --accent-soft: #eef0ff;
-  --ok: #0f8a4f; --ok-soft: #e7f6ee; --wait: #b45309; --wait-soft: #fdf1e3; --bad: #c8261b; --bad-soft: #fdecea; --bad-ink: #ffffff;
+  --border: #e5e8ec; --accent: #2a67ca; --accent-ink: #ffffff; --accent-soft: #eef0ff;
+  --ok: #0b7341; --ok-soft: #e7f6ee; --wait: #b45309; --wait-soft: #fdf1e3; --bad: #c8261b; --bad-soft: #fdecea; --bad-ink: #ffffff;
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, .06); --shadow: 0 1px 3px rgba(16, 24, 40, .08), 0 8px 24px rgba(16, 24, 40, .06);
   color-scheme: light;
 }
@@ -678,9 +678,9 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
   <section class="panel" id="enforced" aria-labelledby="h-enforced" hidden><div class="sect flush"><h2 id="h-enforced">Enforced by</h2><span class="hint">who stopped each payment that went over a limit, with its proof</span></div><div class="encols" id="enforced-body"></div><p class="hint" id="enforced-note" hidden></p></section>
   <section class="kpis" id="kpis" aria-label="What the agents did, in money"></section>
   <div class="sect"><h2>Company cards <span class="rail">Airwallex</span></h2><span class="hint">Virtual Visa per agent · limits set by your policy</span></div>
-  <section class="grid4 swipe" id="cards" aria-label="Company cards"></section>
+  <section class="grid4 swipe" id="cards" aria-label="Company cards" tabindex="0"></section>
   <div class="sect"><h2>On-chain budgets <span class="rail">Alta</span></h2><span class="hint">A mandate per agent for paying per request · in test USD</span><a class="more" id="policy-link" href="policy" hidden>Edit CFO policy →</a></div>
-  <section class="grid4 swipe" id="budgets" aria-label="On-chain budgets"></section>
+  <section class="grid4 swipe" id="budgets" aria-label="On-chain budgets" tabindex="0"></section>
   <div class="sect"><h2>Per agent</h2><span class="hint">What each agent may spend, and has spent, on both rails</span></div>
   <div class="tablewrap"><table class="agents" id="agents-table" aria-label="Per agent"></table></div>
   <div id="dash-rails" hidden><div class="sect"><h2>On each rail</h2><span class="hint">What Airwallex and Alta did, each with its proof</span></div>
@@ -1170,13 +1170,15 @@ h2.big, h1.big { font-size: 40px; line-height: 1.1; letter-spacing: -.03em; marg
         nodes.push(el("table", "agents", [el("thead", "", [ah]), el("tbody", "", ab)]));
       }
       if (chat.length) {
-        nodes.push(el("ul", "agentchat", chat.map(function (c) {
+        var log = el("ul", "agentchat", chat.map(function (c) {
           var head = [txt("span", "", hm(c.ts)), txt("b", "", c.who === "world" ? "The world" : capFirst(c.who))];
           if (c.to) head.push(txt("span", "", "→ " + capFirst(c.to)));
           if (c.kind === "decision") head.push(txt("span", "by " + (c.by === "claude" ? "claude" : ""), c.by === "claude" ? "Decided by Claude" + (c.model ? " · " + modelWord(c.model) : "") + " · Powered by Claude" : c.by === "idle" ? "Stopped (CFO's switch)" : "Fallback (code)"));
           if (c.kind === "message") head.push(txt("span", "by " + (c.by === "claude" ? "claude" : ""), c.by === "claude" ? "Message · Powered by Claude" : c.by === "fallback" ? "Message · Fallback (code)" : "Message"));
           return el("li", c.kind, [el("div", "who", head), c.text]);
-        })));
+        }));
+        // It scrolls inside the page: the arrow keys reach it too.
+        log.tabIndex = 0; log.setAttribute("aria-label", "What the agents said"); nodes.push(log);
       }
     }
     nodes.push(txt("p", "note", "Claude reads and advises; code checks every answer, and beyond the agents' limits, Purser's runner moves money only after it has verified your Face ID signature on the exact terms. Costs at Anthropic's list prices in US dollars. Built with Claude Code."));
