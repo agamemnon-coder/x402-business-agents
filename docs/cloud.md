@@ -940,10 +940,14 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
   wait before it from other senders that passed them and have no larger pile. One stranger with one mailbox or one domain
   cannot do that; one with ten or more that each send an e-mail or two can, for as long as those last. E-mail that did not
   pass the checks never stands before one that did, and can itself wait long behind more of the same, since any name can be
-  typed there. The pilot pages and Settings say how many wait and from whom
-  (`mail_waiting_new_senders` and `mail_waiting_from` in `GET /v1/usage`; the pages name ten senders of each kind), and
-  what to do for one that cannot wait: upload it, or forward the e-mail from one's own address. A supplier's first e-mail counts as a stranger's
-  until an invoice of it, or one the company uploaded that prints that address, is on file.
+  typed there. The daily job takes 200 waiting e-mails in all, shared between the companies whose e-mail can be filed
+  then (a pilot that stands still takes no share; what one does not need goes to the others), and ten for each at least.
+  So with many companies waiting, a company's share can be smaller than its places: it then goes to e-mail from known
+  senders and from senders that passed the checks, by turns, and what did not pass is filed only where the share has
+  room left. The pilot pages and Settings say how many wait and from whom (`mail_waiting_new_senders` and
+  `mail_waiting_from` in `GET /v1/usage`; the pages name ten senders of each kind), and what to do for one that cannot
+  wait: upload it, or forward the e-mail from one's own address. A supplier's first e-mail counts as a stranger's until
+  an invoice of it, or one the company uploaded that prints that address, is on file.
 - **The pilot's limits and e-mail.** Once a pilot's 100 invoices are used or its 30 days are over, a new sender's e-mail, and any that
   was told it waits, stays in the inbox and is filed when Purser extends the pilot. The company's own mail is then refused,
   as at the month's quota, and counted: `mail_refused_at_quota`, which the pages say. The month's quota alone never

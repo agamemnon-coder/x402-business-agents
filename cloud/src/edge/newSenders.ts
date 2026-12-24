@@ -147,11 +147,13 @@ function senderKey(from: string | null): { sender: string; address: string } {
  * oldest, whatever its size, so that each comes to the front; then the first of every sender before the second of any,
  * small e-mails (3 invoices or fewer) before large ones, a sender with few e-mails waiting before one with a pile, and the
  * oldest first among those. Of one sender 20 invoices, not counting the oldest e-mail, which can be 20 by itself. Within
- * one domain its mailboxes take turns the same way.
+ * one domain its mailboxes take turns the same way. Mail that did not pass the checks comes last in the list, however old:
+ * where many companies have e-mail waiting, the daily job takes only its first ones (./inbox.ts requeueWaitingMail).
  *
  * So the first small e-mail of a sender that passed the checks is filed at the next daily job, unless thirty invoices or
  * more wait before it from others that passed them and have no larger pile than he has (ten mailboxes at least, each used
- * for an e-mail or so); mail that did not pass them never counts among those.
+ * for an e-mail or so), or the company's share of that day's job, ten e-mails at least, is used by mail of known senders
+ * and of such others; mail that did not pass them never counts among either.
  */
 export async function nextOfWaiting(sql: Sql, tenantId: string, before: string): Promise<string[]> {
   const at = NEW_SENDER_MAIL_NOTE.length + 1, SMALL = "size > 3";
@@ -164,7 +166,7 @@ export async function nextOfWaiting(sql: Sql, tenantId: string, before: string):
          COUNT(*) OVER (PARTITION BY kind, sender, mailbox) AS pile, COUNT(*) OVER (PARTITION BY kind, sender) AS piles FROM w),
        b AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, sender ORDER BY nth, ${SMALL}, pile, age) AS turn FROM a),
        c AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY age > 1, turn, ${SMALL}, piles, age) AS place FROM b)
-     SELECT id, kind, size, sender, place FROM c WHERE place <= 200 ORDER BY place, kind`, [tenantId, before, NEW_SENDER_MAIL_NOTE]);
+     SELECT id, kind, size, sender, place FROM c WHERE place <= 200 ORDER BY kind NOT IN ('k', 's'), place, kind`, [tenantId, before, NEW_SENDER_MAIL_NOTE]);
   const out: string[] = [], total = { k: 0, s: 0, t: 0 }, of = new Map<string, number>();
   for (const r of rows) {
     const kind = r.kind === "k" || r.kind === "s" ? r.kind : "t", size = Math.max(1, Number(r.size)), his = (of.get(r.sender) ?? 0) + size;

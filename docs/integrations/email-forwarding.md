@@ -24,7 +24,7 @@ What is built and what is not (20 Nov 2026):
   company's domain, or a member's address, on the envelope, as Gmail's automatic forwarding is known to do (not checked
   live). A rule that keeps the supplier on the envelope cannot be told from a stranger's mail and shares those places. Any
   more waits, and is filed on a later day by itself: at the next daily job for a sender that passed the checks, unless
-  many other such senders wait before it
+  many other such senders, or many companies' e-mail, wait before it
   ([cloud.md](../cloud.md), "Fair use").
 - **Not tested live:** no mail domain is routed yet, so no message from Gmail or Outlook has reached Purser.
 

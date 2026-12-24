@@ -9,7 +9,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { parseEml } from "../src/ap/eml.js";
 import { ingestDocument, ingestEmail } from "../src/ap/inbox.js";
@@ -25,6 +25,7 @@ import { intakeUsage, NEW_SENDER_MAIL_NOTE, reserveIntake } from "../cloud/src/p
 import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { recordTestAgreement } from "./support/pilotAgreement.js";
 
 const results = (domain: string, r = "pass") => `ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=${r} header.d=${domain}; dmarc=${r} header.from=${domain}; spf=${r} smtp.mailfrom=x@${domain}\r\n`;
 /** A supplier's mail as the company's mailbox forwards it: the server in between is the company's, the From line still the supplier's. */
@@ -335,6 +336,57 @@ describe("a pilot company's inbox", () => {
     expect(sent).toContainEqual({ tenant_id: other.P.id, mail_id: agreement });
     expect(sent.filter((x) => x.tenant_id === p.P.id).length).toBeLessThanOrEqual(3);
   }, SLOW);
+
+  describe("the daily job shares its 200 e-mails between the companies whose mail can be filed now", () => {
+    let live: string, others: string[];
+    const row = (tenant: string, id: string, kind: "s" | "t", day: number) => c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status, note) VALUES (?, ?, 'k', ?, 1, ?, 'queued', ?)",
+      [tenant, id, id, `2026-12-${day}T00:00:00.000Z`, `${NEW_SENDER_MAIL_NOTE}${kind}01${id.padStart(16, "0")}00000000:${id}.example: x`]);
+    /** What the job of 25 December sends for a company, in its order; `only` these pilots still run. */
+    const job = async (tenant: string, only: string[]) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T03:17:00Z") });
+      for (const t of [live, ...others]) {
+        await openPilotWindow(c.env.sql, t, new Date());
+        await c.env.sql.run("UPDATE pilot_window SET ends_at = ? WHERE tenant_id = ?", [only.includes(t) ? "2027-01-20T00:00:00.000Z" : "2026-12-20T00:00:00.000Z", t]);
+      }
+      const sent: string[] = [];
+      await requeueWaitingMail(c.env.sql, { send: async (b) => { if (b.tenant_id === tenant) sent.push(b.mail_id); } }, new Date());
+      return sent;
+    };
+    beforeAll(async () => {
+      // One pilot made as the platform makes it, and twenty like it.
+      live = (await c.tenant("share", { pilot: true, bare: true })).id;
+      others = Array.from({ length: 20 }, (_, i) => `t_share${i}`);
+      const MODE = "id, sandbox, pilot, invoice_quota, invoice_max_cents, day_cents, month_cents, budget_cents, set_at, set_by";
+      for (const t of others) {
+        await c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at) SELECT ?, ?, name, created_at FROM tenants WHERE id = ?", [t, t.replace("_", "-"), live]);
+        await c.env.sql.run(`INSERT INTO company_modes (tenant_id, ${MODE}) SELECT ?, ${MODE} FROM company_modes WHERE tenant_id = ?`, [t, live]);
+        await recordTestAgreement(c.env.sql, t, c.clock.now);
+      }
+    }, SLOW);
+    // Other tests' mail, in the same database, is out of the way.
+    beforeEach(() => c.env.sql.run("DELETE FROM inbound_mail"));
+
+    it("attack: twenty pilots that have ended, each with an e-mail that waits, take nothing from one that runs", async () => {
+      for (const t of others) await row(t, "m1", "s", 20);
+      for (let i = 0; i < 40; i++) await row(live, `s${i}`, "s", 24);
+      expect((await job(live, [live])).length).toBe(40);
+    }, SLOW);
+
+    it("twenty pilots that run and have one e-mail waiting each leave the rest of the day's to one that has forty", async () => {
+      for (const t of others) await row(t, "m1", "s", 20);
+      for (let i = 0; i < 40; i++) await row(live, `s${i}`, "s", 24);
+      expect((await job(live, [live, ...others])).length).toBe(40);
+    }, SLOW);
+
+    it("attack: twenty pilots that run, with typed names waiting at each: every sender that passed the checks goes before them", async () => {
+      for (const t of others) {
+        for (let i = 0; i < 10; i++) await row(t, `t${i}`, "t", 20);
+        for (let i = 0; i < 8; i++) await row(t, `s${i}`, "s", 24);
+      }
+      const sent = await job(others[0]!, others);
+      expect(sent.map((id) => id[0]).join("")).toBe("sssssssstt");
+    }, SLOW);
+  });
 
   it("the company is told how many e-mails wait, from the first, on GET /v1/usage", async () => {
     const p = await pilot();

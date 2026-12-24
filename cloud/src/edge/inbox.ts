@@ -55,36 +55,46 @@ export async function enqueueMail(sql: Sql, queue: MailQueue, a: { to: string; d
  * (../pilotAgreement.ts) is passed over, so its waiting e-mail never takes another company's place in the day's `max`. One
  * whose record cannot be read, or whose message the queue does not take, waits for the next day; the others go on.
  * E-mail that waits for a place of the new senders' (./newSenders.ts) comes after all of that and has a `max` of its own,
- * shared out between the companies, ten e-mails each at least: junk sent to one company never takes another's place. That
- * of a pilot that stands still (../pilotWindow.ts) stays where it is.
+ * shared out between the companies whose e-mail can be filed now, ten each at least: junk sent to one company never takes
+ * another's place, and that of a pilot that stands still (../pilotWindow.ts) stays where it is and takes no share.
  */
 export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, max = 200): Promise<number> {
   const before = new Date(now.getTime() - 3_600_000).toISOString();
   const OF_NEW = `substr(COALESCE(m.note, ''), 1, ${NEW_SENDER_MAIL_NOTE.length}) = ?`;
-  const job = async (which: string, idsOf: (tenantId: string, sent: number, companies: number) => Promise<string[] | null>): Promise<number> => {
-    const waiting = await sql.all<{ tenant_id: string }>(
-      `SELECT m.tenant_id FROM inbound_mail m JOIN tenants t ON t.id = m.tenant_id
-       WHERE m.status = 'queued' AND m.received_at < ? AND ${which} AND t.closed_at IS NULL AND m.tenant_id NOT LIKE 't\\_try\\_%' ESCAPE '\\'
-       GROUP BY m.tenant_id ORDER BY MIN(m.received_at)`, [before, NEW_SENDER_MAIL_NOTE]);
-    let sent = 0;
-    for (const { tenant_id } of waiting) {
-      try {
-        if (await ownInvoicesRefusal(sql, tenant_id, now)) continue;
-        const ids = await idsOf(tenant_id, sent, waiting.length);
-        if (!ids) break;
-        for (const id of ids) { await queue.send({ tenant_id, mail_id: id }); sent += 1; }
-      } catch (e) {
-        logEvent("error", "inbox_requeue_company_failed", { tenant: tenant_id, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
+  const waitingAt = async (which: string): Promise<string[]> => (await sql.all<{ tenant_id: string }>(
+    `SELECT m.tenant_id FROM inbound_mail m JOIN tenants t ON t.id = m.tenant_id
+     WHERE m.status = 'queued' AND m.received_at < ? AND ${which} AND t.closed_at IS NULL AND m.tenant_id NOT LIKE 't\\_try\\_%' ESCAPE '\\'
+     GROUP BY m.tenant_id ORDER BY MIN(m.received_at)`, [before, NEW_SENDER_MAIL_NOTE])).map((r) => r.tenant_id);
+  const each = async (tenants: readonly string[], run: (tenantId: string) => Promise<void>): Promise<void> => {
+    for (const t of tenants) {
+      try { await run(t); } catch (e) {
+        logEvent("error", "inbox_requeue_company_failed", { tenant: t, error: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) }, now);
       }
     }
-    return sent;
   };
-  const first = await job(`NOT ${OF_NEW}`, async (t, sent) => (sent >= max ? null
-    : (await sql.all<{ id: string }>(`SELECT m.id FROM inbound_mail m WHERE m.tenant_id = ? AND m.status = 'queued' AND m.received_at < ? AND NOT ${OF_NEW} ORDER BY m.received_at, m.id LIMIT ?`, [t, before, NEW_SENDER_MAIL_NOTE, max - sent])).map((r) => r.id)));
-  return first + await job(OF_NEW, async (t, _sent, companies) => {
-    try { await requireOpenPilot(sql, t, now, "intake"); } catch (e) { if (e instanceof PilotRefused) return []; throw e; }
-    return (await nextOfWaiting(sql, t, before)).slice(0, Math.max(Math.min(10, max), Math.floor(max / companies)));
+  let sent = 0;
+  const send = async (tenant_id: string, ids: readonly string[]): Promise<void> => { for (const mail_id of ids) { await queue.send({ tenant_id, mail_id }); sent += 1; } };
+  await each(await waitingAt(`NOT ${OF_NEW}`), async (t) => {
+    if (sent >= max || (await ownInvoicesRefusal(sql, t, now))) return;
+    await send(t, (await sql.all<{ id: string }>(`SELECT m.id FROM inbound_mail m WHERE m.tenant_id = ? AND m.status = 'queued' AND m.received_at < ? AND NOT ${OF_NEW} ORDER BY m.received_at, m.id LIMIT ?`, [t, before, NEW_SENDER_MAIL_NOTE, max - sent])).map((r) => r.id));
   });
+  // Who takes part is known before the `max` is shared: a pilot that ended keeps its waiting e-mail for as long as it stands
+  // still, so a few of those would else leave the others the least there is, every day. Whoever has fewest comes first, and
+  // what one does not need goes to the rest.
+  const lists = new Map<string, string[]>();
+  await each(await waitingAt(OF_NEW), async (t) => {
+    if (await ownInvoicesRefusal(sql, t, now)) return;
+    try { await requireOpenPilot(sql, t, now, "intake"); } catch (e) { if (e instanceof PilotRefused) return; throw e; }
+    lists.set(t, await nextOfWaiting(sql, t, before));
+  });
+  let left = max, companies = lists.size;
+  await each([...lists.keys()].sort((a, b) => lists.get(a)!.length - lists.get(b)!.length), async (t) => {
+    const ids = lists.get(t)!.slice(0, Math.max(Math.min(10, max), Math.floor(left / companies)));
+    companies -= 1;
+    left -= ids.length;
+    await send(t, ids);
+  });
+  return sent;
 }
 
 /** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts), the day's places for new senders are used (./newSenders.ts), or the pilot stands still and its sender was told it waits (../pilotWindow.ts). */
