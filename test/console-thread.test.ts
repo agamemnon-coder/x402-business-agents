@@ -171,4 +171,11 @@ describe("an invoice's own thread", () => {
     expect(seen).toContain("#/transactions?invoice=AP-1"); expect(seen).toContain("#/books");
     for (const h of seen) expect(known.has(h.slice(1).split("?")[0]!) || /^#(as-received|pay|checks|note)$/.test(h), h).toBe(true);
   });
+  it("has an address for each step, on the invoice's own page", () => {
+    const m = /const m=(\/\^.*?\$\/)\.exec\(path\);\s*if\(m\)return await invoiceThread\(decodeURIComponent\(m\[1\]\),m\[2\]\)/.exec(html)!;
+    const at = new RegExp(m[1]!.slice(1, -1));
+    for (const s of THREAD_STEPS) expect(at.exec(`/invoices/AP-1/${s}`)!.slice(1)).toEqual(["AP-1", s]);
+    expect(at.exec("/invoices/AP-1")!.slice(1)).toEqual(["AP-1", undefined]);
+    expect(at.exec("/invoices/AP-1/paid/x")).toBeNull();
+  });
 });
