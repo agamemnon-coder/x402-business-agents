@@ -168,7 +168,7 @@ export const REGISTRY_CSS = `
   .rg-table tr { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; position: relative; padding: 14px 44px 14px 0; border-top: 1px solid var(--cl-line, var(--border)); }
   .rg-table td { border: 0 !important; padding: 0 !important; text-align: left !important; min-width: 0 !important; }
   .rg-table .c-agent { flex: 1 0 100%; } .rg-table .c-go { position: absolute; right: 0; top: 14px; } .rg-table :is(.c-pass, .c-spend):has(> .sub, > .none) { display: none; }
-  .rg-cards { grid-template-columns: minmax(0, 1fr); }
+  .rg-cards { grid-template-columns: minmax(0, 1fr); gap: 20px; } .rg-card { grid-template-columns: 136px minmax(0, 1fr); gap: 0 16px; align-items: center; max-width: none; } .rg-card > :first-child { grid-row: 1 / span 2; } .rg-card .rg-cn { margin: 0; align-self: end; } .rg-card .dk-meta { align-self: start; } .rg-card .dk-hon::before { content: none !important; }
   .rg-spend { justify-items: start; }
 }
 `;
