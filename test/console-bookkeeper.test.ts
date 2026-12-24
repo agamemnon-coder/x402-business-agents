@@ -233,7 +233,7 @@ describe.each(["en", "nl"] as const)("several bills, signed from Home (%s)", (la
     const p = portal<Home>(EXPOSE, lang, (m, path) => { if (m !== "GET") sent.push(`${m} ${path}`); return path === "/v1/engine/batch" ? { status: 201, json: r } : undefined; });
     p.top(ME, r.planned.map((x) => bill(x.id)), []);
     await press(p, all(3)); await settle();
-    expect(sent).toEqual(["POST /v1/engine/batch"]);
+    expect(sent).toEqual(["POST /v1/engine/batch", "POST /v1/engine/sync"]);
     for (const n of [0, 1, 2]) expect(textOf(p.view)).toContain(`Payee ${n}`);
     expect(names(p)).toContain(M[lang]["cs.sel.sign"]); expect(names(p)).not.toContain(all(3));
   });

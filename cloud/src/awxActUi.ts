@@ -178,6 +178,10 @@ async function batchPanel(r,ids,rows,moved){const p=r.proposal,planned=r.planned
       show(st||{},held?[]:[said,a.settled&&a.settled.error?note(a.settled.error,'warn'):null].filter(Boolean));if(held)panel.append(held);AWX.p=null;await moved()}
     catch(e){if(!(e instanceof Expired)){sign.disabled=false;if(e&&e.first){addKey();return}panel.append(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}}};
   show(null);return panel}
+/** The one place the console files a batch (POST /v1/engine/batch). Then the list is told, as after a single bill is sent for
+ *  signing: else it goes on calling these bills ready while they wait. The batch stands if that telling fails. */
+async function fileBatch(ids){const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});
+  await engineCall('/v1/engine/sync',{method:'POST'}).catch((e)=>{if(e instanceof Expired)throw e});return r}
 /** A batch that waits for its signature, opened again (Home, the page of a bill in it): the engine's own batch and the bills it says are in it. */
 async function openBatch(id,moved){const [q,ev]=await Promise.all([engineCall('/v1/engine/proposals/'+encodeURIComponent(id)),api('/v1/engine/invoices')]);
   const items=ev.items||[],planned=items.filter((i)=>i.proposal&&i.proposal.in_batch===id).map((i)=>({id:i.id,proposal_id:i.proposal.id}));
@@ -190,7 +194,7 @@ function awxBar(o){
   all.onclick=async()=>{if(all.disabled)return;all.disabled=true;said.replaceChildren();
     try{const ev=await api('/v1/engine/invoices');const ids=(ev.items||[]).filter((x)=>x.payable&&x.status==='ready').map((x)=>x.id).slice(0,20);
       if(!ids.length){said.replaceChildren(note(aw('pay_all_none')));return}
-      const r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}});AWX.p=null;
+      const r=await fileBatch(ids);AWX.p=null;
       said.replaceChildren(await batchPanel(r,ids,new Map(ev.items.map((i)=>[i.id,i])),o.reload))}
     catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}finally{all.disabled=false}};
   const amt=el('input','field');amt.value='10.00';amt.inputMode='decimal';amt.setAttribute('aria-label',aw('amount'));amt.maxLength=6;

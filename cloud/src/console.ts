@@ -1215,7 +1215,7 @@ async function invoicesView(q,embed){
     selBar.replaceChildren(el('span','sub',t('cs.sel.count',{n,max:BATCH_MAX})),pay,clr)}
   // The batch of what is ticked, and its card (./awxActUi.ts batchPanel).
   async function paySelected(b){const ids=[...SEL],rows=new Map(all.map((i)=>[i.id,i]));b.disabled=true;selOut.replaceChildren();let r;
-    try{r=await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}})}
+    try{r=await fileBatch(ids)}
     catch(e){if(e instanceof Expired)return;b.disabled=false;selOut.replaceChildren(el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:(e.body&&e.body.not_planned)||[]},null,rows)]));return}
     SEL.clear();draw();selOut.replaceChildren(await batchPanel(r,ids,rows,reload))}
   let gen=0;

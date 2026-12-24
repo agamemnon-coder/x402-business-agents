@@ -135,7 +135,7 @@ function tdSignAll(n,open,most){const b=btn(td(most?'most_b':'all_b',{n}),'prima
   return at}
 /** The ready bills in one batch, filed by the route that Invoices uses for ticked ones; a refusal says why of each bill. */
 async function tdFile(list,moved){const ids=list.map((i)=>i.id),rows=new Map(list.map((i)=>[i.id,i]));
-  try{return await batchPanel(await engineCall('/v1/engine/batch',{method:'POST',body:{invoice_ids:ids}}),ids,rows,moved)}
+  try{return await batchPanel(await fileBatch(ids),ids,rows,moved)}
   catch(e){if(e instanceof Expired||!(e.body&&e.body.not_planned))throw e;return el('div','card panel selpanel',[el('h2','',t('cs.sel.result')),note(e.message,'bad'),batchTable(ids,{planned:[],not_planned:e.body.not_planned},null,rows)])}}
 /** The heading and its line, what needs this person, the figures and what was just paid. */
 function todayTop(m,items,H,o){
