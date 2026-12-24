@@ -2680,6 +2680,8 @@ async function route(){
       return route()}
     // Jury review, 13 Nov: a skeleton of the page while it loads, not a blank "Loading …" (still said to a screen reader).
     view().replaceChildren(el('div','skel',[el('span','vh',t('loading')),el('i','sk-h'),el('i','sk-l'),el('div','sk-cards',[el('i',''),el('i',''),el('i','')]),el('i','sk-b')]));
+    // The first minute's film is asked for as the first steps open, where it has not been played (./consoleOpening.ts).
+    if(path==='/welcome'&&S.via==='starter'&&!wlMarks().opened)pwFilm('openingView').catch(()=>{});
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
     if(m)return await invoiceView(decodeURIComponent(m[1]),m[2]);
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
