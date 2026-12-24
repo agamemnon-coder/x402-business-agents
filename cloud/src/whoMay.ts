@@ -12,7 +12,7 @@ import { TenantDb } from "./tenant.js";
 
 /** Each sentence and the right it needs: { has } it, { hasNot } it, or neither right of a person who can do nothing now. */
 export const MAY = {
-  approve: { has: "approve" }, approve_no_cfo: { has: "approve" }, manage: { has: "admin" }, work: { has: "ap" }, read: { has: "read" },
+  approve: { has: "approve" }, approve_no_key: { has: "approve" }, approve_no_cfo: { has: "approve" }, manage: { has: "admin" }, work: { has: "ap" }, read: { has: "read" },
   not_approve: { hasNot: "approve" }, not_approve_cfo: { hasNot: "approve" }, read_only: { hasNot: "admin" },
   nothing: null, nothing_yet: null, no_passkey: { has: "read" },
 } as const satisfies Record<string, { has: Scope } | { hasNot: Scope } | null>;
@@ -51,8 +51,11 @@ export interface WhoMay { people: Record<string, May[]>; second_from_eur: string
 export async function whoMay(sql: Sql, engine: EngineApi | null, tenantId: string, rows: AccessRow[]): Promise<WhoMay> {
   const hasCfo = await companyHasCfo(sql, tenantId);
   const alive = rows.filter((r) => r.status === "active").map((r) => ({ id: r.id, display_name: r.person, role: r.role }));
-  const w = engine ? continuityOf(alive, (await engine.status()).passkeys ?? [], { hasCfo }).warnings : [];
-  return { people: Object.fromEntries(rows.map((r) => [r.id, mayNow(r, { companyHasCfo: hasCfo })])), second_from_eur: await fourEyes(engine),
+  const now = engine ? continuityOf(alive, (await engine.status()).passkeys ?? [], { hasCfo }) : null, w = now?.warnings ?? [];
+  // Someone who may approve but holds no approval key past its cooling-off approves nothing yet: said so, never "approves".
+  const noKey = new Set((now?.approvers ?? []).filter((a) => a.ready_keys === 0).map((a) => a.person));
+  const says = (r: AccessRow) => mayNow(r, { companyHasCfo: hasCfo }).map((k): May => (noKey.has(r.id) && (k === "approve" || k === "approve_no_cfo") ? "approve_no_key" : k));
+  return { people: Object.fromEntries(rows.map((r) => [r.id, says(r)])), second_from_eur: await fourEyes(engine),
     one_approver: w.find((x) => x.code === "one_approver")?.name ?? null, no_approver: w.some((x) => x.code === "no_approver") };
 }
 

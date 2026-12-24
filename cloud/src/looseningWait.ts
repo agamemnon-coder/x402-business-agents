@@ -15,11 +15,11 @@
 // only while the setting is still what it was and its maker is still an owner. Every query names the company.
 
 import { z } from "zod";
-import { verifyAssertion } from "../../worker/src/webauthn.js";
+import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { SECOND_PERSON_TAG, secondPersonChallengeOf } from "../../src/lib/challengeDomain.js";
 import { samePerson } from "../../src/lib/personName.js";
 import { LOOSEN_LATE_MS, LOOSEN_WAIT_MS } from "../../src/policy/loosenWaitTime.js";
-import type { AssertionB64, Caller } from "./auth.js";
+import type { Caller } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { DECIDES, otherDeciders } from "./deciders.js";
 import type { EngineApi } from "./engine/api.js";

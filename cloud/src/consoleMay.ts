@@ -9,23 +9,25 @@ import type { May } from "./whoMay.js";
 export const MAY_SAYS: Record<"en" | "nl", Record<May, string>> = {
   en: {
     approve: "Approves payments with their own passkey{second}.", approve_no_cfo: "Approves payments with their own passkey{second}, because no CFO can.",
+    approve_no_key: "May approve payments, but not yet: has no approval key that works.",
     manage: "Manages people, keys and settings.", work: "Handles invoices and prepares payments.", read: "Sees everything.",
     not_approve: "May not approve a payment.", not_approve_cfo: "May not approve a payment: your CFO does.", read_only: "Changes nothing.",
     nothing: "May do nothing: no longer has access.", nothing_yet: "May do nothing yet: has not signed in.", no_passkey: "Only sees everything until they have a passkey.",
   },
   nl: {
     approve: "Keurt betalingen goed met een eigen passkey{second}.", approve_no_cfo: "Keurt betalingen goed met een eigen passkey{second}, omdat geen CFO dat kan.",
+    approve_no_key: "Mag betalingen goedkeuren, maar nu nog niet: heeft geen goedkeursleutel die werkt.",
     manage: "Beheert mensen, sleutels en instellingen.", work: "Werkt facturen af en zet betalingen klaar.", read: "Ziet alles.",
     not_approve: "Mag geen betaling goedkeuren.", not_approve_cfo: "Mag geen betaling goedkeuren: dat doet je CFO.", read_only: "Verandert niets.",
     nothing: "Mag niets: heeft geen toegang meer.", nothing_yet: "Mag nog niets: is nog niet binnen geweest.", no_passkey: "Ziet alleen alles, tot er een passkey is.",
   },
 };
 export const MAY_WORDS = {
-  en: { second: ", together with a second person from €{n}", one: "Only {who} can approve a payment. If {who} is away, nothing above your limit is paid.", one_b: "Add a second person", none: "Nobody can approve a payment now.",
+  en: { second: ", together with a second person from €{n}", one: "Only {who} can approve a payment. If {who} is away, nothing above your limit is paid.", one_b: "Add a second person", none_b: "Look at the approval keys", none: "Nobody can approve a payment now: nobody who may has an approval key that works.",
     told: "Read what the AI gets wrong on {at}.", told_not: "Has not read yet what the AI gets wrong.", told_old: "Read an older text about what the AI gets wrong on {at}.",
     to: "As {role}, {name} would have these rights:", to_b: "Change the role", to_x: "Keep it as it is", unread: "We could not read what this role may do. Try again.",
     ai_h: "What the AI can get wrong", ai_b: "I have read this", ai_ok: "Thank you. Your administrator can see that you read it.", ai_again: "This text changed. Load the page again to read it." },
-  nl: { second: ", samen met een tweede persoon vanaf € {n}", one: "Alleen {who} kan een betaling goedkeuren. Is {who} er niet, dan wordt er niets boven je limiet betaald.", one_b: "Voeg een tweede persoon toe", none: "Niemand kan nu een betaling goedkeuren.",
+  nl: { second: ", samen met een tweede persoon vanaf € {n}", one: "Alleen {who} kan een betaling goedkeuren. Is {who} er niet, dan wordt er niets boven je limiet betaald.", one_b: "Voeg een tweede persoon toe", none_b: "Bekijk de goedkeursleutels", none: "Niemand kan nu een betaling goedkeuren: wie het mag, heeft geen goedkeursleutel die werkt.",
     told: "Las op {at} wat de AI fout kan doen.", told_not: "Heeft nog niet gelezen wat de AI fout kan doen.", told_old: "Las op {at} een oudere tekst over wat de AI fout kan doen.",
     to: "Als {role} krijgt {name} deze rechten:", to_b: "Rol wijzigen", to_x: "Zo laten", unread: "We konden niet lezen wat deze rol mag. Probeer het opnieuw.",
     ai_h: "Wat de AI fout kan doen", ai_b: "Ik heb dit gelezen", ai_ok: "Bedankt. Je beheerder kan zien dat je dit las.", ai_again: "Deze tekst is veranderd. Laad de pagina opnieuw om hem te lezen." },
@@ -46,8 +48,8 @@ function myRow(li,p,r){
 /** Above the people: one person alone approves, or nobody can. Null when neither. */
 function myOne(r){
   if(!r.may||(!r.may.one_approver&&!r.may.no_approver))return null;
-  const a=el('a','btn',myw('one_b'));a.href='#/settings?at=people';
-  return el('div','may-one',[el('p','',r.may.no_approver?myw('none'):myw('one',{who:r.may.one_approver})),a])}
+  const no=r.may.no_approver,a=el('a','btn',myw(no?'none_b':'one_b'));a.href='#/settings?at='+(no?'passkeys':'people');
+  return el('div','may-one',[el('p','',no?myw('none'):myw('one',{who:r.may.one_approver})),a])}
 /** Before a role is changed: what they could do in it, and the button that changes it. */
 async function myRole(p,to,box,yes,no){
   box.replaceChildren();let r;try{r=await api('/v1/users/'+encodeURIComponent(p.id)+'/role-rights')}catch(e){if(e instanceof Expired)throw e;box.replaceChildren(note(myw('unread'),'bad'));no();return}

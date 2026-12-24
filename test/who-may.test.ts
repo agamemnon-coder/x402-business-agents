@@ -56,6 +56,15 @@ describe("who reads it", () => {
     expect(read.ai_told[owner].version).toBe(after.ai_told_version);
   });
 
+  it("with payments on, a person without an approval key that works is not said to approve", async () => {
+    c.close(); c = testCloud({ engine: true }); A = await c.tenant("may-a");
+    const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
+    const r = await review();
+    expect(r.may.no_approver).toBe(true);
+    expect(r.may.people[cfo.id]).toEqual(["approve_no_key", "read"]);
+    expect(MAY_SAYS.en.approve_no_key).toMatch(/not yet/);
+  }, 60_000);
+
   it("before a role is changed, an owner reads what it would allow; a CFO, a key and another company do not", async () => {
     const cfo = await addPerson(c, "may-a", A.session, "cfo", "Cleo");
     const roles = (await c.req("GET", `/v1/users/${cfo.id}/role-rights`, { key: A.session })).json.roles;
