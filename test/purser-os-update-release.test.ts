@@ -115,7 +115,7 @@ describe("an update, from the release script to the staging copy", { timeout: 60
     expect(JSON.parse(read(image, "var/lib/purser/update/timestamp.trusted.json"))).toMatchObject({ version: 7 });
     // Now a timestamp with a lower version, signed by the right keys: refused.
     const dir = mkdtempSync(join(tmp, "stick-")); cpSync(rel, dir, { recursive: true }); restamp({ version: 6 })(dir);
-    expect(onImage(dir, mkdtempSync(join(tmp, "stage-")))).toMatchObject({ at: "verify", status: 1, stdout: "", stderr: expect.stringMatching(/version 6 is older than 7/) as string });
+    expect(onImage(dir, mkdtempSync(join(tmp, "stage-")))).toMatchObject({ at: "stage", status: 1, stdout: "", stderr: expect.stringMatching(/version 6 is older than 7/) as string });
   });
 
   it("a missing file is refused and named, before anything is checked", () => {
@@ -141,6 +141,18 @@ describe("an update, from the release script to the staging copy", { timeout: 60
     expect(update(restamp({ expires: day(60) })).stderr).toMatch(/more than 31 days away/);
     expect(update(restamp({}, { slh: "other.secret" })).stderr).toMatch(/another key than this image's release key/);
     expect(update(restamp({}, { hybrid: "other-timestamp.secret" })).status).toBe(1);
+  });
+
+  it("a damaged record of the last timestamp is refused, never read as none; and no link in another user's folder is followed", () => {
+    const f = join(image, "var/lib/purser/update/timestamp.trusted.json"), dir = mkdtempSync(join(tmp, "stick-")); cpSync(rel, dir, { recursive: true }); update();
+    for (const t of ["", "{", '{"version":"7"}']) { writeFileSync(f, t); expect(onImage(dir, mkdtempSync(join(tmp, "stage-"))), t).toMatchObject({ status: 1, stderr: expect.stringMatching(/record of the last timestamp is damaged/) as string }); }
+    rmSync(f); const victim = join(tmp, "victim"), part = join(image, "var/lib/purser/update-check/freshness.json.part"); writeFileSync(victim, "mine"); mkdirSync(join(part, ".."), { recursive: true }); symlinkSync(victim, part);
+    expect(onImage(dir, mkdtempSync(join(tmp, "stage-"))).status).toBe(0); expect(readFileSync(victim, "utf8")).toBe("mine");
+  });
+
+  it("a stick nobody signed never gets its large files into memory", () => {
+    const r = update(flip("SHA256SUMS.slh-dsa.sig")); expect(r).toMatchObject({ at: "stage", status: 1 }); expect(r.stderr).toMatch(/the image itself was not copied/); expect(existsSync(join(r.stage, EFI))).toBe(false);
+    const big = update((d) => writeFileSync(join(d, "SHA256SUMS.hss.sig"), Buffer.alloc((16 << 20) + 1))); expect(big.stderr).toMatch(/larger than any signed file/);
   });
 
   it("one changed byte, in any file, is refused", () => {
@@ -174,6 +186,9 @@ describe("an update, from the release script to the staging copy", { timeout: 60
     const none = signRelease(...HSS());
     expect(none.status, none.stderr).toBe(0);
     expect(none.stderr).toMatch(/NOT COMPLETE: every appliance refuses this release/);
+    // A timestamp left from another release does not make this one complete.
+    writeFileSync(join(rel, "timestamp.json"), JSON.stringify({ signed: { meta: { SHA256SUMS: { sha256: "0".repeat(64) } } } })); rmSync(join(rel, "SHA256SUMS.hss.sig"));
+    expect(signRelease(...HSS()).stderr).toMatch(/NOT COMPLETE/);
   });
 
   it("purser-update stages with purser-update-stage, then verifies, then writes; the build calls the key step", () => {

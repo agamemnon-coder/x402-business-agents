@@ -43,7 +43,8 @@ import { newHybridKeys, publicOf, type HybridKeys, type PublicHybrid } from "../
 const run = (cmd: string[], input?: string) => { const r = spawnSync(cmd[0]!, cmd.slice(1), { input, encoding: "utf8", timeout: 120_000, maxBuffer: 8 << 20 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; };
 const log = (e: Record<string, unknown>) => process.stdout.write(`PURSER_HARDENING_EVENT=${JSON.stringify(e)}\n`);
 const text = (p: string) => { try { return readFileSync(p, "utf8"); } catch { return null; } };
-const writeAtomic = (p: string, s: string | Buffer, mode = 0o644) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(`${p}.part`, s, { mode }); renameSync(`${p}.part`, p); };
+/** The part file is always a new one ("wx"): root also writes in folders of less trusted users, who could put a link there. */
+const writeAtomic = (p: string, s: string | Buffer, mode = 0o644) => { mkdirSync(dirname(p), { recursive: true }); rmSync(`${p}.part`, { force: true }); writeFileSync(`${p}.part`, s, { mode, flag: "wx" }); renameSync(`${p}.part`, p); };
 const conf = (p: string) => new Map((text(p) ?? "").split("\n").map((l) => /^([A-Z_]+)=(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => [m[1]!, m[2]!] as const));
 const loadMain = (): Settings => { const r = Settings.safeParse((() => { try { return JSON.parse(text("/etc/purser/settings/settings.json") ?? ""); } catch { return null; } })()); return r.success ? r.data : mainDefaults(); };
 
@@ -90,8 +91,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const dir = args[0];
       if (!dir) { process.stderr.write("usage: purser-hardening freshness <release dir> [--status-only]\n"); return 2; }
       const statusOnly = args.includes("--status-only"), root = flag(args, "--root") ?? ""; // --root: the tests' image
-      let trusted: Trusted | null;
-      try { trusted = Trusted.parse(JSON.parse(text(root + TPATHS.trusted) ?? "")); } catch { trusted = null; }
+      // No record is a first update. One that is there and can not be read is not: it would let an older timestamp in.
+      let trusted: Trusted | null = null;
+      if (existsSync(root + TPATHS.trusted)) try { trusted = Trusted.parse(JSON.parse(readFileSync(root + TPATHS.trusted, "utf8"))); }
+      catch { process.stderr.write(`purser-update: REFUSED: this machine's record of the last timestamp is damaged (${TPATHS.trusted}). Remove it by hand only if you know why it is\n`); return 1; }
       let keys: Keys;
       try { keys = { slhPublicKey: parsePublicKey(readFileSync(root + TPATHS.releaseKey, "utf8")), timestampKeys: JSON.parse(readFileSync(root + TPATHS.timestampKeys, "utf8")) as PublicHybrid[] }; }
       catch (e) { process.stderr.write(`purser-update: REFUSED: a key in this image could not be read: ${(e as Error).message.slice(0, 200)}\n`); return 1; }

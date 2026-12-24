@@ -541,6 +541,11 @@ describe("updates refuse a bad signature, a rollback and a missing attestation",
     expect(verifyBundle(other.jsonl.trim(), sha256(files.SHA256SUMS!), other.trust)).toMatchObject({ ok: false, detail: expect.stringMatching(/not this repository's release workflow/) });
     expect(verifyBundle(other.jsonl.trim(), sha256(files.SHA256SUMS!), keys.trust!)).toMatchObject({ ok: false });
   });
+  it("of several attestations one that holds is enough; none that holds is refused, whichever comes first", () => {
+    const bad = Buffer.from(sigstoreFixture(temp(), sha256(files.SHA256SUMS!), { san: "https://github.com/someone/fork/.github/workflows/release.yml@refs/tags/v1" }).jsonl);
+    expect(check({ "a.intoto.jsonl": bad, ...files })).toMatchObject({ attestation: true });
+    expect(check({ ...files, "purser-os.provenance.intoto.jsonl": bad, "z.intoto.jsonl": bad })).toMatchObject({ attestation: false });
+  });
   it("a rollback, a version below the floor and a candidate on stable are refused", () => {
     expect(check(files, { current: "2026.12.12.1" })).toMatchObject({ rollback: false });
     expect(check(files, { current: "2026.12.11.1" })).toMatchObject({ rollback: false });

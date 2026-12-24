@@ -24,6 +24,8 @@ umount /run/purser-update 2>/dev/null || true
 rm -rf /run/purser-update
 install -d -m 0700 /run/purser-update
 mount -t tmpfs -o mode=0700,size=16G tmpfs /run/purser-update
+# However this ends, the copy does not stay in memory.
+trap 'umount /run/purser-update 2>/dev/null || true' EXIT
 install -d -m 0700 "$stage"
 
 # Copy first, verify the copy: what is verified is what is installed (the stick cannot change it in between).

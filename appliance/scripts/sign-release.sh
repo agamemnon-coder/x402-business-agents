@@ -84,6 +84,7 @@ if [ -n "$ts_secret" ]; then
         --expires-days 31 --channel "$(jq -r '.channel // "stable"' "$manifest")" --slh-secret-file "$secret" \
         --hybrid-keys-file "$ts_secret" --expect-key "$ts_pub" --out "$out/timestamp.json"
     note "signed: $out/timestamp.json (version $ts_version, 31 days)"
-elif [ ! -f "$out/timestamp.json" ]; then
-    note "NOT COMPLETE: every appliance refuses this release as an update until it has timestamp.json (--timestamp)"
+elif [ ! -f "$out/timestamp.json" ] || [ "$(jq -r .signed.meta.SHA256SUMS.sha256 "$out/timestamp.json" 2>/dev/null)" != "$(sha256sum "$out/SHA256SUMS" | cut -d" " -f1)" ]; then
+    # One left from an earlier release names other files: it does not count.
+    note "NOT COMPLETE: every appliance refuses this release as an update until it has its own timestamp.json (--timestamp)"
 fi

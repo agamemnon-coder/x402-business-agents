@@ -90,10 +90,11 @@ export function checkRelease(files: Record<string, Buffer | undefined>, o: { ver
     try { const f = checkFreshness(files[TIMESTAMP]?.toString("utf8") ?? null, sums ?? null, { slhPublicKey: parsePublicKey(o.keys.slhPub), timestampKeys: o.keys.timestampKeys }, o.keys.trusted, o.now); add("fresh", f.ok && sums !== undefined, f.ok ? `version ${f.version}, valid until ${f.expires}` : `refused: ${f.reason}`); }
     catch (e) { add("fresh", false, `refused: ${(e as Error).message}`); }
   }
-  const att = Object.entries(files).find(([n]) => n.endsWith(".intoto.jsonl"))?.[1];
+  const att = Object.entries(files).flatMap(([n, b]) => (b && n.endsWith(".intoto.jsonl") ? [b] : []));
   if (!o.keys.trust) add("attestation", false, `no Sigstore trust in this image (${KEYS.sigstore})`);
-  else if (!sums || !att) add("attestation", false, "the release has no build attestation (*.intoto.jsonl): refused");
-  else { const v = verifyJsonl(att.toString("utf8"), sha256(sums), o.keys.trust); add("attestation", v.ok, v.ok ? v.detail : `refused: ${v.detail}`); }
+  else if (!sums || !att.length) add("attestation", false, "the release has no build attestation (*.intoto.jsonl): refused");
+  else { // A release may carry more than one, the rebuild's own too: one that holds under this image's trust is what is asked.
+    const all = att.map((b) => verifyJsonl(b.toString("utf8"), sha256(sums), o.keys.trust!)), v = all.find((x) => x.ok) ?? all[0]!; add("attestation", v.ok, v.ok ? v.detail : `refused: ${v.detail}`); }
   if (!/^[0-9]+(\.[0-9]+){1,4}$/.test(o.version)) add("rollback", false, `"${o.version}" is not a version`);
   else if (!newer(o.version, o.current)) add("rollback", false, `refused: ${o.version} is not newer than the running ${o.current || "version"} (rollback)`);
   else if (o.floor && newer(o.floor, o.version)) add("rollback", false, `refused: ${o.version} is below the version floor ${o.floor}`);

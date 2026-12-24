@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Copy a release into purser-update's staging folder: every signed file purser-update-verify needs
-# (/usr/lib/purser/release-files.json) and every file SHA256SUMS names. A missing one is named and nothing goes on. It
-# decides nothing about trust: purser-update-verify checks the copy.
+# (/usr/lib/purser/release-files.json) and every file SHA256SUMS names. A missing one is named and nothing goes on. The
+# small signed files come first and purser-update-verify --metadata checks them, so a stick nobody signed never gets its
+# large files copied into memory. The whole copy is checked again after this, by purser-update-verify itself.
 #
 #   purser-update-stage <release dir> <staging dir>
 #
@@ -16,8 +17,12 @@ hss_key="${PURSER_HSS_KEY:-$(jq -er '.keys[] | select(.id == "hss") | .path' "$l
 attest_keys="${PURSER_ATTEST_KEYS:-/usr/lib/purser/release-attest}"
 signed="$(jq -er '.release[] | [.name, .need, .made_by] | @tsv' "$list")" || die "$list is missing or not readable"
 
+# Signed files are small; a huge one is no release.
+small() { [ "$(stat -Lc %s -- "$1")" -le 16777216 ] || die "$(basename "$1") is larger than any signed file is"; }
+
 while IFS=$'\t' read -r name need by; do
     if [ -f "$src/$name" ]; then
+        small "$src/$name"
         cp --no-preserve=all -- "$src/$name" "$stage/$name"
     elif [ "$need" = always ] || [ -f "$hss_key" ]; then
         die "$name is missing from the release (made by $by)"
@@ -28,6 +33,7 @@ suffix="$(jq -er .attestation_suffix "$list")" || die "$list is missing or not r
 found=0
 for f in "$src"/*"$suffix"; do
     [ -f "$f" ] || continue
+    small "$f"
     cp --no-preserve=all -- "$f" "$stage/"
     found=1
 done
@@ -36,6 +42,16 @@ if [ "$found" = 0 ] && [ -d "$attest_keys" ]; then die "*$suffix is missing from
 names="$(awk '{print $2}' "$stage/SHA256SUMS")"
 while read -r f; do
     case "$f" in */* | .* | "") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
+done <<<"$names"
+manifest="$(grep -E '^purser-appliance_[0-9.]+\.image\.json$' <<<"$names" | head -1 || true)"
+if [ -n "$manifest" ]; then
+    [ -f "$src/$manifest" ] || die "$manifest is missing from the release (SHA256SUMS names it)"
+    small "$src/$manifest"
+    cp --no-preserve=all -- "$src/$manifest" "$stage/$manifest"
+fi
+"$(dirname "$0")/purser-update-verify" --metadata "$stage" >/dev/null || die "the signed files did not pass their checks (above); the image itself was not copied"
+[ -z "$manifest" ] || rm -f -- "$stage/$manifest"
+while read -r f; do
     [ -f "$src/$f" ] || die "$f is missing from the release (SHA256SUMS names it)"
     [ ! -e "$stage/$f" ] || die "SHA256SUMS names '$f', which is a signature file or is named twice"
     cp --no-preserve=all -- "$src/$f" "$stage/$f"
