@@ -248,7 +248,7 @@ const EXTRA: Record<string, Omit<Extra, "record"> & { record?: string }> = {
   "Google Chat messages": { id: "google-chat", company: ["googlechat"], needs: "You make a webhook in your Google Chat space. Then you paste it in Purser." },
   "Discord messages": { id: "discord", company: ["discord"], needs: "You make a webhook in your Discord channel. Then you paste it in Purser." },
   "Telegram messages": { id: "telegram", company: ["telegram"], needs: "You make your own bot in Telegram. Then you add it to your group. Then you enter its token and the group's number in Purser." },
-  "Notices on your phone": { id: "phone-notices", company: [], needs: "Purser must first switch this on. Then you tap Turn on, on your phone. On an iPhone, first add Purser to the Home Screen." },
+  "Notices on your phone": { id: "phone-notices", company: [], needs: "Purser must first switch this on. Then you tap Turn on, on your phone. On iPhone, first add Purser to the Home Screen." },
   "Full export": { id: "export", company: [], needs: "You download it as an owner, under Settings, Your data." },
 };
 const withExtra = <T extends { name: string }>(c: T): T & Extra => {
