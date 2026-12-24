@@ -27,6 +27,7 @@ import SANCTIONS_RECORD from "../../docs/evidence/sanctions/record.json" with { 
 import { SanctionsDataset } from "../../src/compliance/sanctions/schema.js";
 import { SANCTIONS_MAX_AGE_DEFAULT } from "../../src/compliance/sanctions/rule.js";
 import { buildIndex, matchName, type NameIndex } from "../../src/compliance/sanctions/match.js";
+import { unreadableName } from "../../src/compliance/sanctions/normalise.js";
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
@@ -192,7 +193,7 @@ export async function sanctionsHealth(sql: Sql, now: Date): Promise<CloudListHea
 export interface CloudScreen {
   sha256: string;
   version: string;
-  screen(name: string, threshold: number): { result: "clear" | "potential" | "exact"; hits: { kind: "exact" | "potential"; score: number; listed_name: string; list: string; id: string }[] };
+  screen(name: string, threshold: number): { result: "clear" | "potential" | "exact"; hits: { kind: "exact" | "potential"; score: number; listed_name: string; list: string; id: string }[]; unreadable: string | null };
 }
 
 /** The index of the stored list, built once per isolate and list (about 0.4 s of CPU for the EU list). */
@@ -217,7 +218,8 @@ export async function cloudScreen(sql: Sql): Promise<CloudScreen | null> {
         const e = c.entries[m.name.entry]!;
         return { kind: m.kind, score: Math.round(m.score * 1000) / 1000, listed_name: m.name.name, list: e.list, id: e.id };
       });
-      return { result: hits.some((h) => h.kind === "exact") ? "exact" : hits.length ? "potential" : "clear", hits };
+      const unreadable = unreadableName(name); // never clear: it was not compared
+      return { result: hits.some((h) => h.kind === "exact") ? "exact" : hits.length || unreadable ? "potential" : "clear", hits, unreadable };
     },
   };
 }

@@ -152,4 +152,6 @@ above the limit to pay alone.
 
 - Ownership and control: a company owned or controlled by a listed person is not on the list under its own name.
   Counsel's question C7 in the regulatory perimeter stays open.
-- A name only in another script (Arabic, Chinese) is screened by the Latin spellings the lists give beside it.
+- A payee name the check cannot read in full (Greek, Arabic, Chinese, a Latin word with Cyrillic look-alikes in it, an
+  invisible character) is not compared, so it is never clear: it is held like a close match and a person decides. Listed
+  names are compared by the Latin spellings the lists give.
