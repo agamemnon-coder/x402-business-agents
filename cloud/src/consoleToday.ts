@@ -35,7 +35,7 @@ export const TODAY_WORDS = {
     b_policy_hold: "Payments were stopped, or a rule of your company held it.", b_floor: "Too little money would be left in the account.", b_payee: "The supplier's bank account was changed after it was signed.", b_name: "The bank says this account belongs to someone else.", b_copy: "It looks like a copy of another invoice.", b_paid: "This invoice was paid before. Nothing was sent this time.", b_underway: "A payment for this invoice is already under way. Nothing was sent this time.", b_unchecked: "Purser could not check whether this invoice was already paid. Nothing was sent.", b_quote: "The exchange rate was too old.", b_terms: "What would be paid is not exactly what was signed.", b_other: "A check refused it.",
     d_h: "Deletion receipt", d_open: "Nothing has been closed or deleted yet.", d_closed: "This pilot was closed on {closed}. Sign-ins, passkeys and keys are gone. Everything else is deleted after {after}.", d_deleted: "Everything of this pilot was deleted on {deleted}: invoices, documents, books and records.", d_none: "This receipt doesn't exist. Check the link you were sent.",
     n_call: "Call them on a number you already had", n_compare: "Compare the two", n_fix: "Correct it, or ask for a new one", n_ask: "Ask the supplier", n_read: "Read it yourself", n_amount: "Check the amount", n_look: "Open it", n_ready: "Every check passed", n_pay: "Pay it", n_sign: "Sign it",
-    w_bank: "Bank account differs from the one on file", w_bic: "Bank code (BIC) isn't clearly the one on file", w_new: "New supplier: check who they are first", w_dup: "Looks like an invoice you already have", w_debit: "Your supplier collects this itself. Do not pay it", w_sum: "The amounts don't add up", w_pressure: "Asks to pay without your checks", w_real: "A pilot never pays a real bank account",
+    w_bank: "Bank account differs from the one on file", w_bic: "Bank code (BIC) isn't clearly the one on file", w_new: "New supplier: check who they are first", w_dup: "Looks like an invoice you already have", w_remind: "Reminder of {id}, which you already have", w_remind0: "A reminder: find the invoice it is about first", w_debit: "Your supplier collects this itself. Do not pay it", w_sum: "The amounts don't add up", w_pressure: "Asks to pay without your checks", w_real: "A pilot never pays a real bank account",
     w_sender: "The sender's e-mail could not be verified", w_country: "Purser can't pay this country yet", w_currency: "Purser can't pay this currency yet", w_missing: "Something is missing on the invoice", w_iban: "The bank account number is not valid", w_ref: "The payment reference does not add up", w_text: "Holds text meant to steer an AI", w_scan: "A picture: check every amount", w_unread: "Purser could not read this one", w_part: "Part of it can't be read: check it yourself", w_not: "This isn't an invoice to pay", w_credit: "A credit note: money you get back, nothing to pay", w_fixed: "A person changed what was read: compare it with the document", w_amount: "Much higher than this supplier's usual", w_split: "Looks like one bill sent in parts", w_layer: "A scan: compare the amounts with the picture", w_person: "A person needs to look at it",
   },
   nl: {
@@ -56,7 +56,7 @@ export const TODAY_WORDS = {
     b_policy_hold: "Betalingen stonden stil, of een regel van je bedrijf hield hem tegen.", b_floor: "Er zou te weinig geld op de rekening blijven.", b_payee: "Het rekeningnummer van de leverancier is na het tekenen gewijzigd.", b_name: "De bank zegt dat deze rekening van iemand anders is.", b_copy: "Hij lijkt op een kopie van een andere factuur.", b_paid: "Deze factuur was al eerder betaald. Er is nu niets verstuurd.", b_underway: "Er loopt al een betaling voor deze factuur. Er is nu niets verstuurd.", b_unchecked: "Purser kon niet nagaan of deze factuur al betaald is. Er is niets verstuurd.", b_quote: "De wisselkoers was te oud.", b_terms: "Wat betaald zou worden, is niet precies wat er getekend is.", b_other: "Een controle weigerde hem.",
     d_h: "Verwijderbewijs", d_open: "Er is nog niets gesloten of verwijderd.", d_closed: "Deze pilot is gesloten op {closed}. Inlogs, passkeys en sleutels zijn weg. De rest wordt verwijderd na {after}.", d_deleted: "Alles van deze pilot is verwijderd op {deleted}: facturen, documenten, boekhouding en gegevens.", d_none: "Dit bewijs bestaat niet. Controleer de link die je kreeg.",
     n_call: "Bel ze op een nummer dat je al had", n_compare: "Vergelijk de twee", n_fix: "Verbeter hem, of vraag een nieuwe", n_ask: "Vraag het de leverancier", n_read: "Lees hem zelf", n_amount: "Controleer het bedrag", n_look: "Open hem", n_ready: "Alle controles in orde", n_pay: "Betaal hem", n_sign: "Teken hem",
-    w_bank: "Rekeningnummer wijkt af van wat bekend is", w_bic: "Bankcode (BIC) is niet duidelijk die van deze leverancier", w_new: "Nieuwe leverancier: ga eerst na wie het is", w_dup: "Lijkt op een factuur die je al hebt", w_debit: "Je leverancier schrijft dit zelf af. Betaal het niet", w_sum: "De bedragen kloppen niet", w_pressure: "Vraagt om te betalen zonder je controles", w_real: "Een pilot betaalt nooit een echte rekening",
+    w_bank: "Rekeningnummer wijkt af van wat bekend is", w_bic: "Bankcode (BIC) is niet duidelijk die van deze leverancier", w_new: "Nieuwe leverancier: ga eerst na wie het is", w_dup: "Lijkt op een factuur die je al hebt", w_remind: "Herinnering van {id}, die heb je al", w_remind0: "Een herinnering: zoek eerst de factuur zelf op", w_debit: "Je leverancier schrijft dit zelf af. Betaal het niet", w_sum: "De bedragen kloppen niet", w_pressure: "Vraagt om te betalen zonder je controles", w_real: "Een pilot betaalt nooit een echte rekening",
     w_sender: "De afzender van de e-mail is niet te controleren", w_country: "Purser kan dit land nog niet betalen", w_currency: "Purser kan deze valuta nog niet betalen", w_missing: "Er ontbreekt iets op de factuur", w_iban: "Het rekeningnummer klopt niet", w_ref: "Het betalingskenmerk klopt niet", w_text: "Bevat tekst die een AI wil sturen", w_scan: "Een foto: controleer elk bedrag", w_unread: "Purser kon deze niet lezen", w_part: "Een deel is niet te lezen: controleer het zelf", w_not: "Dit is geen factuur om te betalen", w_credit: "Een creditnota: geld dat je terugkrijgt, niets te betalen", w_fixed: "Een mens paste aan wat gelezen was: vergelijk hem met het document", w_amount: "Veel hoger dan gewoonlijk bij deze leverancier", w_split: "Lijkt op één rekening in delen", w_layer: "Een scan: vergelijk de bedragen met de afbeelding", w_person: "Iemand moet ernaar kijken",
   },
 } as const;
@@ -66,8 +66,25 @@ export const WHY: Record<string, string> = {
   bank_details_changed: "w_bank", bank_change_language: "w_bank", bic_unclear: "w_bic", possible_fraud: "w_bank", payee_blocked: "w_person", new_supplier: "w_new", possible_duplicate: "w_dup", duplicate: "w_dup", possible_split: "w_split", direct_debit: "w_debit",
   sum_mismatch: "w_sum", totals_mismatch: "w_sum", ambiguous_total: "w_sum", pressure_language: "w_pressure", sandbox_real_iban: "w_real", sender_unverified: "w_sender", country_not_paid: "w_country", currency_not_paid: "w_currency", account_currency: "w_currency",
   missing_fields: "w_missing", reference_wrong: "w_ref", no_bank_details: "w_missing", iban_invalid: "w_iban", bank_details_invalid: "w_iban", instructions_in_document: "w_text", hidden_text: "w_text", text_under_picture: "w_layer", read_from_scan: "w_scan", text_not_read: "w_part", no_text: "w_unread",
-  not_an_invoice: "w_not", receipt: "w_not", reminder: "w_not", credit_note: "w_credit", corrected: "w_fixed", unusual_amount: "w_amount", unusual_for_supplier: "w_amount",
+  not_an_invoice: "w_not", receipt: "w_not", reminder: "w_remind0", credit_note: "w_credit", corrected: "w_fixed", unusual_amount: "w_amount", unusual_for_supplier: "w_amount",
 };
+
+/** The findings named before any other, the most serious first (24 Dec 2026: a false account was listed as "New supplier"). */
+export const HELD_FIRST = ["bank_details_changed", "possible_fraud", "bank_change_language", "instructions_in_document", "hidden_text", "credit_note", "direct_debit", "reminder", "duplicate"] as const;
+/** What every first bill of a supplier says, and every own bill in a pilot: named only when nothing else is found. */
+export const HELD_LAST = ["new_supplier", "sandbox_real_iban"] as const;
+
+export interface HeldInvoice { status?: string; doc_kind?: string; credit_note?: unknown; findings?: { code: string; level?: string; of?: string; signals?: { code: string }[] }[] }
+/** Why an invoice is held: its most serious finding as a key of TODAY_WORDS, and the invoice it is about. The page's heldKey (TODAY_JS) is the same rule, held to it by test/held-reason-order.test.ts. */
+export function heldReason(i: HeldInvoice): { key: string; of: string } {
+  const every = (i.findings ?? []).filter(Boolean), hard = every.filter((f) => f.level !== "warn" && f.level !== "info"), all = hard.length ? hard : every;
+  const codes = new Set(all.flatMap((f) => [f.code, ...(f.signals ?? []).map((s) => s.code)])), of = every.find((f) => f.code === "duplicate" && f.of)?.of ?? "";
+  if (i.doc_kind === "credit_note" || i.credit_note) codes.add("credit_note");
+  if (every.some((f) => f.code === "reminder")) codes.add("reminder");
+  const code = HELD_FIRST.find((c) => codes.has(c)) ?? all.find((f) => !(HELD_LAST as readonly string[]).includes(f.code))?.code ?? HELD_LAST.find((c) => codes.has(c));
+  if (!code) return { key: i.status === "needs_vendor" ? "w_new" : "w_person", of };
+  return { key: code === "reminder" && of ? "w_remind" : WHY[code] ?? "w_person", of };
+}
 
 /** What a person does about each of them, where the reason does not already say it. */
 export const NEXT: Record<string, string> = {
@@ -88,12 +105,16 @@ const TD_W=` + json(TODAY_WORDS) + String.raw`;
 function td(k,v){const W=TD_W[NL?'nl':'en'];let s=W[k]??TD_W.en[k]??k;for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s}
 const TD_WHY=` + json(WHY) + String.raw`,TD_NEXT=` + json(NEXT) + String.raw`,TD_STOP=` + json(STOPPED_BY) + String.raw`;
 const stoppedWhy=(check)=>td(TD_STOP[check]||'b_other');
-// Why an invoice is held: its most serious finding in one line; a changed bank account goes before the rest,
-// and a credit note is said to be one before anything it lacks.
-function heldKey(i){const fs=(i.findings||[]).filter((f)=>f&&f.level!=='warn'&&f.level!=='info');const all=fs.length?fs:(i.findings||[]);
-  const sig=all.flatMap((f)=>f.signals||[]).map((s)=>s.code);const code=sig.includes('bank_details_changed')?'bank_details_changed':isCn(i)?'credit_note':(all[0]||{}).code;
-  if(!code&&i.status==='needs_vendor')return 'w_new';return TD_WHY[code]||'w_person'}
-const heldWhy=(i)=>td(heldKey(i));
+// Why an invoice is held: its most serious finding in one line (heldReason above, the same rule).
+const TD_FIRST=` + json(HELD_FIRST) + String.raw`,TD_LAST=` + json(HELD_LAST) + String.raw`;
+function heldOf(i){const every=(i.findings||[]).filter(Boolean),hard=every.filter((f)=>f.level!=='warn'&&f.level!=='info'),all=hard.length?hard:every;
+  const codes=new Set(all.flatMap((f)=>[f.code,...(f.signals||[]).map((s)=>s.code)])),of=(every.find((f)=>f.code==='duplicate'&&f.of)||{}).of||'';
+  if(isCn(i))codes.add('credit_note');if(every.some((f)=>f.code==='reminder'))codes.add('reminder');
+  const code=TD_FIRST.find((c)=>codes.has(c))||(all.find((f)=>!TD_LAST.includes(f.code))||{}).code||TD_LAST.find((c)=>codes.has(c));
+  if(!code)return {key:i.status==='needs_vendor'?'w_new':'w_person',of};
+  return {key:code==='reminder'&&of?'w_remind':TD_WHY[code]||'w_person',of}}
+const heldKey=(i)=>heldOf(i).key;
+const heldWhy=(i)=>{const h=heldOf(i);return td(h.key,{id:h.of})};
 // Ready, and still something a check noted: that, never "every check passed".
 const readyWhy=(i)=>(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('n_ready');
 // What to do about it, in a few words; empty where the reason says it already.
