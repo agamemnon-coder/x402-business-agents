@@ -122,7 +122,7 @@ export const HOME_QUESTIONS: readonly { q: string; a: string; link?: readonly [s
   { q: "Which AI can I use with it?", a: "Every AI that speaks MCP, the open way for AI apps to use tools: Claude, ChatGPT, Gemini, Cursor and others. It reads your books and answers your questions. It can't approve a payment: only you can.", link: ["connections", "See which ones ran live"] },
   { q: "Do I have to install anything?", a: "No. Purser Cloud runs its agents on its own servers, not on your computer. You need a browser, and a phone or laptop with a passkey." },
   { q: "Does it fit my bookkeeping?", a: "Purser makes files for Xero, QuickBooks and Exact, and has written to Moneybird in a test. Each connection says how far it is.", link: ["connections", "See every connection"] },
-  { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off.", link: ["privacy", "What is kept, and for how long"] },
+  { q: "Who sees my invoices?", a: "Claude reads them to find the supplier, amount and account, unless you switch that off. The person who runs Purser could open them too.", link: ["privacy", "What is kept, and for how long"] },
 ];
 const questionsHtml = () => `<section class="part" id="faq" aria-labelledby="h-questions"><div class="wrap"><h2 id="h-questions">Frequently asked questions</h2>
 <div class="qs">${HOME_QUESTIONS.map((x) => `<details name="home-questions"><summary>${esc(x.q)}</summary><p>${esc(x.a)}${x.link ? ` <a href="${esc(x.link[0])}">${esc(x.link[1])}</a>` : ""}</p></details>`).join("")}</div><p><a href="/faq">All questions</a></p></div></section>`;

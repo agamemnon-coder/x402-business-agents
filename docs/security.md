@@ -613,9 +613,11 @@ fixed with tests that failed before the change.
   - Purser Cloud starts a real company with a **10-minute cancel window** (`approval.cooldown_minutes`), written by the
     engine's seed only where the company has no value, and recorded as `policy.system_default` with the label
     "Purser Cloud's secure default" (`src/policy/companyDefaults.ts`). The runner's own default stays off.
-  - Still off by default, and recommended where the company can: four eyes above an amount (needs a second approver)
-    and a second key for high-risk payments (needs a security key); switching them on by default would stop a company
-    without a second person or a security key from paying at all.
+  - Four eyes above an amount was left off on 30 November. Since 5 December it is on for a real company in Purser Cloud,
+    above EUR 10,000.00 (`src/policy/companyDefaults.ts`), and still off on the runner. A company with one person who
+    may sign cannot add a supplier while it is on ([cfo-policy.md](cfo-policy.md#four-eyes-two-people-above-a-threshold)).
+  - Still off by default everywhere, and recommended where the company can: a second key for high-risk payments (needs a
+    security key).
   - The hands-on demo's `/try` test company sets its own values (the cancel window none, the first-payment and new-payee
     rules off, generous caps), each recorded with the label "the hands-on demo's own value"; tests that test another
     rule set theirs explicitly (`test/support/testDefaults.ts`, `TEST_CLOUD_DEFAULTS`). Proof: `test/secure-defaults.test.ts`,
@@ -832,7 +834,8 @@ Said here so nobody has to find it out:
   company's alert targets (e-mail through Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
   `dispatchConfirmation`); the runner to its Slack or Teams webhook (`src/integrations/approvalNotify.ts`). It is sent
   whenever such a target exists, whatever the window. With the CFO's cancel window set (`approval.cooldown_minutes`: 5,
-  10, 15 or 30 minutes; off by default, so /try and the demo do not wait), an approved payment does not run before
+  10, 15 or 30 minutes; 10 for a real company in Purser Cloud, off on the runner and for /try, which do not wait), an
+  approved payment does not run before
   approved_at + the window. The execution guard enforces it (`beginExecution`, and `hashFirst` before any outside
   call), not only the pages: the window is recorded in the approval's own audit row, which is hash-chained and checked
   before every payment, and the guard takes the longer of that and the policy's window now and the later of the
@@ -923,7 +926,8 @@ Said here so nobody has to find it out:
   it (src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts). What remains: a payee with fewer than 4 paid
   payments in that currency (an inflated first invoice), an amount within the multiple, or a payee that has been paid
   inflated amounts before is stopped only by the person who reads the amount on the confirm screen before Face ID,
-  and by four eyes once the CFO sets a threshold. A second person who signs without reading, or one person enrolled
+  and by four eyes above its threshold (EUR 10,000.00 in Purser Cloud; on the runner once the CFO sets one). A second
+  person who signs without reading, or one person enrolled
   under two names (above), still gets it through.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
   which goes through the metal-agent mandate commands, passed after the change, and each rehearsal runs it again.

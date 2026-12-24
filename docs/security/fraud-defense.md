@@ -73,8 +73,10 @@ to type.
   already on file one thing more is asked, since a changed account is the usual fraud: the "yes" on such a number is
   recorded by someone else than the owner who put it on file, where the company has someone else with an approval passkey
   (`finderRefusal`; by account and by name). It is refused when recorded and again at the execution guard. Audited
-  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so it can still pay a new
-  or a changed supplier.
+  (`callback.restarted`) and told to every owner. In a firm of one person the owner does both, so the call-back itself
+  does not stop them. Four eyes does: while it is on, as a company in Purser Cloud starts, adding a supplier or changing
+  its account takes the signatures of two different people, so one person alone can do neither
+  ([cfo-policy.md](../cfo-policy.md#four-eyes-two-people-above-a-threshold)).
 - **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
   `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
   `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
