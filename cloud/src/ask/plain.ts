@@ -86,7 +86,7 @@ const TOPICS: readonly Topic[] = [
     re: /\b(download|export|take out|get out)\b.{0,30}\b(data|records?|everything|books|invoices)\b|\b(download|downloaden|exporteer|exporteren|meenemen)\b/i,
     en: "Yes, at any time. Books has files for Exact Online, Xero and QuickBooks. For everything at once, invoices and documents too, go to the bottom of Settings: Make and download the export.",
     nl: "Ja, altijd. Bij Boeken staan bestanden voor Exact Online, Xero en QuickBooks. Alles in één keer, ook de facturen en documenten, vind je onderaan Instellingen: Export maken en downloaden." },
-  { id: "end", at: { en: "Your pilot", nl: "Je pilot", url: app("pilot") },
+  { id: "end", at: { en: "Your pilot", nl: "Je pilot", url: app("closing") },
     re: /\b(after|end of|when)\b.{0,20}\b(30 days|thirty days|the pilot|pilot ends?)\b|\b(na|einde van|afloop van|als)\b.{0,20}\b(30 dagen|dertig dagen|de pilot|pilot)\b/i,
     en: "After 30 days no new invoice comes in and no payment goes out. Everything stays readable, and you can ask for more time or take your export. If you do neither, Purser closes your company 14 days later and deletes its data 30 days after that. If you ask to go on, it first waits for the answer, at most 60 days longer. You are told first.",
     nl: "Na 30 dagen komt er geen nieuwe factuur meer bij en gaat er geen betaling meer uit. Alles blijft leesbaar, en je kunt om meer tijd vragen of je export maken. Doe je niets, dan sluit Purser je bedrijf 14 dagen later en verwijdert de gegevens 30 dagen daarna. Vraag je om verder te gaan, dan wacht het eerst op het antwoord, hoogstens 60 dagen langer. Je hoort het van tevoren." },

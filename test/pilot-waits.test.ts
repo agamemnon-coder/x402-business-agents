@@ -9,7 +9,11 @@ import { ANSWERED_DAYS, CLOSE_DAYS, REMIND_DAYS, runPilotEnds, WAIT_DAYS, type P
 import { closingOf, NextAsk, pilotEnds, saveAsk } from "../cloud/src/pilotNext.js";
 import { pilotWindow, requireOpenPilot } from "../cloud/src/pilotWindow.js";
 import { OFFBOARD_GRACE_DAYS, offboardEndedPilot, purgeExpired } from "../cloud/src/privacy.js";
-import { ADMIN_TOKEN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { NL_EXACT, NL_JS, NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { PILOT_JS, PILOT_WORDS } from "../cloud/src/consolePilot.js";
+import { OPS_WORDS } from "../cloud/src/consolePilotOps.js";
+import { TODAY_JS, TODAY_WORDS } from "../cloud/src/consoleToday.js";
+import { ADMIN_TOKEN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import "./support/fieldSealKey.js";
 
 const DAY = 86_400_000, ask = (kind: "go_on" | "talk" = "go_on") => NextAsk.parse({ kind, ...(kind === "go_on" ? { want: "more_time" } : {}), reach: "phone", contact: "+31 20 555 01 23" });
@@ -86,6 +90,67 @@ describe("a request nobody answered", () => {
     for (let d = 40; d < 30 + CLOSE_DAYS + WAIT_DAYS; d += 20) { await answer((await saveAsk(c.env.sql, p.id, p.owner, ask(), at(d)))); await saveAsk(c.env.sql, p.id, p.owner, ask(), at(d + 1)); }
     expect((await dates()).closes_on).toBe(on(30 + CLOSE_DAYS + WAIT_DAYS));
     expect(await run(30 + CLOSE_DAYS + WAIT_DAYS)).toMatchObject({ closed: 1 });
+  });
+});
+
+// 24 Dec 2026, a review: the refusals after the end sent a firm to the Pilot desk, and what it wrote there held nothing.
+describe("a firm that goes on by another way than the form", () => {
+  const signedIn = (x = p) => signIn(c, x === p ? "firm-asks" : x === q ? "firm-quiet" : "firm-plain", x.ownerPasskey);
+  const note = async (body: object, key?: string) => c.req("POST", "/v1/feedback", { key: key ?? (await signedIn()), body });
+
+  it("follows the words of the refusal: they lead to the page where a request counts, in both languages, and never to the desk", async () => {
+    await run(30); at(31);
+    const nl = new Function("L", `const NL=true;${NL_JS};return nx`)({ lang: "nl", x: NL_EXACT, p: NL_PATTERNS, data: {} }) as (s: string) => string;
+    for (const what of ["intake", "pay", "practice"] as const) {
+      const said = await requireOpenPilot(c.env.sql, p.id, c.clock.now, what).then(() => "", (e: Error) => e.message);
+      expect(said).toContain(`open Home and press "${TODAY_WORDS.en.p_next_b}"`); expect(nl(said)).toContain(`open dan Home en druk op "${TODAY_WORDS.nl.p_next_b}"`);
+      expect(said + nl(said)).not.toMatch(/desk/i);
+    }
+    // The same on the payment's page and on the pilot page, and the button is there also while the pilot still runs.
+    for (const w of [OPS_WORDS.en.over_b, OPS_WORDS.nl.over_b, PILOT_WORDS.en.w_ended_days, PILOT_WORDS.nl.w_ended_days, PILOT_WORDS.en.w_ended_inv, PILOT_WORDS.nl.w_ended_inv, TODAY_WORDS.en.p_used, TODAY_WORDS.nl.p_used]) expect(w).not.toMatch(/desk/i);
+    expect(OPS_WORDS.en.over_b).toContain(TODAY_WORDS.en.p_next_b); expect(OPS_WORDS.nl.over_b).toContain(TODAY_WORDS.nl.p_next_b);
+    expect(TODAY_JS).toMatch(/p\.ended==='invoices'\)rows\.push\(.*link\('p_next_b','#\/closing'\)/); expect(PILOT_JS).toMatch(/w_ended_inv.*#\/closing/s);
+    // And who takes that way is not closed on the ordinary day.
+    expect((await c.req("POST", "/v1/pilot/next", { key: await signedIn(), body: ask() })).status).toBe(201);
+    expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 1 }); expect(await closed()).toBeNull();
+  });
+
+  it.each([["a person", true], ["a key", false]] as const)("writes it in the Pilot desk after the end (%s): it waits for an answer like any request, and is not closed", async (_, person) => {
+    await run(30); at(31);
+    expect((await note({ text: "We want to go on with Purser. Can we have more time?", kind: "bug" }, person ? undefined : p.key)).status).toBe(201);
+    expect(await dates()).toMatchObject({ waits: true, closes_on: on(30 + CLOSE_DAYS + WAIT_DAYS) });
+    expect(await run(30 + CLOSE_DAYS)).toMatchObject({ closed: 1 }); // the quiet firm
+    expect(await closed()).toBeNull();
+    expect(await offboardEndedPilot(c.env.sql, { tenantId: p.id, endedBefore: new Date(t0 + 30 * DAY).toISOString(), now: c.clock.now })).toBeNull();
+    // Max reads it with the requests, with the address the person signs in with; a key has none, and the list says so.
+    const x = (await pilotEnds(c.env.sql, c.clock.now)).find((e) => e.tenant_id === p.id)!;
+    expect(x).toMatchObject({ todo: "answer_desk", waits: true, requests: [{ kind: "desk", question: expect.stringContaining("We want to go on with Purser"), contact: person ? "asks@firm.example" : "" }] });
+    expect(x.draft.text).toContain("You wrote to me in the Pilot desk."); expect(pings.length).toBeGreaterThan(0);
+    // The company reads that it waits; answered, it has its days, and then it closes.
+    expect((await c.req("GET", "/v1/pilot/closing", { key: await signedIn() })).json).toMatchObject({ waits: true, requests: [{ kind: "desk", answered: false }] });
+    at(50); expect((await answer(x.requests[0]!.id)).status).toBe(200);
+    expect(await run(50 + ANSWERED_DAYS - 1)).toMatchObject({ closed: 0 }); expect(await run(50 + ANSWERED_DAYS)).toMatchObject({ closed: 1 });
+  });
+
+  it("a note counts in the last week, once its invoices are used, and as a question at any time; any other note while the pilot runs holds nothing, nor does another firm's", async () => {
+    at(10); await note({ text: "A button is grey", kind: "bug" }); await note({ text: "Nice" });
+    expect(await requests()).toEqual([]);
+    await note({ text: "Can we go on after this?", kind: "question" }); expect(await requests()).toHaveLength(1);
+    await c.env.sql.run("UPDATE pilot_window SET invoice_limit = 0 WHERE tenant_id = ?", [p.id]);
+    await note({ text: "More invoices, please", kind: "idea" }); expect(await requests()).toHaveLength(2);
+    at(24); await note({ text: "We like it" }, await signedIn(q)); expect(await requests(q.id)).toHaveLength(1);
+    const plain = await c.tenant("firm-plain"); await note({ text: "Hello", kind: "question" }, await signedIn(plain)); expect(await requests(plain.id)).toEqual([]);
+  });
+
+  it("notes never use up the form's requests of the day, and every open one can be ticked", async () => {
+    await run(30); at(31);
+    for (let i = 0; i < 12; i++) expect((await note({ text: `note ${i}` })).status).toBe(201);
+    expect((await c.req("POST", "/v1/pilot/next", { key: await signedIn(), body: ask() })).status).toBe(201);
+    for (let left = 13; left > 0; left--) {
+      const x = (await pilotEnds(c.env.sql, c.clock.now)).find((e) => e.tenant_id === p.id)!, open = x.requests.filter((r) => !r.handled_at);
+      expect(open.length).toBeGreaterThan(0); expect((await answer(open[0]!.id)).status).toBe(200);
+    }
+    expect(await dates()).toMatchObject({ waits: false });
   });
 });
 

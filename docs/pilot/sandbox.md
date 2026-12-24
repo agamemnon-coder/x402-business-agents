@@ -111,6 +111,9 @@ days after the day it would have closed, however often it asks; its pages and th
 request still open at the limit stays on the Companies page until the company's data is deleted
 ([pilotEnd.ts](../../cloud/src/pilotEnd.ts)).
 
+A note in the Pilot desk (`POST /v1/feedback`) counts as such a request when it is a question, or when the pilot is in its
+last week, over, or out of invoices. It stands in the same list and waits until the owner of Purser ticks it as answered.
+
 From seven days before the end, Home leads to the closing page (`#/closing`): what Purser did for this company, its own
 invoices and the practice ones apart, the statement as a PDF, and three choices.
 

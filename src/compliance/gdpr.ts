@@ -190,7 +190,7 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us, and answer them when they ask to go on or to talk",
     basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
     subjects: "Users of a pilot company",
-    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions",
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions; for a note that waits for an answer: the address they sign in with",
     rows: ["pilot_feedback", "pilot_next", "pilot_answers"], recipients: ["cloudflare"],
     retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased (a request nobody answered before Purser closed the company: with its data, 30 days later); read only by the platform operator",
   },
