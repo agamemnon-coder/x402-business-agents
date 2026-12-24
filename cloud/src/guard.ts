@@ -580,10 +580,12 @@ const givesAccess = (e: Said): boolean => NEW_ACCESS.includes(e.kind) || (e.kind
 const MOVES = ["person.deactivated", "person.reactivated", "person.role_changed"];
 
 /** One owner (or CFO), now or earlier, as the rule below sees them. */
-interface PersonThen { id: string; /** Had the role when it began, with access. */ then: boolean; now: boolean; /** Has a passkey now. */ passkey: boolean; newAccess: boolean; /** Who took their access since, and when: null when nobody did, "" when it is not known. */ takenBy: string | null; takenAt: string | null }
+interface PersonThen { id: string; /** Had the role when it began, with access and a passkey. */ then: boolean; now: boolean; /** Has a passkey now. */ passkey: boolean; newAccess: boolean; /** Who took their access since, and when: null when nobody did, "" when it is not known. */ takenBy: string | null; takenAt: string | null }
 
 /**
  * The company's people who hold this role now or held it at `began` (made before it), read back from the changes since.
+ * Somebody who never had a passkey could not sign in with one then, so they are nobody to wait for. Their passkeys of now
+ * do not say that alone: one taken away since counts too, also when the record does not say whose it was.
  */
 async function peopleSince(sql: Sql, t: string, began: string, role: "owner" | "cfo" = "owner"): Promise<PersonThen[]> {
   const kinds = [...MOVES, ...NEW_ACCESS, "person.contact_corrected"];
@@ -591,13 +593,16 @@ async function peopleSince(sql: Sql, t: string, began: string, role: "owner" | "
   const people = await sql.all<{ id: string; role: string; created_at: string; erased_at: string | null; deactivated_at: string | null }>(`SELECT u.id, u.role, u.created_at, u.erased_at, pa.deactivated_at
     FROM users u LEFT JOIN people_access pa ON pa.tenant_id = u.tenant_id AND pa.user_id = u.id WHERE u.tenant_id = ? AND (u.erased_at IS NULL OR u.erased_at >= ?)`, [t, began]);
   const passkeys = new Map((await sql.all<{ user_id: string; first: string }>("SELECT user_id, MIN(created_at) AS first FROM credentials WHERE tenant_id = ? GROUP BY user_id", [t])).map((k) => [k.user_id, k.first]));
+  const removed = new Set((await sql.all<Said>("SELECT at, actor, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind = 'passkey.removed'", [t, began])).map((e) => detailOf(e).person ?? "unknown"));
   return people.map((u) => {
     const mine = since.filter((e) => aboutWhom(e) === u.id), moves = mine.filter((e) => MOVES.includes(e.kind));
     const change = moves.find((e) => e.kind === "person.role_changed"), access = moves.find((e) => e.kind !== "person.role_changed");
     const now = u.role === role && !u.erased_at && !u.deactivated_at, first = passkeys.get(u.id);
     const hadRole = (change ? detailOf(change).from : u.role) === role, wasActive = access ? access.kind === "person.deactivated" : !u.deactivated_at;
+    // An erasure and a recovery take the older passkeys away as well.
+    const hadPasskey = (first !== undefined && first < began) || !!u.erased_at || removed.has(u.id) || removed.has("unknown") || mine.some((e) => e.kind === "recovery.completed");
     const taking = moves.filter((e) => e.kind === "person.deactivated" || (e.kind === "person.role_changed" && detailOf(e).from === role)).at(-1);
-    return { id: u.id, then: u.created_at < began && hadRole && wasActive, now, passkey: first !== undefined, newAccess: mine.some(givesAccess),
+    return { id: u.id, then: u.created_at < began && hadRole && wasActive && hadPasskey, now, passkey: first !== undefined, newAccess: mine.some(givesAccess),
       takenBy: now ? null : u.erased_at ? "" : taking?.actor ?? "", takenAt: now ? null : u.erased_at ?? taking?.at ?? null };
   }).filter((o) => o.then || o.now);
 }
@@ -686,7 +691,7 @@ async function mayLift(env: GuardCloudEnv, t: string, id: string, by: string, no
   const controlOf = (finding: string) => finding.split(":").slice(2).join(":");
   const firstKeys = new Set<string>();
   if (started) for (const k of await sql.all<Said & { id: string }>("SELECT id, at, actor, kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'approval_key.added' AND at < ?", [t, new Date(Date.parse(started) + FIRST_WEEK_MS).toISOString()])) {
-    if (detailOf(k).how === "first" && !(await peopleSince(sql, t, k.at)).some((o) => o.id !== aboutWhom(k) && (o.then || o.now))) firstKeys.add(k.id);
+    if (detailOf(k).how === "first" && !(await peopleSince(sql, t, k.at)).some((o) => o.id !== aboutWhom(k) && (o.then || o.passkey))) firstKeys.add(k.id);
   }
   const ofAPerson = (finding: string) => OF_A_PERSON.has(finding.split(":")[0]!) && !firstKeys.has(controlOf(finding));
   const fs = runDetectors(events, now, { startedAt: () => started }).filter((f) => ofAPerson(f.id) && (f.id === row.finding || supportFor(row.action as GuardAction, row.target, t, [f])));

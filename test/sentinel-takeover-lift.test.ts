@@ -296,6 +296,40 @@ describe("one owner", () => {
   });
 });
 
+describe("an owner who never had a passkey is no other owner", () => {
+  const idle = async () => { await c.env.sql.run("INSERT INTO users (tenant_id, id, display_name, role, created_at) VALUES (?, 'u_idle', 'Idle', 'owner', ?)", [A.id, at(5 * 24 * 60)]); };
+  const NO = { ok: false, code: "needs_another" };
+  beforeEach(() => later(10 * DAY));
+  it.each(["", "and is deactivated after the alarm"])("invited once, never signed in %s: the refusal names a time; refused at 71 hours, works at 72", async (gone) => {
+    await idle();
+    await takeover(A.owner);
+    const [f] = await active();
+    if (gone) await deactivatePerson(c.env.sql, { tenantId: A.id, userId: "u_idle", by: A.owner, caller: { kind: "session", principal: A.owner }, now: c.clock.now });
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ...NO, why: expect.stringMatching(/\d{4}-\d\d-\d\d \d\d:\d\d UTC/) });
+    later((LIFT_WAIT_HOURS - 1) * 3_600_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+    later(3_600_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject({ ok: true });
+  });
+  it.each(["", "and deactivated"])("an owner whose passkey is removed after the alarm %s did have one: the person in it gains nothing", async (gone) => {
+    const B = await addPerson(c, "alpha", await signIn(c, "alpha", A.ownerPasskey), "owner", "Bo");
+    later(DAY);
+    await takeover(A.owner);
+    const [f] = await active(), session = await signIn(c, "alpha", A.ownerPasskey);
+    const r = await c.req("DELETE", `/v1/users/${B.id}/passkeys/${B.passkey.credential_id}`, { key: session, headers: await stepUpHeaders(c, session, A.ownerPasskey) });
+    expect(r.status).toBe(200);
+    if (gone) await deactivatePerson(c.env.sql, { tenantId: A.id, userId: B.id, by: A.owner, caller: { kind: "session", principal: A.owner }, now: c.clock.now });
+    later((LIFT_WAIT_HOURS + 1) * 3_600_000);
+    expect(await lift(f!.id, A.owner)).toMatchObject(NO);
+  });
+  it("in the first week too: with only such an owner beside them, the company's first key is no reason", async () => {
+    c.close(); c = testCloud(); A = await c.tenant("alpha");
+    await idle();
+    await takeover(A.owner, "approval_key.added", { person: A.owner, how: "first", credential: "cred-1" });
+    expect(await lift((await active())[0]!.id, A.owner)).toMatchObject({ ok: true });
+  });
+});
+
 describe("the other owner is gone: it does not stay stopped for ever", () => {
   let B: TestPerson, C: TestPerson, mails: { to: string; text: string }[], failsFor: string | null;
   const NO = { ok: false, code: "needs_another" };
