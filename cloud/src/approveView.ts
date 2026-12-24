@@ -324,7 +324,9 @@ async function start(){
       finally{if(b.isConnected){b.disabled=false;b.textContent=words}}};
     if(p.practice_now)act.append(note(t('cs.eng.practice_now'),'info'));
     else if(p.kind!=='policy_change'&&eng.cancel_window&&eng.cancel_window.minutes>0&&eng.alert_channels===0)act.append(note(t('cs.eng.no_channel'),'info'));
-    act.append(signSay(check.terms,b,{h:'h2'}),b,otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
+    // The supplier's whole account on file, beside the payee: it is not signed, and is shown only when it ends as the terms do.
+    const at=m.batch?[...every.querySelectorAll('.bt-line')]:m.account?[...kids[0].querySelectorAll('.pay')]:[];
+    act.append(signSay(check.terms,b,{h:'h2',file:v.payee_on_file,slots:fileSlots(at)}),b,otherWay(),el('p','fine',t('av.holder',{name:mine.label})));
     // "Why Face ID?" (16 Dec 2026): what the signature is for and what it covers, closed so the terms stay first.
     act.append(el('details','why',[el('summary','',t('cs.eng.why_h')),el('ul','',[el('li','',t('cs.eng.why_1')),el('li','',t('cs.eng.why_2')),el('li','',t('cs.eng.why_3'))])]));
   }

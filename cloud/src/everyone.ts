@@ -17,6 +17,7 @@
 export const EVERYONE_WORDS = {
   en: {
     pay: "You pay {amount}.", to: "To {payee}.", account: "Account: {account}.", ends: "The account ends in {last4}.", known: "It is the account we know for this supplier.",
+    file: "On file for this supplier: {account}.", file_differs: "Careful: this is not the account on file for this supplier.", file_none: "The full number is not on file.", file_error: "The number on file could not be read.", file_short: "On file: {account}",
     invoice: "For invoice {no}.", due: "The invoice asks for payment by {day}.", until: "You can sign until {time} on {day}, your time.", test: "This is test money. No real money moves.",
     batch: "You sign {n} payments at once.", together: "Together {amount}.", line: "Payment {i}. {amount} to {payee}.",
     h: "What you sign", read: "Read it to me", stop: "Stop reading", easy: "Easy reading", no_voice: "This device has no English voice of its own. Purser does not send the payment to a voice on the internet.",
@@ -25,6 +26,7 @@ export const EVERYONE_WORDS = {
   },
   nl: {
     pay: "Je betaalt {amount}.", to: "Aan {payee}.", account: "Rekening: {account}.", ends: "De rekening eindigt op {last4}.", known: "Het is de rekening die we van deze leverancier kennen.",
+    file: "Bekend van deze leverancier: {account}.", file_differs: "Let op: dit is niet de rekening die we van deze leverancier kennen.", file_none: "Het volledige nummer is niet bekend.", file_error: "Het bekende nummer kon niet worden gelezen.", file_short: "Bekend: {account}",
     invoice: "Voor factuur {no}.", due: "De factuur vraagt betaling voor of op {day}.", until: "Je kunt tekenen tot {time} op {day}, jouw tijd.", test: "Dit is testgeld. Er gaat geen echt geld weg.",
     batch: "Je tekent {n} betalingen in een keer.", together: "Samen {amount}.", line: "Betaling {i}. {amount} aan {payee}.",
     h: "Wat je tekent", read: "Lees het voor", stop: "Stop met voorlezen", easy: "Makkelijk lezen", no_voice: "Dit apparaat heeft zelf geen Nederlandse stem. Purser stuurt de betaling niet naar een stem op internet.",
@@ -55,24 +57,32 @@ const sayPlain=(s)=>String(s).replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u034F\u
 const saySigns=(s)=>s.split('').join(' ');
 // An account number digit by digit, in groups of four; "ends in" when only its last four are known. {see, say}.
 function sayAccount(raw,lang){const s=sayPlain(raw).trim(),bare=s.replace(/ /g,'');if(!bare)return null;
-  const last=/^(?:IBAN)?(?:\u2026|\u2022+|\.{2,}|\*+)?([0-9A-Za-z]{4})$/.exec(bare);
+  const last=/^(?:IBAN)?(?:\u2026|\u2022+|\.{2,}|\*+)?([0-9A-Za-z]{4})$/.exec(bare),mask=/^(?:IBAN [0-9A-Z]{4}|account )\u2026([0-9A-Za-z]{4})((?:, .+)?)$/.exec(s);
+  // Its last four and its bank: "account \u20266789, ABA 021000021 (US)".
+  if(mask)return {see:sayw(lang,'ends',{last4:mask[1]+mask[2]}),say:sayw(lang,'ends',{last4:saySigns(mask[1])+mask[2].replace(/\d{2,}/g,saySigns)})};
   if(last)return {see:sayw(lang,'ends',{last4:last[1]}),say:sayw(lang,'ends',{last4:saySigns(last[1])})};
   const g=/^[0-9A-Za-z]+$/.test(bare)?bare.match(/.{1,4}/g):null;
   return {see:sayw(lang,'account',{account:g?g.join(' '):s}),say:sayw(lang,'account',{account:g?g.map(saySigns).join(', '):s})}}
+// The account on file for the supplier (f, the server's answer beside the terms), next to the signed one (raw): its whole
+// number only when it ends in the signed last four, else a sentence that says why not. {state, see, say, short}; null: not told.
+function sayFile(raw,f,lang){if(!f||typeof raw!=='string')return null;const n=typeof f.account==='string'?f.account.replace(/ /g,''):'',last=/\u2026([0-9A-Za-z]{4})(?![0-9A-Za-z])/.exec(raw)||/([0-9A-Za-z]{4})$/.exec(raw.trim());
+  const ok=f.state==='match'&&!!last&&/^[0-9A-Za-z]{5,34}$/.test(n)&&n.slice(-4)===last[1],k=ok?'file':f.state==='none'?'file_none':'file_differs';
+  if(!ok){const s=sayw(lang,k);return {state:k,see:s,say:s,short:s}}
+  const g=n.match(/.{1,4}/g),see=g.join(' ');return {state:k,see:sayw(lang,k,{account:see}),say:sayw(lang,k,{account:g.map(saySigns).join(', ')}),short:sayw(lang,'file_short',{account:see})}}
 const sayDay=(iso,lang)=>{const d=new Date(String(iso).length===10?iso+'T12:00:00':iso);return isNaN(d)?null:d.toLocaleDateString(lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'})};
 const sayTime=(iso,lang)=>new Date(iso).toLocaleTimeString(lang==='nl'?'nl-NL':'en-GB',{hour:'2-digit',minute:'2-digit'});
 // The payment in short sentences, from its signed terms (t). more: due (the invoice's date), known (the engine's check that
-// the account is the one on file). Empty when the amount or the payee cannot be read: half a payment is not said.
+// the account is the one on file), file (the account on file for each payment, in order: sayFile). Empty when the amount or the payee cannot be read: half a payment is not said.
 function sayTerms(t,lang,more){const x=more||{},out=[],put=(k,v)=>{const s=sayw(lang,k,v);out.push({see:s,say:s})};
   if(!t||typeof t!=='object')return out;
   const of=(p)=>{const cr=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:null,name=p?(cr?cr.name:p.beneficiary_name||p.payee||p.vendor):null,acct=p?(cr?cr.iban_last4:p.account||p.iban_last4):null;
-    return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,account:typeof acct==='string'?sayAccount(acct,lang):null}};
+    return {amount:p?sayAmount(p.currency,p.amount,lang):null,payee:typeof name==='string'&&name.trim()?sayPlain(name):null,raw:acct,account:typeof acct==='string'?sayAccount(acct,lang):null}},fileOf=(p,i)=>p.account?sayFile(p.raw,(x.file||[])[i],lang):null;
   if(t.kind==='payment_batch'){const ls=(Array.isArray(t.lines)?t.lines:[]).map((l)=>of(l&&l.terms)),sums=Object.keys(t.totals||{}).sort().map((c)=>sayAmount(c,t.totals[c],lang));
     if(!ls.length||ls.some((l)=>!l.amount||!l.payee)||!sums.length||sums.some((s)=>!s))return [];
     put('batch',{n:ls.length});put('together',{amount:sums.join(lang==='nl'?' en ':' and ')});
-    ls.forEach((l,i)=>{const s=sayw(lang,'line',{i:i+1,amount:l.amount,payee:l.payee});out.push({see:s+(l.account?' '+l.account.see:''),say:s+(l.account?' '+l.account.say:'')})})}
+    ls.forEach((l,i)=>{const s=sayw(lang,'line',{i:i+1,amount:l.amount,payee:l.payee});const f=fileOf(l,i);out.push({see:s+(l.account?' '+l.account.see:'')+(f?' '+f.see:''),say:s+(l.account?' '+l.account.say:'')+(f?' '+f.say:'')})})}
   else{const p=of(t);if(!p.amount||!p.payee)return [];
-    put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);if(x.known)put('known')}
+    put('pay',{amount:p.amount});put('to',{payee:p.payee});if(p.account){out.push(p.account);const f=fileOf(p,0);if(f)out.push({see:f.see,say:f.say});else if(x.known)put('known')}
     const no=typeof t.invoice_no==='string'?t.invoice_no:'',end=' \u00B7 '+(t.vendor||'');if(no)put('invoice',{no:sayPlain(t.vendor&&no.endsWith(end)?no.slice(0,-end.length):no)});
     const due=x.due?sayDay(x.due,lang):null;if(due)put('due',{day:due})}
   const ends=typeof t.expires_at==='string'?sayDay(t.expires_at,lang):null;if(ends)put('until',{time:sayTime(t.expires_at,lang),day:ends});
@@ -139,7 +149,10 @@ function keepFocus(root){
 
 /**
  * The block at the button that signs: signSay(terms, button, more) puts the payment's sentences (SAY_JS) before it, for a
- * screen reader always, in sight in Easy reading and while they are read aloud. more: due, known, h (the heading's tag).
+ * screen reader always, in sight in Easy reading and while they are read aloud. more: due, known, h (the heading's tag),
+ * file (the account on file for each payment, src/engine/payeeOnFile.ts), slots (fileSlots: where it is shown beside the
+ * payee), apart (the two buttons are not in the block but in box.tools, for the card's title line). terms: the terms, or a
+ * promise of {terms, file}.
  */
 export const READ_JS = String.raw`
 // --- What you sign, in short sentences, and aloud (cloud/src/everyone.ts) ----------------------------------------------------
@@ -151,10 +164,16 @@ const evVoices=()=>new Promise((ok)=>{const s=window.speechSynthesis;if(!s)retur
 const evEnds=(text)=>text.split(/(\u2026[0-9A-Z]{4}\b)/).filter(Boolean).flatMap((x)=>{if(!/^\u2026[0-9A-Z]{4}$/.test(x))return [document.createTextNode(x)];const s=evEl('span','',x);s.setAttribute('aria-hidden','true');return [s,evEl('span','vh',' '+evw('ending',{last4:saySigns(x.slice(1))})+' ')]});
 function easyBtn(){const b=evEl('button','ev-btn ev-easy',evw('easy'));b.type='button';b.setAttribute('aria-pressed',String(easyOn()));b.onclick=()=>easySet(!easyOn());return b}
 const otherWay=()=>evEl('p','fine ev-other',evw('other_way'));
+// The account on file, in sight beside the payee of the terms (at: an element for each payment), its height kept while it is read.
+const fileSlots=(at)=>at.map((e)=>{const s=evEl('span','ev-file');e.append(s);return s});
+function fillFile(s,raw,f){const x=f?sayFile(raw,f,evLang()):{state:'file_error',short:evw('file_error'),say:evw('file_error')};if(!x)return s.remove();
+  const eye=evEl('span','',x.short);eye.setAttribute('aria-hidden','true');s.dataset.state=x.state;s.replaceChildren(eye,evEl('span','vh',' '+x.say))}
+// The signed last four of each payment, as sayTerms reads them.
+const signedEnds=(t)=>(t.kind==='payment_batch'?(t.lines||[]).map((l)=>l&&l.terms):[t]).map((p)=>{const c=p&&p.kind==='bank_file_payment'&&p.creditor?p.creditor:p;return c?c.account||c.iban_last4:null});
 function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang();box.id='sign-say';
   const said=evEl('div','vh'),seen=evEl('ol','ev-lines'),why=evEl('p','ev-why'),read=evEl('button','ev-btn ev-read',evw('read'));said.id='sign-say-text';seen.setAttribute('aria-hidden','true');seen.hidden=!easyOn();why.setAttribute('role','status');read.type='button';
-  const row=evEl('div','ev-row');row.append(read,easyBtn());box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,row,why);let lines=[];
-  const fill=(tm)=>{lines=sayTerms(tm,lang,more);read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
+  const row=evEl('div','ev-row');row.append(read,easyBtn());if(more&&more.apart){row.append(why);box.tools=row}box.append(evEl((more&&more.h)||'h3','vh',evw('h')),said,seen,...(box.tools?[]:[row,why]));let lines=[];
+  const slots=(more&&more.slots)||[],fill=(tm,file)=>{const f=file||(more&&more.file);lines=sayTerms(tm,lang,Object.assign({},more,{file:f}));const ends=signedEnds(tm);slots.forEach((s,i)=>f&&!f[i]?s.remove():fillFile(s,ends[i],f&&f[i]));read.hidden=!lines.length;said.replaceChildren(...lines.map((l)=>evEl('p','',l.say)));seen.replaceChildren(...lines.map((l)=>evEl('li','',l.see)));if(lines.length)button.setAttribute('aria-describedby',said.id)};
   let run=0;const quiet=()=>{run++;if(window.speechSynthesis)speechSynthesis.cancel();read.textContent=evw('read');seen.dataset.reading='off';seen.hidden=!easyOn();for(const li of seen.children)li.classList.remove('on');evStop=()=>{}};
   read.onclick=async()=>{if(seen.dataset.reading==='on')return quiet();evStop();const mine=++run;why.textContent='';const v=pickVoice(await evVoices(),lang);if(mine!==run||!box.isConnected)return;
     if(!v){why.textContent=evw('no_voice');return}
@@ -163,7 +182,7 @@ function signSay(terms,button,more){const box=evEl('div','ev-say'),lang=evLang()
       const u=new SpeechSynthesisUtterance(lines[i].say);u.voice=v;u.lang=v.lang;u.rate=.95;u.onend=()=>next(i+1);u.onerror=()=>{if(mine===run)quiet()};box._u=u;speechSynthesis.speak(u)};next(0)};
   // A press on the button that signs ends the voice: the device's own prompt may speak.
   button.addEventListener('click',()=>evStop());
-  if(terms&&typeof terms.then==='function'){read.hidden=true;terms.then(fill,()=>{})}else fill(terms);
+  if(terms&&typeof terms.then==='function'){read.hidden=true;terms.then((r)=>fill(r.terms,r.file),()=>slots.forEach((s)=>fillFile(s)))}else fill(terms);
   return box}
 `;
 
@@ -173,6 +192,7 @@ export const EVERYONE_CSS = `
 .ev-say { margin: 12px 0; }
 .ev-lines { margin: 0; padding: 0 0 0 1.4em; font-size: 18px; line-height: 1.55; max-width: 60ch; } .ev-lines[hidden] { display: none; }
 .ev-lines li { margin: 0 0 6px; padding: 2px 6px; overflow-wrap: anywhere; } .ev-lines li.on { outline: 2px solid currentColor; border-radius: 6px; font-weight: 650; }
+.ev-file { display: block; min-height: 1.5em; font-weight: 400; overflow-wrap: anywhere; } .ev-file:is([data-state="file_differs"], [data-state="file_error"]) { font-weight: 650; }
 .ev-why { margin: 8px 0 0; } .ev-why:empty { display: none; }
 .ev-easy[aria-pressed="true"] { text-decoration: underline 2px !important; text-underline-offset: 4px !important; }
 .ev-easy[aria-pressed="true"]::before { content: "\\2713\\00a0" / ""; }
@@ -186,6 +206,8 @@ export const EVERYONE_CSS = `
 /** The console: a way past its menu, room for its bars, and nothing cut when a person widens the text. */
 export const EVERYONE_CONSOLE_CSS = EVERYONE_CSS + `
 .ev-btn { min-height: 44px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; } .ev-btn:hover { background: var(--sunken); } .ev-btn[hidden] { display: none; }
+.ev-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; } .signed-in #view .ev-head h2 { margin: 0; } .ev-head .ev-row { margin: 0; } .ev-head .ev-why { flex-basis: 100%; margin: 0; } .pay:has(> .ev-head) .ev-say { margin-block: 0; }
+@media (min-width: 761px) { .ev-head { margin: -8px 0 4px; } .signed-in .pay:has(> .ev-head) dl.facts { margin-top: 8px; } .signed-in .pay:has(> .ev-head) dl.facts :is(dt, dd) { padding-block: 5px; } .signed-in .pay:has(> .ev-head) > dl.facts + details { margin-top: 4px; } .signed-in .pay:has(> .ev-head) > .acts { margin-top: 10px; } }
 .lab > a { display: inline-flex; align-items: center; min-height: 24px; } th:has(> .vh) { position: relative; }
 .paper .pp-from > div { grid-template-columns: minmax(0, 1fr); } .paper .pp-from .sub { white-space: normal !important; } #co :is(.cn, .aw), .ovk-v, .row > .due { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
 .vx-tools > * , .vx-tools input { min-width: 0; max-width: 100%; }
@@ -204,10 +226,9 @@ export const SIGN_SAY_JS = String.raw`
 const EV_SRV=new Set(),srvSaid=(x)=>{if(typeof x==='string'&&x.trim())EV_SRV.add(x);return x};
 const srvMark=(text)=>{if(L.lang==='en'||typeof text!=='string')return text;const m=[...EV_SRV].filter((x)=>text.includes(x)).sort((a,b)=>b.length-a.length)[0];if(!m)return text;
   const i=text.indexOf(m),s=evEl('span','',m);s.lang='en';return [text.slice(0,i),s,text.slice(i+m.length)].filter(Boolean)};
-const EV_TERMS=new Map();
-function signTerms(p){const k=p.terms_sha256;if(!EV_TERMS.has(k)){const read=engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms').then(async(v)=>{
-    const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==k)throw new Error('not these terms');return JSON.parse(v.canonical)});
-    read.catch(()=>EV_TERMS.delete(k));EV_TERMS.set(k,read)}return EV_TERMS.get(k)}
+// Read again each time the card is drawn, never kept: the account on file may have changed since.
+async function signTerms(p){const v=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/terms'),h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v.canonical));
+  if([...new Uint8Array(h)].map((x)=>x.toString(16).padStart(2,'0')).join('')!==p.terms_sha256)throw new Error('not these terms');return {terms:JSON.parse(v.canonical),file:v.payee_on_file}}
 // The first stop of the Tab key: past the menu, to the page's title.
 {const a=document.getElementById('skip');a.textContent=sayw(L.lang,'skip');a.onclick=(e)=>{e.preventDefault();const v=document.getElementById('view');evFocus([...v.querySelectorAll('h1,h2')].find(evSeen)||v)}}
 `;
