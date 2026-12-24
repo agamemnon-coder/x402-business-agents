@@ -1297,7 +1297,7 @@ function proofCard(i0){
     const fm=/^([A-Z]{3,4}) (\d+\.\d{2})$/.exec(String(p.fee_actual||''));const fee=fm?ma(fm[1],fm[2]):tx&&tx.fee?ma(tx.fee.currency,tx.fee.amount):'';
     // "Paid" is said once; another answer from the bank is said in its own words.
     const b=block('paid','circle-check',t('cs.eng.paid_h'),pmw('pf_paid',{money:ma(p.currency,p.amount),date:day(p.updated_at),where:pmw(bank==='airwallex'?'pf_awx':bank==='simulated'?'pf_bank':'pf_test')})+(p.status&&p.status!=='PAID'?' '+pmw('pf_state',{status:p.status}):''),[]);
-    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[t(bank==='simulated'?'cs.eng.fee_sim':'cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
+    b.append(el('details','',[el('summary','',t('cs.eng.paid_fold')),dl([[t('status'),String(p.status||'')],[t('amount'),ma(p.currency,p.amount)],[bank==='simulated'?t('cs.eng.fee_sim'):t('cs.eng.fee'),fee],[t('cs.eng.method'),p.method],
       [t('cs.eng.transfer_ref'),p.transfer_id||(tx&&tx.proof)||'','mono'],[t('cs.eng.payment_id'),p.id,'mono']])]));
     if(txs.e)b.append(failed(txs.e));
     return b}
@@ -1519,7 +1519,7 @@ function payCard(o){
       const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     // Or as a file for the company's own bank: the same request with from, the same card after it.
     const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
-    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),b?el('div','acts',[b]):why.alone?null:el('p','note-info',t(o.approve?'cs.eng.sent_to_you':'cs.eng.owner_sends')),other,said])}
+    draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}
   // Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
   // not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it.
   else{const why=i.status==='needs_vendor'?t('action.needs_vendor'):i.status==='ready'?t('action.currency_not_paid',{currency:i.currency||''}):'';
