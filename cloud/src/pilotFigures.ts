@@ -77,11 +77,12 @@ export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.
 export const stoppedAsFraud = (inv: Checked): boolean => inv.status !== "paid" && heldByChecks(inv) && stopCodesOf(inv).length > 0;
 /** Held because its supplier collects it itself; never one that also has a fraud or duplicate finding. */
 export const collectedBySupplier = (inv: Checked): boolean => inv.status !== "paid" && !stoppedAsFraud(inv) && holdingFindings(inv).some((f) => f.code === COLLECTED_CODE);
-/** Held only for its real bank account (a supplier still to be put on file changes nothing of that): never fraud. */
+/** Held only for its real bank account: every other check passed. Never fraud, and not one whose supplier is still to be put on file. */
 export const realAccountOnly = (inv: Checked): boolean => inv.status !== "paid" && !stoppedAsFraud(inv) && inv.findings.some((f) => f.code === REAL_ACCOUNT_CODE)
-  && holdingFindings(inv).every((f) => f.code === REAL_ACCOUNT_CODE || f.code === "new_supplier");
-/** Waiting only for its supplier to be put on file (a person's check, then the CFO's passkey over the payee). */
-export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && !collectedBySupplier(inv) && !realAccountOnly(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"));
+  && holdingFindings(inv).every((f) => f.code === REAL_ACCOUNT_CODE);
+/** Waiting only for its supplier to be put on file (a person's check, then the CFO's passkey over the payee), also with a real account: read and checked, and nobody knows the supplier yet. */
+export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !stoppedAsFraud(inv) && !collectedBySupplier(inv) && !realAccountOnly(inv) && (inv.status === "needs_vendor" || inv.findings.some((f) => f.code === "new_supplier"))
+  && holdingFindings(inv).every((f) => f.code === "new_supplier" || f.code === REAL_ACCOUNT_CODE);
 
 // ---- The invoices, as the read model holds them ------------------------------------------------------------------------
 

@@ -16,7 +16,7 @@ function made(alone: number, signed: number, held: number, open: number, over: P
   const n = alone + signed + held, saved = Math.round((alone * 25.3 + signed * 24.3) * 10) / 10, share = n ? saved / (n * 25.3) : null, m = Math.floor(1520 * (share ?? 0));
   const rows = [...Array.from({ length: alone }, (_, i) => row("alone", i)), ...Array.from({ length: signed }, (_, i) => row("signed", i)), ...Array.from({ length: held }, (_, i) => row("held", i))];
   return { told: { invoices_per_month: 60, minutes_per_month: 1520, minutes_per_invoice: 25.3 }, sign_minutes: 1, seen: { alone, signed, held, open, total: n + open }, saved_minutes: saved, share,
-    month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, own: { total: 0, clean: 0, collected: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} }, own_rows: [], period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, ...over };
+    month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, own: { total: 0, clean: 0, unknown: 0, collected: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} }, own_rows: [], period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, ...over };
 }
 const NORMAL = made(7, 3, 2, 2, { stopped: { n: 1, cents: { EUR: 345161 } }, ai: { reads: 14, tokens: 182340 } });
 const make = (s: Savings, lang: "en" | "nl" = "en", company = COMPANY) => savingsPdf({ company, lang, asOf: AS_OF, s });
@@ -63,13 +63,14 @@ describe("what Purser saved you, as a statement", () => {
   }, 60_000);
 
   it.each(LANGS)("lists the company's own invoices on their own page, says their time is not measured yet, and never calls a real account fraud (%s)", async (lang) => {
-    const found = ["real_account", "stopped", "held", "paid", "collected", "open"] as const, w = SAVINGS_PDF_WORDS[lang];
+    const found = ["real_account", "stopped", "new_supplier", "paid", "collected", "open"] as const, w = SAVINGS_PDF_WORDS[lang];
     const own_rows: OwnRow[] = Array.from({ length: 60 }, (_, i) => ({ date: "2026-12-05", supplier: `Eigen ${i}!`, invoice_no: `OWN-${i}!`, amount: "10.00", currency: "EUR", found: found[i % 6]! }));
-    const s = made(7, 3, 2, 2, { own_rows, own: { total: 60, clean: 10, collected: 10, stopped: 10, held: 10, paid: 10, open: 10, stopped_cents: { EUR: 10_000 } } }), { text, pages } = await read(await make(s, lang));
+    const s = made(7, 3, 2, 2, { own_rows, own: { total: 60, clean: 10, unknown: 10, collected: 10, stopped: 10, held: 0, paid: 10, open: 10, stopped_cents: { EUR: 10_000 } } }), { text, pages } = await read(await make(s, lang));
     expect(pages).toBe(3);
     for (const r of own_rows) expect(times(text, r.invoice_no), r.invoice_no).toBe(1);
     expect(times(text, w.own_time)).toBeGreaterThanOrEqual(1);
     for (const f of found) expect(times(text, w[`f_${f}`]), f).toBe(10); // whole, never cut short
+    expect(text).toContain(w.own_unknown);
     expect(w.f_collected).not.toMatch(/fraud|double|dubbel/i);
     expect(text).toContain(lang === "nl" ? "EUR 600,00" : "EUR 600.00");
     // Its sums stay out of the practice ledger's.

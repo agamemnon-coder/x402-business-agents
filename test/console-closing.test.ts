@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { consolePage } from "../cloud/src/console.js";
 import { CLOSING_JS, CLOSING_WORDS } from "../cloud/src/consoleClosing.js";
 import { FIGURE_WORDS } from "../cloud/src/consoleShadow.js";
+import { SAVINGS_PDF_WORDS } from "../cloud/src/savingsPdf.js";
 import { TODAY_WORDS } from "../cloud/src/consoleToday.js";
 import { WANTS } from "../cloud/src/pilotNext.js";
 import { endWords } from "../cloud/src/pilotEnd.js";
@@ -59,6 +60,12 @@ describe("the closing page", () => {
     expect(CLOSING_JS).toMatch(/\['k_collected',O\.collected\],\['k_stopped',O\.stopped\]/); expect(page).toContain("C.all.collected?[row('collected','collected_s','vx-part')]:[]");
     expect(CLOSING_WORDS.en.k_collected).toBe("Your supplier collects this itself"); expect(FIGURE_WORDS.nl.collected).toMatch(/schrijft/);
     for (const w of [CLOSING_WORDS.en.k_collected, CLOSING_WORDS.nl.k_collected, FIGURE_WORDS.en.collected_s, FIGURE_WORDS.nl.collected_s]) expect(w).not.toMatch(/fraud|double|dubbel/i);
+  });
+
+  it("an own invoice whose supplier is not on file is read and checked, and never counted as passed", () => {
+    expect(CLOSING_JS).toMatch(/\['k_clean',O\.clean\],\['k_unknown',O\.unknown\]/);
+    expect(CLOSING_WORDS.en.k_unknown).toBe("Read and checked, supplier not known yet"); expect(CLOSING_WORDS.nl.k_unknown).toBe("Gelezen en gecontroleerd, leverancier nog niet bekend");
+    for (const w of [CLOSING_WORDS.en.k_unknown, CLOSING_WORDS.nl.k_unknown, SAVINGS_PDF_WORDS.en.f_new_supplier, SAVINGS_PDF_WORDS.nl.f_new_supplier]) expect(w).not.toMatch(/passed|every|elke|nothing wrong|niets mis/i);
   });
 
   it("Home and the messages to the owners lead to it", () => {

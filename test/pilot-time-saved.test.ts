@@ -34,15 +34,15 @@ describe("the figures", () => {
     expect(savingsOf(told, [inv("1", "ready")], new Set(), null)).toMatchObject({ share: null, month: null, saved_minutes: 0, rows: [], period: null });
     expect(savingsOf(toldOf({ invoices: 600, invoices_per: "month", hours: 5, hours_per: "month" }), [inv("1", "paid", { proposal: "P" })], new Set(), null)).toMatchObject({ saved_minutes: 0, month: { saved_minutes: 0 } });
   });
-  it("a clean own invoice with a real account is never fraud, whatever else waits; a real double one still is", () => {
+  it("a clean own invoice with a real account is never fraud; with a supplier not on file it waits, it did not pass; a real double one is stopped", () => {
     const own = (id: string, status: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, status), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });
-    const real: [string, string] = ["sandbox_real_iban", "block"], all = [own("1", "blocked", real), own("2", "blocked", real, ["new_supplier", "wait"]), own("3", "blocked", real, ["duplicate", "block"]), own("4", "blocked", real, ["country_not_paid", "review"])];
-    expect(checkFigures(all).yours).toEqual({ invoices: 4, held_for_review: 4, stopped: 1, collected: 0, real_account: 2, new_supplier: 0, other_review: 1, by_code: { duplicate: 1 } });
+    const real: [string, string] = ["sandbox_real_iban", "block"], all = [own("1", "blocked", real), own("2", "blocked", real, ["new_supplier", "wait"]), own("3", "blocked", real, ["duplicate", "block"]), own("4", "blocked", real, ["country_not_paid", "review"]), own("5", "blocked", real, ["new_supplier", "wait"], ["country_not_paid", "review"]), own("6", "needs_vendor")];
+    expect(checkFigures(all).yours).toEqual({ invoices: 6, held_for_review: 6, stopped: 1, collected: 0, real_account: 1, new_supplier: 2, other_review: 2, by_code: { duplicate: 1 } });
     expect(moneyFigures(all).yours.stopped).toEqual({ EUR: 10_000 });
     const s = savingsOf(told, all, new Set(), null);
     expect(s.stopped).toEqual({ n: 0, cents: {} });
-    expect(s.own).toEqual({ total: 4, clean: 2, collected: 0, stopped: 1, held: 1, paid: 0, open: 0, stopped_cents: { EUR: 10_000 } });
-    expect(s.own_rows.map((r) => r.found)).toEqual(["real_account", "real_account", "stopped", "held"]);
+    expect(s.own).toEqual({ total: 6, clean: 1, unknown: 2, collected: 0, stopped: 1, held: 2, paid: 0, open: 0, stopped_cents: { EUR: 10_000 } });
+    expect(s.own_rows.map((r) => r.found)).toEqual(["real_account", "new_supplier", "stopped", "held", "held", "new_supplier"]);
   });
   it("a bill the supplier collects itself is never fraud; one that is also a double or a suspect one still is", () => {
     const own = (id: string, status: string, ...codes: [string, string][]): Invoice => ({ ...inv(id, status), group: "yours", findings: codes.map(([code, level]) => ({ code, level })) });

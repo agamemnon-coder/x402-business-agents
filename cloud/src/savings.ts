@@ -13,13 +13,13 @@
 //
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
-import { amountCents, collectedBySupplier, heldByChecks, loadInvoices, realAccountOnly, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
+import { amountCents, collectedBySupplier, heldByChecks, loadInvoices, newSupplierOnly, realAccountOnly, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "held"; saved_minutes: number; ref: string | null }
-/** One of the company's own invoices and what Purser found; real_account: nothing wrong, but a pilot pays test accounts only; collected: its supplier collects it itself. */
-export interface OwnRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; found: "paid" | "stopped" | "collected" | "real_account" | "held" | "rejected" | "open" }
+/** One of the company's own invoices and what Purser found; real_account: nothing wrong, but a pilot pays test accounts only; new_supplier: read and checked, its supplier not known yet; collected: its supplier collects it itself. */
+export interface OwnRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; found: "paid" | "stopped" | "collected" | "real_account" | "new_supplier" | "held" | "rejected" | "open" }
 export interface Savings {
   told: { invoices_per_month: number; minutes_per_month: number; minutes_per_invoice: number };
   sign_minutes: number;
@@ -34,8 +34,8 @@ export interface Savings {
   ai: { reads: number; tokens: number } | null;
   /** Every finished practice invoice, oldest first. */
   rows: SavedRow[];
-  /** The company's own invoices, counted apart; clean: only its real bank account kept Purser from paying it; collected: its supplier collects it itself. */
-  own: { total: number; clean: number; collected: number; stopped: number; held: number; paid: number; open: number; stopped_cents: Record<string, number> };
+  /** The company's own invoices, counted apart; clean: only its real bank account kept Purser from paying it; unknown: read and checked, its supplier not on file yet; collected: its supplier collects it itself. */
+  own: { total: number; clean: number; unknown: number; collected: number; stopped: number; held: number; paid: number; open: number; stopped_cents: Record<string, number> };
   own_rows: OwnRow[];
   period: { from: string; to: string } | null;
 }
@@ -75,9 +75,9 @@ function ended(i: Invoice, alone: ReadonlySet<string>): SavedRow["how"] | null {
 function foundOf(i: Invoice): OwnRow["found"] {
   if (i.status === "paid") return "paid";
   if (stoppedAsFraud(i)) return "stopped";
-  return i.status === "rejected" ? "rejected" : collectedBySupplier(i) ? "collected" : realAccountOnly(i) ? "real_account" : heldByChecks(i) ? "held" : "open";
+  return i.status === "rejected" ? "rejected" : collectedBySupplier(i) ? "collected" : realAccountOnly(i) ? "real_account" : newSupplierOnly(i) ? "new_supplier" : heldByChecks(i) ? "held" : "open";
 }
-const OWN_COUNT = { paid: "paid", stopped: "stopped", collected: "collected", real_account: "clean", held: "held", rejected: "held", open: "open" } as const;
+const OWN_COUNT = { paid: "paid", stopped: "stopped", collected: "collected", real_account: "clean", new_supplier: "unknown", held: "held", rejected: "held", open: "open" } as const;
 
 function addCents(to: Record<string, number>, i: Invoice): void {
   const c = amountCents(i.row.total);
@@ -97,7 +97,7 @@ export function savingsOf(told: Savings["told"], invoices: readonly Invoice[], a
     if (stoppedAsFraud(i)) { stopped.n++; addCents(stopped.cents, i); }
     rows.push({ ...lineOf(i), how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
   }
-  const own: Savings["own"] = { total: mine.length, clean: 0, collected: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} };
+  const own: Savings["own"] = { total: mine.length, clean: 0, unknown: 0, collected: 0, stopped: 0, held: 0, paid: 0, open: 0, stopped_cents: {} };
   const own_rows = mine.map((i): OwnRow => { const found = foundOf(i); own[OWN_COUNT[found]]++; if (found === "stopped") addCents(own.stopped_cents, i); return { ...lineOf(i), found }; });
   const done = seen.alone + seen.signed + seen.held, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
   const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share), dates = [...rows, ...own_rows].map((r) => r.date).sort();

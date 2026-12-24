@@ -44,8 +44,8 @@ export const SAVINGS_PDF_WORDS = {
     note_own: "Only practice invoices count here. Your own invoices are listed apart.", note_promise: "We round down. This is an estimate from a test on test money, not a promise.",
     sign_minute: "minute", sign_minutes: "minutes",
     own: "Your own invoices", own_sum: "{n} {invoices} put in", own_time: "Time saved on your own invoices: not measured yet.", own_none: "None of your own invoices went in.", own_line: "Your own invoices: {n}, from page {p}.",
-    own_why: "A pilot pays test accounts only. You pay an invoice with a real account yourself, at your own bank.", col_found: "What Purser found",
-    f_real_account: "Nothing wrong found, real account", f_collected: "Your supplier collects this itself", f_stopped: "Possible fraud or a double bill", f_held: "Held for you to check", f_paid: "Paid on test money", f_rejected: "Turned down by you", f_open: "Not finished yet",
+    own_why: "A pilot pays test accounts only. You pay an invoice with a real account yourself, at your own bank.", own_unknown: "Supplier not known yet: check its bank account with the supplier before you pay.", col_found: "What Purser found",
+    f_real_account: "Nothing wrong found, real account", f_new_supplier: "Checked, supplier not known yet", f_collected: "Your supplier collects this itself", f_stopped: "Possible fraud or a double bill", f_held: "Held for you to check", f_paid: "Paid on test money", f_rejected: "Turned down by you", f_open: "Not finished yet",
     page: "Page {n} of {of}", h: "h", min: "min",
   },
   nl: {
@@ -70,8 +70,8 @@ export const SAVINGS_PDF_WORDS = {
     note_own: "Alleen oefenfacturen tellen hier mee. Je eigen facturen staan apart.", note_promise: "We ronden naar beneden af. Dit is een schatting uit een test met testgeld, geen belofte.",
     sign_minute: "minuut", sign_minutes: "minuten",
     own: "Je eigen facturen", own_sum: "{n} {invoices} ingediend", own_time: "Tijd bespaard op je eigen facturen: nog niet gemeten.", own_none: "Je deed er geen eigen facturen in.", own_line: "Je eigen facturen: {n}, vanaf pagina {p}.",
-    own_why: "Een pilot betaalt alleen testrekeningen. Een factuur met een echte rekening betaal je zelf, bij je eigen bank.", col_found: "Wat Purser vond",
-    f_real_account: "Niets mis, echte rekening", f_collected: "Je leverancier schrijft dit zelf af", f_stopped: "Mogelijke fraude of dubbele factuur", f_held: "Voor jou om na te kijken", f_paid: "Betaald met testgeld", f_rejected: "Door jou afgewezen", f_open: "Nog niet klaar",
+    own_why: "Een pilot betaalt alleen testrekeningen. Een factuur met een echte rekening betaal je zelf, bij je eigen bank.", own_unknown: "Leverancier nog niet bekend: controleer de rekening bij de leverancier voordat je betaalt.", col_found: "Wat Purser vond",
+    f_real_account: "Niets mis, echte rekening", f_new_supplier: "Gecontroleerd, leverancier onbekend", f_collected: "Je leverancier schrijft dit zelf af", f_stopped: "Mogelijke fraude of dubbele factuur", f_held: "Voor jou om na te kijken", f_paid: "Betaald met testgeld", f_rejected: "Door jou afgewezen", f_open: "Nog niet klaar",
     page: "Pagina {n} van {of}", h: "u", min: "min",
   },
 } as const;
@@ -456,7 +456,8 @@ export function savingsPdf(o: { company: string; lang: Lang; asOf: string; s: Sa
     if (k === 0) {
       sheet.text(w.own, L - 1, 128, { size: 22, track: -12 });
       sheet.text(`${fill(w.own_sum, { n: n(s.own.total), invoices: invoices(s.own.total) })}. ${w.own_time}`, L, 146, { ...BODY, cut: "strong" });
-      if (s.own.clean) sheet.text(w.own_why, L, 159, BODY);
+      const said = [s.own.clean + s.own.unknown ? w.own_why : "", s.own.unknown ? w.own_unknown : ""].filter(Boolean);
+      said.forEach((t, i) => sheet.text(t, L, 158 + i * 12, BODY));
       at = OWN_FIRST;
     }
     sheet.rule(L, R, at - 22, 1);
