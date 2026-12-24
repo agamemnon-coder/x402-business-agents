@@ -81,7 +81,7 @@
 |---|---|---|
 | Backups | D1 Time Travel and Durable Object point-in-time recovery (Cloudflare's, automatic); the documents are in the same D1 database, with **no second copy elsewhere**; **no restore rehearsed** | [ops/backup-and-restore.md](../ops/backup-and-restore.md) |
 | RTO / RPO | Targets only: 4 hours / 1 hour; not measured | [ops/backup-and-restore.md](../ops/backup-and-restore.md#targets) |
-| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`). A probe runs every five minutes from Cloudflare and on a schedule from GitHub, and the results are public at [purseragent.com/status](https://purseragent.com/status); no full month has been written up | [ops/slo.md](../ops/slo.md) |
+| Availability commitment | **No SLA.** Objectives only (99.5% for `/v1/health`). A probe runs every five minutes from Cloudflare and on a schedule from GitHub, and the five-minute results are public as data at [purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json) (the page [/status](https://purseragent.com/status) shows separate checks, once an hour); no full month has been written up | [ops/slo.md](../ops/slo.md) |
 | Incident response | Documented classes, runbook, communication plan, breach register; never exercised on a real incident | [incident-response.md](incident-response.md), [docs/runbook.md](../runbook.md) |
 | Logging and monitoring | Structured logs without secrets or names; a platform security log kept a year | [data-inventory.md](../privacy/data-inventory.md#purser-cloud-logs) |
 | Business continuity if the provider is unavailable | **Not in place**: no second person holds access yet (break-glass is an owner action) | [ops/backup-and-restore.md](../ops/backup-and-restore.md#break-glass) |

@@ -14,6 +14,7 @@ import { placementSetting } from "../cloud/src/engine/placement.js";
 import { OFFBOARD_GRACE_DAYS } from "../cloud/src/privacy.js";
 import { PILOT_FIVE_DAYS, PILOT_FIVE_DOCUMENTS } from "../cloud/src/try/pilotFiveCompany.js";
 import { fitFromQuery } from "../src/lib/agentFit.js";
+import { MTA_STS_MX } from "../src/lib/mtaSts.js";
 import { statusFile } from "../src/redesign/agentFiles.js";
 import { faqs } from "../src/redesign/business.js";
 import { CLOUD_PREVIEW_LINE } from "../src/redesign/docs.js";
@@ -275,7 +276,16 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
   it("the company is registered, and no paper says it is not", () => {
     expect(read("src/redesign/privacy.ts")).toContain('kvk: "99470160"');
     expect(vendor).toContain("eenmanszaak (sole proprietorship) registered with the KvK, 99470160");
-    expect(saying(/No company is registered(?! yet; its name)/)).toEqual([]);
+    expect(saying(/No company is registered(?! yet; its name)|controller is a private person|private person with no entity/)).toEqual([]);
+  });
+  it("the open list before real money says what the domain and its mail have, and what is still open", () => {
+    const row = /^\| Domain, Email Routing.*$/m.exec(read("docs/go-live.md"))![0];
+    // The code and the domain's own page it speaks for: the mail policy, the mail subdomain, the records.
+    expect(MTA_STS_MX).toContain("route1.mx.cloudflare.net");
+    expect(read("cloud/wrangler.jsonc")).toContain('"MAIL_DOMAIN": "in.purseragent.com"');
+    expect(read("docs/security/domain.md")).toMatch(/`_dmarc` \| TXT \| `v=DMARC1; p=reject/);
+    expect(row).toMatch(/\| Partly \| In place: purseragent\.com, with Cloudflare Email Routing, SPF, DKIM, DMARC `p=reject`.*in\.purseragent\.com.*Still open: SPF ends in `~all`.*header fixtures only/);
+    expect(saying(/no domain, so no (Email Routing|MTA-STS)|DNS is still set to no mail|Placeholder D1 id; never deployed|No production deployment exists yet/)).toEqual([]);
   });
   it("a company's own key: built, not switched on, never tried with a real key", () => {
     expect(read("docs/security/byok.md")).toMatch(/fakes in the tests \(no\s+network, no real key, no real credential\)/);
@@ -286,13 +296,17 @@ describe("the papers a bank asks for (24 Dec 2026)", () => {
   it("the uptime probe runs: on a schedule in both places, and said so, with what is not measured yet", () => {
     expect(read("worker/wrangler.jsonc")).toContain('"*/5 * * * *"');
     expect(read(".github/workflows/uptime-probe.yml")).toMatch(/schedule:\n\s*- cron:/);
-    const slo = flat(read("docs/ops/slo.md"));
+    const slo = flat(read("docs/ops/slo.md")), UPTIME = /export const UPTIME_PATH = "([^"]+)"/.exec(read("worker/src/index.ts"))![1]!;
+    expect(UPTIME).toBe("/status/uptime.json");
     for (const [f, t] of [["vendor", vendor], ["slo", slo]] as const) {
-      expect(t, f).toContain("purseragent.com/status");
+      // /status is another set of checks, once an hour (src/ops/syntheticChecks.ts): the probe's results are its own address.
+      expect(t, f).toContain(`purseragent.com${UPTIME}`);
+      expect(t, f).toMatch(/hour/);
       expect(t, f).toMatch(/no full month has been written up|No full month has been written up/);
     }
     expect(saying(/no monitor set up yet|No monitor runs|configuration only, no account made|Built and tested, not deployed yet\. The kit11 Worker/)).toEqual([]);
-    expect(flat(read("docs/compliance/dora.md"))).toContain("A probe runs every five minutes");
+    for (const f of ["docs/compliance/dora.md", "docs/compliance/controls.json"]) expect(flat(read(f)), f).toContain(`A probe runs every five minutes, its results public as data at purseragent.com${UPTIME}`);
+    expect(saying(/(results( are)? public|public at)[^.|]{0,40}purseragent\.com\/status(?!\/uptime)/)).toEqual([]);
   });
   it("platform admin keys are named, scoped and expire; the product cloud refuses the old shared token", () => {
     expect(ADMIN_KEY_MAX_DAYS).toBe(90);

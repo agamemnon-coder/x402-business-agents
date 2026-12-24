@@ -2893,7 +2893,7 @@
    "title": "CAA records, certificate monitoring, domain takeover prevention",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; src/domainCheck/ct.ts; docs/security/domain.md",
-   "gap": "CAA and Certificate Transparency checks built; no domain registered to apply or monitor.",
+   "gap": "The domain has CAA records for its two CAs and DNSSEC since 15 December (docs/security/domain.md); the Certificate Transparency watch is built and runs only by hand.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -3003,7 +3003,7 @@
    "title": "Secure email transport with MTA-STS/TLS-RPT where applicable",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts (mta-sts, tls-rpt, dmarc); docs/security/domain.md; test/cloud-mail-auth.test.ts",
-   "gap": "Checks built; no domain, so no MTA-STS policy, TLS-RPT or DMARC published (go-live: Open).",
+   "gap": "purseragent.com serves its MTA-STS policy in enforce mode and publishes TLS-RPT and DMARC p=reject (src/lib/mtaSts.ts, docs/security/domain.md); no TLS report has been written up here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7173,7 +7173,7 @@
    "title": "Business-owned domain and registrar with hardware MFA and recovery controls",
    "status": "partial",
    "evidence": "docs/security/owner-accounts.md; src/ops/ownerAccounts.ts; test/owner-account-check.test.ts",
-   "gap": "Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and the domain (bought 6 Dec per PLAN.md) is held by a private person, not a business.",
+   "gap": "Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and no record shows the domain (bought 6 Dec per PLAN.md) held in the business's name.",
    "owner": "owner",
    "priority": "P1",
    "effort": "S"
@@ -7191,9 +7191,9 @@
   {
    "id": "P21-003",
    "title": "SPF and DKIM properly configured for every authorized sender",
-   "status": "open_owner",
+   "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/go-live.md; ops/go-live/README.md",
-   "gap": "No domain is routed to mail, so no SPF or DKIM records exist; the checker and the record list are ready for the owner to publish.",
+   "gap": "SPF and Cloudflare's DKIM keys are published for purseragent.com since 15 December (docs/security/domain.md); SPF still ends in ~all, and another mail program needs its own record first.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7201,9 +7201,9 @@
   {
    "id": "P21-004",
    "title": "DMARC reporting and staged enforcement after legitimate sender validation",
-   "status": "open_owner",
+   "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md",
-   "gap": "No DMARC record published; checker demands p=reject directly, with no staged none/quarantine path or report analysis (parsedmarc) for a domain that will send mail.",
+   "gap": "DMARC p=reject is published since 15 December (docs/security/domain.md); it went there without a staged none or quarantine step, and nothing analyses the reports.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7223,7 +7223,7 @@
    "title": "Email routing isolation per tenant and authenticated ingestion",
    "status": "partial",
    "evidence": "cloud/src/mail.ts; test/cloud-mail-forwarding.test.ts; test/cloud-mail-privacy.test.ts; test/cloud-mail-auth.test.ts",
-   "gap": "Per-company address, unknown address refused, daily quota and sender-auth verdict are built and tested on fakes; never run against live Email Routing (no domain).",
+   "gap": "Per-company address, unknown address refused, daily quota and sender-auth verdict are tested on fakes; Email Routing runs on in.purseragent.com since 18 December (docs/cloud.md), and no live message is on record here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -7953,7 +7953,7 @@
    "title": "GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers",
    "status": "partial",
    "evidence": "docs/compliance/gdpr.md; docs/compliance/dpia-purser-cloud.md; docs/compliance/templates/dpa.md; docs/compliance/transfers.md",
-   "gap": "Records, DPIA draft, notice and DPA template exist; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review, and the controller is a private person with no entity.",
+   "gap": "Records, DPIA draft, notice and DPA template exist; the controller is an eenmanszaak (KvK 99470160) without legal personality; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -8213,7 +8213,7 @@
    "title": "Trademark/name/domain due diligence and consistent brand ownership",
    "status": "open_owner",
    "evidence": "",
-   "gap": "No trademark search or filing for the name Purser; domain purseragent.com bought per PLAN.md but not yet used or recorded in the repository.",
+   "gap": "No trademark search or filing for the name Purser; the domain purseragent.com is in use since 15 December (docs/security/domain.md).",
    "owner": "owner",
    "priority": "P3",
    "effort": "S"
@@ -9363,7 +9363,7 @@
    "title": "SPF/DKIM/DMARC (SPF -all, DMARC reject, null MX)",
    "status": "partial",
    "evidence": "src/domainCheck/checks.ts; docs/security/domain.md",
-   "gap": "SPF, DMARC and null MX set on 6 Dec; DKIM and a real sender policy wait for mail on the domain.",
+   "gap": "The domain takes and sends mail since 15 December, so the null MX is gone: SPF, DKIM and DMARC p=reject are set (docs/security/domain.md); SPF still ends in ~all.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"
@@ -9601,9 +9601,9 @@
   {
    "id": "X-PLAN-072",
    "title": "The domains in the wrangler configs",
-   "status": "open_code",
+   "status": "partial",
    "evidence": "cloud/wrangler.jsonc; cloud/wrangler.try.jsonc; worker/wrangler.jsonc",
-   "gap": "No purseragent.com route or custom domain in any wrangler config.",
+   "gap": "cloud/wrangler.jsonc carries app.purseragent.com; the site's own domain is set in Cloudflare, not in worker/wrangler.jsonc, and purser-try stays on workers.dev.",
    "owner": "code",
    "priority": "P2",
    "effort": "S"
@@ -9731,9 +9731,9 @@
   {
    "id": "X-PLAN-085",
    "title": "purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com)",
-   "status": "open_owner",
-   "evidence": "cloud/wrangler.jsonc:18 (database_id SET-AFTER-wrangler-d1-create)",
-   "gap": "Placeholder D1 id; never deployed; owner must create D1, R2, queues and the domain route.",
+   "status": "partial",
+   "evidence": "cloud/wrangler.jsonc; docs/cloud.md",
+   "gap": "Runs at app.purseragent.com for pilots on test money, with its D1 database, migrations and queues (docs/cloud.md); R2 is not enabled, so documents are kept in D1.",
    "owner": "owner",
    "priority": "P1",
    "effort": "M"
@@ -9773,7 +9773,7 @@
    "title": "Mail on the domain: Email Routing, DKIM, SPF, DMARC changed from no mail",
    "status": "partial",
    "evidence": "cloud/src/mail.ts; cloud/src/mailAuth.ts",
-   "gap": "Inbound mail code exists; DNS is still set to no mail; owner must configure Email Routing and DKIM.",
+   "gap": "Email Routing runs for purseragent.com and in.purseragent.com, with DKIM, SPF and DMARC published (docs/security/domain.md, docs/cloud.md); SPF still ends in ~all, and no live invoice mail is on record here.",
    "owner": "owner",
    "priority": "P2",
    "effort": "S"

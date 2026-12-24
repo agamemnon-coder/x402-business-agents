@@ -92,7 +92,7 @@
         "id": "Art. 7", "chapter": "II", "title": "ICT systems, protocols and tools", "reach": "analogy",
         "requires": "ICT systems that are appropriate, reliable, of sufficient capacity, and technologically resilient under stress.",
         "rts": ["Delegated Regulation (EU) 2024/1774 Art. 9 (capacity and performance management)"],
-        "has": "Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms. A probe runs every five minutes, its results public at purseragent.com/status.",
+        "has": "Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms. A probe runs every five minutes, its results public as data at purseragent.com/status/uptime.json; the page purseragent.com/status shows separate hourly checks.",
         "evidence": ["docs/ops/slo.md :: not measured yet", "src/ops/uptime.ts", "scripts/load-try.ts", "src/ops/health.ts"],
         "tests": ["test/health.test.ts", "test/system-health.test.ts"], "records": [],
         "status": "partial",

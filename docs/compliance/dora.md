@@ -137,7 +137,7 @@ Official Journal; consolidated versions and later amendments were not checked. T
 
 - **Reach:** analogy. **Status:** **partial**.
 - **What DORA requires:** ICT systems that are appropriate, reliable, of sufficient capacity, and technologically resilient under stress. Further specified in: Delegated Regulation (EU) 2024/1774 Art. 9 (capacity and performance management).
-- **What Purser has:** Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms. A probe runs every five minutes, its results public at purseragent.com/status.
+- **What Purser has:** Service level objectives for Purser Cloud's preview (availability of /v1/health, MCP initialize and /try latency) with an error budget policy; a load script for /try; health checks with stuck-payment and stale-reconciliation alarms. A probe runs every five minutes, its results public as data at purseragent.com/status/uptime.json; the page purseragent.com/status shows separate hourly checks.
   Evidence: [slo.md](../../docs/ops/slo.md), [uptime.ts](../../src/ops/uptime.ts), [load-try.ts](../../scripts/load-try.ts), [health.ts](../../src/ops/health.ts). Tests: [health.test.ts](../../test/health.test.ts), [system-health.test.ts](../../test/system-health.test.ts). Records: none.
 - **The gap:** The objectives are targets: no full month has been written up against them, and no capacity or stress test is recorded.
 - **Owner action:** Commit the first full month of the probe's record in docs/ops/slo.md; run and record one load test.

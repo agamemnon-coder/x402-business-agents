@@ -19,8 +19,9 @@
 | The maintainer | 1.1: the probe runs | 30 November 2026; 24 December 2026 | After the first full month measured, and at least on 30 May 2027 |
 
 > [!IMPORTANT]
-> **Objectives, not promises.** A probe runs and its results are public at
-> [purseragent.com/status](https://purseragent.com/status); no full month has been written up here. Purser Cloud's
+> **Objectives, not promises.** A probe runs every five minutes, and its results are public as data at
+> [purseragent.com/status/uptime.json](https://purseragent.com/status/uptime.json); the page
+> [/status](https://purseragent.com/status) shows other checks, once an hour. No full month has been written up here. Purser Cloud's
 > public test preview carries no service level agreement and no customer relies on it. These objectives are what the
 > owner would watch before a pilot; a contract may promise less ([templates/pilot-agreement.md](../compliance/templates/pilot-agreement.md)
 > promises none).

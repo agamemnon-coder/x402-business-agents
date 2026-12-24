@@ -4,7 +4,7 @@ The state of every item of the master checklist, as triaged on 10 December 2026 
 items of [checklist.md](checklist.md), the items added in [PLAN.md](PLAN.md) (`X-PLAN-nnn`) and the extras recorded in
 issue #591 (`X-591-nnn`). One row per item, with its evidence, its gap, who does it, a priority and an effort, in
 [tracker.json](tracker.json). Updated as items land: P04-019 done on 10 December (test/bundle-secrets.test.ts); X-PLAN-029 done on 10 December
-(test/pq-required-default.test.ts).
+(test/pq-required-default.test.ts); the rows on the company, the domain, its mail and the first deployment brought up to date on 24 December.
 
 **How it was made, and what it is not.** Five read-only agents each triaged one slice from the repository; every
 evidence path they cited was then checked to exist (three were corrected). A status is that triage's judgement, not a
@@ -15,9 +15,9 @@ sign-off: a `done` is re-checked when its item is worked on, and nothing is tick
 | Status | Items |
 |---|---|
 | done | 569 |
-| partial | 390 |
-| open_code | 45 |
-| open_owner | 78 |
+| partial | 394 |
+| open_code | 44 |
+| open_owner | 75 |
 | open_partner | 9 |
 | not_applicable | 33 |
 | duplicate | 23 |
@@ -93,12 +93,12 @@ later (not before a pilot) 66.
 | P18-008 | Manual white-box review of payment, authorization, crypto and OS trust boundaries | partial | L | Reviews done by AI and the maintainer; no independent human white-box review. |
 | P18-033 | Independent penetration test with written scope and authorized environments | open_owner | XL | No outside penetration test; needs a contract, scope and budget. |
 | P18-034 | Independent crypto protocol review, firmware review and hardware assessment | open_owner | XL | Only own formal models; no outside cryptographer, firmware or hardware review. |
-| P21-001 | Business-owned domain and registrar with hardware MFA and recovery controls | partial | S | Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and the domain (bought 6 Dec per PLAN.md) is held by a private pers |
+| P21-001 | Business-owned domain and registrar with hardware MFA and recovery controls | partial | S | Rules and a read-only checker exist; the registrar's hardware MFA cannot be read by any API, and no record shows the domain (bought 6 Dec per PLAN.md) held in t |
 | P21-009 | Validate sender identity using cryptographic and business verification signals | partial | S | SPF/DKIM/DMARC/ARC verdict holds an invoice for a person, tested on recorded headers; file itself says not verified against live mail. |
 | P22-005 | Independent human approvals for privileged changes and sensitive financial actions | partial | L | Four eyes is enforced in code for money and policy; repository changes and platform admin actions still rest on one maintainer with no required second reviewer. |
 | P22-015 | Business continuity for founder absence, key-person risk and succession | partial | M | The plan (sealed note, emergency access) is written; the owner has not set it up and no second maintainer or deputy exists. |
 | P22-016 | Emergency access custody outside single-person control | partial | M | Shamir shares and a break-glass section exist; nobody but the maintainer holds access and no trusted second person is named (owner-checklist item 15). |
-| P24-024 | GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers | partial | M | Records, DPIA draft, notice and DPA template exist; no DPA signed, the transfer mechanism recorded for four providers only, no lawyer review, and the controller is a private person with no entit |
+| P24-024 | GDPR roles, lawful basis, records, notices, rights, DPA, DPIA and transfers | partial | M | Records, DPIA draft, notice and DPA template exist; the controller is an eenmanszaak (KvK 99470160) without legal personality; no DPA signed, the transfer mecha |
 | P24-030 | Determine whether Purser is technical service provider, agent, initiator or regulated service | partial | M | Documents state Purser is not a PSP and holds no client money; no legal opinion confirms its role, especially with platform on-behalf-of payouts and a platform  |
 | P24-031 | Assess if activities trigger custody, money transmission, payment institution or e-money licensing | open_owner | M | No licensing analysis exists; the connected-accounts platform model and application fee are exactly what a counsel must assess before any real customer. |
 | P24-033 | KYC/AML/sanctions responsibilities allocation with licensed partners | partial | S | Airwallex's hosted onboarding does KYC in sandbox; no written allocation of KYC/AML/sanctions duties between Purser, Airwallex and customers. |
@@ -127,7 +127,7 @@ later (not before a pilot) 66.
 | X-PLAN-081 | Terms of service, privacy notice, DPA and sub-processor list, lawyer-reviewed and signed | partial | M | Drafted only; not reviewed by a lawyer or signed. |
 | X-PLAN-083 | A test company registered end to end in production Purser Cloud, one small real payment | partial | L | Sandbox end-to-end runs exist; nothing in production: no KYB, no second approver, no real payment, Cloud not deployed. |
 | X-PLAN-084 | Signed pilot agreement naming flows and limits, plus acceptance criteria | partial | M | Template only; not reviewed or signed; acceptance criteria not written. |
-| X-PLAN-085 | purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com) | open_owner | M | Placeholder D1 id; never deployed; owner must create D1, R2, queues and the domain route. |
+| X-PLAN-085 | purser-cloud deployed for the first time (D1 id, migrations, R2, queues, app.purseragent.com) | partial | M | Runs at app.purseragent.com for pilots on test money, with its D1 database, migrations and queues (docs/cloud.md); R2 is not enabled, so documents are kept in D |
 | X-PLAN-086 | Production secrets set (checkpoint, enrolment seal with re-seal, session, ADMIN_KEYS, KMS, log sink, backups) | partial | S | Re-seal job exists; no production secret is set because nothing is deployed; KMS signer, log sink and alert channels unset. |
 | X-PLAN-088 | Production Airwallex account, keys only in a KMS, written production permission | open_owner | M | Sandbox only; no production account, permission letter or KMS-held key. |
 | X-PLAN-090 | Day-one operations: status page, on-call, daily reconciliation, emergency stop drill, off-site backups, restore | partial | M | Probe, SLO, reconciliation and backup workflow exist; no status page, on-call rota, emergency-stop drill or restore rehearsal on production. |
