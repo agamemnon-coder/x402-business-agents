@@ -370,6 +370,8 @@ async function invoiceView(id){
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',pmw('rest_h'))),el('div','split2',[jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,doc].filter(Boolean)),stack]);
   view().replaceChildren(...[back,kept,top,trail,chain,noteAt,besides?null:ways,twin,...(pay?[split,hap]:[hap,split]),rest].filter(Boolean));
+  // Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut).
+  if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   readJournal();drawChain().catch(()=>{});drawNote().then(()=>redraw()).catch(()=>{});drawHap().catch(()=>{});
   if(pay||proof)WORK.onEvents=(evs)=>{if(evs.some((e)=>e.event==='vault.filed'||(e.event==='ap.status'&&e.fields&&e.fields.status==='paid')))again().catch(()=>{})};
   drawPdf('/v1/invoices/'+encodeURIComponent(id)+'/document',pages,t('cs.invoice_drawn'));

@@ -18,9 +18,9 @@ const HTML = consolePage("n", { ...(cfg as object), mailDomain: "", engine: true
 const page = (o: object = {}) => runPage<Page>(HTML, "({signSay,batchAbove,awxSign,button:()=>document.createElement('button')})", { origin: "https://app.example.invalid", meta: "purser-cloud", stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: "test", exp: Date.now() + 3_600_000, slug: "acme" }) }, ...o });
 
 const IBAN = "DE89370400440532013000";
-const TERMS = { kind: "invoice_payment", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", iban_last4: "3000", invoice_no: "BER-1", vendor: "Bergtex Textil GmbH", test_money: true };
+const TERMS = { kind: "invoice_payment", amount: "1850.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", iban_last4: "3000", invoice_no: "BER-1", vendor: "Bergtex Textil GmbH", test_money: true, expires_at: new Date(new Date().setHours(14, 5, 0, 0)).toISOString() };
 const SAME: File = [{ state: "match", account: IBAN }], STILL: [string, File][] = [["no whole number on file", [{ state: "none" }]], ["another record of an account that ends the same", [{ state: "match", account: "DE02120300000000203000" }]]];
-const ONE = "Another account is on file for Bergtex Textil GmbH. Do not sign this. It runs out by itself. This invoice asks for a different account: call the supplier on a number you already have and ask for a new invoice.";
+const ONE = "Another account is on file for Bergtex Textil GmbH. Do not sign this. It stops at 14:05. This invoice asks for a different account: call the supplier on a number you already have and ask for a new invoice.";
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
 
 describe("the account on file, read again at the press", () => {
@@ -35,7 +35,7 @@ describe("the account on file, read again at the press", () => {
     expect(await box.again()).toBeNull();
   });
   it("another account on file: no button, the page says what to do, and no press goes on whatever a later read says", async () => {
-    for (const terms of [TERMS, { kind: "bank_file_payment", amount: "1850.00", currency: "EUR", creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000" } }]) {
+    for (const terms of [TERMS, { kind: "bank_file_payment", amount: "1850.00", currency: "EUR", expires_at: TERMS.expires_at, creditor: { name: "Bergtex Textil GmbH", iban_last4: "3000" } }]) {
       const { box, there } = drawn([{ state: "differs" }], async () => ({ terms, file: SAME }), terms);
       expect(there()).toBe(false); expect(box.textContent).toContain(ONE);
       for (let n = 0; n < 3; n++) expect(await box.again()).toBe(`This press signed nothing. ${ONE}`);
@@ -82,14 +82,14 @@ describe("the button waits for the first answer", () => {
 });
 
 describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
-  const canonical = JSON.stringify({ kind: "payment_batch", count: "1", totals: { EUR: "1850.00" }, lines: [{ terms: TERMS }] });
+  const canonical = JSON.stringify({ kind: "payment_batch", count: "1", totals: { EUR: "1850.00" }, expires_at: TERMS.expires_at, lines: [{ terms: TERMS }] });
   const P = { id: "P-0900", kind: "payment_batch", status: "PENDING_APPROVAL", terms_sha256: createHash("sha256").update(canonical).digest("hex"), challenge: "AAAA", facts: [],
     batch_card: { count: 1, totals: ["EUR 1,850.00"], lines: [{ id: "P-1", payee: "Bergtex Textil GmbH", amount: "EUR 1,850.00", account: "account …3000", warnings: [] }] } };
-  const run = async (files: File[]) => {
+  const run = async (files: File[], scopes = ["read", "approve"]) => {
     let asked = 0, posted = 0; const timers: (() => unknown)[] = [];
     const p = page({ timers, credentials: { get: async () => { asked++; throw Object.assign(new Error("no"), { name: "NotAllowedError" }); } }, answer: (method: string, path: string) => {
       if (method === "POST") posted++;
-      if (path === "/v1/me") return { status: 200, json: { kind: "session", scopes: ["read", "approve"], user: { id: "u1" }, tenant: { slug: "x" } } };
+      if (path === "/v1/me") return { status: 200, json: { kind: "session", scopes, user: { id: "u1" }, tenant: { slug: "x" } } };
       if (path === "/v1/engine") return { status: 200, json: { my_passkey: { credential_id: "AAAA", label: "key", kind: "classical" }, passkeys: [], cancel_window: { minutes: 0 } } };
       if (path.endsWith("/terms")) return { status: 200, json: { canonical, payee_on_file: files.length > 1 ? files.shift() : files[0] } };
       return { status: 404, json: { error: "none" } };
@@ -97,7 +97,7 @@ describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
     const b = p.button(), kids = p.batchAbove(P, { sign: b }); for (let i = 0; i < 50 && kids.some((k) => k.textContent.includes("Checking the account")); i++) await new Promise((r) => setTimeout(r, 5));
     return { p, b, kids, there: () => kids.some((k) => k.descendants().includes(b)), text: () => kids.map((k) => k.textContent).join(" "), asked: () => asked, posted: () => posted };
   };
-  const WARNS = "Another account is on file for Bergtex Textil GmbH. Do not sign this batch.";
+  const WARNS = "Another account is on file for Bergtex Textil GmbH. Do not sign this batch. It stops at 14:05.";
   it("each payment is said with the account on file, before the button", async () => {
     const r = await run([SAME]); expect(r.text()).toContain("On file for this supplier: D E 8 9"); expect(r.there()).toBe(true); expect(r.b.disabled).toBe(false);
     await r.p.awxSign(P).catch(() => undefined); expect(r.asked()).toBe(1);
@@ -113,6 +113,12 @@ describe("a batch (Pay all ready, and the invoices a person ticked)", () => {
       const r = await run([SAME, [{ state: "differs" }], later]); expect(r.there()).toBe(true);
       for (let n = 0; n < 3; n++) await expect(r.p.awxSign(P)).rejects.toThrow(`This press signed nothing. ${WARNS}`);
       expect(r.there()).toBe(false); expect([r.asked(), r.posted()]).toEqual([0, 0]);
+    }
+  });
+  it("says that the others can be filed again only to somebody whose page may free them", async () => {
+    for (const [scopes, says] of [[["read", "approve"], false], [["read", "approve", "admin"], true]] as const) {
+      const r = await run([[{ state: "differs" }]], [...scopes]);
+      expect(r.text()).toContain(WARNS); expect(r.text().includes("After that you can file the others again.")).toBe(says);
     }
   });
   it("a batch whose card was never drawn is not signed", async () => {

@@ -236,12 +236,25 @@ async function batch() {
     await sign.click(); await p.waitForTimeout(900);
     const line = p.locator(".selpanel .bt-line .ev-file"), link = line.locator("a"), pid = await p.evaluate("window.__pid") as string;
     ok(await p.evaluate("window.__asked") === 0 && /This press signed nothing\. Another account is on file for /.test(await text()) && await sign.count() === 0, `a batch at ${width} px: another account at the press, no passkey is asked and there is no button to sign it with`);
-    ok(/^Another account is on file for .+\. Do not sign this batch\./.test((await line.innerText()).trim()) && /#\/suppliers\/.+/.test((await link.getAttribute("href"))!), `a batch at ${width} px: said under the payee's name, with a link to that supplier (${(await line.innerText()).trim()})`);
+    ok(/^Another account is on file for .+\. Do not sign this batch\. It stops at \d\d:\d\d(, [^.]+)?\. After that you can file the others again\./.test((await line.innerText()).trim()) && /#\/suppliers\/.+/.test((await link.getAttribute("href"))!), `a batch at ${width} px: said under the payee's name, with a link to that supplier (${(await line.innerText()).trim()})`);
     ok(await p.evaluate(`document.activeElement === document.querySelector(".selpanel .ev-file a")`) as boolean, `a batch at ${width} px: the focus goes to that link`);
     if (shots) await p.locator(".selpanel").screenshot({ path: `${shots}/batch-off-${width}.png` });
     await p.goto(`${O}/approve/${pid}`); await p.waitForSelector("#av .ev-file a");
     ok(await p.locator("#av-approve").count() === 0 && /Do not sign this batch/.test(await p.locator("#av").innerText()), `a batch at ${width} px: the approval page has no button for it either`);
     ok(!errors.length, `a batch at ${width} px: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+    await close();
+  }
+}
+
+/** The time of a waiting request has passed on this page's clock: the list and the invoice's page each ask the engine once to look again; before it, never. */
+async function ranOut() {
+  for (const [what, ahead, want] of [["before its time", 0, 0], ["past its time", 20, 1]] as const) for (const [where, url, there] of [["the list", "#/invoices", ".selrow:not(.th)"], ["an invoice", `#/invoices/${w.waiting[3]!.id}`, "#pay"]] as const) {
+    const { p, close, errors } = await w.open(browser); let asked = 0; p.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/v1/engine/sync")) asked++; });
+    // Only what the engine says of the time is moved: the session keeps its own.
+    if (ahead) await p.addInitScript(`{ const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (!/\\/v1\\/engine\\/invoices$/.test(String(u && u.url || u))) return r; const t = (await r.text()).replace(/"expires_at":"[^"]+"/g, '"expires_at":"2026-01-01T00:00:00Z"'); return new Response(t, { status: r.status, headers: r.headers }); }; }`);
+    await open(p, url, there); await p.waitForTimeout(2500);
+    ok(asked === want && await p.locator(there).count() > 0, `${where}, ${what}: the engine is asked to look again ${want} time(s) (${asked})`);
+    ok(!errors.length, `${where}, ${what}: no console or CSP error${errors.length ? `: ${errors.join(" | ")}` : ""}`);
     await close();
   }
 }
@@ -309,7 +322,7 @@ const part = (name: string, run: () => Promise<void>) => run().catch((e: unknown
 await part("sign", async () => { await sign("en", true, 0); });
 await part("sign", async () => { await sign("en", false, 1); });
 await part("sign", async () => { await sign("nl", true, 2); });
-await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("batch", batch), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
+await Promise.all([part("pages", pages), part("settings", settings), part("voice", voice), part("printing", printing), part("on file", onFile), part("on file, at the press", onFilePress), part("ran out", ranOut), part("batch", batch), part("laptop", laptop), part("forced", forced), part("panel and sign-in", panelAndSignIn)]);
 await part("sign", async () => { await sign("nl", false, 3); });
 
 await browser.close();

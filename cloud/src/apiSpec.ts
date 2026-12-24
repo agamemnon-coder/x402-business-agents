@@ -37,6 +37,7 @@ export const API_SCHEMAS: Record<string, Schema> = {
       id: { type: "string", description: "Like P-0009" }, kind: S,
       status: { type: "string", description: "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED" },
       terms_sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+      expires_at: { type: "string", description: "While it waits: when its time is over (ISO 8601), as its terms say. Its invoices can be filed again after the first POST /v1/engine/sync past it; absent once decided" },
       challenge: { type: "string", description: "What the CFO's passkey signs over the terms" },
       payees: { type: "array", items: S, description: "Every payee name in the terms, as written there and on file; a batch's lines included" },
       payee_frozen: { type: "boolean", description: "True when Sentinel Guard froze one of these payees, by its name or its account: approving answers 423 until an owner undoes it with the passkey; absent otherwise" },

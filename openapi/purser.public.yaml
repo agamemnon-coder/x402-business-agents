@@ -137,6 +137,9 @@ components:
         terms_sha256:
           type: string
           pattern: "^[0-9a-f]{64}$"
+        expires_at:
+          type: string
+          description: "While it waits: when its time is over (ISO 8601), as its terms say. Its invoices can be filed again after the first POST /v1/engine/sync past it; absent once decided"
         challenge:
           type: string
           description: "What the CFO's passkey signs over the terms"
