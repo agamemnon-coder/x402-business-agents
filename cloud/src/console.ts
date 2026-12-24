@@ -689,7 +689,7 @@ function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilo
 // browser and load the page again when it is not the page's. Signed in, the person's own language decides (langOf).
 function useLanguage(lang){if(lang!=='nl'&&lang!=='en')return;try{localStorage.setItem('purser.cloud.language',lang)}catch(e){}if(lang!==L.lang)location.reload()}
 // me(): the demo company's name in the page's language ("Northwind Outdoor (demobedrijf)"), a company's own name stays.
-async function me(){if(!ME){ME=await api('/v1/me');
+async function me(){if(!ME){ME=await api('/v1/me');easyFor(ME.user&&ME.user.id);
   // An account's session: the page shows what the person's role may do, and the server asks their passkey when they do it.
   if(ME.raises_to){ME.scopes=ME.raises_to.scopes;ME.approves=ME.raises_to.approves}
   if(NL&&ME.demo&&ME.tenant&&ME.tenant.name)ME.tenant.name=nx(ME.tenant.name);today=ME.demo&&ME.demo.as_of?String(ME.demo.as_of).slice(0,10):new Date().toISOString().slice(0,10);const want=langOf(PREF,ME.user&&ME.user.language);if(want!==L.lang)useLanguage(want);if(S)shell()}return ME}
@@ -2220,6 +2220,7 @@ async function settingsView(q){
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const you=youCard(m),access=accessCard(m),fb=feedbackCard(m),danger=dangerCard(m);
   if(you&&langMe)you.append(langMe,langMeMsg);
+  if(you){const e=settingsToggle('set-easy',easyOn());e.onchange=()=>easySet(e.checked);you.append(settingsRow(evw('easy'),evw('easy_sub'),e,{for:'set-easy',id:'easy-reading'}))}
   const ownBank=await ownAccountCard(m);
   const estop=await stopSoon();
   // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
