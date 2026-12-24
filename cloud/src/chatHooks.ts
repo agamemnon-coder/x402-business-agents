@@ -21,7 +21,7 @@
 
 import { z } from "zod";
 import { dropActivation, pendingActivations, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
-import { liveTargetsOf } from "./alerts.js";
+import { approvalKey, deliveryId, liveTargetsOf } from "./alerts.js";
 import { withinRate } from "./auth.js";
 import type { BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -137,6 +137,8 @@ export interface ChatEnv {
   testMoney?: boolean;
   /** Called when a channel was switched off after failing again and again, so that every owner hears of it. */
   onOff?: (what: string) => Promise<void>;
+  /** When the payment began to wait, for a caller that may tell it later; without it, the invoice's own last change. */
+  moment?: string;
 }
 
 const companyLang = async (sql: Sql, tenantId: string): Promise<Lang> => langOf((await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language);
@@ -144,12 +146,23 @@ const send = (env: ChatEnv, product: ChatProduct, url: string, m: Message) =>
   withRetries(() => postMessage(env.out!, product, url, formatFor(product, m)), { attempts: HOOK_ATTEMPTS, delayMs: env.retryDelayMs });
 
 /** What makes an event the same event: the record, its proposal and the moment it changed. */
-async function eventKey(db: TenantDb, e: BusinessEvent): Promise<{ key: string; about: string }> {
+async function eventKey(db: TenantDb, e: BusinessEvent, moment?: string): Promise<{ key: string; about: string }> {
   const d = e.data;
   if (e.type === "books.closed") return { key: `${e.type}|${d.year ?? ""}|${d.entry_id ?? ""}`, about: `books ${d.year ?? ""}` };
   // Paid, reopened and paid again are three events, also on one day: paid_count tells them apart (./connections.ts).
-  const at = e.type === "payment.paid" || e.type === "payment.reopened" ? `${d.paid_at ?? d.reopened_at ?? ""}|${d.paid_count ?? ""}` : (await db.one<{ updated_at: string }>("invoices", { id: d.invoice_id ?? "" }))?.updated_at ?? "";
+  const at = e.type === "payment.paid" || e.type === "payment.reopened" ? `${d.paid_at ?? d.reopened_at ?? ""}|${d.paid_count ?? ""}` : moment ?? (await db.one<{ updated_at: string }>("invoices", { id: d.invoice_id ?? "" }))?.updated_at ?? "";
   return { key: `${e.type}|${d.invoice_id ?? ""}|${d.proposal_id ?? ""}|${at}`, about: d.invoice_id ?? "" };
+}
+
+/** The places the alert of this waiting payment arrived at. */
+async function alertedPlaces(env: ChatEnv, db: TenantDb, d: Record<string, string>): Promise<Set<string>> {
+  const moment = env.moment ?? (await db.one<{ updated_at: string }>("invoices", { id: d.invoice_id ?? "" }))?.updated_at ?? "";
+  const places = new Set<string>();
+  for (const t of await liveTargetsOf(env.sql, env.tenantId, env.now)) {
+    const row = await db.one<{ status: string }>("alert_deliveries", { id: await deliveryId(env.tenantId, approvalKey(d, moment), t.id) });
+    if (row?.status === "sent") places.add(`${t.channel}|${t.target}`);
+  }
+  return places;
 }
 
 /**
@@ -162,10 +175,11 @@ export async function postEvent(env: ChatEnv, e: BusinessEvent): Promise<{ produ
   const rows = await opened(env.sql, env.tenantId, (await db.select<Row>("chat_hooks", {})).filter((r) => !r.disabled_at));
   const done: { product: ChatProduct; status: number }[] = [];
   if (!rows.length) return done;
-  // One message for one payment: a place that is also a person's alert target hears it as the alert, which says more.
-  const alerted = new Set(e.type === "approval.needed" ? (await liveTargetsOf(env.sql, env.tenantId, env.now)).filter((t) => t.off_since === null).map((t) => `${t.channel}|${t.target}`) : []);
+  // One message for one payment: a place that is also a person's alert target hears it as the alert, which says more,
+  // when that alert arrived (the caller sends the alerts first). One that failed or was capped leaves the post to be made.
+  const alerted = e.type === "approval.needed" ? await alertedPlaces(env, db, e.data) : new Set<string>();
   const message = eventMessage(chatSafe(e, env.origin), await companyLang(env.sql, env.tenantId), env.origin, env.testMoney ?? true);
-  const { key, about } = await eventKey(db, e);
+  const { key, about } = await eventKey(db, e, env.moment);
   const iso = env.now.toISOString();
   for (const r of rows) {
     // A new or changed hook hears nothing until its activation ends (./activation.ts).

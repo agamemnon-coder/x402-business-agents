@@ -187,6 +187,26 @@ describe("the daily job", () => {
     expect(b.DB.db.prepare("SELECT status FROM exports").get()).toEqual({ status: "expired" });
   });
 
+  it("every five minutes tells what a crash left untold, but not during the platform freeze", async () => {
+    const b = bindings();
+    const lines: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((l: unknown) => { lines.push(String(l)); });
+    for (const k of ["warn", "error"] as const) vi.spyOn(console, k).mockImplementation(() => undefined);
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    const notes = () => b.DB.db.prepare("SELECT status FROM alert_deliveries").get();
+    b.DB.db.prepare("INSERT INTO tenants (id, slug, name, language, created_at) VALUES ('t_acme01', 'acme', 'Acme', 'en', '2026-01-01T00:00:00Z')").run();
+    b.DB.db.prepare("INSERT INTO alert_deliveries (tenant_id, id, event_key, invoice_id, channel, target_id, target_mask, status, created_at, updated_at) VALUES ('t_acme01', 'ad_1', 'approval.needed|AP-1|P-1|2026-01-01T00:00:00Z', 'AP-1', 'event', 'event.note', 'n', 'sending', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')").run();
+    b.DB.db.exec("CREATE TABLE IF NOT EXISTS platform_freeze (id TEXT PRIMARY KEY CHECK (id = 'freeze'), on_since TEXT, by TEXT, reason TEXT, updated_at TEXT NOT NULL)");
+    b.DB.db.prepare("INSERT INTO platform_freeze (id, on_since, by, reason, updated_at) VALUES ('freeze', '2026-12-21T10:00:00Z', 'ops', 'drill', '2026-12-21T10:00:00Z')").run();
+    await worker.scheduled({ cron: "*/5 * * * *" }, b);
+    expect(notes()).toEqual({ status: "sending" });
+    b.DB.db.prepare("UPDATE platform_freeze SET on_since = NULL").run();
+    await worker.scheduled({ cron: "*/5 * * * *" }, b);
+    // The invoice it was about is not there any more: looked at, and closed without a word.
+    expect(notes()).toEqual({ status: "failed" });
+    expect(lines.join("\n")).toMatch(/event_notes/);
+  });
+
   it("purges, sweeps and writes the day's counters; a failing step is logged and the next still runs", async () => {
     const b = bindings();
     const errors: string[] = [];

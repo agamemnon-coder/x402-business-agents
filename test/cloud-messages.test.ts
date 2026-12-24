@@ -299,6 +299,7 @@ describe("0080: the tables take the three products and keep what was there", () 
     const db = new Database(":memory:");
     db.exec(`CREATE TABLE alert_targets (tenant_id TEXT NOT NULL, id TEXT NOT NULL, channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'slack', 'teams', 'ntfy')), target TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       CREATE TABLE chat_hooks (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id IN ('slack', 'teams')), url TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, consecutive_failures INTEGER NOT NULL DEFAULT 0, last_attempt_at TEXT, last_status INTEGER, disabled_at TEXT, PRIMARY KEY (tenant_id, id));
+      CREATE TABLE alert_deliveries (tenant_id TEXT NOT NULL, id TEXT NOT NULL, target_id TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
       INSERT INTO alert_targets VALUES ('t_a', 'at_1', 'slack', 'sealed:1', '2026-12-01', 'u_1'), ('t_b', 'at_1', 'ntfy', 'sealed:2', '2026-12-02', 'u_2');
       INSERT INTO chat_hooks VALUES ('t_a', 'teams', 'sealed:3', '2026-12-01', 'u_1', 4, '2026-12-03', 500, NULL);`);
     const run = () => { for (const q of splitScript(readFileSync("cloud/migrations/0080_message_channels.sql", "utf8"))) db.exec(q); };

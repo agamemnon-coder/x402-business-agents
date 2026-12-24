@@ -7,6 +7,7 @@
 // session (a key cannot), it is closed and audited, and a retry pays nothing; another one is paid once its window is
 // over. Purser Cloud's default for a real company (30 Nov, security review finding 2) is a 10-minute window: an approved
 // payment waits, and the confirmation says until when.
+import { addTarget } from "../cloud/src/alerts.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -19,6 +20,7 @@ let c: TestCloud, A: TestTenant, counter = 0;
 const phone = new FakeAuthenticator("platform");
 const mails: { to: string; subject: string; text: string; idempotencyKey: string }[] = [];
 const whatsapp: string[] = [];
+const SLACK = "https://hooks.slack.com/services/T0000TEST/B0000TEST/notarealwebhook1";
 const stubEmail: EmailProvider = { name: "stand-in", async send(m) { mails.push(m); return { ok: true, status: 200, retryable: false, providerRef: `em_${mails.length}` }; } };
 const approve = (p: Proposal) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } });
 const proposal = async (id: string) => (await c.req("GET", `/v1/engine/proposals/${id}`, { key: A.session })).json.proposal as Proposal;
@@ -118,6 +120,36 @@ describe("the cancel window in Purser Cloud", () => {
     await minutes(30);
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).status).toBe(409);
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: A.session })).status).toBe(409);
+  });
+
+  it("the only place was switched off in an outage that is over: the confirmation tries it once, it is on again, and nothing is held", async () => {
+    const keep = await c.env.sql.all<Record<string, string>>("SELECT * FROM alert_targets WHERE tenant_id = ?", [A.id]);
+    const real = c.env.outbound!, posts: string[] = [];
+    let up = true;
+    c.env.outbound = async (url, init) => (url === SLACK ? (posts.push(url), new Response("ok", { status: up ? 200 : 410 })) : real(url, init));
+    await c.env.sql.run("DELETE FROM alert_targets WHERE tenant_id = ?", [A.id]);
+    const { id } = await addTarget(c.env.sql, A.id, { channel: "slack", target: SLACK }, "u_1", new Date(c.clock.now.getTime() - 48 * 3_600_000), 0);
+    const off = () => c.env.sql.run("UPDATE alert_targets SET disabled_at = '2026-11-01T00:00:00.000Z', consecutive_failures = 20 WHERE id = ?", [id]);
+    const heldNow = async (p: Proposal) => { await minutes(31); return (await c.req("POST", `/v1/engine/proposals/${p.id}/retry`, { key: A.session })).json as { settled?: { invoice_status: string } }; };
+    try {
+      await off();
+      const p = await invoiceToPay();
+      await approve(p);
+      expect(posts).toHaveLength(1);
+      expect(await c.env.sql.first("SELECT disabled_at, consecutive_failures FROM alert_targets WHERE id = ?", [id])).toEqual({ disabled_at: null, consecutive_failures: 0 });
+      expect((await heldNow(p)).settled?.invoice_status).toBe("paid");
+      // Still down: one try, and the payment stays held, as before.
+      up = false; posts.length = 0;
+      const q = await invoiceToPay();
+      await off(); posts.length = 0;
+      await approve(q);
+      expect(posts).toHaveLength(1);
+      expect((await heldNow(q)).settled?.invoice_status).not.toBe("paid");
+    } finally {
+      c.env.outbound = real;
+      await c.env.sql.run("DELETE FROM alert_targets WHERE tenant_id = ?", [A.id]);
+      for (const r of keep) await c.env.sql.run(`INSERT INTO alert_targets (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`, Object.values(r));
+    }
   });
 
   it("one not cancelled is paid once its window is over, and not before", async () => {

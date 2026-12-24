@@ -55,9 +55,13 @@ export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 export const TARGET_CHANNELS = ["whatsapp", "email", "slack", "teams", "googlechat", "discord", "telegram", "ntfy"] as const;
 export type TargetChannel = (typeof TARGET_CHANNELS)[number];
 
-/** Attempts per delivery, deliveries per company per hour, targets per company. */
+/** Attempts per delivery, deliveries per target per hour, targets per company. */
 export const ALERT_ATTEMPTS = 3;
 export const ALERTS_PER_HOUR = 30;
+/** What makes an approval alert the same alert: the invoice, its proposal and the moment it began to wait. */
+export const approvalKey = (data: Record<string, string>, moment: string): string => `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${moment}`;
+/** The row of one event for one place in alert_deliveries. */
+export const deliveryId = async (tenantId: string, key: string, targetId: string): Promise<string> => `ad_${(await sha256Hex(`${tenantId}|${key}|${targetId}`)).slice(0, 32)}`;
 /**
  * Confirmations of an approval per company per hour, in a bucket of their own (security review item 2): ordinary alerts
  * that used up their hour never stop the second channel that shows the CFO what was signed.
@@ -350,7 +354,7 @@ export interface Delivery { channel: AlertChannel; target: string; status: Deliv
 export const AI_REVIEW_PREFIX = "AI review (advice only): ";
 
 /** The alert for an invoice that now waits for the CFO, from the company's own rows (the payee is the invoice's supplier). */
-export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean): Promise<ApprovalAlert | null> {
+export async function approvalAlertOf(db: TenantDb, data: Record<string, string>, origin: string, testMoney: boolean, moment?: string): Promise<ApprovalAlert | null> {
   const inv = await db.one<{ vendor: string; updated_at: string; body_json: string }>("invoices", { id: data.invoice_id ?? "" });
   if (!inv) return null;
   const body = JSON.parse(inv.body_json) as { review_note?: unknown; review_by?: unknown; approval_reason?: unknown };
@@ -363,7 +367,7 @@ export async function approvalAlertOf(db: TenantDb, data: Record<string, string>
   const noteWhy = fromNote && reviewIsAi(body.review_by) ? `${AI_REVIEW_PREFIX}${fromNote}` : fromNote;
   const why = typeof body.approval_reason === "string" && body.approval_reason.trim() ? body.approval_reason.trim() : noteWhy || "Purser holds this payment until the CFO approves it with Face ID.";
   return {
-    key: `approval.needed|${data.invoice_id}|${data.proposal_id ?? ""}|${inv.updated_at}`,
+    key: approvalKey(data, moment ?? inv.updated_at),
     invoice_id: data.invoice_id!, proposal_id: data.proposal_id ?? null, amount: data.amount ?? "", currency: data.currency ?? "", payee: inv.vendor || "the supplier",
     why, due_date: data.due_date ?? "", link: paymentPage(origin, data.invoice_id), test_money: testMoney,
   };
@@ -373,6 +377,8 @@ export interface DispatchEnv {
   sql: Sql; tenantId: string; now: Date; out: Outbound | undefined; providers: AlertProviders | undefined; retryDelayMs: number; origin: string;
   /** Called when a target was switched off after failing again and again, so that every owner hears of it. */
   onOff?: (what: string) => Promise<void>;
+  /** When the payment began to wait, for a caller that may tell it later; without it, the invoice's own last change. */
+  moment?: string;
 }
 
 /** The words' language per target: the person's own for an e-mail address that is a person of the company's, else the company's. */
@@ -384,13 +390,13 @@ async function languages(sql: Sql, tenantId: string): Promise<(t: { channel: Ale
 
 /**
  * An approval.needed event to every channel the company chose, and to its signed webhook (unchanged). One delivery per
- * target: idempotent, retried, capped per company per hour, recorded with its status. Never throws for a channel's
- * failure: a failed alert is recorded, and the payment simply keeps waiting for the CFO.
+ * target: idempotent, retried, capped per target per hour (so ten targets do
+ * not use up one another's), recorded with its status. Never throws for a channel's failure: a failed alert is recorded, and the payment simply keeps waiting for the CFO.
  */
 export async function dispatchApprovalAlert(env: DispatchEnv, data: Record<string, string>): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const testMoney = env.providers?.testMoney ?? true;
-  const alert = await approvalAlertOf(db, data, env.origin, testMoney);
+  const alert = await approvalAlertOf(db, data, env.origin, testMoney, env.moment);
   const out: Delivery[] = [];
   const targets: Reached[] = [...(await liveTargetsOf(env.sql, env.tenantId, env.now))];
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
@@ -403,7 +409,7 @@ export async function dispatchApprovalAlert(env: DispatchEnv, data: Record<strin
   const lang = await languages(env.sql, env.tenantId);
   for (const t of targets) {
     const n = notifierFor(t.channel, env, data);
-    out.push(await deliverOne(env, db, { key: alert.key, invoice_id: alert.invoice_id, event: "approval.needed" }, t, n ? (to, key) => n.send(to, { ...alert, lang: lang(t) }, key) : null, { bucket: `alerts:${env.tenantId}`, max: ALERTS_PER_HOUR }));
+    out.push(await deliverOne(env, db, { key: alert.key, invoice_id: alert.invoice_id, event: "approval.needed" }, t, n ? (to, key) => n.send(to, { ...alert, lang: lang(t) }, key) : null, { bucket: `alerts:${env.tenantId}:${t.id}`, max: ALERTS_PER_HOUR }));
   }
   return out;
 }
@@ -422,8 +428,9 @@ export interface ConfirmationMessage { proposal_id: string; terms_sha256: string
  * WhatsApp, e-mail, Slack and Teams. This is a second channel the approval page's script does not control: a page that
  * showed the CFO one payment and had the passkey sign another cannot change what this says. It approves nothing and
  * carries no token, code or reply word; the only link is the console's front page. One delivery per approval and target
- * (idempotent), capped in a bucket of its own (CONFIRMATIONS_PER_HOUR) and recorded like an approval alert. What the
- * deliveries add up to is the caller's (cloud/src/app.ts confirmApproval, 30 Nov): none delivered holds a payment in its
+ * (idempotent), capped in a bucket of its own (CONFIRMATIONS_PER_HOUR) and recorded like an approval alert.
+ * A target that was switched off after failing again and again is tried once here, and one that takes it is on again: an
+ * outage that is over never leaves every later payment held. What the deliveries add up to is the caller's (cloud/src/app.ts confirmApproval, 30 Nov): none delivered holds a payment in its
  * cancel window, and any failed or capped one is an alarm.
  */
 export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMessage): Promise<Delivery[]> {
@@ -433,7 +440,7 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
   const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
   const out: Delivery[] = [];
-  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `confirm:${env.tenantId}`, max: CONFIRMATIONS_PER_HOUR }));
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `confirm:${env.tenantId}`, max: CONFIRMATIONS_PER_HOUR }, true));
   return out;
 }
 
@@ -567,28 +574,32 @@ function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<strin
 /** A target as a delivery needs it; `off_since` and `failures` for the ones that can be switched off. */
 interface Reached { id: string; channel: AlertChannel; target: string | null; off_since?: string | null; failures?: number }
 
-/** `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation, the proposal) and its name. */
-async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: Reached, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null, cap: { bucket: string; max: number }): Promise<Delivery> {
+/** `tryOff`: a switched-off target gets one try (a confirmation). `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation, the proposal) and its name. */
+async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: Reached, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null, cap: { bucket: string; max: number }, tryOff = false): Promise<Delivery> {
   const alert = ev;
   const masked = t.target === null ? "***" : maskTarget(t.channel, t.target);
-  const id = `ad_${(await sha256Hex(`${env.tenantId}|${alert.key}|${t.id}`)).slice(0, 32)}`;
+  const id = await deliveryId(env.tenantId, alert.key, t.id);
   const iso = env.now.toISOString();
   // Claimed first: the same event for the same target a second time (a replay, two dispatches at once) finds the row.
   try {
     await db.apply([db.insert("alert_deliveries", { id, event_key: alert.key, invoice_id: alert.invoice_id, channel: t.channel, target_id: t.id, target_mask: masked, status: "sending", attempts: 0, http_status: null, provider_ref: null, created_at: iso, updated_at: iso })]);
   } catch (e) {
-    if (e instanceof WriteConflict) return { channel: t.channel, target: masked, status: "duplicate", attempts: 0 };
-    throw e;
+    if (!(e instanceof WriteConflict)) throw e;
+    // The signed webhook's outbox takes an event once, however often it is offered (./webhookOutbox.ts): one that was
+    // claimed here and stopped before it was written there is offered again.
+    const stopped = t.channel === "webhook" && (await db.one<{ status: string }>("alert_deliveries", { id }))?.status === "sending";
+    if (!stopped) return { channel: t.channel, target: masked, status: "duplicate", attempts: 0 };
   }
   let status: DeliveryStatus, attempts = 0, last: SendResult = { ok: false, status: 0, retryable: false };
   // A sealed target that does not open here (another key's, or moved from another row) is never sent to.
   // Nor one that was switched off after failing again and again: recorded as failed, so what it did not hear is seen.
-  if (t.target === null || t.off_since) status = "failed";
+  if (t.target === null || (t.off_since && !tryOff)) status = "failed";
   else if (!send) status = "no_provider";
   else if (!(await withinRate(env.sql, cap.bucket, env.now, { windowSec: 3600, max: cap.max }))) status = "capped";
   else {
-    const tries = t.channel === "webhook" ? 1 : ALERT_ATTEMPTS;
-    ({ last, attempts } = await withRetries(() => send(t.target!, id), { attempts: tries, delayMs: env.retryDelayMs }));
+    const tries = t.off_since ? 1 : ALERT_ATTEMPTS;
+    // What throws in the webhook's own code is not an answer: it goes to the caller, and the event is offered again.
+    ({ last, attempts } = t.channel === "webhook" ? { last: await send(t.target, id), attempts: 1 } : await withRetries(() => send(t.target!, id), { attempts: tries, delayMs: env.retryDelayMs }));
     status = last.ok ? "sent" : "failed";
     if (await countOutcome(db, t, last, env.now)) await env.onOff?.(masked);
   }
