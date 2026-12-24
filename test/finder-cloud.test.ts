@@ -81,6 +81,13 @@ describe("over one company's ledger", () => {
     expect((await finderRun(db, new Date(NOW), {})).found.map((f) => f.kind)).not.toContain("early_discount");
   });
 
+  it("a rise is only a maybe when any paper behind it was filed as other, also one the finding does not list", async () => {
+    const { db } = await ledger(RISE), of = async () => (await finderRun(db, new Date(NOW))).found.map((f) => [f.kind, f.unsure.includes("not_filed"), f.invoices.some((x) => x.no === "TL-2010")]);
+    expect(await of()).toEqual([["price_up", false, false]]);
+    db.prepare("UPDATE ap_invoices SET doc_kind = 'other' WHERE invoice_no = 'TL-2010'").run();
+    expect(await of()).toEqual([["price_up", true, false]]);
+  });
+
   it("never says that paper is missing, or a credit unused, while a paper of that supplier could not be read as an invoice", async () => {
     const credit = bill({ no: "TL-C1", day: "2026-08-20", what: "Storing vergoed", cents: 6400 }).replace("FACTUUR", "CREDITNOTA").replace("Factuurnummer", "Creditnotanummer").replace("Factuurdatum", "Creditdatum");
     const letter = bill({ no: "TL-X1", day: "2026-06-03", what: "Iets anders", cents: 900 }).replace("FACTUUR", "BRIEF").replace("Factuurnummer", "Kenmerk").replace("Factuurdatum", "Datum");

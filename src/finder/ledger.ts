@@ -167,8 +167,10 @@ async function runNow(db: DB, now: Date, { paid: paidElsewhere = [], refused = [
     const from = f.kind === "credit" ? f.invoices[0]?.date : f.kind === "missing" && f.detail.month ? `${f.detail.month}-01` : undefined, who = new Set(f.invoices.map((x) => plain(byId.get(x.id)!)));
     return !!from && unread.some(([name, came]) => who.has(name) && came >= addDays(from, f.kind === "credit" ? -120 : -45) && (f.kind === "credit" || came <= addDays(from, 31 * (f.detail.step ?? 1) + 62)));
   };
-  // The inbox did not check a paper it filed as "other" (its account, its sender): what rests on one only "looks like".
-  const loose = (f: Found): Found => (f.invoices.some((x) => byId.get(x.id)?.doc_kind === "other") ? { ...f, unsure: [...f.unsure, "not_filed"] } : f);
+  // The inbox did not check a paper it filed as "other" (its account, its sender): all that is found with a supplier who
+  // has one among those compared only "looks like" it, for a finding rests on more invoices than the few it lists.
+  const unfiled = new Set(some.docs.filter((d) => d.state !== "out" && byId.get(d.id)?.doc_kind === "other").map((d) => d.supplier));
+  const loose = (f: Found): Found => ([f.vendor, f.other ?? ""].some((v) => unfiled.has(skeleton(v))) ? { ...f, unsure: [...f.unsure, "not_filed"] } : f);
   result.found = all.found.filter((f) => !explained(f)).map(loose); result.reading.unread = all.found.length - result.found.length;
   db.prepare("DELETE FROM ap_finder_facts WHERE doc_sha256 = ?").run(COMPARING);
   me.last = { of: same, result };
