@@ -171,8 +171,9 @@ against the official schema and is pacs.008-shaped, not a message a bank sent (`
 
 ## Full export
 
-An owner downloads every record of the company in Settings, Your data. For a program: `GET /v1/export` answers it whole,
-and `POST /v1/export/staged` builds it as staged JSON parts with signed links ([cloud.md](cloud.md)).
+An owner downloads every record of the company in Settings, Your data. `GET /v1/export` answers a
+signed-in owner only. A program uses `POST /v1/export/staged` (staged JSON parts with signed links), with an API key an
+owner allowed for it: `POST /v1/keys/{id}/export` ([cloud.md](cloud.md)).
 
 ## The read API's OpenAPI
 

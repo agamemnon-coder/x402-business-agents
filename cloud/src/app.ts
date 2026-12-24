@@ -451,13 +451,13 @@ const PROPOSAL_BODIES: Record<string, z.ZodType<unknown> | null> = {
   "POST /v1/keys": z.lazy(() => KeyBody), "POST /v1/users": UserBody,
   "POST /v1/users/{id}/enrolment": null, "POST /v1/users/{id}/erase": null,
 };
-/** A new API key's request: its name, its scopes (read, sync, admin, propose) and its life in days. */
 const KeyExportBody = z.strictObject({ allow: z.boolean() });
 /** The whole company in one answer or one build: a person's, or a key's that an owner allowed it for (the staged one only). */
 function refuseKeyExport(who: Caller, staged: boolean): void {
   if (who.kind !== "key" || (staged && who.mayExport)) return;
   throw new AuthError(403, staged ? "this key may not take the whole export: an owner allows it for this key, with their passkey, in Settings, API keys" : "an API key does not read the whole export here: an owner can allow this key the staged export (POST /v1/export/staged)");
 }
+/** A new API key's request: its name, its scopes (read, sync, admin, propose) and its life in days. */
 const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict();
 /** The request bodies the OpenAPI document shows, from the zod schemas the routes parse them with. */
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */

@@ -37,7 +37,6 @@ import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
 import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
-/** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 /**
  * An archive file's id for an address (24 Dec 2026): its path names the supplier, the number and the amount, and an
  * address stands in logs. Keyed (HMAC) per company with the session secret, so nobody can guess a path and check it;
@@ -48,6 +47,7 @@ function archiveId(c: { env: { sessionSecret?: string }; caller: Caller | null }
   const key = createHmac("sha256", c.env.sessionSecret).update("purser/archive-id/v1").digest();
   return `f_${createHmac("sha256", key).update(JSON.stringify([c.caller.tenantId, path])).digest("base64url").slice(0, 32)}`;
 }
+/** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 export interface EngineCtx {
   env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota; sessionSecret?: string };
   req: Request;

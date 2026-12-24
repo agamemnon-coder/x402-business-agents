@@ -114,14 +114,14 @@ export const ROLES: Role[] = ["owner", "cfo", "accountant", "viewer", "clerk"];
 /** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does), never "ap" (a clerk's). */
 export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
 /**
- * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may) and "ap"
- * (an owner may do what the AP clerk does).
- */
-/**
  * The word an owner adds to one key's scopes, with their passkey (POST /v1/keys/{id}/export, 24 Dec 2026): that key may
  * take the whole company out as a staged export. It is no scope a key is made with, and a key never passes it on.
  */
 export const EXPORT_GRANT = "export";
+/**
+ * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may) and "ap"
+ * (an owner may do what the AP clerk does).
+ */
 export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
 /**
  * A payment from the company's own bank carries that account's full number in the terms that are signed

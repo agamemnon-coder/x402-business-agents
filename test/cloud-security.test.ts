@@ -181,9 +181,11 @@ describe("API keys", () => {
     expect((await c.req("GET", "/v1/invoices", { key: t.key })).status).toBe(401);
   });
 
-  it("an admin-only key cannot export the company's data", async () => {
+  it("no key takes the company's data in one answer, whatever its scopes", async () => {
     const admin = await key(["admin"]);
     expect((await c.req("GET", "/v1/export", { key: admin })).status).toBe(403);
+    const full = await c.req("GET", "/v1/export", { key: t.key });
+    expect([full.status, full.json.error]).toEqual([403, expect.stringContaining("an API key does not read the whole export")]);
     expect((await c.req("GET", "/v1/export", { key: t.session })).status).toBe(200);
   });
 });

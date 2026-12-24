@@ -171,11 +171,13 @@ describe("auditor links: read only, expiring, revocable, one company's", () => {
     // Seven days at most, an IBAN's last four on the screen, the whole terms in the file, and each opening on record.
     expect((await c.req("POST", "/v1/headless/auditor-links", { key: cfo.session, body: { days: 8, label: "Too long" } })).status).toBe(400);
     const iban = "DE89370400440532013000";
-    const asked = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "supplier", terms: { name: "Bergtex", iban, country: "DE", reason: "new" } } });
+    const asked = await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "supplier", terms: { name: "Bergtex", iban, country: "DE", reason: "new, was de89 3704 0044 0532 0130 00 and DE89 3704 0044 0532 0130 00" } } });
     expect(asked.status, JSON.stringify(asked.json)).toBe(201);
     type View = { asks: { canonical_terms: string; terms_sha256: string }[] };
     const screen = await c.req("GET", `/v1/headless/audit/${token}`), file = await c.req("GET", `/v1/headless/audit/${token}?download=1`);
-    expect(JSON.stringify(screen.json)).not.toContain(iban);
+    expect(JSON.stringify(screen.json).replace(/\s/g, "").toUpperCase()).not.toContain(iban);
+    expect(JSON.stringify(screen.json)).not.toMatch(/0532/);
+    expect(JSON.stringify((screen.json as unknown as View).asks)).not.toContain("canonical_terms");
     expect(JSON.stringify(screen.json)).toContain("…3000");
     expect(file.res.headers.get("content-disposition")).toContain("attachment");
     const whole = (file.json as unknown as View).asks.find((a) => a.canonical_terms.includes(iban))!;
@@ -183,6 +185,10 @@ describe("auditor links: read only, expiring, revocable, one company's", () => {
     const seen = await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'auditor_link.opened' ORDER BY rowid", [t.id]);
     expect(seen.map((e) => (JSON.parse(e.detail_json) as { as: string }).as)).toEqual(["screen", "screen", "file"]);
     expect(JSON.stringify(seen)).not.toContain(token);
+    // One link cannot fill the company's record: sixty openings an hour, from any address.
+    for (let i = 0; i < 57; i++) expect((await c.req("GET", `/v1/headless/audit/${token}`, { headers: { "cf-connecting-ip": `192.0.2.${i}` } })).status).toBe(200);
+    expect((await c.req("GET", `/v1/headless/audit/${token}`, { headers: { "cf-connecting-ip": "192.0.2.99" } })).status).toBe(429);
+    await c.env.sql.run("DELETE FROM rate_hits WHERE bucket LIKE 'audit-link:%'");
     // A link made before this rule for thirty days ends after seven.
     await c.env.sql.run("UPDATE headless_auditor_links SET created_at = ?, expires_at = ? WHERE tenant_id = ? AND id = ?", [new Date(c.clock.now.getTime() - 8 * 86_400_000).toISOString(), new Date(c.clock.now.getTime() + 22 * 86_400_000).toISOString(), t.id, l.json.id as string]);
     expect((await c.req("GET", `/v1/headless/audit/${token}`)).status).toBe(404);

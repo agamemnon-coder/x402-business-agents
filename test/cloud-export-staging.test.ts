@@ -122,6 +122,8 @@ describe("staged exports", () => {
       const t = await c.tenant("acme");
       const ro = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "ro", scopes: ["read"] } })).json.api_key as string;
       const ad = (await c.req("POST", "/v1/keys", { key: t.session, body: { name: "ad", scopes: ["admin"] } })).json.api_key as string;
+      // Allowed the export in the database, they still miss a scope: the refusal is the scope's, not the grant's.
+      await c.env.sql.run("UPDATE api_keys SET scopes = scopes || ' export' WHERE tenant_id = ? AND name IN ('ro', 'ad')", [t.id]);
       expect((await c.req("POST", "/v1/export/staged", { key: ro })).status).toBe(403);
       expect((await c.req("POST", "/v1/export/staged", { key: ad })).status).toBe(403);
     } finally { c.close(); }
