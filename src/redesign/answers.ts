@@ -9,6 +9,7 @@ import { mdInline, mdToHtml } from "./legalMarkdown.js";
 import { labelPill, PRODUCT_CSS, repoText } from "./productPage.js";
 import { KIT_CSS, headHtml, heroHtml } from "./siteKit.js";
 import { esc, page } from "./ui.js";
+import { CHECK_PATHS } from "../lib/seo.js";
 import { ANSWERS, ANSWERS_PATH, ANSWER_PATHS, answerPath } from "../lib/answerPaths.js";
 
 export { ANSWERS, ANSWERS_PATH, ANSWER_PATHS, answerPath };
@@ -100,6 +101,7 @@ export function answersIndexPage(text: (path: string) => string = repoText): str
   const body = `<main class="sp sk an"><div class="wrap">
   ${heroHtml({ pill: labelPill("Test money only"), h1: "Answers about AI agents and company payments", lead: "Short answers to what people and AI assistants ask about agents that pay supplier invoices, each claim linked to Purser's code or a committed record." })}
   <section aria-labelledby="an-all-h">${headHtml("The questions", "", "an-all-h")}${list}</section>
+  <p class="an-check">Not sure about an invoice in front of you? <a href="${CHECK_PATHS.en}">Check it free in your browser</a>. <span lang="nl">In het Nederlands: <a href="${CHECK_PATHS.nl}" hreflang="nl">klopt deze factuur?</a></span></p>
 </div></main>`;
   return page({ title: "Answers", description: "Short, citable answers about AI agents paying supplier invoices: safety, agentic accounts payable, passkey approval, spending limits, x402 and cards. Each claim links to code or a record.", path: ANSWERS_PATH, tab: null, css: ANSWERS_CSS, body, source: `Source: ${ANSWERS_DIR}/, rendered by src/redesign/answers.ts.`, real: REAL });
 }

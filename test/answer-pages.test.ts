@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { INDEXABLE_PATHS, SITEMAP_URLS, canonicalUrl, isIndexable, sitemapXml } from "../src/lib/siteIndex.js";
-import { ANSWERS, ANSWERS_DIR, ANSWER_PATHS, answerDoc, answerPage, answerPath, parseAnswer } from "../src/redesign/answers.js";
+import { ANSWERS, ANSWERS_DIR, ANSWER_PATHS, answersIndexPage, answerDoc, answerPage, answerPath, parseAnswer } from "../src/redesign/answers.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 
 const BASE = "https://purseragent.com";
@@ -17,6 +17,10 @@ const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/
 const md = (slug: string) => readFileSync(answerDoc(slug), "utf8");
 
 describe("the answer pages", () => {
+  it("the list leads to the free invoice check, in both languages", () => {
+    for (const h of ["/check", "/nl/factuur-check"]) expect(answersIndexPage()).toContain(`<a href="${h}"`);
+  });
+
   it("are six answers, one Dutch, each a file in docs/growth/answers/", () => {
     expect(ANSWERS).toHaveLength(6);
     expect(ANSWERS.filter((a) => a.lang === "nl").map((a) => a.slug)).toEqual(["ai-agent-facturen-veilig-betalen"]);
