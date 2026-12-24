@@ -171,7 +171,7 @@ try {
   // 6. She lets it go: what she signed is shown again, a double tap does nothing, and after the waiting time it is paid, once.
   await go(`invoices/${ready}`, "#held-look");
   // Read the moment the button is there: it sleeps 900 ms, and a busy machine may ask later than that.
-  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const look = () => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) done(b.disabled); else setTimeout(look, 5); }; look(); }));
+  const asleep = page.evaluate(() => new Promise<boolean>((done) => { const every = setInterval(() => { const b = document.querySelector<HTMLButtonElement>("#held-yes"); if (b) { clearInterval(every); done(b.disabled); } }, 5); }));
   await page.click("#held-look");
   ok(await asleep, "the second button is not awake yet: a double tap pays nothing");
   const again = await seen("10-look-again"), terms = (await c.env.sql.first<{ vendor: string; total: string }>("SELECT vendor, total FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, ready]))!;

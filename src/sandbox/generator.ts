@@ -260,8 +260,22 @@ function onePersonSigns(pack: SandboxInvoice[], mine: (i: SandboxInvoice) => boo
   let out = pack;
   const items = ON_FILE_BERGTEX.items, unit = (k: number) => Math.round(items[k]!.unitCents * (0.97 + r() * 0.06)), line = (k: number, qty: number): Line => ({ description: items[k]!.description, qty, unitCents: unit(k) });
   for (let k = 0; k < out.length; k++) {
-    const i = out[k]!, most = onePersonMost(out.filter((x, j) => j !== k && mine(x)).map(totalOf));
+    const i = out[k]!, mostNow = () => onePersonMost(out.filter((x, j) => j !== k && mine(x)).map(totalOf));
+    let most = mostNow();
     if (!mine(i) || totalOf(i) <= limit || most === null || totalOf(i) <= most) continue;
+    // So many tiny ones that no amount above the limit is within it: the smallest become a bigger parcel, until one is
+    // (and the largest a smaller one, when together they pass the made-up bank's free money).
+    const together = () => out.filter((x) => x.currency === "EUR" && !x.expect.held && totalOf(x) <= limit).reduce((sum, x) => sum + totalOf(x), 0);
+    for (let guard = 0; guard < 200 && most !== null && (most < limit + ROOM_ABOVE || together() > SMALL_TOGETHER); guard++) {
+      const over = together() > SMALL_TOGETHER, small = out.map((x, j) => ({ x, j })).filter(({ x, j }) => j !== k && mine(x) && totalOf(x) <= limit).sort((a, b) => totalOf(a.x) - totalOf(b.x));
+      const it = small.at(over ? -1 : 0);
+      if (!it) break;
+      const lines = [line(2, 5)], next: SandboxInvoice = { ...it.x, scenario: "clean", lines }, copy = (x: SandboxInvoice) => x.scenario === "duplicate" && x.invoiceNo === `${it.x.invoiceNo}A`;
+      if ((over ? totalOf(next) >= totalOf(it.x) : totalOf(next) <= totalOf(it.x)) || out.some((x, j) => j !== it.j && !copy(x) && x.supplier.name === next.supplier.name && totalOf(x) === totalOf(next))) continue;
+      out = out.map((x, j) => (j === it.j ? next : copy(x) ? { ...x, lines } : x));
+      most = mostNow();
+    }
+    if (most === null) continue;
     for (let guard = 0; guard < 400; guard++) {
       const lines = [line(0, 1), pick(r, [line(1, 1), line(2, between(r, 3, 9))]), ...(r() < 0.5 ? [line(2, 1)] : [])].filter((x, j, all) => all.findIndex((y) => y.description === x.description) === j);
       const next: SandboxInvoice = { ...i, scenario: "multi_line", lines }, total = totalOf(next);
@@ -272,6 +286,8 @@ function onePersonSigns(pack: SandboxInvoice[], mine: (i: SandboxInvoice) => boo
   }
   return out;
 }
+/** Room above the shipped practice limit (EUR 500.00) in which a bill for Face ID can be made of the supplier's own lines (cents). */
+const ROOM_ABOVE = 10_000;
 /** The most one person signs alone after any of these were paid (cents): the rule's multiple of the lowest median they can make (three times, from four paid: the shipped rule, held to it in test/practice-limit.test.ts). Null: too few to say what is usual. */
 export function onePersonMost(others: number[]): number | null {
   const s = [...others].sort((a, b) => a - b);
