@@ -17,6 +17,9 @@ import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
+import { onSampleDay } from "./support/sampleDay.js";
+
+onSampleDay(new Date("2026-12-22T12:00:00Z")); // the invoices are due 31 December 2026, and the engine reads the machine's clock
 
 /** EUR 185.00, inside the limit to pay alone, with its number and the date it prints. */
 const bill = (no: string, date: string, more = "") => EN.replace("1,554.62", "155.46").replace("295.38", "29.54").replace("1,850.00", "185.00")

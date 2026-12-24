@@ -86,7 +86,11 @@ function chartTable(cols,rows){
   return el('details','ctable',[el('summary','',t('cs.ch.table')),el('div','scroll',tb)])}
 const chartEmpty=(text)=>el('div','chempty',[ic('circle-dot'),el('span','',text)]);
 // The words for a rail as the register names it (airwallex_card, metal, ...): the catalogue's, else the name tidied.
-const railWords=(r)=>tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
+// A company whose engine pays on Purser's own test bank reads "Bank transfer": its footer says nothing goes to Airwallex.
+const ownBank=(r)=>r==='airwallex_transfer'&&typeof ENG_ON!=='undefined'&&ENG_ON;
+const railWords=(r)=>ownBank(r)?t('cs.rail.engine_transfer'):tk('cs.rail.'+String(r||'other').toLowerCase().replace(/[^a-z0-9]+/g,'_'),String(r||'other').replace(/[_-]+/g,' ').replace(/^./,(c)=>c.toUpperCase()));
+// A row of Payments: its rail in the same words.
+const railSaid=(r)=>ownBank(r.rail)?t('cs.rail.engine_transfer'):tk('rail.'+r.rail,r.rail_label||r.rail);
 // The Monday of a day's week (UTC), as the dashboard counts weeks.
 const mondayOf=(day)=>{const d=new Date(String(day).slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)};
 // Money in and out per week, from the dashboard's days (moved rows, the main currency; fees count as out).

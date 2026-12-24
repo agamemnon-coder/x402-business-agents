@@ -440,10 +440,10 @@ await page.locator('label:has-text("My language") + select').selectOption("nl");
 await page.waitForSelector(`label:has-text("${tr("nl", "cs.language_mine")}")`, { timeout: 20_000 });
 ok((await page.evaluate(() => document.documentElement.lang)) === "nl", "a person who chooses Dutch gets the console in Dutch");
 await page.goto(`${ORIGIN}/#/overview`);
-await page.waitForSelector(`text=${TODAY_WORDS.nl.need_h}`, { timeout: 20_000 });
+await page.waitForSelector(`.td-sheet .td-l:text-is("${TODAY_WORDS.nl.sh_sign}")`, { timeout: 20_000 });
 await settle();
 const nlText = await page.innerText("main");
-ok(nlText.includes(TODAY_WORDS.nl.need_h) && !/\b(Overview|To sign|Held|Ready to send|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
+ok(nlText.includes(TODAY_WORDS.nl.sh_sign) && !/\b(Overview|To sign|Waits for your signature|Held|Ready to send|Invoices|Waits for|Supplier|Overdue|Blocked|Sign out)\b/.test(nlText), "the Dutch overview has no English words");
 ok(/€\s?\d{1,3}(\.\d{3})*,\d{2}/.test(nlText), "amounts are written the Dutch way (€ 1.309,00)");
 // No raw message keys on a Dutch page (the console once showed nav.invoices, ov.tile.open and test.label as words).
 // What a person reads: the page's text without its scripts and styles (20 Nov: Ask Purser's button script, inlined at the
