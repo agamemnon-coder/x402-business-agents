@@ -129,9 +129,11 @@ async function traceCard(i){if(TH&&TH.isConnected){await TH.again();return null}
 async function invoiceThread(id,step){const live=running();TH=null;TH_STEP=step||'';askContext('/invoices/'+encodeURIComponent(id));
   const got=threadCard({id},TH_STEP).catch(()=>null);await invoiceView(id);const c=await got;if(!live()||!c)return;
   const v=view(),at=()=>[...v.children].find((n)=>n.classList.contains('trailc')),head=at();if(!head||TH&&TH.isConnected)return;head.after(c);TH=c;
+  // One lifted sheet on a page: the payment that waits for this person.
+  const lift=()=>{const b=$('#pay'),on=b&&(b.classList.contains('next')||b.querySelector('.btn.sign'));if(b)b.classList.toggle('lift',!!on)};lift();
   // The page draws its head again when something happened; only another state is worth reading the records again.
   const says=()=>{const d=v.querySelector('.dhead .dst');return d?d.textContent:''};let last=says();
-  const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}
+  const w=new MutationObserver(()=>{if(!c.isConnected){w.disconnect();return}lift();const now=says();if(now!==last){last=now;c.again()}});w.observe(v,{childList:true})}
 /** On the payments' list: the way back to the invoice this movement paid. */
 const traceBack=(r)=>{if(!(r.invoice&&r.invoice.ap_id))return el('span','');const a=el('a','',ic('chevron-right'));a.href='#/invoices/'+encodeURIComponent(r.invoice.ap_id);a.setAttribute('aria-label',tcw('inv')+': '+(r.counterparty||r.invoice.ap_id));return el('span','tc-go',a)};
 `;
