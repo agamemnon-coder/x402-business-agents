@@ -128,6 +128,7 @@ function keepFocus(root){
   document.addEventListener('focusin',(e)=>{last={e:e.target,tag:e.target.tagName,text:evText(e.target)};ups=[];for(let n=e.target.parentElement;n&&n!==document.body;n=n.parentElement)ups.push(n)});
   // A press on the page itself lets go of the focus on purpose.
   document.addEventListener('pointerdown',()=>{last=null});
+  // The signed note is the receipt, read when a person goes to it: that it is signed is said already.
   // What a press leads to is said; what stood there already is not.
   root.addEventListener('click',(e)=>{if(!e.target.closest('button'))return;pressed=true;known=new Set([...root.querySelectorAll(NOTES)].map(evText))},true);
   window.addEventListener('hashchange',()=>{const now=location.hash.split('?')[0];if(now===page)return;page=now;opened=true;pressed=false;state=null;queue=[]});
@@ -140,7 +141,7 @@ function keepFocus(root){
     const same=[...box.querySelectorAll(last.tag)].find((n)=>!n.disabled&&evSeen(n)&&evText(n)===last.text&&n.matches('a[href],button,input,select,textarea,summary'));
     // Else the title of the nearest part that is left, or a link in it (never a button: a key held down would press it).
     const to=same||ups.filter((n)=>n.isConnected&&root.contains(n)).map((n)=>heading(n)||[...n.querySelectorAll('a[href]')].find(evSeen)).find(Boolean)||root;evFocus(to)}
-  function tell(){later=0;const d=root.querySelector('.dst'),now=d?evText(d):null,out=queue.filter((n)=>evSeen(n)&&!n.closest(LIVE)).map(evText).filter((x)=>x&&!known.has(x));queue=[];
+  function tell(){later=0;const d=root.querySelector('.dst'),now=d?evText(d):null,out=queue.filter((n)=>evSeen(n)&&!n.closest(LIVE)&&!n.querySelector('.signed-note')).map(evText).filter((x)=>x&&!known.has(x));queue=[];
     if(now&&state&&now!==state&&!opened)out.push(now);if(now)state=now;
     for(const x of out)known.add(x);if(out.length)sayOnce([...new Set(out)].join(' '))}
   new MutationObserver((ms)=>{if(pressed)for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1)queue.push(...(n.matches(NOTES)?[n]:n.querySelectorAll(NOTES)));

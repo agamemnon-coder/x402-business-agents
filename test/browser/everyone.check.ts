@@ -192,7 +192,9 @@ async function laptop() {
 
 async function printing() {
   const { p, close } = await w.open(browser);
-  await open(p, `#/invoices/${w.waiting[3]!.id}`, "#print-checks");
+  await open(p, `#/invoices/${w.waiting[3]!.id}`);
+  // The checks may stand in a closed fold: a person opens it.
+  await p.waitForSelector("#print-checks", { state: "attached", timeout: 8000 }); await p.evaluate(`(() => { for (let d = document.querySelector("#print-checks").closest("details"); d; d = d.parentElement.closest("details")) d.open = true; })()`);
   await p.evaluate("window.print = () => { window.__printed = document.body.className }");
   await p.click("#print-checks"); await p.emulateMedia({ media: "print" });
   const seen = await p.evaluate(`[...document.querySelectorAll("body *")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())).map((e) => e.textContent.replace(/\\s+/g, " ").trim())`) as string[];
