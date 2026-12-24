@@ -2256,7 +2256,7 @@ async function settingsView(q){
     const list=el('ul','plain');
     for(const k of r.items){const rm=btn(t('cs.remove'),'danger','x');
       rm.onclick=async()=>{if(!confirm(t('cs.remove_passkey_q',{name:p.display_name})))return;rm.disabled=true;
-        try{await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id),{method:'DELETE'});await passkeys(p)}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
+        try{await api('/v1/users/'+encodeURIComponent(p.id)+'/passkeys/'+encodeURIComponent(k.credential_id),{method:'DELETE'}).then(async(d)=>{await passkeys(p);if((d.keys_still_live||[]).length)keysOf.append(note(t('cs.passkey_keys',{name:p.display_name,list:d.keys_still_live.map((x)=>x.name).join(', ')}),'warn'))})}catch(e){if(!(e instanceof Expired)){rm.disabled=false;keysOf.append(note(e.message,'bad'))}}};
       list.append(el('li','',[el('span','mono',k.credential_id.slice(0,10)+'…'),' '+t('cs.enrolled',{when:stamp(k.created_at)})+' ',rm]))}
     // The Google, Microsoft, GitHub and Apple accounts that sign in as this person: one that is not theirs goes here.
     const accts=el('ul','plain');

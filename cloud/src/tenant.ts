@@ -117,6 +117,9 @@ export const TENANT_TABLES = Object.keys(COLUMNS) as Table[];
  *  company's ask-mail senders; nothing else). */
 const DELETABLE = new Set<Table>(["credentials", "webhooks", "alert_targets", "chat_hooks", "identity_links", "evidence_sinks", "sync_channel_nonces", "headless_push_subs", "headless_email_senders"]);
 
+/** Longer than an invite's redemption takes, from its being marked used to its passkey's commit. */
+const REDEEMING_MS = 5 * 60_000;
+
 export type Cond = SqlValue | { op: ">=" | "<=" | ">" | "<" | "<>"; v: SqlValue } | { in: SqlValue[] } | { has: string };
 export type Where = Record<string, Cond>;
 export interface Stmt { sql: string; params: SqlValue[] }
@@ -484,6 +487,41 @@ export class TenantDb {
    */
   callerGuard(caller: { kind: "key" | "session"; principal: string }, at: string): Stmt {
     return this.pushGuard(`g_${at}_${crypto.randomUUID()}`, caller, at);
+  }
+
+  /** A redeemed invite's guard: nothing cancelled it between its being taken and the new passkey's commit. */
+  inviteStandsGuard(id: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: "INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'invite-stands' FROM enrolments WHERE tenant_id = ? AND id = ? AND cancelled_at IS NULL), ?)",
+      params: [t, `i_${at}_${crypto.randomUUID()}`, t, id, at],
+    };
+  }
+
+  /**
+   * Cancels the invites a person opened: the unused ones, and one being redeemed now (an outside reading, 24 Dec 2026: it
+   * is marked used before its passkey is written, and inviteStandsGuard then refuses that passkey). `but`: the invite
+   * this same write redeems.
+   */
+  cancelInvitesOf(userId: string, at: string, but = ""): Stmt[] {
+    const mine = { created_by_user: userId, cancelled_at: null, id: { op: "<>" as const, v: but } };
+    return [this.update("enrolments", { ...mine, used_at: null }, { cancelled_at: at }),
+      this.update("enrolments", { ...mine, used_at: { op: ">=", v: new Date(Date.parse(at) - REDEEMING_MS).toISOString() } }, { cancelled_at: at })];
+  }
+
+  /**
+   * Ends the admin keys a person made, and every key those made: an admin key acts for the company as its maker did. The
+   * whole chain in one statement, so a key made just before the commit goes too.
+   */
+  endAdminKeysOf(userId: string, at: string): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND revoked_at IS NULL AND id IN (
+        WITH RECURSIVE gone(id) AS (
+          SELECT id FROM api_keys WHERE tenant_id = ? AND (created_by_user = ? OR created_by = ?) AND ' ' || scopes || ' ' LIKE '% admin %'
+          UNION SELECT k.id FROM api_keys k JOIN gone ON k.parent_key = gone.id WHERE k.tenant_id = ?) SELECT id FROM gone)`,
+      params: [at, t, t, userId, userId, t],
+    };
   }
 
   /** An owner enrolment's guard for a caller that is not a signed-in owner: no owner has a passkey when it commits. */

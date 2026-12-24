@@ -755,6 +755,9 @@ async function runConfirmedChange(c: Ctx, change: ChangeRow): Promise<Response> 
   return out;
 }
 
+/** A key a person made, as a passkey's removal names it. */
+interface PersonKey { id: string; name: string; scopes: string; created_at: string; expires_at: string | null; revoked_at: string | null }
+
 /** The card actions that let an agent's card spend, or spend on it: refused while the company's emergency stop is on. */
 const CARD_SPEND_KINDS: ReadonlySet<string> = new Set(["issue", "unfreeze", "limits", "test", "edge"]);
 const STOP_UNREAD = "the company's emergency stop could not be read, so no card action that can spend runs now; try again";
@@ -2141,7 +2144,7 @@ export const ROUTES: Route[] = [
     const items = await db(c).select<{ credential_id: string; created_at: string }>("credentials", { user_id: c.params[0]! }, { order: ["created_at"] });
     return json(200, { items: items.map((r) => ({ credential_id: r.credential_id, created_at: r.created_at })) });
   } },
-  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, the person's sessions end, and so does every unused invite they opened. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
+  { method: "DELETE", path: "/v1/users/{id}/passkeys/{credential}", summary: "Remove a passkey (a signed-in owner only): it signs in no more, the person's sessions end, and so do the invites they opened, the admin keys they made and the keys those made (keys_ended); their other keys go on and are named (keys_still_live), for an owner to end with DELETE /v1/keys/{id}. Never the last owner passkey, and never the last passkey of the company's last CFO (409 last_cfo: erase them, or add another CFO who signs in first).", need: "admin", run: async (c) => {
     if (!(c.caller!.kind === "session" && c.caller!.role === "owner")) return err(403, "only a signed-in owner removes a passkey");
     const t = db(c);
     const cred = await t.one<{ user_id: string }>("credentials", { credential_id: c.params[1]!, user_id: c.params[0]! });
@@ -2164,14 +2167,20 @@ export const ROUTES: Route[] = [
         { sql: "UPDATE users SET session_gen = session_gen + 1 WHERE tenant_id = ? AND id = ?", params: [t.tenantId, c.params[0]!] },
         // An outside reading, 24 Dec 2026: an invite a stolen passkey opened made its thief a new passkey for 30 minutes
         // more. An invite names the person who opened it, not the passkey, so every unused one they opened ends.
-        t.update("enrolments", { created_by_user: c.params[0]!, used_at: null, cancelled_at: null }, { cancelled_at: iso }),
+        ...t.cancelInvitesOf(c.params[0]!, iso),
+        // So do the admin keys they made, and the keys those made. A key without admin (a runner's sync) goes on, named below.
+        t.endAdminKeysOf(c.params[0]!, iso),
         ...(person?.role === "owner" ? [t.ownerPasskeyRemainsGuard(iso)] : []), ...(cfo ? [t.cfoRemainsGuard(iso)] : [])]);
     } catch (e) {
       if (e instanceof WriteConflict && cfo) throw lastCfo();
       if (e instanceof WriteConflict) return err(409, "this is the last owner passkey of the company: enrol another owner passkey first");
       throw e;
     }
-    return json(200, { removed: c.params[1], sessions_ended: c.params[0] });
+    const keysNow = await t.select<PersonKey>("api_keys", { created_by_user: c.params[0]! }, { order: ["created_at"] });
+    const said = (l: PersonKey[]) => l.map((k) => ({ id: k.id, name: k.name, scopes: k.scopes, created_at: k.created_at }));
+    const live = keysNow.filter((k) => !k.revoked_at && !(k.expires_at && k.expires_at <= iso)), ended = keysNow.filter((k) => k.revoked_at === iso);
+    if (ended.length || live.length) c.audit.detail = { ...c.audit.detail, keys_ended: ended.map((k) => k.id).join(" ") || null, keys_still_live: live.map((k) => k.id).join(" ") || null };
+    return json(200, { removed: c.params[1], sessions_ended: c.params[0], keys_ended: said(ended), keys_still_live: said(live) });
   } },
   { method: "DELETE", path: "/v1/users/{id}/identities/{provider}", summary: "Remove a person's linked Google, Microsoft, GitHub or Apple account (a signed-in owner only, with a fresh passkey check): it signs in no more, all of the person's sessions end, and their open invites stop, the passkey an accepted invite still had to make included: invite them again if they need one. For an invite somebody else used first, or an account that is no longer the person's. The person and every owner are told.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "removes a person's linked account");
