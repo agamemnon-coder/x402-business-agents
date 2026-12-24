@@ -18,6 +18,13 @@ ORDER=(
   for-everyone thread-look homepage-lab
 )
 
+# Written whole by a generator from the rest of the tree: which side is kept does not matter, because generate.sh writes
+# them again after the join. Nothing a person writes, and no record of a measurement, belongs in this list.
+GENERATED=(
+  docs/evidence/agent-facts.json docs/evidence/approval-page.json docs/evidence/company-deadlines.json
+  docs/security/cbom.cdx.json cloud/src/ask/pack.gen.ts src/lib/sitemapLastmod.gen.ts
+)
+
 ref() { echo "refs/remotes/origin/claude/$1"; }
 work=()
 for b in "$BASE" "${ORDER[@]}"; do
@@ -57,5 +64,9 @@ for b in "$BASE" "${work[@]}"; do
   if git merge-base --is-ancestor "$(ref "$b")" HEAD; then echo "already in:    claude/$b"; continue; fi
   echo "joining:       claude/$b $(git rev-parse --short=8 "$(ref "$b")")"
   git merge --no-ff --no-edit -m "Rehearsal join: claude/$b" "$(ref "$b")" || {
+    for f in "${GENERATED[@]}"; do
+      if git ls-files -u -- "$f" | grep -q .; then git checkout -q --ours -- "$f"; git add -- "$f"; echo "generated:     $f, to be written again"; fi
+    done
+    if [ -z "$(git ls-files -u)" ] && [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then git commit -q --no-edit; continue; fi
     echo "CLASH in claude/$b: solve it the way both meant it, commit, run this again" >&2; exit 1; }
 done
