@@ -14,6 +14,11 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import type { DB } from "../src/db/open.js";
+import { execute } from "../src/executors/index.js";
+import { processAssertion } from "../src/passkey/process.js";
+import { ANOTHER_PAYMENT, CANNOT_RUN_AS_SIGNED, recordBlocked } from "../src/policy/blocked.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
+import { setSetting } from "../src/world/settings.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 type T = Record<string, unknown>;
@@ -39,7 +44,7 @@ describe("where a signed payment stands, from what was read and nothing else", (
 
   it("says 'not sent' only when no payment was written for the bank; an answer that never came may be paid", () => {
     expect(afterState({ status: "FAILED" }, settled({ error: "e" }), pay)).toMatchObject({ key: "not_sent", tone: "warn", why: "e" });
-    for (const state of ["not_started", "stopped", "dead", "expired"]) expect(afterState({ status: "APPROVED", again: { state, why: "over the floor" } }, null, pay)).toMatchObject({ key: "not_sent", tone: "warn", why: "over the floor" });
+    for (const again of [{ state: "expired" }, ...["payee_changed", "payee_no_match", "quote"].map((check) => ({ state: "dead", check }))]) expect(afterState({ status: "APPROVED", again }, null, pay), JSON.stringify(again)).toMatchObject({ key: "not_sent", tone: "warn" });
     for (const [q, s] of [
       [{ status: "FAILED" }, null], [{ status: "FAILED", again: { state: "unknown" } }, settled({})], [{ status: "FAILED", again: { state: "mismatch" } }, null],
       [null, settled({ error: "the bank did not answer" })], [null, null], [{ status: "FAILED" }, settled({ transfer_status: "SUBMITTING" })],
@@ -48,9 +53,46 @@ describe("where a signed payment stands, from what was read and nothing else", (
     expect(W.unclear).toMatch(/may be paid/);
   });
 
+  // The engine pays an approved payment that nothing holds by itself (cloud/src/engine/object.ts resumeIfDue): "not sent,
+  // pay it another way" there is a second payment by hand.
+  it("approved, and nothing holds it: Purser may still pay it, in both languages; never 'not sent'", () => {
+    for (const kind of [pay, "supplier_payment", "payment_batch"]) for (const by of ["person", "code"]) expect(afterState({ status: "APPROVED", again: { state: "not_started", by } }, null, kind)).toEqual({ key: "starting", tone: "info", why: "", later: "" });
+    expect(W.starting).toMatch(/may still do so by itself, so do not pay it another way/);
+    expect(AFTER_WORDS.nl.starting).toMatch(/kan dat nog vanzelf doen, dus betaal het niet op een andere manier/);
+    for (const w of [W.starting, W.approved]) expect(w).not.toMatch(/not (been )?sent|before you pay/);
+  });
+
+  it("the check that stopped it decides: another payment of the bill, or none asked about, says not to pay it another way", () => {
+    // The lists are the engine's own: a check added there without words here fails, it does not become "pay it again".
+    for (const status of ["APPROVED", "EXPIRED"]) for (const check of ANOTHER_PAYMENT) for (const kind of [pay, "payment_batch", "bank_file_payment"]) expect(afterState({ status, again: { state: "dead", check, why: "w" } }, null, kind), `${status} ${check} ${kind}`).toMatchObject({ key: "other_paid", tone: "warn", why: "w" });
+    for (const kind of [pay, "payment_batch"]) expect(afterState({ status: "APPROVED", again: { state: "stopped", check: "payment_unchecked", why: "w" } }, null, kind)).toMatchObject({ key: "unchecked", tone: "warn", why: "w" });
+    for (const check of ["terms_changed", "unsigned", "ledger_tampered", "notary_tampered", "a_new_check"]) expect(afterState({ status: "APPROVED", again: { state: "dead", check } }, null, pay), check).toMatchObject({ key: "tamper", tone: "warn" });
+    for (const check of CANNOT_RUN_AS_SIGNED) expect(["other_paid", "tamper", "not_sent"]).toContain(afterState({ status: "APPROVED", again: { state: "dead", check } }, null, pay).key);
+    for (const check of ["eur_floor", "policy_hold", "clone_hold", "direct_debit", "other"]) expect(afterState({ status: "APPROVED", again: { state: "stopped", check } }, null, pay), check).toMatchObject({ key: "stopped", tone: "warn" });
+    // A line of a signed batch, or a bank file, has only the check's code beside it (ProposalView.blocked).
+    expect(afterState({ status: "APPROVED", batch: "B-1", blocked: { check: "already_paid" } }, null, pay).key).toBe("other_paid");
+    expect(afterState({ status: "APPROVED", blocked: { check: "payment_unchecked" } }, null, "bank_file_payment").key).toBe("unchecked");
+    for (const key of ["other_paid", "unchecked", "stopped"] as const) { expect(W[key]).toMatch(/do not pay it another way/i); expect(AFTER_WORDS.nl[key]).toMatch(/betaal (het |haar )?niet op een andere manier/i); }
+  });
+
+  it("no sentence sends anybody to another way to pay", () => {
+    for (const words of Object.values(W)) for (const s of words.split(/(?<=[.:]) /)) if (/(an)?other way/.test(s)) expect(s).toMatch(/do not pay (it|them) another way/i);
+    for (const words of Object.values(AFTER_WORDS.nl)) for (const s of words.split(/(?<=[.:]) /)) if (/andere manier/.test(s)) expect(s).toMatch(/betaal (het |ze |haar )?niet op een andere manier/i);
+  });
+
+  it("closed by Purser before the bank was called: the bank refused nothing, and the page does not say so", () => {
+    const s = settled({ transfer_status: "CANCELLED", never_asked: true, error: "the emergency stop is on" });
+    expect(afterState({ status: "FAILED" }, s, pay)).toMatchObject({ key: "held_here", tone: "warn", why: "the emergency stop is on" });
+    expect(W.held_here).not.toMatch(/refused|sent back/);
+    expect(afterState({ status: "FAILED" }, settled({ transfer_status: "CANCELLED" }), pay).key).toBe("refused");
+  });
+
   it("a batch that failed may be paid in part, also when its own answer names no transfer", () => {
     expect(afterState({ status: "FAILED" }, settled({ error: "e" }), "payment_batch")).toMatchObject({ key: "batch_unclear", tone: "warn" });
     expect(afterState({ status: "EXECUTED" }, settled({}), "payment_batch").key).toBe("batch_sent");
+    // Closed because it is at the bank and not as it was signed (src/executors/airwallexBatch.ts): never "pay it with a new request".
+    for (const s of [null, settled({ error: "e" })]) expect(afterState({ status: "NEEDS_REAPPROVAL" }, s, "payment_batch").key).toBe("batch_unclear");
+    expect(afterState({ status: "FAILED" }, null, "payment_batch").key).toBe("batch_unclear");
   });
 
   it("a bank file is never called paid; a change is carried out or it is not; another way to pay is never guessed", () => {
@@ -113,7 +155,7 @@ class N {
   set textContent(v: string) { this.replaceChildren(v); } get textContent(): string { return this.kids.map((k) => (typeof k === "string" ? k : k.textContent)).join(""); }
   all(): N[] { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [k, ...k.all()])); }
 }
-type Hook = (method: string, path: string, go: () => Promise<Response>) => Promise<Response>;
+type Hook = (method: string, path: string, go: () => Promise<Response>, body: string) => Promise<Response>;
 const from = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
 
 let c: TestCloud, A: TestTenant, db: DB, phone: FakeAuthenticator, counter = 0;
@@ -161,7 +203,7 @@ async function open(id: string, o: { hook?: Hook; check?: () => boolean; session
   const g: T = { document, sessionStorage: store, localStorage: store, location: { pathname: `/approve/${id}`, origin: ORIGIN, hash: "" }, navigator: { language: lang, credentials: { get } }, PublicKeyCredential: function PublicKeyCredential() { /* there */ },
     crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, Date, btoa, atob, clearTimeout, URL, addEventListener: () => undefined, console, TypeError,
     setTimeout: (f: () => void) => setTimeout(f, 0),
-    fetch: (path: string, init: RequestInit = {}) => { const go = () => c.fetch(`${ORIGIN}${path}`, init); return o.hook ? o.hook(init.method ?? "GET", path, go) : go(); } };
+    fetch: (path: string, init: RequestInit = {}) => { const go = () => c.fetch(`${ORIGIN}${path}`, init); return o.hook ? o.hook(init.method ?? "GET", path, go, String(init.body ?? "")) : go(); } };
   g.window = g; g.self = g;
   runInNewContext(`(()=>{${cut('<script type="module" nonce="n">')}\n})()`, g);
   const until = async (ready: () => boolean) => { for (let n = 0; n < 2000 && !ready(); n++) await new Promise((r) => setTimeout(r, 5)); expect(ready(), main.textContent.slice(-900)).toBe(true); };
@@ -244,6 +286,85 @@ describe("the approval page after the signature", () => {
     expect(page.by("av-approve")).toBeUndefined();
     expect((await proposal(p.id)).status).toBe("EXECUTED");
     expect(transfers()).toHaveLength(1);
+  });
+
+  /** The approval stored, and the engine gone before the payment began: what host.approve commits before it pays. The answer is lost. */
+  const dies: Hook = async (m, path, go, body) => {
+    if (!approval(m, path)) return go();
+    const b = JSON.parse(body) as T;
+    expect((await processAssertion(db, { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: path.split("/").at(-2), ...b }), received_at: new Date().toISOString() })).status).toBe("approved");
+    throw new TypeError("Failed to fetch");
+  };
+  const all = (page: { notes: () => [string, string][] }) => page.notes().map((n) => n[1]).join(" ");
+
+  it("the approval stored and its run never begun, then the restart pays it: the page never said 'not sent' nor another way to pay", async () => {
+    for (const lang of ["en", "nl"] as const) {
+      const p = await invoiceToPay(), page = await open(p.id, { hook: dies, lang });
+      await page.press();
+      expect((await proposal(p.id) as Proposal & { again?: T }).again).toEqual({ state: "not_started", by: "person" });
+      // Lost and looked up, then opened again: the same words, and they hold when the engine pays it by itself a moment later.
+      for (const seen of [page, await open(p.id, { lang })]) {
+        expect(seen.notes().at(-1)).toEqual(["info", AFTER_WORDS[lang].starting]);
+        expect(all(seen)).not.toMatch(/not sent|niet (naar de bank )?(ge|ver)stuurd|before you pay|voordat je/);
+      }
+      const before = transfers().length, own: FakeAirwallex[] = [], balances = FakeAirwallex.prototype.balances;
+      // The company's own stand-in bank, caught as the engine reads it: the restart pays from the same money.
+      const reads = vi.spyOn(FakeAirwallex.prototype, "balances").mockImplementation(function (this: FakeAirwallex) { own.push(this); return balances.call(this); });
+      await c.req("GET", "/v1/engine", { key: A.session });
+      reads.mockRestore();
+      const bank = own[0]!;
+      expect(await resumeInterrupted(db, (d, id) => execute(d, id, undefined, undefined, { rail: bank, sim: bank }))).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+      expect(transfers()).toHaveLength(before + 1);
+      expect((await open(p.id, { lang })).notes()[0]![1]).toBe(AFTER_WORDS[lang].sent);
+    }
+  });
+
+  it("stopped because another payment of the bill exists, or because nobody could say: the page opened again says not to pay it another way", async () => {
+    for (const [check, key] of [...ANOTHER_PAYMENT.map((k) => [k, "other_paid"]), ["payment_unchecked", "unchecked"]] as [string, "other_paid" | "unchecked"][]) {
+      const p = await invoiceToPay(), page = await open(p.id, { hook: async (...a) => { try { return await dies(...a); } finally { if (approval(a[0], a[1])) recordBlocked(db, p.id, `found: ${check}`, c.clock.now, check); } } });
+      await page.press();
+      for (const seen of [page, await open(p.id)]) expect(seen.notes().at(-1), check).toEqual(["warn", `${W[key]} ${W.reason.replace("{why}", `found: ${check}`)}`]);
+    }
+  });
+
+  it("Purser closed it before the bank was called: the page does not say that the bank refused it", async () => {
+    const p = await invoiceToPay();
+    // The stop lands between the start of the run and the call to the bank: the executor's own last look closes the row.
+    const page = await open(p.id, { hook: async (m, path, go) => {
+      if (approval(m, path)) db.exec("CREATE TRIGGER stop_now AFTER INSERT ON transfers BEGIN INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('freeze', 'on', '2026-11-08T12:00:00.000Z'); END");
+      return go();
+    } });
+    await page.press();
+    expect(db.prepare("SELECT status, failure_type FROM transfers").all()).toEqual([{ status: "CANCELLED", failure_type: "held_by_purser" }]);
+    expect(page.notes()[0]![0]).toBe("warn");
+    expect(page.notes()[0]![1]).toContain(W.held_here);
+    expect(all(page)).not.toContain(W.refused);
+  });
+
+  it("the answer lost on a payment that a second person signs next: it says so, and the look-up's line is gone", async () => {
+    setSetting(db, "human", "approval.four_eyes_eur", "1.00", c.clock.now);
+    const p = await invoiceToPay();
+    const page = await open(p.id, { hook: async (m, path, go) => { const r = await go(); if (approval(m, path)) throw new TypeError("Failed to fetch"); return r; } });
+    await page.press();
+    expect((await proposal(p.id)).status).toBe("PENDING_APPROVAL");
+    expect(page.by("av-signed")!.textContent).toBe(MESSAGES.en["av.signed_first"]);
+    expect(all(page)).not.toContain(MESSAGES.en["cs.eng.lost_check"]);
+    expect(page.by("av-approve")).toBeUndefined();
+  });
+
+  it("the answer lost on a payment with a waiting time: the same words as with the answer, and on the page opened again", async () => {
+    setSetting(db, "human", "approval.cooldown_minutes", "10", c.clock.now);
+    const lost: Hook = async (m, path, go) => { const r = await go(); if (approval(m, path)) throw new TypeError("Failed to fetch"); return r; };
+    // No alert channel is set, so it is held: it does not go out by itself, and the page says so.
+    const p = await invoiceToPay(), page = await open(p.id, { hook: lost });
+    await page.press();
+    expect((await proposal(p.id)).status).toBe("APPROVED");
+    for (const seen of [page, await open(p.id)]) expect(seen.notes().at(-1)).toEqual(["warn", MESSAGES.en["cs.eng.held"]]);
+    // Let go inside its waiting time: it goes out by itself when that ends, and the page names the time.
+    db.prepare("UPDATE engine_confirmations SET state = 'released' WHERE proposal_id = ?").run(p.id);
+    const [tone, words] = (await open(p.id)).notes().at(-1)!;
+    expect([tone, words.replace(/at .* unless/, "at {when}, unless")]).toEqual(["ok", MESSAGES.en["av.waits"]]);
+    expect(transfers()).toEqual([]);
   });
 
   it("the approval never arrived: it says it still waits, and the button is back", async () => {

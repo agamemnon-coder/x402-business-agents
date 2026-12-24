@@ -305,10 +305,20 @@ async function start(){
   kids.push(el('section','exact-terms',[el('h2','',t('av.terms_h')),el('p','sub',t('av.terms_sub')),termsList(m),
     el('p','hash',[el('span','k',t('av.hash')),el('code','',check.hash)]),el('p','fine ok',t('av.checked'))]));
   const act=el('section','act');
+  // Approved, and in its waiting time or held for the alert channel (until: when it ends, if the answer said it; else the
+  // engine's list). The same words after the signature, after a lost answer and on a page opened again. Null: neither.
+  // Asked again while it is being told. A line of a signed batch waits with its batch.
+  const waitsNote=async(until,id)=>{const now=await api('/v1/engine').catch(()=>null),w=(now&&now.cancel_window)||{},of=(l)=>(l||[]).find((x)=>x.proposal_id===(id||PID)),h=of(w.held),at=until||(of(w.waiting)||{}).not_before;
+    if(!h&&!at)return null;
+    return {again:!!h&&h.state!=='held',note:h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):goesNever(now,at)?note(goesNever(now,at),'warn'):note(t('av.waits',{when:stamp(at)}),'ok')}};
+  const showWaits=async(until,id,put)=>{const look=async(n)=>{const x=await waitsNote(until,id);if(!x||n>1&&!act.isConnected)return !!x;
+      put(x.note);if(x.again&&n<8)setTimeout(()=>look(n+1),n<4?1500:4000);return true};
+    return look(1)};
   const say=(n)=>{status.replaceChildren(n)};
   const mine=eng&&eng.my_passkey;
   // Not waiting any more: where it stands, so a reload after a signature is told the same as the page that signed.
-  if(p.status!=='PENDING_APPROVAL')act.append(...afterLines(afterState(p,null,p.kind),'',p.kind).map(([w,tone])=>note(w,tone)),el('p','fine',t('av.not_waiting',{status:p.status})));
+  if(p.status!=='PENDING_APPROVAL'){const x=afterState(p,null,p.kind),lines=el('div','',afterLines(x,'',p.kind).map(([w,tone])=>note(w,tone)));act.append(lines,el('p','fine',t('av.not_waiting',{status:p.status})));
+    if(x.key==='approved')await showWaits(null,p.batch,(n)=>lines.replaceChildren(n))}
   // An amount and a payee are in view before anything that pays is signed, whatever its kind (./batchCard.ts).
   else if(m.blocked.length||unseen){if(m.blocked.length)act.append(note(t('av.blocked',{why:m.blocked.map((b)=>t('av.b.'+b)).join('; ')}),'bad'));if(unseen)act.append(note(unseen,'bad'))}
   // Held as a possible copy of another supplier's invoice: the engine takes no signature on it (409 copy_held).
@@ -338,8 +348,9 @@ async function start(){
         try{await stepUp()}catch(e){if(e instanceof Expired)throw e;throw Object.assign(new Error((e&&e.status&&e.status<500?e.message+'. ':'')+afw('step_stopped')),{name:'StepStopped'})}
         status.replaceChildren();return post()}};
     // What became of it: the state first (./afterSign.ts), then who signed. s: the engine's settled, or null.
-    const tell=(q,s,head,signed)=>{const lines=afterLines(afterState(q,s,p.kind),signed,p.kind);
-      act.replaceChildren(...(head?[note(head,'info')]:[]),...lines.map(([w,tone])=>note(w,tone)),back());status.replaceChildren()};
+    const tell=async(q,s,head,signed)=>{const x=afterState(q,s,p.kind),put=(...notes)=>act.replaceChildren(...(head?[note(head,'info')]:[]),...notes,back());
+      if(x.key!=='approved'||!(await showWaits(null,q.batch,put)))put(...afterLines(x,signed,p.kind).map(([w,tone])=>note(w,tone)));
+      status.replaceChildren()};
     b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('av.working');status.replaceChildren();
       try{
         const allow=keyNext?keyIds(p,eng).map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
@@ -354,21 +365,18 @@ async function start(){
         kept=null;
         if(!x.answer){const q=x.proposal;
           // It still waits: for a colleague or a second key after this signature (the page draws that), or it never arrived.
-          if(q&&q.status==='PENDING_APPROVAL'&&(signedByMe(q,ids)||keyStep(q,ids)!==keyStep(p,ids))){await start();return}
+          if(q&&q.status==='PENDING_APPROVAL'&&(signedByMe(q,ids)||keyStep(q,ids)!==keyStep(p,ids))){status.replaceChildren();await start();return}
           if(q&&q.status==='PENDING_APPROVAL'||x.why==='already'&&!q){const w=whereWords(x,t);say(note(w.text,w.tone));return}
           if(!q){const w=whereWords(x,t);act.replaceChildren(note(w.text,'warn'),back());return}
-          tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
+          await tell(q,null,x.why==='lost'?t('cs.eng.lost_head'):['APPROVED','EXECUTING','EXECUTED','FAILED'].includes(q.status)?t('cs.eng.already_head'):'','');return}
         const r=x.answer;
         if(r.status==='second_key'){say(note(r.message,'warn'));setTimeout(start,800);return}
         if(r.status!=='approved'){say(note(r.message,r.status==='cosigned'?'info':'bad'));if(r.status==='cosigned')b.remove();return}
         // At once: the payment ran, or did not. The proposal is read again, and what cannot be read is not guessed.
         if(!r.cooldown_until){const q=await readAgain().catch(()=>null),when={when:stamp(new Date().toISOString())};
-          tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
+          await tell(q,r.settled||null,'',MOVES_NOTHING.includes(p.kind)?afw('signed',when):t('cs.eng.you_signed',when));return}
         // In its waiting time: told to a channel, still being told, or held because no channel was reached (./consoleHeld.ts).
-        const show=async(n)=>{const now=await api('/v1/engine').catch(()=>null),h=((now&&now.cancel_window&&now.cancel_window.held)||[]).find((x)=>x.proposal_id===PID);
-          act.replaceChildren(h&&h.state==='held'?note(heldText(h.reason),'warn'):h?note(t('cs.eng.telling'),'info'):goesNever(now,r.cooldown_until)?note(goesNever(now,r.cooldown_until),'warn'):note(t('av.waits',{when:stamp(r.cooldown_until)}),'ok'),back());
-          if(h&&h.state!=='held'&&n<8)setTimeout(()=>show(n+1),n<4?1500:4000)};
-        await show(1);status.replaceChildren()}
+        await showWaits(r.cooldown_until,null,(n)=>act.replaceChildren(n,back()));status.replaceChildren()}
       catch(e){if(e instanceof Expired){act.replaceChildren(...toSignIn(true),back());return}
         if(!e||e.name!=='StepStopped')kept=null;
         say(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e&&e.body&&e.body.message?e.body.message:(e&&e.message)||String(e),e&&e.name==='StepStopped'?'info':'bad'))}

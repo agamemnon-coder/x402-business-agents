@@ -501,6 +501,8 @@ export interface Settled {
   /** After an approval: the invoice's status and its transfer's; null after a plain sync. */
   invoice_status: string | null;
   transfer_status: string | null;
+  /** Purser closed this payment's row itself before the bank was called (held_by_purser): the bank refused nothing. */
+  never_asked?: true;
   /** The entries the ledger holds now. */
   ledger_entries: number;
   /** The archive's new files, by path. */
@@ -2782,6 +2784,7 @@ export class EngineHost {
     return {
       invoice_status: of?.invoiceId ? (one("SELECT status AS v FROM ap_invoices WHERE id = ?", of.invoiceId) as string | null) : null,
       transfer_status: of ? (one("SELECT t.status AS v FROM proposals p JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ?", of.proposalId) as string | null) : null,
+      ...(of && one("SELECT 1 AS v FROM proposals p JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id') WHERE p.proposal_id = ? AND t.status = 'CANCELLED' AND t.failure_type = 'held_by_purser' AND t.transfer_id IS NULL", of.proposalId) ? { never_asked: true as const } : {}),
       ledger_entries: Number(one("SELECT COUNT(*) AS v FROM ledger_entries") ?? 0),
       vault_added: vaultAdded,
       fed,
