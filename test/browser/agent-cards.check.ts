@@ -120,7 +120,7 @@ ok(afterTest.includes("LIMIT_EXCEEDED") && /ctx_\d+/.test(afterTest), "the decli
 await page.keyboard.press("Escape");
 const support = await (await drawer("support")).innerText();
 ok(support.includes("No live card yet") && !/6203|6949|older test card/i.test(support), "another's cards are not shown, adopted or offered to freeze");
-ok([...sandbox.cards.values()].filter((x) => ["6203", "6949"].includes(x.last4)).every((x) => x.card_status === "ACTIVE"), "another's cards are untouched at the sandbox");
+ok([...sandbox.cards.values()].filter((x) => ["6203", "6949"].includes(x.last4 ?? "")).every((x) => x.card_status === "ACTIVE"), "another's cards are untouched at the sandbox");
 await page.keyboard.press("Escape");
 sourcing = await drawer("sourcing");
 await shot("cloud-agents-card-decline-1440");
