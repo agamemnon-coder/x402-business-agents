@@ -30,8 +30,12 @@ export const SOFTWARE_DESCRIPTION = "Agentic banking for a company's money out: 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const ids = (site: string) => ({ org: `${site}/#organization`, website: `${site}/#website`, software: `${site}/#software` });
 
-/** Purser's own profiles elsewhere, which say who the organization is: the code on GitHub and the company page on LinkedIn (24 Dec 2026). */
-export const PROFILES: readonly string[] = [REPO, "https://www.linkedin.com/company/purseragent"];
+/**
+ * Purser's own profiles elsewhere, which say who the organization is. Only one whose words are true: the LinkedIn page
+ * still says "Finalist" and that nothing goes out without Face ID, so it waits until the owner has corrected it
+ * (docs/growth/seo-geo.md, 24 Dec 2026).
+ */
+export const PROFILES: readonly string[] = [REPO];
 
 export function organizationNode(site = SITE_URL): Node {
   return { "@context": CTX, "@type": "Organization", "@id": ids(site).org, name: BRAND, alternateName: [...BRAND_ALIASES], url: site,
