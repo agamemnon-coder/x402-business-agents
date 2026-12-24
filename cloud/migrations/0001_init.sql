@@ -833,3 +833,11 @@ CREATE TABLE IF NOT EXISTS pilot_agreement (tenant_id TEXT NOT NULL PRIMARY KEY,
 -- What a pilot company says invoices cost it today (23 Dec 2026, 0052_time_told.sql; cloud/src/savings.ts): how many it
 -- gets and the hours they take, a week or a month. Its own answer, changed by asking again; no invoice is in it.
 CREATE TABLE IF NOT EXISTS time_told (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), invoices INTEGER NOT NULL CHECK (invoices >= 1), invoices_per TEXT NOT NULL CHECK (invoices_per IN ('week', 'month')), hours REAL NOT NULL CHECK (hours > 0), hours_per TEXT NOT NULL CHECK (hours_per IN ('week', 'month')), told_by TEXT NOT NULL, told_at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+-- Secret links that only read (24 Dec 2026; cloud/src/feeds.ts, docs/integrations/feeds.md): the calendar of what is due
+-- and the invoice list for a spreadsheet. The link's token is shown once and kept as its SHA-256 only.
+CREATE TABLE IF NOT EXISTS feed_links (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('sheet', 'calendar')), token_sha256 TEXT NOT NULL UNIQUE, with_names INTEGER NOT NULL DEFAULT 0 CHECK (with_names IN (0, 1)), created_by TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT, revoked_by TEXT, PRIMARY KEY (tenant_id, id));
+-- Events for the company's signed webhook (24 Dec 2026; cloud/src/webhookOutbox.ts): each one is written before it is
+-- sent, and one its receiver did not take is sent again by the five-minute job, with the same id, until it is given up.
+-- hook_ref says which webhook it was for, so an old event never goes to a new address. body is emptied once it is done.
+CREATE TABLE IF NOT EXISTS webhook_outbox (tenant_id TEXT NOT NULL, id TEXT NOT NULL, hook_ref TEXT NOT NULL, type TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('waiting', 'delivered', 'given_up', 'stopped')), attempts INTEGER NOT NULL, created_at TEXT NOT NULL, next_at TEXT, last_attempt_at TEXT, last_status INTEGER, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS webhook_outbox_due ON webhook_outbox (status, next_at);

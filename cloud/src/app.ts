@@ -133,6 +133,8 @@ import { sandboxTreasury } from "./pilotTreasury.js";
 import { AI_SUBMIT_PATH } from "./claude/submit.js";
 import { SUBMIT_PURPOSE } from "./claude/mcp.js";
 import { HEADLESS_BODIES, headlessRoutes, type HeadlessConfig } from "./headless/routes.js";
+import { AUTOMATION_BODIES, automationRoutes } from "./automationRoutes.js";
+import { basicKeyAsBearer, FEED_PATH } from "./feeds.js";
 import { extendPilotWindow, pilotOver } from "./pilotWindow.js";
 import { AgreementBody, agreementOf, isGateRefusal, ownInvoicesState, recordAgreement, requireOwnInvoicesOpen } from "./pilotAgreement.js";
 import { checkKyb, KybBody, kybOf, KybRefused, recordKyb } from "./pilotKyb.js";
@@ -458,7 +460,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...AUTOMATION_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -2307,6 +2309,9 @@ export const ROUTES: Route[] = [
     freshPasskey: (c) => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now),
     displayName: async (c, user) => (await c.db!.one<{ display_name: string }>("users", { id: user }))?.display_name ?? "the CFO" }),
 
+  // The webhook's deliveries and test, and the read-only links for a calendar and a spreadsheet (cloud/src/automationRoutes.ts).
+  ...automationRoutes<Ctx>({ json, body, tell: (c, kind, detail) => tellWhoHears(c, kind, detail, true) }),
+
   // Post-quantum (cloud/src/pqStatus.ts): what is post-quantum for the company, from its records, and its public keys.
   ...pqRoutes<Ctx>({ json }),
 
@@ -2336,8 +2341,10 @@ function match(path: string, pattern: string): string[] | null {
 export const ensureSchema = oncePerDb(splitScript(SCHEMA));
 
 /** The API and the console, with one structured log line per request (the route's pattern, never a token or a body). */
-export async function handle(req: Request, env: CloudEnv): Promise<Response> {
+export async function handle(sent: Request, env: CloudEnv): Promise<Response> {
   const started = Date.now();
+  // Excel's Power Query sends a key as Basic authentication's password; on GET /v1/invoices.csv only (./feeds.ts).
+  const req = basicKeyAsBearer(sent);
   // The companies' data keys live in this cloud's database (./tenantDek.ts). The Worker sets it on start (./worker.ts);
   // a Node server or a browser check that did not (it handed only env.sql) gets the same database here, not a refusal.
   if (!tenantKeySql()) useTenantKeys(env.sql);
@@ -2455,8 +2462,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // A browser opening /mcp gets a short help page (./claude/connectPage.ts mcpHelpPage), not a JSON download; an MCP
       // client's GET (it accepts text/event-stream or JSON, never text/html) keeps the 405 below.
       if (req.method === "GET" && isMcpPath(url.pathname) && wantsHtml(req.headers.get("accept"))) return mcpHelpPage(env.origin, url.pathname);
-      // HEAD on Purser's icons (a browser's or a checker's favicon probe, site audit 2 Dec): the GET's headers, no body.
-      const icon = req.method === "HEAD" && ICON_PATHS.includes(url.pathname) ? candidates.find((x) => x.r.method === "GET" && x.r.need === "public") : undefined;
+      // HEAD on Purser's icons (a browser's or a checker's favicon probe, site audit 2 Dec), and on a calendar's or a
+      // spreadsheet's link (./feeds.ts; its own limits hold): the GET's headers, no body.
+      const icon = req.method === "HEAD" && (ICON_PATHS.includes(url.pathname) || FEED_PATH.test(url.pathname)) ? candidates.find((x) => x.r.method === "GET" && x.r.need === "public") : undefined;
       if (icon) {
         const got = await icon.r.run({ env, req, url, now, params: icon.p!, caller: null, db: null, audit } as Ctx);
         return new Response(null, { status: got.status, headers: got.headers });

@@ -66,6 +66,7 @@ import { instrumentFetch } from "../../src/lib/tlsFailures.js";
 instrumentFetch((event, f) => logEvent("warn", event, f));
 
 import { shipSecurityLog } from "./logShip.js";
+import { retryWebhooks } from "./webhookOutbox.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -484,14 +485,23 @@ export default {
         if (r.told || r.closed || r.confirmed) logEvent("info", "pilot_ends", r);
       } catch (e) { logEvent("error", "pilot_ends_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // Webhook events a company's receiver did not take (./webhookOutbox.ts), sent again when their time has come. They
+    // only tell what already happened, so also during the platform freeze.
+    const hooks = async () => {
+      try {
+        const r = await retryWebhooks(env.sql, () => new Date(), env.outbound);
+        if (r.due) logEvent("info", "webhook_retries", { ...r });
+      } catch (e) { logEvent("error", "webhook_retries_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
     // During the platform freeze (./platformFreeze.ts, review 1.6) only what reads or only tightens runs: the guard, the
     // retried key revocations, the log shipping and the /try sweep. The drip, the purge, the reseal and the rest wait.
     const frozen = (await freezeState(env.sql)).on;
-    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); if (!frozen) await drip(); return; }
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); await recoveryRevocations(); await closedKeys(); await ship(); await hooks(); if (!frozen) await drip(); return; }
     if (!frozen) await drip();
     await recoveryRevocations();
     await closedKeys();
     await ship();
+    await hooks();
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
     if (env.tryIt) {

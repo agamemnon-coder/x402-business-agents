@@ -1,0 +1,3 @@
+-- Secret links that only read (24 Dec 2026; cloud/src/feeds.ts, docs/integrations/feeds.md): the calendar of what is due
+-- and the invoice list for a spreadsheet. The link's token is shown once and kept as its SHA-256 only.
+CREATE TABLE IF NOT EXISTS feed_links (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('sheet', 'calendar')), token_sha256 TEXT NOT NULL UNIQUE, with_names INTEGER NOT NULL DEFAULT 0 CHECK (with_names IN (0, 1)), created_by TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT, revoked_by TEXT, PRIMARY KEY (tenant_id, id));
