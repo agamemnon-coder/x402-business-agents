@@ -5,20 +5,25 @@
 //   told      the company's own answer: invoices and hours, a week or a month. Never guessed: without it nothing is said.
 //   alone     paid with nobody touching it (the audit log's proposal.within_limit): all of the company's minutes saved
 //   signed    paid after a person signed: SIGN_MINUTES of theirs are taken off
-//   held      held for a person by Purser's checks, or turned down: no time saved is claimed, whatever happened next
+//   unsaid    paid, and the log does not say who decided: said so, and no time saved is claimed
+//   failed    sent, and then the payment failed or came back (./paymentLog.ts): no time saved is claimed
+//   held      held for a person by Purser's checks, or turned down by one: no time saved is claimed, whatever happened next
 //   open      not finished: left out
+//   aside     taken out by a reset, or replaced by negotiated terms: left out
+//   credits   credit notes: no invoices, left out of everything
 //
 // Reads go through the tenant-scoped data layer (./tenant.ts; invariant 4). A supplier's name and number are data.
 import { z } from "zod";
-import { heldByChecks, loadInvoices, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
+import { billsOf, heldByChecks, loadInvoices, stoppedAsFraud, type Invoice } from "./pilotFigures.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "held"; saved_minutes: number; ref: string | null }
+export interface SavedRow { date: string; supplier: string; invoice_no: string; amount: string; currency: string; how: "alone" | "signed" | "unsaid" | "failed" | "held"; saved_minutes: number; ref: string | null }
 export interface Savings {
   told: { invoices_per_month: number; minutes_per_month: number; minutes_per_invoice: number };
   sign_minutes: number;
-  seen: { alone: number; signed: number; held: number; open: number; total: number };
+  /** `total` is every invoice, so without `credits`. */
+  seen: { alone: number; signed: number; unsaid: number; failed: number; held: number; open: number; aside: number; credits: number; total: number };
   saved_minutes: number;
   /** Of the minutes the finished invoices would have taken by hand; null when nothing is finished. */
   share: number | null;
@@ -56,24 +61,36 @@ export async function saveTold(sql: Sql, tenantId: string, t: TimeTold, by: stri
   [tenantId, t.invoices, t.invoices_per, t.hours, t.hours_per, by, now.toISOString()]);
 }
 
-/** How one invoice ended; null: not finished yet. `alone`: the proposals code approved within a limit. */
-function ended(i: Invoice, alone: ReadonlySet<string>): SavedRow["how"] | null {
-  if (heldByChecks(i) || i.status === "rejected") return "held";
-  return i.status === "paid" ? (i.body?.proposal_id && alone.has(i.body.proposal_id) ? "alone" : "signed") : null;
+/** How one invoice ended; "open": not finished yet. */
+function ended(i: Invoice): SavedRow["how"] | "open" | "aside" {
+  if (i.failed) return "failed";
+  // Taken out by Purser itself, unless a fraud or double-bill finding still stands on it.
+  if (i.aside && !stoppedAsFraud(i)) return "aside";
+  if (heldByChecks(i) || i.status === "rejected" || (i.let_go && i.status === "paid")) return "held";
+  return i.status === "paid" ? i.decided ?? "unsaid" : "open";
+}
+
+/** An invoice paid with test money through its practice copy stands here once, under its own name, with what became of the copy. */
+function once(bills: readonly Invoice[]): Invoice[] {
+  const ids = new Set(bills.map((i) => i.row.id)), copies = bills.filter((c) => c.copy_of !== null && ids.has(c.copy_of));
+  return bills.filter((i) => !copies.includes(i)).map((i) => {
+    const made = i.status === "paid" ? [] : copies.filter((c) => c.copy_of === i.row.id), c = made.find((x) => x.status === "paid") ?? made.find((x) => x.status === "waiting_cfo" || x.status === "bank_file") ?? made.find((x) => x.bounced);
+    return c ? { ...c, row: i.row, group: i.group, copy_of: null, let_go: i.let_go || c.let_go } : i;
+  });
 }
 
 /** The figures over these invoices: pure. */
-export function savingsOf(told: Savings["told"], invoices: readonly Invoice[], alone: ReadonlySet<string>, ai: Savings["ai"]): Savings {
-  const each = told.minutes_per_invoice, seen = { alone: 0, signed: 0, held: 0, open: 0, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
-  const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), held: 0 };
+export function savingsOf(told: Savings["told"], all: readonly Invoice[], ai: Savings["ai"]): Savings {
+  const each = told.minutes_per_invoice, bills = billsOf(all), invoices = once(bills), seen: Savings["seen"] = { alone: 0, signed: 0, unsaid: 0, failed: 0, held: 0, open: 0, aside: 0, credits: all.length - bills.length, total: invoices.length }, stopped: Savings["stopped"] = { n: 0, cents: {} }, rows: SavedRow[] = [];
+  const saves = { alone: each, signed: Math.max(0, Math.round((each - SIGN_MINUTES) * 10) / 10), unsaid: 0, failed: 0, held: 0 };
   for (const i of [...invoices].sort((a, b) => (a.row.received_at < b.row.received_at ? -1 : a.row.received_at > b.row.received_at ? 1 : a.row.id < b.row.id ? -1 : 1))) {
-    const how = ended(i, alone), m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(i.row.total), cur = /^[A-Z]{3}$/.test(i.row.currency) ? i.row.currency : null;
-    if (!how) { seen.open++; continue; }
+    const how = ended(i), m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(i.row.total), cur = /^[A-Z]{3}$/.test(i.row.currency) ? i.row.currency : null;
     seen[how]++;
+    if (how === "open" || how === "aside") continue;
     if (stoppedAsFraud(i)) { stopped.n++; if (m && cur) stopped.cents[cur] = (stopped.cents[cur] ?? 0) + Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")); }
     rows.push({ date: i.row.received_at.slice(0, 10), supplier: i.row.vendor, invoice_no: i.row.invoice_no, amount: i.row.total, currency: i.row.currency, how, saved_minutes: saves[how], ref: i.status === "paid" ? i.body?.proposal_id ?? null : null });
   }
-  const done = seen.alone + seen.signed + seen.held, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
+  const done = rows.length, saved = Math.round((seen.alone * saves.alone + seen.signed * saves.signed) * 10) / 10, share = done && each > 0 ? saved / (done * each) : null;
   const before = told.minutes_per_month, monthly = share === null ? 0 : Math.floor(before * share);
   return {
     told, sign_minutes: SIGN_MINUTES, seen, saved_minutes: saved, share, month: share === null ? null : { before_minutes: before, after_minutes: before - monthly, saved_minutes: monthly }, stopped, ai, rows,
@@ -86,8 +103,7 @@ export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
   const told = await readTold(db);
   if (!told) return null;
   const { invoices } = await loadInvoices(db, sql), use = await claudeUse(db);
-  const alone = new Set((await db.select<{ subject: string | null }>("audit_rows", { event: "proposal.within_limit" }, { order: ["seq"], desc: true, limit: 1000 })).map((r) => r.subject ?? ""));
-  return savingsOf(toldOf(told), invoices, alone, use.calls ? { reads: use.read.calls, tokens: use.tokens } : null);
+  return savingsOf(toldOf(told), invoices, use.calls ? { reads: use.read.calls, tokens: use.tokens } : null);
 }
 
 // ---- Claude at work ---------------------------------------------------------------------------------------------------

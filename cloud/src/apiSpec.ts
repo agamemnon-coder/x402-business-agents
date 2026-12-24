@@ -255,6 +255,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/sandbox/time": "getTimeSaved",
   "POST /v1/sandbox/time": "tellTimeSpent",
   "GET /v1/sandbox/time.pdf": "getTimeSavedPdf",
+  "GET /v1/sandbox/report.pdf": "getPilotReportPdf",
+  "GET /v1/sandbox/accountant.pdf": "getAccountantPagePdf",
   "GET /v1/sandbox/claude": "getClaudeUse",
   "POST /v1/sandbox/reset": "resetSandbox",
   "GET /v1/airwallex/account": "getAirwallexAccount",

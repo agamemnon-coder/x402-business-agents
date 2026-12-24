@@ -170,6 +170,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/sandbox/time` | ap | A sandbox company only, a signed-in person: what invoices cost it today (`{ invoices, invoices_per, hours, hours_per }`). Asked again, the new answer replaces the old one. |
 | `GET /v1/sandbox/time` | read | A sandbox company only: the hours Purser saved on the invoices it finished, in proportion to that answer (`cloud/src/savings.ts`). |
 | `GET /v1/sandbox/time.pdf` | read | The same as a statement (PDF, `?lang=` en or nl): the sentence, its working and every finished invoice. 409 until the two questions are answered. |
+| `GET /v1/sandbox/report.pdf` | read | The report a pilot ends with (PDF, `?lang=` en or nl), for whoever decides: what came in, what was paid and by whose decision, what was held and why, what went wrong, and every payment with its fingerprint (`cloud/src/keepsReport.ts`). It names no saving and no price. |
+| `GET /v1/sandbox/accountant.pdf` | read | One page for the company's accountant (PDF, `?lang=` en or nl): what they get, how an invoice goes into the books, with one from the company's own ledger, and how to check it (`cloud/src/keepsAccountant.ts`). Both are drawn at most 12 times a minute for one company, and count as an export of data in the security log and the monthly report. |
 | `GET /v1/sandbox/claude` | read | A sandbox company only: what Claude did for it, counted from its own audit log: calls and tokens, reading and deciding, and the cost at list price. Never what was read. |
 | `GET /v1/usage` | read | This month's invoices taken in, for the pilot's meter: `{ month, used, quota, remaining, percent, by_channel, milestones_reached }` (25, 50, 75 and 100 percent). |
 | `POST /v1/admin/tenants/{id}/recovery` | platform admin | The first of two platform admins: an owner lost their passkey. `{ owner_id, check }`, where `check` is how the owner was checked out of band (`video_call`, `in_person` or `phone_callback`; no free text). Answers 202 `{ request_id, status: "awaiting_second_admin", requested_by, expires_at }`: no key yet. A day long, one open per owner; the legacy admin token takes no part. Told to the owners (security event `recovery.requested`, webhook `security.recovery_requested`). There is one platform admin today, so no recovery can be completed yet. |
@@ -987,7 +989,9 @@ any real invoice goes in. A **pilot company** is a sandbox company with the pilo
 - **The pilot for a real company's records (12 Dec 2026; `cloud/src/pilotFigures.ts`, migration
   `0032_pilot_logic.sql`).** Every pilot figure is defined once and read by Shadow mode, the pilot programme and the
   exit report alike: *held for review* (Purser's checks held the invoice for a person), *stopped as fraud or duplicate*
-  (of those, one with a fraud or duplicate finding, not paid), *new supplier* and *other checks*. The company's own
+  (of those, one with a fraud or duplicate finding, not paid), *new supplier* and *other checks*. A payment that
+  failed or came back is in none of these: it is counted on its own (`cloud/src/paymentLog.ts`), and so are credit
+  notes, which are no invoices. A real bank account in a pilot is held by the pilot's own rule, and is not fraud. The company's own
   invoices and the practice ones (the programme's releases and the sandbox tools' generated invoices,
   `sandbox_generated`) are counted apart on every page, with the time measured and saved per group. Each fraud case the
   programme sent is followed to where it stands now (stopped, held by another check, not filed again, a copy whose

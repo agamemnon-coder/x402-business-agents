@@ -7,10 +7,13 @@
 // Read from the company's own records only: the read model's invoices and their payment rationale (who signed, by what
 // rule, what came of it), its audit rows (policy and payee changes, as the engine wrote them) and the security log's
 // exports (data.export). Every query carries the tenant id. Nothing here approves, files or pays.
+import { keepMail } from "./keepsMail.js";
+import { localDay } from "./localDay.js";
 import { logEvent } from "./log.js";
 import { isTombstoneName } from "./privacy.js";
 import { randomToken, sha256Hex } from "./crypto.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "./ownerNotice.js";
+import { paymentStands } from "./portalHome.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -165,17 +168,14 @@ export async function keptDigest(sql: Sql, tenantId: string, month: string): Pro
   return r ? { digest: JSON.parse(r.digest_json) as MonthlyDigest, made_at: r.made_at, sha256: r.sha256 } : null;
 }
 
-const sayOf = (d: MonthlyDigest): string => {
-  const total = Object.entries(d.paid_total).map(([c, v]) => `${c} ${v}`).join(", ");
-  return `Purser's monthly report for ${d.month}: ${d.paid.length} paid${total ? ` (${total})` : ""}, ${d.held.length} held, ${d.limits.length} limit change${d.limits.length === 1 ? "" : "s"}, ${d.suppliers.length} supplier change${d.suppliers.length === 1 ? "" : "s"}, ${d.reads === null ? "exports of data not known" : `${d.reads.length} export${d.reads.length === 1 ? "" : "s"} of data`}. Read it in Records, Monthly report.`;
-};
-
+/** `origin`: where the portal is, for the mail's one button; without it the mail has none. */
+type MonthlyEnv = OwnerNoticeEnv & { origin?: string };
 /**
  * Last month's digest for every company that has none yet: kept first (one row per company and month, so a job that
  * runs twice keeps it once), then every owner told: by e-mail where an address is set and the mail is on; in the
  * portal always. Returns how many were made.
  */
-export async function runMonthlyDigests(env: OwnerNoticeEnv, now: Date): Promise<number> {
+export async function runMonthlyDigests(env: MonthlyEnv, now: Date): Promise<number> {
   await tables(env.sql);
   const month = prevMonth(now);
   // Open companies only: a closed, swept or purged one gets no report (its rows went, or go, with it).
@@ -188,7 +188,32 @@ export async function runMonthlyDigests(env: OwnerNoticeEnv, now: Date): Promise
   return made;
 }
 
-async function digestFor(env: OwnerNoticeEnv, id: string, month: string, now: Date): Promise<number> {
+/**
+ * What waits for the CFO's signature now, for the mail only: the month's own report stays as it was made. The status
+ * alone does not say it: a payment that is signed, allowed by code or held for something else keeps the name waiting_cfo
+ * until it has settled (./portalHome.ts paymentStands).
+ */
+async function waitingNow(sql: Sql, id: string, now: Date): Promise<{ n: number; day: string; total: Record<string, string>; names: string[] }> {
+  const t = new TenantDb(sql, id), rows: { id: string; vendor: string; total: string; currency: string; received_at: string; body_json: string }[] = [];
+  for (let after = ""; ;) {
+    const page = await t.select<(typeof rows)[number]>("invoices", { status: "waiting_cfo", id: { op: ">", v: after } }, { order: ["id"], limit: 1000 });
+    const stands = await paymentStands(t, page);
+    rows.push(...page.filter((r) => !stands.has(r.id) && !(parse<{ own_bank?: unknown }>(r.body_json) ?? {}).own_bank));
+    if (page.length < 1000) break;
+    after = page[page.length - 1]!.id;
+  }
+  // An amount that does not read is in no sum, and a sum of some would not be right.
+  const total = rows.some((r) => !/^\d{1,13}\.\d{2}$/.test(r.total)) ? {} : sumAmounts(rows.map((r) => ({ amount: r.total, currency: r.currency })));
+  // The largest first, unless they are of two currencies: those are not compared, so then the longest waiting is first.
+  const one = new Set(rows.map((r) => r.currency)).size === 1, older = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return { n: rows.length, day: localDay(now.toISOString()), total, names: rows.sort((a, b) => (one ? (Number(b.total) || 0) - (Number(a.total) || 0) : 0) || older(a.received_at, b.received_at)).map((r) => r.vendor) };
+}
+
+/** The month's mail (./keepsMail.ts): counts, and what was paid per currency once it is opened. */
+const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>> | undefined) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && x.signed_by).length,
+  held: d.held.length, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, ...(waiting ? { waiting } : {}), test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
+
+async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date): Promise<number> {
   {
     const d = await buildDigest(env.sql, id, month);
     const json = JSON.stringify(d);
@@ -197,7 +222,7 @@ async function digestFor(env: OwnerNoticeEnv, id: string, month: string, now: Da
     if (kept.changes !== 1) return 0;
     const detail = { month, sha256: sha, paid: String(d.paid.length), held: String(d.held.length), where: "Records, Monthly report" };
     if (mailReady(env) && await digestMailOn(env.sql, id)) {
-      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, say: sayOf(d) }, now);
+      const r = await tellEveryOwner(env, id, { kind: "digest.monthly", actor: "purser", hook: "security.monthly_digest", detail, mail: monthlyMail(d, env, await env.sql.first<{ language: string; name: string }>("SELECT language, name FROM tenants WHERE id = ?", [id]).catch(() => null), await waitingNow(env.sql, id, now).catch(() => undefined)) }, now);
       // Counted as mailed only for the mails that left.
       await env.sql.run("UPDATE monthly_digests SET mailed = ? WHERE tenant_id = ? AND month = ?", [r.emails.filter((e) => e.status === "sent").length, id, month]);
     } else {

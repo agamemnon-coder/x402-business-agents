@@ -10,7 +10,7 @@ const inv = (o: { total: string; currency?: string; status?: string; codes?: str
   const findings = (o.codes ?? []).map((code) => ({ code, level: "block" }));
   return {
     row: { id: "AP-x", vendor: "V", invoice_no: "1", currency: o.currency ?? "EUR", total: o.total, status: o.status ?? "ready", received_at: "2026-12-16T00:00:00Z", body_json: "{}" },
-    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours",
+    body: { findings }, status: o.status ?? "ready", findings, group: o.group ?? "yours", credit: false, bounced: null, failed: false, aside: false, decided: null, let_go: false, copy_of: null,
   };
 };
 
@@ -23,8 +23,8 @@ describe("the exit report's amounts", () => {
       inv({ total: "99.99", currency: "GBP", status: "paid", group: "practice" }),
       inv({ total: "300.00", status: "blocked", codes: ["duplicate"], group: "practice" }),
     ]);
-    expect(m.yours).toEqual({ invoiced: { EUR: 369050 }, stopped: { EUR: 200000 }, paid: { EUR: 50050 }, unreadable: 0 });
-    expect(m.practice).toEqual({ invoiced: { GBP: 9999, EUR: 30000 }, stopped: { EUR: 30000 }, paid: { GBP: 9999 }, unreadable: 0 });
+    expect(m.yours).toEqual({ invoiced: { EUR: 369050 }, stopped: { EUR: 200000 }, paid: { EUR: 50050 }, failed: {}, credits: {}, unreadable: 0 });
+    expect(m.practice).toEqual({ invoiced: { GBP: 9999, EUR: 30000 }, stopped: { EUR: 30000 }, paid: { GBP: 9999 }, failed: {}, credits: {}, unreadable: 0 });
     expect(m.all.invoiced).toEqual({ EUR: 399050, GBP: 9999 });
     expect(m.all.stopped).toEqual({ EUR: 230000 });
   });
@@ -63,11 +63,14 @@ describe("GET /v1/pilot/program carries the amounts", () => {
 describe("the exit report page", () => {
   it("shows the amounts, in English and Dutch, and says no rate is guessed", async () => {
     const { EXIT_JS, EXIT_WORDS } = await import("../cloud/src/consoleExit.js");
-    for (const k of ["k_money", "money_h", "m_invoiced", "m_stopped", "m_paid", "m_note", "m_unread"] as const) {
+    for (const k of ["k_money", "money_h", "m_invoiced", "m_stopped", "m_paid", "m_note", "m_unread", "pdf_report", "pdf_accountant"] as const) {
       expect(EXIT_WORDS.en[k], k).toBeTruthy();
       expect(EXIT_WORDS.nl[k], k).toBeTruthy();
     }
     expect(EXIT_WORDS.en.m_note).toMatch(/no exchange rate is guessed/);
     expect(EXIT_JS).toContain(",groups,money,fraud");
+    // The two papers: only after the pilot check returned, by the routes that check it again.
+    const papers = EXIT_JS.indexOf("/v1/sandbox/report.pdf");
+    expect(papers).toBeGreaterThan(EXIT_JS.indexOf("if(!P.pilot){")); expect(EXIT_JS).toContain("/v1/sandbox/accountant.pdf");
   });
 });

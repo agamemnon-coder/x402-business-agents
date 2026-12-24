@@ -581,7 +581,7 @@ export default {
     // The access review due (./accessReviewSign.ts): 90 days after the last sign-off, every owner told once.
     await edge("access_review_remind_failed", async () => { await remindDueReviews({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Last month's digest for every owner (./monthlyDigest.ts): kept in the portal, mailed where mail is set and on.
-    await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
+    await edge("monthly_digest_failed", async () => { await runMonthlyDigests({ sql: env.sql, origin: env.origin, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // An agent that runs another model than before (./agentModels.ts): every owner told once.
     await edge("model_change_notice_failed", async () => { await noticeModelChanges({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs }, new Date()); });
     // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the

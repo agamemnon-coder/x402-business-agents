@@ -142,7 +142,7 @@ const wlHours=(m)=>m>=600?Math.floor(m/60)*60:Math.floor(m);
 function timeCard(T,o){const box=el('section','card wl-c'),s=T&&T.savings;box.id='time-saved';box.append(el('div','wl-h',[el('h2','',wl('t_h'))]));
   if(!T||!T.told){const a=el('a','btn',wl('t_askb'));a.href='#/welcome?ask=time';box.append(el('p','',wl('t_ask')),...(o&&o.bare?[]:[a]));return box}
   if(!s||!s.month||!(s.seen.alone+s.seen.signed)){box.append(el('p','wl-top',el('b','wl-big',wl('t_none_h'))),el('p','',wl('t_none')));return box}
-  const sv=wlHours(s.month.saved_minutes),n=s.seen.alone+s.seen.signed+s.seen.held,top=Math.max(1,s.month.before_minutes);
+  const sv=wlHours(s.month.saved_minutes),n=s.seen.alone+s.seen.signed+s.seen.unsaid+s.seen.failed+s.seen.held,top=Math.max(1,s.month.before_minutes);
   const row=(k,v,cls)=>{const i=el('i',cls);i.style.width=Math.max(1,v/top*100).toFixed(1)+'%';return el('div','wl-r',[el('span','',wl(k)),el('b','num',hm(v)),el('span','wl-t',i)])};
   box.append(el('p','wl-top',[el('b','wl-big num',hm(sv)),' ',el('span','',wl('t_big'))]),row('t_now',s.month.before_minutes,'k0'),row('t_with',s.month.before_minutes-sv,'k1'),el('p','',n===1?wl('t_basis1'):wl('t_basis',{n})),...(o&&o.bare?[]:[wlPdf('')]));
   return box}

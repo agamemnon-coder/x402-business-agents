@@ -232,7 +232,8 @@ export async function shadowDecisions(db: TenantDb, sql: Sql): Promise<unknown> 
     const events = (body?.proposal_id && byProposal.get(body.proposal_id)) || new Set<string>();
     const f = facts.get(r.id) ?? {};
     const s = shadowOf(r, body, events, limit, f);
-    for (const t of [summary, summary.groups[i.group]]) { t.invoices++; t[s.match]++; t.would[s.would]++; }
+    // A credit note is no invoice: listed, and in no count.
+    if (!i.credit) for (const t of [summary, summary.groups[i.group]]) { t.invoices++; t[s.match]++; t.would[s.would]++; }
     return {
       invoice_id: r.id, invoice_no: clean(r.invoice_no, 120), vendor: clean(r.vendor, 200), currency: CUR.test(r.currency) ? r.currency : null, total: r.total, total_cents: toCents(r.total),
       received_at: r.received_at, status: r.status, group: i.group, would: s.would, would_words: WOULD_WORDS[s.would], why: s.why, did: s.did, did_words: DID_WORDS[s.did], match: s.match,

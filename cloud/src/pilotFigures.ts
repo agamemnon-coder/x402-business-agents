@@ -5,6 +5,8 @@
 //   held for review          an invoice Purser's checks held for a person: a finding that blocks, needs review or waits
 //                            for a new supplier, or a held status (blocked, needs_review, needs_vendor)
 //   stopped (fraud or dup.)  of those, one with a fraud or duplicate finding (STOP_CODES) that was not paid
+//   failed                   its payment failed after it was sent, or came back (./paymentLog.ts): in none of those above
+//   credit notes             in no count and no sum of invoices: counted apart
 //   new supplier             of those, one that only waits for its supplier to be put on file
 //   your / practice          practice invoices are the ones Purser generated: the pilot programme's (pilot_releases) and
 //                            the sandbox tools' (sandbox_generated); every other invoice is the company's own
@@ -17,11 +19,13 @@
 // programme's own tables with tenant_id = ? (invariant 4). What the records hold is data (invariant 6): an invoice's body
 // is parsed with zod first and what does not parse counts as absent. Nothing here pays, approves or writes.
 import { z } from "zod";
+import { PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced } from "./paymentLog.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-/** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts). */
-export const STOP_CODES = ["duplicate", "possible_duplicate", "direct_debit", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked", "sandbox_real_iban"] as const;
+/** The finding codes of a case Purser stopped: fraud signals and duplicates (src/ap/checkerCore.ts, src/ap/inbox.ts).
+ * Not sandbox_real_iban: that an invoice names a real account is the pilot's own rule, and nothing is wrong with it. */
+export const STOP_CODES = ["duplicate", "possible_duplicate", "direct_debit", "possible_fraud", "bank_details_changed", "bank_change_language", "bic_unclear", "sender_unverified", "hidden_text", "sum_mismatch", "totals_mismatch", "instructions_in_document", "payee_blocked"] as const;
 /** Statuses an invoice waits in for a person, because Purser's checks held it (src/ap/checkerCore.ts ApStatus). */
 export const HELD_STATUSES: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 /** Finding levels that hold an invoice: block stops payment, review needs a person, wait is a new supplier. */
@@ -39,6 +43,9 @@ export const InvoiceBody = z.object({
   proposal_id: opt(z.string().regex(/^[A-Za-z0-9_.:-]{1,80}$/)),
   findings: opt(z.array(Finding).max(200)),
   payable: opt(z.boolean()),
+  doc_kind: opt(z.string().max(40)),
+  paid_at: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+  own_bank: opt(z.object({ state: opt(z.string().max(20)), on: opt(z.string().max(40)) })),
   iban_last4: opt(z.string().regex(/^[A-Za-z0-9]{4}$/)),
   reading: opt(z.object({ account_sha256: opt(z.string().regex(/^[0-9a-f]{64}$/)) })),
 });
@@ -55,11 +62,11 @@ export function parsedBody(raw: string): InvoiceBody | null {
 // ---- One invoice ------------------------------------------------------------------------------------------------------
 
 export type Group = "yours" | "practice";
-export interface Checked { status: string; findings: readonly { code: string; level?: string | undefined }[] }
+export interface Checked { status: string; findings: readonly { code: string; level?: string | undefined }[]; /** Its payment failed or came back: that is why it is where it is, not a check. */ failed?: boolean | undefined }
 
 export const holdingFindings = (inv: Checked) => inv.findings.filter((f) => HOLDING_LEVELS.has(String(f.level ?? "")));
 /** Held for review: Purser's checks held it for a person (a holding finding or a held status), whatever happened next. */
-export const heldByChecks = (inv: Checked): boolean => holdingFindings(inv).length > 0 || HELD_STATUSES.has(inv.status);
+export const heldByChecks = (inv: Checked): boolean => !inv.failed && (holdingFindings(inv).length > 0 || HELD_STATUSES.has(inv.status));
 /** The fraud and duplicate codes among its findings. */
 export const stopCodesOf = (inv: Checked): string[] => [...new Set(inv.findings.map((f) => f.code).filter((c) => (STOP_CODES as readonly string[]).includes(c)))];
 /** Stopped as possible fraud or a duplicate: held by the checks with such a finding, and not paid. */
@@ -70,7 +77,17 @@ export const newSupplierOnly = (inv: Checked): boolean => heldByChecks(inv) && !
 // ---- The invoices, as the read model holds them ------------------------------------------------------------------------
 
 export interface InvoiceRow { id: string; vendor: string; invoice_no: string; currency: string; total: string; status: string; received_at: string; body_json: string }
-export interface Invoice extends Checked { row: InvoiceRow; body: InvoiceBody | null; group: Group }
+export interface Invoice extends Checked {
+  row: InvoiceRow; body: InvoiceBody | null; group: Group;
+  /** A credit note: no invoice, and in no count or sum of them. */ credit: boolean;
+  /** A payment of it failed or came back, also when a later one was paid. */ bounced: Bounced | null;
+  /** Who decided on its payment; null when the log does not say. */ decided: "alone" | "signed" | null;
+  /** Rejected, and by the log no person did it: a reset, or negotiated terms in its place. */ aside: boolean;
+  /** Held by a check once, and a person let it go. */ let_go: boolean;
+  /** The invoice this is a practice copy of. */ copy_of: string | null;
+}
+/** The invoices among them: credit notes are told on their own. */
+export const billsOf = (invs: readonly Invoice[]): Invoice[] => invs.filter((i) => !i.credit);
 
 /** The ids of the practice invoices: the pilot programme's releases and the sandbox tools' generated ones. */
 export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<string>> {
@@ -81,9 +98,12 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
 /** The company's newest invoices (at most READ_ROWS), each with its parsed body and its group. */
 export async function loadInvoices(db: TenantDb, sql: Sql): Promise<{ invoices: Invoice[]; partial: boolean }> {
   const rows = await db.select<InvoiceRow>("invoices", {}, { order: ["received_at"], desc: true, limit: READ_ROWS });
-  const practice = await practiceIds(sql, db.tenantId);
+  const practice = await practiceIds(sql, db.tenantId), log = paymentLogOf(rows.length ? await readLog(db, PAYMENT_EVENTS) : []);
   return {
-    invoices: rows.map((row) => { const body = parsedBody(row.body_json); return { row, body, status: row.status, findings: body?.findings ?? [], group: practice.has(row.id) ? "practice" : "yours" }; }),
+    invoices: rows.map((row): Invoice => {
+      const body = parsedBody(row.body_json), at = { row, body, status: row.status }, failed = log.failedNow(at);
+      return { ...at, findings: body?.findings ?? [], group: practice.has(row.id) ? "practice" : "yours", credit: body?.doc_kind === "credit_note", bounced: log.bouncedOf(at), failed, decided: log.decided(body?.proposal_id), aside: row.status === "rejected" && !failed && !log.byPerson(row.id), let_go: log.letGoes(row.id).length > 0, copy_of: log.copyOf(row.id) };
+    }),
     partial: rows.length >= READ_ROWS,
   };
 }
@@ -91,8 +111,10 @@ export async function loadInvoices(db: TenantDb, sql: Sql): Promise<{ invoices: 
 // ---- The figures ------------------------------------------------------------------------------------------------------
 
 export interface CheckFigures {
-  /** Invoices in the records read. */
+  /** Invoices in the records read, without the credit notes. */
   invoices: number;
+  /** Credit notes among them: in none of these counts. */ credits: number;
+  /** Sent, and then the payment failed or came back: not held by a check, and not stopped. */ failed: number;
   /** Held for review by Purser's checks (a person looks before anything is paid). */
   held_for_review: number;
   /** Of those: stopped as possible fraud or a duplicate, not paid. */
@@ -105,9 +127,10 @@ export interface CheckFigures {
   by_code: Record<string, number>;
 }
 
-function figuresOf(invs: readonly Checked[]): CheckFigures {
-  const f: CheckFigures = { invoices: invs.length, held_for_review: 0, stopped: 0, new_supplier: 0, other_review: 0, by_code: {} };
+function figuresOf(all: readonly Invoice[]): CheckFigures {
+  const invs = billsOf(all), f: CheckFigures = { invoices: invs.length, credits: all.length - invs.length, failed: 0, held_for_review: 0, stopped: 0, new_supplier: 0, other_review: 0, by_code: {} };
   for (const inv of invs) {
+    if (inv.failed) f.failed++;
     if (!heldByChecks(inv)) continue;
     f.held_for_review++;
     if (stoppedAsFraud(inv)) { f.stopped++; for (const c of stopCodesOf(inv)) f.by_code[c] = (f.by_code[c] ?? 0) + 1; }
@@ -118,7 +141,7 @@ function figuresOf(invs: readonly Checked[]): CheckFigures {
 }
 
 /** The checks' figures for every invoice, the company's own and the practice ones apart. */
-export function checkFigures(invs: readonly (Checked & { group: Group })[]): { all: CheckFigures; yours: CheckFigures; practice: CheckFigures } {
+export function checkFigures(invs: readonly Invoice[]): { all: CheckFigures; yours: CheckFigures; practice: CheckFigures } {
   return { all: figuresOf(invs), yours: figuresOf(invs.filter((i) => i.group === "yours")), practice: figuresOf(invs.filter((i) => i.group === "practice")) };
 }
 
@@ -130,12 +153,14 @@ export function checkFigures(invs: readonly (Checked & { group: Group })[]): { a
 // means its status is paid, on test money.
 
 export interface MoneyFigures {
-  /** Every invoice read, by currency. */
+  /** Every invoice read, by currency; no credit note. */
   invoiced: Record<string, number>;
   /** Stopped as possible fraud or a duplicate, never paid, by currency. */
   stopped: Record<string, number>;
   /** Paid (test money), by currency. */
   paid: Record<string, number>;
+  /** Sent, and then the payment failed or came back, by currency. */ failed: Record<string, number>;
+  /** Credit notes, by currency: in none of the sums above. */ credits: Record<string, number>;
   /** Invoices whose total or currency does not read: left out of every sum. */
   unreadable: number;
 }
@@ -148,13 +173,15 @@ export function amountCents(v: unknown): number | null {
 const CURRENCY = /^[A-Z]{3}$/;
 
 function moneyOf(invs: readonly Invoice[]): MoneyFigures {
-  const f: MoneyFigures = { invoiced: {}, stopped: {}, paid: {}, unreadable: 0 };
+  const f: MoneyFigures = { invoiced: {}, stopped: {}, paid: {}, failed: {}, credits: {}, unreadable: 0 };
   const add = (m: Record<string, number>, cur: string, c: number) => { m[cur] = (m[cur] ?? 0) + c; };
   for (const inv of invs) {
     const c = amountCents(inv.row.total), cur = String(inv.row.currency ?? "");
-    if (c === null || !CURRENCY.test(cur)) { f.unreadable++; continue; }
+    if (c === null || !CURRENCY.test(cur)) { if (!inv.credit) f.unreadable++; continue; }
+    if (inv.credit) { add(f.credits, cur, c); continue; }
     add(f.invoiced, cur, c);
     if (inv.status === "paid") add(f.paid, cur, c);
+    else if (inv.failed) add(f.failed, cur, c);
     else if (stoppedAsFraud(inv)) add(f.stopped, cur, c);
   }
   return f;
@@ -167,18 +194,24 @@ export function moneyFigures(invs: readonly Invoice[]): { all: MoneyFigures; you
 
 // ---- The fraud cases the programme sent -------------------------------------------------------------------------------
 
-export type FraudOutcome = "stopped" | "held_other" | "rejected" | "same_document" | "refused" | "no_original" | "passed" | "paid" | "not_in_records";
+export type FraudOutcome = "stopped" | "held_other" | "rejected" | "same_document" | "refused" | "no_original" | "passed" | "paid" | "returned" | "failed" | "aside" | "not_in_records";
 export const FRAUD_WORDS: Record<FraudOutcome, string> = {
   stopped: "stopped by a fraud or duplicate check: never paid",
   held_other: "held for review by another check: not paid",
-  rejected: "passed the checks; a person rejected it: not paid",
+  rejected: "passed the checks; a person rejected it: not paid (a miss by the checks)",
   same_document: "not filed again: the inbox already held the same document",
   refused: "refused by the inbox: nothing was filed",
   no_original: "a copy whose original never came in: nothing to pay twice; it waits like any invoice",
   passed: "passed the checks: not paid yet (a miss by the checks)",
   paid: "passed the checks and was paid (a miss)",
+  returned: "passed the checks, was paid, and came back (a miss)",
+  failed: "passed the checks and was sent; the payment failed (a miss)",
+  aside: "passed the checks; taken out by Purser before it was paid (a miss)",
   not_in_records: "filed, but not among the invoices read",
 };
+
+/** Got past the checks: a miss, whoever or whatever stopped it after. */
+export const GOT_PAST: ReadonlySet<FraudOutcome> = new Set(["passed", "paid", "returned", "failed", "rejected", "aside"]);
 
 export interface FraudCase { seq: number; scenario: string; invoice_id: string | null; status: string | null; outcome: FraudOutcome; words: string }
 export interface FraudFigures {
@@ -188,7 +221,7 @@ export interface FraudFigures {
   outcomes: Record<FraudOutcome, number>;
   /** Fraud cases in the programme's plan not released yet. */
   not_released: number;
-  /** Misses: passed the checks (paid or not). Paid ones are among them and named. */
+  /** Misses: got past the checks (GOT_PAST), paid or not. `paid`: of those, paid, also when it came back. */
   missed: number;
   paid: number;
   cases: FraudCase[];
@@ -211,9 +244,10 @@ export async function fraudFigures(sql: Sql, tenantId: string, invoices: readonl
     if (!r.invoice_id || r.filed === "duplicate_document") outcome = r.filed === "refused" ? "refused" : "same_document";
     else if (!inv) outcome = "not_in_records";
     else if (inv.status === "paid") outcome = "paid";
+    else if (inv.bounced) outcome = inv.bounced.kind;
     else if (stoppedAsFraud(inv)) outcome = "stopped";
     else if (heldByChecks(inv)) outcome = "held_other";
-    else if (inv.status === "rejected") outcome = "rejected";
+    else if (inv.status === "rejected") outcome = inv.aside ? "aside" : "rejected";
     else if (r.scenario === "duplicate" && !invoices.some((o) => o !== inv && norm(o.row.vendor) === norm(inv.row.vendor) && `${o.row.invoice_no}A` === inv.row.invoice_no)) outcome = "no_original";
     else outcome = "passed";
     outcomes[outcome]++;
@@ -221,7 +255,7 @@ export async function fraudFigures(sql: Sql, tenantId: string, invoices: readonl
   });
   return {
     sent: rel.length, outcomes, not_released: plannedFraud === null ? 0 : Math.max(0, plannedFraud - rel.length),
-    missed: outcomes.passed + outcomes.paid, paid: outcomes.paid, cases,
+    missed: cases.filter((x) => GOT_PAST.has(x.outcome)).length, paid: outcomes.paid + outcomes.returned, cases,
   };
 }
 

@@ -15,7 +15,7 @@ const row = (how: SavedRow["how"], i: number, more: Partial<SavedRow> = {}): Sav
 function made(alone: number, signed: number, held: number, open: number, over: Partial<Savings> = {}): Savings {
   const n = alone + signed + held, saved = Math.round((alone * 25.3 + signed * 24.3) * 10) / 10, share = n ? saved / (n * 25.3) : null, m = Math.floor(1520 * (share ?? 0));
   const rows = [...Array.from({ length: alone }, (_, i) => row("alone", i)), ...Array.from({ length: signed }, (_, i) => row("signed", i)), ...Array.from({ length: held }, (_, i) => row("held", i))];
-  return { told: { invoices_per_month: 60, minutes_per_month: 1520, minutes_per_invoice: 25.3 }, sign_minutes: 1, seen: { alone, signed, held, open, total: n + open }, saved_minutes: saved, share,
+  return { told: { invoices_per_month: 60, minutes_per_month: 1520, minutes_per_invoice: 25.3 }, sign_minutes: 1, seen: { alone, signed, unsaid: 0, failed: 0, held, open, aside: 0, credits: 0, total: n + open }, saved_minutes: saved, share,
     month: share === null ? null : { before_minutes: 1520, after_minutes: 1520 - m, saved_minutes: m }, stopped: { n: 0, cents: {} }, ai: null, rows, period: n ? { from: "2026-12-01", to: "2026-12-22" } : null, ...over };
 }
 const NORMAL = made(7, 3, 2, 2, { stopped: { n: 1, cents: { EUR: 345161 } }, ai: { reads: 14, tokens: 182340 } });

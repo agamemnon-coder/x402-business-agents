@@ -110,6 +110,9 @@ goods at weighted average cost. The payables inbox and the company API call thes
 
 ## Not yet
 
+- **Open, for the first real accountant:** account 2210 holds both the VAT on sales and the VAT the company owes itself on
+  reverse-charged purchases (rubrics 2a, 4a and 4b). The VAT code on the line keeps them apart in the overview; whether
+  the second gets an account of its own, and which code of the Dutch reference chart (RGS) fits, is not decided.
 - Filing the VAT return: the overview is for a person to check and file; filing to the tax authority needs a
   certified connection (Digipoort/SBR).
 - One reporting currency: every report is per currency; revaluation is a later step.
