@@ -50,6 +50,9 @@ export interface Beneficiary {
   currency: Currency;
 }
 
+/** The answer to a read of one payee was about another one. */
+export class OtherPayee extends Error { constructor() { super("another payee was answered"); this.name = "OtherPayee"; } }
+
 /** One payee as Airwallex has it now (GET /beneficiaries/{id}), read right before a create (src/policy/payeeAtBank.ts). */
 export interface PayeeRead {
   id: string;

@@ -51,6 +51,8 @@ export interface Finding {
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
   /** duplicate, possible_duplicate, rejected_before and negotiated_before: the earlier invoice it matches (14 Nov: /try shows it side by side). */
   of?: string;
+  /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
+  payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
   cleared?: string;
   /** possible_duplicate only: the invoice it matches is another supplier's (round 7, an invoice clone); the inbox holds that one too. */
@@ -1044,7 +1046,7 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
   // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
-  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }

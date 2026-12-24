@@ -97,7 +97,8 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type BankFileTerms } from "../payouts/bankFile.js";
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
-import { laterAttemptRefusal, outsideOf } from "../payouts/outside.js";
+import { laterAttemptRefusal, NOT_NOTED, outsideOf } from "../payouts/outside.js";
+import { payeesUnreadable } from "../policy/payeeAtBank.js";
 import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileMaybeBooked, fileReadRefusal, fileWarning, givesBack, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
@@ -824,6 +825,8 @@ export class EngineHost {
     emergency_stop: StopState;
     /** The alarm pause, while one stands (src/policy/alarmPause.ts): nothing is paid until `until`, or an owner's passkey lifts it. */
     alarm_pause?: AlarmPause;
+    /** No supplier's account could be read at Airwallex since then, for so many payees (src/policy/payeeAtBank.ts): nothing goes to them. */
+    payees_unreadable?: { since: string; payees: number };
     /** A pilot that has not seen a payment go out yet: the practice invoice its first signature can pay at once (src/policy/practiceNow.ts practiceFirst). */
     practice_first?: string;
     /** The practice limit, while an owner has it on (src/policy/practiceAlone.ts): only what Purser made itself is paid alone under it. */
@@ -868,6 +871,8 @@ export class EngineHost {
       ...((s) => (s ? { person_stop: { ...s, ...stopReach(db) } } : {}))(standingPersonStop(db)),
       // The alarm pause a critical alarm armed (src/policy/alarmPause.ts), only while it stands: nothing is paid until it ends.
       ...((p) => (p ? { alarm_pause: p } : {}))(activeAlarmPause(db, now)),
+      // No supplier's account can be read at Airwallex (src/policy/payeeAtBank.ts), only while that lasts: told once, here.
+      ...((p) => (p ? { payees_unreadable: p } : {}))(payeesUnreadable(db)),
       ...this.practiceStart(now),
       audit_checkpoints: checkpointHealth(db, now),
       cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })), held: this.holds() },
@@ -3697,7 +3702,7 @@ export class EngineHost {
     const outside = outsideOf(this.deps.rails?.rail), why = await no() ?? await laterAttemptRefusal(outside, f.request_id);
     if (why) return { refused: why };
     try { await outside?.made({ requestId: f.request_id, termsSha256: f.terms_sha256, at: this.now() }); } catch {
-      return { refused: "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes" };
+      return { refused: NOT_NOTED };
     }
     // Read again after the wait: a stop or a block set meanwhile holds.
     const late = await no();

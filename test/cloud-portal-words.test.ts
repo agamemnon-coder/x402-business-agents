@@ -209,6 +209,10 @@ describe("the Security centre's first part", () => {
   it("a payment pause after an alarm is said, with its end", () => {
     const [first] = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, alarm_pause: { id: "x", until: "2026-12-21T22:00:00Z" } } }).open;
     expect(first).toMatchObject({ k: "p_pause", p: expect.stringContaining("22:00 UTC") });
+    // No supplier's account can be read at Airwallex: one sentence, whatever the number of bills (24 Dec 2026).
+    const unread = P.securityTopOf(me, { ...fine, engine: { ...fine.engine, payees_unreadable: { since: "2026-12-24T09:30:00Z", payees: 3 } } }).open;
+    expect(unread).toHaveLength(1);
+    expect(unread[0]).toMatchObject({ k: "p_read", p: expect.stringContaining("Most likely something changed or broke at Airwallex"), href: "#/invoices" });
   });
   it("a stopped company says so first", () => {
     expect(P.securityTopOf(me, { ...fine, engine: { ...fine.engine, emergency_stop: { on: true } } }).open[0]!.k).toBe("p_stop");

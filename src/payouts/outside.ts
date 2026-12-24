@@ -62,6 +62,8 @@ const RESTORED = "this company's records don't hold it: they may have been resto
 export const FILED_WORDS = `a file for this bill was already made for your own bank, and ${RESTORED}. Nothing is planned or paid; a person checks with the bank first`;
 export const FILED_UNREAD = "Purser could not check whether this bill was already paid, or put in a file for your own bank. Nothing is planned or paid until it can; try again in a few minutes";
 export const SENT_WORDS = `this bill was already sent to Airwallex, and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
+/** The register did not answer when a file was fetched. */
+export const NOT_NOTED = "Purser could not note that this file was made, so it is not handed out yet: try again in a few minutes";
 export const HANDED_OVER_WORDS = `another payment of this bill was already made, and ${RESTORED}. The file is not handed out; a person checks with the bank first`;
 const HELD_WORDS = (status: string) => `Airwallex already holds a payment of this bill (${status}), and ${RESTORED}. No file is made; a person compares the records with Airwallex first`;
 export const AWX_UNREAD = "Airwallex could not be asked whether it already holds a payment of this bill. No file is made until it answers; try again in a few minutes";
@@ -99,7 +101,7 @@ export async function laterAttemptRefusal(outside: OutsidePayouts | null, reques
   const later = laterAttemptIds(requestId);
   try {
     return (await outside.filed(later)).length || (await outside.sentToAirwallex([requestId, ...later])).length ? HANDED_OVER_WORDS : null;
-  } catch { return FILED_UNREAD; }
+  } catch { return NOT_NOTED; }
 }
 
 /** Why a file for the own bank may not be planned or made under `requestId`, or null: a file made before, then Airwallex. */

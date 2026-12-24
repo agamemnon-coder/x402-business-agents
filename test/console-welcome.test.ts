@@ -72,7 +72,7 @@ describe("the first steps of a sandbox company", () => {
     // The practice limit is on: Purser's own practice invoice within it is paid without a signature, so nothing says one is needed.
     const pl = { currency: "EUR", amount: "500.00" }, small = { currency: "EUR", total: "500.00", alone_limit: null, practice: true };
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });
-    expect(asks.length).toBe(8);
+    expect(asks.length).toBe(9);
     // And the one rule beside that list: text that tries to steer its reader is never paid without a person (src/ap/pay.ts).
     expect(readFileSync("src/ap/pay.ts", "utf8")).toContain('if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code"');
     asks.push("instructions_in_document");

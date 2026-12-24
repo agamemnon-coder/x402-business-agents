@@ -38,7 +38,7 @@ import { docStoreOf, readDoc } from "./docStore.js";
 import { classifyDocument, ruleSignals, type DocKind } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
 import { CLEARED_FINDING } from "../lib/holdClear.js";
-import { PAYEE_AT_BANK } from "../policy/payeeAtBank.js";
+import { FREED_AFTER_UNREADABLE, PAYEE_AT_BANK, PAYEES_UNREADABLE, payeeAtBankFinding, payeesUnreadable } from "../policy/payeeAtBank.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { asHeld, contentSha256, dropClearance, forgetChangedPairs, holdAsked, realIbanOf, recordClearance, settleClearance, standingClearance, withClearance } from "./holdClearance.js";
 import { needsNote, writeReviewNote } from "./review.js";
@@ -686,7 +686,17 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (sent) findings.push(sent);
       // Nor what Airwallex had for the payee when a payment of it was stopped (src/policy/payeeAtBank.ts): a person looks.
       // Nor that an owner gave its own-bank file back (src/ap/pay.ts): a second look by code never makes that payable again.
-      findings.push(...before.filter((x) => x.code === PAYEE_AT_BANK || x.code === FILE_GIVEN_BACK));
+      // That no supplier's account could be read holds only as long as that lasts: it says nothing of this supplier.
+      // After that it is a note that never leaves by itself: the approver signs this bill, whatever the limit to pay alone.
+      const none = !!payeesUnreadable(db);
+      findings.push(...before.filter((x) => x.code === PAYEE_AT_BANK || x.code === FILE_GIVEN_BACK || x.code === PAYEES_UNREADABLE)
+        .map((x) => {
+          if (x.code !== PAYEES_UNREADABLE) return x;
+          // Its own payee was read since and is another account: that is the hold now, and it never leaves by itself.
+          const now2 = x.payment ? payeeAtBankFinding(db, x.payment) : null;
+          if (now2?.differs) return { code: now2.code, level: now2.level, detail: now2.detail };
+          return !none && x.level === "review" ? { code: PAYEES_UNREADABLE, level: "warn" as const, detail: FREED_AFTER_UNREADABLE, ...(x.payment ? { payment: x.payment } : {}) } : x;
+        }));
       // 21 Dec 2026: nor does who read it: a reading the parser made in place of Claude (src/ap/read.ts AiHold) stays a
       // hold on every check, so a second look never makes it payable on the parser's reading alone.
       for (const held of before.filter((x) => x.code === AI_HOLD_CODE.unavailable || x.code === AI_HOLD_CODE.refused)) findings.push(held);

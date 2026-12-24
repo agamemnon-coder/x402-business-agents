@@ -40,7 +40,7 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // that are signed, so another correction is another reason. Its payment never goes without the approver's signature.
   "corrected",
   // The payee at Airwallex was not the account on file, or was not readable (src/policy/payeeAtBank.ts): it is read again before any send.
-  "payee_at_bank",
+  "payee_at_bank", "payees_unreadable",
   // The own-bank file of its payment was given back (src/payouts/ownBank.ts givesBack): a person looks, and it is signed anew.
   "bank_file_given_back",
   // Another supplier said on the phone that the account is not its own: a person who called this one may carry on, once it is on file.
