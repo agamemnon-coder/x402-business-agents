@@ -30,7 +30,7 @@ import { companyMode, pilotMoney, PRACTICE_QUOTA } from "./pilot.js";
 import { claudeReadsView } from "./pilotReads.js";
 import { PILOT_WINDOW, pilotWindow, type PilotWindow } from "./pilotWindow.js";
 import { freezeState } from "./platformFreeze.js";
-import { offboardEndedPilot } from "./privacy.js";
+import { graceDay, offboardEndedPilot } from "./privacy.js";
 import type { Sql } from "./store.js";
 
 /** Days before the end when the owners are told first (day 25 of 30), and days after it when Purser closes the pilot. */
@@ -167,6 +167,32 @@ export async function deletionReceipt(sql: Sql, receipt: string): Promise<{ stat
   return { state: r.deleted_at ? "deleted" : r.closed_at ? "closed" : "open", closed_on: d(r.closed_at), deletes_after: d(r.delete_after), deleted_on: d(r.deleted_at) };
 }
 
+/** The days of a pilot's end, on every page the same: what was said and what is done come from the same rule (above). */
+export interface PilotDates {
+  /** running; week: seven days or fewer; day: it ends tomorrow; last: it ends today; over. */
+  phase: "running" | "week" | "day" | "last" | "over";
+  ends_on: string; days_left: number;
+  /** When Purser closes the company unless it goes on (before the end: the earliest day); null while no owner could be told. */
+  closes_on: string | null;
+  /** The grace period after that; then the daily job deletes what is left. */
+  deletes_on: string | null;
+}
+export const LAST_WEEK = 7;
+export function phaseOf(endsAt: string, now: Date): PilotDates["phase"] {
+  const left = Date.parse(endsAt) - now.getTime(), days = Math.round((Date.parse(endsAt.slice(0, 10)) - Date.parse(now.toISOString().slice(0, 10))) / DAY_MS);
+  return left <= 0 ? "over" : days <= 0 ? "last" : days === 1 ? "day" : days <= LAST_WEEK ? "week" : "running";
+}
+function datesOf(w: PilotWindow, row: EndRow | null, now: Date): PilotDates {
+  const phase = phaseOf(w.ends_at, now), same = row && row.ends_at === w.ends_at ? row : null;
+  const closes = phase !== "over" ? closesOn(w.ends_at, null) : same?.told_ended_at && !same.ended_reached_at ? null : closesOn(w.ends_at, same?.ended_reached_at ?? now.toISOString());
+  return { phase, ends_on: w.ends_at.slice(0, 10), days_left: w.days_left, closes_on: closes, deletes_on: closes && graceDay(new Date(closes)) };
+}
+/** Null for a company that is not a pilot. `open: false` only looks: it never starts a company's 30 days. */
+export async function pilotDates(sql: Sql, tenantId: string, now: Date, o: { open?: boolean } = {}): Promise<PilotDates | null> {
+  const w = await pilotWindow(sql, tenantId, now, o);
+  return w && datesOf(w, await endOf(sql, tenantId), now);
+}
+
 /** Where a pilot company stands, for the portal's first screen; null for a company that is not a pilot. Reads only. */
 export async function pilotSummary(sql: Sql, tenantId: string, origin: string, now: Date) {
   const mode = await companyMode(sql, tenantId);
@@ -175,6 +201,7 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
   const row = await endOf(sql, tenantId), same = row && row.ends_at === w.ends_at ? row : null;
   const reads = await claudeReadsView(sql, tenantId), money = await pilotMoney(sql, tenantId, now);
   const practice = (await sql.first<{ n: number }>("SELECT n FROM intake_counts WHERE tenant_id = ? AND month = ? AND channel = 'generated'", [tenantId, now.toISOString().slice(0, 7)]))?.n ?? 0;
+  const dates = datesOf(w, row, now);
   return {
     test_money: true, days: PILOT_WINDOW.days, days_left: w.days_left, ends_on: w.ends_at.slice(0, 10), ended: w.ended,
     invoices: { used: w.used, limit: w.invoice_limit, left: w.invoices_left }, practice: { used: practice, quota: Math.max(PRACTICE_QUOTA, mode.invoice_quota ?? 0) },
@@ -183,7 +210,9 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
     payment_max_cents: money?.caps.invoice_max_cents ?? null,
     report: "#/exit",
     warned: Date.parse(w.ends_at) - now.getTime() <= WARN_DAYS * DAY_MS,
-    closes_on: w.ended === "days" ? (same?.told_ended_at && !same.ended_reached_at ? null : closesOn(w.ends_at, same?.ended_reached_at ?? now.toISOString())) : null,
+    closes_on: w.ended === "days" ? dates.closes_on : null,
+    /** The days of the end, also before it: the same as on the closing page (./pilotNext.ts). */
+    end: dates,
     receipt: same && w.ended === "days" ? receiptUrl(origin, same.receipt) : null,
   };
 }
@@ -191,7 +220,7 @@ export async function pilotSummary(sql: Sql, tenantId: string, origin: string, n
 interface EndCtx { env: { sql: Sql; origin: string }; now: Date; params: string[]; caller: Caller | null }
 export function pilotEndRoutes<C extends EndCtx>(kit: { json(status: number, body: unknown): Response }): { method: "GET"; path: string; summary: string; need: "read" | "public"; run: (c: C) => Promise<Response> }[] {
   return [
-    { method: "GET", path: "/v1/pilot/summary", need: "read", summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, null while nobody could be told yet, and the page that confirms the deletion) }. { pilot: false } for any other company. Changes nothing but this: an owner who opens it after the notice of the end has been told. Test money.",
+    { method: "GET", path: "/v1/pilot/summary", need: "read", summary: "Where a pilot company stands: { days, days_left, ends_on, ended (null, days or invoices), invoices: { used, limit, left } (its own), practice: { used, quota } (the generated ones, apart), claude: { used, allowance, practice: { used, at_most } }, payment_max_cents, report, warned (its end is five days away or past), closes_on and receipt (once ended: when Purser closes it unless extended, null while nobody could be told yet, and the page that confirms the deletion), end ({ phase, ends_on, days_left, closes_on, deletes_on }: the days of the end, also before it) }. { pilot: false } for any other company. Changes nothing but this: an owner who opens it after the notice of the end has been told. Test money.",
       run: async (c) => {
         // The portal's own notice counts as told only here: a signed-in owner opened it, after the notice was sent.
         const who = c.caller!;

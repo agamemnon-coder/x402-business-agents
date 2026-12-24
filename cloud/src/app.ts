@@ -120,6 +120,7 @@ import { pilotProgress } from "./pilotProgress.js";
 import { newStarterLink, StarterLinkRefused } from "./starterLink.js";
 import { companyMode, intakeUsage, PILOT_DEFAULTS, pilotMoney, PilotRefused, raisedLimits, refuseLiveForSandbox, SANDBOX_LIVE_ROUTES, setCompanyMode, TEST_IBANS } from "./pilot.js";
 import { requireSandbox, sandboxRoutes } from "./sandboxRoutes.js";
+import { pilotNextRoutes } from "./pilotNext.js";
 import { pilotProgramRoutes } from "./pilotProgram.js";
 import { dropClosedKeys } from "./closing.js";
 import { pilotEndRoutes, pilotsNotTold } from "./pilotEnd.js";
@@ -2284,6 +2285,8 @@ export const ROUTES: Route[] = [
 
   // Where a pilot stands, and the receipt of its deletion (cloud/src/pilotEnd.ts).
   ...pilotEndRoutes<Ctx>({ json }),
+  // After the pilot: its closing page, a request to go on or to talk, the three questions (cloud/src/pilotNext.ts).
+  ...pilotNextRoutes<Ctx>({ json, body, ping: async (c, kind) => { const p = operatorPing(c, kind); if (p) { if (c.env.waitUntil) c.env.waitUntil(p); else await p; } } }),
   // The console's first screen and its search (cloud/src/portalHome.ts): reads of the company's own rows.
   ...portalHomeRoutes<Ctx>({ json, asOf: (c) => (isDemoTenant(c.caller!.tenantId) ? new Date(demoEnd(wallClock(c))) : c.now) }),
 

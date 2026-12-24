@@ -187,12 +187,12 @@ export const ACTIVITIES: readonly Activity[] = [
   },
   {
     // 11 Dec (X-591-074): a pilot user's feedback button in Purser Cloud (POST /v1/feedback).
-    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us",
+    id: "R14", controller: "purser", name: "Pilot feedback", purpose: "Improve Purser during a company's pilot from what its users tell us, and answer them when they ask to go on or to talk",
     basis: "Art. 6(1)(f) improving the service during a pilot", interests: "Learning, during a company's pilot, what works and what does not, from what its users choose to tell us",
     subjects: "Users of a pilot company",
-    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when",
-    rows: ["pilot_feedback"], recipients: ["cloudflare"],
-    retention: "Kept until the company is purged; read only by the platform operator",
+    data: "The text the user wrote (at most 2,000 characters), who sent it (an internal id) and when; at the end of the pilot, if they ask to go on or to talk: the e-mail address or phone number they give, a time that suits and a question, and their answers to three questions",
+    rows: ["pilot_feedback", "pilot_next", "pilot_answers"], recipients: ["cloudflare"],
+    retention: "Kept until the company is purged; how to reach them is deleted when the company leaves or the person is erased; read only by the platform operator",
   },
   {
     // 11 Dec (P15-017): a legal hold on a company's records (POST /v1/admin/tenants/{id}/legal-hold).

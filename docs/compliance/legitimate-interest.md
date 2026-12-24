@@ -118,10 +118,10 @@ Controller: Purser. Stored in Purser Cloud (Cloudflare, EU database); no model r
 
 | Step | Assessment |
 |---|---|
-| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us. A real and lawful interest of a service on trial. |
-| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name, e-mail address or network address is kept with it; the 20-a-day cap is counted from the same rows. |
-| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. |
-| **Outcome** | **Passes.** Kept until the company is purged; erasable with the company. |
+| **Purpose test** | Learning, during a company's pilot, what works and what does not, from what its users choose to tell us, and answering them when they ask to go on or to talk. A real and lawful interest of a service on trial. |
+| **Necessity test** | Only the text the user writes, an internal id for who sent it and the time. No name or network address is kept with it; the 20-a-day cap is counted from the same rows. Only a request to go on or to talk holds an e-mail address or phone number, because without it nobody can answer: the one the person types there, sealed. |
+| **Balancing test** | The user decides to write and what to write; a pilot user expects the provider to read it. It may hold personal data only if the user types it in; it is read only by the platform operator and is not shared. A quote is asked for apart, and the answer is no unless they say yes. |
+| **Outcome** | **Passes.** Kept until the company is purged; how to reach them goes when the company leaves or the person is erased. |
 
 <a id="r11"></a>
 

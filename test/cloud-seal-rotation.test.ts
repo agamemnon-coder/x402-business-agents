@@ -86,7 +86,7 @@ describe("a full rotation in Purser Cloud", () => {
     const report = await resealAll(c.env.sql, c.clock.now);
     // The company's data key for its fields is wrapped again under B (no value under it sealed again); the v1 target
     // and the v2 token are sealed again under the company's data keys.
-    expect(report).toEqual({ fields: { webhooks: 0, alert_targets: 1, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0 }, tokens: 1, unopenable: 0, left: 0, customerKey: 0, rewrapped: 1, rotated: 0, destroyed: 0 });
+    expect(report).toEqual({ fields: { webhooks: 0, alert_targets: 1, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, pilot_next: 0 }, tokens: 1, unopenable: 0, left: 0, customerKey: 0, rewrapped: 1, rotated: 0, destroyed: 0 });
     const after = await stored();
     for (const v of [after.webhook, after.target.target, after.legacy, after.token]) expect(isDekSealed(v)).toBe(true);
     const keks = await c.env.sql.all<{ kek_id: string }>("SELECT kek_id FROM tenant_deks WHERE tenant_id = ?", [t.id]);
@@ -94,7 +94,7 @@ describe("a full rotation in Purser Cloud", () => {
     expect(after.webhook).toBe(before.webhook);
     expect(await openUnderDek(c.env.sql, ringB, t.id, "oauth", after.token, aadOf(t.id, "moneybird", "access"))).toBe("access-token-test");
     // A second run finds nothing left.
-    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 });
+    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0, headless_push_subs: 0, pilot_next: 0 }, tokens: 0, unopenable: 0, left: 0, customerKey: 0, rewrapped: 0, rotated: 0, destroyed: 0 });
 
     // The previous key deleted: everything opens with B alone, and the signed webhook still signs.
     useFieldKey(KEY_B);

@@ -118,6 +118,13 @@ export async function practiceMinutes(db: TenantDb, told: TimeTold, invoices: re
   return s.share === null ? null : Math.floor(s.saved_minutes);
 }
 
+const NOT_TOLD: Savings["told"] = { invoices_per_month: 0, minutes_per_month: 0, minutes_per_invoice: 0 };
+/** The same figures for the closing page (./pilotNext.ts), also when the company never said what invoices cost it: then only the counts mean something. */
+export async function closingSavings(db: TenantDb, sql: Sql): Promise<{ told: boolean; s: Savings }> {
+  const told = await readTold(db), { invoices } = await loadInvoices(db, sql);
+  return { told: !!told, s: savingsOf(told ? toldOf(told) : NOT_TOLD, invoices, await aloneIds(db), null) };
+}
+
 /** The company's savings, or null while it has not said what invoices cost it today. */
 export async function savings(db: TenantDb, sql: Sql): Promise<Savings | null> {
   const told = await readTold(db);

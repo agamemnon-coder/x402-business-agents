@@ -125,6 +125,8 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
       ...targets.ids.map((id) => db.delete("alert_targets", { id })),
       // The devices they get "a payment waits" on (22 Dec 2026): before, they stayed after the erasure.
       db.delete("headless_push_subs", { user_id: userId }),
+      // How they asked to be reached at the end of a pilot (24 Dec 2026).
+      db.delete("pilot_next", { by_user: userId }),
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys, and a linking they had begun.
       db.delete("identity_links", { user_id: userId }),
       { sql: "DELETE FROM oidc_states WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
@@ -397,6 +399,8 @@ async function leave(sql: Sql, a: { tenantId: string; by: string; now: Date; pur
       db.delete("webhooks", {}),
       db.delete("alert_targets", {}),
       db.delete("chat_hooks", {}),
+      // How somebody asked to be reached at the end of the pilot, and their question (./pilotNext.ts).
+      db.delete("pilot_next", {}),
       db.delete("evidence_sinks", {}),
       // Who could mail it a payment ask (a masked address each).
       db.delete("headless_email_senders", {}),
@@ -464,7 +468,7 @@ export async function exportExtraRows(sql: Sql, tenantId: string, table: (typeof
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "sandbox_generated", "tenant_pq_policy", "security_checkpoints",
+export const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations", "pilot_program", "pilot_releases", "claude_reads", "time_told", "pilot_next", "pilot_answers", "sandbox_generated", "tenant_pq_policy", "security_checkpoints",
   // 21 Dec 2026: the pilot in 5 minutes (./try/pilotFive.ts): its trial row, test copies, events and shared reports.
   "pilot_five", "pilot_five_standins", "pilot_five_events", "pilot_five_reports",
   // 22 Dec 2026: the keys of the company's files (./sealedFiles.ts), which the purge deletes before the files themselves.

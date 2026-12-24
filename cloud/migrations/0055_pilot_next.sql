@@ -1,0 +1,5 @@
+-- The end of a pilot (24 Dec 2026, 0055_pilot_next.sql; cloud/src/pilotNext.ts). pilot_next: somebody of the company asked
+-- to go on or to talk: what they want, how and when to reach them (contact is sealed), one question; handled_at once the
+-- platform's owner answered. Gone the moment the company leaves. pilot_answers: the three questions at the end, once.
+CREATE TABLE IF NOT EXISTS pilot_next (tenant_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('go_on', 'talk')), want TEXT, reach TEXT NOT NULL CHECK (reach IN ('mail', 'phone')), contact TEXT NOT NULL, suits TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL, at TEXT NOT NULL, handled_at TEXT, handled_by TEXT, PRIMARY KEY (tenant_id, id));
+CREATE TABLE IF NOT EXISTS pilot_answers (tenant_id TEXT NOT NULL, id TEXT NOT NULL CHECK (id = 'main'), miss TEXT CHECK (miss IN ('very', 'bit', 'not')), missing TEXT NOT NULL DEFAULT '', quote_ok INTEGER NOT NULL DEFAULT 0 CHECK (quote_ok IN (0, 1)), by_user TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
