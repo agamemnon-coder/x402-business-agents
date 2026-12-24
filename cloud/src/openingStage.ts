@@ -23,7 +23,7 @@ function pwStage(canvas){
   const FP=HEAD+LIT+'uniform sampler2D t;uniform vec4 ring;uniform float ringP;uniform vec3 ringC;uniform float scan;'
    +'void main(){vec3 n=normalize(N);vec3 v=normalize(eye-P);float back=step(dot(n,v),0.);n=mix(n,-n,back);vec3 c=mix(texture2D(t,uv).rgb,vec3(.955,.96,.955),back);'
    +'vec3 L=normalize(lamp.xyz-P);float df=max(dot(n,L),0.);float pl=pool(P);float lit=mix(.10+.98*pl*df,.62+.40*df*(.80+.20*pl),day);'
-   +'if(ringP>0.&&back<.5){vec2 q=(uv-ring.xy)/ring.zw;float an=atan(q.y,q.x);float r=length(q)+.035*sin(an*2.+1.)+.02*sin(an*5.);float w=.05;float th=min(1.,length(vec2(cos(an)*.35,sin(an))));w=.0052/max(.012,ring.w)*mix(ring.w/ring.z,1.,abs(sin(an)));float go=fract((an+2.4)/6.2831853);float e=smoothstep(w,w*.35,abs(r-1.-.10*(go-.5)))*step(go,ringP);c=mix(c,ringC,e*.95);}'
+   +'if(ringP>0.&&back<.5){vec2 q=(uv-ring.xy)/ring.zw;float an=atan(q.y,q.x);float r=length(q)+.035*sin(an*2.+1.)+.02*sin(an*5.);float w=.05;float th=min(1.,length(vec2(cos(an)*.35,sin(an))));w=.0052/max(.012,ring.w)*mix(ring.w/ring.z,1.,abs(sin(an)));float go=fract((an+2.4)/6.2831853);float L=ringP*1.09,e=0.;for(int k=0;k<2;k++){float s=go+float(k),tw=w*smoothstep(0.,.07,s)*smoothstep(0.,.07,L-s);if(tw>1e-5)e=max(e,smoothstep(tw,tw*.35,abs(r-1.-.13*(s-.5))));}c=mix(c,ringC,e*.95);}'
    +'float sd=uv.y-scan,on=step(0.,scan)*step(scan,1.)*(1.-back),sc=exp(-sd*sd*9000.)*on,tr=step(sd,0.)*exp(sd*16.)*on;c=c*lit*(1.-tr*.10)+vec3(.0,.50,.46)*tr*.10;c=mix(c,vec3(.0,.55,.51),sc*.55);'
    +'c+=(h1(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1.);}';
   const FC=HEAD+LIT+'uniform sampler2D t;uniform vec2 size;uniform float sweep;uniform float solid;uniform vec2 px;'
@@ -104,7 +104,7 @@ function pwPaper(i,W,big){const w=760,h=1075,c=document.createElement('canvas');
   T(W.test,L,h-58,20,600,'#855200');T(i.no,R,h-58,19,460,soft,'right');
   x.strokeStyle='rgba(20,30,40,.10)';x.lineWidth=2;x.strokeRect(1,1,w-2,h-2);
   // Where a red pencil goes: the very thing the check named.
-  const over=(t,a,sz,wt,st,y,hh)=>{x.font=wt+' '+sz+'px '+F;try{x.fontStretch=st}catch(e){}const l=x.measureText(t).width;return [(a+l/2)/w,y,(l/2+sz*.45+10)/w,hh]};
+  const over=(t,a,sz,wt,st,y,hh)=>{x.font=wt+' '+sz+'px '+F;try{x.fontStretch=st}catch(e){}const l=x.measureText(t).width;return [(a+l/2)/w,y,(l/2+sz*.45+22)/w,hh]};
   const ring=i.point==='account'?over(W.acc+' '+i.ending,L,30,600,'normal',.7005,.0265):i.point==='number'?over(i.no,L+205,23,560,'normal',.2285,.024):i.point==='quote'?[.47,.825,.425,.072]:over(i.amount,L-4,fit(i.amount,w-128,96,720),720,'expanded',.482,.058);
   return {c,ring}}
 `;
