@@ -14,11 +14,13 @@ export interface OverlayPage { getOperatorList(): Promise<{ fnArray: number[]; a
 const mul = (m: M, n: M): M => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
 const MAX_COMPARE = 20_000_000;
 
-/** Whether a picture is opaque at a point of its own square (0 to 1, from the lower left). A picture without its own see-through layer is, everywhere. */
-function solid(im: Image | null, u: number, v: number): boolean {
-  if (!im?.data || !im.width || !im.height || im.kind !== 3) return true;
+/** Whether a picture is opaque at a point of its own square (0 to 1, from the lower left). A picture without its own see-through layer is, everywhere. `dark`: drawn so that only its dark parts hide anything. */
+function solid(im: Image | null, u: number, v: number, dark = false): boolean {
+  if (!im?.data || !im.width || !im.height || (im.kind !== 3 && !(dark && im.kind === 2))) return true;
   const x = Math.min(im.width - 1, Math.floor(u * im.width)), y = Math.min(im.height - 1, Math.floor((1 - v) * im.height));
-  return (im.data[(y * im.width + x) * 4 + 3] ?? 255) > 200;
+  const at = (y * im.width + x) * (im.kind === 3 ? 4 : 3), d = im.data;
+  if (dark && (d[at] ?? 0) * 0.3 + (d[at + 1] ?? 0) * 0.59 + (d[at + 2] ?? 0) * 0.11 >= 110) return false;
+  return im.kind !== 3 || (d[at + 3] ?? 255) > 200;
 }
 
 /** A path as closed rings of points on the page, and how it is filled. */
@@ -68,19 +70,24 @@ function strokedOver(s: Shape, width: number, p: Point): boolean {
 }
 
 export interface Over { /** The runs of text of which something drawn later covers a figure, or three letters or more, as they are written. */ covered: string[]; /** The page holds a picture or a drawing, and hardly a word. */ wordless: boolean; /** Too much is drawn on it to follow. */ lost: boolean }
+/** Ways of drawing that let dark text show through whatever is drawn (1: unless it is dark itself; 2: always). Any other way covers: when in doubt the visitor is shown the line. */
+const THROUGH: Record<string, 0 | 1 | 2> = { multiply: 1, darken: 1, "color-burn": 1, overlay: 2, "soft-light": 2, hue: 2, saturation: 2, color: 2 };
+/** Whether a fill colour is dark. A pattern, or one not known, counts as dark. */
+const isDark = (hex: unknown): boolean => { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(typeof hex === "string" ? hex : ""); return !m || parseInt(m[1]!, 16) * 0.3 + parseInt(m[2]!, 16) * 0.59 + parseInt(m[3]!, 16) * 0.11 < 110; };
 export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number>): Promise<Over> {
   const ops = await page.getOperatorList();
   const id: M = [1, 0, 0, 1, 0, 0];
-  let s = { ctm: id, alpha: 1, lines: 1, group: 1, clear: false, thick: 1, clip: null as Clip | null, mode: 0, size: 0, leading: 0, chars: 0, words: 0, wide: 1 }, tm: M = id, line: M = id, cut: "" | "clip" | "eoClip" = "", note = 0, pictures = 0, paths = 0;
+  let s = { ctm: id, alpha: 1, lines: 1, group: 1, blend: 0, under: 0, fill: "#000000" as unknown, pen: "#000000" as unknown, thick: 1, clip: null as Clip | null, mode: 0, size: 0, leading: 0, chars: 0, words: 0, wide: 1 }, tm: M = id, line: M = id, cut: "" | "clip" | "eoClip" = "", note = 0, pictures = 0, paths = 0;
   const stack: (typeof s)[] = [], covers: Cover[] = [], runs: { text: string; at: number; points: Point[]; box: [number, number, number, number] }[] = [];
   const found = (name: unknown): Image | null => { try { const n = String(name), store = n.startsWith("g_") ? page.commonObjs : page.objs; return store?.has(n) ? (store.get(n) as Image) : null; } catch { return null; } };
-  const opaque = (a: number) => !s.clear && a * s.group >= 0.95;
+  const opaque = (a: number, colour: unknown) => a * s.group >= 0.95 && (s.blend === 0 || (s.blend === 1 && isDark(colour)));
   const picture = (im: Image | null, at: number) => {
     const m = s.ctm, d = m[0] * m[3] - m[1] * m[2];
     pictures++;
-    if (Math.abs(d) < 1e-6 || !opaque(s.alpha)) return;
+    if (Math.abs(d) < 1e-6 || !opaque(s.alpha, null)) return;
+    const dark = s.blend === 1;
     const inv: M = [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d], xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
-    covers.push({ at, cost: 1, clip: s.clip, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], on: (p) => { const u = p.x * inv[0] + p.y * inv[2] + inv[4], v = p.x * inv[1] + p.y * inv[3] + inv[5]; return u >= 0 && u <= 1 && v >= 0 && v <= 1 && solid(im, u, v); } });
+    covers.push({ at, cost: 1, clip: s.clip, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], on: (p) => { const u = p.x * inv[0] + p.y * inv[2] + inv[4], v = p.x * inv[1] + p.y * inv[3] + inv[5]; return u >= 0 && u <= 1 && v >= 0 && v <= 1 && solid(im, u, v, dark); } });
   };
   const set = (...names: string[]) => new Set(names.map((n) => OPS[n]));
   const FILLS = set("fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"), EVEN = set("eoFill", "eoFillStroke", "closeEOFillStroke"), STROKES = set("stroke", "closeStroke", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke");
@@ -93,7 +100,7 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
     if (note > 0) return;
     if (fn === OPS.save || fn === OPS.paintFormXObjectBegin || fn === OPS.beginGroup) {
       stack.push({ ...s });
-      if (fn === OPS.beginGroup) { const g = a[0] as { smask?: unknown } | undefined; s.group = g?.smask ? 0 : s.group * (s.clear ? 0 : s.alpha); s.alpha = s.lines = 1; s.clear = false; }
+      if (fn === OPS.beginGroup) { const g = a[0] as { smask?: unknown } | undefined; s.group = g?.smask ? 0 : s.group * s.alpha; s.alpha = s.lines = 1; s.under = s.blend; }
       const m = fn === OPS.paintFormXObjectBegin ? (a[0] as ArrayLike<number> | null) : null, b = fn === OPS.paintFormXObjectBegin ? (a[1] as ArrayLike<number> | null) : null;
       if (m?.length === 6) s.ctm = mul(Array.from(m) as M, s.ctm);
       if (b?.length === 4) s.clip = cutTo(s.clip, shapeOf([0, b[0]!, b[1]!, 1, b[2]!, b[1]!, 1, b[2]!, b[3]!, 1, b[0]!, b[3]!, 4], s.ctm, false));
@@ -101,12 +108,14 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
     else if (fn === OPS.transform) s.ctm = mul(a as unknown as M, s.ctm);
     else if (fn === OPS.setGState) for (const [k, v] of (a[0] as [string, unknown][] | undefined) ?? []) {
       if (k === "ca" && typeof v === "number") s.alpha = v; else if (k === "CA" && typeof v === "number") s.lines = v; else if (k === "LW" && typeof v === "number") s.thick = v;
-      else if (k === "BM") s.clear = v !== "source-over"; else if (k === "SMask" && v) s.clear = true;
+      else if (k === "BM") s.blend = Math.max(s.under, THROUGH[String(v)] ?? 0);
     }
+    else if (fn === OPS.setFillRGBColor) s.fill = a[0]; else if (fn === OPS.setStrokeRGBColor) s.pen = a[0];
+    else if (fn === OPS.setFillColorN) s.fill = null; else if (fn === OPS.setStrokeColorN) s.pen = null;
     else if (fn === OPS.setLineWidth) s.thick = a[0] as number;
     else if (fn === OPS.clip) cut = "clip"; else if (fn === OPS.eoClip) cut = "eoClip";
     else if (fn === OPS.constructPath) {
-      const op = a[0] as number, fills = FILLS.has(op) && opaque(s.alpha), draws = STROKES.has(op) && opaque(s.lines);
+      const op = a[0] as number, fills = FILLS.has(op) && opaque(s.alpha, s.fill), draws = STROKES.has(op) && opaque(s.lines, s.pen);
       if (FILLS.has(op) || STROKES.has(op)) paths++;
       if (fills || draws || cut) {
         const shape = shapeOf((a[1] as ArrayLike<number>[] | null)?.[0], s.ctm, EVEN.has(op)), width = s.thick * Math.sqrt(Math.abs(s.ctm[0] * s.ctm[3] - s.ctm[1] * s.ctm[2]));
@@ -116,7 +125,7 @@ export async function whatLiesOver(page: OverlayPage, OPS: Record<string, number
       }
       cut = "";
     }
-    else if (fn === OPS.shadingFill) { if (opaque(s.alpha)) covers.push({ at: i, box: EVERYWHERE, cost: 1, clip: s.clip, on: () => true }); }
+    else if (fn === OPS.shadingFill) { if (opaque(s.alpha, null)) covers.push({ at: i, box: EVERYWHERE, cost: 1, clip: s.clip, on: () => true }); }
     else if (fn === OPS.paintImageXObject) picture(found(a[0]), i);
     else if (fn === OPS.paintInlineImageXObject) picture(a[0] as Image, i);
     else if (fn === OPS.paintSolidColorImageMask) picture(null, i);
